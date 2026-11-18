@@ -10,6 +10,7 @@
 // retired (see the MissionChipBadge comment below).
 
 import { useState, useMemo } from "react";
+import { projectSliceLinkLabel } from "./project-slice-link-label.js";
 import { Link } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, Globe, RefreshCw } from "lucide-react";
 import { cn } from "../../lib/utils.js";
@@ -300,7 +301,7 @@ export function ProjectTreeView() {
                       params={{ sliceId: s.name }}
                       data-testid={`project-slice-${s.name}`}
                       title={`${s.displayName} — ${meta}`}
-                      aria-label={`${s.displayName} (${meta})`}
+                      aria-label={projectSliceLinkLabel(s, meta)}
                       className="flex items-start gap-2 px-2 py-1 font-mono text-xs text-on-surface hover:text-on-surface hover:bg-surface-low"
                     >
                       <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{s.displayName}</span>

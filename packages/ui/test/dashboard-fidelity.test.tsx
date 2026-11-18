@@ -100,6 +100,18 @@ describe("Dashboard route visual refresh (OPR.0.4.1.14)", () => {
     }
   });
 
+  // workspaces-o9o.153 (axe label-content-name-mismatch, WCAG 2.5.3): each card's accessible name contains what it
+  // shows, its number and its label, so speech input saying "01 TOPOLOGY" reaches it. A label of the word alone did not.
+  it("o9o.153: each card is a link named by its visible text, number and label", async () => {
+    renderDashboard();
+    await screen.findByTestId("dashboard-surface");
+    for (const [num, label] of [["01", "TOPOLOGY"], ["02", "PROJECT"], ["03", "FOR YOU"], ["04", "LIBRARY"], ["05", "SEARCH & AUDIT"], ["06", "SETTINGS"]] as const) {
+      const card = screen.getByTestId(`dashboard-card-${num}`);
+      expect(card.hasAttribute("aria-label"), `${num} carries no label that could leave its visible text out`).toBe(false);
+      expect(screen.getByRole("link", { name: `${num} ${label}` })).toBe(card);
+    }
+  });
+
   it("wires real runtime data into the Field Environment (functional refinement)", async () => {
     renderDashboard();
     const fe = await screen.findByTestId("dashboard-field-environment");

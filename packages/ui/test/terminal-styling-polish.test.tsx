@@ -39,12 +39,14 @@ describe("OPR.0.4.0.1 terminal styling polish", () => {
         <ProgressiveTerminal sessionName="a@r" terminalKey="k:a" testIdPrefix="t" />
       </LiveTerminalProvider>,
     );
-    const staticBtn = screen.getByTestId("t-static");
+    // workspaces-o9o.153: the plate is the click-to-live button's container (the button is an empty overlay on it).
+    const staticBtn = screen.getByTestId("t-static").parentElement!;
     // the bare-surface static view carries its OWN smoked-glass plate (FR-4) ...
     expect(staticBtn.className).toContain("bg-stone-950/85");
     expect(staticBtn.className).toContain("backdrop-blur-sm");
     // ... and is BORDERLESS (FR-2 floating plate, not a bordered box)
     expect(staticBtn.className).not.toContain("border");
+    expect(screen.getByTestId("t-static").className).not.toContain("border");
     // the borderless + transparent compact-terminal variant is used (FR-1/FR-2)
     expect(screen.getByTestId("preview-a@r").getAttribute("data-variant")).toBe("compact-terminal");
   });

@@ -40,6 +40,24 @@ describe("StaticTerminalPlate (OPR.0.4.0.39 FR-1)", () => {
     expect(pane.getAttribute("data-session")).toBe("dev@rig");
   });
 
+  // workspaces-o9o.153 (axe label-content-name-mismatch, WCAG 2.5.3): a button's visible text must be part of its
+  // accessible name, and a terminal screen cannot be. So the button holds no text: it is laid over the whole plate,
+  // and the snapshot is its sibling, readable as content.
+  it("o9o.153: the click-to-live button holds no visible text; it fills the plate, and the snapshot sits beside it", () => {
+    render(
+      <StaticTerminalPlate sessionName="dev@rig" plateTestId="pt-static" previewTestIdPrefix="pt-preview" onClick={vi.fn()} ariaLabel="go live" title="t" />,
+    );
+    const btn = screen.getByTestId("pt-static");
+    expect(btn.textContent).toBe("");
+    expect(btn.childElementCount).toBe(0);
+    expect(btn.className.split(" ")).toEqual(expect.arrayContaining(["absolute", "inset-0", "cursor-pointer"]));
+    const plate = btn.parentElement!;
+    expect(plate.className.split(" ")).toEqual(expect.arrayContaining(["relative", "w-max"]));
+    expect(plate.contains(screen.getByTestId("pt-preview-pane"))).toBe(true);
+    expect(btn.contains(screen.getByTestId("pt-preview-pane"))).toBe(false);
+    expect(plate.lastElementChild).toBe(btn); // drawn last, so it takes every click on the plate
+  });
+
   it("renders an INTERACTIVE click-to-live button when onClick is provided", () => {
     const onClick = vi.fn();
     render(
@@ -54,7 +72,8 @@ describe("StaticTerminalPlate (OPR.0.4.0.39 FR-1)", () => {
     );
     const btn = screen.getByTestId("pt-static");
     expect(btn.tagName).toBe("BUTTON");
-    expect(btn.className).toContain("bg-stone-950/85");
+    // workspaces-o9o.153: the plate is the button's container; the button is the empty overlay that fills it.
+    expect(btn.parentElement!.className).toContain("bg-stone-950/85");
     expect(btn.getAttribute("aria-label")).toBe("go live");
     fireEvent.click(btn);
     expect(onClick).toHaveBeenCalledOnce();

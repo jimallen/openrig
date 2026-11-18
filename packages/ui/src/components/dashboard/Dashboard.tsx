@@ -225,7 +225,8 @@ function LauncherCard({ dest }: { dest: Destination }) {
       <Link
         to={dest.to}
         data-testid={`dashboard-card-${dest.num}`}
-        aria-label={dest.label}
+        // workspaces-o9o.153: no aria-label. The visible text ("01 TOPOLOGY") is the accessible name, so speech input
+        // that says what is shown reaches the card (WCAG 2.5.3); a label without the number did not contain it.
         className="df-card"
       >
         <span className="df-plus" aria-hidden="true" />

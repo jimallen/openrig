@@ -295,8 +295,9 @@ describe("TerminalView card a11y (OPR.0.4.0.39 in-place click-to-live)", () => {
     // thumbnail beside a separate popover trigger.
     const staticPlate = await findByTestId("terminal-grid-rig-1-alpha-static");
     expect(staticPlate.tagName).toBe("BUTTON");
-    expect(staticPlate.className).toContain("bg-stone-950/85");
-    expect(staticPlate.className).toContain("backdrop-blur-sm");
+    // workspaces-o9o.153: the plate is the button's container; the button is the empty overlay that fills it.
+    expect(staticPlate.parentElement!.className).toContain("bg-stone-950/85");
+    expect(staticPlate.parentElement!.className).toContain("backdrop-blur-sm");
 
     // ...exactly ONE in-place static button + NO expand-out popover trigger.
     expect(container.querySelectorAll("button[data-testid$='-static']")).toHaveLength(1);
