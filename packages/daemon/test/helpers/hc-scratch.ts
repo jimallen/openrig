@@ -38,7 +38,7 @@
  */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, relative, isAbsolute } from "node:path";
 import { registerHcScratchRoot } from "../../../../test/hc-scratch-tripwire.js";
@@ -358,7 +358,9 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
     reaper.disarm();
     // workspaces-1lk: the core is first stopped through its own `hc server stop` (its runtime dir and session): a core over the
     // watchdog's selection cap is otherwise left whole.
-    const hcCores = isAbsolute(hcBin) ? [{ hc: hcBin, runtimeDir: dirs.runtime, session }] : [];
+    // Only an hc that can run: one that cannot keeps the start's own error ("could not run ... ENOENT"), not the target check's.
+    const hcRuns = isAbsolute(hcBin) && (() => { try { accessSync(hcBin, fsConstants.X_OK); return true; } catch { return false; } })();
+    const hcCores = hcRuns ? [{ hc: hcBin, runtimeDir: dirs.runtime, session }] : [];
     reaper = reapWhenOwnerDies({ environ: canSweepEnviron() ? [sessionEntry] : [], identities, hcCores, label: "hc-scratch", ownerPid: options.ownerPid });
   };
   const record = (): void => {

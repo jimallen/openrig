@@ -10,8 +10,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { canSweepEnviron, hasProcFs, reapWhenOwnerDies, sameProcess, identityOf, WATCHDOG_SELECTION_CAP, type ProcessIdentity } from "./helpers/orphan-reaper.js";
-import { waitBound } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
+import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
@@ -59,10 +60,14 @@ echo '{"stopped":true}'
   return { dir, runtimeDir, session, entry, pids, hc, hcLog, owner };
 }
 
+/** Waits until none of `pids` is alive; gives up through waitTimedOut, naming the ones still alive. */
 async function untilGone(pids: number[], baseMs: number): Promise<number[]> {
   const bound = waitBound(baseMs);
-  while (pids.some(alive) && !bound.expired()) await sleep(100);
-  return pids.filter(alive);
+  while (pids.some(alive)) {
+    if (bound.expired()) throw waitTimedOut(`timed out waiting for the stand-in core to end (${pids.filter(alive).length} of ${pids.length} still alive)`, bound);
+    await sleep(100);
+  }
+  return [];
 }
 
 describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a private hc core through `hc server stop` (workspaces-1lk; Linux)", () => {
@@ -136,6 +141,28 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the private-core guard arms
       expect(watchdogArgs(label)).toEqual([]);
     }
   });
+});
+
+describe.skipIf(!hasProcFs() || !canSweepEnviron() || !findHc())("hc-scratch arms its watchdog with its core's hc target (workspaces-1lk)", () => {
+  it("a scratch core's watchdog carries `hc <hcBin> <runtime dir> <session>`", () => {
+    const scratch = startHcScratch();
+    try {
+      const runtime = scratch.env.XDG_RUNTIME_DIR!;
+      // This scratch's watchdog: its label, and this scratch's own runtime dir among its arguments (other files run scratch cores too).
+      const found = fs.readdirSync("/proc").filter((d) => /^\d+$/.test(d)).flatMap((d) => {
+        try {
+          const a = fs.readFileSync(`/proc/${d}/cmdline`, "utf8").split("\0").filter(Boolean);
+          return a.includes("reaper:hc-scratch") && a.includes(runtime) ? [a] : [];
+        } catch { return []; }
+      });
+      expect(found, "positive control: this scratch's watchdog is armed").toHaveLength(1);
+      const a = found[0]!;
+      const i = a.indexOf("hc");
+      expect(a.slice(i, i + 4)).toEqual(["hc", scratch.hcBin, runtime, scratch.env.HC_SESSION]);
+    } finally {
+      scratch.cleanup();
+    }
+  }, 60_000);
 });
 
 describe.skipIf(!hasProcFs())("the stand-in hc ends only what it recorded", () => {
