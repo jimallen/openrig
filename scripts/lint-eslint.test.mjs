@@ -2,7 +2,7 @@
 // rows pin the parts where the linter could silently stop biting: a rule turned off in the config, inline directives
 // taking effect again, a file left out of every group, a stale, ignored or raised debt record, a killed run read as a pass.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -203,6 +203,41 @@ test("a change that adds a finding and raises its record entry fails against the
     const refused = checkRecord(repo, raised, ["--base", "broken"], {});
     assert.equal(refused.code, 2);
     assert.match(refused.lines[0], /has scripts\/lint-eslint\.mjs but no eslint-suppressions\.json/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("the run stops on a raised record (exit 1) and on no base (exit 2) before ESLint starts", () => {
+  const repo = mkdtempSync(join(tmpdir(), "wwb-run-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
+      { cwd: repo, encoding: "utf8" });
+    mkdirSync(join(repo, "scripts"));
+    writeFileSync(join(repo, "scripts", "lint-eslint.mjs"), readFileSync(join(ROOT, "scripts", "lint-eslint.mjs")));
+    writeFileSync(join(repo, "src.ts"), "x\n");
+    const record = (count) => writeFileSync(join(repo, SUPPRESSIONS_FILE), JSON.stringify({ "src.ts": { "no-empty": { count } } }));
+    record(1);
+    git("init", "-q", "-b", "release-1"); git("add", "."); git("commit", "-q", "-m", "base");
+    git("checkout", "-q", "-b", "unit");
+    record(2);
+    // No eslint is installed here: a run that gets past the record check fails to resolve it (and an uncaught throw also
+    // exits 1), so each stop is checked by its message as well as its exit.
+    const pastTheCheck = /Cannot find module 'eslint\/package\.json'/;
+    const run = (...args) => spawnSync(process.execPath, ["scripts/lint-eslint.mjs", ...args], { cwd: repo, encoding: "utf8" });
+    const raised = run();
+    assert.equal(raised.status, 1, raised.stderr);
+    assert.match(raised.stderr, /rises above the base release-1/);
+    assert.doesNotMatch(raised.stderr, pastTheCheck);
+    const refused = run("--base", "no-such-ref");
+    assert.equal(refused.status, 2, refused.stderr);
+    assert.match(refused.stderr, /REFUSED: no base/);
+    assert.doesNotMatch(refused.stderr, pastTheCheck);
+    record(1);
+    const passed = run();
+    assert.match(passed.stderr, pastTheCheck, "control: past the check, the copy has no eslint to run");
+    assert.match(passed.stdout, /holds no count above the base release-1/);
+    assert.doesNotMatch(passed.stderr, /rises above|REFUSED/);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
