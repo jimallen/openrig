@@ -151,6 +151,28 @@ describe("BundleSourceResolver", () => {
     resolver.cleanup(result.tempDir);
   });
 
+  // workspaces-42t (verify-sec F4): cleanup goes by the directory's identity, not its path.
+  it("cleanup refuses an extraction directory moved away and replaced at the same path, deleting nothing", async () => {
+    const bundlePath = await createBundle();
+    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const result = await resolver.resolve(bundlePath);
+    const parked = fs.mkdtempSync(path.join(os.tmpdir(), "resolver-parked-")); // this test's own, to park the original in
+    fs.renameSync(result.tempDir, path.join(parked, "moved"));
+    fs.mkdirSync(result.tempDir); // another directory at the path the resolver recorded
+    const removed: string[] = [];
+    try {
+      expect(() => resolver.cleanup(result.tempDir, (p) => { removed.push(p); })).toThrow(/no longer the directory this resolver made/);
+      expect(removed).toEqual([]);
+    } finally {
+      // the empty stand-in (if a broken cleanup did not already remove it), then the original back
+      if (fs.existsSync(result.tempDir)) fs.rmdirSync(result.tempDir);
+      fs.renameSync(path.join(parked, "moved"), result.tempDir);
+      fs.rmdirSync(parked);
+    }
+    resolver.cleanup(result.tempDir); // the original is the one it made: removed
+    expect(fs.existsSync(result.tempDir)).toBe(false);
+  });
+
   // T2: Maps vendored packages with sourceKind='local_path'
   it("maps vendored packages to local_path resolver format", async () => {
     const bundlePath = await createBundle();

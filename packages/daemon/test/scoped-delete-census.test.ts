@@ -11,7 +11,7 @@
 // remove one file or an empty directory and fail on anything else. They are pinned by file below, so a new one is a decision too.
 // The classifier fails closed (verify-sec F1, F2): a target written any way it does not fully read, options with a spread or a
 // computed key, and an rm or delete command it cannot read all count as unprovable recursive deletes.
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -38,8 +38,7 @@ const LISTED: Record<string, { count: number; why: string }> = {
   "daemon/src/adapters/owned-temp.ts|remove|p": { count: 1, why: "removeOwnedTemp's remover: called only after the path is checked to be a directory makeOwnedTemp made, or inside one" },
   "daemon/src/adapters/plugin-vendor-fs.ts|removeTree|p": { count: 1, why: "the vendor swap's remover (plugin-vendor-service.ts): its staged tree (an exclusive makeDir), the old copy it renamed aside, and leftovers named .<plugin>.openrig-(staging|old)-* that only the swap creates" },
   "daemon/src/domain/agent-images/agent-image-library-service.ts|AgentImageLibraryService.install|targetDir": { count: 1, why: "the image directory is created by an exclusive mkdirSync in this call and removed only when that install did not finish" },
-  "daemon/src/domain/bundle-source-resolver.ts|LegacyBundleSourceResolver.cleanup|tempDir": { count: 1, why: "refuseUnlessMade: the resolver deletes only an extraction directory it made with mkdtemp" },
-  "daemon/src/domain/bundle-source-resolver.ts|PodBundleSourceResolver.cleanup|tempDir": { count: 1, why: "refuseUnlessMade: the resolver deletes only an extraction directory it made with mkdtemp" },
+  "daemon/src/domain/bundle-source-resolver.ts|removeTree|p": { count: 1, why: "the resolvers' remover: cleanup calls it only after refuseUnlessMade proves the path is an extraction directory that resolver made with mkdtemp, still the same directory (device and inode)" },
   "daemon/src/domain/bundle-source-resolver.ts|materializePodBundle|nodePath.join(targetRoot, rel)": { count: 1, why: "an explicitly requested stopped-team replacement: each rel comes from walking the extracted bundle (directory entries, no '..'), and every original is copied to a fresh mkdtemp backup before any is removed" },
   "daemon/src/domain/context-packs/context-pack-library-service.ts|ContextPackLibraryService.composeFromFiles|targetDir": { count: 2, why: "the pack directory is created by an exclusive mkdirSync in this call (createdTarget) and removed only when that compose failed or did not index as itself" },
   "daemon/src/domain/context-packs/context-pack-library-service.ts|ContextPackLibraryService.removeByRef|removedPath": { count: 1, why: JIM_WORKSPACE },
@@ -54,14 +53,19 @@ const SINGLE_SRC: Record<string, number> = {
   "cli/src/lib/scope/mission-composition.ts": 1, "cli/src/lib/scope/slice-claims.ts": 1, "cli/src/node-runtime-gate.ts": 1,
   "daemon/src/adapters/activity-endpoint-file.ts": 1, "daemon/src/adapters/boot-instant-file-store.ts": 1, "daemon/src/adapters/hook-seen-store.ts": 3,
   "daemon/src/adapters/node-shim-files.ts": 1, "daemon/src/adapters/seat-lease-store.ts": 1, "daemon/src/adapters/stub-runner.ts": 1,
-  "daemon/src/domain/builtin-policy-reference.ts": 1, "daemon/src/domain/credential-file.ts": 1, "daemon/src/domain/skill-catalog.ts": 3,
+  "daemon/src/domain/builtin-policy-reference.ts": 1, "daemon/src/domain/credential-file.ts": 1, "daemon/src/domain/skill-catalog.ts": 2, // was 3 until workspaces-727 (a9498e7cd) removed one
   "daemon/src/domain/workspace/project-registration.ts": 1, "daemon/src/routes/hosts.ts": 1,
 };
 
 describe("a recursive delete of a computed path deletes only what its caller made (workspaces-42t)", () => {
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
-    const roots = readdirSync(PACKAGES).map((p) => join(PACKAGES, p, "src"));
-    const files = roots.flatMap((r) => { try { return sources(r); } catch { return []; } });
+    // Fail closed (verify-sec F5): every package (a folder of packages/ with a package.json) has a src that is read without error and
+    // yields files; a root that cannot be read throws here instead of dropping out.
+    const packages = readdirSync(PACKAGES, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(PACKAGES, e.name, "package.json"))).map((e) => e.name);
+    expect(packages.sort()).toEqual(expect.arrayContaining(["cli", "daemon", "tui", "ui"]));
+    const perRoot = packages.map((p) => ({ p, files: sources(join(PACKAGES, p, "src")) }));
+    for (const { p, files } of perRoot) expect(files.length, `packages/${p}/src yields no source file`).toBeGreaterThan(0);
+    const files = perRoot.flatMap((r) => r.files);
     const scans = files.map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), scan: scanDeletes(relative(PACKAGES, f).replace(/\\/g, "/"), readFileSync(f, "utf8")) }));
     const found = scans.flatMap((x) => x.scan.recursive);
     const single = Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle]));
