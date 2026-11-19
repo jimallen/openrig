@@ -3,7 +3,9 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { listPluginSkillNames, reconcileSkillLoadout, resolvePluginSkills, resolveSkillLoadout, writeFileAtomic, type SkillLoadout } from "../src/domain/skill-catalog.js";
+import * as nodeFs from "node:fs";
+import { guardedFileOpsFrom } from "../src/domain/credential-file.js";
+import { listPluginSkillNames, reconcileSkillLoadout, resolvePluginSkills, resolveSkillLoadout, writeGitIgnoreWith, type SkillLoadout } from "../src/domain/skill-catalog.js";
 
 const roots: string[] = [];
 
@@ -1141,9 +1143,11 @@ describe("plugin skills in the managed loadout", () => {
   });
 });
 
-// workspaces-727: the replacement itself, behind planning's refusal (a link that appears after planning, and the rollback's restore).
-describe("writeFileAtomic replaces only a regular file, keeping its mode (workspaces-727)", () => {
+// workspaces-727: the replacement itself, behind planning's refusal (a link that appears after planning, and the rollback's restore),
+// written through the credential rule's write half (verify-sec2). The temp-name swap has its own file (skill-catalog-gitignore-temp-swap).
+describe("writeGitIgnoreWith replaces only a regular file, keeping its mode (workspaces-727)", () => {
   const dir = () => { const d = mkdtempSync(join(tmpdir(), "openrig-727-")); roots.push(d); return d; };
+  const ops = () => guardedFileOpsFrom(nodeFs, () => process.getuid?.() ?? 0, () => "s727", () => 727);
   it("refuses a symbolic link at the path: the link and the file it names are left as they are", () => {
     const d = dir();
     const real = join(d, "real");
@@ -1151,7 +1155,7 @@ describe("writeFileAtomic replaces only a regular file, keeping its mode (worksp
     chmodSync(real, 0o644);
     const link = join(d, ".gitignore");
     symlinkSync(real, link);
-    expect(() => writeFileAtomic(link, "new\n")).toThrow(/not a regular file/);
+    expect(() => writeGitIgnoreWith(ops(), link, "new\n")).toThrow(/managed Git ignore file .* is a symbolic link/);
     expect(lstatSync(link).isSymbolicLink()).toBe(true);
     expect(readFileSync(real, "utf8")).toBe("keep\n");
     expect(lstatSync(real).mode & 0o777).toBe(0o644);
@@ -1162,9 +1166,42 @@ describe("writeFileAtomic replaces only a regular file, keeping its mode (worksp
     const file = join(d, ".gitignore");
     writeFileSync(file, "old\n");
     chmodSync(file, 0o640);
-    writeFileAtomic(file, "new\n");
+    writeGitIgnoreWith(ops(), file, "new\n");
     expect(readFileSync(file, "utf8")).toBe("new\n");
     expect(lstatSync(file).mode & 0o777).toBe(0o640);
     expect(readdirSync(d)).toEqual([".gitignore"]);
+  });
+  it("creates a new managed .gitignore 0644 (what a plain write gave it under the usual umask), pinned on the descriptor", () => {
+    const d = dir();
+    const file = join(d, "sub", ".gitignore");
+    writeGitIgnoreWith(ops(), file, "new\n");
+    expect(readFileSync(file, "utf8")).toBe("new\n");
+    expect((lstatSync(file).mode & 0o777).toString(8)).toBe("644");
+    expect(readdirSync(join(d, "sub"))).toEqual([".gitignore"]);
+  });
+  it("a link swapped in at the temp name after it is created: its target keeps its mode and bytes, and the write fails", () => {
+    const d = dir();
+    const file = join(d, ".gitignore");
+    writeFileSync(file, "old\n");
+    chmodSync(file, 0o644);
+    const victim = join(d, "victim.txt");
+    writeFileSync(victim, "keep me\n");
+    chmodSync(victim, 0o600);
+    const real = ops();
+    let swapped = 0;
+    const swapping = {
+      ...real,
+      createExclusive: (p: string, mode: number) => {
+        const fd = real.createExclusive(p, mode);
+        nodeFs.unlinkSync(p);
+        symlinkSync(victim, p);
+        swapped += 1;
+        return fd;
+      },
+    };
+    expect(() => writeGitIgnoreWith(swapping, file, "new\n")).toThrow(/replaced by a symbolic link while it was written/);
+    expect(swapped).toBe(1);
+    expect(lstatSync(victim).mode & 0o777).toBe(0o600);
+    expect(readFileSync(victim, "utf8")).toBe("keep me\n");
   });
 });

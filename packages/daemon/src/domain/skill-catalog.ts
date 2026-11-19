@@ -1,6 +1,6 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import {
+import nodeFs, {
   chmodSync,
   existsSync,
   lstatSync,
@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
+import { guardedFileOpsFrom, rewriteGuardedFileWith, type CredentialFilePolicy, type GuardedFileOps } from "./credential-file.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
@@ -821,37 +822,39 @@ function lstatIfPresent(path: string): Stats | undefined {
   }
 }
 
-/** Exported for its own rows (workspaces-727): the projection's plain-file replacement, which planning's link refusal sits in front of. */
-export function writeFileAtomic(path: string, content: string): void {
+/** workspaces-727: a managed Git ignore file is held to the credential rule's write half (o9o.182) as user configuration: a plain file of
+ *  this user's, with one name. */
+const GIT_IGNORE_POLICY: CredentialFilePolicy = { label: "the managed Git ignore file", kind: "user-config", maxBytes: 4 * 1024 * 1024 };
+
+const gitIgnoreFileOps = guardedFileOpsFrom(nodeFs, () => (typeof process.getuid === "function" ? process.getuid() : -1),
+  () => randomBytes(6).toString("hex"), () => process.pid);
+
+/**
+ * Write a managed Git ignore file through the credential rule's write half (workspaces-727, verify-sec2; exported for its own rows): the
+ * file is judged first (a link, another user's file or a hard-linked one is refused and left exactly as it is), then replaced by a fresh
+ * temp file created O_CREAT|O_EXCL|O_NOFOLLOW with the judged file's mode (0644 for a new one) pinned on its descriptor, fsynced and
+ * renamed into place. Nothing is ever chmod-ed by path, so a name swapped in at the temp file cannot have its target changed. The
+ * rename moves whatever is at the temp name, so a link found at the path afterwards fails the write: it is never reported as done.
+ */
+export function writeGitIgnoreWith(ops: GuardedFileOps, path: string, content: string): void {
   mkdirSync(nodePath.dirname(path), { recursive: true });
-  // workspaces-727 (kgu census): the mode used to come from lstat(path), which for a symbolic link is the link's own 0777, so a linked
-  // .gitignore was replaced by a world-writable file. Only a regular file is replaced, and it keeps its own mode; anything else at the
-  // path (a link included) is refused. A link swapped in after this check is replaced by the rename, never written through, and the
-  // replacement still carries the regular file's mode.
-  const existing = lstatIfPresent(path);
-  if (existing && !existing.isFile()) {
-    throw new Error(`refusing to replace ${path}: it is not a regular file (a symbolic link or another kind); OpenRig never rewrites a link`);
-  }
-  const temporary = `${path}.${randomUUID()}.tmp`;
-  try {
-    writeFileSync(temporary, content, { encoding: "utf8", flag: "wx" });
-    if (existing) chmodSync(temporary, existing.mode & 0o777);
-    renameSync(temporary, path);
-  } finally {
-    rmSync(temporary, { force: true });
+  const result = rewriteGuardedFileWith(ops, path, GIT_IGNORE_POLICY, () => content, { createMode: 0o644 });
+  if (!result.ok) throw new Error(result.message);
+  if (ops.lstatMode(path)?.isSymbolicLink) {
+    throw new Error(`the managed Git ignore file ${path} was replaced by a symbolic link while it was written; it was not written through the link`);
   }
 }
 
 function applyGitIgnore(plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) rmSync(plan.path, { force: true });
-  else writeFileAtomic(plan.path, plan.nextContent);
+  else writeGitIgnoreWith(gitIgnoreFileOps, plan.path, plan.nextContent);
 }
 
 function restoreGitIgnore(plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) {
     if (existsSync(plan.path)) return;
   } else if (!existsSync(plan.path) || readFileSync(plan.path, "utf8") !== plan.nextContent) return;
-  if (plan.originalExists) writeFileAtomic(plan.path, plan.originalContent);
+  if (plan.originalExists) writeGitIgnoreWith(gitIgnoreFileOps, plan.path, plan.originalContent);
   else rmSync(plan.path, { force: true });
 }
 

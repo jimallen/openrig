@@ -22,7 +22,8 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 ### A symlinked managed skill .gitignore is refused, never replaced by a world-writable file (workspaces-727)
 
 - Symptom: when the `.gitignore` OpenRig manages beside a projected skill loadout was a symbolic link (a dotfiles layout), a rewrite took the replacement's mode from the link itself (0777) and renamed it over the link: the link was replaced by a world-writable file and the file it named was left behind.
-- Now planning refuses a symlinked managed Git ignore file before anything is projected, naming it (replace the link with the file itself), as it already refuses an unmanaged or a tracked one; and the replacement itself only ever replaces a regular file, keeping that file's own mode.
+- Now planning refuses a symlinked managed Git ignore file before anything is projected, naming it (replace the link with the file itself), as it already refuses an unmanaged or a tracked one.
+- The file is written through the same guarded rewrite as the files beside a credential (workspaces-o9o.182): it is judged first (a link, another user's file or a hard-linked one is refused and left as it is), and the new content goes to a fresh temp file created exclusively, never through a link, with the file's own mode set on that file itself (0644 for a new one), then renamed into place. A link swapped in at the temp name can no longer have its target's mode changed, and a link found at the path after the write fails the projection, which is rolled back, instead of being reported as done.
 
 ### The TUI says what world it is showing (workspaces-o9o.172)
 
