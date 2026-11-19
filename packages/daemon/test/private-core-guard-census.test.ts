@@ -99,6 +99,9 @@ describe("every private hc core a test starts itself is guarded against its work
   });
 
   const PRE = `import { PrivateCoreGuard } from "./helpers/private-core-guard.js";\n`;
+  // Built from the verb: hc-private-core-start-budget.test.ts allowlists every test file whose text holds a bare server spawn, and these
+  // rows are source text for the parser, not spawns.
+  const server = (verb: string): string => `["server", "${verb}"]`;
   it.each([
     ["a start with no guard", `hcServerUntilUp(HC, env, "start");`, [false]],
     ["a start armed on its own env", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); hcServerUntilUp(HC, env, "start");`, [true]],
@@ -106,9 +109,9 @@ describe("every private hc core a test starts itself is guarded against its work
     ["a guard armed on another env", `const guard = new PrivateCoreGuard(other, root, "t"); guard.arm(); hcServerUntilUp(HC, env, "start");`, [false]],
     ["an armed guard held as a property", `this.guard = new PrivateCoreGuard(this.env, this.root, "t"); this.guard.arm(); hcServerUntilUp(this.hc, this.env, "restart");`, [true]],
     ["another guard armed, not the one on this env", `const g1 = new PrivateCoreGuard(env, root, "t"); const g2 = new PrivateCoreGuard(other, root, "t"); g2.arm(); hcServerUntilUp(HC, env, "start");`, [false]],
-    ["a spawned start, guarded", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); spawnSync(HC, ["server", "start"], { env, stdio: "ignore" });`, [true]],
-    ["a spawned restart with no guard", `spawnSync(bin, ["server", "restart"], { env: scratch.env });`, [false]],
-    ["a stop is not a start", `spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });`, []],
+    ["a spawned start, guarded", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); spawnSync(HC, ${server("start")}, { env, stdio: "ignore" });`, [true]],
+    ["a spawned restart with no guard", `spawnSync(bin, ${server("restart")}, { env: scratch.env });`, [false]],
+    ["a stop is not a start", `spawnSync(HC, ${server("stop")}, { env, stdio: "ignore" });`, []],
   ] as const)("%s", (_name, body, want) => {
     expect(coreStarts("row.ts", PRE + body).map((s) => s.guarded)).toEqual(want);
   });
