@@ -10,9 +10,14 @@
  * mkdtemp, so no other process carries it, while the core, its holders and every terminal program inherit it. HC_SESSION is
  * not used: both helpers name the session after the worker's pid, so two cores of one worker share it.
  *
- * It sends no hc command of its own, so a stand-in hc that logs its calls (hc-private-core-start-budget.test.ts) sees only
- * the helper's own calls. Where the environment cannot be swept (neither /proc nor `ps -E`), it arms nothing.
+ * workspaces-1lk: when its owner dies, the watchdog first stops the core through its own control channel, `hc server stop` with
+ * only this core's XDG_RUNTIME_DIR and HC_SESSION (hc resolved on the core's own PATH), and then sweeps. A core with many terminals
+ * (a delivery-review core: 113 processes) carries more processes than the sweep's cap, and a sweep over the cap signals none: the
+ * core outlived its watchdog. Without an HC_SESSION, or with no hc on the core's PATH, it arms the sweep alone, as before. While the
+ * owner lives it sends no hc command, so a stand-in hc that logs its calls (hc-private-core-start-budget.test.ts) sees only the
+ * helper's own. Where the environment cannot be swept (neither /proc nor `ps -E`), it arms nothing.
  */
+import { spawnSync } from "node:child_process";
 import { isAbsolute, relative } from "node:path";
 import { canSweepEnviron, pidsWithEnv, reapWhenOwnerDies } from "./orphan-reaper.js";
 
@@ -20,6 +25,7 @@ const sleepSync = (ms: number): void => { Atomics.wait(new Int32Array(new Shared
 
 export class PrivateCoreGuard {
   private readonly entry: string;
+  private readonly hcCore: { hc: string; runtimeDir: string; session: string } | null;
   private reaper: { disarm: () => void } | null = null;
 
   /** `root` is the core's own fresh temp root: the runtime dir must be inside it, or the entry could name processes that are not this core's. */
@@ -31,6 +37,9 @@ export class PrivateCoreGuard {
       throw new Error(`private core guard: XDG_RUNTIME_DIR ${runtime} is not inside the core's own root ${root}, so it cannot select only this core's processes`);
     }
     this.entry = `XDG_RUNTIME_DIR=${runtime}`;
+    const session = env.HC_SESSION;
+    const hc = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8", env: { PATH: env.PATH ?? "" } }).stdout?.trim() ?? "";
+    this.hcCore = session && /^[A-Za-z0-9._-]+$/.test(session) && isAbsolute(hc) ? { hc, runtimeDir: runtime, session } : null;
   }
 
   /**
@@ -40,7 +49,7 @@ export class PrivateCoreGuard {
    */
   arm(): void {
     if (this.reaper || !canSweepEnviron()) return;
-    this.reaper = reapWhenOwnerDies({ environ: [this.entry], label: this.label });
+    this.reaper = reapWhenOwnerDies({ environ: [this.entry], hcCores: this.hcCore ? [this.hcCore] : [], label: this.label });
   }
 
   /** After `hc server stop`: disarms once no process carries the core's entry (within `withinMs`). Otherwise it stays armed. */

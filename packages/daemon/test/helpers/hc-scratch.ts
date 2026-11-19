@@ -356,7 +356,10 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
   let reaper: { disarm: () => void } = { disarm: () => {} };
   const arm = () => {
     reaper.disarm();
-    reaper = reapWhenOwnerDies({ environ: canSweepEnviron() ? [sessionEntry] : [], identities, label: "hc-scratch", ownerPid: options.ownerPid });
+    // workspaces-1lk: the core is first stopped through its own `hc server stop` (its runtime dir and session): a core over the
+    // watchdog's selection cap is otherwise left whole.
+    const hcCores = isAbsolute(hcBin) ? [{ hc: hcBin, runtimeDir: dirs.runtime, session }] : [];
+    reaper = reapWhenOwnerDies({ environ: canSweepEnviron() ? [sessionEntry] : [], identities, hcCores, label: "hc-scratch", ownerPid: options.ownerPid });
   };
   const record = (): void => {
     const pids = statusPids(run) ?? [];
