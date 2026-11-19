@@ -4,9 +4,17 @@
 // (helpers/private-core-guard.ts); six test files started a core of their own the same way (a fresh root, hcServerUntilUp, a stop in
 // afterAll) with none. They now arm a PrivateCoreGuard on the core's env; this census keeps the next one from starting a core without.
 //
-// Structural, over every daemon test source (the TypeScript parser, no type checker). A direct start is a call of hcServerUntilUp or
-// hcServerUntilUpResult, or any call that passes the array ["server", "start" | "restart"]. Its env is the start's second argument
-// (hcServerUntilUp(hc, env, verb)) or the `env` property of an object argument. It is guarded when the same file assigns
+// workspaces-djh: six cli real-hc tests did the same (cores left behind a killed run), two of them through a verb that starts a core
+// implicitly, so the census covers every package's tests and counts those verbs.
+//
+// Structural, over every test source of packages/{daemon,cli,tui,ui}/test (the TypeScript parser, no type checker). A direct start is a
+// call of hcServerUntilUp or hcServerUntilUpResult, any call that passes the array ["server", "start" | "restart"], or a spawn of the hc
+// binary itself (spawn, spawnSync, execFile, execFileSync of HC, hc or "hc") with a verb that starts a core when none is running:
+// ["ls", ...], ["run", ...] or ["server", "status", ...] (measured on hc 0.1.x: each started a private core; `--version` and
+// `server stop` did not). Those verbs through a scratch core's own wrapper (s.run([...])) are not counted: that core is the wrapper's,
+// with its own reaper. Its env is the start's second argument (hcServerUntilUp(hc, env, verb)) or the `env` property of an object
+// argument; a name declared as `{ ...other, ... }` stands for `other` unless it sets XDG_RUNTIME_DIR itself (the guard selects by
+// that entry alone). It is guarded when the same file assigns
 // `new PrivateCoreGuard(<that env, the same expression text>, ...)` to a name or a property and calls `.arm()` on that name or property,
 // in source order: the guard is built, then armed, then the start (a guard armed after the start leaves the window open). Source order
 // approximates run order: a start inside a function written above the arm but called before it would pass; no test has that shape.
@@ -18,13 +26,14 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-const TEST_DIR = fileURLToPath(new URL(".", import.meta.url));
+const PACKAGES = fileURLToPath(new URL("../../", import.meta.url));
+const TEST_ROOTS = ["daemon/test", "cli/test", "tui/test", "ui/test"];
 
 function testSources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = join(dir, e.name);
     if (e.isDirectory()) return e.name === "node_modules" ? [] : testSources(full);
-    return /\.(ts|mts|cts)$/.test(e.name) ? [full] : [];
+    return /\.(ts|tsx|mts|cts)$/.test(e.name) ? [full] : [];
   });
 }
 
@@ -39,6 +48,16 @@ const calleeName = (call: ts.CallExpression): string | null => ts.isIdentifier(c
 const startsServer = (arg: ts.Expression): boolean => ts.isArrayLiteralExpression(arg) && arg.elements.length >= 2
   && ts.isStringLiteral(arg.elements[0]!) && arg.elements[0].text === "server"
   && ts.isStringLiteral(arg.elements[1]!) && ["start", "restart"].includes(arg.elements[1].text);
+const SPAWNS = ["spawn", "spawnSync", "execFile", "execFileSync"];
+const HC_PROGRAM = /^(?:this\.)?(?:HC|hc)!?$|^["'`]hc["'`]$/;
+const words = (arg: ts.Expression | undefined): string[] => arg && ts.isArrayLiteralExpression(arg)
+  ? arg.elements.map((e) => ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) ? e.text : "") : [];
+/** A spawn of the hc binary with a verb that starts a core when none is running. */
+const autostartsCore = (call: ts.CallExpression, name: string | null, source: ts.SourceFile): boolean => {
+  if (name === null || !SPAWNS.includes(name) || !call.arguments[0] || !HC_PROGRAM.test(call.arguments[0].getText(source))) return false;
+  const [verb, sub] = words(call.arguments[1]);
+  return verb === "ls" || verb === "run" || (verb === "server" && sub === "status");
+};
 
 export interface CoreStart { line: number; env: string | null; guarded: boolean }
 
@@ -48,7 +67,13 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
   const guards: Array<{ holder: string; env: string; at: number }> = []; // holder: a name or a property, as written
   const arms: Array<{ holder: string; at: number }> = [];
   const starts: Array<{ line: number; env: string | null; at: number }> = [];
+  const alias = new Map<string, string>(); // `const x = { ...y, ... }` with no XDG_RUNTIME_DIR of its own: x selects y's core
   walk(source, (n) => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && ts.isObjectLiteralExpression(n.initializer)) {
+      const [first, ...rest] = n.initializer.properties;
+      const ownRuntime = rest.some((p) => !ts.isSpreadAssignment(p) && p.name?.getText(source) === "XDG_RUNTIME_DIR");
+      if (first && ts.isSpreadAssignment(first) && !ownRuntime) alias.set(n.name.text, first.expression.getText(source));
+    }
     const holderOf = (node: ts.Node): string | null => {
       const p = node.parent;
       if (p && ts.isVariableDeclaration(p) && ts.isIdentifier(p.name)) return p.name.text;
@@ -63,7 +88,7 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
     const name = calleeName(n);
     if (name === "arm" && ts.isPropertyAccessExpression(n.expression)) arms.push({ holder: n.expression.expression.getText(source), at: n.getStart(source) });
     const isHelper = name !== null && START_HELPERS.includes(name);
-    if (!isHelper && !n.arguments.some(startsServer)) return;
+    if (!isHelper && !n.arguments.some(startsServer) && !autostartsCore(n, name, source)) return;
     let env: string | null = isHelper && n.arguments.length >= 2 && !ts.isArrowFunction(n.arguments[0]!) ? n.arguments[1]!.getText(source) : null;
     for (const arg of n.arguments) {
       if (!ts.isObjectLiteralExpression(arg)) continue;
@@ -74,23 +99,25 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
     }
     starts.push({ line: source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1, env, at: n.getStart(source) });
   });
-  return starts.map(({ line, env, at }) => ({ line, env, guarded: env !== null && guards.some((g) => g.env === env
+  const resolve = (env: string): string => { for (let i = 0; i < 8 && alias.has(env); i++) env = alias.get(env)!; return env; };
+  return starts.map(({ line, env, at }) => ({ line, env, guarded: env !== null && guards.some((g) => resolve(g.env) === resolve(env)
     && arms.some((a) => a.holder === g.holder && g.at < a.at && a.at < at)) }));
 }
 
 /** Starts that need no guard of their own, by file: how many, and why. The tree must match this exactly. */
 const NEEDS_NO_GUARD: Record<string, { count: number; why: string }> = {
-  "helpers/hc-scratch.ts": { count: 2, why: "hcServerUntilUp's own body (each of its callers is censused), and startHcScratch, which arms reapWhenOwnerDies on the core's runtime dir before it starts the core (o9o.90)" },
-  "hc-connect-core.real.test.ts": { count: 1, why: "the foreign core shares the PrivateCore's runtime dir, so that core's guard selects it" },
-  "hc-launch-refusal.real.test.ts": { count: 1, why: "a restart of a startHcScratch core, whose own reaper selects it by its runtime dir" },
-  "hc-version-swap.real.test.ts": { count: 1, why: "a restart of a startHcScratch core, whose own reaper selects it by its runtime dir" },
-  "hc-scratch.test.ts": { count: 1, why: "macOS only: hc is expected to refuse the start (exit 2), and a core it did start is stopped at once" },
+  "daemon/test/helpers/hc-scratch.ts": { count: 2, why: "hcServerUntilUp's own body (each of its callers is censused), and startHcScratch, which arms reapWhenOwnerDies on the core's runtime dir before it starts the core (o9o.90)" },
+  "daemon/test/hc-connect-core.real.test.ts": { count: 1, why: "the foreign core shares the PrivateCore's runtime dir, so that core's guard selects it" },
+  "daemon/test/hc-launch-refusal.real.test.ts": { count: 1, why: "a restart of a startHcScratch core, whose own reaper selects it by its runtime dir" },
+  "daemon/test/hc-version-swap.real.test.ts": { count: 1, why: "a restart of a startHcScratch core, whose own reaper selects it by its runtime dir" },
+  "daemon/test/launch-failure-scenarios.integration.test.ts": { count: 1, why: "`hc ls` on the scenario's own core while the scenario daemon is up; its env is the scaffold's (OPENRIG_HOME=<scaffold>), which the scenario daemon's reaper selects (helpers/scenario-daemon.ts, environ), so a core it started would be reaped too" },
+  "daemon/test/hc-scratch.test.ts": { count: 1, why: "macOS only: hc is expected to refuse the start (exit 2), and a core it did start is stopped at once" },
 };
 
-describe("every private hc core a test starts itself is guarded against its worker's death (workspaces-wzl)", () => {
+describe("every private hc core a test starts itself is guarded against its worker's death (workspaces-wzl, workspaces-djh)", () => {
   it("the tree: each direct start is guarded by a PrivateCoreGuard on its own env, or listed with its reason, and the list is exact", () => {
-    const all = testSources(TEST_DIR).filter((f) => !f.endsWith("private-core-guard-census.test.ts"))
-      .map((f) => ({ file: relative(TEST_DIR, f).replace(/\\/g, "/"), starts: coreStarts(f, readFileSync(f, "utf8")) }))
+    const all = TEST_ROOTS.flatMap((root) => testSources(join(PACKAGES, root))).filter((f) => !f.endsWith("private-core-guard-census.test.ts"))
+      .map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), starts: coreStarts(f, readFileSync(f, "utf8")) }))
       .filter((f) => f.starts.length > 0);
     const guarded = all.flatMap((f) => f.starts.filter((s) => s.guarded).map((s) => `${f.file}:${s.line}`));
     const unguarded: Record<string, number> = {};
@@ -99,6 +126,11 @@ describe("every private hc core a test starts itself is guarded against its work
     // Positive control: the guarded starts are found (the six files of this unit and the two PrivateCore helpers), so a matching
     // unguarded list cannot come from a census that finds nothing.
     expect(guarded.length, JSON.stringify(guarded)).toBeGreaterThanOrEqual(10);
+    // workspaces-djh: the cli files that start a core are found, every one guarded (their implicit starts included).
+    expect([...new Set(guarded.filter((g) => g.startsWith("cli/")).map((g) => g.replace(/:\d+$/, "")))].sort()).toEqual([
+      "cli/test/chatroom-hc-core.real.test.ts", "cli/test/destroy-enumeration-failure.real.test.ts", "cli/test/destroy-hc.real.test.ts",
+      "cli/test/hc-core-probe.real.test.ts", "cli/test/hc-health.real.test.ts", "cli/test/shared-tui.real.test.ts",
+    ]);
   });
 
   const PRE = `import { PrivateCoreGuard } from "./helpers/private-core-guard.js";\n`;
@@ -121,6 +153,18 @@ describe("every private hc core a test starts itself is guarded against its work
     ["an arm between two starts guards only the later one", `const guard = new PrivateCoreGuard(env, root, "t"); hcServerUntilUp(HC, env, "start"); guard.arm(); hcServerUntilUp(HC, env, "restart");`, [false, true]],
     ["an arm before the guard is built", `this.guard.arm(); this.guard = new PrivateCoreGuard(this.env, this.root, "t"); hcServerUntilUp(this.hc, this.env, "start");`, [false]],
     ["a restart later in the file, under the guard armed before the first start", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); hcServerUntilUp(HC, env, "start"); hcServerUntilUp(HC, env, "restart");`, [true, true]],
+    // workspaces-djh: verbs that start a core implicitly, spawned on the hc binary itself.
+    ["hc ls with no guard starts a core", `spawnSync(HC, ["ls", "--json"], { env, encoding: "utf8" });`, [false]],
+    ["hc ls under an armed guard", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); spawnSync(HC, ["ls", "--all", "--json"], { env });`, [true]],
+    ["hc run --bg by name, no guard", `execFileSync("hc", ["run", "--bg", "--", "sh"], { env });`, [false]],
+    ["hc server status, no guard", `spawnSync(HC!, ["server", "status", "--json"], { env });`, [false]],
+    ["hc --version starts nothing", `execFileSync(HC, ["--version"], { env });`, []],
+    ["another program's run is not hc's", `spawnSync("npm", ["run", "build"], { env });`, []],
+    ["a scratch core's own wrapper is not counted", `s.run(["ls", "--json"]); scratch.run(["run", "--bg", "sh"]);`, []],
+    // An env built by spreading another selects the same core, unless it sets its own runtime dir.
+    ["a spread copy of the guarded env", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); const cleanEnv = { ...env }; hcServerUntilUp(HC, cleanEnv, "start");`, [true]],
+    ["a spread copy with more entries", `const guard = new PrivateCoreGuard(env2, root, "t"); guard.arm(); const callerEnv = { ...env2, ...secrets }; spawnSync(HC, ["run", "--bg"], { env: callerEnv });`, [true]],
+    ["a spread copy that sets its own runtime dir", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); const other = { ...env, XDG_RUNTIME_DIR: elsewhere }; hcServerUntilUp(HC, other, "start");`, [false]],
   ] as const)("%s", (_name, body, want) => {
     expect(coreStarts("row.ts", PRE + body).map((s) => s.guarded)).toEqual(want);
   });

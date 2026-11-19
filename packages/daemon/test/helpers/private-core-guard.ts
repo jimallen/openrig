@@ -33,7 +33,11 @@ export class PrivateCoreGuard {
     this.entry = `XDG_RUNTIME_DIR=${runtime}`;
   }
 
-  /** Arms the watchdog once, before the core starts; later calls keep the one already armed. */
+  /**
+   * Arms the watchdog once, before the core starts; later calls keep the one already armed. Arm it before this process's own env
+   * carries any core's XDG_RUNTIME_DIR (a test that copies the core's env into process.env): the watchdog inherits process.env,
+   * and one that held a core's runtime dir would be selected, and killed, by that core's guard (workspaces-djh).
+   */
   arm(): void {
     if (this.reaper || !canSweepEnviron()) return;
     this.reaper = reapWhenOwnerDies({ environ: [this.entry], label: this.label });

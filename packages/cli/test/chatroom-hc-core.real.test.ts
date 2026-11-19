@@ -11,6 +11,7 @@ import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-
 import type { StatusDeps } from "../src/commands/status.js";
 import { mkHcTestRoot, hcServerUntilUp } from "../../daemon/test/helpers/hc-scratch.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
+import { PrivateCoreGuard } from "../../daemon/test/helpers/private-core-guard.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -48,6 +49,14 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
     PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `w31${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
+  /** The second core of the control row, under r2. */
+  const env2: NodeJS.ProcessEnv = {
+    PATH: process.env.PATH, HOME: join(root, "h2"), HC_SESSION: `w31c${process.pid}`,
+    XDG_CONFIG_HOME: join(root, "c2"), XDG_DATA_HOME: join(root, "d2"), XDG_STATE_HOME: join(root, "s2"), XDG_RUNTIME_DIR: join(root, "r2"),
+  };
+  // workspaces-djh: each guard reaps its core (serve, hold, terminal programs) if the worker dies before the core is stopped.
+  const guard = new PrivateCoreGuard(env, root, "chatroom-hc-core.real");
+  const guard2 = new PrivateCoreGuard(env2, root, "chatroom-hc-core.real:control");
   const saved = { ...process.env };
   const socket = () => resolveHcSocket(env);
   let server: http.Server;
@@ -55,6 +64,10 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
 
   beforeAll(async () => {
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
+    // Before any core can start, and before process.env carries env: a watchdog inherits process.env, and one holding a core's
+    // runtime dir would be selected by that core's guard.
+    guard.arm();
+    guard2.arm();
     for (const k of Object.keys(process.env)) if (/^(HC_|XDG_)/.test(k) || k === "HOME") delete process.env[k];
     Object.assign(process.env, env);
     for (const name of SECRETS) process.env[name] = SECRET_VALUE(name);
@@ -70,6 +83,8 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
   afterAll(() => {
     server.close();
     spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
+    guard.releaseWhenStopped();  // a core not seen stopped keeps its guard, which reaps it when the worker exits
+    guard2.releaseWhenStopped();  // the control row stops its own core in its finally
     for (const k of Object.keys(process.env)) delete process.env[k];
     Object.assign(process.env, saved);
     rmSync(root, { recursive: true, force: true });
@@ -123,10 +138,6 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
   it("control: the unguarded `hc run` from a caller holding the secrets starts a core that hands them to a terminal (the hazard the guard closes)", async () => {
     const dirs = ["h2", "c2", "d2", "s2", "r2"];
     for (const d of dirs) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
-    const env2: NodeJS.ProcessEnv = {
-      PATH: process.env.PATH, HOME: join(root, "h2"), HC_SESSION: `w31c${process.pid}`,
-      XDG_CONFIG_HOME: join(root, "c2"), XDG_DATA_HOME: join(root, "d2"), XDG_STATE_HOME: join(root, "s2"), XDG_RUNTIME_DIR: join(root, "r2"),
-    };
     const file2 = join(root, "control-env.txt");
     try {
       expect(existsSync(resolveHcSocket(env2))).toBe(false);

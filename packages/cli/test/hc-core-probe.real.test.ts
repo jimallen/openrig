@@ -7,6 +7,7 @@ import { hcCoreListening, hcCoreListeningSync } from "../src/hc-core-probe.js";
 import { defaultHcLabels } from "../src/commands/whoami.js";
 import { resolveSharedTerminal } from "../src/shared-tui.js";
 import { mkHcTestRoot } from "../../daemon/test/helpers/hc-scratch.js";
+import { PrivateCoreGuard } from "../../daemon/test/helpers/private-core-guard.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -18,16 +19,20 @@ describe.skipIf(!HC)("a CLI read never starts an hc core (private core)", () => 
     PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `f6${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
+  // workspaces-djh: reaps this core (serve, hold, terminal programs) if the worker dies before afterAll stops it.
+  const guard = new PrivateCoreGuard(env, root, "hc-core-probe.real");
   const saved = { ...process.env };
   const socket = () => resolveHcSocket(env);
 
   beforeAll(() => {
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
+    guard.arm();  // before any core can start: hcServerUntilUp, or an hc verb that autostarts one
     for (const k of Object.keys(process.env)) if (/^(HC_|XDG_)/.test(k) || k === "HOME") delete process.env[k];
     Object.assign(process.env, env);
   });
   afterAll(() => {
     spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
+    guard.releaseWhenStopped();  // a core not seen stopped keeps its guard, which reaps it when the worker exits
     for (const k of Object.keys(process.env)) delete process.env[k];
     Object.assign(process.env, saved);
     rmSync(root, { recursive: true, force: true });
