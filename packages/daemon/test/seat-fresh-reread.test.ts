@@ -1,6 +1,7 @@
 // OF-32 stage 2: `rig seat launch --fresh` re-reads the rig's spec as it is now. The live failure: a rig launched
 // from a spec library link (library -> current -> release <sha>) kept delivering the first release's role and
 // culture to every fresh seat, because fresh launch replayed the absolute paths stored at first launch.
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -21,7 +22,7 @@ import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { reanchorShippedSpecPath } from "../src/domain/builtin-startup-files.js";
-import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
@@ -740,9 +741,9 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       expect(outcome.ok && (outcome.result.warnings ?? []).filter((w) => w.includes("not a trusted spec source"))).toEqual([]);
     });
 
-    it("an instantiator wired with no trust at all refuses a recorded source: it never fails open", async () => {
+    it("an instantiator that trusts no root refuses a recorded source: it never fails open (workspaces-c2w: trust is required; no roots is the old absent default)", async () => {
       const seat = await launchRig();
-      (inst as unknown as { deps: { specSourceTrust?: unknown } }).deps.specSourceTrust = undefined;
+      (inst as unknown as { deps: { specSourceTrust?: unknown } }).deps.specSourceTrust = specSourceTrustOf(nodeSpecSourceFiles, undefined);
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "no trust wired" });
       expect(result).toMatchObject({ ok: false, code: "startup_source_untrusted" });
       expect(delivered).toEqual([]);

@@ -2,6 +2,8 @@
 // whose path inside the install's specs folder is a link pointing OUT of it must be refused at preflight, not only later at the
 // instantiator's resolve. The running install's specs folder is runningShippedSpecsRoot (builtin-startup-files.ts); this file points it at
 // a fake install so the link can be planted without touching the real one.
+import type { GuardedReadOps } from "../src/domain/credential-file.js";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -33,7 +35,7 @@ beforeAll(() => {
 });
 afterAll(() => { fs.rmSync(base, { recursive: true, force: true }); });
 
-const noFiles: AgentResolverFsOps = { readFile: (p: string) => { throw new Error(`Not found: ${p}`); }, exists: () => false };
+const noFiles: AgentResolverFsOps & { guardedRead: GuardedReadOps } = { readFile: (p: string) => { throw new Error(`Not found: ${p}`); }, exists: () => false, guardedRead: nodeGuardedReadOps };
 const yaml = (cultureFile: string) => {
   const spec: PodRigSpec = {
     version: "0.2", name: "c7-rig", cultureFile,
