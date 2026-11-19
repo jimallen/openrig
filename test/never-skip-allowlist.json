@@ -342,6 +342,12 @@
   "when": "process.platform === \"win32\""
  },
  {
+  "file": "packages/daemon/test/fork-hexagonal-upstream-ref.test.ts",
+  "kind": "runIf",
+  "task": "workspaces-3bz: the baseline tool's CLI takes no fork ref as upstream > sync with no --upstream is refused before it scans or writes (fork clone only: origin is the fork)",
+  "when": "origin is jimallen/openrig (forkClone): elsewhere a bare sync is allowed and would rewrite the tracked baseline under the other tests"
+ },
+ {
   "file": "packages/daemon/test/git-worktree-shim.test.ts",
   "kind": "skipIf",
   "task": "git-worktree-shim > real_git: the first git on PATH that is not this shim > bash:3.2 with no /usr/bin/git: resolves the next git on PATH, no stderr, no exec loop (NOT RUN without docker and the bash:3.2 image)",

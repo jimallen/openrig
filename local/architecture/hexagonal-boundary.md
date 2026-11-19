@@ -2,8 +2,9 @@
 
 **Fork-owned.** This page, `hexagonal-baseline.txt` beside it, `packages/daemon/test/fork-hexagonal-boundary.test.ts` and
 `packages/daemon/test/helpers/fork-hexagonal-boundary.ts` exist only on the fork (jimallen/openrig). Upstream
-(mvschwarz/openrig, the git remote `origin`) has none of them and none of them is proposed upstream. OF-223; Jim's
-decision: "enforce + ratchet". Measured at fork commit `eb2fe398`.
+(mvschwarz/openrig) has none of them and none of them is proposed upstream. In the fork's clones the git remote `origin`
+is the fork itself, not upstream (see *Which commit is upstream*, below). OF-223; Jim's decision: "enforce + ratchet".
+Measured at fork commit `eb2fe398`.
 
 Why here and not in `ARCHITECTURE.md`: that file is upstream's, and this rule is the fork's. `local/` is the fork's directory for what is not for upstream
 (`local/README.md`). `docs/` is not used: its guard admits only `docs/as-built/`, `docs/reference/` (which ships to every
@@ -140,7 +141,7 @@ remove violations without writing a port.
 
 ## How the rule applies: fix on touch
 
-Upstream (origin/main) is a source of ideas, not a merge target: the fork does not merge origin/main whole; a good upstream
+Upstream (mvschwarz/openrig) is a source of ideas, not a merge target: the fork does not merge upstream's main whole; a good upstream
 change is ported selectively, as a fork unit. So no daemon domain file has special status because of where it came from.
 
 - **New violations** are forbidden in every domain file.
@@ -163,7 +164,7 @@ change is ported selectively, as a fork unit. So no daemon domain file has speci
 Each baseline line carries an origin tag, recorded once when the baseline was seeded. It is history, not a rule: it says
 whether the violation came from upstream's code or the fork's, and nothing treats the two differently. A line is
 `upstream` when an upstream copy of the file has the same target at the same or a stronger kind (`value` is stronger than
-`type`); otherwise it is `fork`. The upstream copies are origin/main's and the merge base's, each read at the file's own
+`type`); otherwise it is `fork`. The upstream copies are the upstream ref's (`--upstream`) and the merge base's, each read at the file's own
 path, at the path it had before a fork rename, and at the path upstream renamed it to; each copy's relative imports are
 resolved from its own path. The attribution scans the upstream blobs with the same parser (no blame, so a moved or
 reformatted line still matches).
@@ -189,15 +190,33 @@ added is `sync`, when a unit ports an upstream change (below) or renames a file 
 and only for violations upstream's own code has. **Never add a line by hand.**
 
 **The review rule for a diff that adds a baseline line.** The reviewer deletes the added lines and runs `sync` (from the
-repository root, with `origin` fetched). A genuine upstream line comes back byte-identical; a fork line is refused with
-exit 1 and nothing is written. Only lines `sync` reproduces are accepted.
+repository root, with the same `--upstream <ref>` the unit names in its hand-back). A genuine upstream line comes back
+byte-identical; a fork line is refused with exit 1 and nothing is written. Only lines `sync` reproduces are accepted.
 
 The same scanner runs from the command line (from the repository root):
 
 ```sh
 node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts check   # what the test compares, as text
-node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts sync [--upstream origin/main]
+node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts sync --upstream f8f3aff68   # or another local upstream ref
 ```
+
+### Which commit is upstream
+
+In the fork's clones `origin` is the fork (jimallen/openrig). `sync` and `init` used to default to `--upstream origin/main`,
+which there is the fork's own main, and the merge base of HEAD with it is a fork commit too: `sync` compared the fork with
+itself, so a fork violation already on the fork's main would have been tagged `upstream` and accepted (workspaces-3bz).
+Now both commands decide the ref before they scan or write anything:
+
+- with no `--upstream`, when `origin` is the fork or there is no `origin`, they refuse (exit 2, nothing written);
+- an explicit ref on a remote whose URL is the fork (`origin/main` in a fork clone) is refused the same way;
+- any other explicit ref is used as given; it must already resolve in this clone, because the tool fetches nothing;
+- in a clone whose `origin` is not the fork, `origin/main` is still the default.
+
+The ref every fork clone has is the **fork base, `f8f3aff68`** (named in workspaces-3bz): an upstream commit, authored by
+upstream's maintainer, that the fork's history contains. With it the merge base is that same commit, so the upstream copies are upstream's code as of the
+fork base. An upstream change made after the fork base therefore reads as the fork's and is refused; porting newer
+upstream code needs a local ref that holds it. Nobody fetches from or pushes to mvschwarz/openrig for this (the house
+no-touch rule). If a port needs upstream code this clone does not have, that is a question for Jim, through the CoS.
 
 ## Porting an upstream change
 
@@ -205,11 +224,13 @@ A unit that ports a change from upstream brings upstream's code into the fork, a
 The ported code is upstream's design; whether to fix it now or keep it as upstream wrote it is the porting unit's call,
 within its scope.
 
-1. `git fetch origin`, then port the change (cherry-pick, or rewrite it) as a fork unit.
+1. Port the change (cherry-pick, or rewrite it) as a fork unit, from a commit this clone already has (*Which commit is
+   upstream*, above).
 2. If the census test reports new violations in what you ported and you keep them, run
-   `node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts sync`. It:
+   `node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts sync --upstream <ref>`, with the upstream
+   commit you ported from (or the fork base `f8f3aff68` when that holds the code), and name the ref in your hand-back. It:
    - **prunes** every stale line and **tightens** lines whose import became type-only, printing each;
-   - **adds**, tagged `upstream`, each new violation that an upstream copy of the file (origin/main's, or the merge base's,
+   - **adds**, tagged `upstream`, each new violation that an upstream copy of the file (the ref's, or the merge base's,
      following renames) also has;
    - **refuses** the rest (exit 1, printed with the fix, and nothing written): an import upstream's copy does not have is
      the fork's own, and the fork adds no new violation. Fix it with a port, then run `sync` again.
@@ -218,4 +239,5 @@ within its scope.
 When nothing was ported and no file with an `upstream`-origin line was renamed, `sync` only prunes and tightens, so it is
 also the quick way to clear stale lines after any change. After a committed rename of such a file it also re-records that
 file's lines at the new path, tagged `upstream`.
-It needs the `origin/main` ref; the test does not.
+In a fork clone it needs `--upstream <ref>` (without one it refuses, exit 2, and writes nothing); the test reads no git
+state.

@@ -16,7 +16,9 @@
  *
  * Run as a script (from the repository root); `sync` is for porting an upstream change:
  *   node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts check
- *   node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts sync [--upstream origin/main]
+ *   node --import tsx packages/daemon/test/helpers/fork-hexagonal-boundary.ts sync --upstream <a local commit with upstream's code>
+ * In the fork's clones `origin` is the fork, so `sync` and `init` need an explicit --upstream there (workspaces-3bz): the fork
+ * base FORK_BASE, or a local ref someone gave this clone. This tool never fetches anything.
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -337,8 +339,9 @@ export function describeComparison(c: Comparison): string {
       "  To fix one you wrote: declare what the domain needs as a port (an interface or type) in src/domain, implement it in",
       "  src/adapters, and wire the adapter in src/startup.ts; a domain service takes the port in its constructor. Do not add",
       "  the line to the baseline.",
-      `  If you ported it from upstream and keep it, run \`${SYNC_COMMAND}\`: it adds only the violations an upstream copy of the`,
-      "  file (origin/main's or the merge base's, following renames) also has, marked upstream, and refuses the rest.",
+      `  If you ported it from upstream and keep it, run \`${SYNC_COMMAND} --upstream <ref>\` (a local commit with upstream's code; the fork`,
+      `  base is ${FORK_BASE}): it adds only the violations an upstream copy of the file (that ref's or the merge base's, following`,
+      "  renames) also has, marked upstream, and refuses the rest.",
     );
   }
   if (c.stale.length > 0) {
@@ -408,7 +411,7 @@ export function gitRenames(from: string, to: string, repoRoot = REPO_ROOT): Map<
 /**
  * The upstream copies of a fork file, following renames: the same path, the path the file had at the merge base when the
  * fork renamed it, and the path upstream moved that file to. Measured at eb2fe398: the fork renamed
- * src/domain/claim-service.ts to src/domain/session-reconciler.ts, and a merge of origin/main puts upstream's
+ * src/domain/claim-service.ts to src/domain/session-reconciler.ts, and a merge of upstream's main puts upstream's
  * claim-service.ts changes into session-reconciler.ts; by path alone they read as the fork's.
  */
 export function gitUpstreamSources(sha: string, base: string, repoRoot = REPO_ROOT): UpstreamCopies[] {
@@ -450,11 +453,62 @@ export function planSync(violations: readonly Violation[], baseline: readonly Ba
   return { entries, pruned: c.stale, tightened: c.tightened, added: upstream, refused: fork };
 }
 
+/** The fork's own repository: a remote whose URL names it holds the fork's code, never upstream's (workspaces-3bz). */
+export const FORK_REPOSITORY = "jimallen/openrig";
+/** The upstream commit the fork was based on (workspaces-3bz): an upstream ref every fork clone has without fetching. */
+export const FORK_BASE = "f8f3aff68";
+
+/** Whether a remote URL names the fork (https or ssh form, with or without `.git`). */
+export function isForkUrl(url: string): boolean {
+  const repo = url.trim().replace(/\/+$/, "").replace(/\.git$/, "").replace(/^[a-z+]+:\/\/[^/]+\//i, "").replace(/^[^@/]+@[^:/]+:/, "");
+  return repo.toLowerCase() === FORK_REPOSITORY;
+}
+
+/**
+ * The upstream ref `sync` and `init` read (workspaces-3bz), as a pure function of the flag and the clone's remotes (name ->
+ * URL). In the fork's clones `origin` is the fork, so the old default (`origin/main`) compared the fork with itself: every
+ * violation the fork's main already had would be tagged `upstream`. So:
+ * - no `--upstream` and `origin` is the fork (or there is no `origin`): refused, naming `--upstream ${FORK_BASE}`;
+ * - an explicit ref on a remote whose URL is the fork (`origin/main` here): refused the same way, since it is the fork's code;
+ * - any other explicit ref is used as given (it must resolve in this clone; nothing is fetched);
+ * - no `--upstream` and `origin` is some other repository: `origin/main`, as before.
+ */
+export function chooseUpstreamRef(explicit: string | undefined, remotes: Readonly<Record<string, string>>): { ok: true; ref: string } | { ok: false; message: string } {
+  const advice = `Name a commit that holds upstream's code and that this clone already has: \`--upstream ${FORK_BASE}\` (the fork base) or a local ref someone gave you. Never fetch upstream for this; the tool fetches nothing.`;
+  if (explicit !== undefined) {
+    const remote = Object.keys(remotes).find((name) => explicit.startsWith(`${name}/`) || explicit.startsWith(`refs/remotes/${name}/`));
+    if (remote !== undefined && isForkUrl(remotes[remote]!)) {
+      return { ok: false, message: `refusing --upstream ${explicit}: the remote ${remote} is the fork (${remotes[remote]}), so it holds the fork's own code, not upstream's. ${advice}` };
+    }
+    return { ok: true, ref: explicit };
+  }
+  const origin = remotes["origin"];
+  if (origin === undefined) return { ok: false, message: `refusing: no --upstream, and this clone has no origin. ${advice}` };
+  if (isForkUrl(origin)) {
+    return { ok: false, message: `refusing: no --upstream, and origin is the fork (${origin}), so origin/main is the fork's own code, not upstream's. ${advice}` };
+  }
+  return { ok: true, ref: "origin/main" };
+}
+
+/** This clone's remotes, name -> URL. */
+export function gitRemotes(): Record<string, string> {
+  let out = "";
+  try {
+    out = execFileSync("git", ["-C", REPO_ROOT, "config", "--get-regexp", "^remote\\..*\\.url$"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch { return {}; }   // exit 1: no remote at all
+  const remotes: Record<string, string> = {};
+  for (const line of out.split("\n")) {
+    const m = /^remote\.(.+)\.url (.+)$/.exec(line.trim());
+    if (m) remotes[m[1]!] = m[2]!;
+  }
+  return remotes;
+}
+
 function verifyRef(ref: string): string {
   try {
     return execFileSync("git", ["-C", REPO_ROOT, "rev-parse", "--verify", `${ref}^{commit}`], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   } catch {
-    throw new Error(`upstream ref ${ref} does not resolve; run \`git fetch origin\` first (origin is mvschwarz/openrig)`);
+    throw new Error(`upstream ref ${ref} does not resolve in this clone. Name a commit it already has (the fork base is ${FORK_BASE}); this tool fetches nothing.`);
   }
 }
 
@@ -468,6 +522,13 @@ function upstreamCommits(ref: string): { sha: string; base: string } {
 function main(argv: string[]): number {
   const [command = "check", ...rest] = argv;
   const flag = (name: string): string | undefined => { const i = rest.indexOf(name); return i >= 0 ? rest[i + 1] : undefined; };
+  // workspaces-3bz: the upstream ref is decided before anything is scanned or written.
+  let upstreamRef = "";
+  if (command === "sync" || command === "init") {
+    const chosen = chooseUpstreamRef(flag("--upstream"), gitRemotes());
+    if (!chosen.ok) { console.error(chosen.message); return 2; }
+    upstreamRef = chosen.ref;
+  }
   const scan = scanDomain();
   const baselineText = (() => { try { return readFileSync(BASELINE_PATH, "utf8"); } catch { return null; } })();
   console.log(`scanned ${scan.files.length} domain files; ${scan.violations.length} violations (${scan.statements} statements)`);
@@ -486,7 +547,7 @@ function main(argv: string[]): number {
 
   if (command === "init") {
     if (baselineText !== null) { console.error(`refusing: ${BASELINE_PATH} exists (init seeds a baseline once; use sync)`); return 2; }
-    const ref = flag("--upstream") ?? "origin/main";
+    const ref = upstreamRef;
     const { sha, base } = upstreamCommits(ref);
     const { upstream, fork } = attributeToUpstream(scan.violations, ...gitUpstreamSources(sha, base));
     writeFileSync(BASELINE_PATH, formatBaseline([...upstream.map((v) => ({ ...v, origin: "upstream" as const })), ...fork.map((v) => ({ ...v, origin: "fork" as const }))]));
@@ -496,7 +557,7 @@ function main(argv: string[]): number {
 
   if (command === "sync") {
     if (baselineText === null) { console.error(`no baseline at ${BASELINE_PATH}`); return 2; }
-    const ref = flag("--upstream") ?? "origin/main";
+    const ref = upstreamRef;
     const { sha, base } = upstreamCommits(ref);
     const plan = planSync(scan.violations, parseBaseline(baselineText), ...gitUpstreamSources(sha, base));
     console.log(`against ${ref} (${sha}) and the merge base (${base}): pruned ${plan.pruned.length} stale, tightened ${plan.tightened.length}, added ${plan.added.length} upstream`);
@@ -512,7 +573,7 @@ function main(argv: string[]): number {
     return 0;
   }
 
-  console.error("usage: fork-hexagonal-boundary.ts check | sync [--upstream <ref>] | init [--upstream <ref>]");
+  console.error(`usage: fork-hexagonal-boundary.ts check | sync [--upstream <ref>] | init [--upstream <ref>] (in a fork clone --upstream is required; the fork base is ${FORK_BASE})`);
   return 2;
 }
 

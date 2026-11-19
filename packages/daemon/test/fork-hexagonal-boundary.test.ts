@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, GLOBAL_FETCH, RULE_DOC, SYNC_COMMAND, attributeToUpstream, classifyEdge, compareToBaseline, describeComparison,
+  BASELINE_PATH, DAEMON_ROOT, DOMAIN_DIR, FORK_BASE, GLOBAL_FETCH, RULE_DOC, SYNC_COMMAND, attributeToUpstream, chooseUpstreamRef, classifyEdge, compareToBaseline,
+  describeComparison, isForkUrl,
   formatBaseline, parseBaseline, planSync, scanDomain, scanGlobalFetch, scanImports, violationKey, violationsInSource, type BaselineEntry, type Violation,
 } from "./helpers/fork-hexagonal-boundary.js";
 
@@ -395,5 +396,61 @@ describe("the global fetch: HTTP from the domain is a violation like an infrastr
     const specifiers = scanImports("src/domain/hosts/read-through.ts", source).edges.map((e) => e.specifier);
     expect(specifiers.length).toBeGreaterThan(0);
     expect(specifiers.filter((s) => s === "hono" || s.startsWith("hono/"))).toEqual([]);
+  });
+});
+
+// workspaces-3bz: in the fork's clones `origin` is the fork, so the old default (`--upstream origin/main`) compared the fork with
+// itself. The ref is decided by chooseUpstreamRef before anything is scanned or written; the CLI runs are in
+// fork-hexagonal-upstream-ref.test.ts.
+describe("workspaces-3bz: which ref sync and init take as upstream", () => {
+  const FORK_HTTPS = "https://github.com/jimallen/openrig.git";
+  const OTHER = "https://github.com/example-org/openrig.git";
+
+  it("the fork base is the commit the bead names", () => {
+    expect(FORK_BASE).toBe("f8f3aff68");
+  });
+
+  it.each([
+    [FORK_HTTPS, true], ["https://github.com/jimallen/openrig", true], ["https://github.com/jimallen/openrig/", true],
+    ["git@github.com:jimallen/openrig.git", true], ["ssh://git@github.com/jimallen/openrig.git", true], ["https://github.com/JimAllen/OpenRig.git", true],
+    [OTHER, false], ["https://github.com/jimallen/openrig-extra.git", false], ["https://github.com/notjimallen/openrig.git", false],
+    ["https://github.com/jimallen/openrig.git.bak", false],
+  ] as const)("isForkUrl(%s) is %s", (url, fork) => {
+    expect(isForkUrl(url)).toBe(fork);
+  });
+
+  it("no --upstream and origin is the fork: refused, naming the fork base and that nothing is fetched", () => {
+    const out = chooseUpstreamRef(undefined, { origin: FORK_HTTPS });
+    expect(out.ok).toBe(false);
+    const message = (out as { message: string }).message;
+    expect(message).toContain("origin is the fork");
+    expect(message).toContain(`--upstream ${FORK_BASE}`);
+    expect(message).toContain("fetches nothing");
+  });
+
+  it("no --upstream and no origin: refused", () => {
+    expect(chooseUpstreamRef(undefined, {})).toMatchObject({ ok: false, message: expect.stringContaining("no origin") });
+    expect(chooseUpstreamRef(undefined, { mirror: OTHER })).toMatchObject({ ok: false });
+  });
+
+  it.each(["origin/main", "refs/remotes/origin/main", "origin/release-7"])("an explicit %s on the fork's remote is refused", (ref) => {
+    expect(chooseUpstreamRef(ref, { origin: FORK_HTTPS })).toMatchObject({ ok: false, message: expect.stringContaining(`refusing --upstream ${ref}`) });
+  });
+
+  it("the fork's remote under another name is refused too", () => {
+    expect(chooseUpstreamRef("mine/main", { origin: OTHER, mine: "git@github.com:jimallen/openrig.git" })).toMatchObject({ ok: false });
+  });
+
+  it.each([FORK_BASE, "upstream-base", "v1.2.3"])("an explicit local ref %s is taken as given in a fork clone", (ref) => {
+    expect(chooseUpstreamRef(ref, { origin: FORK_HTTPS })).toEqual({ ok: true, ref });
+  });
+
+  it("a ref on a remote that is not the fork is taken as given", () => {
+    expect(chooseUpstreamRef("other/main", { origin: FORK_HTTPS, other: OTHER })).toEqual({ ok: true, ref: "other/main" });
+  });
+
+  it("control: a clone whose origin is not the fork keeps origin/main as the default", () => {
+    expect(chooseUpstreamRef(undefined, { origin: OTHER })).toEqual({ ok: true, ref: "origin/main" });
+    expect(chooseUpstreamRef("origin/main", { origin: OTHER })).toEqual({ ok: true, ref: "origin/main" });
   });
 });
