@@ -5,7 +5,7 @@
 // that stored it. The facts arrive already checked by parsePdaUsageFact (cost and basis agree, J-5); this store
 // writes them as given and derives nothing.
 import type { Database } from "better-sqlite3";
-import type { PdaUsageFact } from "../adapters/pda-runner-protocol.js";
+import type { PdaUsageFact } from "./runner-vocabulary.js";
 
 export function hasPdaUsageEntriesTable(db: Database): boolean {
   try {

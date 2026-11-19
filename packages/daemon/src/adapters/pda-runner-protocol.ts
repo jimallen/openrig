@@ -13,120 +13,41 @@
 
 import nodePath from "node:path";
 
-export const PDA_RUNTIME = "pda";
-export const PDA_RESUME_TYPE = "pda_agent";
-
-// ── The binding: which pda agent a seat drives, and where ─────────────────────
-
-/** pda's agent-name rule, pinned by value (pda `app.mjs:22` NAME_PATTERN). OpenRig never imports pda. */
-export const PDA_AGENT_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-/** pda's root agent (`app.mjs:23` ROOT_NAME = "main"), pinned by value. A seat may never bind it (Jim, J-1). */
-export const PDA_ROOT_AGENT = "main";
-/** pda binds 127.0.0.1 only (`main.mjs:60`); this is its default port. */
-export const PDA_DEFAULT_BASE_URL = "http://127.0.0.1:8150";
-
-export interface PdaBinding {
-  agent: string;
-  /** Always the canonical loopback form `http://127.0.0.1:<port>`, no trailing slash. */
-  baseUrl: string;
-}
-
-// Canonical form only: no leading zero, so two spellings of one port can never compare unequal.
-const LOOPBACK_BASE_URL = /^http:\/\/127\.0\.0\.1:([1-9][0-9]{0,4})$/;
-
-/** The ONE loopback rule. The schema (L2b), the runner's --base-url check (L1a) and the resume-token
- *  validator (L2a) all call this, so "loopback only" cannot drift between its three sites. `localhost` is a
- *  name and `[::1]` could never connect to pda; both are refused, as are https, paths, userinfo and ports
- *  outside 1-65535. */
-export function isPdaLoopbackBaseUrl(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  const m = LOOPBACK_BASE_URL.exec(value);
-  if (!m) return false;
-  const port = Number(m[1]);
-  return port >= 1 && port <= 65535;
-}
-
-export type PdaAgentNameProblem = "not_a_string" | "pattern" | "root_agent";
-
-/** Why `value` cannot name a pda agent a seat may bind, or null when it can. */
-export function pdaAgentNameProblem(value: unknown): PdaAgentNameProblem | null {
-  if (typeof value !== "string") return "not_a_string";
-  if (!PDA_AGENT_NAME_PATTERN.test(value)) return "pattern";
-  if (value === PDA_ROOT_AGENT) return "root_agent";
-  return null;
-}
-
-// ── The `pda:` member block of a rig spec (schema rule; L2b wires it into rigspec-schema.ts) ──
-
-/** The closed key set of a member's `pda:` block. */
-export const PDA_SPEC_BLOCK_KEYS = ["agent", "base_url"] as const;
-
-export type PdaSpecBlockResult =
-  | { ok: true; binding: PdaBinding }
-  | { ok: false; errors: string[] };
-
-/** Validate a member's `pda:` block. `agent` is required and has NO default; `agent: main` is refused
- *  (J-1). `base_url` is optional, defaults to PDA_DEFAULT_BASE_URL, and must be `http://127.0.0.1:<port>`.
- *  Unknown keys are refused. `where` prefixes every error (e.g. `pods[0].members[1].pda`). */
-export function parsePdaSpecBlock(raw: unknown, where = "pda"): PdaSpecBlockResult {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
-    return { ok: false, errors: [`${where}: must be a mapping with a required 'agent'`] };
-  }
-  const block = raw as Record<string, unknown>;
-  const errors: string[] = [];
-  for (const key of Object.keys(block)) {
-    if (!(PDA_SPEC_BLOCK_KEYS as readonly string[]).includes(key)) {
-      errors.push(`${where}.${key}: unknown key; a pda block takes only ${PDA_SPEC_BLOCK_KEYS.join(", ")}`);
-    }
-  }
-  const agentProblem = "agent" in block ? pdaAgentNameProblem(block.agent) : "missing";
-  if (agentProblem === "missing") errors.push(`${where}.agent: required; it names the pda agent this seat drives (there is no default)`);
-  else if (agentProblem === "not_a_string" || agentProblem === "pattern") {
-    errors.push(`${where}.agent: must match ${PDA_AGENT_NAME_PATTERN.source}`);
-  } else if (agentProblem === "root_agent") {
-    errors.push(`${where}.agent: '${PDA_ROOT_AGENT}' is pda's root agent and cannot be bound to a seat`);
-  }
-  const baseUrl = "base_url" in block ? block.base_url : PDA_DEFAULT_BASE_URL;
-  if (!isPdaLoopbackBaseUrl(baseUrl)) {
-    errors.push(`${where}.base_url: must be http://127.0.0.1:<port> with a port from 1 to 65535 (pda listens on loopback only)`);
-  }
-  if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, binding: { agent: block.agent as string, baseUrl: baseUrl as string } };
-}
-
-// ── Resume token ─────────────────────────────────────────────────────────────
-
-/** The resume token names the binding: `http://127.0.0.1:<port>/agents/<agent>`. It holds no secret. */
-export function formatPdaResumeToken(binding: PdaBinding): string {
-  return `${binding.baseUrl}/agents/${binding.agent}`;
-}
-
-const RESUME_TOKEN = /^(http:\/\/127\.0\.0\.1:[1-9][0-9]{0,4})\/agents\/([^/]+)$/;
-
-/** The binding a resume token names, or null when it is not a well-formed pda token. Strict: the same
- *  loopback and agent-name rules as the spec block, so a token can never name `main` or a remote host. */
-export function parsePdaResumeToken(token: unknown): PdaBinding | null {
-  if (typeof token !== "string") return null;
-  const m = RESUME_TOKEN.exec(token);
-  if (!m) return null;
-  const [, baseUrl, agent] = m as unknown as [string, string, string];
-  if (!isPdaLoopbackBaseUrl(baseUrl) || pdaAgentNameProblem(agent) !== null) return null;
-  return { agent, baseUrl };
-}
-
-/** Review nit D4: restore resumes the TOKEN's binding. When the node's persisted spec binding
- *  (`nodes.pda_binding`, L2b) names another agent or URL, restore must say so rather than silently doing
- *  something other than the spec says. Returns the warning text, or null when they agree or the spec
- *  binding is unknown. L2a's pda resume branch emits it; pda has no fresh start, so the only rebind is to
- *  re-instantiate the seat. */
-export function pdaRestoreBindingWarning(specBinding: PdaBinding | null, tokenBinding: PdaBinding): string | null {
-  if (!specBinding) return null;
-  if (specBinding.agent === tokenBinding.agent && specBinding.baseUrl === tokenBinding.baseUrl) return null;
-  return `The seat's spec binds pda agent '${specBinding.agent}' at ${specBinding.baseUrl}, but its resume token names `
-    + `'${tokenBinding.agent}' at ${tokenBinding.baseUrl}. Restore resumes '${tokenBinding.agent}' (the token), and messages `
-    + `read for one agent are never sent to the other. To bind the seat to '${specBinding.agent}', re-instantiate the seat; `
-    + `a pda seat has no fresh start.`;
-}
+// The pda vocabulary: moved to src/domain/runner-vocabulary.ts (workspaces-31l); imported for this file and
+// re-exported so every importer of this module is unchanged.
+import {
+  type PdaBinding,
+  type PdaHeldCode,
+  isPdaHeldCode,
+  type PdaCostBasis,
+  type PdaUsageOrigin,
+  type PdaUsageTokens,
+  type PdaUsageFact,
+} from "../domain/runner-vocabulary.js";
+export {
+  PDA_RUNTIME,
+  PDA_RESUME_TYPE,
+  PDA_AGENT_NAME_PATTERN,
+  PDA_ROOT_AGENT,
+  PDA_DEFAULT_BASE_URL,
+  type PdaBinding,
+  isPdaLoopbackBaseUrl,
+  type PdaAgentNameProblem,
+  pdaAgentNameProblem,
+  PDA_SPEC_BLOCK_KEYS,
+  type PdaSpecBlockResult,
+  parsePdaSpecBlock,
+  formatPdaResumeToken,
+  parsePdaResumeToken,
+  pdaRestoreBindingWarning,
+  type PdaHeldCode,
+  PDA_HELD_CODES,
+  isPdaHeldCode,
+  type PdaCostBasis,
+  type PdaUsageOrigin,
+  type PdaUsageTokens,
+  type PdaUsageFact,
+} from "../domain/runner-vocabulary.js";
 
 // ── Seat state layout ─────────────────────────────────────────────────────────
 // <stateRoot>/<sessionName>/              dir 0700; every file 0600
@@ -252,8 +173,6 @@ export function isPdaTokenFormat(value: string): boolean {
 
 // ── Runner-state sidecar ─────────────────────────────────────────────────────
 
-/** Codes that hold the outbox head and need a person. */
-export type PdaHeldCode = "pda_message_held" | "pda_agent_missing" | "pda_unauthorized";
 export type PdaRunnerErrorCode =
   | "pda_unreachable" | "pda_unauthorized" | "pda_agent_missing" | "pda_protocol" | "pda_token_format"
   | "pda_outbox_binding_mismatch";
@@ -285,15 +204,6 @@ export interface PdaRunnerState {
   pasteLeftover?: boolean;
 }
 
-/** The held codes, in one place for the sidecar parser, the hook mapping and the RSI permission-stall predicate. */
-export const PDA_HELD_CODES: readonly PdaHeldCode[] = ["pda_message_held", "pda_agent_missing", "pda_unauthorized"];
-const HELD_CODES: ReadonlySet<string> = new Set<PdaHeldCode>(PDA_HELD_CODES);
-
-/** Is this subtype one of the codes the runner reports as a held message (`Notification/<code>`, OF-89)? The daemon
- *  maps exactly these, for a pda seat only, to needs_input. */
-export function isPdaHeldCode(value: string | null | undefined): value is PdaHeldCode {
-  return typeof value === "string" && HELD_CODES.has(value);
-}
 const ERROR_CODES: ReadonlySet<string> = new Set<PdaRunnerErrorCode>([
   "pda_unreachable", "pda_unauthorized", "pda_agent_missing", "pda_protocol", "pda_token_format", "pda_outbox_binding_mismatch",
 ]);
@@ -314,7 +224,7 @@ export function parsePdaRunnerState(raw: string): PdaRunnerState | null {
   }
   if (!isCount(s.outboxPending)) return null;
   if (s.held !== undefined && !(isObj(s.held) && typeof s.held.requestId === "string" && typeof s.held.at === "string"
-    && typeof s.held.code === "string" && HELD_CODES.has(s.held.code))) return null;
+    && typeof s.held.code === "string" && isPdaHeldCode(s.held.code))) return null;
   if (s.error !== undefined && !(isObj(s.error) && typeof s.error.at === "string"
     && typeof s.error.code === "string" && ERROR_CODES.has(s.error.code))) return null;
   if (s.exited !== undefined && !(isObj(s.exited) && typeof s.exited.at === "string"
@@ -438,13 +348,6 @@ export function sanitizeForPane(text: string): string {
 
 // ── Usage wire payload (J-3, J-5) ────────────────────────────────────────────
 
-/** Why a fact's cost is what it is. `model_priced`: pi-ai's price × tokens, stored as given (a real 0 only
- *  with 0 tokens). `declared_zero_price`: the provider declares a zero price table, so a 0 for tokens > 0 says
- *  nothing about spend and is stored as NULL. `absent`: no usable cost. */
-export type PdaCostBasis = "model_priced" | "declared_zero_price" | "absent";
-export type PdaUsageOrigin = "own" | "other" | "unknown";
-
-export interface PdaUsageTokens { input: number; output: number; cacheRead: number; cacheWrite: number }
 
 /** Jim's J-5 rule, the one place it is decided. `cost` is pi-ai's `usage.cost` object (or anything).
  *  - total > 0, finite                → total, model_priced
@@ -464,21 +367,6 @@ export function derivePdaCost(cost: unknown, tokens: PdaUsageTokens): { costTota
   return tokenSum > 0 ? { costTotal: null, costBasis: "declared_zero_price" } : { costTotal: 0, costBasis: "model_priced" };
 }
 
-/** One assistant entry's usage, as the runner posts it. Numbers and ids only: never text or tool output. */
-export interface PdaUsageFact extends PdaUsageTokens {
-  conversationId: string;
-  entryId: string;
-  entryTimestamp: string;
-  kind: "assistant";
-  provider: string | null;
-  model: string | null;
-  api: string | null;
-  responseId: string | null;
-  stopReason: string | null;
-  costTotal: number | null;
-  costBasis: PdaCostBasis;
-  origin: PdaUsageOrigin;
-}
 
 /** `POST /api/activity/pda-usage` body (L2c route). Idempotent on (conversationId, entryId). */
 export interface PdaUsagePayload {

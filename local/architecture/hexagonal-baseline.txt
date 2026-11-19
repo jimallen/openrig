@@ -158,13 +158,11 @@ src/domain/package-install-service.ts better-sqlite3 type upstream
 src/domain/package-repository.ts better-sqlite3 type upstream
 src/domain/pane-binding-observation.ts src/adapters/tmux.js type upstream
 src/domain/pane-cutover.ts src/adapters/tmux.js type upstream
-src/domain/pda-launch-reservations.ts src/adapters/pda-runner-protocol.js type fork
 src/domain/pda-release.ts better-sqlite3 type fork
 src/domain/pda-release.ts node:fs value fork
 src/domain/pda-release.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/pda-release.ts src/adapters/pda-runtime-adapter.js value fork
 src/domain/pda-usage-store.ts better-sqlite3 type fork
-src/domain/pda-usage-store.ts src/adapters/pda-runner-protocol.js type fork
 src/domain/periodic-snapshot-scheduler.ts better-sqlite3 type upstream
 src/domain/permission-drift-observer.ts better-sqlite3 type upstream
 src/domain/permission-drift-observer.ts node:child_process value upstream
@@ -268,7 +266,6 @@ src/domain/rigspec-schema.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/rigspec-schema.ts src/adapters/pi-runner-protocol.js value fork
 src/domain/rsi/event-class-source.ts better-sqlite3 type fork
 src/domain/rsi/event-sources.ts better-sqlite3 type fork
-src/domain/rsi/event-sources.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/rsi/finding-builder.ts better-sqlite3 type fork
 src/domain/rsi/health-finding-wake.ts better-sqlite3 type fork
 src/domain/rsi/human-inbox-waiting-health.ts better-sqlite3 type fork

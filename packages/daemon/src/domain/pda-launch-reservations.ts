@@ -11,7 +11,7 @@
 // runner attaches within PDA_LAUNCH_WAIT_MS), and a claim row would survive a daemon crash and hold an agent nothing
 // drives. No migration, nothing persisted, nothing to roll back. Not proven: a SECOND daemon process on one database
 // (OpenRig runs one per OPENRIG_HOME).
-import type { PdaBinding } from "../adapters/pda-runner-protocol.js";
+import type { PdaBinding } from "./runner-vocabulary.js";
 
 /** How long a successful launch keeps its claim while the database does not yet name the seat as holder. The sole
  *  production caller records the token in the same step as the launch returns; this only bounds a missed record. */
