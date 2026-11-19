@@ -20,6 +20,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now the twin has fixtures for all four routes, the rig spec's member rows (the sub-spec drawer), a feed card's proof screenshots (ProofImageViewer) and a slice's proof captures (the Proof tab's Lightbox), and it serves the spec library and its reviews. A surface can carry scripted steps (click, keyboard focus, hover, then wait for an element), so the scan covers expanded tree, portfolio and agent rows, opened cards, a focused and a hovered control. A step that cannot be done fails that scan by name.
 - `--all-rules` runs a one-off audit with every axe rule, the ones off by default and the experimental ones too, and checks that axe evaluated each. The gate judges axe's default rules, so `--check` and `--update` refuse it (exit 2).
 - Still not scanned, because nothing in the app opens them: the drawer's "system" kind, `SnapshotPanel` and `TestsVerificationTab`'s viewer.
+- `test/a11y-baseline.json` records what the new surfaces found under axe's default rules, 10 elements, each filed: landmark-unique on the skill, skill file and plugin pages (workspaces-tzq), heading-order in the sub-spec drawer (workspaces-9sg), empty-table-header in the storytelling card (workspaces-zv9).
 
 ### Internal changes with no change in behaviour (workspaces-yx6)
 

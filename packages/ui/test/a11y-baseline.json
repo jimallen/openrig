@@ -1,1 +1,38 @@
-{}
+{
+  "empty-table-header": {
+    "state: storytelling cards with every kind open [dark]": [
+      "th:nth-child(1)"
+    ],
+    "state: storytelling cards with every kind open [light]": [
+      "th:nth-child(1)"
+    ]
+  },
+  "heading-order": {
+    "dialog: sub-spec drawer (SharedDetailDrawer sub-spec) [dark]": [
+      "h3"
+    ],
+    "dialog: sub-spec drawer (SharedDetailDrawer sub-spec) [light]": [
+      "h3"
+    ]
+  },
+  "landmark-unique": {
+    "/plugins/vendored:openrig-core [dark]": [
+      ".bg-\\[hsl\\(var\\(--background\\)\\/0\\.035\\)\\]"
+    ],
+    "/plugins/vendored:openrig-core [light]": [
+      ".bg-\\[hsl\\(var\\(--background\\)\\/0\\.035\\)\\]"
+    ],
+    "/specs/skills/<review-flow> [dark]": [
+      ".bg-\\[hsl\\(var\\(--background\\)\\/0\\.035\\)\\]"
+    ],
+    "/specs/skills/<review-flow> [light]": [
+      ".bg-\\[hsl\\(var\\(--background\\)\\/0\\.035\\)\\]"
+    ],
+    "/specs/skills/<review-flow>/file/<examples/walkthrough.md> [dark]": [
+      ".bg-\\[hsl\\(var\\(--background\\)\\/0\\.035\\)\\]"
+    ],
+    "/specs/skills/<review-flow>/file/<examples/walkthrough.md> [light]": [
+      ".bg-\\[hsl\\(var\\(--background\\)\\/0\\.035\\)\\]"
+    ]
+  }
+}
