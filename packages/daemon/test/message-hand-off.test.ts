@@ -20,7 +20,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type LastHop, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
-import { DbSeatDirectory } from "../src/domain/seat-messaging/seat-directory.js";
+import { DbSeatDirectory } from "../src/db/seat-directory.js";
 
 const SEAT = "dev@hr";
 

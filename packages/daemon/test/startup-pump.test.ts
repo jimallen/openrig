@@ -17,7 +17,7 @@ import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
-import { DbSeatDirectory } from "../src/domain/seat-messaging/seat-directory.js";
+import { DbSeatDirectory } from "../src/db/seat-directory.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { StartupOrchestrator, STARTUP_TEXT_WAIT_MS, type StartupInput } from "../src/domain/startup-orchestrator.js";
 import { STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";

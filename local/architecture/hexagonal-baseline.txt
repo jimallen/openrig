@@ -305,7 +305,6 @@ src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-gate-marker.js type
 src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-gate-readers.js value fork
 src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-gate-store.js value fork
 src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-hops.js value fork
-src/domain/seat-messaging/seat-directory.ts better-sqlite3 type fork
 src/domain/seat-messaging/seat-history.ts better-sqlite3 type fork
 src/domain/seat-messaging/seat-occupant.ts better-sqlite3 type fork
 src/domain/seat-restart-env.ts node:os value fork
