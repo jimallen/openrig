@@ -1,7 +1,9 @@
 // The better-sqlite3-backed SeatDirectory (workspaces-f34): the persistence adapter for the domain's SeatDirectory port
-// (domain/seat-messaging/pump-ports.ts). Moved out of the domain so the domain no longer names Database.Database; the
-// query helpers it reads (seatRows, liveRigsNamedBy, rigHadSeat) are pure domain functions it calls as an adapter may.
-// Constructed at the composition root (startup.ts) and in the seat-messaging tests.
+// (domain/seat-messaging/pump-ports.ts). It lives here under src/adapters/ as the only code that sees better-sqlite3 for
+// the seat directory, per "Where repositories belong" (local/architecture/hexagonal-boundary.md); src/db/ stays the schema.
+// Moved out of the domain so the domain no longer names Database.Database; the query helpers it reads (seatRows,
+// liveRigsNamedBy, rigHadSeat) are pure domain functions it calls as an adapter may. Constructed at the composition root
+// (startup.ts) and in the seat-messaging tests.
 import type Database from "better-sqlite3";
 import { seatRows } from "../domain/seat-messaging/seat-occupant.js";
 import { liveRigsNamedBy, rigHadSeat } from "../domain/seat-messaging/seat-history.js";

@@ -4,7 +4,7 @@ import type { SeatDeliveryGuard } from "../seat-delivery-guard.js";
 import type { HeldBinding, HeldMessages, HoldStatus, SenderReturn, SenderReturnResult } from "./pump-ports.js";
 
 // workspaces-f34: the better-sqlite3-backed DbSeatDirectory (the SeatDirectory port's persistence adapter) moved to
-// src/db/seat-directory.ts, so this domain module no longer names Database. GuardHeldMessages and QueueSenderReturn stay
+// src/adapters/sqlite-seat-directory-repository.ts, so this domain module no longer names Database. GuardHeldMessages and QueueSenderReturn stay
 // here — they implement domain ports over domain deps (a SeatDeliveryGuard, a QueueRepository), not the database.
 
 /** The sender queue item's id, one per message, so a crash after the create repeats it on the same item (QueueRepository.create). */

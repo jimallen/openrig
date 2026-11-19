@@ -113,15 +113,14 @@ reaches much further than the files with that name: 156 domain files import `bet
   `eb2fe398` there is one, `src/domain/skill-mirror-drift.ts` (`import(pathToFileURL(scriptPath).href)`); the test pins
   that list, so a new one fails the test.
 - **Four seat-messaging repositories, deferred as fork debt (workspaces-f34, CoS 2026-11-19).** `seat-directory.ts`'s
-  `DbSeatDirectory` was moved to `src/db/seat-directory.ts` behind the domain `SeatDirectory` port. The other four
+  `DbSeatDirectory` moved to `src/adapters/sqlite-seat-directory-repository.ts` behind the domain `SeatDirectory` port;
+  its only consumer was the composition root (`startup.ts`), so the move was self-contained. The other four
   seat-messaging repositories that name `Database.Database` — `message-store.ts`, `message-ledger.ts`, `seat-history.ts`
-  and `seat-occupant.ts` — stay in the domain for now, because their query code is consumed by **upstream**-tagged files
-  on the message-delivery artery: `session-transport.ts` (an artery file — see `docs/as-built/arteries.md`),
-  `usage-series.ts` and `outbox-handler.ts`. Porting them would require editing those upstream consumers to take the
-  ports by injection; the fork-sync re-vendors upstream files, so such edits would be reverted on the next sync and
-  would not even retire the consumers' own `better-sqlite3 upstream` lines (they keep `this.db` for their other queries).
-  Jim's standing rule is never to submit upstream, so there is no upstream track. These four remain fork debt until
-  their upstream consumers are themselves ported.
+  and `seat-occupant.ts` — stay in the domain for now. Each is read by domain files that keep `better-sqlite3` for their
+  own queries — `session-transport.ts`, `outbox-handler.ts` and `rig-lifecycle-service.ts` — so porting one is a larger,
+  multi-file unit (extract the port, move the SQLite implementation to an adapter, thread it through each consumer) that
+  does not on its own retire those consumers' `better-sqlite3` lines. Each is its own later unit; this one was scoped to
+  the single clean move.
 
 ## Targets that look misplaced
 

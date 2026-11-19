@@ -22,7 +22,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type GateRecord, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
-import { DbSeatDirectory } from "../src/db/seat-directory.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";

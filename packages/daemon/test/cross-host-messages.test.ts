@@ -25,7 +25,7 @@ import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain
 import { messageRoutes } from "../src/routes/messages.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
-import { DbSeatDirectory } from "../src/db/seat-directory.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import type { HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";

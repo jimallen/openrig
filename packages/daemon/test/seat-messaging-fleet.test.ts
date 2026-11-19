@@ -14,7 +14,7 @@ import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delive
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { GuardHeldMessages, QueueSenderReturn, returnQitemId } from "../src/domain/seat-messaging/seat-directory.js";
-import { DbSeatDirectory } from "../src/db/seat-directory.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 

@@ -9,7 +9,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
-import { DbSeatDirectory } from "../src/db/seat-directory.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";

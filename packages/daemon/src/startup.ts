@@ -53,7 +53,7 @@ import { RuntimeSeatPorts } from "./domain/seat-messaging/runtime-ports.js";
 import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
 import { GuardHeldMessages, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
-import { DbSeatDirectory } from "./db/seat-directory.js";
+import { DbSeatDirectory } from "./adapters/sqlite-seat-directory-repository.js";
 import { watchdogDeliveryOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
 import { resolveOnPath } from "./adapters/tmux-exec.js";
 import { createHerdrAppCli } from "./domain/terminal/herdr-app-provider.js";

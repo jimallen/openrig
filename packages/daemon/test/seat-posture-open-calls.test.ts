@@ -23,7 +23,7 @@ import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
-import { DbSeatDirectory } from "../src/db/seat-directory.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 
 const require = createRequire(import.meta.url);
