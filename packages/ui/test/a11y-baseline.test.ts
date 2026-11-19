@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { SURFACES, type ScanRecord, type Surface, type Violation } from "../twin/capture/a11y-report.js";
 import {
-  baselineFromRecords, compareToBaseline, expectedScans, gateOutcome, parseBaseline, serializeBaseline, type A11yBaseline,
+  baselineFromRecords, compareToBaseline, expectedScans, gateOutcome, parseBaseline, plainScanOutcome, serializeBaseline, type A11yBaseline,
 } from "../twin/capture/a11y-baseline.js";
 
 const UI = path.resolve(__dirname, "..");
@@ -135,6 +135,24 @@ describe("gateOutcome --update: the baseline only shrinks", () => {
   });
 });
 
+// verify-screen N1: a scan without --check or --update must not read a broken run as a clean one.
+describe("plainScanOutcome (verify-screen N1)", () => {
+  it("a complete run exits 0, whatever it found: a plain scan reports, the gate judges", () => {
+    expect(plainScanOutcome(run(v("rule-z", "#q")), S).exitCode).toBe(0);
+  });
+  it("a failed scan exits 2 and is named", () => {
+    const records = run(); records[2] = failed("/x", "light", "timed out");
+    const o = plainScanOutcome(records, S);
+    expect(o.exitCode).toBe(2);
+    expect(o.message).toContain("failed: /x [light]");
+  });
+  it("a scan that did not run exits 2 and is named", () => {
+    const o = plainScanOutcome(run().slice(0, 3), S);
+    expect(o.exitCode).toBe(2);
+    expect(o.message).toContain("not run: /x [dark]");
+  });
+});
+
 describe("baseline file form", () => {
   it("baselineFromRecords sorts rules, scans and targets and skips failed scans", () => {
     const b = baselineFromRecords([ok("/x", "light", v("z", "#2", "#1")), ok("/", "dark", v("a", "#9")), failed("/", "light", "e")]);
@@ -191,6 +209,25 @@ describe("twin:a11y gate flags and exit codes (real scanner, no browser)", () =>
     const r = await scan("--only", "/");
     expect(r.stderr).toMatch(/chrome/i);
     expect(r.code).toBe(1);
+  }, 40_000);
+
+  // verify-screen N1: a misspelled --check used to run a plain scan that exited 0 whatever it found.
+  it("an unknown flag is refused (exit 2), so a misspelled --check never runs a plain scan", async () => {
+    const r = await scan("--chek", "--baseline", goodBaseline());
+    expect(r.stderr).toContain("unknown flag --chek");
+    expect(r.code).toBe(2);
+  }, 40_000);
+
+  it("a stray argument, or a value after a flag that takes none, is refused (exit 2)", async () => {
+    const r = await scan("--check", "yes", "--baseline", goodBaseline());
+    expect(r.stderr).toContain('unexpected argument "yes"');
+    expect(r.code).toBe(2);
+  }, 40_000);
+
+  it("a flag missing its value is refused (exit 2)", async () => {
+    const r = await scan("--check", "--baseline");
+    expect(r.stderr).toContain("--baseline needs a value");
+    expect(r.code).toBe(2);
   }, 40_000);
 
   it("--accept-new without --update is refused", async () => {

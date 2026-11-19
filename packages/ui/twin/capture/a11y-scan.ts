@@ -22,6 +22,8 @@
 //             decision). Exit codes as for --check.
 //   [--baseline <file>]  default test/a11y-baseline.json (under packages/ui).
 //   --check and --update need the whole scan, so neither takes --only.
+// Without --check or --update the scan reports and exits 0, or 2 when any scan failed or did not run (verify-screen N1).
+// An unknown flag, a stray argument, a value after a flag that takes none, or a flag missing its value exits 2.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,7 +32,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileProblem, reap, startToken, type ProcessIdentity } from "./owned-chrome.js";
 import { DIALOGS_NOT_SCANNED, NOT_SCANNED, SURFACES, crashMessage, renderMarkdown, summarizeByRule, type ScanRecord, type Surface, type Theme, type Violation } from "./a11y-report.js";
-import { THEMES, gateOutcome, parseBaseline, type A11yBaseline, type GateMode } from "./a11y-baseline.js";
+import { THEMES, gateOutcome, parseBaseline, plainScanOutcome, type A11yBaseline, type GateMode } from "./a11y-baseline.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.resolve(__dirname, "..", "..");
@@ -43,18 +45,28 @@ const OPEN_MAX_MS = 10_000;
 /** Under --check or --update every failure that is not drift is "cannot judge" (exit 2); otherwise the scanner's exit 1. */
 const GATED = process.argv.includes("--check") || process.argv.includes("--update");
 
-function fail(msg: string): never {
+function fail(msg: string, code?: 1 | 2): never {
   process.stderr.write(`twin:a11y FAILED — ${msg}\n`);
-  process.exit(GATED ? 2 : 1);
+  process.exit(code ?? (GATED ? 2 : 1));
 }
 
+/** The flags the scanner takes (verify-screen N1): those that take a value, and those that do not. */
+const VALUE_FLAGS = new Set(["out", "chrome", "only", "start-timeout-ms", "surface-timeout-ms", "build-timeout-ms", "baseline"]);
+const BOOLEAN_FLAGS = new Set(["no-sandbox", "check", "update", "accept-new"]);
+
 function parseArgs(argv: string[]) {
+  // verify-screen N1: an unknown flag, a stray argument, a value after a flag that takes none, or a flag missing its value
+  // is refused with exit 2. Ignoring them let a misspelled --check run a plain scan that exited 0 whatever it found.
   const out: Record<string, string> = {};
   for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === undefined || !a.startsWith("--")) continue;
+    const a = argv[i]!;
+    if (!a.startsWith("--")) fail(`unexpected argument ${JSON.stringify(a)}`, 2);
+    const name = a.slice(2);
+    if (BOOLEAN_FLAGS.has(name)) { out[name] = ""; continue; }
+    if (!VALUE_FLAGS.has(name)) fail(`unknown flag ${a}`, 2);
     const next = argv[i + 1];
-    if (next !== undefined && !next.startsWith("--")) { out[a.slice(2)] = next; i++; } else { out[a.slice(2)] = ""; }
+    if (next === undefined || next.startsWith("--")) fail(`${a} needs a value`, 2);
+    out[name] = next; i++;
   }
   if (!out["out"]) fail("missing required flag --out <dir>");
   const ms = (flag: string, fallback: number): number => {
@@ -307,6 +319,10 @@ async function main() {
   if (args.mode) {
     const outcome = gateOutcome(args.mode, records, baseline, surfaces, args.acceptNew);
     if (outcome.write !== undefined) writeFileSync(args.baseline, outcome.write);
+    (outcome.exitCode === 0 ? process.stdout : process.stderr).write(outcome.message + "\n");
+    process.exitCode = outcome.exitCode;
+  } else {
+    const outcome = plainScanOutcome(records, surfaces);
     (outcome.exitCode === 0 ? process.stdout : process.stderr).write(outcome.message + "\n");
     process.exitCode = outcome.exitCode;
   }

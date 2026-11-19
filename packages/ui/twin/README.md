@@ -97,6 +97,9 @@ the offending elements' selectors. `--check` runs the whole scan and compares:
 | 1 | Drift, and only drift: a violation not in the baseline (a fixed rule came back, or a new one), or a baseline entry no longer violated (stale). |
 | 2 | Cannot judge: a scan failed or did not run, Chrome did not start, no baseline file, or a bad flag. Never read this as a regression. |
 
+Without `--check` or `--update` the scan only reports: it exits 0, or 2 when any scan failed or did not run. Any run refuses
+an unknown flag, a stray argument, a value after a flag that takes none, or a flag missing its value, with exit 2.
+
 - **The baseline only shrinks.** `--update` (instead of `--check`) rewrites it from the run, refuses an incomplete run, and
   refuses a new violation unless `--accept-new` is given too. Recording a new violation is a reviewed decision, never a way to
   turn a red gate green.
@@ -107,7 +110,7 @@ the offending elements' selectors. `--check` runs the whole scan and compares:
 - The browser run takes about 15 minutes and needs Chrome, so it is not part of `npm test`: run it before merging a change
   to `packages/ui`, on a machine shared by several agents under its heavy-job queue.
 - Selectors come from axe and can change when a baselined element's markup changes; that reads as one new and one stale
-  entry. Re-run `--update` once the change is reviewed.
+  entry. Once the change is reviewed, re-run `--update --accept-new`: `--update` alone refuses the new selector.
 
 ## Known follow-up
 

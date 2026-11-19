@@ -161,3 +161,19 @@ export function gateOutcome(mode: GateMode, records: ScanRecord[], baseline: A11
     write: serializeBaseline(next),
   };
 }
+
+/**
+ * A plain scan's outcome (no --check or --update; verify-screen N1): a run in which any scan failed or did not run exits 2,
+ * so a script that forgot --check, or misspelled it, never reads a broken run as a clean one. A complete run exits 0
+ * whatever it found: a plain scan reports, the gate judges.
+ */
+export function plainScanOutcome(records: ScanRecord[], surfaces: Surface[]): { exitCode: 0 | 2; message: string } {
+  const ran = new Set(records.map((r) => scanKey(r.surface, r.theme)));
+  const failed = records.filter((r) => !r.ok).map((r) => scanKey(r.surface, r.theme));
+  const unscanned = expectedScans(surfaces).filter((k) => !ran.has(k));
+  if (failed.length === 0 && unscanned.length === 0) return { exitCode: 0, message: `twin:a11y: ${records.length} scan(s) ran, none failed` };
+  return {
+    exitCode: 2,
+    message: [`twin:a11y: INCOMPLETE: ${failed.length} scan(s) failed, ${unscanned.length} did not run`, ...failed.map((k) => `  failed: ${k}`), ...unscanned.slice(0, 20).map((k) => `  not run: ${k}`)].join("\n"),
+  };
+}

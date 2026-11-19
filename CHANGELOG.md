@@ -36,6 +36,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now `packages/ui/test/a11y-baseline.json` records every violation the scan accepts (per rule, surface and theme, the offending selectors), and `twin:a11y --check` compares a full run with it. It exits 0 on a match; 1 on drift only (a violation not in the baseline, or a baseline entry no longer violated); and 2 when the run cannot judge (a failed or missing scan, Chrome not starting, no baseline, a bad flag), so a broken browser never reads as a regression.
 - `--update` rewrites the baseline, but only downwards. It refuses an incomplete run, and a new violation needs `--accept-new` as well. Both modes refuse `--only`.
 - The baseline starts with the 116 `label-content-name-mismatch` elements on 13 surfaces that remain at release-7 642b92090; no other default rule is violated there. The decision logic is pure and tested in `npm test` (`test/a11y-baseline.test.ts`). The browser run takes about 15 minutes and is a pre-merge step for UI changes (twin README, test-layers).
+- Every run refuses an unknown flag, a stray argument, a value after a flag that takes none, and a flag missing its value (exit 2), so a misspelled `--check` cannot quietly run a plain scan. A plain scan in which any scan failed or did not run exits 2; a complete one exits 0.
 
 ### A seat whose guard cannot run refuses kill commands, and `rig doctor` names it (workspaces-o9o.173)
 
