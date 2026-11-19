@@ -162,7 +162,7 @@ const SINGLE_TESTS: Record<string, number> = {
   "daemon/test/scenario-tui-view.test.ts": 1,
   "daemon/test/scope-audit-parity.test.ts": 4,
   "daemon/test/seat-gate-runner.test.ts": 1,
-  "daemon/test/test-port-claims.test.ts": 2,
+  "daemon/test/test-port-claims.test.ts": 3, // was 2 until ef382ad59 (one rmSync(file, { force: true }))
   "tui/test/socket-collision.test.ts": 3,
 };
 
@@ -432,6 +432,9 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     ["a template command line", `import { execSync } from "node:child_process"; const command = "rm"; function f(p: string) { execSync(\`\${command} -rf \${p}\`); }`, [["`${command} -rf ${p}`", false]]],
     ["an aliased child_process call with a computed command", `import { execFileSync as run } from "node:child_process"; function f(c: string) { run(c, []); }`, [["c", false]]],
     ["a child_process function as a value", `import { execFile } from "node:child_process"; import { promisify } from "node:util"; const go = promisify(execFile);`, [["execFile", false]]],
+    // workspaces-tf5 (verify-sec attempt 3, folded into part 2): a binding of fs.promises is an fs namespace
+    ["a computed member on an imported fs.promises binding", `import { promises as fsp } from "node:fs"; function f(p: string, k: "rm") { fsp[k](p, { recursive: true }); }`, [["fsp[k](p, { recursive: true })", false]]],
+    ["a computed member on a required fs.promises binding", `const { promises: fsp } = require("node:fs"); function f(p: string, k: "rm") { fsp[k](p, { recursive: true }); }`, [["fsp[k](p, { recursive: true })", false]]],
     ["globalThis.process.execPath is node too", `import { spawn } from "node:child_process"; spawn(globalThis.process.execPath, ["-e", "1"]);`, []],
     ["another object's process.execPath is not", `import { spawn } from "node:child_process"; spawn(other.process.execPath, ["-e", "1"]);`, [["other.process.execPath", false]]],
     ["process.execPath is node, not a delete", `import { execFileSync } from "node:child_process"; function f(a: string[]) { execFileSync(process.execPath, a); }`, []],
@@ -448,6 +451,11 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(scanDeletes("a.ts", body).forcedSingle).toBe(0);
     expect(scanDeletes("a.ts", `rmSync(f, { force: true }); rmSync(g, { force: true });`).forcedSingle).toBe(2);
     expect(scanDeletes("a.ts", `eval("1"); new Function("return 1"); Function("x");`).dynamicCode).toBe(3); // CoS ruling 3
+    // workspaces-tf5: every reference counts, not only a direct call or new
+    expect(scanDeletes("a.ts", `const run = eval; run("1");`).dynamicCode).toBe(1);
+    expect(scanDeletes("a.ts", `eval.call(null, "1");`).dynamicCode).toBe(1);
+    expect(scanDeletes("a.ts", `const Fn = Function; new Fn("return 1");`).dynamicCode).toBe(1);
+    expect(scanDeletes("a.ts", `obj.eval("1"); const f = x.Function;`).dynamicCode).toBe(0); // a member named eval or Function is not the global
     // a literal rm -f of one file is a single forced delete, not a tree one (verify-sec F2)
     expect(scanDeletes("a.ts", `execFileSync("rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0 });
     expect(scanDeletes("a.ts", `execFileSync("/bin/rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0 }); // a path to rm is rm

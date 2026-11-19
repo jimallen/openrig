@@ -639,7 +639,8 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
     return null;
   };
   const bindModule = (local: string, mod: string, imported: string | null): void => {
-    if (FS_MODULES.test(mod)) { if (imported === null) fsNs.add(local); else if (FS_DELETES.has(imported)) deleteFns.set(local, imported); }
+    // workspaces-tf5: a binding of fs's `promises` export is an fs namespace too (import { promises as fsp }, { promises: fsp } = require)
+    if (FS_MODULES.test(mod)) { if (imported === null || imported === "promises") fsNs.add(local); else if (FS_DELETES.has(imported)) deleteFns.set(local, imported); }
     else if (CHILD_PROCESS.test(mod)) { if (imported === null) cpNs.add(local); else if (CP_FUNCTIONS.has(imported)) cpFns.set(local, imported); }
     else if (DELETE_MODULES.test(mod)) deleteFns.set(local, imported ?? "default");
   };
@@ -709,8 +710,10 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
 
   const visit = (n: ts.Node): void => {
     if (ts.isTypeNode(n)) return;
-    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && (n.expression.text === "eval" || n.expression.text === "Function")) dynamicCode++;
-    if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "Function") dynamicCode++;
+    // CoS ruling 3, closed in workspaces-tf5: EVERY reference to eval or Function counts, not only a direct call or `new`
+    // (const run = eval, eval.call(...), const Fn = Function; new Fn(...)). A property or member of that name is not one.
+    if (ts.isIdentifier(n) && (n.text === "eval" || n.text === "Function") && !isImportName(n)
+      && !(ts.isPropertyAccessExpression(n.parent) && n.parent.name === n)) dynamicCode++;
     if (ts.isIdentifier(n) && !isImportName(n)) {
       const del = deleteFns.get(n.text); const cp = cpFns.get(n.text);
       const asMember = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n;
