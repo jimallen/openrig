@@ -76,6 +76,8 @@ const DENY: Row[] = [
   // as no parseable pair, so ONLY "refuse a computed -c" catches it (not the alias./hooksPath checks).
   { note: "whole-value variable -c on a non-protected command", cmd: "git -c \"$GITCFG\" status" },
   { note: "whole-value computed -c on a non-protected command", cmd: "git -c \"$(cat cfg)\" worktree list" },
+  // verify-sec 2026-11-19: bash's append form GIT_CONFIG_*+=... reaches git as the same GIT_CONFIG_* env.
+  { note: "bash += GIT_CONFIG_PARAMETERS assignment", cmd: "GIT_CONFIG_PARAMETERS+=\"'alias.run'='checkout'\" git run main" },
 ];
 
 /** Every row must be allowed. */

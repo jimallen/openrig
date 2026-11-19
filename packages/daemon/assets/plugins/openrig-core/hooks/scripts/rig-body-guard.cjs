@@ -764,7 +764,9 @@ function gitConfigPair(pair) {
  *  resolved to its first word. Aliases from repo/global config are a stated limit (file header), not seen here. */
 // A command-visible git-config env assignment that injects config (and so can re-enable a hook or define an alias):
 // GIT_CONFIG_PARAMETERS, or the GIT_CONFIG_COUNT / GIT_CONFIG_KEY_<n> / GIT_CONFIG_VALUE_<n> family.
-const GIT_CONFIG_ENV_RE = /^(?:GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+)=/;
+// `\+?=` matches both `NAME=` and bash's append form `NAME+=` (which ASSIGN_RE also treats as an assignment, so it
+// reaches git as the same GIT_CONFIG_* env) — verify-sec, 2026-11-19.
+const GIT_CONFIG_ENV_RE = /^(?:GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+)\+?=/;
 
 function gitViolations(res, words) {
   if (!res || baseName(res.name) !== "git") return [];
