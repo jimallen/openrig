@@ -327,6 +327,7 @@ export function Explorer({
 
   return (
     <aside
+      aria-label="Explorer"
       data-testid="explorer"
       data-surface={surface}
       data-explorer-mode={overlayMode}

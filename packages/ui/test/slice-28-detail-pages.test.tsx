@@ -147,6 +147,9 @@ describe("SkillDetailPage — slice 28 HG-7 + HG-8 docs-browser (daemon skill-li
     });
     expect(screen.getByTestId("skill-detail-tree")).toBeTruthy();
     expect(screen.getByTestId("skill-detail-viewer")).toBeTruthy();
+    // workspaces-tzq: the tree is a complementary landmark, and so is the app's Explorer; an unnamed pair is two identical
+    // "complementary" regions to a screen reader (axe landmark-unique). The tree carries its own name.
+    expect(screen.getByRole("complementary", { name: "Skill files" })).toBe(screen.getByTestId("skill-detail-tree"));
   });
 
   it("tree lists each skill file/dir entry (HG-7 surface — ALL files, not just markdown)", async () => {
@@ -357,6 +360,9 @@ describe("PluginDetailPage — slice 28 HG-6 + HG-8 docs-browser (real file tree
     });
     expect(screen.getByTestId("plugin-detail-tree")).toBeTruthy();
     expect(screen.getByTestId("plugin-detail-viewer")).toBeTruthy();
+    // workspaces-tzq: the tree is a complementary landmark, and so is the app's Explorer; an unnamed pair is two identical
+    // "complementary" regions to a screen reader (axe landmark-unique). The tree carries its own name.
+    expect(screen.getByRole("complementary", { name: "Plugin files" })).toBe(screen.getByTestId("plugin-detail-tree"));
   });
 
   it("header strip preserves plugin metadata (name + version + runtimes + skill-count + used-by-count + source)", async () => {

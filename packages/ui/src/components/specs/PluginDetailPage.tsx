@@ -148,6 +148,7 @@ export function PluginDetailPage({ pluginId }: PluginDetailPageProps) {
         className="flex h-[calc(100%-7rem)] flex-col border border-outline-variant bg-surface-lowest/25 hard-shadow sm:flex-row"
       >
         <aside
+          aria-label="Plugin files"
           data-testid="plugin-detail-tree"
           className="w-full max-h-64 shrink-0 overflow-y-auto border-b border-outline-variant bg-surface-lowest/30 sm:w-72 sm:max-h-none sm:border-b-0 sm:border-r"
         >

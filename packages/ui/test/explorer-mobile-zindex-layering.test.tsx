@@ -149,6 +149,25 @@ describe("Explorer mobile drawer z-index layering (slice 26.B HG-8 OPT-B repair)
 // drawer is visible. OPT-D3 suppresses the mount itself for Topology
 // at narrow viewports. Pure predicate; trivially testable.
 
+// workspaces-tzq: the Explorer is a complementary landmark beside pages that have their own (the skill and plugin file
+// trees); unnamed, the two are identical regions to a screen reader (axe landmark-unique). It carries its own name.
+describe("Explorer landmark name (workspaces-tzq)", () => {
+  for (const [surface, overlayMode] of [["specs", "opaque"], ["topology", "overlay"]] as const) {
+    it(`the Explorer aside is the complementary landmark named "Explorer" (surface=${surface}, ${overlayMode})`, async () => {
+      render(
+        createAppTestRouter({
+          initialPath: "/path-for-test",
+          routes: [{ path: "/path-for-test", component: () => (
+            <Explorer open={true} onClose={() => {}} selection={null} onSelect={() => {}} desktopMode="full" surface={surface} overlayMode={overlayMode} />
+          ) }],
+        }),
+      );
+      await waitFor(() => { expect(screen.getByTestId("explorer")).toBeTruthy(); });
+      expect(screen.getByRole("complementary", { name: "Explorer" })).toBe(screen.getByTestId("explorer"));
+    });
+  }
+});
+
 describe("shouldSuppressExplorerMount (slice 26.D OPT-D3 mount-suppression predicate)", () => {
   it("Topology + narrow viewport (isWideLayout=false) → SUPPRESS mount (true)", () => {
     expect(shouldSuppressExplorerMount("topology", false)).toBe(true);

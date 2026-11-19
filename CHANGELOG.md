@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The skill and plugin pages' file trees and the Explorer are named landmarks (workspaces-tzq)
+
+- Symptom: on a skill page, a skill file page and a plugin page, a screen reader listed two identical unnamed "complementary" regions: the app's Explorer and the page's file tree (axe `landmark-unique`, 6 elements in the a11y baseline).
+- Now the Explorer is the landmark "Explorer" and the trees are "Skill files" and "Plugin files", beside the viewers' existing "Skill file" and "Plugin file". The baseline drops those 6 elements.
+
 ### Internal changes with no change in behaviour (workspaces-c2w)
 
 - c2w: the culture-file guard and the recorded-spec judge no longer import node:fs (hexagonal boundary). Every service that reads a culture, spec, plugin or guarded startup file (the instantiator, preflight, startup delivery, restore guidance, the spec library, plugin discovery, the spec-source judge) is handed the shared guarded file reader, or the `SpecSourceFiles` port, by the daemon's startup wiring, and a missing wiring no longer compiles. The reads, their order and their refusals are the same.
