@@ -186,14 +186,19 @@ while kill -0 "$owner" 2>/dev/null; do sleep 1; done
 case "$startsrc" in proc) ownerkey=$ownerstart ;; *) ownerkey=$(printf '%s\\n' "$ownerstart" | lstart_key) ;; esac
 case "$ownerkey" in ''|*[!0-9]*) ownerkey= ;; esac
 same() { [ "$(ps -o lstart= -p "$1" 2>/dev/null | sed 's/^ *//;s/ *$//')" = "$2" ] && [ "$(ps -o command= -p "$1" 2>/dev/null | sed 's/^ *//;s/ *$//')" = "$3" ]; }
-# stderr is silenced BEFORE the input is opened: a failed input redirection reports through the stderr in force at that moment (OF-274 follow-up).
-envhas() { tr '\\0' '\\n' 2>/dev/null < "$1" | grep -qxF -- "$2"; }
+# envhas ENTRY FILE...: the files whose NUL-separated records include ENTRY whole. grep opens each file itself and its stderr is silenced, so a
+# file it cannot open (another user's process, one that exited after the glob) writes nothing (OF-274 follow-up).
+# workspaces-cvt: one grep for every process. Two forks per process (tr | grep) made a sweep cost ~1 ms per process idle, and many times that under
+# full-suite load, so the first TERM went out after a test's bound had passed.
+envhas() { entry=$1; shift; [ $# -gt 0 ] || return 1; grep -lzxF -- "$entry" "$@" 2>/dev/null; }
 holders() {
   if [ -r /proc/self/environ ]; then
-    for e in /proc/[0-9]*/environ; do
+    # The list is built in this shell, with no fork, so neither grep nor the read loop below can be in it and select itself.
+    files=
+    for e in /proc/[0-9]*/environ; do [ "$e" = "/proc/$$/environ" ] || files="$files $e"; done
+    envhas "$1" $files | while read -r e; do
       p=\${e#/proc/}; p=\${p%/environ}
-      [ "$p" = "$$" ] && continue
-      envhas "$e" "$1" && echo "$p"
+      echo "$p"
     done
   else
     # awk picks the lines that name the entry; a shell read loop over this output (every process's whole environment, megabytes on a busy Mac) took seconds of CPU

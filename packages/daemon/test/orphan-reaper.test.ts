@@ -950,9 +950,12 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const readable = path.join(dir, "environ"), locked = path.join(dir, "locked");
     fs.writeFileSync(readable, "A=1\0B=2\0");
     fs.writeFileSync(locked, "B=2\0", { mode: 0o000 });
-    const run = (file: string, entry: string) => spawnSync("sh", ["-c", `${def}\nenvhas "$1" "$2"`, "w", file, entry], { encoding: "utf8" });
+    // workspaces-cvt: envhas ENTRY FILE... prints the files that hold ENTRY (one grep for every process); the stderr rule is unchanged.
+    const run = (file: string, entry: string) => spawnSync("sh", ["-c", `${def}\nenvhas "$2" "$1"`, "w", file, entry], { encoding: "utf8" });
     const found = run(readable, "B=2"), absent = run(readable, "C=3"), missing = run(path.join(dir, "gone"), "B=2");
     expect([found.status, absent.status], "positive controls: a readable file is searched").toEqual([0, 1]);
+    expect([found.stdout, absent.stdout], "it names the file that holds the entry, and only that one").toEqual([`${readable}\n`, ""]);
+    expect(run(readable, "B").status, "a whole record only: a prefix is not the entry").toBe(1);
     expect(missing.status).not.toBe(0);
     expect(missing.stderr, "a file that does not exist").toBe("");
     if (process.getuid?.() !== 0) {   // root can open a mode-000 file

@@ -107,9 +107,10 @@ describe.skipIf(!HC || !hasProcFs())("a private core does not outlive the test w
     worker.kill("SIGKILL");
     await new Promise((r) => worker.once("exit", r));
     expect(worker.signalCode).toBe("SIGKILL");
-    // The watchdog checks its owner once a second, TERMs, waits 3 s, then KILLs.
-    const deadline = Date.now() + 15_000;
-    while (before.some(sameProc) && Date.now() < deadline) await sleep(100);
+    // The watchdog checks its owner once a second, TERMs, waits 3 s, then KILLs. workspaces-cvt: its sweep is fork-bound, so under load the
+    // bound scales like every test wait.
+    const bound = waitBound(15_000);
+    while (before.some(sameProc) && !bound.expired()) await sleep(100);
     expect(before.filter(sameProc).map((p) => `${p.pid}:${p.comm}`)).toEqual([]);
     expect(existsSync(meta.root)).toBe(true); // the owner died before stop(): the root is the row's sweep to remove
   }, 60_000);
