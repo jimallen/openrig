@@ -22,7 +22,7 @@ import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
-import { RuntimeSeatPorts } from "../src/domain/seat-messaging/runtime-ports.js";
+import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 

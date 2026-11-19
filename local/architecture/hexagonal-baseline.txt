@@ -295,16 +295,6 @@ src/domain/seat-mcp-servers.ts better-sqlite3 type fork
 src/domain/seat-mcp-servers.ts node:fs value fork
 src/domain/seat-messaging/message-ledger.ts better-sqlite3 type fork
 src/domain/seat-messaging/message-store.ts better-sqlite3 type fork
-src/domain/seat-messaging/runtime-ports.ts better-sqlite3 type fork
-src/domain/seat-messaging/runtime-ports.ts node:fs value fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/codex-seat-gate.js value fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/hc-client.js type fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/hook-seat-gate.js value fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/hook-seen-store.js type fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-gate-marker.js type fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-gate-readers.js value fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-gate-store.js value fork
-src/domain/seat-messaging/runtime-ports.ts src/adapters/seat-hops.js value fork
 src/domain/seat-messaging/seat-history.ts better-sqlite3 type fork
 src/domain/seat-messaging/seat-occupant.ts better-sqlite3 type fork
 src/domain/seat-restart-env.ts node:os value fork

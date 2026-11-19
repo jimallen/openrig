@@ -29,7 +29,7 @@ import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
-import { RuntimeSeatPorts } from "../src/domain/seat-messaging/runtime-ports.js";
+import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 
 const SEAT = "dev-pi@my-rig";

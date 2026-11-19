@@ -1,18 +1,22 @@
+// The runtime composition of the domain's SeatMessagingPorts port (domain/seat-messaging/pump-ports.ts): it reads a seat's
+// runtime from the daemon DB and wires the per-runtime gate and hop adapters (seat-hops, the seat-gate readers/stores).
+// Moved here under src/adapters/ (workspaces-v3l) so the domain no longer names better-sqlite3, node:fs or any adapter for
+// this port; the domain keeps only the port. Constructed at the composition root (startup.ts) and in the seat-messaging tests.
 import fs from "node:fs";
 import type Database from "better-sqlite3";
-import { codexSeatGate } from "../../adapters/codex-seat-gate.js";
-import { hookSeatGate } from "../../adapters/hook-seat-gate.js";
-import type { HookSeenStore } from "../../adapters/hook-seen-store.js";
-import { piSeatGate } from "../../adapters/seat-gate-readers.js";
-import type { SeatMarker } from "../../adapters/seat-gate-marker.js";
-import { gateLogInFlight, seatGateLogPath } from "../../adapters/seat-gate-store.js";
-import { ClaudeSeatHop, CodexSeatHop, PiSeatHop, type ForegroundGroupOf, type HcHopInput, type HopGuard, type HopRows } from "../../adapters/seat-hops.js";
-import type { HcClient } from "../../adapters/hc-client.js";
-import type { ClaudeNativeInbox } from "../claude-native-inbox.js";
-import { seatInputPoint } from "./input-point.js";
-import type { LastHop, MessageId, SeatGate } from "./ports.js";
-import type { SeatMessagingPorts } from "./pump-ports.js";
-import type { PiSeatRunner } from "../runner-ports.js";
+import { codexSeatGate } from "./codex-seat-gate.js";
+import { hookSeatGate } from "./hook-seat-gate.js";
+import type { HookSeenStore } from "./hook-seen-store.js";
+import { piSeatGate } from "./seat-gate-readers.js";
+import type { SeatMarker } from "./seat-gate-marker.js";
+import { gateLogInFlight, seatGateLogPath } from "./seat-gate-store.js";
+import { ClaudeSeatHop, CodexSeatHop, PiSeatHop, type ForegroundGroupOf, type HcHopInput, type HopGuard, type HopRows } from "./seat-hops.js";
+import type { HcClient } from "./hc-client.js";
+import type { ClaudeNativeInbox } from "../domain/claude-native-inbox.js";
+import { seatInputPoint } from "../domain/seat-messaging/input-point.js";
+import type { LastHop, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
+import type { SeatMessagingPorts } from "../domain/seat-messaging/pump-ports.js";
+import type { PiSeatRunner } from "../domain/runner-ports.js";
 
 /** The runner sidecar as the pi hop reads it (workspaces-31l: named through the hop, not the pi runner protocol). */
 type PiHopRunnerState = NonNullable<ReturnType<ConstructorParameters<typeof PiSeatHop>[0]["runnerState"]>>;

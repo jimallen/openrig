@@ -49,7 +49,7 @@ import { MessageStore } from "./domain/seat-messaging/message-store.js";
 import { SeatMessagingHealthSource } from "./domain/seat-messaging/message-health.js";
 import { PumpHandOff } from "./domain/seat-messaging/hand-off.js";
 import { messageId } from "./domain/seat-messaging/ports.js";
-import { RuntimeSeatPorts } from "./domain/seat-messaging/runtime-ports.js";
+import { RuntimeSeatPorts } from "./adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
 import { GuardHeldMessages, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
