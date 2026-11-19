@@ -329,7 +329,8 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
   });
 
   it("a link planted at the old predictable name is never written through: its target keeps its bytes", async () => {
-    const fixed = 1_700_000_000_123;
+    // A fixed instant unique to this run (the real clock plus the pid), so the old predictable name can never collide across runs.
+    const fixed = Date.now() * 1000 + (process.pid % 1000);
     const spy = vi.spyOn(Date, "now").mockReturnValue(fixed);
     const victimDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "rxn-victim-"));
     const victim = nodePath.join(victimDir, "victim.txt");
@@ -343,8 +344,9 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
       expect(fs.readFileSync(victim, "utf8")).toBe("keep me\n");
     } finally {
       spy.mockRestore();
-      fs.rmSync(planted, { force: true });
-      fs.rmSync(victimDir, { recursive: true, force: true });
+      // Unlink the exact paths this row made, then rmdir its own directory (empty-only): no recursive delete (verify-sec nit, rxn).
+      for (const p of [planted, victim]) { try { fs.unlinkSync(p); } catch { /* not made, or already gone */ } }
+      try { fs.rmdirSync(victimDir); } catch { /* not empty or already gone: left in place */ }
     }
   });
 
