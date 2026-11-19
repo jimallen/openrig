@@ -77,21 +77,49 @@ function declaringScope(at: ts.Node, name: string): ts.Node | null {
   return null;
 }
 
-/** Every value `name` is given in `scope`, its nested functions included (a closure can assign it too). Null when it is a parameter. */
+/** `=` or a compound assignment (`+=`, `??=`, ...); a read such as `x ?? y` or `x === y` is not one. */
+const isAssignment = (k: ts.SyntaxKind): boolean => k === ts.SyntaxKind.EqualsToken
+  || (k >= ts.SyntaxKind.FirstCompoundAssignment && k <= ts.SyntaxKind.LastCompoundAssignment);
+
+/** Nodes an assignment target can sit inside (a destructuring pattern, parentheses, a type assertion) on its way to the assignment. */
+const isPatternHop = (n: ts.Node): boolean => ts.isParenthesizedExpression(n) || ts.isArrayLiteralExpression(n) || ts.isObjectLiteralExpression(n)
+  || ts.isSpreadElement(n) || ts.isSpreadAssignment(n) || ts.isPropertyAssignment(n) || ts.isShorthandPropertyAssignment(n)
+  || ts.isAsExpression(n) || ts.isNonNullExpression(n) || ts.isTypeAssertionExpression(n) || ts.isSatisfiesExpression(n);
+
+/**
+ * Every value `name` is given in `scope`, its nested functions included (a closure can assign it too). FAIL CLOSED (verify-sec F1):
+ * every occurrence of the name is classified by where it stands. Only two writes give a value: a declaration's initializer, and a
+ * plain `name = v`. Any other write (destructuring at any depth, a for..of / for..in binding or target, ++ / --, a compound
+ * assignment, a parameter or a binding element of the same name) makes it untraceable (null): such a delete must be listed.
+ */
 function valuesOf(scope: ts.Node, name: string): ts.Expression[] | null {
-  if (isFunctionLike(scope) && scope.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name)) return null;
   const values: ts.Expression[] = [];
   let unknown = false;
   const look = (c: ts.Node): void => {
-    if (ts.isVariableDeclaration(c) && ts.isIdentifier(c.name) && c.name.text === name) {
-      if (c.initializer) values.push(c.initializer);
-    } else if (ts.isBinaryExpression(c) && ts.isIdentifier(c.left) && c.left.text === name) {
-      if (c.operatorToken.kind === ts.SyntaxKind.EqualsToken) values.push(c.right); else unknown = true;
-    } else if ((ts.isPrefixUnaryExpression(c) || ts.isPostfixUnaryExpression(c)) && ts.isIdentifier(c.operand) && c.operand.text === name) {
-      unknown = true;
-    } else if (ts.isVariableDeclaration(c) && (ts.isObjectBindingPattern(c.name) || ts.isArrayBindingPattern(c.name))
-      && c.name.elements.some((e) => ts.isBindingElement(e) && ts.isIdentifier(e.name) && e.name.text === name)) {
-      unknown = true; // destructured from something: not traced
+    if (unknown) return;
+    if (ts.isIdentifier(c) && c.text === name) {
+      const p = c.parent;
+      if (ts.isVariableDeclaration(p) && p.name === c) {
+        const loop = p.parent?.parent;
+        if (loop && (ts.isForOfStatement(loop) || ts.isForInStatement(loop)) && loop.initializer === p.parent) unknown = true;
+        else if (p.initializer) values.push(p.initializer);
+      } else if ((ts.isParameter(p) || ts.isBindingElement(p)) && p.name === c) {
+        unknown = true; // a parameter, or destructured from something
+      } else if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p))
+        && (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)) {
+        unknown = true;
+      } else {
+        // Climb out of any pattern the name stands in, then see whether that pattern is the target of an assignment or a loop.
+        let top: ts.Node = c;
+        while (top.parent && isPatternHop(top.parent) && !(ts.isPropertyAssignment(top.parent) && top.parent.name === top)) top = top.parent;
+        const q = top.parent;
+        if (q && ts.isBinaryExpression(q) && q.left === top && isAssignment(q.operatorToken.kind)) {
+          if (top === c && q.operatorToken.kind === ts.SyntaxKind.EqualsToken) values.push(q.right);
+          else unknown = true; // a compound assignment, or a destructuring assignment
+        } else if (q && (ts.isForOfStatement(q) || ts.isForInStatement(q)) && q.initializer === top) {
+          unknown = true; // for (name of ...) / for ([name] of ...)
+        }
+      }
     }
     ts.forEachChild(c, look);
   };
@@ -131,20 +159,60 @@ function provableTarget(target: ts.Expression): boolean {
   return false;
 }
 
-/** Whether an options argument asks for recursion (a literal `recursive: false` does not; anything else computed does). */
+/**
+ * Whether an options argument asks for recursion. FAIL CLOSED (verify-sec F2): options that are not an object literal, or that hold a
+ * spread or a computed key anywhere, count as recursive; so does any `recursive` that is not the literal `false`. Every property is
+ * read; none returns early.
+ */
 function recursiveOption(opts: ts.Expression | undefined): "yes" | "no" {
   if (!opts) return "no";
   const o = bare(opts);
-  if (!ts.isObjectLiteralExpression(o)) return "yes"; // computed options: cannot be read, so counted
+  if (!ts.isObjectLiteralExpression(o)) return "yes";
+  let yes = false;
   for (const p of o.properties) {
-    if (ts.isShorthandPropertyAssignment(p) && p.name.text === "recursive") return "yes";
-    if (ts.isPropertyAssignment(p) && p.name.getText() === "recursive") return p.initializer.kind === ts.SyntaxKind.FalseKeyword ? "no" : "yes";
-    if (ts.isSpreadAssignment(p)) return "yes";
+    if (ts.isSpreadAssignment(p) || (p.name && ts.isComputedPropertyName(p.name))) { yes = true; continue; }
+    const named = p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name) || ts.isNoSubstitutionTemplateLiteral(p.name)) ? p.name.text : null;
+    if (named !== "recursive") continue;
+    if (!(ts.isPropertyAssignment(p) && p.initializer.kind === ts.SyntaxKind.FalseKeyword)) yes = true;
   }
-  return "no";
+  return yes ? "yes" : "no";
 }
 
-const SHELL_TREE_DELETE = /(^|[\s"'`[,(])rm\s+-[A-Za-z]*[rRf]|["'`]rm["'`]\s*,?\s*\[\s*["'`]-[A-Za-z]*[rRf]|gio\b[\s\S]{0,8}trash/;
+/** Options of rm that never make it recursive. Any other option, or one it cannot read, counts as recursive. */
+const RM_SINGLE_OPTIONS = new Set(["-f", "-i", "-v", "-d", "-fv", "-vf", "-fi", "-if", "-fd", "-df", "--force", "--verbose", "--interactive", "--dir", "--"]);
+/** An rm command word: rm, or a path ending in /rm. */
+const RM_WORD = /^(?:.*\/)?rm$/;
+const TREE_COMMANDS = /(^|[^\w-])(rimraf|trash|gio)([^\w-]|$)/;
+
+/**
+ * How a spawned command deletes, if it does: "tree" (recursive, or not readable), "single" (rm with only non-recursive options, every
+ * word a literal), or null (no delete command in it). FAIL CLOSED (verify-sec F2): `rm --recursive`, `/bin/rm -rf`, an rm whose
+ * options are computed, and rimraf / trash / gio trash all count as tree deletes.
+ */
+function shellDelete(call: ts.CallExpression, source: ts.SourceFile): "tree" | "single" | null {
+  const text = call.arguments.map((a) => a.getText(source)).join(" ");
+  if (TREE_COMMANDS.test(text)) return "tree";
+  // The words of the command: string literals in an args array, or a command string split on spaces.
+  const words: Array<string | null> = []; // null: a word that is not a literal
+  for (const a of call.arguments) {
+    const x = bare(a);
+    if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)) words.push(...x.text.split(/\s+/).filter(Boolean));
+    else if (ts.isArrayLiteralExpression(x)) for (const el of x.elements) {
+      const y = bare(el as ts.Expression);
+      words.push(ts.isStringLiteral(y) || ts.isNoSubstitutionTemplateLiteral(y) ? y.text : null);
+    }
+    else if (ts.isObjectLiteralExpression(x)) continue; // spawn options
+    else words.push(null);
+  }
+  const at = words.findIndex((w) => w !== null && RM_WORD.test(w));
+  if (at < 0) return /(^|[^\w-])rm([^\w-]|$)/.test(text) ? "tree" : null; // an rm it cannot place: counted
+  for (const w of words.slice(at + 1)) {
+    if (w === null) return "tree"; // a computed word where an option may be
+    if (!w.startsWith("-")) break;
+    if (!RM_SINGLE_OPTIONS.has(w)) return "tree";
+  }
+  return "single";
+}
 
 /** The recursive deletes in one source, and how many non-recursive forced deletes (single entries) it has. */
 export function scanDeletes(fileName: string, text: string): DeleteCensus {
@@ -167,8 +235,10 @@ export function scanDeletes(fileName: string, text: string): DeleteCensus {
         else if (n.arguments[1]) forcedSingle++;
       } else if (TREE_DELETES.test(name) && n.arguments.length >= 1) {
         add(n, n.arguments[0], provableTarget(n.arguments[0]!));
-      } else if (SPAWNS.has(name) && SHELL_TREE_DELETE.test(n.arguments.map((a) => a.getText(source)).join(" "))) {
-        add(n, n.arguments[1] ?? n.arguments[0], false); // a shell delete's target is never traced
+      } else if (SPAWNS.has(name)) {
+        const how = shellDelete(n, source);
+        if (how === "tree") add(n, n.arguments[1] ?? n.arguments[0], false); // a shell delete's target is never traced
+        else if (how === "single") forcedSingle++;
       }
     }
     ts.forEachChild(n, visit);

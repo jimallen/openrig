@@ -1,6 +1,6 @@
 // workspaces-42t: a recursive delete of a computed path deletes only what its caller made. removeOwnedTemp takes only a directory
 // makeOwnedTemp made in this process, or a path inside one. Every refusal row deletes nothing real: it runs with a recording remover.
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -38,6 +38,33 @@ describe("removeOwnedTemp deletes only what makeOwnedTemp made (workspaces-42t)"
     expect(existsSync(join(dir, "a"))).toBe(false);
     expect(existsSync(dir)).toBe(true);
     removeOwnedTemp(dir);
+  });
+
+  it("refuses a directory moved away and replaced by another at the same path (verify-sec F3), deleting nothing", () => {
+    const d = own();
+    writeFileSync(join(d, "mine"), "x");
+    const parked = foreign(); // a directory of this test's own, to park the original in
+    renameSync(d, join(parked, "moved"));
+    mkdirSync(d); // another directory at the recorded path
+    const rec = recorder();
+    try {
+      expect(() => removeOwnedTemp(d, rec)).toThrow(/no longer the one makeOwnedTemp made/);
+      expect(() => removeOwnedTemp(join(d, "inside"), rec)).toThrow(/no longer the one makeOwnedTemp made/);
+      expect(rec.removed).toEqual([]);
+    } finally {
+      rmdirSync(d); // the empty stand-in (non-recursive), then the original back where it was
+      renameSync(join(parked, "moved"), d);
+    }
+    expect(existsSync(join(d, "mine"))).toBe(true);
+  });
+
+  it("a directory it made that is already gone: nothing is deleted, and the path is no longer taken", () => {
+    const d = own();
+    rmdirSync(d);
+    const rec = recorder();
+    removeOwnedTemp(d, rec);
+    expect(rec.removed).toEqual([]);
+    expect(() => removeOwnedTemp(d, rec)).toThrow(/refusing to delete/);
   });
 
   it.each([
