@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 import BetterSqlite3, { type Database } from "better-sqlite3";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
 import { createDb } from "../src/db/connection.js";
@@ -36,7 +36,7 @@ describe("ContextMonitor", () => {
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    tmpDir = join(tmpdir(), `context-monitor-${Date.now()}`);
+    tmpDir = mkdtempSync(join(tmpdir(), "context-monitor-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
     codexHomeDir = join(tmpDir, "codex-home");
     mkdirSync(join(codexHomeDir, ".codex"), { recursive: true });

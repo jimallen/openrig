@@ -447,7 +447,7 @@ describe("createDaemon startup composition", () => {
   });
 
   it("passes daemon CLI reachability env and PATH into launched tmux sessions", async () => {
-    const shimHome = path.join(os.tmpdir(), `shim-home-${process.pid}`);
+    const shimHome = fs.mkdtempSync(path.join(os.tmpdir(), "shim-home-"));  // workspaces-42t: mkdtemp, not a guessable name
     vi.stubEnv("PATH", "/proof/openrig/bin:/usr/bin:/bin");
     vi.stubEnv("OPENRIG_PORT", "17433");
     vi.stubEnv("OPENRIG_HOST", "127.0.0.1");

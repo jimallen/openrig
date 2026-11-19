@@ -5,7 +5,7 @@ import { expandCommand } from "../src/commands/expand.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
-import { writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { writeFileSync, mkdirSync, rmSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
@@ -103,7 +103,7 @@ describe("rig expand", () => {
   afterAll(() => { server.close(); });
 
   beforeEach(() => {
-    tmpDir = join(tmpdir(), `expand-test-${Date.now()}`);
+    tmpDir = mkdtempSync(join(tmpdir(), "expand-test-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmpDir, { recursive: true });
     fragmentPath = join(tmpDir, "pod.yaml");
     writeFileSync(fragmentPath, `id: infra\nlabel: Infrastructure\nmembers:\n  - id: server\n    runtime: terminal\n    agent_ref: "builtin:terminal"\nedges: []\n`);

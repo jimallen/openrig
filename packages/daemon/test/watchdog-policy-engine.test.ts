@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,7 +95,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
         throw new Error("delivery should NOT be called for skip");
       },
     });
-    const tmp = join(tmpdir(), `wd-eng-empty-${Date.now()}-${Math.random()}`);
+    const tmp = mkdtempSync(join(tmpdir(), "wd-eng-empty-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
     try {
       const job = jobsRepo.register({
@@ -269,7 +269,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   // R1 fix (guard blocker 1): port the POC active-wake regression.
   // POC source: tests/watchdog-active-wake-interval.test.sh
   it("active-wake throttle: re-delivery suppressed during wake window; fires when window elapses", async () => {
-    const tmp = join(tmpdir(), `wd-actwake-${Date.now()}-${Math.random()}`);
+    const tmp = mkdtempSync(join(tmpdir(), "wd-actwake-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
     try {
       const job = jobsRepo.register({
@@ -352,7 +352,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   });
 
   it("active-wake throttle does NOT apply when active_wake_interval_seconds is null (every fire goes through)", async () => {
-    const tmp = join(tmpdir(), `wd-actwake-null-${Date.now()}-${Math.random()}`);
+    const tmp = mkdtempSync(join(tmpdir(), "wd-actwake-null-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
     writeFileSync(join(tmp, "ready.md"), "---\nstatus: ready\n---\n");
     try {

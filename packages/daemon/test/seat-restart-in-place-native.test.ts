@@ -54,7 +54,8 @@ function available(): boolean {
 
 // Made only where the harness can run, so a skipped run leaves no empty folder behind.
 const runnable = available();
-const root = runnable ? fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-restart-native-")) : nodePath.join(os.tmpdir(), "openrig-restart-native-unused");
+// workspaces-42t: no folder when it cannot run, so the afterAll delete removes nothing (it used to name a fixed path in the shared temp dir).
+const root = runnable ? fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-restart-native-")) : "";
 let core: HcScratch | undefined;
 const scratch = (): HcScratch => (core ??= startHcScratch());
 const host = (): HcAdapter => new HcAdapter(scratch().client());

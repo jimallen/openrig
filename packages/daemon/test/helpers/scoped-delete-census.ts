@@ -5,6 +5,8 @@
 // in its scope is a mkdtemp call, an alias of another such identifier, or null/undefined. Every other one is named by its file, its
 // enclosing function and its target text, so an allowlist can hold it with a reason (no line numbers, so a move does not stale it).
 // The TypeScript parser only; no type checker.
+import { readFileSync } from "node:fs";
+import nodePath from "node:path";
 import ts from "typescript";
 
 export interface RecursiveDelete {
@@ -33,6 +35,7 @@ const DELETE_MODULES = /^(rimraf|trash|del)$/;
 const CP_FUNCTIONS = new Set([...SPAWNS, "fork"]);
 const MKDTEMP = new Set(["mkdtempSync", "mkdtemp"]);
 const JOINS = new Set(["join", "resolve"]);
+const REALPATH = new Set(["realpathSync", "realpath", "resolve"]);
 
 const calleeName = (call: ts.CallExpression): string => ts.isIdentifier(call.expression) ? call.expression.text
   : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : "";
@@ -70,17 +73,38 @@ function enclosingName(node: ts.Node, source: ts.SourceFile): string {
   return "<module>";
 }
 
-/** The nearest scope (function body or the file) whose own statements, not a nested function's, declare `name`. */
+/** Per evaluation: a key in progress (null) is a cycle and proves nothing; a finished key keeps its answer. */
+type Memo = Map<string, boolean | null>;
+
+/** Computes the answer for `key` once per evaluation; a key reached again while in progress (a cycle) is false. */
+function memo(seen: Memo, key: string, compute: () => boolean): boolean {
+  if (seen.has(key)) return seen.get(key) ?? false;
+  seen.set(key, null);
+  const answer = compute();
+  seen.set(key, answer);
+  return answer;
+}
+
+/** One source being read, and a reader for the relative modules it imports (a helper that makes the directory may live there). */
+interface Ctx { source: ts.SourceFile; abs: string | null; load: (abs: string) => ts.SourceFile | null }
+
+/** Whether a binding (a name or a destructuring pattern, at any depth) declares `name`. */
+function bindsName(b: ts.BindingName, name: string): boolean {
+  if (ts.isIdentifier(b)) return b.text === name;
+  return b.elements.some((e) => ts.isBindingElement(e) && bindsName(e.name, name));
+}
+
+/** The nearest scope (a function or the file) that declares `name` itself (a variable or a parameter), or null. */
 function declaringScope(at: ts.Node, name: string): ts.Node | null {
   for (let n: ts.Node | undefined = at.parent; n; n = n.parent) {
     if (!(isFunctionLike(n) || ts.isSourceFile(n))) continue;
+    if (isFunctionLike(n) && n.parameters.some((p) => bindsName(p.name, name))) return n;
     let found = false;
     const look = (c: ts.Node): void => {
       if (found || (c !== n && isFunctionLike(c))) return;
-      if (ts.isVariableDeclaration(c) && ts.isIdentifier(c.name) && c.name.text === name) found = true;
+      if (ts.isVariableDeclaration(c) && bindsName(c.name, name)) found = true;
       ts.forEachChild(c, look);
     };
-    if (isFunctionLike(n) && n.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === name)) return n; // a parameter: anything
     ts.forEachChild(n, look);
     if (found) return n;
   }
@@ -97,38 +121,98 @@ const isPatternHop = (n: ts.Node): boolean => ts.isParenthesizedExpression(n) ||
   || ts.isAsExpression(n) || ts.isNonNullExpression(n) || ts.isTypeAssertionExpression(n) || ts.isSatisfiesExpression(n);
 
 /**
- * Every value `name` is given in `scope`, its nested functions included (a closure can assign it too). FAIL CLOSED (verify-sec F1):
- * every occurrence of the name is classified by where it stands. Only two writes give a value: a declaration's initializer, and a
- * plain `name = v`. Any other write (destructuring at any depth, a for..of / for..in binding or target, ++ / --, a compound
- * assignment, a parameter or a binding element of the same name) makes it untraceable (null): such a delete must be listed.
+ * How an occurrence (a name, `x.p` or `x[i]`) is used: "read"; "assign" when it is itself the left of a plain `=`, `??=` or `||=`
+ * (`value` is the right side); "destructure" when it sits in an object pattern that is directly the left of a plain `=`; or "write"
+ * for anything else that changes it (a compound assignment, a deeper or array destructuring, a for..of / for..in target, ++ / --,
+ * delete). FAIL CLOSED (verify-sec F1): only the first three are ever traced.
  */
-function valuesOf(scope: ts.Node, name: string): ts.Expression[] | null {
-  const values: ts.Expression[] = [];
+function writeKind(node: ts.Node): { kind: "read" } | { kind: "assign"; value: ts.Expression } | { kind: "destructure"; pattern: ts.ObjectLiteralExpression; value: ts.Expression } | { kind: "write" } {
+  const p = node.parent;
+  if (p && (ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p))
+    && (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)) return { kind: "write" };
+  if (p && ts.isDeleteExpression(p)) return { kind: "write" };
+  let top: ts.Node = node;
+  while (top.parent && isPatternHop(top.parent) && !(ts.isPropertyAssignment(top.parent) && top.parent.name === top)) top = top.parent;
+  const q = top.parent;
+  if (q && ts.isBinaryExpression(q) && q.left === top && isAssignment(q.operatorToken.kind)) {
+    const k = q.operatorToken.kind;
+    const plain = k === ts.SyntaxKind.EqualsToken || k === ts.SyntaxKind.QuestionQuestionEqualsToken || k === ts.SyntaxKind.BarBarEqualsToken;
+    if (top === node) return plain ? { kind: "assign", value: q.right } : { kind: "write" };
+    // one level of object pattern, directly: ({ name } = v) or ({ key: name } = v)
+    const holder = node.parent;
+    if (k === ts.SyntaxKind.EqualsToken && ts.isObjectLiteralExpression(top) && holder && holder.parent === top
+      && ((ts.isShorthandPropertyAssignment(holder) && holder.name === node && !holder.objectAssignmentInitializer)
+        || (ts.isPropertyAssignment(holder) && holder.initializer === node))) return { kind: "destructure", pattern: top, value: q.right };
+    return { kind: "write" };
+  }
+  if (q && (ts.isForOfStatement(q) || ts.isForInStatement(q)) && q.initializer === top) return { kind: "write" };
+  return { kind: "read" };
+}
+
+/**
+ * Whether function `fn` declares `name` itself (a parameter, or a var / let / const / function in its own body, nested blocks included,
+ * nested functions not): then every `name` inside it is its own binding, which cannot write the outer one (lexical scoping).
+ */
+function shadows(fn: ts.Node, name: string): boolean {
+  if (!isFunctionLike(fn)) return false;
+  if (fn.parameters.some((p) => bindsName(p.name, name))) return true;
+  let found = false;
+  const look = (c: ts.Node): void => {
+    if (found || (c !== fn && isFunctionLike(c))) return;
+    if (ts.isVariableDeclaration(c) && bindsName(c.name, name)) found = true;
+    if (ts.isFunctionDeclaration(c) && c.name?.text === name) found = true;
+    ts.forEachChild(c, look);
+  };
+  const body = (fn as ts.FunctionLikeDeclaration).body;
+  if (body) look(body);
+  return found;
+}
+
+/** A value `name` gets: an expression, each element (or each element's `key`) of an iterated expression, or `key` of an object. */
+type Given = { expr: ts.Expression } | { iterated: ts.Expression; key?: string } | { from: ts.Expression; key: string };
+
+const simpleKey = (k: string): boolean => /^[A-Za-z_$][\w$]*$/.test(k);
+
+/**
+ * Every value `name` is given in `scope`, nested functions included (a closure can assign it too). FAIL CLOSED (verify-sec F1):
+ * every occurrence of the name is classified by where it stands, and only these writes give values: a declaration's initializer; a
+ * `for (const name of a)` declaration; one level of object destructuring in a declaration (`const { key: name } = x`, also in a
+ * for..of head) or directly in an assignment (`({ key: name } = x)`), with no default and no rest; and a plain `name = v` (or `??=`,
+ * `||=`). Any other write (deeper or array destructuring, a for..in, a for..of target that is not a declaration, ++ / --, a compound
+ * assignment, a parameter) makes it untraceable (null).
+ */
+function valuesOf(scope: ts.Node, name: string): Given[] | null {
+  const values: Given[] = [];
   let unknown = false;
   const look = (c: ts.Node): void => {
-    if (unknown) return;
+    if (unknown || (c !== scope && shadows(c, name)) || ts.isTypeNode(c)) return; // its own binding of the name, or a type (names there bind nothing)
     if (ts.isIdentifier(c) && c.text === name) {
       const p = c.parent;
       if (ts.isVariableDeclaration(p) && p.name === c) {
         const loop = p.parent?.parent;
-        if (loop && (ts.isForOfStatement(loop) || ts.isForInStatement(loop)) && loop.initializer === p.parent) unknown = true;
-        else if (p.initializer) values.push(p.initializer);
-      } else if ((ts.isParameter(p) || ts.isBindingElement(p)) && p.name === c) {
-        unknown = true; // a parameter, or destructured from something
-      } else if ((ts.isPrefixUnaryExpression(p) || ts.isPostfixUnaryExpression(p))
-        && (p.operator === ts.SyntaxKind.PlusPlusToken || p.operator === ts.SyntaxKind.MinusMinusToken)) {
+        if (loop && ts.isForOfStatement(loop) && loop.initializer === p.parent) values.push({ iterated: loop.expression });
+        else if (loop && ts.isForInStatement(loop) && loop.initializer === p.parent) unknown = true;
+        else if (p.initializer) values.push({ expr: p.initializer });
+      } else if (ts.isBindingElement(p) && p.name === c) {
+        const pattern = p.parent; const decl = pattern?.parent;
+        const key = p.propertyName ? p.propertyName.getText() : name;
+        const loop = decl?.parent?.parent;
+        if (!ts.isObjectBindingPattern(pattern) || !decl || !ts.isVariableDeclaration(decl)  /* a binding pattern under a declaration is always its name */
+          || p.dotDotDotToken || p.initializer || !simpleKey(key)) unknown = true; // nested, array, rest, default or a parameter
+        else if (loop && ts.isForOfStatement(loop) && loop.initializer === decl.parent) values.push({ iterated: loop.expression, key });
+        else if (loop && ts.isForInStatement(loop)) unknown = true;
+        else if (decl.initializer) values.push({ from: decl.initializer, key });
+        else unknown = true;
+      } else if (ts.isParameter(p) && p.name === c) {
         unknown = true;
       } else {
-        // Climb out of any pattern the name stands in, then see whether that pattern is the target of an assignment or a loop.
-        let top: ts.Node = c;
-        while (top.parent && isPatternHop(top.parent) && !(ts.isPropertyAssignment(top.parent) && top.parent.name === top)) top = top.parent;
-        const q = top.parent;
-        if (q && ts.isBinaryExpression(q) && q.left === top && isAssignment(q.operatorToken.kind)) {
-          if (top === c && q.operatorToken.kind === ts.SyntaxKind.EqualsToken) values.push(q.right);
-          else unknown = true; // a compound assignment, or a destructuring assignment
-        } else if (q && (ts.isForOfStatement(q) || ts.isForInStatement(q)) && q.initializer === top) {
-          unknown = true; // for (name of ...) / for ([name] of ...)
-        }
+        const w = writeKind(c);
+        if (w.kind === "assign") values.push({ expr: w.value });
+        else if (w.kind === "destructure") {
+          const holder = c.parent as ts.ShorthandPropertyAssignment | ts.PropertyAssignment;
+          const key = ts.isShorthandPropertyAssignment(holder) ? name : holder.name.getText();
+          if (simpleKey(key)) values.push({ from: w.value, key }); else unknown = true;
+        } else if (w.kind === "write") unknown = true;
       }
     }
     ts.forEachChild(c, look);
@@ -137,36 +221,315 @@ function valuesOf(scope: ts.Node, name: string): ts.Expression[] | null {
   return unknown ? null : values;
 }
 
-/** Whether `name`, read at `at`, can only ever hold a directory made with mkdtemp (or nothing). */
-function madeByMkdtemp(at: ts.Node, name: string, seen: Set<string>): boolean {
-  if (seen.has(name)) return false;
-  seen.add(name);
+/**
+ * Whether object `name` (read at `at`) is only ever read: every occurrence other than its declarations is a property read `name.p` that
+ * is not itself written, not called, and not the object handed on. FAIL CLOSED: anything else (`name.p = v`, `f(name)`, `name.m()`,
+ * `name[k]`, a spread) could change a property after it was made.
+ */
+function objectOnlyRead(at: ts.Node, name: string): boolean {
   const scope = declaringScope(at, name);
   if (!scope) return false;
-  const values = valuesOf(scope, name);
-  if (values === null || values.length === 0) return false;
-  return values.every((v) => {
-    const e = bare(v);
-    if (e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === "undefined")) return true;
-    if (ts.isCallExpression(e) && MKDTEMP.has(calleeName(e))) return true;
-    if (ts.isIdentifier(e)) return madeByMkdtemp(e, e.text, seen);
+  let ok = true;
+  const look = (c: ts.Node): void => {
+    if (!ok || (c !== scope && shadows(c, name)) || ts.isTypeNode(c)) return; // its own binding of the name, or a type (names there bind nothing)
+    if (ts.isIdentifier(c) && c.text === name) {
+      const p = c.parent;
+      if ((ts.isVariableDeclaration(p) || ts.isBindingElement(p) || ts.isParameter(p)) && p.name === c) { /* a declaration: valuesOf rules */ }
+      else if (ts.isShorthandPropertyAssignment(p) && writeKind(c).kind !== "read") { /* an assignment to the name: valuesOf rules */ }
+      else if (writeKind(c).kind !== "read") { /* the name itself assigned: valuesOf rules */ }
+      else if (ts.isPropertyAccessExpression(p) && p.expression === c) {
+        if (writeKind(p).kind !== "read") ok = false; // name.p written
+        else if (ts.isCallExpression(p.parent) && p.parent.expression === p) ok = false; // name.m(): may change it
+      } else if (ts.isTypeQueryNode(p) || (ts.isPropertyAssignment(p) && p.name === c) || (ts.isPropertyAccessExpression(p) && p.name === c)) { /* not this name */ }
+      else ok = false; // handed on, indexed, spread, ...
+    }
+    ts.forEachChild(c, look);
+  };
+  ts.forEachChild(scope, look);
+  return ok;
+}
+
+const ELEMENT_CALLBACKS = new Set(["forEach", "map", "filter", "some", "every", "find"]);
+const ARRAY_READS = new Set(["length", "slice", "includes", "indexOf", "forEach", "map", "filter", "some", "every", "pop", "shift", "at", "join", "find"]);
+
+/** Whether array `name` (read at `at`) only ever holds made directories: it starts as [] (or made elements), every push is made, and it is
+ *  used for nothing else (no reassignment, no index write, no unshift or inserting splice, never handed to a function). */
+function arrayElementsMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo, prop: string | null = null): boolean {
+  const key = `array:${ctx.abs}:${name}:${at.pos}:${prop}`;
+  const element = (e: ts.Expression): boolean => prop === null ? madeValue(e, ctx, seen) : propertyMade(e, prop, ctx, seen);
+  return memo(seen, key, () => {
+    const scope = declaringScope(at, name);
+    if (!scope) return false;
+    let ok = true, declared = false;
+    const look = (c: ts.Node): void => {
+      if (!ok || (c !== scope && shadows(c, name)) || ts.isTypeNode(c)) return; // its own binding of the name, or a type (names there bind nothing)
+      if (ts.isIdentifier(c) && c.text === name) {
+        const p = c.parent;
+        if (ts.isVariableDeclaration(p) && p.name === c) {
+          declared = true;
+          const init = p.initializer ? bare(p.initializer) : undefined;
+          const derived = init && !ts.isArrayLiteralExpression(init) ? arraySource(init) : null; // b.filter(...), b.slice(), [...b]
+          if (derived) { if (derived.text === name || !arrayElementsMade(derived, derived.text, ctx, seen, prop)) ok = false; }
+          else if (!init || !ts.isArrayLiteralExpression(init) || !init.elements.every((e) => !ts.isSpreadElement(e) && element(e))) ok = false;
+        } else if (ts.isPropertyAccessExpression(p) && p.expression === c) {
+          const method = p.name.text; const call = p.parent;
+          if (method === "push" && ts.isCallExpression(call) && call.expression === p) {
+            if (!call.arguments.every((a) => !ts.isSpreadElement(a) && element(a))) ok = false;
+          } else if (method === "splice" && ts.isCallExpression(call) && call.expression === p) {
+            if (call.arguments.length > 2) ok = false;
+          } else if (method === "length" && ts.isBinaryExpression(call) && call.left === p) {
+            if (!(call.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isNumericLiteral(call.right) && call.right.text === "0")) ok = false; // a.length = 0 only empties it
+          } else if (!ARRAY_READS.has(method)) ok = false;
+          else if (writeKind(p).kind !== "read") ok = false; // any other member write is not traced
+        } else if (ts.isForOfStatement(p) && p.expression === c) { /* iterated */ }
+        else if (ts.isSpreadElement(p) && ts.isArrayLiteralExpression(p.parent)) { /* copied: [...a] */ }
+        else if (ts.isElementAccessExpression(p) && p.expression === c && writeKind(p).kind === "read") { /* read a[i] */ }
+        else if ((ts.isPrefixUnaryExpression(p) && p.operator === ts.SyntaxKind.ExclamationToken) || ts.isIfStatement(p)) { /* truthiness */ }
+        else if (ts.isTypeQueryNode(p) || ts.isPropertyAssignment(p) && p.name === c) { /* not a use */ }
+        else if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.expression.text === "expect" && p.arguments[0] === c) { /* read by an assertion */ }
+        else ok = false;
+      }
+      ts.forEachChild(c, look);
+    };
+    ts.forEachChild(scope, look);
+    return ok && declared;
+  });
+}
+
+/** The array a loop or a pop/shift reads from: `a`, `a.splice(...)`, `a.slice(...)`, `[...a]`; null for anything else. */
+function arraySource(e: ts.Expression): ts.Identifier | null {
+  const x = bare(e);
+  if (ts.isIdentifier(x)) return x;
+  if (ts.isCallExpression(x) && ts.isPropertyAccessExpression(x.expression) && ["splice", "slice", "reverse", "filter"].includes(x.expression.name.text)) return arraySource(x.expression.expression);
+  if (ts.isArrayLiteralExpression(x) && x.elements.length === 1 && ts.isSpreadElement(x.elements[0]!)) return arraySource(x.elements[0].expression);
+  return null;
+}
+
+/** Whether identifier `name`, read at `at`, can only ever hold a made directory (or nothing). */
+function identifierMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo): boolean {
+  const key = `id:${ctx.abs}:${name}:${declaringScope(at, name)?.pos}`;
+  return memo(seen, key, () => {
+    const scope = declaringScope(at, name);
+    if (scope && isFunctionLike(scope)) {
+      // The element parameter of a callback over a made array: a.forEach((d) => ...), a.filter((d) => ...), ...
+      const first = scope.parameters[0];
+      const call = scope.parent;
+      if (first && ts.isIdentifier(first.name) && first.name.text === name && call && ts.isCallExpression(call) && call.arguments[0] === scope
+        && ts.isPropertyAccessExpression(call.expression) && ELEMENT_CALLBACKS.has(call.expression.name.text)) {
+        const src = arraySource(call.expression.expression);
+        return src !== null && arrayElementsMade(src, src.text, ctx, seen);
+      }
+    }
+    if (scope) {
+      const values = valuesOf(scope, name);
+      if (values === null || values.length === 0) return false;
+      return values.every((g) => {
+        if ("expr" in g) {
+          // Its own earlier value adds nothing new (`x = x`, `x = x ?? made()`): by induction only the other values count.
+          const x = bare(g.expr);
+          if (ts.isIdentifier(x) && x.text === name) return true;
+          if (ts.isBinaryExpression(x) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(x.operatorToken.kind)
+            && ts.isIdentifier(bare(x.left)) && (bare(x.left) as ts.Identifier).text === name) return madeValue(x.right, ctx, seen);
+          return madeValue(g.expr, ctx, seen);
+        }
+        if ("from" in g) return propertyMade(g.from, g.key, ctx, seen);
+        const it = bare(g.iterated);
+        if (ts.isArrayLiteralExpression(it)) {
+          // for (const d of [a, b, ...c]): each element made, each spread a made array
+          return it.elements.every((el) => {
+            if (ts.isSpreadElement(el)) { const src = arraySource(el.expression); return src !== null && arrayElementsMade(src, src.text, ctx, seen, g.key ?? null); }
+            return g.key ? propertyMade(el, g.key, ctx, seen) : madeValue(el, ctx, seen);
+          });
+        }
+        const src = arraySource(g.iterated);
+        return src !== null && arrayElementsMade(src, src.text, ctx, seen, g.key ?? null);
+      });
+    }
     return false;
   });
+}
+
+/** The function named `name` in `source` (a declaration or a const holding an arrow or function expression), exported or not. */
+function findFunction(source: ts.SourceFile, name: string): ts.FunctionLikeDeclaration | null {
+  let found: ts.FunctionLikeDeclaration | null = null;
+  const look = (c: ts.Node): void => {
+    if (found) return;
+    if (ts.isFunctionDeclaration(c) && c.name?.text === name && c.body) found = c;
+    else if (ts.isVariableDeclaration(c) && ts.isIdentifier(c.name) && c.name.text === name && c.initializer) {
+      const f = bare(c.initializer);
+      if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) found = f;
+    }
+    ts.forEachChild(c, look);
+  };
+  look(source);
+  return found;
+}
+
+/** Where `name` comes from: this file's own function, or the function a relative import names in its module. */
+function resolveFunction(name: string, ctx: Ctx): { fn: ts.FunctionLikeDeclaration; ctx: Ctx } | null {
+  const own = findFunction(ctx.source, name);
+  if (own) return { fn: own, ctx };
+  if (!ctx.abs) return null;
+  for (const st of ctx.source.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !st.moduleSpecifier.text.startsWith(".")) continue;
+    const named = st.importClause?.namedBindings;
+    if (!named || !ts.isNamedImports(named)) continue;
+    const spec = named.elements.find((e) => e.name.text === name);
+    if (!spec) continue;
+    const abs = nodePath.resolve(nodePath.dirname(ctx.abs), st.moduleSpecifier.text);
+    for (const cand of [abs.replace(/\.js$/, ".ts"), abs.replace(/\.js$/, ".tsx"), abs.replace(/\.mjs$/, ".mts"), abs, `${abs}.ts`]) {
+      const source = ctx.load(cand);
+      if (!source) continue;
+      const fn = findFunction(source, (spec.propertyName ?? spec.name).text);
+      return fn ? { fn, ctx: { source, abs: cand, load: ctx.load } } : null;
+    }
+  }
+  return null;
+}
+
+/** Every value a function returns (its return statements, not a nested function's; or an arrow's expression body). */
+function returnsOf(fn: ts.FunctionLikeDeclaration): ts.Expression[] | null {
+  if (!fn.body) return null;
+  if (!ts.isBlock(fn.body)) return [fn.body];
+  const out: ts.Expression[] = [];
+  let bareReturn = false;
+  const look = (c: ts.Node): void => {
+    if (c !== fn && isFunctionLike(c)) return;
+    if (ts.isReturnStatement(c)) { if (c.expression) out.push(c.expression); else bareReturn = true; }
+    ts.forEachChild(c, look);
+  };
+  ts.forEachChild(fn.body, look);
+  return bareReturn || out.length === 0 ? null : out;
+}
+
+/** Whether every value `fnName(...)` returns is a made directory, or (with `prop`) an object whose `prop` is one. */
+function helperMade(fnName: string, prop: string | null, ctx: Ctx, seen: Memo): boolean {
+  const r = resolveFunction(fnName, ctx);
+  if (!r) return false;
+  const key = `fn:${r.ctx.abs}:${fnName}:${prop}`;
+  return memo(seen, key, () => {
+    const returns = returnsOf(r.fn);
+    if (!returns) return false;
+    return returns.every((ret) => prop === null ? madeValue(ret, r.ctx, seen) : propertyMade(ret, prop, r.ctx, seen));
+  });
+}
+
+/** Whether the object `e` evaluates to has `prop` holding a made directory. */
+function propertyMade(e: ts.Expression, prop: string, ctx: Ctx, seen: Memo): boolean {
+  const x = bare(e);
+  if (ts.isObjectLiteralExpression(x)) {
+    let last: ts.ObjectLiteralElementLike | undefined;
+    for (const p of x.properties) {
+      if (ts.isSpreadAssignment(p)) last = p;
+      else if (p.name && p.name.getText(ctx.source) === prop) last = p;
+    }
+    if (!last || ts.isSpreadAssignment(last)) return false;
+    if (ts.isPropertyAssignment(last)) return madeValue(last.initializer, ctx, seen);
+    if (ts.isShorthandPropertyAssignment(last)) return identifierMade(last.name, last.name.text, ctx, seen);
+    return false;
+  }
+  if (ts.isCallExpression(x) && ts.isIdentifier(x.expression)) return helperMade(x.expression.text, prop, ctx, seen);
+  if (ts.isIdentifier(x)) {
+    if (!objectOnlyRead(x, x.text)) return false; // a property written after the object was made: not traced
+    const scope = declaringScope(x, x.text);
+    const values = scope ? valuesOf(scope, x.text) : null;
+    return !!values && values.length > 0 && values.every((g) => "expr" in g && propertyMade(g.expr, prop, ctx, seen));
+  }
+  return false;
+}
+
+/** Whether `this.<prop>` in the class around `at` only ever holds a made directory: its initializer and every `this.<prop> =`. */
+function classFieldMade(at: ts.Node, prop: string, ctx: Ctx, seen: Memo): boolean {
+  const cls = ts.findAncestor(at, (a): a is ts.ClassLikeDeclaration => ts.isClassDeclaration(a) || ts.isClassExpression(a));
+  if (!cls) return false;
+  const key = `field:${ctx.abs}:${cls.pos}:${prop}`;
+  return memo(seen, key, () => {
+    const values: ts.Expression[] = [];
+    let ok = true;
+    for (const m of cls.members) {
+      if (ts.isPropertyDeclaration(m) && m.name.getText(ctx.source) === prop && m.initializer) values.push(m.initializer);
+      if (ts.isConstructorDeclaration(m) && m.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === prop && p.modifiers?.length)) ok = false;
+    }
+    // FAIL CLOSED: every write to a `.prop` anywhere in the file is read; only a plain `this.prop = v` inside this class gives a value.
+    const look = (c: ts.Node): void => {
+      if (ts.isPropertyAccessExpression(c) && c.name.text === prop) {
+        const w = writeKind(c);
+        const own = c.expression.kind === ts.SyntaxKind.ThisKeyword && ts.findAncestor(c, (a) => a === cls) !== undefined;
+        if (w.kind === "assign" && own) values.push(w.value);
+        else if (w.kind !== "read") ok = false;
+      }
+      ts.forEachChild(c, look);
+    };
+    look(ctx.source);
+    return ok && values.length > 0 && values.every((v) => madeValue(v, ctx, seen));
+  });
+}
+
+/** Whether dirname(`p`) is a made directory: `p` is join(<made>, "<one name>"), directly or through a name only ever given such joins. */
+function parentIsMade(p: ts.Expression, ctx: Ctx, seen: Memo): boolean {
+  const oneName = (x: ts.Expression): boolean => staysInside(x) && !/[\\/]/.test((x as ts.StringLiteral).text);
+  const isChildJoin = (x: ts.Expression): boolean => {
+    const j = bare(x);
+    return ts.isCallExpression(j) && JOINS.has(calleeName(j)) && j.arguments.length === 2 && oneName(j.arguments[1]!) && madeValue(j.arguments[0]!, ctx, seen);
+  };
+  const x = bare(p);
+  if (isChildJoin(x)) return true;
+  if (!ts.isIdentifier(x)) return false;
+  const scope = declaringScope(x, x.text);
+  const values = scope ? valuesOf(scope, x.text) : null;
+  return !!values && values.length > 0 && values.every((g) => "expr" in g && isChildJoin(g.expr));
+}
+
+/** Whether expression `v` can only evaluate to a directory made with mkdtemp, or to nothing (null, undefined). */
+function madeValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
+  const e = bare(v);
+  if (e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === "undefined")) return true;
+  if ((ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && e.text === "") return true; // "": a forced delete of it removes nothing
+  if (ts.isIdentifier(e)) return identifierMade(e, e.text, ctx, seen);
+  if (ts.isCallExpression(e) && JOINS.has(calleeName(e)) && e.arguments.length >= 2) {
+    const [base, ...rest] = e.arguments;
+    return madeValue(base!, ctx, seen) && rest.every(staysInside); // a literal path inside a made directory
+  }
+  if (ts.isConditionalExpression(e)) return madeValue(e.whenTrue, ctx, seen) && madeValue(e.whenFalse, ctx, seen);
+  if (ts.isBinaryExpression(e) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(e.operatorToken.kind)) {
+    return madeValue(e.left, ctx, seen) && madeValue(e.right, ctx, seen);
+  }
+  if (ts.isCallExpression(e)) {
+    const name = calleeName(e);
+    if (MKDTEMP.has(name)) return true;
+    if (name === "hoisted" && e.arguments.length === 1) { // vi.hoisted(() => ...) returns what its callback returns
+      const fn = bare(e.arguments[0]!);
+      if (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) { const rets = returnsOf(fn); return !!rets && rets.every((r) => madeValue(r, ctx, seen)); }
+      return false;
+    }
+    if (name === "dirname" && e.arguments.length === 1) return parentIsMade(e.arguments[0]!, ctx, seen);
+    if (REALPATH.has(name) && e.arguments.length === 1) return madeValue(e.arguments[0]!, ctx, seen); // the same directory, resolved
+    if (ts.isPropertyAccessExpression(e.expression) && ["pop", "shift"].includes(name) && e.arguments.length === 0) {
+      const src = arraySource(e.expression.expression);
+      return src !== null && arrayElementsMade(src, src.text, ctx, seen);
+    }
+    if (ts.isIdentifier(e.expression)) return helperMade(e.expression.text, null, ctx, seen);
+    return false;
+  }
+  if (ts.isPropertyAccessExpression(e)) {
+    if (e.expression.kind === ts.SyntaxKind.ThisKeyword) return classFieldMade(e, e.name.text, ctx, seen);
+    return propertyMade(e.expression, e.name.text, ctx, seen);
+  }
+  return false;
 }
 
 /** A literal path part that cannot leave the directory it is joined to. */
 const staysInside = (e: ts.Expression): boolean => (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e))
   && e.text !== "" && !e.text.startsWith("/") && !e.text.split(/[\\/]/).includes("..");
 
-function provableTarget(target: ts.Expression): boolean {
+function provableTarget(target: ts.Expression, ctx: Ctx): boolean {
   const e = bare(target);
-  if (ts.isIdentifier(e)) return madeByMkdtemp(e, e.text, new Set());
+  if (e.kind === ts.SyntaxKind.NullKeyword) return false;
   if (ts.isCallExpression(e) && JOINS.has(calleeName(e)) && e.arguments.length >= 2) {
     const [base, ...rest] = e.arguments;
-    const b = bare(base!);
-    return ts.isIdentifier(b) && madeByMkdtemp(b, b.text, new Set()) && rest.every(staysInside);
+    return madeValue(base!, ctx, new Map()) && rest.every(staysInside);
   }
-  return false;
+  return madeValue(e, ctx, new Map());
 }
 
 /**
@@ -225,8 +588,20 @@ function shellDelete(call: ts.CallExpression, source: ts.SourceFile, firstWord?:
   return "single";
 }
 
+const parsed = new Map<string, ts.SourceFile | null>();
+/** Reads and parses a module once per run; null when there is no such file. */
+function loadModule(abs: string): ts.SourceFile | null {
+  if (!parsed.has(abs)) {
+    let text: string | null = null;
+    try { text = readFileSync(abs, "utf8"); } catch { /* not this candidate */ }
+    parsed.set(abs, text === null ? null : ts.createSourceFile(abs, text, ts.ScriptTarget.Latest, true));
+  }
+  return parsed.get(abs) ?? null;
+}
+
 /**
- * The recursive deletes in one source, and how many non-recursive forced deletes (single entries) it has.
+ * The recursive deletes in one source, and how many non-recursive forced deletes (single entries) it has. `absPath`, when given, lets
+ * the census read the relative modules the source imports, so a temp-making helper defined in one is traced.
  *
  * FAIL CLOSED on how a delete is reached (verify-sec, second re-review; CoS rulings 1-2). A delete primitive (fs rm / rmSync / rmdir /
  * rmdirSync, from fs or fs/promises, and every export of rimraf, trash or del) is read as a delete only in a recognised direct call:
@@ -235,8 +610,9 @@ function shellDelete(call: ts.CallExpression, source: ts.SourceFile, firstWord?:
  * handed on as a value. A child_process function (resolved through its import, aliased or not, or a namespace / default / require
  * binding) whose command word is not a string literal is an unprovable tree delete too; one used as a value is as well.
  */
-export function scanDeletes(fileName: string, text: string): DeleteCensus {
+export function scanDeletes(fileName: string, text: string, absPath?: string): DeleteCensus {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
+  const ctx: Ctx = { source, abs: absPath ?? null, load: loadModule };
   const recursive: RecursiveDelete[] = [];
   let forcedSingle = 0;
   let dynamicCode = 0;
@@ -301,9 +677,9 @@ export function scanDeletes(fileName: string, text: string): DeleteCensus {
 
   const classify = (call: ts.CallExpression, fn: string): void => {
     if (FS_DELETES.has(fn)) {
-      if (recursiveOption(call.arguments[1]) === "yes") add(call, call.arguments[0], call.arguments[0] ? provableTarget(call.arguments[0]) : false);
+      if (recursiveOption(call.arguments[1]) === "yes") add(call, call.arguments[0], call.arguments[0] ? provableTarget(call.arguments[0], ctx) : false);
       else if (call.arguments[1]) forcedSingle++;
-    } else add(call, call.arguments[0], call.arguments[0] ? provableTarget(call.arguments[0]) : false); // rimraf / trash / del
+    } else add(call, call.arguments[0], call.arguments[0] ? provableTarget(call.arguments[0], ctx) : false); // rimraf / trash / del
   };
   /** The command word as a literal (CoS ruling 2, narrowed 17:46Z): a string literal; process.execPath (node, never a delete); or a name
    *  whose only value anywhere is one string literal (traced fail closed by valuesOf). Null for anything else. */
@@ -311,11 +687,14 @@ export function scanDeletes(fileName: string, text: string): DeleteCensus {
     const x = e ? bare(e) : undefined;
     if (!x) return null;
     if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)) return x.text;
-    if (ts.isPropertyAccessExpression(x) && ts.isIdentifier(x.expression) && x.expression.text === "process" && x.name.text === "execPath") return "node";
+    if (ts.isPropertyAccessExpression(x) && x.name.text === "execPath"
+      && (ts.isIdentifier(x.expression) && x.expression.text === "process"
+        || ts.isPropertyAccessExpression(x.expression) && x.expression.name.text === "process" && ts.isIdentifier(x.expression.expression) && x.expression.expression.text === "globalThis")) return "node"; // process.execPath, also as globalThis.process.execPath
     if (ts.isIdentifier(x)) {
       const scope = declaringScope(x, x.text);
       const values = scope ? valuesOf(scope, x.text) : null;
-      const only = values && values.length === 1 ? bare(values[0]!) : undefined;
+      const first = values && values.length === 1 ? values[0]! : undefined;
+      const only = first && "expr" in first ? bare(first.expr) : undefined;
       if (only && (ts.isStringLiteral(only) || ts.isNoSubstitutionTemplateLiteral(only))) return only.text;
     }
     return null;

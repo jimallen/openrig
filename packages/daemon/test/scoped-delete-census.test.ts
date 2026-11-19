@@ -1,5 +1,6 @@
 // workspaces-42t: a recursive delete of a computed path deletes only what its caller made. On 2026-11-19 a test mutant turned a
-// teardown into a recursive delete of /tmp. This census reads every product source (packages/*/src) with the TypeScript parser
+// teardown into a recursive delete of /tmp. This census reads every product source (packages/*/src) and every test source
+// (packages/*/test) with the TypeScript parser
 // (helpers/scoped-delete-census.ts): each recursive delete (an fs rm/rmdir whose options set `recursive`, rimraf, trash, a spawn of
 // `rm -r`/`rm -f` or `gio trash`) is either PROVABLE, its target only ever a directory the same code made with mkdtemp (or a literal
 // path inside one), or listed below by its file, its enclosing function and its target text, with the reason it deletes only what
@@ -27,10 +28,30 @@ function sources(dir: string): string[] {
   });
 }
 
+/** Reads one tree's sources and returns the unprovable recursive deletes by key, the files read, and the provable keys. */
+function census(sub: "src" | "test"): { unprovable: Record<string, number>; files: number; provable: string[]; single: Record<string, number> } {
+  // Fail closed (verify-sec F5): every package (a folder of packages/ with a package.json) has this tree, read without error and
+  // yielding files; a root that cannot be read throws here instead of dropping out.
+  const packages = readdirSync(PACKAGES, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(PACKAGES, e.name, "package.json"))).map((e) => e.name);
+  expect(packages.sort()).toEqual(expect.arrayContaining(["cli", "daemon", "tui", "ui"]));
+  const perRoot = packages.map((p) => ({ p, files: sources(join(PACKAGES, p, sub)) }));
+  for (const { p, files } of perRoot) expect(files.length, `packages/${p}/${sub} yields no source file`).toBeGreaterThan(0);
+  const files = perRoot.flatMap((r) => r.files);
+  const scans = files.map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), scan: scanDeletes(relative(PACKAGES, f).replace(/\\/g, "/"), readFileSync(f, "utf8"), f) }));
+  const found = scans.flatMap((x) => x.scan.recursive);
+  const unprovable: Record<string, number> = {};
+  for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
+  const single = Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle]));
+  // CoS ruling 3: eval and Function / new Function are refused in product sources (none existed when this was added).
+  if (sub === "src") expect(scans.filter((x) => x.scan.dynamicCode > 0).map((x) => x.file), "eval / new Function in product sources").toEqual([]);
+  return { unprovable, files: files.length, provable: found.filter((x) => x.provable).map((x) => x.key), single };
+}
+const counts = (list: Record<string, { count: number }>): Record<string, number> => Object.fromEntries(Object.entries(list).map(([k, { count }]) => [k, count]));
+
 const JIM_WORKSPACE = "Jim, 2026-11-19: workspace items are deletable by rm/delete/prune; targets are always <root>/<name> from a symlink-skipping scan";
 
 /** Recursive deletes the parser cannot prove, by `<file>|<enclosing function>|<target>`: how many, and why each deletes only its own. */
-const LISTED: Record<string, { count: number; why: string }> = {
+const LISTED_SRC: Record<string, { count: number; why: string }> = {
   "cli/src/commands/destroy.ts|removePath|targetPath": { count: 1, why: "rig destroy's targets (state root, transcripts) come from configuration; executeDestroy refuses, before anything else, a target that is the filesystem root, the home directory or an ancestor of it (unsafeDestroyTarget)" },
   "cli/src/commands/scope.ts|action(callback)|sliceAbs": { count: 1, why: "the slice folder is claimed by an exclusive mkdirSync (EEXIST if another creator made it) and rolled back only when createdSlice" },
   "daemon/src/adapters/hook-seen-store.ts|HookSeenStore.discardSpool|this.spoolDir(seat)": { count: 1, why: "the store's own spool: <root>/<seatGateFolder(seat)>/spool, where seatGateFolder percent-encodes every '/' and '.'" },
@@ -113,6 +134,199 @@ const LISTED: Record<string, { count: number; why: string }> = {
   "tui/src/terminals/open-window.ts|openTerminalInWindow|execFile": { count: 1, why: "node:child_process execFile handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
 };
 
+/** Non-recursive forced deletes in the test trees, by file (a single file, or a literal `rm -f` of one). */
+const SINGLE_TESTS: Record<string, number> = {
+  "cli/test/hc-core-probe.real.test.ts": 1,
+  "cli/test/hc-health.test.ts": 1,
+  "cli/test/health.test.ts": 1,
+  "cli/test/queue-write-receipt.test.ts": 1,
+  "cli/test/routing-registry-reads.test.ts": 1,
+  "daemon/test/agent-ref-guard.test.ts": 1,
+  "daemon/test/codex-shared-config-guard.test.ts": 1,
+  "daemon/test/compaction-drain-readiness.test.ts": 4,
+  "daemon/test/compaction-lease-hold.test.ts": 1,
+  "daemon/test/hc-core-start-failure-surface.test.ts": 1,
+  "daemon/test/hc-core-start-guard.test.ts": 1,
+  "daemon/test/hc-input.real.test.ts": 1,
+  "daemon/test/helpers/fake-claude-usage.ts": 1,
+  "daemon/test/host-readiness.real.test.ts": 1,
+  "daemon/test/node-launcher.test.ts": 2,
+  "daemon/test/of88-pi-send-readiness.test.ts": 1,
+  "daemon/test/queue-transactional-closure.test.ts": 2,
+  "daemon/test/refocus-context-ref.test.ts": 1,
+  "daemon/test/restore-check-own-row-agreement.test.ts": 1,
+  "daemon/test/restore-check-routes.test.ts": 1,
+  "daemon/test/rig-add-culture-guard.test.ts": 2,
+  "daemon/test/rig-body-guard.test.ts": 1,
+  "daemon/test/scenario-tui-action.test.ts": 1,
+  "daemon/test/scenario-tui-view.test.ts": 1,
+  "daemon/test/scope-audit-parity.test.ts": 4,
+  "daemon/test/seat-gate-runner.test.ts": 1,
+  "daemon/test/test-port-claims.test.ts": 2,
+  "tui/test/socket-collision.test.ts": 3,
+};
+
+/** Test-tree recursive deletes the parser cannot prove, by `<file>|<enclosing function>|<target>`: how many, and why each deletes only its own. */
+const LISTED_TESTS: Record<string, { count: number; why: string }> = {
+  "cli/test/bundle-configuration.test.ts|afterEach(callback)|dir": { count: 1, why: "rigDir and privateTmp are this file's mkdtemp roots; staged holds stageConfiguration's stagingDir (makeOwnedTemp)" },
+  "cli/test/codex-auth-leakhunt.test.ts|it(callback)|p.profileDir": { count: 1, why: "<home>/auth-profiles, home a mkdtemp root of this file, read back through resolveCodexHome" },
+  "cli/test/daemon-lifecycle.test.ts|it(callback)|path.join(OPENRIG_DIR, name)": { count: 1, why: "an entry the test itself added to OPENRIG_DIR (not there before it ran); OPENRIG_DIR is OPENRIG_HOME, and OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
+  "cli/test/doctor-executor.test.ts|afterEach(callback)|fixture.home": { count: 1, why: "fixture.home is set to a mkdtemp root in beforeEach; it lives on a vi.hoisted object the parser does not follow" },
+  "cli/test/down-folder.test.ts|it(callback)|path.join(real.folder, \".workspaces\", \"exec-cos\")": { count: 1, why: "inside a project() folder, which is under root = realpath(mkdtemp) of this file" },
+  "cli/test/scope-convention-scaffold.test.ts|it(callback)|canonPath": { count: 1, why: "a file in the mission folder the CLI reports, inside this test's mktemp() substrate" },
+  "cli/test/scope-convention-scaffold.test.ts|it(callback)|successorPath": { count: 1, why: "a file in the mission folder the CLI reports, inside this test's mktemp() substrate" },
+  "cli/test/worktree-sweep.test.ts|it(callback)|p": { count: 1, why: "a worktree the fixture's addWorktree made under root = realpath(mkdtemp) of this file" },
+  "daemon/test/daemon-entrypoint-hermetic-env.test.ts|afterEach(callback)|d": { count: 1, why: "tempDirs holds only the mkdtemp dirs this file's tmp() helper made" },
+  "daemon/test/git-worktree-shim-startup.test.ts|afterEach(callback)|rigBin": { count: 1, why: "<OPENRIG_HOME>/rig-bin; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
+  "daemon/test/git-worktree-shim-startup.test.ts|beforeEach(callback)|rigBin": { count: 1, why: "<OPENRIG_HOME>/rig-bin; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
+  "daemon/test/hc-attach.test.ts|afterEach(callback)|dir": { count: 1, why: "track(dir, server) records each mkdtemp dir this file's tests made" },
+  "daemon/test/hc-private-core-start-budget.test.ts|afterEach(callback)|core.root": { count: 1, why: "the PrivateCore's own mkdtemp root" },
+  "daemon/test/hc-test-isolation.test.ts|it(callback)|dirname(base)": { count: 3, why: "base = join(mkdtemp(...), \"x\".repeat(N)): its parent is that mkdtemp dir" },
+  "daemon/test/hc-tripwire-probe.opt-in.ts|it(callback)|registry": { count: 1, why: "opt-in probe, run only by its parent test as a child with its own scratch registry in the env; never in the suite" },
+  "daemon/test/hc-tripwire-probe.opt-in.ts|it(callback)|root": { count: 1, why: "opt-in probe: a root it made under the parent's scratch base (OPENRIG_HC_TRIPWIRE_PROBE_BASE); never in the suite" },
+  "daemon/test/health-diagnosis.test.ts|it(callback)|evidence": { count: 1, why: "the checkpoint's evidence file, under <home>/workspace with home a mkdtemp root of this file" },
+  "daemon/test/helpers/daemon-entrypoint.ts|killIfRunning|userHome": { count: 1, why: "<home>-user-home, derived from the daemon home this harness is given (the caller's temp home), and written only by the test daemon" },
+  "daemon/test/helpers/daemon-entrypoint.ts|once(callback)|env[\"HOME\"]!": { count: 1, why: "HOME in testDaemonEnv is that same <home>-user-home path (testDaemonUserHome)" },
+  "daemon/test/helpers/trusted-run-root.ts|removeTrustedRunRoots|root": { count: 1, why: "sweeps only names <prefix><pid>-XXXXXX of this process (checked by a regex), never another run's" },
+  "daemon/test/helpers/usage-hosts-harness.ts|UsageHost.close|this.home": { count: 1, why: "the mkdtemp home this harness made for the host it started" },
+  "daemon/test/host-readiness.real.test.ts|removeDir|p": { count: 2, why: "host-readiness removes only the directory its makeResultDir (mkdtemp, the same io object) made" },
+  "daemon/test/of286-model-error-loop-wiring.test.ts|it(callback)|join(OPENRIG_HOME, \"state\", s.root, s.session)": { count: 1, why: "a seat's state folder under the fixture home; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
+  "daemon/test/orphan-reaper.test.ts|push(callback)|hcRoot": { count: 1, why: "the hc root the test's own child (fixtures/scenario-daemon-orphan-child.ts) made and printed as READY <root> <hcRoot> <pid>" },
+  "daemon/test/orphan-reaper.test.ts|push(callback)|root": { count: 2, why: "the scenario pipeline's own mkdtemp scaffold root, or the root the test's child printed" },
+  "daemon/test/pi-transport-recovery.test.ts|afterEach(callback)|running.temp": { count: 1, why: "the mkdtemp dir this file's start() made for the running child" },
+  "daemon/test/private-core-owner-death.real.test.ts|sweep|meta.root": { count: 1, why: "the private core root the test's worker made and wrote to its meta file" },
+  "daemon/test/progress-review-done-coherence.test.ts|it(callback)|join(sliceDir(), \"proof\")": { count: 2, why: "inside slicesRoot = <cleanupRoot>/slices, cleanupRoot a mkdtemp root of this file" },
+  "daemon/test/proof-project-scope.test.ts|breakIt|f.alpha.missions": { count: 1, why: "inside the fixture() workspace, a mkdtemp root of this file (deliberately broken)" },
+  "daemon/test/proof-project-scope.test.ts|breakIt|join(f.workspace, \"alpha\")": { count: 1, why: "inside the fixture() workspace, a mkdtemp root of this file (deliberately broken)" },
+  "daemon/test/proof-source-watcher-evidence.test.ts|it(callback)|path.join(tree, `d${i}`)": { count: 1, why: "tree = <h.root>/churn, h.root a mkdtemp root of this file" },
+  "daemon/test/restore-check-plan-seat-cwd.test.ts|downedWith|path.join(project, \".workspaces\")": { count: 1, why: "inside <h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
+  "daemon/test/restore-check-plan-seat-cwd.test.ts|it(callback)|project": { count: 1, why: "<h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
+  "daemon/test/rig-spec-source-cli.integration.test.ts|afterAll(callback)|ctx.base": { count: 1, why: "makeTrustedBase (helpers/trusted-scaffold.ts) returns a mkdtemp dir" },
+  "daemon/test/rsi-health-finding-wake.test.ts|it(callback)|path": { count: 1, why: "cleanup holds knownFixesPath(OPENRIG_HOME), a folder under the fixture home; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
+  "daemon/test/runner-interrupt-orphans.real.test.ts|afterEach(callback)|row.root": { count: 1, why: "the private core root the test's runner made and reported in its meta file" },
+  "daemon/test/runner-interrupt-orphans.real.test.ts|afterEach(callback)|row.scratch": { count: 1, why: "the mkdtemp scratch dir this file made for the row" },
+  "daemon/test/seat-plugin-copy-prune.test.ts|it(callback)|path.join(w.seatPlugin, \"hooks\")": { count: 1, why: "inside the world() fixture, under a mkdtemp root of this file" },
+  "daemon/test/slice-indexer.test.ts|afterEach(callback)|cleanup": { count: 1, why: "dirname(slicesRoot) with slicesRoot = <mkdtemp base>/slices" },
+  "cli/test/scope-commands.test.ts|afterEach(callback)|env.root": { count: 1, why: "env = seedSubstrate(), whose root is mktemp() (mkdtemp); the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "cli/test/scope-progress.test.ts|afterEach(callback)|env.root": { count: 2, why: "env = seedSubstrate(), whose root is mktemp() (mkdtemp); the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/bootstrap-bundle.integration.test.ts|it(callback)|source": { count: 1, why: "<scaffold.root>/author, the scaffold made by prepareHermeticEnv (mkdtemp, helpers/hermetic-env.ts)" },
+  "daemon/test/delivery-review.real.test.ts|it(callback)|[\"-f\", pi.compacting]": { count: 1, why: "/bin/rm -f of one marker file the test wrote (not recursive); its operand is computed, so the fail-closed census counts it" },
+  "daemon/test/message-pump-census.real.test.ts|it(callback)|[\"-f\", join(s.dir, \"compacting\")]": { count: 1, why: "rm -f of one marker file inside the seat's dir (not recursive); its operand is computed, so the fail-closed census counts it" },
+  "daemon/test/p34-terminal-closing-writers.test.ts|afterEach(callback)|h.tmp": { count: 4, why: "h.tmp is the harness's mkdtemp dir; the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/plugin-vendor-projection-drift.test.ts|it(callback)|agentsHome": { count: 1, why: "<host.home>/.agents, host.home inside driftedHost()'s mkTemp root (temp-roots.ts, mkdtemp)" },
+  "daemon/test/plugin-vendor-projection-drift.test.ts|it(callback)|nodePath.join(agentsRoot, \"openrig-skills\")": { count: 1, why: "inside <host.home>/.agents/skills, host.home inside driftedHost()'s mkTemp root (mkdtemp)" },
+  "daemon/test/restore-check-plan-seat-cwd.test.ts|goneFolder|h.workdir": { count: 1, why: "h.workdir = <h.root>/work, h.root = realpath(mkdtemp) of createRestoreHarness; the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/restore-check-plan-seat-cwd.test.ts|it(callback)|h.workdir": { count: 3, why: "h.workdir = <h.root>/work, h.root = realpath(mkdtemp) of createRestoreHarness; the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/restore-check-plan-seat-cwd.test.ts|noLiveCwd|h.workdir": { count: 1, why: "h.workdir = <h.root>/work, h.root = realpath(mkdtemp) of createRestoreHarness; the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/review-freeze.test.ts|afterEach(callback)|ws.root": { count: 1, why: "ws = makeFixtureWorkspace(), whose root is mkdtemp (review-fixtures.ts); the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/review-routes.test.ts|afterEach(callback)|ws.root": { count: 1, why: "ws = makeFixtureWorkspace(), whose root is mkdtemp (review-fixtures.ts); the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/review-routes.test.ts|it(callback)|ws.root": { count: 1, why: "ws = makeFixtureWorkspace(), whose root is mkdtemp (review-fixtures.ts); the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/rsi-slow-op-file-source.test.ts|it(callback)|join(f.dir, \"logs\")": { count: 2, why: "inside f.dir, fixture()'s mkdtemp dir; the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  "daemon/test/scope-approve.test.ts|it(callback)|ws.root": { count: 1, why: "ws = makeFixtureWorkspace(), whose root is mkdtemp (review-fixtures.ts); the parser does not trace a field of an object that is handed to other code (fail closed, verify-sec F1)" },
+  // child_process sites whose command word is not readable, or child_process / fs functions reached another way (CoS rulings 1-2)
+  "cli/test/b8-probe-honesty.test.ts|it(callback)|execFileSync": { count: 1, why: "execFileSync destructured from a dynamic import of node:child_process; listed (CoS ruling 1)" },
+  "cli/test/chatroom-hc-core.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/chatroom-hc-core.real.test.ts|it(callback)|HC": { count: 3, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/destroy-enumeration-failure.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/destroy-hc.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/hc-core-probe.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/hc-core-probe.real.test.ts|it(callback)|HC": { count: 3, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/hc-health.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/hc-health.real.test.ts|it(callback)|HC": { count: 3, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/host-bindings.test.ts|it(callback)|spawn": { count: 1, why: "spawn destructured from a dynamic import of node:child_process; listed (CoS ruling 1)" },
+  "cli/test/package-working-directory.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "cli/test/roster.test.ts|call(callback)|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "cli/test/scope-commands.test.ts|publicScope|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "cli/test/scope-slice-claims.test.ts|create|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "cli/test/shared-tui.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/shared-tui.real.test.ts|beforeAll(callback)|HC": { count: 2, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "cli/test/specs.test.ts|it(callback)|rmSync": { count: 2, why: "rmSync destructured from a dynamic import of node:fs; listed (CoS ruling 1)" },
+  "daemon/test/claude-compaction-enforcer.test.ts|it(callback)|rmSync": { count: 2, why: "rmSync destructured from a dynamic import of node:fs; listed (CoS ruling 1)" },
+  "daemon/test/claude-interactive-launch.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/codex-selected-home.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/compose-zero-tail-native.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/daemon-shutdown.test.ts|it(callback)|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/git-worktree-shim.test.ts|it(callback)|git": { count: 15, why: "the real git binary (<realGitDir()>/git); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/git-worktree-shim.test.ts|it(callback)|path.join(gitDir, \"git\")": { count: 2, why: "the real git binary (<realGitDir()>/git); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/git-worktree-shim.test.ts|realRepo|git": { count: 2, why: "the real git binary (<realGitDir()>/git); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/git-worktree-shim.test.ts|repoAt|git": { count: 4, why: "the real git binary (<realGitDir()>/git); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-client.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-connect-core.real.test.ts|beforeAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-host.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-host.real.test.ts|it(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-input.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-placement.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-private-core.ts|PrivateCore.stop|this.hc": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-runtime-requirements.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-scratch.test.ts|it(callback)|HC!": { count: 2, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/helpers/hc-private-core.ts|PrivateCore.stop|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/herdr-app-provider.test.ts|call(callback)|answer": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 0, stdout: \"garbage\", stderr: \"\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 0, stdout: '{\"error\":\"x\"}', stderr: \"\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 0, stdout: '{\"pane\":\"p2\"}', stderr: \"\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 0, stdout: '{\"spaces\":[]}', stderr: \"\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 1, stdout: \"\", stderr: \"\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 1, stdout: \"\", stderr: \"boom\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 1, stdout: \"\", stderr: \"no window\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: 1, stdout: '{\"error\":\"unknown pane\"}', stderr: \"\" }": { count: 1, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/herdr-app-provider.test.ts|it(callback)|{ code: null, stdout: \"\", stderr: \"\", missing: true }": { count: 2, why: "a local stub named exec that returns a canned answer, not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/list-processes-async.test.ts|withChild|spawn": { count: 1, why: "spawn destructured from a dynamic import of node:child_process; listed (CoS ruling 1)" },
+  "daemon/test/runner-interrupt-orphans.real.test.ts|stopRun|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/runtime-verifier.hc.real.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/runtime-verifier.hc.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/runtime-verifier.hc.real.test.ts|call(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/s03-bound-launch.test.ts|call(callback)|execFile": { count: 9, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-bound-launch.test.ts|fixture|execFile": { count: 1, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-bound-launch.test.ts|it(callback)|execFile": { count: 6, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-permission-corrections.test.ts|call(callback)|execFile": { count: 2, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-permission-corrections.test.ts|daemonHelp|execFile": { count: 1, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-permission-corrections.test.ts|it(callback)|execFile": { count: 1, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/seat-launch-environment-regression.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/seat-launch-environment.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "daemon/test/tmux-argv-legacy-equivalence.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
+  "ui/test/markdown-viewer.test.tsx|it(callback)|spawn": { count: 1, why: "spawn destructured from a dynamic import of node:child_process; listed (CoS ruling 1)" },
+  "cli/test/client.test.ts|it(callback)|execFile": { count: 2, why: "execFile destructured from a dynamic import of node:child_process and promisified; listed (CoS ruling 1)" },
+  "cli/test/daemon-lifecycle.test.ts|fn(callback)|...args": { count: 1, why: "a vi.fn deps.spawn that forwards its arguments to child_process spawn; the forwarded command word is not readable, so it is listed (CoS ruling 2)" },
+  "cli/test/doctor.test.ts|exec|cmd": { count: 1, why: "the test's exec dep hands doctor's check command lines to a stub exec (hcExec), not child_process; a bare spawn name counts (fail closed)" },
+  "cli/test/send-file-process.test.ts|<anonymous>|command": { count: 1, why: "the test's run helper: spawns the command each row passes; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/claude-context-collector.test.ts|it(callback)|`echo '${VALID_STATUS_LINE}' | node ${collectorPath} ${outputDir}`": { count: 1, why: "a shell line that echoes a status line into node running the collector script; a template command line is not readable, so it is listed (CoS ruling 2)" },
+  "daemon/test/claude-context-collector.test.ts|it(callback)|`echo '${VALID_STATUS_LINE}' | node ${collectorPath} ${outputPath}`": { count: 2, why: "a shell line that echoes a status line into node running the collector script; a template command line is not readable, so it is listed (CoS ruling 2)" },
+  "daemon/test/claude-context-collector.test.ts|it(callback)|`echo '${VALID_STATUS_LINE}' | node ${collectorPath}`": { count: 1, why: "a shell line that echoes a status line into node running the collector script; a template command line is not readable, so it is listed (CoS ruling 2)" },
+  "daemon/test/execution-view-responsive.test.ts|git|realGit": { count: 1, why: "the real git binary (`command -v git`); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/execution-view.test.ts|exec|cmd": { count: 1, why: "the test's exec helper: runs the command each call passes; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/files-routes.test.ts|call(callback)|target": { count: 1, why: "runs the check.sh the test just wrote under its temp dir, to prove the route kept it executable; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-launch-refusal.real.test.ts|it(callback)|release(\"0.1.16\")": { count: 1, why: "an hc release binary (<BINS>/bin-<version>/herdr-core); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-private-core.ts|PrivateCore.listensOnMySocket|lsof": { count: 1, why: "lsof (/usr/sbin/lsof or /usr/bin/lsof, whichever exists); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-version-swap.real.test.ts|begin|bin(version)": { count: 1, why: "an hc release binary (<BINS>/bin-<version>/herdr-core); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hc-version-swap.real.test.ts|swapTo|bin(version)": { count: 1, why: "an hc release binary (<BINS>/bin-<version>/herdr-core); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/helpers/eval-rig-session.ts|<anonymous>|rigBin": { count: 1, why: "the rig CLI (rigBin, default \"rig\"); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"down\", spawnedRig!]": { count: 2, why: "the eval session's exec helper (the rig CLI) with `down`; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"send\", \"--raw\", sessionName, prompt]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `send --raw`; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"up\", spec, \"--json\"]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `up`; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"whoami\", \"--session\", sessionName, \"--json\"]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `whoami`; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/hc-scratch.ts|hcServerUntilUpResult(callback)|hc": { count: 1, why: "the hc binary passed to hcServerUntilUp; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/helpers/hc-scratch.ts|hcServerUntilUpResult|args": { count: 1, why: "hcServerUntilUpResult's injected spawn (a callback named spawn that runs hc), not child_process; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/hc-scratch.ts|run|hcBin": { count: 1, why: "the scratch core's hc binary; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/helpers/staging-docker-invoker.ts|<anonymous>|command": { count: 1, why: "docker (opts.command, default \"docker\"); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/helpers/staging-docker-invoker.ts|<anonymous>|tarCommand": { count: 1, why: "tar (opts.tarCommand, default \"tar\"); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/hermetic-tmux.test.ts|it(callback)|execFile": { count: 2, why: "execFile destructured from a dynamic import of node:child_process and promisified; listed (CoS ruling 1)" },
+  "daemon/test/host-readiness.real.test.ts|it(callback)|zsh": { count: 1, why: "zsh (`command -v zsh`), printing its PATH; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/launch-failure-scenarios.integration.test.ts|leftovers|hc!": { count: 1, why: "the hc binary (findHc()) with `ls --json`; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/orphan-reaper.test.ts|startOf|ps": { count: 1, why: "ps (the real one or the test's stand-in) reading a start time; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/pda-client.test.ts|it(callback)|tsx": { count: 1, why: "the repo's tsx (node_modules/.bin/tsx); the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/pod-bundle-assembler.test.ts|read|files[p]": { count: 1, why: "mockFs's files parameter (a plain record); the file also binds files = fs elsewhere, so a computed member on that name is counted (fail closed)" },
+  "daemon/test/private-core-owner-death.real.test.ts|sweep|meta.hcPath": { count: 1, why: "the hc binary the worker reported, with `server stop`; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/public-world-pack.test.ts|runRig|join(rigPath, \"rig\")": { count: 1, why: "the rig CLI the test wrote into its fixture; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/runner-pane-width-table.opt-in.ts|it(callback)|findHc()!": { count: 1, why: "the hc binary (findHc()) with `--version`; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/scenario-daemon-herdr-app.integration.test.ts|it(callback)|which(\"mynode\", filtered)": { count: 1, why: "the stand-in mynode program the test wrote and found on its PATH; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/transcript-read-redaction.test.ts|<anonymous>|cmd": { count: 1, why: "the test's realExec: runs the command its ExecDep caller passes; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/transcript-rotation-soft-wrap.real.test.ts|<anonymous>|argv[0]!": { count: 1, why: "the argv the daemon's tmux path builds (tmux), run as the daemon wires it; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/typed-line-charset.test.ts|call(callback)|zsh!": { count: 2, why: "zsh (/bin/zsh or /usr/bin/zsh) printing a word; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "ui/test/a11y-baseline.test.ts|<anonymous>|TSX": { count: 1, why: "the repo's tsx running the a11y scanner; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "ui/test/markdown-viewer.test.tsx|<anonymous>|runner": { count: 1, why: "the repo's tsx running a child render script; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "ui/test/twin-a11y-scan-cleanup.test.ts|<anonymous>|bin": { count: 1, why: "the repo's tsx (TSX or TSX_ROOT) running the a11y scanner; the command word is a variable, so it is listed (CoS ruling 2)" },
+};
+
 /** Non-recursive forced deletes in product sources, by file. */
 const SINGLE_SRC: Record<string, number> = {
   "cli/src/commands/host.ts": 1, "cli/src/commands/proof.ts": 1, "cli/src/lib/bundle-configuration.ts": 1, "cli/src/lib/codex-auth.ts": 2,
@@ -125,26 +339,21 @@ const SINGLE_SRC: Record<string, number> = {
 
 describe("a recursive delete of a computed path deletes only what its caller made (workspaces-42t)", () => {
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
-    // Fail closed (verify-sec F5): every package (a folder of packages/ with a package.json) has a src that is read without error and
-    // yields files; a root that cannot be read throws here instead of dropping out.
-    const packages = readdirSync(PACKAGES, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(PACKAGES, e.name, "package.json"))).map((e) => e.name);
-    expect(packages.sort()).toEqual(expect.arrayContaining(["cli", "daemon", "tui", "ui"]));
-    const perRoot = packages.map((p) => ({ p, files: sources(join(PACKAGES, p, "src")) }));
-    for (const { p, files } of perRoot) expect(files.length, `packages/${p}/src yields no source file`).toBeGreaterThan(0);
-    const files = perRoot.flatMap((r) => r.files);
-    const scans = files.map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), scan: scanDeletes(relative(PACKAGES, f).replace(/\\/g, "/"), readFileSync(f, "utf8")) }));
-    const found = scans.flatMap((x) => x.scan.recursive);
-    // CoS ruling 3: eval and Function / new Function are refused in product sources (none existed when this was added).
-    expect(scans.filter((x) => x.scan.dynamicCode > 0).map((x) => x.file), "eval / new Function in product sources").toEqual([]);
-    const single = Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle]));
+    const { unprovable, files, provable, single } = census("src");
+    expect(unprovable).toEqual(counts(LISTED_SRC));
     expect(single, "non-recursive forced deletes, by file (verify-sec F2: kept in the global census)").toEqual(SINGLE_SRC);
-    const unprovable: Record<string, number> = {};
-    for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
-    expect(unprovable).toEqual(Object.fromEntries(Object.entries(LISTED).map(([k, { count }]) => [k, count])));
     // Positive controls: the census reads the product tree (well over a thousand files) and finds provable deletes in it, so an
     // exact list cannot come from a census that read nothing.
-    expect(files.length).toBeGreaterThan(1000);
-    expect(found.filter((x) => x.provable).length, JSON.stringify(found.filter((x) => x.provable).map((x) => x.key))).toBeGreaterThanOrEqual(10);
+    expect(files).toBeGreaterThan(1000);
+    expect(provable.length, JSON.stringify(provable)).toBeGreaterThanOrEqual(10);
+  });
+
+  it("test sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
+    const { unprovable, files, provable, single } = census("test");
+    expect(unprovable).toEqual(counts(LISTED_TESTS));
+    expect(single, "non-recursive forced deletes in the test trees, by file").toEqual(SINGLE_TESTS);
+    expect(files).toBeGreaterThan(2000);
+    expect(provable.length).toBeGreaterThanOrEqual(1000); // the teardowns of mkdtemp roots, through helpers, arrays and fields
   });
 
   const keyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", body).recursive.map((d) => [d.target, d.provable]);
@@ -160,7 +369,37 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     ["an assignment in a closure", `function f() { let dir = mkdtempSync(p); const g = () => { dir = "/"; }; g(); rmSync(dir, { recursive: true }); }`, [["dir", false]]],
     ["null first, then mkdtemp, through an alias", `function f() { let tmp: string | null = null; const root = mkdtempSync(p); tmp = root; if (tmp) rmSync(tmp, { recursive: true }); }`, [["tmp", true]]],
     ["an awaited promise mkdtemp", `async function f() { const dir = await mkdtemp(p); await rm(dir, { recursive: true, force: true }); }`, [["dir", true]]],
-    ["a field", `class C { d = ""; f() { rmSync(this.d, { recursive: true }); } }`, [["this.d", false]]],
+    ["a field made with mkdtemp", `class C { d = mkdtempSync(p); f() { rmSync(this.d, { recursive: true }); } }`, [["this.d", true]]],
+    ["a field given anything else", `class C { d = mkdtempSync(p); g() { this.d = tmpdir(); } f() { rmSync(this.d, { recursive: true }); } }`, [["this.d", false]]],
+    ["an array of made dirs, swept", `const ds: string[] = []; function m() { const d = mkdtempSync(p); ds.push(d); } afterEach(() => { for (const d of ds.splice(0)) rmSync(d, { recursive: true }); });`, [["d", true]]],
+    ["an array that also holds something else", `const ds: string[] = []; ds.push(tmpdir()); afterEach(() => { for (const d of ds.splice(0)) rmSync(d, { recursive: true }); });`, [["d", false]]],
+    ["an array handed to a function", `const ds: string[] = []; ds.push(mkdtempSync(p)); fill(ds); afterEach(() => { for (const d of ds) rmSync(d, { recursive: true }); });`, [["d", false]]],
+    ["a callback over a made array", `const ds: string[] = [mkdtempSync(p)]; afterAll(() => ds.forEach((d) => rmSync(d, { recursive: true })));`, [["d", true]]],
+    ["a helper that returns one", `function mk() { return realpathSync(mkdtempSync(p)); } it("t", () => { const d = mk(); rmSync(d, { recursive: true }); });`, [["d", true]]],
+    ["a helper that returns something else too", `function mk(x: boolean) { return x ? mkdtempSync(p) : tmpdir(); } it("t", () => { const d = mk(true); rmSync(d, { recursive: true }); });`, [["d", false]]],
+    ["an object field from a helper, destructured", `function seed() { const root = mkdtempSync(p); return { root, n: 1 }; } it("t", () => { const { root } = seed(); rmSync(root, { recursive: true }); });`, [["root", true]]],
+    ["the other field of that object", `function seed() { return { root: mkdtempSync(p), up: "/" }; } it("t", () => { const s = seed(); rmSync(s.up, { recursive: true }); });`, [["s.up", false]]],
+    ["a destructuring assignment", `function seed() { return { root: mkdtempSync(p) }; } let root = ""; beforeEach(() => { ({ root } = seed()); }); afterEach(() => rmSync(root, { recursive: true }));`, [["root", true]]],
+    ["a destructuring assignment of something else", `function seed() { return { root: "/x" }; } let root = ""; beforeEach(() => { ({ root } = seed()); }); afterEach(() => rmSync(root, { recursive: true }));`, [["root", false]]],
+    ["a callback over an array holding something else", `const ds: string[] = [tmpdir()]; afterAll(() => ds.forEach((d) => rmSync(d, { recursive: true })));`, [["d", false]]],
+    ["vi.hoisted around something else", `const H = vi.hoisted(() => tmpdir()); afterAll(() => rmSync(H, { recursive: true }));`, [["H", false]]],
+    // part 2, fail closed: a field or element written after it was made, or an object handed on, is not traced
+    ["an object field written after the object was made", `function seed() { return { root: mkdtempSync(p) }; } it("t", () => { const s = seed(); s.root = "/"; rmSync(s.root, { recursive: true }); });`, [["s.root", false]]],
+    ["an object handed to a function", `function seed() { return { root: mkdtempSync(p) }; } it("t", () => { const s = seed(); mutate(s); rmSync(s.root, { recursive: true }); });`, [["s.root", false]]],
+    ["an object only read", `function seed() { return { root: mkdtempSync(p) }; } it("t", () => { const s = seed(); log(s.root); rmSync(s.root, { recursive: true }); });`, [["s.root", true]]],
+    ["a class field written from outside the class", `class C { d = mkdtempSync(p); f() { rmSync(this.d, { recursive: true }); } } const c = new C(); c.d = "/";`, [["this.d", false]]],
+    ["a class field written by destructuring", `class C { d = mkdtempSync(p); g() { [this.d] = ["/"]; } f() { rmSync(this.d, { recursive: true }); } }`, [["this.d", false]]],
+    ["an array element written by destructuring", `const ds: string[] = [mkdtempSync(p)]; [ds[0]] = ["/"]; afterAll(() => { for (const d of ds) rmSync(d, { recursive: true }); });`, [["d", false]]],
+    ["a nested function's own parameter of the same name is another binding", `function f() { const t = mkdtempSync(p); const g = (t: string) => { t = "/"; }; g(""); rmSync(t, { recursive: true }); }`, [["t", true]]],
+    ["a name in a type annotation binds nothing", `async function w(run: (dir: string) => Promise<void>) { const dir = mkdtempSync(p); try { await run(dir); } finally { rmSync(dir, { recursive: true }); } }`, [["dir", true]]],
+    ["nested destructuring in a declaration", `function seed() { return { a: { root: mkdtempSync(p) } }; } it("t", () => { const { a: { root } } = seed(); rmSync(root, { recursive: true }); });`, [["root", false]]],
+    ["the parent of a one-name child", `it("t", () => { const a = join(mkdtempSync(p), "home"); rmSync(dirname(a), { recursive: true }); });`, [["dirname(a)", true]]],
+    ["the parent of a deeper child", `it("t", () => { const a = join(mkdtempSync(p), "a/b"); rmSync(dirname(a), { recursive: true }); });`, [["dirname(a)", false]]],
+    ["vi.hoisted around mkdtemp", `const H = vi.hoisted(() => mkdtempSync(p)); afterAll(() => rmSync(H, { recursive: true }));`, [["H", true]]],
+    ["??= mkdtemp, and its own earlier value", `let s: string | null = null; function m() { s ??= mkdtempSync(p); s = s ?? mkdtempSync(q); return s; } afterAll(() => { if (s) rmSync(s, { recursive: true }); });`, [["s", true]]],
+    ["??= anything else", `let s: string | null = null; function m() { s ??= tmpdir(); } afterAll(() => { if (s) rmSync(s, { recursive: true }); });`, [["s", false]]],
+    ["a value read with ?? is not an assignment", `let s: string | undefined; function m() { s = mkdtempSync(p); return s; } function w() { return s ?? m(); } afterEach(() => { if (s) rmSync(s, { recursive: true }); });`, [["s", true]]],
+    ["two names given each other are not traced (a cycle proves nothing)", `let a = mkdtempSync(p); let b = ""; a = b; b = a; rmSync(a, { recursive: true });`, [["a", false]]],
     ["recursive: false is not a tree delete", `function f(p: string) { rmSync(p, { recursive: false, force: true }); }`, []],
     ["force alone is not a tree delete", `function f(p: string) { rmSync(p, { force: true }); }`, []],
     ["computed options are counted", `function f(p: string, o: object) { rmSync(p, o); }`, [["p", false]]],
@@ -193,6 +432,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     ["a template command line", `import { execSync } from "node:child_process"; const command = "rm"; function f(p: string) { execSync(\`\${command} -rf \${p}\`); }`, [["`${command} -rf ${p}`", false]]],
     ["an aliased child_process call with a computed command", `import { execFileSync as run } from "node:child_process"; function f(c: string) { run(c, []); }`, [["c", false]]],
     ["a child_process function as a value", `import { execFile } from "node:child_process"; import { promisify } from "node:util"; const go = promisify(execFile);`, [["execFile", false]]],
+    ["globalThis.process.execPath is node too", `import { spawn } from "node:child_process"; spawn(globalThis.process.execPath, ["-e", "1"]);`, []],
+    ["another object's process.execPath is not", `import { spawn } from "node:child_process"; spawn(other.process.execPath, ["-e", "1"]);`, [["other.process.execPath", false]]],
     ["process.execPath is node, not a delete", `import { execFileSync } from "node:child_process"; function f(a: string[]) { execFileSync(process.execPath, a); }`, []],
     ["a const command word that is not rm", `import { execFileSync } from "node:child_process"; const node = "node"; function f() { execFileSync(node, ["-v"]); }`, []],
     ["a command word given two values is not a literal", `import { execFileSync } from "node:child_process"; let c = "node"; c = pick(); function f() { execFileSync(c, ["-v"]); }`, [["c", false]]],

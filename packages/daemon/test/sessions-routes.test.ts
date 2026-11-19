@@ -799,7 +799,7 @@ describe("Session routes", () => {
     const os = await import("node:os");
     const path = await import("node:path");
     const fs = await import("node:fs");
-    const tmpDir = path.join(os.tmpdir(), `rigged-test-transcript-${Date.now()}`);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rigged-test-transcript-"));  // workspaces-42t: mkdtemp, not a guessable name
     fs.mkdirSync(tmpDir, { recursive: true });
 
     const { nodeTranscriptFiles } = await import("../src/adapters/node-transcript-files.js");

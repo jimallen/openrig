@@ -4,7 +4,7 @@
 // RED-first: written before ContextMonitor accepted a UsageSamplesStore.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type { Database } from "better-sqlite3";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createDb } from "../src/db/connection.js";
@@ -31,7 +31,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    tmpDir = join(tmpdir(), `usage-samples-wiring-${process.pid}-${Math.random().toString(36).slice(2)}`);
+    tmpDir = mkdtempSync(join(tmpdir(), "usage-samples-wiring-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
     store = new ContextUsageStore(db, { stateDir: tmpDir, codexHomeDir: tmpDir });
     samples = new UsageSamplesStore(db);

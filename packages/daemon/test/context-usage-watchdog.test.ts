@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
@@ -59,7 +59,7 @@ describe("context-usage-threshold watchdog", () => {
     repo = new WatchdogJobsRepository(db, undefined, () => generation);
     history = new WatchdogHistoryLog(db);
     bus = new EventBus(db);
-    tmp = join(tmpdir(), `context-watchdog-${Date.now()}-${Math.random()}`);
+    tmp = mkdtempSync(join(tmpdir(), "context-watchdog-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
     transcript = join(tmp, "session.jsonl");
     writeFileSync(transcript, "1234");
@@ -523,7 +523,7 @@ describe("context-usage-threshold registration", () => {
       contextUsageWatchdogSchema,
       contextUsageWatchdogGenerationSchema,
     ]);
-    tmp = join(tmpdir(), `context-watchdog-route-${Date.now()}-${Math.random()}`);
+    tmp = mkdtempSync(join(tmpdir(), "context-watchdog-route-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
   });
 

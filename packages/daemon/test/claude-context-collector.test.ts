@@ -34,7 +34,7 @@ describe("Claude Status Line Collector Script", () => {
   const collectorPath = join(import.meta.dirname, "../assets/claude-statusline-context.cjs");
 
   beforeEach(() => {
-    tmpDir = join(tmpdir(), `collector-test-${Date.now()}`);
+    tmpDir = mkdtempSync(join(tmpdir(), "collector-test-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmpDir, { recursive: true });
   });
 
@@ -186,7 +186,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
   let dirsMade: string[];
 
   beforeEach(() => {
-    tmpDir = join(tmpdir(), `adapter-collector-${Date.now()}`);
+    tmpDir = mkdtempSync(join(tmpdir(), "adapter-collector-"));  // workspaces-42t: mkdtemp, not a guessable name
     written = {};
     dirsMade = [];
   });

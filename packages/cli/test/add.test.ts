@@ -5,7 +5,7 @@ import { addMemberCommand } from "../src/commands/add.js";
 import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
-import { writeFileSync, mkdirSync, rmSync } from "node:fs";
+import { writeFileSync, mkdirSync, rmSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import http from "node:http";
@@ -160,7 +160,7 @@ describe("rig add", () => {
     // Hermetic host selection: never read the real ~/.openrig/config.json.
     savedHostSelected = process.env["OPENRIG_HOST_SELECTED"];
     process.env["OPENRIG_HOST_SELECTED"] = "local";
-    tmpDir = join(tmpdir(), `add-test-${Date.now()}`);
+    tmpDir = mkdtempSync(join(tmpdir(), "add-test-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmpDir, { recursive: true });
     fragmentPath = join(tmpDir, "member.yaml");
     writeFileSync(fragmentPath, `id: server2\nruntime: terminal\nagent_ref: "builtin:terminal"\nprofile: none\ncwd: /tmp\n`);

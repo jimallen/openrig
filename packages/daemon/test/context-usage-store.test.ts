@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import BetterSqlite3, { type Database } from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -85,7 +85,7 @@ describe("ContextUsageStore", () => {
   });
 
   it("Codex token_count JSONL normalizes into known ContextUsage", () => {
-    const codexHome = join(tmpdir(), `codex-context-${Date.now()}`);
+    const codexHome = mkdtempSync(join(tmpdir(), "codex-context-"));  // workspaces-42t: mkdtemp, not a guessable name
     const codexDir = join(codexHome, ".codex");
     const rolloutPath = join(codexDir, "sessions", "rollout-thread-1.jsonl");
     mkdirSync(join(codexDir, "sessions"), { recursive: true });
@@ -272,7 +272,7 @@ describe("ContextUsageStore", () => {
   });
 
   it("reads canonical context usage first and falls back to the legacy 0.5.8 sidecar only when canonical is absent", () => {
-    const home = join(tmpdir(), `context-bridge-${Date.now()}`);
+    const home = mkdtempSync(join(tmpdir(), "context-bridge-"));  // workspaces-42t: mkdtemp, not a guessable name
     const sessionName = "dev-impl@test-rig";
     const canonical = join(home, "state", "context-usage", `${sessionName}.json`);
     const legacy = join(home, "context", `${sessionName}.json`);
@@ -299,7 +299,7 @@ describe("ContextUsageStore", () => {
 
   // T15: readSidecar invalid JSON file -> { ok: false, reason: 'parse_error' }
   it("readSidecar returns parse_error for invalid JSON sidecar file", () => {
-    const tmpDir = join(tmpdir(), `context-test-${Date.now()}`);
+    const tmpDir = mkdtempSync(join(tmpdir(), "context-test-"));  // workspaces-42t: mkdtemp, not a guessable name
     const contextDir = join(tmpDir, "state", "context-usage");
     mkdirSync(contextDir, { recursive: true });
     writeFileSync(join(contextDir, "bad-session.json"), "this is not json {{{");
@@ -320,7 +320,7 @@ describe("ContextUsageStore", () => {
   });
 
   it("readAndNormalize produces parse_error for invalid JSON file", () => {
-    const tmpDir = join(tmpdir(), `context-test-parse-${Date.now()}`);
+    const tmpDir = mkdtempSync(join(tmpdir(), "context-test-parse-"));  // workspaces-42t: mkdtemp, not a guessable name
     const contextDir = join(tmpDir, "state", "context-usage");
     mkdirSync(contextDir, { recursive: true });
     writeFileSync(join(contextDir, "corrupt.json"), "not valid json!!!");

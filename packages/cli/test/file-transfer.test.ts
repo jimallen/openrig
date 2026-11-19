@@ -177,7 +177,7 @@ describe("checkLocalPath — resolve-then-recheck deny wall", () => {
 
   it("denies the active hosts registry and custom OPENRIG_HOME state", () => {
     const saved = process.env["OPENRIG_HOME"];
-    const customHome = path.join(os.tmpdir(), `openrig-s18-active-${Date.now()}`);
+    const customHome = mkdtempSync(path.join(os.tmpdir(), "openrig-s18-active-"));  // workspaces-42t: mkdtemp, not a guessable name
     try {
       process.env["OPENRIG_HOME"] = customHome;
       const registry = checkLocalPath(path.join(customHome, "hosts.yaml"));

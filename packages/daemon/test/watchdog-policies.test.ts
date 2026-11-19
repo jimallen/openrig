@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { artifactPoolReadyPolicy } from "../src/domain/policies/artifact-pool-ready.js";
@@ -69,7 +69,7 @@ describe("periodicReminderPolicy (POC contract)", () => {
 describe("artifactPoolReadyPolicy (POC contract)", () => {
   let tmp: string;
   beforeEach(() => {
-    tmp = join(tmpdir(), `watchdog-pool-${Date.now()}-${Math.random()}`);
+    tmp = mkdtempSync(join(tmpdir(), "watchdog-pool-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
   });
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
@@ -302,8 +302,8 @@ describe("edgeArtifactRequiredPolicy (POC contract)", () => {
   let src: string;
   let tgt: string;
   beforeEach(() => {
-    src = join(tmpdir(), `wd-edge-src-${Date.now()}-${Math.random()}`);
-    tgt = join(tmpdir(), `wd-edge-tgt-${Date.now()}-${Math.random()}`);
+    src = mkdtempSync(join(tmpdir(), "wd-edge-src-"));  // workspaces-42t: mkdtemp, not a guessable name
+    tgt = mkdtempSync(join(tmpdir(), "wd-edge-tgt-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(src, { recursive: true });
     mkdirSync(tgt, { recursive: true });
   });

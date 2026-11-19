@@ -5,7 +5,7 @@
 // monitor's poll query, the binding writer. What is not claimed: any hc core, terminal or process. The terminal name
 // recipe is restated here (sha256 of the seat, first 24 hex, `s-`) so a change to hc-seat.ts fails these rows.
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
@@ -238,7 +238,7 @@ describe("ContextMonitor polls hc seats", () => {
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    dir = join(tmpdir(), `hc-w11-context-${process.pid}-${Date.now()}`);
+    dir = mkdtempSync(join(tmpdir(), "hc-w11-context-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
     store = new ContextUsageStore(db, { stateDir: dir, codexHomeDir: join(dir, "codex-home") });
