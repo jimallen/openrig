@@ -14,25 +14,27 @@ const HELPER = resolve(import.meta.dirname, "helpers/test-ports.ts");
 const DAEMON_PKG = resolve(import.meta.dirname, "..");
 const REPO = resolve(DAEMON_PKG, "../..");
 
-/** A free port with a claim file of `content` staged on it: only a port no other test process has claimed (a free port can be claimed and
- *  not yet bound), retried when the exclusive create finds one there. */
-function stagedClaim(content: string): Promise<{ p: number; file: string }> {
-  return (async () => {
-    for (let i = 0; i < 50; i += 1) {
-      const p = await probeFreePort();
-      const file = join(TEST_PORT_CLAIMS_DIR, String(p));
-      try { writeFileSync(file, content, { flag: "wx" }); return { p, file }; } catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
-    }
-    throw new Error("no unclaimed free port to stage a claim on");
-  })();
+// workspaces-cpx: the shared claims folder holds the claims of every test process a kill or a crash stopped before its exit hook ran
+// (measured on Sparky 2026-11-19: 6,298 claim files, 6,249 of them a dead pid's, all in 32769..46883, where listen(0) offers its ports).
+// claimTestPort reclaims such a claim; the staging below once accepted only a port with NO claim file, so a run of offers landing on dead
+// claims exhausted it ("no unclaimed free port to stage a claim on"). It now stages on a port this process claimed through claimTestPort.
+
+/** A free port with a claim file of `content` staged on it: a port this process claimed (claimTestPort, which reclaims a dead claimant's
+ *  file, so leaked claims cannot exhaust it), its own claim file then rewritten to the staged state. */
+async function stagedClaim(content: string, probe: () => Promise<number> = probeFreePort): Promise<{ p: number; file: string }> {
+  const p = await claimTestPort({ probe });
+  const file = join(TEST_PORT_CLAIMS_DIR, String(p));
+  writeFileSync(file, content);
+  return { p, file };
 }
 
-/** A free port nobody has claimed, claimed now by this process through claimPort (the "absent" state), retried if another took it first. */
-async function claimFromAbsent(): Promise<number> {
+/** A port with no claim file, claimed now by this process through claimPort (the "absent" state): a port claimed as above and released,
+ *  so absent again, then claimed from absent; retried if another process took it in between. */
+async function claimFromAbsent(probe: () => Promise<number> = probeFreePort): Promise<number> {
   for (let i = 0; i < 50; i += 1) {
-    const p = await probeFreePort();
-    if (existsSync(join(TEST_PORT_CLAIMS_DIR, String(p)))) continue;
-    if (claimPort(p)) return p;
+    const p = await claimTestPort({ probe });
+    releasePort(p);
+    if (!existsSync(join(TEST_PORT_CLAIMS_DIR, String(p))) && claimPort(p)) return p;
   }
   throw new Error("no absent claim to take");
 }
@@ -156,6 +158,22 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
       releasePort(old.p);
       for (const f of [writing.file, garbled.file]) rmSync(f, { force: true });
     } finally { process.kill(holder.pid, "SIGKILL"); }
+  });
+
+  it("workspaces-cpx: staging survives a claims folder full of dead claims: every offer a port whose claim file holds a pid that is gone", async () => {
+    const gone = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+    const port = await claimTestPort();
+    const file = join(TEST_PORT_CLAIMS_DIR, String(port));
+    writeFileSync(file, gone);   // what a test process killed before its exit hook leaves: its pid, now gone
+    expect(readFileSync(file, "utf8"), "premise: a dead claimant's file is on the offered port").toBe(gone);
+    try {
+      const staged = await stagedClaim("not a pid", async () => port);
+      expect(staged.p).toBe(port);
+      expect(readFileSync(staged.file, "utf8")).toBe("not a pid");
+      writeFileSync(file, gone);
+      const absent = await claimFromAbsent(async () => port);
+      expect(absent).toBe(port);
+    } finally { rmSync(file, { force: true }); releasePort(port); }
   });
 
   it("a claim leaves no temp file behind", async () => {
