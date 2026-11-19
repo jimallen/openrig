@@ -131,6 +131,15 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     .then(() => { if (existsSync(join(f.dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(f.dir, "child-failed"), "utf8").slice(0, 800)}`); });
   const count = (lines: string[], line: string) => lines.filter((l) => l === line).length;
   const received = (f: Fixture, id: string) => until(() => f.read(id), (r) => r.message_state === "received", `${id} received`, 40_000);
+  /** workspaces-cvt: start a daemon and wait until it has booted (one more "booted" line than before it started; a killed daemon may never
+   *  have written its own). A restart boots a whole daemon (tsx, createDaemon), which under load outlasted the 8 s a following wait gave
+   *  it; every wait right after a start allows a boot, as hopSaw and received do. */
+  const restart = (f: Fixture) => {
+    const prior = count(f.hopLog(), "booted");
+    daemon(f, "none");
+    return until(() => f.hopLog(), (l) => count(l, "booted") > prior || existsSync(join(f.dir, "child-failed")), "the restarted daemon to boot", 40_000)
+      .then(() => { if (existsSync(join(f.dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(f.dir, "child-failed"), "utf8").slice(0, 800)}`); });
+  };
 
   it("killed after the claim and before any byte left: resends from the database, and the agent sees it once", async () => {
     const f = await fixture();
@@ -170,7 +179,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     await kill(first);
     expect(f.seatLog()).toEqual([]);
 
-    daemon(f, "none");
+    await restart(f);
     await until(() => f.hopLog(), (l) => count(l, "sent m1") >= 2, "a repeat of m1");
     expect(count(f.hopLog(), "claimed m2")).toBe(0);  // FIFO holds across the crash: m2 waits for m1's record
     writeFileSync(join(f.dir, "go"), "");
@@ -232,7 +241,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     daemon(f, "none");
     await until(() => f.read("h2"), (r) => r.message_state === "undeliverable", "h2 ended", 40_000);
     await kill(children[0]!);
-    daemon(f, "none");
+    await restart(f);  // workspaces-cvt: "repeats no item" is a claim about a daemon that ran; before its boot it would hold vacuously
     await new Promise((r) => setTimeout(r, 600));
     const h = createDb(f.db);
     try {

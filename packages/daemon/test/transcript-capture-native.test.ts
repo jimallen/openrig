@@ -9,7 +9,7 @@ import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -62,17 +62,20 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       await say("seat-a", "seed αβ");
       await wait(100);
       startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat-a", file, { lines: 1000, pollIntervalMs: 200 });
-      await wait(2400);
+      // workspaces-cvt: the window scales with the measured load. The rotation never overlaps captures, so a read slower than the poll
+      // (full-suite load) leaves fewer ticks in a fixed window: 9 of 10 was seen. Idle, it is the 2.4 s it names.
+      const window = waitBound(2_400);
+      while (!window.expired() && client.starts.length < 10) await wait(50);
       // hc has no activity clock (hc-identity.ts), so an idle pane gives no signal to back off on and the transcript keeps its full
       // cadence: a 200 ms poll reads at least 10 times in this window. tmux read fewer than 10 here, by backing off on an unchanged
       // `window_activity`. Whether hc should back off (observer, or hook state) is a product call; this pins what it does.
       expect(client.starts.length).toBeGreaterThanOrEqual(10);
       await say("seat-a", "new output γδ");
-      const deadline = Date.now() + 9000;
+      const landedBound = waitBound(9_000);
       // The line lands twice: the tty echoes it as typed, then cat prints it after Enter. Wait for both, or a capture taken between
       // them leaves the transcript one line behind the pane.
       const landed = () => readFileSync(file, "utf8").split("new output γδ").length - 1 >= 2;
-      while (Date.now() < deadline && !landed()) await wait(50);
+      while (!landedBound.expired() && !landed()) await wait(50);
       stopTranscriptRotation("seat-a");
       const expected = await adapter.capturePaneContent("seat-a", 1000);
       expect(readFileSync(file, "utf8")).toBe(expected);
@@ -83,7 +86,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       await adapter.killSession("seat-a");
       rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it("retains active output before a normal stop despite capture latency", async () => {
     const root = mkdtempSync(join(tmpdir(), "capture-cadence-hc-"));

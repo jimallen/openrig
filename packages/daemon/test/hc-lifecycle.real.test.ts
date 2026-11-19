@@ -162,7 +162,11 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
     await until(() => get("sig@rig"), (t) => t.state === "finished", "TERM to end sleep");
     expect(await get("sig@rig")).toMatchObject({ signal: 15, reason: "exited" });
 
-    await lifecycle.respawnPane("sig@rig", "trap '' TERM; while :; do sleep 1; done");
+    // workspaces-cvt: the TERM must not race the trap. A TERM that reached the shell before it ran `trap` ended it (finished, not live) under
+    // load. The program prints a marker only once the trap is set, computed so that the command's own text cannot match it.
+    await lifecycle.respawnPane("sig@rig", "trap '' TERM; echo trap-$((1 + 1))-set; while :; do sleep 1; done");
+    await until(async () => (await core.client.call<{ text?: string }>("terminal.read", { terminal: hcTerminalName("sig@rig"), lines: 20 })).text ?? "",
+      (text) => text.includes("trap-2-set"), "the program to set its TERM trap");
     await expect(lifecycle.isPaneDead("sig@rig")).resolves.toBe(false);
     await expect(lifecycle.signalPaneProcess("sig@rig", "TERM")).resolves.toEqual({ ok: true });
     await new Promise((resolve) => setTimeout(resolve, 600));
