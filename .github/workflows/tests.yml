@@ -52,6 +52,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # npm run lint compares eslint-suppressions.json with the record at the merge base with origin/main, so it
+          # needs the history and origin/main; without them it refuses rather than skip the check.
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
