@@ -16,7 +16,8 @@ const REAPER = path.join(UI, "twin", "capture", "owned-chrome.ts");
 const started: ChildProcess[] = [];
 const dirs: string[] = [];
 afterEach(() => {
-  // Only processes this test spawned, each still the one it spawned (same start token).
+  // Only children this test spawned and Node has not yet reaped (no exitCode, no signalCode): an unreaped child keeps its pid, so the
+  // signal cannot reach a reused one (workspaces-cvt, verify-qa2: no raw signal to a recorded pid).
   for (const c of started.splice(0)) {
     if (c.pid && c.exitCode === null && c.signalCode === null) { try { process.kill(c.pid, "SIGKILL"); } catch { /* gone */ } }
   }

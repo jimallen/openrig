@@ -49,10 +49,34 @@ function recordedIdentities(dir: string): Array<{ pid: number; token: string }> 
   return text.split("\n").map((l) => /^(\d+) (.+)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
     .map((m) => ({ pid: Number(m[1]), token: m[2]! }));
 }
+/** Whether a process's argument string names `dir`: the directory itself, or a path under it, as a whole argument (a mkTemp path has no
+ *  spaces). A fixture's children are passed `dir` itself; a fake's own path and its ready file are under it. */
+const namesDir = (args: string, dir: string): boolean => {
+  const d = dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|\\s)${d}(/\\S*)?(\\s|$)`).test(args);
+};
 const argsOf = (pid: number): string => {
   const r = spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : "";
 };
+
+/**
+ * Signal `pid` only with proof that a fixture in `dir` started it, read right before the signal (verify-qa2, cvt review: no raw signal to
+ * a recorded pid). Proof is either (a) `dir` recorded `pid` at spawn with a start token equal to the token read now, or (b) the process's
+ * own arguments name `dir` (a unique mkTemp path) and it has a start token. `expectToken`, when given (the cleanup's token from its
+ * selection), must also still be the token now. Never this process. True when the signal was sent.
+ * Accepted residuals (verify-qa2): (1) the window between this check and the signal: Node has no pidfd, so a pid that exits and is reused
+ * inside that window could be signalled; (2) on the `ps` fallback (no /proc), a start token is `ps -o lstart=`, whole seconds, so a pid
+ * reused within the same second as the recorded process has an equal token. On Linux the token is the start tick (1/100 s).
+ */
+function signalIfProven(dir: string, pid: number, signal: NodeJS.Signals = "SIGKILL", readToken: TokenReader = realToken, expectToken?: string): boolean {
+  if (pid === process.pid || !Number.isInteger(pid) || pid <= 0) return false;
+  const now = readToken(pid);
+  if (!now || (expectToken !== undefined && now !== expectToken)) return false;
+  const recorded = recordedIdentities(dir).some((r) => r.pid === pid && r.token === now);
+  if (!recorded && !namesDir(argsOf(pid), dir)) return false;
+  try { process.kill(pid, signal); return true; } catch { return false; }
+}
 
 /**
  * Stop what a fixture directory's processes left, each only with proof that it is one of them (verify-qa2, cvt review: a bare pid or
@@ -64,7 +88,6 @@ const argsOf = (pid: number): string => {
  * directory. Never this process. Returns the pids signalled.
  */
 function stopFixtureProcesses(dir: string, readToken: TokenReader = realToken): number[] {
-  const mark = `${dir}/`;
   const selected = new Map<number, { token: string; recorded: boolean }>();
   for (const { pid, token } of recordedIdentities(dir)) {
     if (pid !== process.pid && readToken(pid) === token) selected.set(pid, { token, recorded: true });
@@ -73,16 +96,12 @@ function stopFixtureProcesses(dir: string, readToken: TokenReader = realToken): 
     .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
     .map((m) => ({ pid: Number(m[1]), args: m[2]! }));
   for (const { pid, args } of rows) {
-    if (pid === process.pid || selected.has(pid) || !args.includes(mark)) continue;
+    if (pid === process.pid || selected.has(pid) || !namesDir(args, dir)) continue;
     const token = readToken(pid);
     if (token) selected.set(pid, { token, recorded: false });
   }
   const signalled: number[] = [];
-  for (const [pid, { token, recorded }] of selected) {
-    if (readToken(pid) !== token) continue;
-    if (!recorded && !argsOf(pid).includes(mark)) continue;
-    try { process.kill(pid, "SIGKILL"); signalled.push(pid); } catch { /* gone */ }
-  }
+  for (const [pid, { token }] of selected) if (signalIfProven(dir, pid, "SIGKILL", readToken, token)) signalled.push(pid);
   return signalled;
 }
 afterEach(() => {
@@ -193,7 +212,8 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
     // The probe itself is gone (killed, and reaped by the runner's bounded wait); its descendant survives, as on Windows.
     expect(exists(probePid!), `probe ${probePid}`).toBe(false);
     expect(exists(childPid!), `descendant ${childPid}`).toBe(true);
-    process.kill(-s!.pgid, "SIGKILL");
+    // The descendant is stopped through the proven-identity helper, never by signalling the recorded group number.
+    expect(stopFixtureProcesses(fake.dir), "the descendant, by its recorded identity").toEqual([childPid]);
     expect(await leftAfterReapBound(s!)).toEqual([]);
   });
 
@@ -294,8 +314,25 @@ describe("a row that fails before its own last lines still leaves nothing behind
     // An injected reader presents the recorded pid as reused: the same number, another start.
     const reused: TokenReader = (pid) => (pid === other.pid ? `${token}-reused` : realToken(pid));
     expect(stopFixtureProcesses(dir, reused), "a pid whose start identity changed is never signalled").toEqual([]);
+    expect(signalIfProven(dir, other.pid!, "SIGKILL", reused), "nor by the helper directly").toBe(false);
     expect(exists(other.pid!), "the process the reused pid names is still running").toBe(true);
     expect(stopFixtureProcesses(dir), "with its recorded identity it is stopped").toEqual([other.pid]);
+    expect(await exited).toBe("SIGKILL");
+  });
+
+  it("a process whose start identity changes between selection and signal (reused in between) is left alone", async () => {
+    const dir = fixtureDir("runtime-probe-bound-flip-");
+    // Named by its arguments (the directory), not recorded: only the check right before the signal can refuse it.
+    const named = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)", dir], { stdio: "ignore" });
+    const exited = new Promise<string | null>((resolve) => named.once("exit", (_code, signal) => resolve(signal)));
+    const token = realToken(named.pid!);
+    expect(token, "positive control: its start token is readable").not.toBe("");
+    let reads = 0;
+    // The first read (selection) sees it as it is; every later read (right before the signal) sees another start.
+    const flips: TokenReader = (pid) => (pid === named.pid ? (reads++ === 0 ? token : `${token}-reused`) : realToken(pid));
+    expect(stopFixtureProcesses(dir, flips), "re-checked right before the signal: not signalled").toEqual([]);
+    expect(exists(named.pid!)).toBe(true);
+    expect(stopFixtureProcesses(dir), "with an unchanged identity it is stopped").toEqual([named.pid]);
     expect(await exited).toBe("SIGKILL");
   });
 });
@@ -321,7 +358,7 @@ process.stdout.write("updater 7.8.9\\n", () => process.exit(0));
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
     await new Promise((r) => setTimeout(r, 500));
     expect(exists(child), `background descendant ${child}`).toBe(true);
-    process.kill(child, "SIGKILL");
+    expect(signalIfProven(dir, child), "the background descendant, by its recorded identity").toBe(true);
     const until = Date.now() + REAP_BOUND_MS;
     while (Date.now() < until && exists(child)) await new Promise((r) => setTimeout(r, 50));
     expect(exists(child)).toBe(false);
