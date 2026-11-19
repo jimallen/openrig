@@ -11,6 +11,17 @@ const PROBE_PROGRAM = `
 const fs = require("node:fs");
 const out = process.env.PROBE_OUT;
 const seqs = process.env.PROBE_SEQS ? JSON.parse(process.env.PROBE_SEQS) : null;
+const holdMs = Number(process.env.PROBE_HOLD_MS || 0);
+// workspaces-7ra and workspaces-cvt: the result is written beside its name and renamed in, so it appears only complete. PROBE_HOLD_MS
+// (a test seam, workspaces-cvt) holds the write open for that long: the window in which a read of a file written in place got it empty.
+function publish(data) {
+  const part = out + ".part";
+  const fd = fs.openSync(part, "w");
+  if (holdMs > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, holdMs);
+  fs.writeSync(fd, data);
+  fs.closeSync(fd);
+  fs.renameSync(part, out);
+}
 process.stdin.setRawMode(true); process.stdin.resume();
 let buf = "", want = 0, done = null;
 const got = [];
@@ -28,7 +39,7 @@ function ask(items) {
 (async () => {
   if (seqs) {
     await ask(seqs);
-    fs.writeFileSync(out + ".part", JSON.stringify(got.map((c) => c - 2))); fs.renameSync(out + ".part", out);
+    publish(JSON.stringify(got.map((c) => c - 2)));
   } else {
     const widths = Buffer.alloc(0x110000, 255);
     let items = [], cps = [];
@@ -39,7 +50,7 @@ function ask(items) {
       if (items.length >= 400) await flush();
     }
     await flush();
-    fs.writeFileSync(out + ".part", widths); fs.renameSync(out + ".part", out);
+    publish(widths);
   }
   setInterval(() => undefined, 1000);
 })();
@@ -64,14 +75,14 @@ export const isCompleteSequences = (count: number) => (bytes: Buffer): boolean =
 };
 
 let probes = 0;
-async function runProbe(scratch: HcScratch, name: string, seqs: string[] | null, timeoutMs: number): Promise<Buffer> {
+async function runProbe(scratch: HcScratch, name: string, seqs: string[] | null, timeoutMs: number, holdMs = 0): Promise<Buffer> {
   const dir = fs.mkdtempSync(path.join(scratch.root, "ws-"));
   const script = path.join(dir, "probe.cjs");
   const out = path.join(dir, "out.bin");
   fs.writeFileSync(script, PROBE_PROGRAM);
   await scratch.client().call("terminal.run", {
     argv: [process.execPath, script], name: `${name}-${++probes}`, cwd: dir,
-    env: { PATH: path.dirname(process.execPath), PROBE_OUT: out, ...(seqs ? { PROBE_SEQS: JSON.stringify(seqs) } : {}) },
+    env: { PATH: path.dirname(process.execPath), PROBE_OUT: out, ...(seqs ? { PROBE_SEQS: JSON.stringify(seqs) } : {}), ...(holdMs > 0 ? { PROBE_HOLD_MS: String(holdMs) } : {}) },
     no_parent: true, no_notify: true, outlive_parent: true,
   });
   const complete = seqs ? isCompleteSequences(seqs.length) : isCompleteSweep;
@@ -84,8 +95,8 @@ export async function sweepCoreWidths(scratch: HcScratch): Promise<Uint8Array> {
 }
 
 /** The cells the cursor advances for `a` + each string (minus the `a`): a sequence's width as the core draws it. */
-export async function coreSequenceWidths(scratch: HcScratch, sequences: string[]): Promise<number[]> {
-  return JSON.parse((await runProbe(scratch, "seq", sequences, 60_000)).toString("utf8")) as number[];
+export async function coreSequenceWidths(scratch: HcScratch, sequences: string[], options: { holdMs?: number } = {}): Promise<number[]> {
+  return JSON.parse((await runProbe(scratch, "seq", sequences, 60_000, options.holdMs)).toString("utf8")) as number[];
 }
 
 /** Maximal runs of consecutive code points whose measured width is `width`, as [first, last] pairs, ascending. */

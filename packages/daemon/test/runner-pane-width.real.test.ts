@@ -65,6 +65,11 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
       expect([added, cluster], `${label}: the core drew ${drawn[i]} cells`).toContain(drawn[i]);
     });
   }, 90_000);
+
+  it("the width probe's answer is read only once it is complete: held 3 s between opening its output and writing it, the answer is still right (workspaces-cvt)", async () => {
+    // Under full-suite load the probe's output existed before its bytes, and a read in between saw every code point undefined.
+    expect(await coreSequenceWidths(scratch, ["x"], { holdMs: 3_000 })).toEqual([1]);
+  }, 90_000);
 });
 
 /** The cursor cell (1-based row, column) the core reports for `terminal`: the observer attach is painted the screen and closes with a cursor position. */
