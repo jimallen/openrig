@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import * as fs from "node:fs";
+import * as os from "node:os";
+import * as nodePath from "node:path";
 import {
   TerminalSessionBroker,
   TerminalBrokerRegistry,
@@ -300,6 +302,74 @@ describe("TerminalSessionBroker", () => {
 });
 
 // ---- registry: create-if-absent + eviction ---------------------------------
+
+// workspaces-rxn (from the kgu census): on a tmux host the broker's pipe-pane output file was a PREDICTABLE name directly in the shared
+// system temp dir ("openrig-term-<session>-<ms>.log"), created without O_EXCL. Another local user could pre-create it (a link, or a file of
+// their own) and read or redirect a seat's terminal output. It now lives in a private directory (mkdtemp, 0700), created exclusively at 0600.
+describe("the tmux broker's output file is private (workspaces-rxn)", () => {
+  const capture = () => {
+    const seen: { file: string | null } = { file: null };
+    const tmux = makeTmux({ startPipePane: async (_name, file) => { seen.file = file; return { ok: true }; } });
+    return { seen, tmux };
+  };
+
+  it("is created exclusively at 0600 inside a private directory (0700, this user's), never directly in the shared temp dir", async () => {
+    const { seen, tmux } = capture();
+    const broker = track(new TerminalSessionBroker("dev@rig", tmux));
+    await broker.attach(makeSub());
+    const file = seen.file!;
+    expect(file).toBeTruthy();
+    const dir = nodePath.dirname(file);
+    expect(dir).not.toBe(os.tmpdir());
+    expect(fs.lstatSync(dir).isDirectory()).toBe(true);
+    expect(fs.lstatSync(dir).mode & 0o777).toBe(0o700);
+    expect(fs.lstatSync(dir).uid).toBe(process.getuid?.());
+    expect(fs.lstatSync(file).isFile()).toBe(true);
+    expect(fs.lstatSync(file).mode & 0o777).toBe(0o600);
+  });
+
+  it("a link planted at the old predictable name is never written through: its target keeps its bytes", async () => {
+    const fixed = 1_700_000_000_123;
+    const spy = vi.spyOn(Date, "now").mockReturnValue(fixed);
+    const victimDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "rxn-victim-"));
+    const victim = nodePath.join(victimDir, "victim.txt");
+    fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
+    const planted = nodePath.join(os.tmpdir(), `openrig-term-dev@rig-${fixed}.log`);
+    try {
+      fs.symlinkSync(victim, planted);
+      const { tmux } = capture();
+      const broker = track(new TerminalSessionBroker("dev@rig", tmux));
+      await broker.attach(makeSub()).catch(() => undefined);
+      expect(fs.readFileSync(victim, "utf8")).toBe("keep me\n");
+    } finally {
+      spy.mockRestore();
+      fs.rmSync(planted, { force: true });
+      fs.rmSync(victimDir, { recursive: true, force: true });
+    }
+  });
+
+  it("a pipe-pane that fails to start leaves neither the output file nor its private directory behind", async () => {
+    const seen: { file: string | null } = { file: null };
+    const tmux = makeTmux({ startPipePane: async (_name, file) => { seen.file = file; return { ok: false as const, code: "pipe_failed", message: "no pane" }; } });
+    const broker = track(new TerminalSessionBroker("dev@rig", tmux));
+    await broker.attach(makeSub()).catch(() => undefined);
+    expect(seen.file).toBeTruthy();
+    expect(fs.existsSync(seen.file!)).toBe(false);
+    expect(nodePath.dirname(seen.file!)).not.toBe(os.tmpdir());
+    expect(fs.existsSync(nodePath.dirname(seen.file!))).toBe(false);
+  });
+
+  it("teardown removes the output file and its private directory", async () => {
+    const { seen, tmux } = capture();
+    const broker = new TerminalSessionBroker("dev@rig", tmux);
+    await broker.attach(makeSub());
+    const file = seen.file!;
+    broker.dispose();
+    expect(fs.existsSync(file)).toBe(false);
+    expect(nodePath.dirname(file)).not.toBe(os.tmpdir());
+    expect(fs.existsSync(nodePath.dirname(file))).toBe(false);
+  });
+});
 
 describe("TerminalBrokerRegistry", () => {
   it.each(["probe", "pipe"])("evicts a rejected %s attach, cleans resources, and permits retry", async (stage) => {

@@ -14,6 +14,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - yx6: the persona-file guard, the bundled-file guard (its single reads and folder walk) and `rig spec-source` read files through ports in their own words (the shared guarded file reader, the vendored file and tree ports, `SpecSourceFiles`), bound to node:fs in one adapter (`adapters/node-guarded-file-reader.ts`), so those three domain modules no longer import node:fs (hexagonal boundary). The reads, their order and their refusals are the same; the spec source is still read with a plain read. The culture-file guard and the recorded-spec judge follow in a later unit.
 
+### A tmux seat's live terminal view no longer writes its output to a guessable file in the shared temp directory (workspaces-rxn)
+
+- Symptom: on a tmux host, the terminal view's pipe-pane output went to `openrig-term-<session>-<ms>.log` directly in the system temp directory (normally /tmp), created without an exclusive open. Another local user could pre-create that name (a link, or a file of their own) and read or redirect a seat's terminal output.
+- Now the output lives in a private directory (an unpredictable name, mode 0700, yours) and the file is created exclusively, never through a link, at 0600, as the tmux send-script file already was. At teardown the file is unlinked and its directory removed only when empty; nothing is deleted recursively. hc hosts were not affected: they stream the view.
+
 ### The TUI says what world it is showing (workspaces-o9o.172)
 
 - Symptom: the TUI's control socket could say where the screen is (`state`) and which commands exist (`commands`), but not what it shows, so nothing could check that the TUI agrees with `rig ps` and `rig queue`.

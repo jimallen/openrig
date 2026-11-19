@@ -186,6 +186,8 @@ export class TerminalSessionBroker {
   private history: string[] = [];
   private historyBytes = 0;
   private outputPath: string | null = null;
+  /** The private directory (mkdtemp, 0700) the output file lives in (workspaces-rxn); removed with it. */
+  private outputDir: string | null = null;
   private pipeActive = false;
   private tailInterval: ReturnType<typeof setInterval> | null = null;
   private livenessInterval: ReturnType<typeof setInterval> | null = null;
@@ -409,12 +411,21 @@ export class TerminalSessionBroker {
     await this.tmux.setWindowOption(this.sessionName, "window-size", "manual").catch(() => {});
     await this.tmux.resizeWindow(this.sessionName, this.cols, this.rows).catch(() => {});
 
-    const outputPath = path.join(
-      os.tmpdir(),
-      `openrig-term-${this.sessionName.replace(/[^a-zA-Z0-9@-]/g, "_")}-${Date.now()}.log`,
-    );
+    // workspaces-rxn (from the kgu census): the output file used to be a PREDICTABLE name directly in the shared system temp dir, created
+    // without O_EXCL, so another local user could pre-create it (a link, or a file of their own) and read or redirect a seat's terminal
+    // output. It now lives in a private directory (mkdtemp: an unpredictable name, mode 0700, this user's) and is created exclusively,
+    // never through a link, at 0600, as tmux.ts's send-script file is. pipe-pane appends to it and the tail reads it there; no other
+    // user can reach the directory.
+    let outputDir: string;
     try {
-      fs.writeFileSync(outputPath, "", "utf-8");
+      outputDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-term-"));
+    } catch (err) {
+      return { ok: false, code: 1011, reason: `pipe output directory failed: ${String(err)}` };
+    }
+    this.outputDir = outputDir;
+    const outputPath = path.join(outputDir, `${this.sessionName.replace(/[^a-zA-Z0-9@-]/g, "_")}.log`);
+    try {
+      fs.closeSync(fs.openSync(outputPath, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | fs.constants.O_NOFOLLOW, 0o600));
     } catch (err) {
       return { ok: false, code: 1011, reason: `pipe output file failed: ${String(err)}` };
     }
@@ -592,6 +603,16 @@ export class TerminalSessionBroker {
         // temp file may already be gone
       }
       this.outputPath = null;
+    }
+    if (this.outputDir) {
+      // The private directory goes with its file (workspaces-rxn). rmdir, never a recursive delete: it removes the directory only when it is
+      // empty (the file was unlinked above), so a wrong value here can never take anything else with it.
+      try {
+        fs.rmdirSync(this.outputDir);
+      } catch {
+        // already gone, or not empty: left in place rather than deleted recursively
+      }
+      this.outputDir = null;
     }
     this.lastSize = 0;
     this.outputDecoder = new StringDecoder("utf8");
