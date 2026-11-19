@@ -43,6 +43,8 @@
 // Residuals recorded by the OF-258/264/265 review (not fixed): a newline in text typed into a pane is not read as a separator (a second line that starts with a rig command
 // is not judged; widening it would refuse prose whose second line starts with `rig send` and a substitution); a default holding a nested expansion
 // (`${V:-$HOME/bin/rig}`, `${V:-path/rig}`) and a variable-held rig name behind xargs or `find -exec` are not modelled.
+// workspaces-tyh (git-hooks rule): a git ALIAS defined in repo or global git config (not `-c alias.*` ON the command line) that
+// maps to a protected subcommand is invisible to this parser and not refused — a stated limit (a `-c alias.*` on the command IS refused).
 
 const MAX_LEN = 1_000_000;
 // OF-251: stands in, in a wrapper script's text, for a substitution the LOCAL shell runs before the wrapper starts. A private-use
@@ -735,38 +737,61 @@ function killViolations(res) {
 // override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins. Refused
 // unless the command disables hooks with `-c core.hooksPath=/dev/null`. Rides the same resolve() as the kill rules, so a
 // wrapper (sudo, env, nohup) or quoting the guard reads cannot hide it; text that only mentions the verb is not a command.
-const GIT_HOOK_SUBCOMMANDS = new Set(["clone", "checkout", "worktree"]);
-// git GLOBAL options (before the subcommand) that consume the NEXT token as their value.
-const GIT_VALUED_GLOBAL = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"]);
+// The protected subcommands, every one of which runs a git hook: post-checkout (checkout/switch/clone/worktree add),
+// post-merge (pull/merge), post-rewrite (rebase/amend), pre-commit/commit-msg/post-commit (commit), applypatch (am),
+// post-checkout/post-commit (cherry-pick/revert), pre-push (push), post-checkout (submodule update). (CoS 2026-11-19.)
+const GIT_SINGLE_WORD_HOOK_SUBCOMMANDS = new Set([
+  "clone", "checkout", "switch", "pull", "merge", "rebase", "commit", "am", "cherry-pick", "revert", "push",
+]);
+// git GLOBAL options (before the subcommand) that consume the NEXT token as their value (NB: -c and --config-env are
+// handled explicitly below, not here).
+const GIT_VALUED_GLOBAL = new Set(["-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--exec-path"]);
 
-/** True when a `-c` pair (name=value) disables git hooks: core.hooksPath (config names are case-insensitive) set to /dev/null. */
-function disablesGitHooks(pair) {
+/** A `-c name=value` (or the tail of `-cname=value`) parsed: { name lower-cased, value } or null. */
+function gitConfigPair(pair) {
   const eq = pair.indexOf("=");
-  return eq > 0 && pair.slice(0, eq).toLowerCase() === "core.hookspath" && pair.slice(eq + 1) === "/dev/null";
+  return eq > 0 ? { name: pair.slice(0, eq).toLowerCase(), value: pair.slice(eq + 1) } : null;
 }
 
-/** The git-hooks violations of one resolved simple command ({ name, args }): a `git worktree add`, `git clone` or
- *  `git checkout` that does not carry `-c core.hooksPath=/dev/null`. */
+/** The git-hooks violations of one resolved simple command ({ name, args }): a protected subcommand whose FINAL
+ *  effective core.hooksPath (git uses the LAST -c) is not /dev/null, or which carries a run-time alias definition or
+ *  --config-env (either can redirect to, or re-enable, a hook). An inline-defined alias used as the subcommand is
+ *  resolved to its first word. Aliases from repo/global config are a stated limit (file header), not seen here. */
 function gitViolations(res) {
   if (!res || baseName(res.name) !== "git") return [];
   const args = res.args;
-  let hooksDisabled = false;
+  let finalHooksPath;            // the value of the LAST -c core.hooksPath=... ; undefined = unset
+  let hasConfigEnv = false;      // --config-env: its value comes from an env var the guard cannot read
+  let hasInlineAlias = false;
+  const aliasDefs = new Map();   // -c alias.<name>=<value> -> the alias's first word
   let i = 0;
   for (; i < args.length; i++) {
     const t = args[i].text;
-    if (t === "-c") { const v = args[i + 1]; if (v && !v.expands && disablesGitHooks(v.text)) hooksDisabled = true; i++; continue; }
-    if (t.startsWith("-c") && t.length > 2 && !args[i].expands) { if (disablesGitHooks(t.slice(2))) hooksDisabled = true; continue; }
-    if (GIT_VALUED_GLOBAL.has(t)) { i++; continue; }  // a global option that takes the next token
-    if (t.startsWith("-")) continue;                  // another global flag
-    break;                                             // the first non-option word is the subcommand
+    let pairText = null;
+    if (t === "-c" && args[i + 1] && !args[i + 1].expands) { pairText = args[i + 1].text; i++; }
+    else if (t.startsWith("-c") && t.length > 2 && !args[i].expands) pairText = t.slice(2);
+    else if (t === "--config-env" || t.startsWith("--config-env=")) { hasConfigEnv = true; if (t === "--config-env") i++; continue; }
+    else if (GIT_VALUED_GLOBAL.has(t)) { i++; continue; }  // a global option that takes the next token
+    else if (t.startsWith("-")) continue;                  // another global flag
+    else break;                                             // the first non-option word is the subcommand
+    const pair = pairText === null ? null : gitConfigPair(pairText);
+    if (pair) {
+      if (pair.name === "core.hookspath") finalHooksPath = pair.value;                 // last one wins (F2)
+      else if (pair.name.startsWith("alias.")) { hasInlineAlias = true; aliasDefs.set(pair.name.slice(6), pair.value.trim().split(/\s+/)[0] || ""); }
+    }
   }
-  const sub = i < args.length ? args[i].text : "";
-  if (!GIT_HOOK_SUBCOMMANDS.has(sub)) return [];
-  if (sub === "worktree") {
-    const next = args.slice(i + 1).find((a) => !a.text.startsWith("-"));   // only `worktree add` runs a checkout hook
-    if (!next || next.text !== "add") return [];
-  }
-  return hooksDisabled ? [] : [{ kind: "git-hooks", command: `git ${sub}` }];
+  if (i >= args.length) return [];
+  const subword = args[i].text;
+  const resolved = aliasDefs.has(subword) ? aliasDefs.get(subword) : subword;          // F3: -c alias.sw=checkout sw
+  const nextText = args.slice(i + 1).find((a) => !a.text.startsWith("-"))?.text;
+  const protectedSub =
+    GIT_SINGLE_WORD_HOOK_SUBCOMMANDS.has(resolved) ||
+    (resolved === "worktree" && (aliasDefs.has(subword) || nextText === "add")) ||
+    (resolved === "submodule" && (aliasDefs.has(subword) || nextText === "update"));
+  if (!protectedSub) return [];
+  const command = `git ${resolved}`;
+  if (hasInlineAlias || hasConfigEnv) return [{ kind: "git-hooks", command }];          // F3
+  return finalHooksPath === "/dev/null" ? [] : [{ kind: "git-hooks", command }];        // F2: the FINAL value must be /dev/null
 }
 
 /** A pgrep that selects by pattern (or pidof) feeding a later `xargs ... kill` in the same pipeline. */
@@ -1059,6 +1084,9 @@ function pickMarker(src) {
 }
 
 const KILL_FALLBACK_RE = /(?:^|[^\w./-])(?:pkill|killall)(?![\w-])|(?:^|[^\w./-])kill\s+(?:\S+\s+)*?(?:-[0-9]|0(?:\s|$))/;
+// workspaces-tyh: the parse-error fallback for git, the shape of KILL_FALLBACK_RE — text naming `git` and a protected
+// subcommand. Refused (when the parse fails) unless the text carries core.hooksPath=/dev/null.
+const GIT_FALLBACK_RE = /(?:^|[^\w./-])git(?![\w-])[\s\S]*?(?:^|[^\w./-])(?:clone|checkout|switch|pull|merge|rebase|commit|am|cherry-pick|revert|push|worktree|submodule)(?![\w-])/;
 
 /** check(command[, { budgetMs }]) -> { block, violations, reason }. Never throws. */
 function check(command, options) {
@@ -1081,6 +1109,9 @@ function check(command, options) {
     }
     // o9o.108: an unreadable command that names pkill or killall, or a kill aimed at a group, is refused too (fail closed).
     if (KILL_FALLBACK_RE.test(command)) violations.push({ kind: "unparseable-kill", command: null });
+    // workspaces-tyh: an unparseable command (e.g. nested wrappers past MAX_DEPTH) that names a protected git
+    // subcommand and does not carry core.hooksPath=/dev/null is refused too (fail closed).
+    if (GIT_FALLBACK_RE.test(command) && !/core\.hookspath\s*=\s*\/dev\/null/i.test(command)) violations.push({ kind: "git-hooks", command: null });
   }
   deadline = Infinity;
   if (violations.length === 0) return { block: false, violations, reason: "" };
@@ -1106,11 +1137,12 @@ function killRefusal(kind) {
 }
 
 function gitRefusal(command) {
-  const sub = command.startsWith("git ") ? command.slice(4) : "<subcommand>";
+  const sub = command && command.startsWith("git ") ? command.slice(4) : "<subcommand>";
+  const what = command || "a git command";
   return [
     "rig-body-guard BLOCKED this command before it ran. Nothing was executed.",
-    `Why: \`${command}\` runs the host's git hooks (a post-checkout or post-clone hook), and a global git hook on this host has side effects OUTSIDE this repo. On 2026-11-19 a review worktree add without the override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins.`,
-    `Fix: disable hooks for this one command with \`-c core.hooksPath=/dev/null\`: \`git -c core.hooksPath=/dev/null ${sub} ...\`.`,
+    `Why: \`${what}\` runs the host's git hooks (post-checkout / post-merge / post-rewrite / commit / push), and a global git hook on this host has side effects OUTSIDE this repo. On 2026-11-19 a review worktree add without the override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins.`,
+    `Fix: disable hooks for this one command with \`-c core.hooksPath=/dev/null\` as the FINAL config, and with no \`-c alias.*\` or \`--config-env\`: \`git -c core.hooksPath=/dev/null ${sub} ...\`.`,
   ].join("\n");
 }
 

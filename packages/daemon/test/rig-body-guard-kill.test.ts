@@ -131,7 +131,7 @@ const ALLOW: Row[] = [
   { note: "pgrep only looks", cmd: "pgrep -af vitest" },
   { note: "echo mentions pkill", cmd: "echo 'use pkill -f only with care'" },
   { note: "grep for pkill", cmd: "grep -rn 'pkill -f' docs/" },
-  { note: "a commit message about killall", cmd: "git commit -m 'never killall node'" },
+  { note: "a commit message about killall (workspaces-tyh: git commit is now a protected hook command, so the override rides along)", cmd: "git -c core.hooksPath=/dev/null commit -m 'never killall node'" },
   { note: "a comment", cmd: "kill 4242 # not pkill -f vitest" },
   { note: "ps piped into grep for kill", cmd: "ps aux | grep 'kill -9 -1'" },
   { note: "a man page", cmd: "man killall" },

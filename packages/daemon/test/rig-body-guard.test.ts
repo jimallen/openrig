@@ -138,7 +138,7 @@ const ROWS: Row[] = [
   { id: "S17", deny: false, note: "a non-message rig command with a deliberate substitution", cmd: `rig up spec.yaml --cwd "$(pwd)"` },
   { id: "S18", deny: false, note: "a flag-class command with a substitution in a non-text flag", cmd: `rig seat launch s@r --cwd "$(pwd)"` },
   { id: "S19", deny: false, note: "rig only mentioned in text", cmd: `echo "rig send a@b ${T}x${T}"` },
-  { id: "S20", deny: false, note: "rig in a commit message", cmd: `git commit -m "fix: rig send ${T}x${T} guard"` },
+  { id: "S20", deny: false, note: "rig in a commit message (workspaces-tyh: git commit is now a protected hook command, so the override rides along)", cmd: `git -c core.hooksPath=/dev/null commit -m "fix: rig send ${T}x${T} guard"` },
   { id: "S21", deny: false, note: "rig in a comment", cmd: `# rig send a@b "${T}x${T}"\necho hi` },
   { id: "S22", deny: false, note: "trailing comment", cmd: `echo hi # rig send a@b "${T}x${T}"` },
   { id: "S23", deny: false, note: "an unquoted heredoc to a non-rig command", cmd: `cat > /tmp/f <<EOF\n$(date)\nEOF\nrig send a@b --file /tmp/f` },
