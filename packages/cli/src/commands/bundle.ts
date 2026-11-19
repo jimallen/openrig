@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
+import { removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import os from "node:os";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";

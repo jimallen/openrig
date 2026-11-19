@@ -987,7 +987,7 @@ function shellDelete(call: ts.CallExpression, source: ts.SourceFile, firstWord?:
     const x = bare(a);
     if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)) words.push(...x.text.split(/\s+/).filter(Boolean));
     else if (ts.isArrayLiteralExpression(x)) for (const el of x.elements) {
-      const y = bare(el as ts.Expression);
+      const y = bare(el);
       words.push(ts.isStringLiteral(y) || ts.isNoSubstitutionTemplateLiteral(y) ? y.text : null);
     }
     else if (ts.isObjectLiteralExpression(x)) continue; // spawn options

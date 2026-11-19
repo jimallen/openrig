@@ -20,7 +20,7 @@ afterEach(() => { rmSync(scratch, { recursive: true, force: true }); });
 function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
   return {
     stopDaemon: vi.fn(async () => {}),
-    inspectListener: vi.fn(async () => ({ kind: "unreachable" as const })),
+    inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
     findListeningPid: vi.fn(() => null),
     killProcess: vi.fn(),
     exists: vi.fn(() => true),
@@ -29,7 +29,7 @@ function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
     mkdirp: vi.fn(),
     listManagedTmuxSessions: vi.fn(() => []),
     listManagedHcSeats: vi.fn(() => []),
-    killHcSeat: vi.fn(async () => "killed" as const),
+    killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
     sleep: vi.fn(async () => {}),
     now: vi.fn(() => new Date("2026-11-19T12:00:00Z")),
     homeDir: () => home,

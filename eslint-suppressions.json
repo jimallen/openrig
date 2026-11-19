@@ -47,9 +47,6 @@
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 2
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     },
@@ -1625,11 +1622,6 @@
     },
     "@typescript-eslint/require-await": {
       "count": 13
-    }
-  },
-  "packages/cli/test/destroy-target-refusal.test.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 2
     }
   },
   "packages/cli/test/destroy-tmux-removed.test.ts": {
@@ -5406,11 +5398,6 @@
   "packages/daemon/src/domain/rsi/known-fixes.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
-    }
-  },
-  "packages/daemon/src/domain/runner-vocabulary.ts": {
-    "no-control-regex": {
-      "count": 1
     }
   },
   "packages/daemon/src/domain/runtime-adapter.ts": {
@@ -9303,11 +9290,6 @@
       "count": 1
     }
   },
-  "packages/daemon/test/helpers/scoped-delete-census.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/daemon/test/helpers/seat-handover-pump-daemon.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -11021,7 +11003,7 @@
   },
   "packages/daemon/test/process-start-clock.test.ts": {
     "@typescript-eslint/require-await": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/daemon/test/process-table-unavailable-consumers.test.ts": {
@@ -14968,7 +14950,7 @@
   },
   "packages/daemon/test/successor-session-launcher.test.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 14
+      "count": 12
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 5
@@ -14980,7 +14962,7 @@
       "count": 2
     },
     "@typescript-eslint/require-await": {
-      "count": 27
+      "count": 25
     }
   },
   "packages/daemon/test/sweep-a-closure-coherence.test.ts": {

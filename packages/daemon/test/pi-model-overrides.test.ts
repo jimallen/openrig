@@ -325,6 +325,18 @@ describe("the validator (what `rig spec` accepts)", () => {
     ["NaN", { p: { m: { contextWindow: Number.NaN } } }, /positive integer/],
     ["a prototype key", JSON.parse('{"__proto__":{"m":{"contextWindow":1}}}'), /not allowed as a name/],
   ])("refuses %s", (_n, value, message) => { expect(piModelOverridesErrors(value).join("\n")).toMatch(message); });
+  // A name may not hold a control character, U+0000 to U+001F or U+007F: each end of each range, at the start, inside
+  // and at the end of a provider or a model name.
+  it.each(["\u0000", "\u0009", "\u001f", "\u007f"])("refuses a name holding the control character %j", (c) => {
+    for (const name of [`${c}q`, `p${c}q`, `p${c}`]) {
+      expect(piModelOverridesErrors({ [name]: { m: { contextWindow: 1 } } }).join("\n"), JSON.stringify(name)).toMatch(/must not hold control characters/);
+      expect(piModelOverridesErrors({ p: { [name]: { contextWindow: 1 } } }).join("\n"), JSON.stringify(name)).toMatch(/must not hold control characters/);
+    }
+  });
+  it.each([" ", "~", "\u0080", "\u00a0"])("control: a name holding %j inside it is accepted", (c) => {
+    expect(piModelOverridesErrors({ [`p${c}q`]: { m: { contextWindow: 1 } } })).toEqual([]);
+    expect(piModelOverridesErrors({ p: { [`m${c}n`]: { contextWindow: 1 } } })).toEqual([]);
+  });
 });
 
 describe("the runner command and arguments", () => {

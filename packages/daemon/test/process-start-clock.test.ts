@@ -232,10 +232,10 @@ describe("the seconds a real spawn may be named (workspaces-62j)", () => {
     const stat = `4242 (sleep) S 1 4242 4242 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 3000 1000000 100 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0`;
     const clock = new LinuxProcStartClock({
       now: () => readAt,
-      readText: async (p: string) => {
-        if (p === "/proc/uptime") return "100.00 0";
-        if (p === "/proc/4242/stat") return stat;
-        throw new Error(`ENOENT ${p}`);
+      readText: (p: string) => {
+        if (p === "/proc/uptime") return Promise.resolve("100.00 0");
+        if (p === "/proc/4242/stat") return Promise.resolve(stat);
+        return Promise.reject(new Error(`ENOENT ${p}`));
       },
     });
     const dated = (await clock.startedAtMs([4242])).get(4242)!;

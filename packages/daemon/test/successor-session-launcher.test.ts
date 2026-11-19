@@ -793,8 +793,8 @@ describe("SuccessorSessionLauncher", () => {
       // hc respawns a seat as `env -u ... <shell> -l` (hc-lifecycle.ts): until env execs the shell, the foreground hc names
       // is `env`. Under full-suite load that window outlasted the two quick reads, and a healthy blank shell was refused
       // ('is running "env" instead of a blank shell', seat-handover-cutover-e2e at d1582ca72).
-      let asked = 0;
-      getPaneCommand.mockImplementation(async () => (++asked <= 4 ? "env" : "zsh"));
+      for (let i = 0; i < 4; i++) getPaneCommand.mockResolvedValueOnce("env");
+      getPaneCommand.mockResolvedValue("zsh");
       const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res.ok).toBe(true);
       expect(getPaneCommand).toHaveBeenCalledTimes(5);
@@ -802,8 +802,8 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     it("workspaces-7ra: an env wrapper that execs a NON-shell is still refused, naming what it became", async () => {
-      let asked = 0;
-      getPaneCommand.mockImplementation(async () => (++asked <= 3 ? "env" : "node"));
+      for (let i = 0; i < 3; i++) getPaneCommand.mockResolvedValueOnce("env");
+      getPaneCommand.mockResolvedValue("node");
       const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
       expect((res as { message: string }).message).toContain('is running "node"');

@@ -203,9 +203,18 @@ const PI_MODEL_OVERRIDE_UNSAFE_KEYS = new Set(["__proto__", "constructor", "prot
 const piOwn = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const isPlainRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
+/** Whether `key` holds a C0 control character (U+0000 to U+001F) or DEL (U+007F), read per UTF-16 code unit. */
+function holdsControlCharacter(key: string): boolean {
+  for (let i = 0; i < key.length; i++) {
+    const unit = key.charCodeAt(i);
+    if (unit <= 0x1f || unit === 0x7f) return true;
+  }
+  return false;
+}
+
 function piModelOverrideKeyRefusal(key: string): string | null {
   if (key.length === 0 || key.length > 128) return "must be 1 to 128 characters";
-  if (/[\u0000-\u001f\u007f]/.test(key) || key !== key.trim()) return "must not hold control characters or leading or trailing spaces";
+  if (holdsControlCharacter(key) || key !== key.trim()) return "must not hold control characters or leading or trailing spaces";
   if (PI_MODEL_OVERRIDE_UNSAFE_KEYS.has(key)) return "is not allowed as a name";
   return null;
 }
