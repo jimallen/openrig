@@ -7,7 +7,8 @@
 // The FIFO rows: the judge refuses a FIFO itself (its regular-file rule), so the read is reached only when the file changes between
 // the judge's check and the read. The row stands that in with a judge io that reports the FIFO as the regular file it replaced. A
 // child writes one good spec into the FIFO and exits, so a plain read (the code before ah4) returns that text instead of blocking
-// this worker forever; the guarded read refuses the FIFO without opening it, and the writer is killed after the row.
+// this worker forever; the guarded read opens the FIFO non-blocking only to fstat it, refuses it and never reads it, and the
+// writer is killed after the row.
 import type { ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";

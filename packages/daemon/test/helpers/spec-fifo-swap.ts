@@ -17,7 +17,7 @@ export function judgeSeesRegularFile(swapped: string, stand: string): PathJudgeI
 
 /** Makes a FIFO at `file` and a child that writes `text` into it each time a reader opens it, while it is still a FIFO (so a plain
  *  read returns the text instead of blocking the worker, however many times the code under test reads it); the row's afterEach kills
- *  it. The guarded read never opens the FIFO, so under it the writer waits until it is killed. */
+ *  it. The guarded read opens the FIFO non-blocking only to fstat it and never reads it, so under it the row gets the refusal. */
 export function fifoWithWriter(file: string, text: string): ChildProcess {
   expect(spawnSync("mkfifo", [file]).status, "premise: mkfifo made the FIFO").toBe(0);
   return spawn("sh", ["-c", 'while [ -p "$2" ]; do printf "%s" "$1" > "$2" || exit 0; done', "sh", text, file], { stdio: "ignore" });
