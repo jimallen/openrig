@@ -175,7 +175,7 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
         step: "remote-rig-binary",
         status: "fail",
         detail: "reached the remote shell, but `rig --version` failed — remote rig binary missing or broken",
-        fix: "install the published artifact on the host: npm install -g @openrig/cli (see the product-factory runbook)",
+        fix: "install the published artifact on the host: (umask 022 && npm install -g @openrig/cli), or the OpenRig repository's scripts/install.sh (see the product-factory runbook)",
       });
       return rows;
     }

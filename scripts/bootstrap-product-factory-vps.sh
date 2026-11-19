@@ -92,7 +92,8 @@ node --version
 tmux -V
 
 step "6/8 OpenRig from the published artifact (no manual package patching)"
-sudo -u openrig -H bash -lc "npm install -g '$ARTIFACT' || sudo npm install -g '$ARTIFACT'"
+# workspaces-ix8: under umask 022, so a login umask of 002 cannot leave the package group-writable (a launch then refuses its specs).
+sudo -u openrig -H bash -lc "umask 022 && { npm install -g '$ARTIFACT' || sudo npm install -g '$ARTIFACT'; }"
 sudo -u openrig -H bash -lc "rig --version"
 
 step "7/8 daemon + kernel"

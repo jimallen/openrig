@@ -34,7 +34,7 @@ a precise enough trigger that the agent reaches for it at the right moment.
 
 ## Using these skills
 
-If you're running OpenRig (`npm install -g @openrig/cli` or via tarball),
+If you're running OpenRig (`(umask 022 && npm install -g @openrig/cli)` or via tarball),
 these skills ship in the package, and each seat gets the ones its profile
 selects. You don't have to do anything.
 

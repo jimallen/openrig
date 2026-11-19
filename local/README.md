@@ -1,7 +1,7 @@
 # local/ — Jim's personal OpenRig setup (NOT for upstream)
 
 This directory is personal, machine-specific tooling layered on top of a
-stock `npm i -g @openrig/cli` install. It lives on the fork only — it is not
+stock global npm install of `@openrig/cli`. It lives on the fork only — it is not
 part of any upstream PR.
 
 ## `architecture/` — fork-only architecture rules

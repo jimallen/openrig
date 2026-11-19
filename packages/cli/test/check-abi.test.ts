@@ -203,3 +203,25 @@ describe("openInChildProcess", () => {
     expect(argv[1]).toContain('new Database(":memory:")');
   });
 });
+
+// workspaces-ix8 (verify-sec2, F4): every refusal that tells the user to reinstall gives the install the docs give, under umask 022,
+// and each line of it still fits the box (a longer line would push the border out of line).
+describe("the reinstall the ABI check prints", () => {
+  const refusals: Record<string, Parameters<typeof checkAbi>[0]> = {
+    "Node 20": { nodeVersion: "v20.20.2", loadNativeAddon: () => {} },
+    "an odd major": { nodeVersion: "v25.1.0", loadNativeAddon: () => {} },
+    "an ABI mismatch": { nodeVersion: "v22.22.1", loadNativeAddon: () => { throw new Error("compiled against NODE_MODULE_VERSION 127. requires NODE_MODULE_VERSION 131."); } },
+    "an addon that fails to load": { nodeVersion: "v22.22.1", loadNativeAddon: () => { throw new Error("EACCES: permission denied"); } },
+    "a database that cannot open": { nodeVersion: "v22.22.1", loadNativeAddon: () => {}, openNativeDatabase: () => ({ ok: false, detail: "SIGSEGV" }) },
+  };
+  for (const [name, input] of Object.entries(refusals)) {
+    it(`${name}: the reinstall runs under umask 022 and every box line fits`, () => {
+      const message = messageOf(checkAbi(input));
+      expect(message).toContain("(umask 022 && npm install -g @openrig/cli)");
+      expect(message.match(/npm install -g @openrig\/cli/g)?.length).toBe(message.match(/umask 022 && npm install -g @openrig\/cli/g)?.length);
+      const boxed = message.split("\n").filter((l) => l.startsWith("  ║"));
+      expect(boxed.length).toBeGreaterThan(0);
+      for (const line of boxed) expect(line, line).toMatch(/^  ║  .{60}║$/u);
+    });
+  }
+});

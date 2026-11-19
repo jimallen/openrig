@@ -154,7 +154,7 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
       status: "fail",
       message: "Daemon dist not found.",
       reason: "The daemon compiled output is required to start the OpenRig daemon process.",
-      fix: "Run 'npm run build:package' from the repo root, or reinstall with 'npm install -g @openrig/cli'.",
+      fix: "Run 'npm run build:package' from the repo root, or reinstall with '(umask 022 && npm install -g @openrig/cli)' or the OpenRig repository's scripts/install.sh.",
     });
   }
 
@@ -168,7 +168,7 @@ export function runDoctorChecks(deps: DoctorDeps, providerChecks: DoctorCheck[] 
       status: "fail",
       message: "UI dist not found.",
       reason: "The pre-built UI assets are required for the dashboard to render.",
-      fix: "Run 'npm run build:package' from the repo root, or reinstall with 'npm install -g @openrig/cli'.",
+      fix: "Run 'npm run build:package' from the repo root, or reinstall with '(umask 022 && npm install -g @openrig/cli)' or the OpenRig repository's scripts/install.sh.",
     });
   }
 

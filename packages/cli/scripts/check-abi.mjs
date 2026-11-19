@@ -29,7 +29,10 @@ const box = (lines) =>
     "",
   ].join("\n");
 
-const FIX_INSTALL = `Fix:  nvm install ${SUPPORTED_MAJORS[0]} && npm install -g @openrig/cli`;
+// workspaces-ix8: the reinstall the docs give, under umask 022 (a group-writable package refuses the specs it ships); on its own
+// line so every line still fits the box.
+const UMASKED_INSTALL = "      (umask 022 && npm install -g @openrig/cli)";
+const FIX_INSTALL = [`Fix:  nvm install ${SUPPORTED_MAJORS[0]}, then`, UMASKED_INSTALL];
 
 /**
  * @param {{
@@ -54,7 +57,7 @@ export function checkAbi({ nodeVersion, loadNativeAddon, openNativeDatabase }) {
         "Node 20 is no longer supported: the SQLite binding",
         "(better-sqlite3 13) crashes when it opens a database there.",
         "",
-        FIX_INSTALL,
+        ...FIX_INSTALL,
       ]),
     };
   }
@@ -68,7 +71,7 @@ export function checkAbi({ nodeVersion, loadNativeAddon, openNativeDatabase }) {
         "",
         `Supported: Node.js ${supportedMajorsText("and")} (even LTS).`,
         "",
-        FIX_INSTALL,
+        ...FIX_INSTALL,
       ]),
     };
   }
@@ -101,7 +104,8 @@ export function checkAbi({ nodeVersion, loadNativeAddon, openNativeDatabase }) {
                 `Current: ${nodeVersion}`,
                 "",
                 "Fix:  npm rebuild better-sqlite3",
-                ` or:  nvm install ${SUPPORTED_MAJORS[0]} && npm install -g @openrig/cli`,
+                ` or:  nvm install ${SUPPORTED_MAJORS[0]}, then`,
+                UMASKED_INSTALL,
               ]
             : [
                 "better-sqlite3 native addon failed to load.",
@@ -109,7 +113,8 @@ export function checkAbi({ nodeVersion, loadNativeAddon, openNativeDatabase }) {
                 "",
                 "Fix:  npm rebuild better-sqlite3",
                 "If that fails, reinstall with a supported Node version:",
-                `      nvm install ${SUPPORTED_MAJORS[0]} && npm install -g @openrig/cli`,
+                `      nvm install ${SUPPORTED_MAJORS[0]}, then`,
+                UMASKED_INSTALL,
               ],
         ) + `  Detail: ${detail}\n`,
     };
@@ -129,7 +134,8 @@ export function checkAbi({ nodeVersion, loadNativeAddon, openNativeDatabase }) {
             "",
             "Fix:  npm rebuild better-sqlite3",
             `If that fails, reinstall with Node ${supportedMajorsText("or")}:`,
-            `      nvm install ${SUPPORTED_MAJORS[0]} && npm install -g @openrig/cli`,
+            `      nvm install ${SUPPORTED_MAJORS[0]}, then`,
+            UMASKED_INSTALL,
           ]) + `  Detail: ${opened.detail}\n`,
       };
     }

@@ -445,6 +445,23 @@ describe("rig doctor", () => {
     expect(exitCode).toBe(1);
   });
 
+  it("a missing daemon or UI dist prints the reinstall the docs give, under umask 022, with scripts/install.sh as the fallback (workspaces-ix8)", async () => {
+    const deps = makeDeps({ exists: () => false });
+    const program = new Command();
+    program.addCommand(doctorCommand(deps));
+    const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "doctor"]));
+    const printed = logs.join("\n").split("\n");
+    for (const name of ["daemon_dist", "ui_dist"]) {
+      const at = printed.findIndex((l) => l.includes(`] ${name}:`));
+      expect(at, name).toBeGreaterThanOrEqual(0);
+      const fix = printed.slice(at + 1).find((l) => l.trim().startsWith("Fix:"));
+      expect(fix, name).toContain("(umask 022 && npm install -g @openrig/cli)");
+      expect(fix, name).toContain("scripts/install.sh");
+    }
+    const all = logs.join("\n");
+    expect(all.match(/npm install -g @openrig\/cli/g)?.length).toBe(all.match(/umask 022 && npm install -g @openrig\/cli/g)?.length);
+  });
+
   it("wired via createProgram", async () => {
     const program = createProgram();
     const doctorCmd = program.commands.find((c) => c.name() === "doctor");

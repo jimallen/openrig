@@ -24,7 +24,7 @@ guidance in `AGENTS.md` or `CLAUDE.md` plus the team's skills and plugins. Say s
 - **Check first:** `rig --version`. If it prints a version, go to step 2.
 - **What it needs:** macOS or Linux, Node.js 22, 24 or 26, hc (herdr-core, tested at 0.1.16, 0.1.17 and 0.1.18, later 0.1.x releases from 0.1.15 accepted with a warning; `rig setup` checks it and points to https://herdr.dev/core/ if it is missing), and Claude Code or Codex signed in. Check only what's
   missing: `node --version`, `hc --version`, `claude auth status` or `codex login status`.
-- **Install:** `npm install -g @openrig/cli`, then `rig preflight` (Node, hc, the daemon port and state folders)
+- **Install:** `(umask 022 && npm install -g @openrig/cli)`, or the OpenRig repository's `scripts/install.sh`, then `rig preflight` (Node, hc, the daemon port and state folders)
   and `rig doctor`.
 - **Then go on to step 2:** say it's installed and ask what they want worked on, and in which repository. A plain
   "install OpenRig" includes this. Stop here only if they say not to start a team.

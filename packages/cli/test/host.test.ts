@@ -340,6 +340,23 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     expect(err.join("\n")).toContain("unknown host id 'nope'");
   });
 
+  it("doctor CLI: a missing remote rig prints the install the docs give, under umask 022, with scripts/install.sh as the fallback (workspaces-ix8)", async () => {
+    await capturePrelude();
+    const prog = new Command();
+    prog.exitOverride();
+    prog.addCommand(hostCommand(depsFromScript((argv) => (argv[0] === "true" ? okRun("") : failRun()))));
+    const out: string[] = [];
+    const ol = console.log; const oc = process.exitCode;
+    console.log = (...a: unknown[]) => out.push(a.join(" "));
+    try { await prog.parseAsync(["node", "rig", "host", "doctor", "seeded"]); } finally { console.log = ol; process.exitCode = oc; }
+    const printed = out.join("\n");
+    const fix = printed.split("\n").find((l) => l.trim().startsWith("fix:") && l.includes("@openrig/cli"));
+    expect(fix).toBeDefined();
+    expect(fix).toContain("(umask 022 && npm install -g @openrig/cli)");
+    expect(fix).toContain("scripts/install.sh");
+    expect(printed.match(/npm install -g @openrig\/cli/g)).toHaveLength(printed.match(/umask 022 && npm install -g @openrig\/cli/g)?.length ?? 0);
+  });
+
   // seed a registry for the doctor CLI test above
   async function capturePrelude(): Promise<void> {
     const prog = new Command();
