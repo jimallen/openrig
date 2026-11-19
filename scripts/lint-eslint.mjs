@@ -3,8 +3,12 @@
 //
 // Why groups: typed linting builds a TypeScript program per tsconfig and keeps every one it built. One process
 // for the whole repo peaked at 10.3 GB and ran out of the default heap; one process per group peaks at the
-// daemon tests (about 7.3 GB) and frees each program when its group ends. The last group is the repo root with
-// the other groups' folders ignored, so every file ESLint would lint belongs to exactly one group by construction.
+// daemon tests (about 7.3 GB) and frees each program when its group ends.
+//
+// What is linted: every file git sees (tracked, or untracked and not ignored: `git ls-files --cached --others
+// --exclude-standard`) with a JavaScript or TypeScript extension, so build output that git ignores (packages/*/dist,
+// the daemon copies the cli build assembles under packages/cli/) is never linted, whatever has been built. Each file
+// goes to the first group whose folder holds it, and to `rest` when none does: one group per file by construction.
 //
 // The bar: eslint-suppressions.json holds the findings that existed when the linter was added, per file and per
 // rule. ESLint applies it on its own: a count above it fails, a count below it fails until it is pruned (the record
@@ -13,7 +17,7 @@
 //
 //   node scripts/lint-eslint.mjs            check, every group, then print the record's per-rule totals
 //   node scripts/lint-eslint.mjs --prune    also lower the record where findings were fixed (and drop deleted files)
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -30,16 +34,28 @@ export const GROUPS = [
   { name: "tui", paths: ["packages/tui"] },
 ];
 
-/** The ESLint arguments for every group, the root group last with the other groups' folders ignored. */
-export function groupArgs(extra = []) {
-  const named = GROUPS.map((g) => ({ name: g.name, args: [...g.paths, ...extra] }));
-  const ignores = GROUPS.flatMap((g) => g.paths.flatMap((p) => ["--ignore-pattern", `${p}/**`]));
-  return [...named, { name: "rest", args: [".", ...ignores, ...extra] }];
+/** The file extensions ESLint lints here (eslint.config.mjs covers each). */
+export const LINTED = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+
+/** Every file git sees under root with a linted extension, that exists (a staged delete is gone). */
+export function lintableFiles(root, exists = existsSync) {
+  const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, maxBuffer: 64 * 1024 * 1024 });
+  return [...new Set(out.toString("utf8").split("\0"))].filter((f) => LINTED.test(f) && exists(join(root, f))).sort();
 }
 
-/** The arguments every group run gets: warnings fail, and only --prune may change the record. */
+/** The ESLint runs: each group's files, then `rest`. A group with no files is not run (ESLint given no file lints "."). */
+export function groupRuns(files, extra = []) {
+  const groupOf = (f) => GROUPS.find((g) => g.paths.some((p) => f.startsWith(`${p}/`)))?.name ?? "rest";
+  return [...GROUPS.map((g) => g.name), "rest"]
+    .map((name) => ({ name, files: files.filter((f) => groupOf(f) === name) }))
+    .filter((run) => run.files.length > 0)
+    .map(({ name, files: own }) => ({ name, args: [...extra, "--", ...own] }));
+}
+
+/** The arguments every group run gets: warnings fail, a file the config ignores (vendored code) is skipped without a
+ *  warning, and only --prune may change the record. */
 export function eslintExtraArgs(prune) {
-  return ["--max-warnings", "0", ...(prune ? ["--prune-suppressions"] : [])];
+  return ["--max-warnings", "0", "--no-warn-ignored", ...(prune ? ["--prune-suppressions"] : [])];
 }
 
 /** Entries of the suppressions record whose file does not exist (relative to root). */
@@ -83,11 +99,13 @@ function main(argv) {
   const env = { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --max-old-space-size=10240`.trim() };
   const extra = eslintExtraArgs(prune);
   const started = Date.now();
-  let worst = 0;
-  for (const group of groupArgs(extra)) {
+  const files = lintableFiles(root);
+  console.log(`lint:eslint: ${files.length} files git sees`);
+  let worst = files.length === 0 ? 1 : 0;   // nothing to lint is a broken instrument, never a pass
+  for (const group of groupRuns(files, extra)) {
     const t0 = Date.now();
     const code = exitOf(spawnSync(process.execPath, [eslintBin, ...group.args], { cwd: root, env, stdio: "inherit" }));
-    console.log(`lint:eslint ${group.name}: exit ${code} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+    console.log(`lint:eslint ${group.name}: ${group.args.length - group.args.indexOf("--") - 1} files, exit ${code} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
     worst = Math.max(worst, code);
   }
   record = JSON.parse(readFileSync(recordPath, "utf8"));

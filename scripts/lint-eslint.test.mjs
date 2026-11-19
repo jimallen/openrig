@@ -2,7 +2,9 @@
 // rows pin the parts where the linter could silently stop biting: a rule turned off in the config, inline directives
 // taking effect again, a file left out of every group, a stale or ignored debt record, a killed run read as a pass.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -10,7 +12,7 @@ import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import config from "../eslint.config.mjs";
-import { GROUPS, SUPPRESSIONS_FILE, eslintExtraArgs, exitOf, groupArgs, ruleTotals, staleEntries } from "./lint-eslint.mjs";
+import { GROUPS, SUPPRESSIONS_FILE, eslintExtraArgs, exitOf, groupRuns, lintableFiles, ruleTotals, staleEntries } from "./lint-eslint.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OFF = new Set(["off", 0]);
@@ -73,19 +75,43 @@ test("type-aware rules run on package sources (a floating promise in packages/tu
   assert.equal(await floating(`${original}\nexport async function wwbProbe(): Promise<void> {}\nwwbProbe();\n`), before + 1);
 });
 
-test("every group runs once, and the root group ignores exactly the other groups' folders", () => {
-  const runs = groupArgs(["--max-warnings", "0"]);
-  assert.deepEqual(runs.map((r) => r.name), [...GROUPS.map((g) => g.name), "rest"]);
-  for (const run of runs) assert.deepEqual(run.args.slice(-2), ["--max-warnings", "0"]);
-  const rest = runs.at(-1).args;
-  assert.equal(rest[0], ".");
-  const ignored = rest.flatMap((arg, i) => (rest[i - 1] === "--ignore-pattern" ? [arg] : []));
-  assert.deepEqual(ignored, GROUPS.flatMap((g) => g.paths.map((p) => `${p}/**`)));
+test("every file goes to exactly one group, by folder, the rest to `rest`; a group with no files is not run", () => {
+  const files = ["packages/daemon/src/a.ts", "packages/daemon/test/b.test.ts", "packages/daemon/scripts/c.mjs",
+    "packages/cli/src/d.ts", "packages/tui/src/e.ts", "packages/daemon-src-lookalike/f.ts", "scripts/g.mjs"];
+  const runs = groupRuns(files, ["--max-warnings", "0"]);
+  const filesOf = (run) => run.args.slice(run.args.indexOf("--") + 1);
+  for (const run of runs) assert.deepEqual(run.args.slice(0, 3), ["--max-warnings", "0", "--"]);
+  assert.deepEqual(Object.fromEntries(runs.map((r) => [r.name, filesOf(r)])), {
+    "daemon-src": ["packages/daemon/src/a.ts"],
+    "daemon-test": ["packages/daemon/test/b.test.ts"],
+    cli: ["packages/cli/src/d.ts"],
+    tui: ["packages/tui/src/e.ts"],
+    rest: ["packages/daemon/scripts/c.mjs", "packages/daemon-src-lookalike/f.ts", "scripts/g.mjs"],
+  });
+  assert.deepEqual(runs.flatMap(filesOf).sort(), [...files].sort());
+  assert.ok(GROUPS.some((g) => g.name === "ui") && !runs.some((r) => r.name === "ui"), "control: ui has no file here and is not run");
+});
+
+test("the linted files are the ones git sees: an untracked new file is in, git-ignored build output is out", () => {
+  const repo = mkdtempSync(join(tmpdir(), "wwb-lintable-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo });
+    git("init", "-q");
+    writeFileSync(join(repo, ".gitignore"), "dist/\n");
+    for (const [path, text] of [["src/a.ts", "x"], ["src/new.mjs", "x"], ["dist/out.js", "x"], ["notes.md", "x"]]) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), text);
+    }
+    git("add", "src/a.ts", ".gitignore");
+    assert.deepEqual(lintableFiles(repo), ["src/a.ts", "src/new.mjs"]);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("every group run fails on a warning, and only --prune lets ESLint change the record", () => {
-  assert.deepEqual(eslintExtraArgs(false), ["--max-warnings", "0"]);
-  assert.deepEqual(eslintExtraArgs(true), ["--max-warnings", "0", "--prune-suppressions"]);
+  assert.deepEqual(eslintExtraArgs(false), ["--max-warnings", "0", "--no-warn-ignored"]);
+  assert.deepEqual(eslintExtraArgs(true), ["--max-warnings", "0", "--no-warn-ignored", "--prune-suppressions"]);
 });
 
 test("a record entry for a missing file is stale; per-rule totals add up", () => {

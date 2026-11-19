@@ -29,12 +29,17 @@ export default defineConfig(
       "**/dist/**",
       "**/twin-out/**",
       "**/coverage/**",
+      // Build output git ignores: the copies the cli build assembles (packages/cli/.gitignore). The runner lints only
+      // what git sees; these keep a direct `eslint .` from linting them too.
+      "packages/cli/daemon/**",
+      "packages/cli/ui/**",
+      "packages/cli/tui/**",
+      "packages/daemon/context-packs/**",
       ".rig-worktrees/**",
       ".workspaces/**",
       ".worktrees/**",
       ".evidence/**",
       "demo/proof/**",
-      "packages/daemon/context-packs/**",
       // Third-party code, vendored verbatim.
       "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/**",
     ],
