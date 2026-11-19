@@ -5,14 +5,14 @@
 import fs from "node:fs";
 import { guardedReadOpsFrom, type GuardedReadOps } from "../domain/credential-file.js";
 import {
-  checkCultureFileWith, checkGuardedFileWith, persistedCulturePathWith, readGuardedStartupFileWith, resolveCultureFileWith,
+  checkCultureFileWith, checkGuardedFileWith, persistedCulturePathWith, readGuardedStartupFileWith, resolveCultureFileWith, SPEC_FILE_KIND,
   type CultureFileCheck, type CultureFileTarget, type GuardedFileCheck, type GuardedFileKind,
 } from "../domain/culture-file-guard.js";
 import type { CulturePathIo } from "../domain/culture-file-ref.js";
 import { runningShippedSpecsRoot } from "../domain/builtin-startup-files.js";
 import { checkVendoredFileWith, type VendoredDirEntry, type VendoredTreeDeps } from "../domain/vendored-file-guard.js";
 import { readPersonaFileWith } from "../domain/agent-ref-guard.js";
-import type { SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
+import { specSourceRefused, type SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
 
 /** node:fs as the guarded read's operations: one O_NOFOLLOW|O_NONBLOCK open, fstat and read on that descriptor, lstat identity. */
 export const nodeGuardedReadOps: GuardedReadOps = guardedReadOpsFrom(fs);
@@ -85,8 +85,16 @@ export const guardedAgentRefFsOps = {
   guardedRead: nodeGuardedReadOps,
 };
 
-/** The spec source files port over node:fs: a plain realpath and UTF-8 read (behaviour unchanged by workspaces-yx6). */
+/** The spec source files port over node:fs (workspaces-ah4): realpath, then the spec's text through the guarded reader with
+ *  SPEC_FILE_KIND, as the spec library reads specs. Not found is ENOENT, as before; any other refusal (a FIFO or other non-regular
+ *  file, more than one hard link, over SPEC_FILE_MAX_BYTES, unreadable, changed while read) is SPEC_SOURCE_REFUSED with the guard's
+ *  message. */
 export const nodeSpecSourceFiles: SpecSourceFiles = {
   realpath: (p) => fs.realpathSync(p),
-  readText: (p) => fs.readFileSync(p, "utf-8"),
+  readText: (p) => {
+    const checked = checkGuardedFile(SPEC_FILE_KIND, p, p);
+    if (checked.ok) return checked.content;
+    if (checked.reason === "not_found") throw Object.assign(new Error(checked.message), { code: "ENOENT" });
+    throw specSourceRefused(checked.message);
+  },
 };

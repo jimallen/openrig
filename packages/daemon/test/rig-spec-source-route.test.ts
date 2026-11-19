@@ -17,6 +17,8 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { rigSpecSourceRoutes } from "../src/routes/rig-spec-source.js";
 import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
+import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
+import { spawnSync } from "node:child_process";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -753,6 +755,95 @@ edges:
 
     it("an unknown rig is 404", async () => {
       expect((await show("no-such-rig")).status).toBe(404);
+    });
+  });
+
+  // workspaces-ah4: the spec source is read through the guarded reader with SPEC_FILE_KIND, as the spec library reads specs. A FIFO
+  // (which a plain read would block on), a file over SPEC_FILE_MAX_BYTES and a file with more than one hard link are refused with the
+  // guard's reason, and nothing is recorded. Census of the live spec trees on Sparky before landing: nothing a spec source points at is
+  // refused (reported to the CoS 2026-11-19).
+  describe("workspaces-ah4: the spec source is read through the guarded reader", () => {
+    const nothingRecorded = () => { expect(rigRepo.getRigSpecSource(rigId)).toBeNull(); expect(events()).toEqual([]); };
+    const refused = async (file: string) => {
+      const res = await set({ path: file, operator: "jim@ops" });
+      const body = await res.json() as { code?: string; message?: string };
+      return { status: res.status, body };
+    };
+
+    // A FIFO and a hard link were already refused by the judge before ah4 (its trust rule, spec_untrusted), so these two rows pass at the
+    // base too; they stay to show the route's answer. The guarded read covers both where the judge cannot: between its check and the read
+    // (the adapter rows below).
+    it("a FIFO where the spec should be is refused as not a regular file (the judge, before any read)", async () => {
+      const fifo = path.join(trusted, "fifo", "rig.yaml");
+      fs.mkdirSync(path.dirname(fifo), { recursive: true });
+      expect(spawnSync("mkfifo", [fifo]).status, "premise: mkfifo made the FIFO").toBe(0);
+      expect(fs.lstatSync(fifo).isFIFO()).toBe(true);
+      const { status, body } = await refused(fifo);
+      expect(status).toBe(409);
+      expect(body.code).toBe("spec_untrusted");
+      expect(body.message).toContain("is not a regular file");
+      nothingRecorded();
+    }, 10_000);
+
+    it("a spec over the spec-file size limit is refused, naming the limit", async () => {
+      const big = write("big/rig.yaml", GOOD + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n");
+      expect(fs.statSync(big).size, "premise: over the limit").toBeGreaterThan(SPEC_FILE_MAX_BYTES);
+      const { status, body } = await refused(big);
+      expect(status).toBe(409);
+      expect(body.code).toBe("spec_unreadable");
+      expect(body.message).toContain(`over the ${SPEC_FILE_MAX_BYTES}-byte limit`);
+      nothingRecorded();
+    });
+
+    it("a spec with a second hard link is refused, naming the link count", async () => {
+      const a = write("linked/rig.yaml", GOOD);
+      fs.linkSync(a, path.join(trusted, "linked", "alias.yaml"));
+      expect(fs.statSync(a).nlink, "premise: two hard links").toBe(2);
+      const { status, body } = await refused(a);
+      expect(status).toBe(409);
+      expect(body.message).toMatch(/2 hard links|hard link/);
+      nothingRecorded();
+    });
+
+    /** nodeSpecSourceFiles.readText(file) in a child process (a blocking read must not hang this worker); its outcome as text. */
+    const adapterRead = (file: string) => {
+      const adapter = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../src/adapters/node-guarded-file-reader.ts");
+      const code = `const m = await import(${JSON.stringify(adapter)});
+try { const t = m.nodeSpecSourceFiles.readText(${JSON.stringify(file)}); console.log("READ " + t.length); }
+catch (e) { console.log("REFUSED " + e.code + " " + e.message); }`;
+      const run = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code],
+        { cwd: path.resolve(path.dirname(new URL(import.meta.url).pathname), ".."), encoding: "utf8", timeout: 8_000 });
+      return run.signal ? `TIMED OUT (${run.signal})` : run.stdout.trim().split("\n").pop() ?? "";
+    };
+
+    it("the adapter: a FIFO is refused at once, never read (a plain read blocks on it)", () => {
+      const fifo = path.join(root, "adapter-fifo");
+      expect(spawnSync("mkfifo", [fifo]).status, "premise: mkfifo made the FIFO").toBe(0);
+      const out = adapterRead(fifo);
+      expect(out).toMatch(/^REFUSED spec_refused /);
+      expect(out).toContain("is not a regular file");
+    }, 15_000);
+
+    it("the adapter: a file with a second hard link is refused, naming the count", () => {
+      const a = write("adapter-linked/rig.yaml", GOOD);
+      fs.linkSync(a, path.join(trusted, "adapter-linked", "alias.yaml"));
+      expect(adapterRead(a)).toMatch(/^REFUSED spec_refused .*has 2 hard links/);
+    }, 15_000);
+
+    it("the adapter: a file over the size limit is refused, naming the limit; a missing file stays ENOENT; a good spec is read", () => {
+      const big = write("adapter-big/rig.yaml", GOOD + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n");
+      expect(adapterRead(big)).toMatch(new RegExp(`^REFUSED spec_refused .*over the ${SPEC_FILE_MAX_BYTES}-byte limit`));
+      expect(adapterRead(path.join(root, "absent.yaml"))).toMatch(/^REFUSED ENOENT /);
+      expect(adapterRead(write("adapter-good/rig.yaml", GOOD))).toBe(`READ ${GOOD.length}`);
+    }, 20_000);
+
+    it("show reports a recorded source that has since become oversize as unavailable, with the guard's reason", async () => {
+      const a = write("grows/rig.yaml", GOOD);
+      expect((await set({ path: a, operator: "jim@ops" })).status).toBe(200);
+      fs.writeFileSync(a, GOOD + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n");
+      const body = await (await show()).json() as Record<string, unknown>;
+      expect(body["specSource"]).toBe(a);
+      expect(String(body["unavailable"])).toContain(`over the ${SPEC_FILE_MAX_BYTES}-byte limit`);
     });
   });
 });

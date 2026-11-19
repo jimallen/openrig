@@ -21,13 +21,23 @@ import { RigSpecCodec } from "./rigspec-codec.js";
 import { resolveSharedDocsRigsRoot } from "../openrig-compat.js";
 
 /**
- * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. Errors carry the errno `code` (ENOENT for
- * a missing file or a link that leads nowhere). The production adapter is adapters/node-guarded-file-reader.ts `nodeSpecSourceFiles`:
- * a plain realpath and UTF-8 read, as before (CoS 2026-11-19, option (i): a guarded read of the spec is a separate unit).
+ * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. Errors carry a `code`: ENOENT for a missing
+ * file or a link that leads nowhere, SPEC_SOURCE_REFUSED for a file the guarded read refuses (workspaces-ah4), with the refusal as the
+ * message. The production adapter is adapters/node-guarded-file-reader.ts `nodeSpecSourceFiles`: realpath, then the spec's text through
+ * the guarded reader with SPEC_FILE_KIND, as the spec library reads specs (a FIFO, a file with more than one hard link and a file over
+ * SPEC_FILE_MAX_BYTES are refused).
  */
 export interface SpecSourceFiles {
   realpath(path: string): string;
   readText(path: string): string;
+}
+
+/** The `code` of a spec source the guarded read refused (workspaces-ah4); its message is the guard's reason. */
+export const SPEC_SOURCE_REFUSED = "spec_refused";
+
+/** The error a SpecSourceFiles adapter throws for a spec source the guarded read refused. */
+export function specSourceRefused(message: string): Error & { code: string } {
+  return Object.assign(new Error(message), { code: SPEC_SOURCE_REFUSED });
 }
 
 export interface SpecSourceTrust {

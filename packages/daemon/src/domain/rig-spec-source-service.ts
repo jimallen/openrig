@@ -8,7 +8,7 @@ import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema } from "./rigspec-schema.js";
 import { declaresRig } from "./seat-mcp-servers.js";
-import { judgeSpecSource, type SpecSourceFiles, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, SPEC_SOURCE_REFUSED, type SpecSourceFiles, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
 
 export type { SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import { specMemberForSeat } from "./surge-seat.js";
@@ -56,7 +56,9 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true): 
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     return { ok: false, code: "spec_unreadable", message: code === "ENOENT"
-      ? `${specSource} does not exist (or a link on its path leads nowhere).` : `${specSource} could not be read (${code ?? (err as Error).message}).` };
+      ? `${specSource} does not exist (or a link on its path leads nowhere).`
+      : code === SPEC_SOURCE_REFUSED ? `${specSource} was refused: ${(err as Error).message}.`
+      : `${specSource} could not be read (${code ?? (err as Error).message}).` };
   }
   let raw: unknown;
   try { raw = RigSpecCodec.parse(yaml); } catch (err) {
