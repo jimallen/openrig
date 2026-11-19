@@ -63,7 +63,8 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
   let port: number;
 
   beforeAll(async () => {
-    for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
+    // Both cores' folders before arming: a guard arms only on a runtime dir that exists and resolves inside the root (workspaces-1lk).
+    for (const d of ["h", "c", "d", "s", "r", "h2", "c2", "d2", "s2", "r2"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
     // Before any core can start, and before process.env carries env: a watchdog inherits process.env, and one holding a core's
     // runtime dir would be selected by that core's guard.
     guard.arm();

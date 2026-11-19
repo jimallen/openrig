@@ -1,12 +1,12 @@
 import { spawnSync } from "node:child_process";
-import { mkdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HcClient, resolveHcSocket } from "../../src/adapters/hc-client.js";
 import { hcTerminalName, SEAT_LABEL } from "../../src/adapters/hc-host.js";
 import { hcCountedSocketBytes, hcScratchBase, hcScratchFallback, hcServerUntilUp, hcSocketFits, HC_SOCKET_PATH_LIMIT } from "./hc-scratch.js";
 import { PrivateCoreGuard } from "./private-core-guard.js";
-import { mkPrivateHcRoot } from "./private-hc-target.js";
+import { registerPrivateHcRoot } from "./private-hc-target.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
 
 /** The `hc` on PATH, or "" when there is none (the real-core suites skip). */
@@ -14,7 +14,7 @@ export const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" })
 
 /** A core of its own: private HOME, XDG paths and HC_SESSION under a temp root, never the default core or the app. */
 export class PrivateCore {
-  readonly root = realpathSync(mkPrivateHcRoot(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-"));
+  readonly root = realpathSync(registerPrivateHcRoot(mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-"))));
   readonly env: NodeJS.ProcessEnv;
   client!: HcClient;
   /** workspaces-o9o.163: reaps this core if the worker dies before stop() (private-core-guard.ts). */

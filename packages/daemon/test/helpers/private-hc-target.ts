@@ -9,12 +9,12 @@
  * - `hc` is the binary the fixture was given: an absolute path to an executable file (never looked up on PATH here);
  * - `session` is set, a plain name, not `default` and not a session the live install uses (its sockets in the account's runtime
  *   dir, its state dirs under the account's own state home);
- * - `runtimeDir` resolves (realpath, not lexically) strictly inside a temp root this process made with `mkPrivateHcRoot`, is not,
+ * - `runtimeDir` resolves (realpath, not lexically) strictly inside a temp root this process made and recorded (`mkPrivateHcRoot`,
+ *   `registerPrivateHcRoot`), is not,
  *   does not contain and is not inside the account's runtime dir, and its `herdr-core` folder, where hc puts the socket, is not a
  *   symlink.
  */
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { userInfo } from "node:os";
 import { isAbsolute, join, relative } from "node:path";
 
 export interface HcCoreTarget { hc: string; runtimeDir: string; session: string }
@@ -25,20 +25,27 @@ export interface LiveHcInstall { runtimeDirs: string[]; sessions: ReadonlySet<st
 const SESSION_NAME = /^[A-Za-z0-9._-]+$/;
 
 // Read once, at load: a test that later copies a core's env into process.env must not turn that core's dir into "the default".
+// The account's home is the HOME of the run (the passwd entry is asked in trusted-scaffold.ts alone; hc-test-isolation.test.ts).
 const RUNTIME_AT_LOAD = process.env.XDG_RUNTIME_DIR;
 const STATE_AT_LOAD = process.env.XDG_STATE_HOME;
+const HOME_AT_LOAD = process.env.HOME;
 
 /** The resolved temp roots this process made with mkPrivateHcRoot. */
 const ownRoots = new Set<string>();
 
 /**
- * A fresh temp root under `base` (mkdtemp), recorded as this process's own. Returns the path as made (not resolved: on macOS
- * resolving /tmp adds /private, and the socket path must stay as short as before); the record holds its resolved form.
+ * Records `root`, a folder the caller has just made with mkdtempSync, as this process's own; returns it as given (not resolved: on
+ * macOS resolving /tmp adds /private, and the socket path must stay as short as before). The record holds its resolved form. The
+ * private-core makers wrap their mkdtempSync in it at the line hc-test-isolation.test.ts pins.
  */
-export function mkPrivateHcRoot(base: string, prefix: string): string {
-  const root = mkdtempSync(join(base, prefix));
+export function registerPrivateHcRoot(root: string): string {
   ownRoots.add(realpathSync(root));
   return root;
+}
+
+/** A fresh temp root under `base` (mkdtemp), recorded as this process's own (registerPrivateHcRoot). */
+export function mkPrivateHcRoot(base: string, prefix: string): string {
+  return registerPrivateHcRoot(mkdtempSync(join(base, prefix)));
 }
 
 const strictlyInside = (root: string, path: string): boolean => {
@@ -54,7 +61,7 @@ const accountRuntimeDirs = (): string[] => {
   const uid = typeof process.getuid === "function" ? process.getuid() : undefined;
   return absolute([RUNTIME_AT_LOAD, uid === undefined ? undefined : `/run/user/${uid}`]);
 };
-const accountStateHomes = (): string[] => absolute([STATE_AT_LOAD, join(userInfo().homedir, ".local", "state")]);
+const accountStateHomes = (): string[] => absolute([STATE_AT_LOAD, HOME_AT_LOAD === undefined ? undefined : join(HOME_AT_LOAD, ".local", "state")]);
 
 /**
  * The account's live install, read from its runtime dirs and state homes (directory listings only; nothing is contacted). A test
