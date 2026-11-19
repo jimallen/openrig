@@ -173,7 +173,6 @@ function parseAllowedOrigins(raw: string | undefined): { origins: Set<string>; h
 }
 
 function shown(value: string): string {
-  // eslint-disable-next-line no-control-regex
   const clean = value.replace(/[\u0000-\u001f\u007f]/g, "?");
   return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
 }

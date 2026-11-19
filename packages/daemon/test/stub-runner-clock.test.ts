@@ -24,7 +24,6 @@ const INJECTED_ISO = "2021-06-06T06:06:06.000Z";
 async function waitForSidecar(dir: string, timeoutMs = 8000): Promise<Record<string, unknown>> {
   const p = join(dir, SIDECAR_SUBPATH);
   const bound = waitBound(timeoutMs);
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     if (existsSync(p)) {
       try {

@@ -24,10 +24,8 @@ const RIGS_MIXED = [
 ];
 const NODE = { rigId: "rA", rigName: "alpha", logicalId: "dev.impl", canonicalSessionName: "dev-impl@alpha", lifecycleState: "running", sessionStatus: "running", agentActivity: null, hasAssignedWork: false, pendingWorkCount: 0 };
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function stubClientFactory(rigs: any[]) {
   return () => ({
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     get: async (path: string) => {
       if (path.startsWith("/api/ps")) return { status: 200, data: rigs };
       if (path.includes("/nodes")) return { status: 200, data: [NODE] };
@@ -35,7 +33,6 @@ function stubClientFactory(rigs: any[]) {
     },
   }) as never;
 }
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function deps(rigs: any[]): any {
   return {
     lifecycleDeps: { spawn: () => ({ pid: 1, unref() {} }), fetch: async () => ({ ok: true }), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true },
@@ -47,7 +44,6 @@ async function run(args: string[], rigs: unknown[]): Promise<{ out: string; err:
   const ol = console.log, oe = console.error;
   console.log = (...a: unknown[]) => { out.push(a.join(" ")); };
   console.error = (...a: unknown[]) => { err.push(a.join(" ")); };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   try { await psCommand(deps(rigs) as any).parseAsync(["node", "rig", ...args]); }
   finally { console.log = ol; console.error = oe; }
   return { out: out.join("\n"), err: err.join("\n") };

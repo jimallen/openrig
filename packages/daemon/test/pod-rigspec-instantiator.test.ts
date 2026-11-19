@@ -1393,7 +1393,6 @@ profiles:
     // dedicated end-to-end + abort behaviors live in
     // agent-starter-instantiator.test.ts; this test stays as a
     // forward-compat regression catch.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");

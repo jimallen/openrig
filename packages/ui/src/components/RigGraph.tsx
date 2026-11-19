@@ -186,7 +186,6 @@ export function RigGraph({
         },
       };
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rawEdges, shouldAnimate, rawNodes.length]);
 
   // Apply tree layout + entrance animation to nodes

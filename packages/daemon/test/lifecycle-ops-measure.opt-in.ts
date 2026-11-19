@@ -20,7 +20,6 @@ it("measurement: rig down then restore of N stub seats, timed", async () => {
   if (!Number.isInteger(seats) || seats < 1) throw new Error("set LOD_MEASURE_SEATS to the number of stub seats to restore (the OF-241 run used 27)");
   const r = await runLifecycleOp(core!, "restore", { LOD_SEATS: String(seats), LOD_POLLS: "0" });
   const timing = eventsOf(r, "restore-timing")[0]!;
-  // eslint-disable-next-line no-console
   console.log(`LOD-MEASURE ${JSON.stringify(timing)}`);
   expect(eventsOf(r, "child-error")).toEqual([]);
   expect(timing["seats"]).toBe(seats);

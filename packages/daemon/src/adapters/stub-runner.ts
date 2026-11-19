@@ -297,7 +297,6 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
   // (an ISO instant) when set, real wall-clock otherwise (absent = production).
   const injectedClock = process.env.OPENRIG_TEST_CLOCK_NOW;
   if (typeof injectedClock === "string" && injectedClock.trim().length > 0) {
-    // eslint-disable-next-line no-console
     console.error(STUB_CLOCK_ANNOUNCEMENT); // loud-on-active; absence stays silent (production)
   }
   const nowIso = () => {
@@ -346,19 +345,15 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
 
   try {
     writeSidecar(args.cwd, { ready: true, launchId: args.launchId, updatedAt: nowIso() });
-    // eslint-disable-next-line no-console
     console.log(`${STUB_RUNNER_READY_MARKER} session=${args.sessionName} posture=${args.posture}`);
     // The stub stands in for a Claude seat in scenarios: it says which Claude config home its launch handed it
     // (a seat's own `claude_config_dir`, else whatever the daemon's terminal gives), so a scenario can read it on the pane.
     // `|` ends the value, so a scenario can tell /tmp from /tmp/ or /tmpX.
-    // eslint-disable-next-line no-console
     console.log(`[stub-runner] claude-config-dir=${process.env.CLAUDE_CONFIG_DIR ?? "unset"}|`);
     // workspaces-o9o.136 (GAP-7): whether the daemon's preseed for THIS launch reached the HOME this seat runs with. A miss is said, never
     // silent, with the HOME it looked in. `|` ends the value, as above.
-    // eslint-disable-next-line no-console
     console.log(preseedLine(process.env.HOME, args.sessionName, args.launchId));
   } catch (err) {
-    // eslint-disable-next-line no-console
     console.error(`${STUB_RUNNER_ERROR_MARKER} ${(err as Error).message}`);
     process.exitCode = 1;
     return;
@@ -375,7 +370,6 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
   const identity: StubActivityIdentity = { sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID };
   const endpoint = resolveStubActivityEndpoint(process.env);
   const io: StubRunnerIO = {
-    // eslint-disable-next-line no-console
     mirrorLine: (line) => console.log(line),
     fireCompaction: () => fireCompaction({
       hookScriptPath: resolveStubHookScriptPath(),
@@ -412,7 +406,6 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
       try {
         writeSidecar(args.cwd, { ready: false, launchId: args.launchId, exited: { code, at: nowIso() }, updatedAt: nowIso() });
       } catch { /* best-effort on the way out */ }
-      // eslint-disable-next-line no-console
       console.log(STUB_RUNNER_EXIT_MARKER);
       process.exit(code);
     },
@@ -432,7 +425,6 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     );
     executeStubScript(script, io, identity);
   } catch (err) {
-    // eslint-disable-next-line no-console
     console.error(`${STUB_RUNNER_ERROR_MARKER} script execution failed: ${(err as Error).message}`);
   }
 
@@ -469,7 +461,6 @@ const invokedDirectly =
 if (invokedDirectly) {
   installPaneGuard();
   runStubRunner(parseStubRunnerArgs(process.argv.slice(2))).catch((err) => {
-    // eslint-disable-next-line no-console
     console.error(`${STUB_RUNNER_ERROR_MARKER} ${(err as Error).message}`);
     process.exit(1);
   });

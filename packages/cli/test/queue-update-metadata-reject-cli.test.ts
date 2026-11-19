@@ -30,7 +30,6 @@ let bus: EventBus;
 let repo: QueueRepository;
 // The public read of a row the test just wrote (QueueRepository.getByIdOrThrow is private; this is the same lookup).
 const getItem = (qitemId: string) => must(repo.getById(qitemId), `queue item ${qitemId}`);
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 let server: any;
 let port = 0;
 
@@ -64,7 +63,6 @@ afterAll(async () => {
 
 function loopbackUrl(): string { return `http://127.0.0.1:${port}`; }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function deps(): any {
   return {
     // state file carries an explicit 127.0.0.1 host + the fresh loopback port, so getDaemonUrl()
@@ -86,7 +84,6 @@ async function runCli(args: string[]): Promise<{ out: string; exit: number | und
   console.error = (...a: unknown[]) => { out.push(a.join(" ")); };
   process.exitCode = undefined;
   neutralizeAmbient(); // bind CLI status resolution to the injected loopback state file
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   try { await queueCommand(deps() as any).parseAsync(["node", "rig", ...args]); }
   finally { restoreAmbient(); console.log = ol; console.error = oe; }
   const exit = process.exitCode; process.exitCode = 0;

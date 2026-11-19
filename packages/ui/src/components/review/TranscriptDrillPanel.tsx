@@ -83,7 +83,6 @@ export function TranscriptDrillPanel({ sessionName, deferUntilDetailsOpen = fals
     }
     setArmed(true);
     load("tail");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionName]);
 
   if (!armed) {

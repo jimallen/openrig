@@ -10,7 +10,6 @@ import {
 } from "../src/components/terminal/StaticTerminalPlate.js";
 
 vi.mock("../src/components/preview/SessionPreviewPane.js", () => ({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   SessionPreviewPane: ({ sessionName, variant, testIdPrefix }: any) => (
     <div
       data-testid={testIdPrefix ? `${testIdPrefix}-pane` : "preview"}

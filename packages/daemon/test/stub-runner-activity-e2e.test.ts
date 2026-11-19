@@ -24,7 +24,6 @@ interface Captured { body: Record<string, unknown>; auth: string | undefined; ur
 
 async function waitFor(pred: () => boolean, timeoutMs = 12_000): Promise<void> {
   const bound = waitBound(timeoutMs);
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     if (pred()) return;
     if (bound.expired()) throw waitTimedOut(`condition not met within ${timeoutMs}ms`, bound);

@@ -85,7 +85,6 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     if (OriginalEventSource) {
       globalThis.EventSource = OriginalEventSource;
     } else {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       delete (globalThis as any).EventSource;
     }
   });

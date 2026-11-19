@@ -136,7 +136,6 @@ function makeStubLibrary(): AgentImageLibraryService {
     lineage: [],
     pinned: false,
   };
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   (lib as any).entries.set(entry.id, entry);
   return lib;
 }

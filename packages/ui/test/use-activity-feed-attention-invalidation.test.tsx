@@ -32,7 +32,6 @@ afterEach(() => {
 });
 
 function wrapper(client: QueryClient) {
-  // eslint-disable-next-line react/display-name
   return ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={client}>{children}</QueryClientProvider>
   );

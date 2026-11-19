@@ -24,7 +24,6 @@ const SANITIZED = SEAT.replace(/[^a-zA-Z0-9_.@-]/g, "_");
 
 async function waitForFile(p: string, timeoutMs = 12_000): Promise<void> {
   const bound = waitBound(timeoutMs);
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     if (existsSync(p)) return;
     if (bound.expired()) throw waitTimedOut(`file not produced within ${timeoutMs}ms: ${p}`, bound);

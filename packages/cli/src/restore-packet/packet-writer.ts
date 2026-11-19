@@ -277,7 +277,6 @@ export async function writePacket(opts: WritePacketOptions): Promise<WritePacket
     // This catches any structural divergence between buildSummary's
     // in-memory shape and the JSON.stringify() serialization.
     const onDisk = JSON.parse(
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
       (await import("node:fs")).readFileSync(join(tempDir, "restore-summary.json"), "utf-8"),
     );
     const recheck = validateRestoreSummary(onDisk);

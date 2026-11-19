@@ -57,7 +57,6 @@ function preflightOk(): boolean {
   } catch { return false; }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 function realFsOps(): any {
   return {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
@@ -117,11 +116,9 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
 
       const tenuresBefore = (db.prepare("SELECT COUNT(*) AS c FROM occupant_tenures WHERE node_id = ?").get(node.id) as { c: number }).c;
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux as any, fsOps: realFsOps() as any, listProcesses: () => [] }) as any;
       const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
         db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         tmuxAdapter: realTmux as any, runtimeAdapters: { codex: codexAdapter },
         predecessorRecapResolver: () => null,
         readinessTimeoutMs: 90000, sleep,
@@ -139,14 +136,12 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       })();
 
       // THE REAL MANAGED SUCCESSOR — the launch path reads nodes.model at call time.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const result: any = await service.handover({ seatRef: SEAT, reason: "F4 real-resume proof", source: "fresh", operator: "dev50-driver@test" });
       await trustApprover.catch(() => {});
       await sleep(3000);
       const cap = (await realTmux.capturePaneContent(SEAT, 400)) ?? "";
       const footer = cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l) && l.includes(nodePath.basename(cwd)))
         ?? cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l));
-      // eslint-disable-next-line no-console
       console.log("[s5f4-e2e] handover result.ok=" + result.ok + " code=" + (result.code ?? "-") + " footer=" + JSON.stringify(footer));
 
       expect(result.ok, "handover completed (successor became a ready agent)").toBe(true);

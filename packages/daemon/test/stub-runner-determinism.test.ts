@@ -35,7 +35,6 @@ interface RunResult { pane: string; events: Record<string, unknown>[]; markerCre
 
 async function waitFor(pred: () => boolean, timeoutMs = 15_000): Promise<void> {
   const bound = waitBound(timeoutMs);
-  // eslint-disable-next-line no-constant-condition
   while (true) {
     if (pred()) return;
     if (bound.expired()) throw waitTimedOut(`condition not met within ${timeoutMs}ms`, bound);

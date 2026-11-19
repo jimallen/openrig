@@ -116,7 +116,6 @@ export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: Laun
     setPolicy("restore-original");
     launchMut.reset();
     planMut.mutate(undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, rigId]);
 
   function selectPolicy(next: LaunchPolicy) {

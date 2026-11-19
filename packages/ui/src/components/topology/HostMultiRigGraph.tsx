@@ -233,7 +233,6 @@ export function HostMultiRigGraph() {
     return { mergedNodes: nodes, mergedEdges: edges };
     // toggleRig is stable per-render but useMemo doesn't know; safe to
     // include rigList + expanded + graphQueries as deps.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rigList, isRigExpanded, graphQueries]);
 
   const sessionIndex = useMemo(() => buildTopologySessionIndex(

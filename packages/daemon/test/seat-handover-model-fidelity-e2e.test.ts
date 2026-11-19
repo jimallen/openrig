@@ -166,9 +166,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       // and codex falls back — the indicator-vs-effect trap). Read the footer for this run's cwd.
       const footer = cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l) && l.includes(nodePath.basename(cwd)))
         ?? cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l));
-      // eslint-disable-next-line no-console
       console.log("[mf-e2e] handover result.ok=" + result.ok + " code=" + (result.code ?? "-"));
-      // eslint-disable-next-line no-console
       console.log("[mf-e2e] EFFECTIVE footer: " + JSON.stringify(footer));
 
       expect(result.ok, "handover completed (successor became a ready agent)").toBe(true);
