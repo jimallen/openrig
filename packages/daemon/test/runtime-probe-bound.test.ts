@@ -13,7 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-verifier.js";
 import { mkTemp } from "./helpers/temp-roots.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 
 /**
@@ -304,7 +304,7 @@ describe("a row that fails before its own last lines still leaves nothing behind
     expect(stopFixtureProcesses(fake.dir).sort(), "it signals exactly the fake and its descendant").toEqual([...s!.pids].sort());
     expect(await leftAfterReapBound(s!), `pids ${s!.pids.join(",")} group ${s!.pgid}`).toEqual([]);
     expect(named()).toEqual([]);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("a recorded pid whose start identity no longer matches (a reused pid) is left alone; with its own identity it is stopped", async () => {
     const dir = fixtureDir("runtime-probe-bound-reuse-");

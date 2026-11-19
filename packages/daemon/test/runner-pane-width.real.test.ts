@@ -73,7 +73,7 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
     expect(await coreSequenceWidths(scratch, ["x"], { holdMs: 3_000 })).toEqual([1]);
     // verify-qa2 (cvt review): without this, a probe that ignored the hold passed too (the base helper, in 657 ms).
     expect(performance.now() - started, "the probe was held 3 s between opening its output and writing it").toBeGreaterThanOrEqual(3_000);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });
 
 /** The cursor cell (1-based row, column) the core reports for `terminal`: the observer attach is painted the screen and closes with a cursor position. */
