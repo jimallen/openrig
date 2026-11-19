@@ -398,7 +398,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
       // The runner rewrites its sidecar when the message's entry arrives; put the original back only if it has not.
       // Giving up is a decision here (restore the file), but the wait's evidence is still reported (workspaces-c2q).
       const rewritten = await until("the runner to rewrite its sidecar", () => sidecar()?.held === undefined, 5_000).catch((error: unknown) => {
-        console.warn(`pda-seat-e2e cleanup: restoring the sidecar by hand: ${String(error)}`);
+        console.warn("pda-seat-e2e cleanup: restoring the sidecar by hand:", error);
         return false;
       });
       if (!rewritten) writeFileSync(file, JSON.stringify({ ...base, aliveAt: new Date().toISOString() }));
@@ -551,9 +551,8 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(occurrences(done, "STREAM-ALPHA"), JSON.stringify(done.slice(-1500))).toBe(1);
     await until("the sidecar to say idle", () => sidecar()?.busy === false);
     // Let the first fact's post finish before the next run ends (row 11 asserts the rows; this is only a settle).
-    await until("the first usage row", () => usageCount() >= 1, 20_000).catch((error: unknown) => {
-      firstRowSettle = `the earlier settle for the first usage row gave up: ${String(error)}`;
-    });
+    const settled = await until("the first usage row", () => usageCount() >= 1, 20_000).catch((error: unknown) => error);
+    if (settled !== true) firstRowSettle = `the earlier settle for the first usage row gave up: ${String(settled)}`;
   }, 120_000);
 
   it("row 11: with usage.pda_cost_facts on, usage rows are stored as own, a zero price is NULL, a priced entry keeps its price, a foreign run is 'other'", async () => {

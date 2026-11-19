@@ -68,7 +68,7 @@ it.each(['return','exit','errexit'])('keeps pane environment, lifetime and histo
   expect(fs.readFileSync(after,'utf8')).toBe(initial);
   const h=fs.readFileSync(history,'utf8');expect(h).toContain('prior-history-sentinel');expect(h).toContain(typed);expect(h).not.toContain('FIXTURE_MUTATION=child');expect(h).not.toContain('child-home');
   console.log('CLAUDE_ISOLATION='+JSON.stringify({kind,exit,sameShellPid:true,environmentUnchanged:true,cwdUnchanged:true,optionsUnchanged:true,historyPathUnchanged:true,ordinaryHistoryFlush:ordinaryFlush,priorHistoryPreserved:true,scriptBodyNotInParentHistory:true,scriptBytes:Buffer.byteLength(script.content),typedBytes:Buffer.byteLength(typed),scriptMode:script.mode,scriptUid:script.uid,consumedFilesRemoved:true}));
- } catch(e) {failed=true;failure=e;}
+ } catch(e) {failed=true;failure=e;console.error('claude-interactive-isolation: the run failed; cleaning up, then rethrowing:',e);}
  // The seat is ended and verified gone; one that cannot be is reported, and its directory is kept rather than removed under it.
  let stopFailed=false;let stopError:unknown;
  try{await hc.killSession(seat);await new Promise(r=>setTimeout(r,50));if((await hc.probeSession(seat)).state!=='absent')throw new Error('seat did not end');}catch(e){stopFailed=true;stopError=e;}

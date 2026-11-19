@@ -185,7 +185,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
   const failed = (s: Seat) => { if (existsSync(join(s.dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(s.dir, "child-failed"), "utf8").slice(0, 900)}`); };
   const hopSaw = async (s: Seat, line: string) => {
     try { await until(() => { failed(s); return s.hop(); }, (l) => l.includes(line), `hop line "${line}"`, 12_000); }
-    catch (e) { const r = s.read("m1"); throw new Error(`${(e as Error).message}\nROW ${JSON.stringify(r ? { st: r.message_state, ds: r.delivery_state, p: r.message_pause_reason, a: r.attempts, n: r.message_next_attempt_ms, next: r.next_attempt_at } : null)}\nSTDERR ${existsSync(join(s.dir, "stderr.log")) ? readFileSync(join(s.dir, "stderr.log"), "utf8").slice(-1500) : ""}`); }
+    catch (e) { const r = s.read("m1"); if (e instanceof Error) e.message += `\nROW ${JSON.stringify(r ? { st: r.message_state, ds: r.delivery_state, p: r.message_pause_reason, a: r.attempts, n: r.message_next_attempt_ms, next: r.next_attempt_at } : null)}\nSTDERR ${existsSync(join(s.dir, "stderr.log")) ? readFileSync(join(s.dir, "stderr.log"), "utf8").slice(-1500) : ""}`; throw e; }
   };
   const received = async (s: Seat, id: string) => { await until(() => { failed(s); return s.read(id); }, (r) => r.message_state === "received", `${id} received`, 40_000); };
   const settleLook = () => new Promise((r) => setTimeout(r, 700));

@@ -220,7 +220,7 @@ describe.skipIf(process.platform === "win32")("makeRealStagingDocker — real pr
       parent.on("close", (code, signal) => resolveEnd({ code, signal }));
     });
     try {
-      await waitForPidFiles(pidFiles).catch((err: Error) => { throw new Error(`${err.message}; parent said: ${output}`); });
+      await waitForPidFiles(pidFiles).catch((err: Error) => { err.message += `; parent said: ${output}`; throw err; });
       if (trigger === "exit") parent.stdin!.write("go\n");
       else process.kill(-parent.pid!, trigger);
       const bound = waitBound(10_000);

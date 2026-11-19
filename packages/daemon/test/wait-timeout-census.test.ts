@@ -256,13 +256,19 @@ export function waitGiveUps(files: Record<string, string>, given?: { program: ts
   });
 }
 
-/** workspaces-c2q (0w6's surviving mutant M12; verify-qa's FAIL at 91f69ac85, fail closed): a call to a wait whose caught error goes
- *  nowhere, so a later assertion fails without saying how long the wait waited or under what load. Every `.catch()` on a wait and
- *  every `catch` of a `try` that calls one is a finding unless its error, bound to a plain name, reaches a throw, a return, an
- *  assertion or a log/report call (see reaches): a missing or destructured binding, `void e`, a store nothing reads, a flag, a
- *  `.catch(() => false)` decision and a handler that is not written inline are all findings. "A wait" is a call that resolves,
- *  through the checker, to a function whose own body calls the helper's waitTimedOut; a wait reached through a further call is not
- *  seen. Returns the sites and, as the positive control, how many wait calls were seen at all. */
+/** workspaces-c2q (0w6's surviving mutant M12; verify-qa's FAILs at 91f69ac85 and e6c0a3a82; the CoS's ruling): a call to a wait
+ *  whose caught error is not reported, so a later assertion fails without saying how long the wait waited or under what load.
+ *  This is a SYNTACTIC GUARD against ordinary test code, not a data-flow proof. Every `.catch()` on a wait and every `catch` of a
+ *  `try` that calls one is a finding unless all of these hold for its error binding:
+ *   - it is a plain name (not destructured, not missing; a handler passed by name is not followed);
+ *   - the name itself, not an expression built from it, is a direct operand of a sink: `throw e`, `return e` (in a `.catch()`
+ *     handler only when the `.catch()` result is not discarded), or an argument of an assertion (`expect(...)`, `assert...`) or of
+ *     a log or report call (`console.*`, `process.std*.write`, a function or method named log* or report*). `String(e)`,
+ *     `` `${e}` ``, `new Error(.., { cause: e })` and any other call or expression around it do not count;
+ *   - the sink is in the catch's own function body: the handler's body or the catch block, not a nested function or closure;
+ *   - the binding is never written anywhere in that body.
+ *  "A wait" is a call that resolves, through the checker, to a function whose own body calls the helper's waitTimedOut; a wait
+ *  reached through a further call is not seen. Returns the sites and, as the positive control, how many wait calls were seen. */
 export function swallowedWaits(files: Record<string, string>, given?: { program: ts.Program; fileNames: string[]; root: string }):
   { swallowed: string[]; waitCalls: number } {
   const { program, names, root } = given
@@ -299,64 +305,37 @@ export function swallowedWaits(files: Record<string, string>, given?: { program:
     const last = names[0] ?? root;
     return ["expect", "assert", "console"].includes(root) || (root === "process" && last === "write") || /^(log|report)/i.test(last);
   };
-  const symbolOf = (id: ts.Identifier): ts.Symbol | undefined =>
-    ts.isShorthandPropertyAssignment(id.parent) ? checker.getShorthandAssignmentValueSymbol(id.parent) : checker.getSymbolAtLocation(id);
-  /** The value at `start` reaches a throw, a return out of a function, an assertion or a log call: through the expressions that
-   *  carry it (`String(e)`, `` `${e}` ``, `e.message`, `new Error(.., { cause: e })`), a `.catch`/`.then` handler's result, and
-   *  a variable it is stored in that one of those then reads. Anything else (an expression statement, `void`, a condition, a
-   *  store nothing reads) carries it nowhere. */
-  const reaches = (start: ts.Node, seen: Set<ts.Symbol>): boolean => {
-    let x: ts.Node = start;
-    for (;;) {
-      const p: ts.Node | undefined = x.parent;
-      if (!p) return false;
-      if (ts.isThrowStatement(p)) return true;
-      if (ts.isReturnStatement(p) || (ts.isArrowFunction(p) && p.body === x)) {
-        const fn = ts.isArrowFunction(p) ? p : ts.findAncestor(p, ts.isFunctionLike);
-        const call = fn?.parent;
-        // A handler's result becomes the result of .catch()/.then(), which then has to reach somewhere itself.
-        if (call && ts.isCallExpression(call) && ts.isPropertyAccessExpression(call.expression)
-          && ["catch", "then"].includes(call.expression.name.text) && call.arguments.some((a) => a === fn)) { x = call; continue; }
-        return fn !== undefined;
-      }
-      if (ts.isCallExpression(p) && p.arguments.some((a) => a === x) && isSinkCall(p)) return true;
-      if (ts.isVariableDeclaration(p)) return p.initializer === x && ts.isIdentifier(p.name) && stored(p.name, seen);
-      if (ts.isBinaryExpression(p) && p.right === x && p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
-        && p.operatorToken.kind <= ts.SyntaxKind.LastAssignment) return ts.isIdentifier(p.left) && stored(p.left, seen);
-      if (!carries(p, x)) return false;
-      x = p;
+  const isWrite = (x: ts.Identifier): boolean =>
+    (ts.isBinaryExpression(x.parent) && x.parent.left === x && x.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
+      && x.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment)
+    || ((ts.isPrefixUnaryExpression(x.parent) || ts.isPostfixUnaryExpression(x.parent))
+      && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(x.parent.operator));
+  /** `x`, a read of the error binding, is itself the operand of a sink. `handlerOf` is the `.catch()` call whose handler holds it. */
+  const isSink = (x: ts.Identifier, handlerOf: ts.CallExpression | undefined): boolean => {
+    const p = x.parent;
+    if (ts.isThrowStatement(p)) return true;
+    if (ts.isReturnStatement(p) || (ts.isArrowFunction(p) && p.body === x)) {
+      if (!handlerOf) return true;
+      const holder = ts.isAwaitExpression(handlerOf.parent) ? handlerOf.parent.parent : handlerOf.parent;
+      return !(ts.isExpressionStatement(holder) || ts.isVoidExpression(holder));
     }
+    return ts.isCallExpression(p) && p.arguments.some((a) => a === x) && isSinkCall(p);
   };
-  /** `p` is an expression whose value still holds `x`'s (fail closed: `!e`, `typeof e`, `e ? a : b`'s condition and any shape
-   *  not listed here carry nothing). */
-  const carries = (p: ts.Node, x: ts.Node): boolean =>
-    ts.isParenthesizedExpression(p) || ts.isAsExpression(p) || ts.isSatisfiesExpression(p) || ts.isNonNullExpression(p)
-    || ts.isAwaitExpression(p) || ts.isTemplateSpan(p) || ts.isTemplateExpression(p)
-    || ((ts.isCallExpression(p) || ts.isNewExpression(p)) && (p.expression === x || (p.arguments ?? []).some((a) => a === x)))
-    || ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === x)
-    || (ts.isConditionalExpression(p) && p.condition !== x)
-    || (ts.isBinaryExpression(p) && [ts.SyntaxKind.PlusToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken].includes(p.operatorToken.kind))
-    || ts.isObjectLiteralExpression(p) || ts.isPropertyAssignment(p) || ts.isShorthandPropertyAssignment(p) || ts.isSpreadAssignment(p)
-    || ts.isArrayLiteralExpression(p) || ts.isSpreadElement(p);
-  /** Some later read of the variable `name` reaches a sink (see reaches). */
-  const stored = (name: ts.Identifier, seen: Set<ts.Symbol>): boolean => {
-    const symbol = symbolOf(name);
-    if (!symbol || seen.has(symbol)) return false;
-    seen.add(symbol);
-    const reads: ts.Identifier[] = [];
-    const collect = (x: ts.Node): void => {
-      if (ts.isIdentifier(x) && x !== name && symbolOf(x) === symbol && !isWriteTarget(x)) reads.push(x);
-      ts.forEachChild(x, collect);
+  /** The caught error, bound to `name` (a handler parameter or a catch variable), is reported in `body` (see swallowedWaits). */
+  const handled = (name: ts.BindingName | undefined, body: ts.Node, handlerOf?: ts.CallExpression): boolean => {
+    if (name === undefined || !ts.isIdentifier(name)) return false;
+    const symbol = checker.getSymbolAtLocation(name);
+    const refs = (x: ts.Node): boolean => ts.isIdentifier(x) && x !== name && checker.getSymbolAtLocation(x) === symbol;
+    if (contains(body, (x) => refs(x) && isWrite(x as ts.Identifier))) return false;   // any write, nested functions included
+    let sunk = false;
+    const visit = (x: ts.Node): void => {
+      if (sunk || ts.isFunctionLike(x)) return;   // a nested function or closure does not count
+      if (refs(x) && isSink(x as ts.Identifier, handlerOf)) sunk = true;
+      else ts.forEachChild(x, visit);
     };
-    collect(name.getSourceFile());
-    return reads.some((r) => reaches(r, seen));
+    visit(body);
+    return sunk;
   };
-  const isWriteTarget = (x: ts.Identifier): boolean =>
-    (ts.isBinaryExpression(x.parent) && x.parent.left === x && x.parent.operatorToken.kind === ts.SyntaxKind.EqualsToken)
-    || (ts.isVariableDeclaration(x.parent) && x.parent.name === x);
-  /** The caught error, bound to `name`, reaches a sink. A missing or destructured binding throws the error itself away. */
-  const handled = (name: ts.BindingName | undefined): boolean =>
-    name !== undefined && ts.isIdentifier(name) && stored(name, new Set());
   let waitCalls = 0;
   const swallowed = names.flatMap((fileName) => {
     const src = program.getSourceFile(fileName);
@@ -371,10 +350,10 @@ export function swallowedWaits(files: Record<string, string>, given?: { program:
         const h = n.arguments[0];
         const fn = h && (ts.isArrowFunction(h) || ts.isFunctionExpression(h)) ? h : undefined;
         // A handler that is not written inline (a named function) cannot be followed here: counted, fail closed.
-        if (!(fn && handled(fn.parameters[0]?.name))) out.push(site(n.expression.name));
+        if (!(fn && handled(fn.parameters[0]?.name, fn.body, n))) out.push(site(n.expression.name));
       }
       if (ts.isTryStatement(n) && n.catchClause && callsWait(n.tryBlock)
-        && !handled(n.catchClause.variableDeclaration?.name)) out.push(site(n.catchClause));
+        && !handled(n.catchClause.variableDeclaration?.name, n.catchClause.block)) out.push(site(n.catchClause));
       ts.forEachChild(n, visit);
     };
     visit(src);
@@ -672,11 +651,11 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
 });
 
 describe("workspaces-c2q: no test throws a wait's evidence away", () => {
-  it("the scanner fails every caught wait error that reaches no throw, return, assertion or log, and passes the ones that do (its own controls)", () => {
+  it("the scanner passes a caught wait error only when the binding itself is thrown, returned, asserted or logged in the catch's own body (its own controls)", () => {
     // Each row a module (export {}), so its until() is its own and not merged with the others' in one global scope.
     const wait = "export {};\nasync function until(ok: () => boolean) { const bound = waitBound(9); while (!ok()) { if (bound.expired()) throw waitTimedOut('x', bound); await nap(); } }\n";
     const r = swallowedWaits({
-      // Findings: the error goes nowhere.
+      // Findings.
       "catch-empty.ts": wait + "async function t() { await until(() => true).catch(() => {}); }",
       "catch-unread.ts": wait + "async function t() { await until(() => true).catch((error) => { log('gave up'); }); }",
       "try-empty.ts": wait + "async function t() {\n  try { await until(() => true); } catch { }\n}",
@@ -693,13 +672,21 @@ describe("workspaces-c2q: no test throws a wait's evidence away", () => {
       "catch-dead-result.ts": wait + "async function t() { await until(() => true).catch((e) => e); }",
       "catch-negated.ts": wait + "async function t() { await until(() => true).catch((e) => { expect(!e).toBe(false); }); }",
       "catch-named.ts": wait + "function rethrow(e: unknown): never { throw e; }\nasync function t() { await until(() => true).catch(rethrow); }",
-      // Handled: the error reaches a throw, a return, an assertion or a log.
-      "try-rethrow.ts": wait + "async function t() { try { await until(() => true); } catch (e) { throw e; } }",
       "try-cause.ts": wait + "async function t() { try { await until(() => true); } catch (e) { throw new Error('wrapped', { cause: e }); } }",
-      "try-returned.ts": wait + "async function t() { try { await until(() => true); } catch (e) { return String(e); } }",
-      "catch-logged.ts": wait + "async function t() { await until(() => true).catch((e) => { console.error(e); }); }",
+      "try-returned-string.ts": wait + "async function t() { try { await until(() => true); } catch (e) { return String(e); } }",
       "catch-stored-asserted.ts": wait + "async function t() { let w = ''; await until(() => true).catch((e) => { w = `gave up: ${String(e)}`; }); expect(1, w).toBe(1); }",
       "try-shorthand.ts": wait + "async function t() { try { await until(() => true); } catch (e) { throw Object.assign(new Error('x'), { e }); } }",
+      "try-overwrite.ts": wait + "async function t() { try { await until(() => true); } catch (e) { e = new Error('other'); throw e; } }",
+      "try-overwrite-nested.ts": wait + "async function t() { try { await until(() => true); } catch (e) { const swap = () => { e = 1; }; swap(); throw e; } }",
+      // verify-qa's three probes (error-flow-probes.ts at e6c0a3a82): findings.
+      "qa-opaque-call.ts": wait + "function discardError(_error: unknown): string { return 'constant'; }\nasync function t() { await until(() => true).catch((error: unknown) => { const summary = discardError(error); expect(summary).toBe('constant'); }); }",
+      "qa-overwrite-before-sink.ts": wait + "async function t() { let evidence: unknown = 'constant'; await until(() => true).catch((error: unknown) => { evidence = String(error); evidence = 'constant'; }); expect(evidence).toBe('constant'); }",
+      "qa-uncalled-nested-log.ts": wait + "async function t() { await until(() => true).catch((error: unknown) => { const reportLater = () => console.error(error); void reportLater; }); }",
+      // Handled: the binding itself is thrown, returned, asserted or logged, in the catch's own body.
+      "try-rethrow.ts": wait + "async function t() { try { await until(() => true); } catch (e) { throw e; } }",
+      "try-returned.ts": wait + "async function t() { try { await until(() => true); } catch (e) { return e; } }",
+      "catch-logged.ts": wait + "async function t() { await until(() => true).catch((e) => { console.error('gave up', e); }); }",
+      "catch-asserted.ts": wait + "async function t() { await until(() => true).catch((e) => { expect(e).toBeUndefined(); }); }",
       "catch-result-asserted.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); expect(r).toBeUndefined(); }",
       // Not a wait, or not a call of one here.
       "not-a-wait.ts": "export {};\nasync function fetchIt() { return 1; }\nasync function t() { await fetchIt().catch(() => {}); try { await fetchIt(); } catch { } }",
@@ -710,8 +697,10 @@ describe("workspaces-c2q: no test throws a wait's evidence away", () => {
       "catch-empty.ts:3", "catch-unread.ts:3", "try-empty.ts:4", "try-unread.ts:4", "try-flag.ts:3", "catch-decision.ts:3",
       "catch-void.ts:3", "catch-read.ts:3", "try-read.ts:3", "catch-destructure.ts:3", "try-destructure.ts:3",
       "catch-void-error.ts:3", "try-void-error.ts:3", "catch-dead-result.ts:3", "catch-negated.ts:3", "catch-named.ts:4",
+      "try-cause.ts:3", "try-returned-string.ts:3", "catch-stored-asserted.ts:3", "try-shorthand.ts:3", "try-overwrite.ts:3", "try-overwrite-nested.ts:3",
+      "qa-opaque-call.ts:4", "qa-overwrite-before-sink.ts:3", "qa-uncalled-nested-log.ts:3",
     ]);
-    expect(r.waitCalls).toBe(24);   // one until() call in each of the 24 files that define it (nested's is inside a callback, still a call)
+    expect(r.waitCalls).toBe(31);   // one until() call in each of the 31 files that define it (nested's is inside a callback, still a call)
   });
 
   it.each([
@@ -720,7 +709,7 @@ describe("workspaces-c2q: no test throws a wait's evidence away", () => {
     ["tui", 5],
     ["ui", 5],
     ["cli", 2],
-  ])("every wait error the %s tests catch reaches a throw, return, assertion or log", (name, minWaitCalls) => {
+  ])("every wait error the %s tests catch is itself thrown, returned, asserted or logged", (name, minWaitCalls) => {
     const dir = name === "daemon" ? TEST_DIR : join(TEST_DIR, "..", "..", name, "test");
     const program = testProgram(name === "daemon" ? join(TEST_DIR, "..", "tsconfig.test.json") : join(dir, "tsconfig.json"));
     const r = swallowedWaits({}, { program, fileNames: testSources(dir), root: dir });

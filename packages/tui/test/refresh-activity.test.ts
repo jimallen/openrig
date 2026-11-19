@@ -105,8 +105,9 @@ esac
       const idleReads = requests.length;
 
       child.stdin.write("\x1b[B");
-      let waited = "";   // the wait's own evidence, if it gave up, for the assertion below (workspaces-0w6)
-      await until(() => requests.length > idleReads || child.exitCode != null, 1_500).catch((error: unknown) => { waited = `; ${String(error)}`; });
+      // The wait's own evidence, if it gave up, for the assertion below (workspaces-0w6): until() resolves to undefined.
+      const gaveUp = await until(() => requests.length > idleReads || child.exitCode != null, 1_500).catch((error: unknown) => error);
+      const waited = gaveUp === undefined ? "" : `; ${String(gaveUp)}`;
       const activeReads = requests.length;
 
       expect(idleReads, "an unchanged open TUI must not rebuild the fleet in a five-second series").toBe(initialReads);
