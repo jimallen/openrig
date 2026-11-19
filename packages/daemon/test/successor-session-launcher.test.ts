@@ -789,6 +789,37 @@ describe("SuccessorSessionLauncher", () => {
       expect(launchHarness).not.toHaveBeenCalled();
     });
 
+    it("workspaces-7ra: the respawn's own env wrapper, before it execs the shell, is waited for like an unnamed foreground", async () => {
+      // hc respawns a seat as `env -u ... <shell> -l` (hc-lifecycle.ts): until env execs the shell, the foreground hc names
+      // is `env`. Under full-suite load that window outlasted the two quick reads, and a healthy blank shell was refused
+      // ('is running "env" instead of a blank shell', seat-handover-cutover-e2e at d1582ca72).
+      let asked = 0;
+      getPaneCommand.mockImplementation(async () => (++asked <= 4 ? "env" : "zsh"));
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      expect(res.ok).toBe(true);
+      expect(getPaneCommand).toHaveBeenCalledTimes(5);
+      expect(launchHarness).toHaveBeenCalledTimes(1);
+    });
+
+    it("workspaces-7ra: an env wrapper that execs a NON-shell is still refused, naming what it became", async () => {
+      let asked = 0;
+      getPaneCommand.mockImplementation(async () => (++asked <= 3 ? "env" : "node"));
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
+      expect((res as { message: string }).message).toContain('is running "node"');
+      expect(launchHarness).not.toHaveBeenCalled();
+    });
+
+    it("workspaces-7ra: an env wrapper that never execs is refused after the same bound, naming env", async () => {
+      getPaneCommand.mockResolvedValue("env");
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
+      expect((res as { message: string }).message).toContain('is running "env"');
+      expect(getPaneCommand.mock.calls.length).toBeGreaterThan(2);
+      expect(getPaneCommand.mock.calls.length).toBeLessThanOrEqual(14);
+      expect(launchHarness).not.toHaveBeenCalled();
+    });
+
     it("a foreground that IS named and is not a shell is refused after one retry, as before", async () => {
       getPaneCommand.mockResolvedValue("node");
       const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 50 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });

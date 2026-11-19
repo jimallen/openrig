@@ -596,8 +596,13 @@ export class SuccessorSessionLauncher {
     // longer for a first start), so one retry reads "unknown" for a healthy blank shell. Keep asking, within the same
     // bound the retiree's exit gets. A process that IS reported and is not a shell is refused after the one retry, as
     // before; so is a foreground that never appears.
+    // workspaces-7ra: the respawn's own exec wrapper is not yet the pane's program either. hc respawns a seat as
+    // `env -u ... <shell> -l` (adapters/hc-lifecycle.ts), so until env execs the shell the foreground it names is `env`;
+    // under load that window outlasted the two quick reads and a healthy blank shell was refused. It is waited for like
+    // an unnamed foreground, within the same bound; what env execs is then judged, and an env that never execs is refused.
+    const notYetTheProgram = (command: string | null) => command === null || command === "env";
     const polls = Math.ceil(this.exitTimeoutMs / this.exitPollMs);
-    for (let i = 0; i < polls && observed === null; i++) {
+    for (let i = 0; i < polls && notYetTheProgram(observed); i++) {
       await this.sleep(this.exitPollMs);
       observed = await this.tmuxAdapter.getPaneCommand(paneId);
       if (observed && isShellForeground(observed, expectedShell)) return { ok: true };
