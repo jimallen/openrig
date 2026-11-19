@@ -212,7 +212,8 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
 
     const result = await post("restart", { reason: "native harness", operator: "test@rig" });
     expect(result.status, JSON.stringify(result.body)).toBe(200);
-    expect(result.body).toMatchObject({ outcome: "restarted_account_unverified", pane, oldProcess: { pid: oldStub },
+    // workspaces-7ra: the whole body on a mismatch, so a native_unknown names its couldNotSee (toMatchObject shows only the keys asked).
+    expect(result.body, JSON.stringify(result.body)).toMatchObject({ outcome: "restarted_account_unverified", pane, oldProcess: { pid: oldStub },
       newProcess: { sameExecutable: true } });
     for (const pid of stubPids()) pids.add(pid);
     expect(stubPids(), "only the replacement stub runs").toEqual([result.body.newProcess.pid]);
@@ -313,7 +314,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const [oldShellStub] = stubPids();
     const restarted = await shell.post("restart", { reason: "native harness guarded" });
     expect(restarted.status, JSON.stringify(restarted.body)).toBe(200);
-    expect(restarted.body).toMatchObject({ outcome: "restarted_account_unverified", pane: shell.pane });
+    expect(restarted.body, JSON.stringify(restarted.body)).toMatchObject({ outcome: "restarted_account_unverified", pane: shell.pane });
     for (const pid of stubPids()) pids.add(pid);
     expect(stubPids()).toEqual([restarted.body.newProcess.pid]);
     expect(restarted.body.newProcess.pid).not.toBe(oldShellStub);
@@ -322,7 +323,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const before = await panePid(native.pane);
     const direct = await native.post("restart", { reason: "native harness guarded" });
     expect(direct.status, JSON.stringify(direct.body)).toBe(200);
-    expect(direct.body).toMatchObject({ outcome: "restarted_account_unverified", paneShape: "direct_native" });
+    expect(direct.body, JSON.stringify(direct.body)).toMatchObject({ outcome: "restarted_account_unverified", paneShape: "direct_native" });
     for (const pid of stubPids()) pids.add(pid);
     expect(stubPids()).toEqual([direct.body.newProcess.pid]);
     expect(direct.body.newProcess.pid).not.toBe(before);
