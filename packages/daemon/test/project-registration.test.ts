@@ -1,5 +1,6 @@
 // A bundle's project is registered in the workspace catalog, with its rig
 // associated, without disturbing the user's own projects.
+import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -292,20 +293,20 @@ describe("vendorProjectDir", () => {
   });
 
   it("carries project.yaml and its files under project/ and returns the id", () => {
-    expect(vendorProjectDir(projectDir, staging)).toEqual({ id: "openrig", path: "project" });
+    expect(vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toEqual({ id: "openrig", path: "project" });
     expect(fs.readdirSync(path.join(staging, "project")).sort()).toEqual(["SPEC.md", "project.yaml"]);
   });
 
   it("needs an id in project.yaml", () => {
     fs.writeFileSync(path.join(projectDir, "project.yaml"), "schema: openrig.project/v0alpha1\n");
-    expect(() => vendorProjectDir(projectDir, staging)).toThrow(/declares no id/);
+    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toThrow(/declares no id/);
   });
 
   it("refuses a file that resolves outside the project folder", () => {
     fs.writeFileSync(path.join(work, "secret.md"), "outside\n");
     fs.symlinkSync(path.join(work, "secret.md"), path.join(projectDir, "notes.md"));
     // The guarded collector's wording (was "resolves outside the project directory"); now also the 400 class.
-    expect(() => vendorProjectDir(projectDir, staging)).toThrow(/resolves to .*outside its folder/);
-    expect(() => vendorProjectDir(projectDir, staging)).toThrow(VendoredFileRefused);
+    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toThrow(/resolves to .*outside its folder/);
+    expect(() => vendorProjectDir(projectDir, staging, productionVendoredReadDeps)).toThrow(VendoredFileRefused);
   });
 });

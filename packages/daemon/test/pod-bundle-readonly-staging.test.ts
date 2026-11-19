@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
-import { checkVendoredFile } from "../src/domain/vendored-file-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
+import { checkVendoredFile } from "../src/adapters/node-guarded-file-reader.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
 
 // Root bypasses POSIX write checks; Windows does not implement these mode bits.

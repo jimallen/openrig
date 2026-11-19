@@ -1,7 +1,6 @@
 // OF-102: an operator records (or replaces) the spec source of a rig that already exists, so
 // `rig seat launch --fresh --startup-from spec` can re-read that rig's startup policy. Only
 // rigs.spec_source_path changes; no node, session or startup context is touched here.
-import fs from "node:fs";
 import nodePath from "node:path";
 import type { EventBus } from "./event-bus.js";
 import type { RigRepository } from "./rig-repository.js";
@@ -44,14 +43,25 @@ type Declared = { runtime: string | null; agentRef: string | null; profile: stri
 type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; declared: (logicalId: string) => Declared | null }
   | { ok: false; code: "spec_unreadable" | "spec_invalid"; message: string };
 
+/**
+ * The spec source files port (workspaces-yx6): where a recorded spec source leads, and its text. Errors carry the errno `code`
+ * (ENOENT for a missing file or a link that leads nowhere). The production adapter is adapters/node-guarded-file-reader.ts
+ * `nodeSpecSourceFiles`: a plain realpath and UTF-8 read, as this service did before (CoS 2026-11-19, option (i): behaviour
+ * unchanged; a guarded read of the spec is a separate unit).
+ */
+export interface SpecSourceFiles {
+  realpath(path: string): string;
+  readText(path: string): string;
+}
+
 /** Read a spec source: links followed, parsed and validated. `show` reads it the way a fresh launch does (re-anchored to the
  *  running install when it is a shipped spec); `set` reads exactly the file it judges and records (`reanchor: false`). */
-function loadSpec(specSource: string, reanchor = true): Loaded {
+function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true): Loaded {
   let resolvedPath: string;
   let yaml: string;
   try {
-    resolvedPath = fs.realpathSync(reanchor ? reanchorShippedSpecPath(specSource) : specSource);
-    yaml = fs.readFileSync(resolvedPath, "utf-8");
+    resolvedPath = files.realpath(reanchor ? reanchorShippedSpecPath(specSource) : specSource);
+    yaml = files.readText(resolvedPath);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     return { ok: false, code: "spec_unreadable", message: code === "ENOENT"
@@ -81,6 +91,8 @@ export class RigSpecSourceService {
     eventBus: EventBus;
     /** Where a recorded spec may live. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
     trust: SpecSourceTrust;
+    /** How a spec source is located and read (the routes pass adapters/node-guarded-file-reader.ts `nodeSpecSourceFiles`). */
+    specFiles: SpecSourceFiles;
   }) {
     if (deps.rigRepo.db !== deps.eventBus.db) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
   }
@@ -98,7 +110,7 @@ export class RigSpecSourceService {
         const judged = judgeSpecSource({ specSource, use: "read", rigName: rig.rig.name, seatFolders: rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c), trust: this.deps.trust });
         if (!judged.ok && judged.code !== "spec_unreadable") unavailable = `A launch would refuse this source: ${judged.message}`;
         else {
-          const loaded = loadSpec(specSource);
+          const loaded = loadSpec(this.deps.specFiles, specSource);
           if (loaded.ok) resolvedPath = loaded.resolvedPath; else unavailable = loaded.message;
         }
       }
@@ -128,7 +140,7 @@ export class RigSpecSourceService {
     const seatFolders = rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c);
     const judged = judgeSpecSource({ specSource, use: "record", rigName: rig.rig.name, seatFolders, trust: this.deps.trust });
     if (!judged.ok) return { ok: false, code: judged.code, message: judged.message };
-    const loaded = loadSpec(specSource, false);
+    const loaded = loadSpec(this.deps.specFiles, specSource, false);
     if (!loaded.ok) return { ok: false, code: loaded.code, message: loaded.message };
 
     // The spec's own name, or, for a project rig (named after its project folder at launch), the name the launch path

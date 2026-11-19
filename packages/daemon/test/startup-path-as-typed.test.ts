@@ -26,7 +26,7 @@ import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { readStoredStartupContext } from "../src/domain/seat-startup-source.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 

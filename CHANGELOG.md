@@ -10,6 +10,10 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Internal changes with no change in behaviour (workspaces-yx6)
+
+- yx6: the persona-file guard, the bundled-file guard (its single reads and folder walk) and `rig spec-source` read files through ports in their own words (the shared guarded file reader, the vendored file and tree ports, `SpecSourceFiles`), bound to node:fs in one adapter (`adapters/node-guarded-file-reader.ts`), so those three domain modules no longer import node:fs (hexagonal boundary). The reads, their order and their refusals are the same; the spec source is still read with a plain read. The culture-file guard and the recorded-spec judge follow in a later unit.
+
 ### The TUI says what world it is showing (workspaces-o9o.172)
 
 - Symptom: the TUI's control socket could say where the screen is (`state`) and which commands exist (`commands`), but not what it shows, so nothing could check that the TUI agrees with `rig ps` and `rig queue`.

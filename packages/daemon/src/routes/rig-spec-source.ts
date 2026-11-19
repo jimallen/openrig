@@ -19,6 +19,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import type { RigRepository } from "../domain/rig-repository.js";
 import { RigSpecSourceService, type SpecSourceRefusalCode } from "../domain/rig-spec-source-service.js";
 import { specSourceTrustOf } from "../domain/recorded-spec-source-judge.js";
+import { nodeSpecSourceFiles } from "../adapters/node-guarded-file-reader.js";
 import type { SeatLifecycleDeps } from "../domain/seat-lifecycle-service.js";
 import { resolveSharedDocsRigsRoot } from "../openrig-compat.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -48,6 +49,7 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
       rigRepo: c.get("rigRepo" as never) as RigRepository,
       eventBus: c.get("eventBus" as never) as EventBus,
       trust: specSourceTrustOf(mcpTrust, sharedDocsRigsRoot),
+      specFiles: nodeSpecSourceFiles,
     });
   };
 

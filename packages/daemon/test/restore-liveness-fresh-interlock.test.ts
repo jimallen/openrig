@@ -33,7 +33,7 @@ import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 
 const blockFs = {

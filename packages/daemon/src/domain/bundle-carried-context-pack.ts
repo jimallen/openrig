@@ -2,7 +2,7 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { parseManifest } from "./context-packs/manifest-parser.js";
 import { isSafePackRef } from "./context-packs/ref-safety.js";
-import { productionVendoredReadDeps, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget, VENDORED_CONTEXT_PACK_MAX_BYTES } from "./vendored-file-guard.js";
+import { readContainedVendoredFileWithMode, type VendoredReadDeps, VendoredFileRefused, VendoredTreeBudget, VENDORED_CONTEXT_PACK_MAX_BYTES } from "./vendored-file-guard.js";
 import { assertShippableSubstance } from "./agent-resolver.js";
 
 /**
@@ -19,7 +19,7 @@ import { assertShippableSubstance } from "./agent-resolver.js";
  * install routes it under the pack's own name. Returns the bundle-relative
  * manifest path for the bundle manifest's `context_packs` list.
  */
-export function vendorContextPackDir(packDir: string, staging: string): string {
+export function vendorContextPackDir(packDir: string, staging: string, deps: VendoredReadDeps): string {
   let packReal: string;
   try {
     packReal = fs.realpathSync(packDir);
@@ -33,7 +33,7 @@ export function vendorContextPackDir(packDir: string, staging: string): string {
   // Every read below is the guarded read (one descriptor, regular file, one link, capped, inside the pack): the
   // existence/isFile checks are stat-then-read, so they only choose the message; they are not the defence.
   const budget = new VendoredTreeBudget(`context pack '${packDir}'`, VENDORED_CONTEXT_PACK_MAX_BYTES);
-  const manifestRead = readContainedVendoredFileWithMode(productionVendoredReadDeps, packReal, "manifest.yaml", manifestPath);
+  const manifestRead = readContainedVendoredFileWithMode(deps, packReal, "manifest.yaml", manifestPath);
   budget.take(manifestRead.bytes.byteLength);
   const manifest = parseManifest(Buffer.from(manifestRead.bytes).toString("utf-8"), manifestPath);
   const name = manifest.name;
@@ -61,7 +61,7 @@ export function vendorContextPackDir(packDir: string, staging: string): string {
     if (!fs.statSync(real).isFile()) {
       throw new Error(`context pack '${name}' declares '${relativePath}', which is not a file`);
     }
-    const read = readContainedVendoredFileWithMode(productionVendoredReadDeps, packReal, relativePath, absolute);
+    const read = readContainedVendoredFileWithMode(deps, packReal, relativePath, absolute);
     const bytes = Buffer.from(read.bytes);
     // manifest.yaml was taken from the budget when it was read first.
     if (relativePath !== "manifest.yaml") budget.take(bytes.byteLength);

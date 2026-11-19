@@ -1,6 +1,7 @@
 // `rig bundle create --context-pack <dir>`: a pack whose manifest sits at a
 // repository root (outside the rig folder) is carried by manifest name, with
 // only its manifest and declared files.
+import { productionVendoredReadDeps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -53,7 +54,7 @@ describe("vendorContextPackDir", () => {
   });
 
   it("carries a repository-root pack by manifest name, with only its manifest and declared files", () => {
-    const declared = vendorContextPackDir(repo, staging);
+    const declared = vendorContextPackDir(repo, staging, productionVendoredReadDeps);
 
     expect(declared).toBe("context-packs/demo-world/manifest.yaml");
     expect(walk(staging)).toEqual([
@@ -70,21 +71,21 @@ describe("vendorContextPackDir", () => {
     fs.rmSync(path.join(repo, "craft", "how.md"));
     fs.symlinkSync(outside, path.join(repo, "craft", "how.md"));
 
-    expect(() => vendorContextPackDir(repo, staging)).toThrow(/resolves outside the pack directory/);
+    expect(() => vendorContextPackDir(repo, staging, productionVendoredReadDeps)).toThrow(/resolves outside the pack directory/);
     expect(walk(staging)).toEqual([]);
   });
 
   it("refuses a declared file that does not exist", () => {
     fs.rmSync(path.join(repo, "craft", "how.md"));
-    expect(() => vendorContextPackDir(repo, staging)).toThrow(/declares 'craft\/how.md', which does not exist/);
+    expect(() => vendorContextPackDir(repo, staging, productionVendoredReadDeps)).toThrow(/declares 'craft\/how.md', which does not exist/);
   });
 
   it("refuses a second pack with the same manifest name", () => {
-    vendorContextPackDir(repo, staging);
-    expect(() => vendorContextPackDir(repo, staging)).toThrow(/already in the bundle/);
+    vendorContextPackDir(repo, staging, productionVendoredReadDeps);
+    expect(() => vendorContextPackDir(repo, staging, productionVendoredReadDeps)).toThrow(/already in the bundle/);
   });
 
   it("refuses a directory without a manifest", () => {
-    expect(() => vendorContextPackDir(path.join(repo, "rigs"), staging)).toThrow(/has no manifest.yaml/);
+    expect(() => vendorContextPackDir(path.join(repo, "rigs"), staging, productionVendoredReadDeps)).toThrow(/has no manifest.yaml/);
   });
 });

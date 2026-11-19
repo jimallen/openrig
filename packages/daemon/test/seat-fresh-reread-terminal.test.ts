@@ -20,7 +20,7 @@ import { FIXTURE_SPEC_SOURCE_TRUST } from "./helpers/spec-source-trust.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { TerminalAdapter } from "../src/adapters/terminal-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 
 const KERNEL = (command: string) => `version: "0.2"
 name: kernel

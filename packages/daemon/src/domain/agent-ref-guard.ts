@@ -1,6 +1,6 @@
-import { realpathSync } from "node:fs";
 import nodePath from "node:path";
-import { checkGuardedFile, type GuardedFileKind } from "./culture-file-guard.js";
+import type { GuardedReadOps } from "./credential-file.js";
+import { checkGuardedFileWith, type GuardedFileKind } from "./culture-file-guard.js";
 import { runningShippedSpecsRoot } from "./builtin-startup-files.js";
 import { confineUnderRoot, isInside, realOrSame } from "./confined-ref.js";
 import { DEFAULT_PATH_JUDGE_IO, untrustedPathProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
@@ -79,25 +79,19 @@ export const PERSONA_FILE_KIND: GuardedFileKind = {
   article: "an agent.yaml",
 };
 
-/** Thrown by {@link readGuardedPersonaFile}; the resolver turns it into a `ref_refused` result. */
+/** Thrown by {@link readPersonaFileWith}; the resolver turns it into a `ref_refused` result. */
 export class PersonaFileRefused extends Error {}
 
-/** Read one persona file (agent.yaml) through the guard. Throws {@link PersonaFileRefused} with the refusal message. */
-export function readGuardedPersonaFile(path: string): string {
-  const checked = checkGuardedFile(PERSONA_FILE_KIND, path, path);
+/**
+ * Read one persona file (agent.yaml) through the shared guarded file reader `ops`. Throws {@link PersonaFileRefused} with the
+ * refusal message. The node:fs binding, and the resolver's production additions built on it (`guardedAgentRefFsOps`: realpath for
+ * confinement and this reader), live in adapters/node-guarded-file-reader.ts (workspaces-yx6).
+ */
+export function readPersonaFileWith(ops: GuardedReadOps, path: string): string {
+  const checked = checkGuardedFileWith(ops, PERSONA_FILE_KIND, path, path);
   if (!checked.ok) throw new PersonaFileRefused(checked.message);
   return checked.content;
 }
-
-/**
- * The production additions to an `AgentResolverFsOps` (spread them into every filesystem the resolver is
- * given outside tests): realpath for confinement and the guarded agent.yaml reader. Without them the
- * resolver can only check refs lexically, which is all an in-memory test filesystem needs.
- */
-export const guardedAgentRefFsOps = {
-  realpath: (p: string): string => realpathSync(p),
-  readPersonaFile: readGuardedPersonaFile,
-};
 
 export interface AgentRefFs {
   exists(path: string): boolean;

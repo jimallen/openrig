@@ -2,7 +2,7 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
 import { assertShippableSubstance } from "./agent-resolver.js";
-import { collectVendoredTree, productionVendoredReadDeps, readContainedVendoredFile, VendoredTreeBudget, VENDORED_PROJECT_TREE_MAX_BYTES } from "./vendored-file-guard.js";
+import { collectVendoredTree, readContainedVendoredFile, type VendoredTreeDeps, VendoredTreeBudget, VENDORED_PROJECT_TREE_MAX_BYTES } from "./vendored-file-guard.js";
 import type { BundleProjectReference } from "./bundle-types.js";
 
 /** The folder a carried project occupies inside a bundle. */
@@ -29,7 +29,7 @@ export function projectManifestId(manifest: unknown): string | null {
  * Every file must resolve inside the folder. Returns the manifest's `project`
  * reference.
  */
-export function vendorProjectDir(projectDir: string, staging: string): BundleProjectReference {
+export function vendorProjectDir(projectDir: string, staging: string, deps: VendoredTreeDeps): BundleProjectReference {
   let projectReal: string;
   try {
     projectReal = fs.realpathSync(projectDir);
@@ -42,7 +42,7 @@ export function vendorProjectDir(projectDir: string, staging: string): BundlePro
   }
   // project.yaml is read through the guarded reader (one descriptor, regular file, one link, capped): the
   // isFile() check above is stat-then-read, so a file swapped for a FIFO in between would stall the daemon.
-  const id = projectManifestId(parseYaml(Buffer.from(readContainedVendoredFile(productionVendoredReadDeps, projectReal, "project.yaml", manifestPath)).toString("utf-8")));
+  const id = projectManifestId(parseYaml(Buffer.from(readContainedVendoredFile(deps, projectReal, "project.yaml", manifestPath)).toString("utf-8")));
   if (!id) throw new Error(`project.yaml in '${projectDir}' declares no id; add 'id: <name>'`);
   if (!PROJECT_ID.test(id)) throw new Error(`project id '${id}' must be a simple name (letters, digits, '.', '_', '-')`);
 
@@ -55,6 +55,7 @@ export function vendorProjectDir(projectDir: string, staging: string): BundlePro
     label: `project '${id}'`,
     display: (relativePath) => relativePath,
     budget: new VendoredTreeBudget(`project '${id}'`, VENDORED_PROJECT_TREE_MAX_BYTES),
+    deps,
   });
   const sources = files.map((file) => ({ ...file, path: `${BUNDLE_PROJECT_DIR}/${file.relativePath}` }));
   assertShippableSubstance(sources);

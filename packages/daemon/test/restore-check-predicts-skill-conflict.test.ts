@@ -34,7 +34,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, predictedPlanRefusals } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
-import { guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 
 const RIG = `version: "0.2"
 name: team

@@ -11,7 +11,6 @@ src/domain/agent-images/evidence-guard.ts node:fs type upstream
 src/domain/agent-images/evidence-guard.ts node:fs value upstream
 src/domain/agent-images/resume-token-discovery.ts better-sqlite3 type upstream
 src/domain/agent-images/snapshot-capturer.ts better-sqlite3 type upstream
-src/domain/agent-ref-guard.ts node:fs value fork
 src/domain/agent-starter-resolver.ts node:fs value upstream
 src/domain/agent-starter-resolver.ts node:os value upstream
 src/domain/applied-launch-observation-store.ts better-sqlite3 type upstream
@@ -254,7 +253,6 @@ src/domain/rig-ref.ts better-sqlite3 type fork
 src/domain/rig-repository.ts better-sqlite3 type upstream
 src/domain/rig-repository.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/rig-repository.ts src/adapters/pi-runner-protocol.js value fork
-src/domain/rig-spec-source-service.ts node:fs value fork
 src/domain/rig-teardown.ts better-sqlite3 type upstream
 src/domain/rig-teardown.ts node:fs value upstream
 src/domain/rig-teardown.ts src/adapters/tmux.js type upstream
@@ -403,7 +401,6 @@ src/domain/types.ts src/adapters/pda-runner-protocol.js type fork
 src/domain/usage-samples-store.ts better-sqlite3 type upstream
 src/domain/usage-series.ts better-sqlite3 type upstream
 src/domain/user-settings/settings-browser.ts node:fs value upstream
-src/domain/vendored-file-guard.ts node:fs value fork
 src/domain/view-projector.ts better-sqlite3 type upstream
 src/domain/wake-resolve-service.ts better-sqlite3 type fork
 src/domain/watchdog-auto-registration.ts better-sqlite3 type upstream

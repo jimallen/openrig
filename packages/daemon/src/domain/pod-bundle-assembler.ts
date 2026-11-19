@@ -24,7 +24,7 @@ export interface PodAssemblerFsOps extends AgentResolverFsOps {
   readCultureFile?(requested: string, resolvedPath: string): CultureFileCheck;
   /**
    * The guarded reader for every other file the bundle copies out of a folder (vendored persona folders, docs,
-   * startup files): vendored-file-guard.ts `checkVendoredFile`, one open with O_NOFOLLOW|O_NONBLOCK, regular
+   * startup files): adapters/node-guarded-file-reader.ts `checkVendoredFile`, one open with O_NOFOLLOW|O_NONBLOCK, regular
    * file, one link, at most the per-file cap. REQUIRED in the type, like readPersonaFile, so a new production
    * construction that forgets it fails to compile. (The test tree is not type-checked, so an in-memory test
    * filesystem may omit it; the assembler then falls back to `readFileBuffer`.)

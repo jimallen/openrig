@@ -7,8 +7,9 @@ import os from "node:os";
 import path from "node:path";
 import {
   VENDORED_FILE_MAX_BYTES, VENDORED_TREE_MAX_BYTES, VENDORED_FILE_KIND, VendoredFileRefused, VendoredFileUnavailable, VendoredTreeBudget,
-  checkVendoredFile, isInsideRoot, readContainedVendoredFile, type VendoredReadDeps,
+  isInsideRoot, readContainedVendoredFile, type VendoredReadDeps,
 } from "../src/domain/vendored-file-guard.js";
+import { checkVendoredFile } from "../src/adapters/node-guarded-file-reader.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
 
 describe("vendored-file-guard constants", () => {

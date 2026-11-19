@@ -38,8 +38,8 @@ import type { BundleBehaviour } from "../domain/bundle-behaviour.js";
 import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/bundle-types.js";
 import { assertShippableSubstance } from "../domain/agent-resolver.js";
 import { checkCultureFile } from "../domain/culture-file-guard.js";
-import { guardedAgentRefFsOps } from "../domain/agent-ref-guard.js";
-import { collectVendoredTree, checkVendoredFile, productionVendoredReadDeps, readContainedVendoredFile, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
+import { checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
+import { collectVendoredTree, readContainedVendoredFile, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
 
 /**
  * Compare two dotted numeric version strings (semver-ish). Returns -1 if
@@ -635,6 +635,7 @@ export function consumeAuthorBundleYaml(sourceRoot: string, staging: string, hoo
       display: (relativePath) => nodePath.join(declared, relativePath),
       budget: new VendoredTreeBudget(`author bundle ${kindLabel} '${declared}'`),
       maxEntries: AUTHOR_TREE_MAX_ENTRIES,
+      deps: productionVendoredReadDeps,
     }).map((file) => ({ ...file, path: nodePath.join(declared, file.relativePath) }));
     assertShippableSubstance(sources);
     const targetAbs = nodePath.resolve(staging, declared);
@@ -862,9 +863,9 @@ bundleRoutes.post("/create", async (c) => {
         if (configuration && configuration.id !== actualConfigurationId) return c.json({ error: "Configuration ID does not match the packaged rig spec" }, 400);
         result.manifest.configuration = { id: actualConfigurationId, ...(configuration?.preset ? { preset: configuration.preset } : {}) };
         result.manifest.assembler = { openrigVersion: getDaemonVersion() };
-        const carriedPacks = contextPackDirs.map((dir) => vendorContextPackDir(nodePath.resolve(dir), tmpStaging));
+        const carriedPacks = contextPackDirs.map((dir) => vendorContextPackDir(nodePath.resolve(dir), tmpStaging, productionVendoredReadDeps));
         if (carriedPacks.length > 0) result.manifest.contextPacks = [...(result.manifest.contextPacks ?? []), ...carriedPacks];
-        if (projectDir) result.manifest.project = vendorProjectDir(nodePath.resolve(projectDir), tmpStaging);
+        if (projectDir) result.manifest.project = vendorProjectDir(nodePath.resolve(projectDir), tmpStaging, productionVendoredReadDeps);
 
         const integrity = computeIntegrity(tmpStaging, integrityFsOps());
         result.manifest.integrity = integrity;

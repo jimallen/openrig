@@ -21,7 +21,7 @@ import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { reanchorShippedSpecPath } from "../src/domain/builtin-startup-files.js";
-import { guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"

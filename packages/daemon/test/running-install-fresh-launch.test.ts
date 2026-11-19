@@ -24,7 +24,7 @@ import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { DEFAULT_PATH_JUDGE_IO } from "../src/domain/codex-mcp-servers.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";

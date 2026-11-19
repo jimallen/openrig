@@ -3,7 +3,7 @@ import type { AgentResolverFsOps, GuardedAgentResolverFsOps } from "../../src/do
 /**
  * An in-memory (or plain node:fs) test filesystem typed as the guarded production one (OF-134).
  *
- * Production must spread `guardedAgentRefFsOps` (agent-ref-guard.ts); `GuardedAgentResolverFsOps` requires its two
+ * Production must spread `guardedAgentRefFsOps` (adapters/node-guarded-file-reader.ts); `GuardedAgentResolverFsOps` requires its two
  * members so a construction that forgets them fails to compile. Test filesystems leave them out, and the resolver
  * then checks refs lexically and reads agent.yaml with `readFile`. This adds the two members with exactly that
  * behaviour, so nothing a test observes changes:

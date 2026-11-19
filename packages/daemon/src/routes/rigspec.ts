@@ -17,7 +17,7 @@ import { RigNotFoundError } from "../domain/errors.js";
 import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { runtimeVersionProbeCwd } from "../adapters/preflight-exec.js";
 import { RigSpecParseError, validateRigSpecImport } from "../domain/spec-validation-service.js";
-import { guardedAgentRefFsOps } from "../domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../adapters/node-guarded-file-reader.js";
 
 export const rigspecImportRoutes = new Hono();
 

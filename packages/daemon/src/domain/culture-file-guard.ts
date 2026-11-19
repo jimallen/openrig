@@ -1,6 +1,9 @@
-import { closeSync, constants as fsConstants, fstatSync, lstatSync, openSync, readSync, realpathSync } from "node:fs";
+// workspaces-yx6 unit 1a: node:fs stays here only for the node-bound wrappers (checkGuardedFile and the culture readers) that domain
+// callers not yet handed a GuardedReadOps still use; unit 1b hands them one and removes this import (hexagonal-baseline.txt).
+import nodeFs from "node:fs";
 import nodePath from "node:path";
 import { runningShippedSpecsRoot } from "./builtin-startup-files.js";
+import { guardedReadOpsFrom, type GuardedReadOps } from "./credential-file.js";
 import { confineShippedCulture, isShippedCulture, shippedCultureReadProblem, type CulturePathIo } from "./culture-file-ref.js";
 
 /**
@@ -90,15 +93,31 @@ export const PLUGIN_JSON_KIND: GuardedFileKind = {
   allowHardLinks: true,
 };
 
+/** The guarded read's file operations over node:fs, for the node-bound wrappers below that the domain callers not yet handed a
+ *  reader still use (workspaces-yx6 unit 1a; unit 1b hands every caller the reader and removes these). */
+const NODE_GUARDED_READ_OPS: GuardedReadOps = guardedReadOpsFrom(nodeFs);
+
+/** {@link checkGuardedFileWith} over node:fs. Kept for the domain callers that are not yet handed a GuardedReadOps (workspaces-yx6
+ *  unit 1b); a caller that has one (the vendored and persona guards' ports, an adapter) calls checkGuardedFileWith. */
+export function checkGuardedFile(
+  kind: GuardedFileKind,
+  requested: string,
+  resolvedPath: string,
+  hooks?: { beforeOpen?: () => void; afterRead?: () => void },
+): GuardedFileCheck {
+  return checkGuardedFileWith(NODE_GUARDED_READ_OPS, kind, requested, resolvedPath, hooks);
+}
+
 /**
- * Check and read one guarded file. Order: realpath (follows every symlink) -> open the RESOLVED path once with
- * O_NOFOLLOW|O_NONBLOCK (a symlink swapped in at the leaf fails; a FIFO swapped in opens instead of hanging)
- * -> fstat that descriptor (regular file, one link, size) -> read from that same descriptor, never past the
- * cap -> re-resolve the path and require the same file (device+inode) at the same real path, which catches a
- * parent directory swapped for a symlink during the window.
+ * Check and read one guarded file, through `ops` (the shared guarded file reader; workspaces-yx6). Order: realpath (follows every
+ * symlink) -> open the RESOLVED path once with O_NOFOLLOW|O_NONBLOCK (a symlink swapped in at the leaf fails; a FIFO swapped in
+ * opens instead of hanging) -> fstat that descriptor (regular file, one link, size) -> read from that same descriptor, never past
+ * the cap -> re-resolve the path and require the same file (device+inode) at the same real path, which catches a parent directory
+ * swapped for a symlink during the window.
  * `requested` is only for messages. Nothing here creates anything: a refusal is a pure return.
  */
-export function checkGuardedFile(
+export function checkGuardedFileWith(
+  ops: GuardedReadOps,
   kind: GuardedFileKind,
   requested: string,
   resolvedPath: string,
@@ -108,17 +127,17 @@ export function checkGuardedFile(
 ): GuardedFileCheck {
   const { label, maxBytes } = kind;
   let realPath: string;
-  try { realPath = realpathSync(resolvedPath); } catch {
+  try { realPath = ops.realpath(resolvedPath); } catch {
     return { ok: false, reason: "not_found", message: `${label} "${requested}" not found (looked at ${resolvedPath}); ${kind.notFoundHint}` };
   }
   let fd: number | undefined;
   try {
     hooks?.beforeOpen?.();
-    try { fd = openSync(realPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK); } catch {
+    try { fd = ops.openNoFollow(realPath); } catch {
       return { ok: false, reason: "unreadable", message: `${label} "${requested}" (${realPath}) is not readable by the daemon (it could not be opened; a symlink swapped in at the last moment is refused too); fix its permissions or pass another path` };
     }
-    const st = fstatSync(fd);
-    if (!st.isFile()) {
+    const st = ops.fstat(fd);
+    if (!st.isFile) {
       return { ok: false, reason: "not_regular_file", message: `${label} "${requested}" (${realPath}) is not a regular file (a directory, pipe, device or socket); ${kind.notRegularHint}` };
     }
     if (st.nlink > 1 && !kind.allowHardLinks) {
@@ -130,7 +149,7 @@ export function checkGuardedFile(
     const buf = Buffer.alloc(maxBytes + 1);
     let n = 0;
     for (;;) {
-      const got = readSync(fd, buf, n, buf.length - n, null);
+      const got = ops.read(fd, buf, n, buf.length - n);
       if (got === 0) break;
       n += got;
       if (n > maxBytes) {
@@ -139,7 +158,7 @@ export function checkGuardedFile(
     }
     hooks?.afterRead?.();
     let same = false;
-    try { const again = realpathSync(resolvedPath); const l = lstatSync(again); same = again === realPath && l.ino === st.ino && l.dev === st.dev; } catch { same = false; }
+    try { const again = ops.realpath(resolvedPath); const l = ops.pathIdentity(again); same = again === realPath && l.ino === st.ino && l.dev === st.dev; } catch { same = false; }
     if (!same) {
       return { ok: false, reason: "changed", message: `${label} "${requested}" changed while it was being checked (${realPath}); refusing, retry once the file is stable` };
     }
@@ -150,7 +169,7 @@ export function checkGuardedFile(
     const raw = Buffer.from(buf.subarray(0, n));
     return { ok: true, realPath, bytes: n, content: raw.toString("utf-8"), raw, mode: st.mode & 0o777 };
   } finally {
-    if (fd !== undefined) closeSync(fd);
+    if (fd !== undefined) ops.close(fd);
   }
 }
 
@@ -169,11 +188,11 @@ export function checkCultureFile(
  * guard then refuses it as not found.
  */
 export function persistedCulturePath(resolvedPath: string): string {
-  try { return realpathSync(resolvedPath); } catch { return nodePath.resolve(resolvedPath); }
+  try { return nodeFs.realpathSync(resolvedPath); } catch { return nodePath.resolve(resolvedPath); }
 }
 
 /** The filesystem's side of the CulturePathIo port (culture-file-ref.ts). */
-const FS_PATH_IO: CulturePathIo = { realpath: (p) => realpathSync(p) };
+const FS_PATH_IO: CulturePathIo = { realpath: (p) => nodeFs.realpathSync(p) };
 
 /** Where a culture_file points, and how it is recorded as a startup file. */
 export type CultureFileTarget =

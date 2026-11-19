@@ -13,7 +13,7 @@ export interface AgentResolverFsOps {
   readFile(path: string): string;
   exists(path: string): boolean;
   /**
-   * Production wiring (spread `guardedAgentRefFsOps` from agent-ref-guard.ts): `realpath` confines refs after
+   * Production wiring (spread `guardedAgentRefFsOps` from adapters/node-guarded-file-reader.ts): `realpath` confines refs after
    * symlinks are followed, `readPersonaFile` is the guarded agent.yaml reader (regular file, one link, size
    * cap, one O_NOFOLLOW|O_NONBLOCK descriptor). Absent, as in in-memory test filesystems, refs are checked
    * lexically and agent.yaml is read with `readFile`.

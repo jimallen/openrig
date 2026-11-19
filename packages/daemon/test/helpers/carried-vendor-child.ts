@@ -9,6 +9,7 @@
 //   pack-manifest-swap  vendorContextPackDir(<dir>), swapping <dir>/manifest.yaml likewise
 //   pack-swap       vendorContextPackDir(<dir>), swapping <dir>/identity/who.md for a symlink to <fifo> likewise
 // Prints one JSON line {ok, name, message, fired}; exits 0 whenever the call returned or threw.
+import { productionVendoredReadDeps } from "../../src/adapters/node-guarded-file-reader.js";
 import fs from "node:fs";
 import path from "node:path";
 import { vendorContextPackDir } from "../../src/domain/bundle-carried-context-pack.js";
@@ -33,8 +34,8 @@ if (mode.endsWith("-swap")) {
 }
 const report = (o: Record<string, unknown>) => { process.stdout.write(`${JSON.stringify({ ...o, fired })}\n`); process.exit(0); };
 try {
-  if (mode.startsWith("project")) vendorProjectDir(dir, staging);
-  else vendorContextPackDir(dir, staging);
+  if (mode.startsWith("project")) vendorProjectDir(dir, staging, productionVendoredReadDeps);
+  else vendorContextPackDir(dir, staging, productionVendoredReadDeps);
   report({ ok: true });
 } catch (error) {
   report({ ok: false, refused: error instanceof VendoredFileRefused, name: (error as Error).name, message: (error as Error).message });

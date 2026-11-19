@@ -351,6 +351,64 @@ export function credentialFileOpsFrom(fs: NodeFsLike, currentUid: () => number):
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------
+// The guarded file reader (workspaces-yx6): the operations behind the shared guarded read of a culture, spec, plugin, persona or
+// bundled file (culture-file-guard.ts checkGuardedFileWith). The same O_NOFOLLOW open as the credential rule, plus the identity
+// checks the guarded read makes after it has read (the same file, device and inode, at the same real path). Read-only: no chmod.
+// The node:fs adapter is guardedReadOpsFrom(fs) below, bound at the edge (adapters/node-guarded-file-reader.ts).
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/** Which file a name or a descriptor reaches: its device and inode. */
+export interface FileIdentity {
+  dev: number;
+  ino: number;
+}
+
+/** The file operations the guarded read needs. Errors carry the errno `code`. */
+export interface GuardedReadOps {
+  /** realpath(path): every symlink followed; throws (ENOENT) when the path does not resolve. */
+  realpath(path: string): string;
+  /** Open read-only, never following a symlink at the name and never blocking: O_RDONLY|O_NOFOLLOW|O_NONBLOCK. */
+  openNoFollow(path: string): number;
+  /** fstat of the open descriptor: the facts the guard judges, and the identity it compares after the read. */
+  fstat(fd: number): OpenedFileFacts & FileIdentity;
+  /** Read into `buf` at `offset`, up to `length` bytes, from the current position; 0 at end of file. */
+  read(fd: number, buf: Uint8Array, offset: number, length: number): number;
+  close(fd: number): void;
+  /** lstat(path): the identity of the name itself, never following a link; throws when absent. */
+  pathIdentity(path: string): FileIdentity;
+}
+
+/** The node:fs surface guardedReadOpsFrom uses, typed structurally so this module imports nothing. */
+export interface NodeFsReadLike {
+  constants: { O_RDONLY: number; O_NOFOLLOW: number; O_NONBLOCK: number };
+  openSync(path: string, flags: number): number;
+  fstatSync(fd: number): { isFile(): boolean; nlink: number; uid: number; mode: number; size: number; dev: number; ino: number };
+  readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: null): number;
+  closeSync(fd: number): void;
+  lstatSync(path: string): { dev: number; ino: number };
+  realpathSync(path: string): string;
+}
+
+/** GuardedReadOps over a node:fs-shaped module (the adapter passes node:fs). */
+export function guardedReadOpsFrom(fs: NodeFsReadLike): GuardedReadOps {
+  const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK } = fs.constants;
+  return {
+    realpath: (path) => fs.realpathSync(path),
+    openNoFollow: (path) => fs.openSync(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK),
+    fstat: (fd) => {
+      const st = fs.fstatSync(fd);
+      return { isFile: st.isFile(), nlink: st.nlink, uid: st.uid, mode: st.mode, size: st.size, dev: st.dev, ino: st.ino };
+    },
+    read: (fd, buf, offset, length) => fs.readSync(fd, buf, offset, length, null),
+    close: (fd) => fs.closeSync(fd),
+    pathIdentity: (path) => {
+      const l = fs.lstatSync(path);
+      return { dev: l.dev, ino: l.ino };
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
 // The write half (workspaces-o9o.182): a read-modify-write of a credential-adjacent file (Claude's settings and state, Codex's
 // config.toml and profile files, OpenRig's host-bindings.json and seat registry, the Slack connector config), as one procedure over
 // injected file ops, so the fs adapter and the domain modules that already do their own file I/O run the same rule.

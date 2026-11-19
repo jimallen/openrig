@@ -1,6 +1,6 @@
-import { readdirSync, realpathSync, statSync } from "node:fs";
 import nodePath from "node:path";
-import { checkGuardedFile, type GuardedFileCheck, type GuardedFileKind } from "./culture-file-guard.js";
+import type { GuardedReadOps } from "./credential-file.js";
+import { checkGuardedFileWith, type GuardedFileCheck, type GuardedFileKind } from "./culture-file-guard.js";
 
 /**
  * TRUST BOUNDARY (read this before changing anything here). Same decision as culture-file-guard.ts and
@@ -76,12 +76,15 @@ export class VendoredFileUnavailable extends Error {
   }
 }
 
-export function checkVendoredFile(
+/** A bundled file read through the shared guarded file reader, with the bundled-file wording and cap. The node:fs binding is
+ *  adapters/node-guarded-file-reader.ts `checkVendoredFile` (workspaces-yx6). */
+export function checkVendoredFileWith(
+  ops: GuardedReadOps,
   requested: string,
   resolvedPath: string,
   hooks?: { beforeOpen?: () => void; afterRead?: () => void },
 ): GuardedFileCheck {
-  return checkGuardedFile(VENDORED_FILE_KIND, requested, resolvedPath, hooks);
+  return checkGuardedFileWith(ops, VENDORED_FILE_KIND, requested, resolvedPath, hooks);
 }
 
 export function isInsideRoot(root: string, target: string): boolean {
@@ -89,16 +92,28 @@ export function isInsideRoot(root: string, target: string): boolean {
   return rel === "" || (!rel.startsWith(`..${nodePath.sep}`) && rel !== ".." && !nodePath.isAbsolute(rel));
 }
 
-/** The two filesystem operations the contained read needs. Production passes {@link productionVendoredReadDeps}. */
+/** One entry of a directory the tree walk lists, by its own type (a symlink is reported as a symlink, never followed). */
+export interface VendoredDirEntry {
+  name: string;
+  kind: "directory" | "symlink" | "file" | "other";
+}
+
+/**
+ * The vendored file port: the two filesystem operations the contained read needs. Production passes `productionVendoredReadDeps`
+ * from adapters/node-guarded-file-reader.ts (workspaces-yx6), whose `check` is the guarded reader.
+ */
 export interface VendoredReadDeps {
   realpath(path: string): string;
   check(requested: string, resolvedPath: string): GuardedFileCheck;
 }
 
-export const productionVendoredReadDeps: VendoredReadDeps = {
-  realpath: (p) => realpathSync(p),
-  check: (requested, resolved) => checkVendoredFile(requested, resolved),
-};
+/** The vendored tree port: the contained read's operations plus what the tree walk lists and follows. */
+export interface VendoredTreeDeps extends VendoredReadDeps {
+  /** List a directory; throws as readdir does. */
+  readDir(path: string): VendoredDirEntry[];
+  /** Whether `path` is a directory, following links (stat); throws as stat does (a broken link). */
+  isDirectory(path: string): boolean;
+}
 
 /**
  * Read one file that is about to be copied into a bundle. `realRoot` is the REAL path of the folder it must
@@ -167,7 +182,8 @@ export interface CollectVendoredTreeOptions {
   display: (relativePath: string) => string;
   budget: VendoredTreeBudget;
   maxEntries?: number;
-  deps?: VendoredReadDeps;
+  /** The tree port (workspaces-yx6: required, the walk has no filesystem of its own). Production: productionVendoredReadDeps. */
+  deps: VendoredTreeDeps;
 }
 
 /**
@@ -179,21 +195,21 @@ export interface CollectVendoredTreeOptions {
  * read; callers write THOSE, never re-read the source.
  */
 export function collectVendoredTree(opts: CollectVendoredTreeOptions): VendoredTreeFile[] {
-  const deps = opts.deps ?? productionVendoredReadDeps;
+  const deps = opts.deps;
   const maxEntries = opts.maxEntries ?? VENDORED_TREE_MAX_ENTRIES;
   const files: VendoredTreeFile[] = [];
   let entries = 0;
   const walk = (current: string, prefix: string, ancestors: readonly string[]): void => {
     const chain = [...ancestors, current];
-    for (const entry of readdirSync(current, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const entry of deps.readDir(current).sort((a, b) => a.name.localeCompare(b.name))) {
       if (++entries > maxEntries) {
         throw new VendoredFileRefused(`${opts.label} lists more than ${maxEntries} entries (a symlink fan-out?); bundle a smaller folder`);
       }
       const child = nodePath.join(current, entry.name);
       const relativePath = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) walk(child, relativePath, chain);
-      else if (entry.isSymbolicLink() && statSync(child).isDirectory()) {
-        const target = realpathSync(child);
+      if (entry.kind === "directory") walk(child, relativePath, chain);
+      else if (entry.kind === "symlink" && deps.isDirectory(child)) {
+        const target = deps.realpath(child);
         if (!isInsideRoot(opts.rootReal, target)) {
           throw new VendoredFileRefused(`${opts.label} has a directory link at '${opts.display(relativePath)}' that resolves to ${target}, outside its folder ${opts.rootReal}; copy the directory into the folder to bundle it`);
         }
@@ -201,7 +217,7 @@ export function collectVendoredTree(opts: CollectVendoredTreeOptions): VendoredT
           throw new VendoredFileRefused(`${opts.label} has a symlink cycle at '${opts.display(relativePath)}' (it points back to ${target}); remove the link`);
         }
         walk(target, relativePath, chain);
-      } else if (entry.isFile() || entry.isSymbolicLink()) {
+      } else if (entry.kind === "file" || entry.kind === "symlink") {
         const read = readContainedVendoredFileWithMode(deps, opts.rootReal, opts.display(relativePath), child);
         const bytes = Buffer.from(read.bytes);
         opts.budget.take(bytes.byteLength);

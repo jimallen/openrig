@@ -5,7 +5,8 @@ import nodePath from "node:path";
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { resolveAgentRef, type AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import { agentPreflight } from "../src/domain/agent-preflight.js";
-import { PERSONA_FILE_MAX_BYTES, guardedAgentRefFsOps } from "../src/domain/agent-ref-guard.js";
+import { PERSONA_FILE_MAX_BYTES } from "../src/domain/agent-ref-guard.js";
+import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
 import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { deployedAgentsReleaseRoot } from "../src/adapters/agents-release-root.js";
 
