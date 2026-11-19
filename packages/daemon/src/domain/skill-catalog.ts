@@ -1,15 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import nodeFs, {
-  chmodSync,
-  closeSync,
-  constants as fsConstants,
   existsSync,
-  fchmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
-  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -21,7 +16,7 @@ import nodeFs, {
 } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
-import { guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps } from "./credential-file.js";
+import { guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "./credential-file.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
@@ -653,29 +648,134 @@ function readOwnershipManifest(path: string, runtime: SkillRuntime, targetRoot: 
   };
 }
 
-/** The credential rule's write half bound to node:fs, for every file the projection writes beside a loadout: the managed Git ignore files
- *  (workspaces-727) and the ownership manifest (workspaces-rbn). */
-const projectionFileOps = guardedFileOpsFrom(nodeFs, () => (typeof process.getuid === "function" ? process.getuid() : -1),
-  () => randomBytes(6).toString("hex"), () => process.pid);
+/**
+ * The projection's file port (workspaces-rbn, CoS ruling (d)): the credential rule's write half (GuardedFileOps, for the managed Git ignore
+ * files of workspaces-727 and the ownership manifest) plus what the staged copy needs. reconcileSkillLoadout takes it as `fileOps`; the
+ * daemon passes nothing and gets node:fs (projectionFileOpsFrom, the guardedFileOpsFrom precedent for a domain module that already imports
+ * node:fs). Errors carry the errno `code`.
+ *
+ * The threat model (CoS ruling, the write half's, as on workspaces-42t): entries planted by anyone before OpenRig opens a name, and swaps in
+ * any folder another user can write, are defended; a swap by this same user inside a folder only this user can write (the 0700 staging
+ * folder, between an exclusive create and the rename into place) is the ACCEPTED RESIDUAL, documented here and not defended.
+ */
+export interface ProjectionFileOps extends GuardedFileOps {
+  /** mkdir, never recursive: fails (EEXIST) when anything is already at the name, a link included. */
+  makeDirectory(path: string, mode: number): void;
+  listDirectory(path: string): string[];
+  /** lstat, never following a link: the entry's kind, identity, owner and mode, or null when absent (ENOENT). */
+  entryAt(path: string): ProjectionEntry | null;
+  writeBytes(fd: number, bytes: Uint8Array): void;
+}
 
-/** Copy a skill tree into the staging folder. Each file is created exclusively, never through a link at its name, with the source's mode
- *  set on its own descriptor (workspaces-rbn: a plain write then a chmod BY PATH followed a link planted at the name). */
-function copyDirectoryExact(source: string, target: string): void {
-  mkdirSync(target, { recursive: true });
-  for (const entry of readdirSync(source, { withFileTypes: true })) {
-    const src = nodePath.join(source, entry.name);
-    const dest = nodePath.join(target, entry.name);
-    const stat = lstatSync(src);
-    if (stat.isSymbolicLink()) throw new Error(`symlink is not allowed in a managed skill: ${src}`);
-    if (stat.isDirectory()) copyDirectoryExact(src, dest);
-    else if (stat.isFile()) {
-      const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = fsConstants;
-      const fd = openSync(dest, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
+export interface ProjectionEntry {
+  kind: "file" | "directory" | "link" | "other";
+  dev: number;
+  ino: number;
+  uid: number;
+  mode: number;
+}
+
+/** The node:fs surface projectionFileOpsFrom uses beyond the write half's, typed structurally. */
+export interface NodeFsProjectionLike extends NodeFsWriteLike {
+  mkdirSync(path: string, options: { mode: number }): unknown;
+  readdirSync(path: string): string[];
+  lstatSync(path: string): { isSymbolicLink(): boolean; isFile(): boolean; isDirectory(): boolean; mode: number; dev: number; ino: number; uid: number };
+  writeSync(fd: number, buffer: Uint8Array, offset: number, length: number): number;
+}
+
+export function projectionFileOpsFrom(fs: NodeFsProjectionLike): ProjectionFileOps {
+  return {
+    ...guardedFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1), () => randomBytes(6).toString("hex"), () => process.pid),
+    makeDirectory: (path, mode) => { fs.mkdirSync(path, { mode }); },
+    listDirectory: (path) => fs.readdirSync(path),
+    entryAt: (path) => {
       try {
-        fchmodSync(fd, stat.mode & 0o777);
-        writeFileSync(fd, readFileSync(src));
+        const st = fs.lstatSync(path);
+        const kind = st.isSymbolicLink() ? "link" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other";
+        return { kind, dev: st.dev, ino: st.ino, uid: st.uid, mode: st.mode };
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw err;
+      }
+    },
+    writeBytes: (fd, bytes) => {
+      for (let done = 0; done < bytes.length;) done += fs.writeSync(fd, bytes, done, bytes.length - done);
+    },
+  };
+}
+
+const projectionFileOps = projectionFileOpsFrom(nodeFs);
+
+type EntryIdentity = Pick<ProjectionEntry, "dev" | "ino">;
+const sameEntry = (a: EntryIdentity, b: EntryIdentity): boolean => a.dev === b.dev && a.ino === b.ino;
+
+/** The folder at `path` must still be the one OpenRig made (CoS ruling (a)): a folder, never a link, with the identity it had when made. */
+function expectMadeDirectory(ops: ProjectionFileOps, path: string, made: EntryIdentity): void {
+  const now = ops.entryAt(path);
+  if (now === null || now.kind !== "directory" || !sameEntry(now, made)) {
+    throw new Error(`refusing to stage into ${path}: it is no longer the folder OpenRig made for staging (replaced, or a link)`);
+  }
+}
+
+/** Make a staging folder `name` inside `parent` (which must still be the folder OpenRig made), exclusively; its identity. */
+function makeStagedDirectory(ops: ProjectionFileOps, parent: string, parentMade: EntryIdentity, name: string, mode: number): { path: string; made: EntryIdentity } {
+  expectMadeDirectory(ops, parent, parentMade);
+  const path = nodePath.join(parent, name);
+  ops.makeDirectory(path, mode);
+  const made = ops.entryAt(path);
+  if (made === null || made.kind !== "directory") throw new Error(`refusing to stage into ${path}: what was made there is not a folder`);
+  return { path, made };
+}
+
+/**
+ * Read one source file of a skill (CoS ruling (e)): judged by lstat, then opened without following a link, and the open descriptor must be
+ * that same file (device and inode); the bytes are read from the descriptor and the mode is taken from its fstat. A file swapped in
+ * between the judgement and the read is refused, never staged.
+ */
+function readSourceFile(ops: ProjectionFileOps, src: string, judged: EntryIdentity): { bytes: Uint8Array; mode: number } {
+  let fd: number;
+  try { fd = ops.openNoFollow(src); } catch (err) {
+    throw new Error(`refusing to read the managed skill file ${src}: it changed after it was checked (${(err as NodeJS.ErrnoException).code ?? "unreadable"})`);
+  }
+  try {
+    if (!sameEntry(ops.fdIdentity(fd), judged)) throw new Error(`refusing to read the managed skill file ${src}: another file was swapped in after it was checked`);
+    const facts = ops.fstat(fd);
+    if (!facts.isFile) throw new Error(`refusing to read the managed skill file ${src}: it is not a regular file`);
+    let buf = new Uint8Array(facts.size + 1);
+    let n = 0;
+    for (;;) {
+      if (n === buf.length) { const bigger = new Uint8Array(buf.length * 2); bigger.set(buf); buf = bigger; }
+      const got = ops.read(fd, buf, n, buf.length - n);
+      if (got === 0) break;
+      n += got;
+    }
+    return { bytes: buf.subarray(0, n), mode: facts.mode & 0o777 };
+  } finally {
+    ops.close(fd);
+  }
+}
+
+/** Copy a skill tree into the staging folder `target` (already made by OpenRig, identity `targetMade`). Folders are made exclusively inside
+ *  folders OpenRig made; each file is read by descriptor (readSourceFile) and created exclusively, never through a link at its name, with
+ *  the source's mode set on its own descriptor (workspaces-rbn). */
+function copyDirectoryExact(ops: ProjectionFileOps, source: string, target: string, targetMade: EntryIdentity): void {
+  for (const name of ops.listDirectory(source).sort(compareBytes)) {
+    const src = nodePath.join(source, name);
+    const entry = ops.entryAt(src);
+    if (entry === null) throw new Error(`a managed skill file vanished while it was staged: ${src}`);
+    if (entry.kind === "link") throw new Error(`symlink is not allowed in a managed skill: ${src}`);
+    if (entry.kind === "directory") {
+      const child = makeStagedDirectory(ops, target, targetMade, name, 0o777);
+      copyDirectoryExact(ops, src, child.path, child.made);
+    } else if (entry.kind === "file") {
+      const { bytes, mode } = readSourceFile(ops, src, entry);
+      expectMadeDirectory(ops, target, targetMade);
+      const fd = ops.createExclusive(nodePath.join(target, name), 0o600);
+      try {
+        ops.fchmod(fd, mode);
+        ops.writeBytes(fd, bytes);
       } finally {
-        closeSync(fd);
+        ops.close(fd);
       }
     } else throw new Error(`unsupported filesystem entry in a managed skill: ${src}`);
   }
@@ -858,16 +958,16 @@ export function writeGitIgnoreWith(ops: GuardedFileOps, path: string, content: s
   if (!result.ok) throw new Error(result.message);
 }
 
-function applyGitIgnore(plan: GitIgnorePlan): void {
+function applyGitIgnore(ops: ProjectionFileOps, plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) rmSync(plan.path, { force: true });
-  else writeGitIgnoreWith(projectionFileOps, plan.path, plan.nextContent);
+  else writeGitIgnoreWith(ops, plan.path, plan.nextContent);
 }
 
-function restoreGitIgnore(plan: GitIgnorePlan): void {
+function restoreGitIgnore(ops: ProjectionFileOps, plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) {
     if (existsSync(plan.path)) return;
   } else if (!existsSync(plan.path) || readFileSync(plan.path, "utf8") !== plan.nextContent) return;
-  if (plan.originalExists) writeGitIgnoreWith(projectionFileOps, plan.path, plan.originalContent);
+  if (plan.originalExists) writeGitIgnoreWith(ops, plan.path, plan.originalContent);
   else rmSync(plan.path, { force: true });
 }
 
@@ -910,7 +1010,10 @@ export function reconcileSkillLoadout(input: {
    *  union instead of deleting one another. CLI-only reconciliation uses the
    *  workspace owner. */
   topologyOwner?: string;
+  /** The projection's file port (workspaces-rbn); node:fs when absent. */
+  fileOps?: ProjectionFileOps;
 }): ReconcileSkillLoadoutResult {
+  const ops = input.fileOps ?? projectionFileOps;
   const cwd = nodePath.resolve(input.cwd);
   const targetRoot = targetRootFor(input.runtime, cwd);
   const manifestPath = ownershipManifestPath(cwd, input.runtime);
@@ -1227,24 +1330,32 @@ export function reconcileSkillLoadout(input: {
     mkdirSync(nodePath.dirname(targetRoot), { recursive: true });
     // workspaces-42t: made with mkdtemp, so the two cleanups below provably delete only this attempt's own staging tree.
     stagingRoot = mkdtempSync(nodePath.join(nodePath.dirname(targetRoot), ".openrig-skill-stage-"));
-    const staged = nodePath.join(stagingRoot, "new");
-    const backups = nodePath.join(stagingRoot, "old");
-    mkdirSync(staged, { recursive: true });
-    mkdirSync(backups, { recursive: true });
+    // workspaces-rbn, CoS ruling (a): the staging root is the folder mkdtemp just made, this user's and 0700; every staged folder is made by
+    // OpenRig inside it, and a parent that is no longer the folder made (replaced, or a link) is refused before anything is written into it.
+    const rootEntry = ops.entryAt(stagingRoot);
+    const myUid = typeof process.getuid === "function" ? process.getuid() : -1;
+    if (rootEntry === null || rootEntry.kind !== "directory" || rootEntry.uid !== myUid || (rootEntry.mode & 0o077) !== 0) {
+      throw new Error(`refusing to stage in ${stagingRoot}: it is not a private folder of this user's`);
+    }
+    const staged = makeStagedDirectory(ops, stagingRoot, rootEntry, "new", 0o700);
+    const backups = makeStagedDirectory(ops, stagingRoot, rootEntry, "old", 0o700).path;
 
     for (const receipt of changed) {
       const skill = effectiveEntries.find((entry) => entry.id === receipt.id)!;
-      copyDirectoryExact(skill.sourceDir, nodePath.join(staged, skill.id));
+      const target = makeStagedDirectory(ops, staged.path, staged.made, skill.id, 0o777);
+      copyDirectoryExact(ops, skill.sourceDir, target.path, target.made);
     }
     for (const plan of gitIgnorePlans.filter((candidate) => candidate.changed)) {
-      applyGitIgnore(plan);
+      // workspaces-rbn, CoS ruling (c): in the rollback set BEFORE it is written, so a write the guarded writer refuses after its rename
+      // (an entry swapped in, a second name) is still restored; restoreGitIgnore puts the original back only over this plan's own content.
       appliedGitIgnores.push(plan);
+      applyGitIgnore(ops, plan);
     }
     mkdirSync(targetRoot, { recursive: true });
     for (const receipt of changed) {
       const backup = pathEntryExists(receipt.target) ? nodePath.join(backups, receipt.id) : null;
       if (backup) renameSync(receipt.target, backup);
-      renameSync(nodePath.join(staged, receipt.id), receipt.target);
+      renameSync(nodePath.join(staged.path, receipt.id), receipt.target);
       rollback.push({ target: receipt.target, backup });
       receipt.status = "current";
       receipt.detail = "projected exact selected source bytes";
@@ -1268,7 +1379,7 @@ export function reconcileSkillLoadout(input: {
     };
     // workspaces-rbn: a fresh temp file created exclusively (never through a link at its name), 0644 set on its descriptor, fsynced and
     // renamed into place (the plain writeFileSync at the temp name followed a link planted there).
-    writeReplacingWith(projectionFileOps, manifestPath, `${JSON.stringify(nextManifest, null, 2)}\n`, 0o644);
+    writeReplacingWith(ops, manifestPath, `${JSON.stringify(nextManifest, null, 2)}\n`, 0o644);
     rmSync(stagingRoot, { recursive: true, force: true });
     return {
       ok: true,
@@ -1289,7 +1400,7 @@ export function reconcileSkillLoadout(input: {
       } catch { /* retain the original failure; rollback is best-effort */ }
     }
     for (const plan of appliedGitIgnores.reverse()) {
-      try { restoreGitIgnore(plan); } catch { /* retain the original failure; rollback is best-effort */ }
+      try { restoreGitIgnore(ops, plan); } catch { /* retain the original failure; rollback is best-effort */ }
     }
     for (const receipt of changed) {
       const skill = effectiveEntries.find((entry) => entry.id === receipt.id)!;

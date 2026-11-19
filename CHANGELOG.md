@@ -44,7 +44,10 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Symptom: projecting a skill loadout copied each skill file into its staging folder with a plain write and then set its mode by path, and wrote the ownership manifest (`.openrig/skill-loadouts/<runtime>.json`) to a temp file with a plain write before renaming it into place. A link waiting at either name was followed: the file it pointed to was overwritten (and, for a staged copy, had its mode changed), and the manifest became that link.
 - Now each staged file is created exclusively, never through a link at its name, with the source file's mode set on the file itself; and the manifest is written through the same guarded replacement as the files beside a credential (a fresh temp file created exclusively, 0644, renamed into place). A link at either name fails the projection, which is rolled back.
-- Planting at those names needs write access to the project's own folders.
+- Each staged folder is made by OpenRig, exclusively, inside the private staging folder (this user's, 0700), and a folder that is no longer the one it made (replaced, or a link) is refused before anything is written into it.
+- Each skill source file is opened without following a link and must be the very file just checked (device and inode); its bytes and mode come from that open file, so a file swapped in between the check and the read is refused, never staged.
+- A Git ignore file write that is refused after it was renamed into place is now rolled back with the rest of the projection.
+- Planting at those names needs write access to the project's own folders. A swap by the same user inside the private staging folder is an accepted residual.
 
 ### Internal changes with no change in behaviour (workspaces-yx6)
 
