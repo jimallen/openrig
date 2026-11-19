@@ -21,7 +21,7 @@ import {
   sameProcessIdentity, withTrueStartTimes, type ProcessStartClock,
 } from "../src/domain/process-start-clock.js";
 import { processStart } from "../src/adapters/native-inbox-os.js";
-import { createProcessStartClock } from "../src/adapters/linux-proc-start-clock.js";
+import { LinuxProcStartClock, createProcessStartClock } from "../src/adapters/linux-proc-start-clock.js";
 
 // What `ps` printed: it reads one whole second (here: more) before the true start, as it does on Sparky after its reboot.
 const PS_SAYS = "Tue Jul 15 09:30:10 2031";
@@ -202,6 +202,51 @@ describe("processStart (the native inbox's Date) uses the boot clock too", () =>
   });
 });
 
+/**
+ * workspaces-62j: the seconds a real spawn may be named, given the wall-clock readings taken just before and just after spawn().
+ * With the Linux boot clock installed, a start is bootInstant + starttime ticks of 10 ms, and both are truncated: /proc/uptime to 10 ms
+ * (so the boot instant reads up to 10 ms late) and starttime to whole ticks (up to 10 ms early). The clock may therefore date a start a
+ * few ms after it really was, plus half of any scheduling gap around its uptime read (linux-proc-start-clock.ts, whose header says the
+ * measurement "varies by about 10 ms"). A child spawned at x.996 can be named second x+1: seen once under a full-suite load (named
+ * 1795109942000 after a spawn that returned at 1795109941996). Both ends allow the same read slack.
+ */
+const START_CLOCK_SLACK_MS = 100;
+function spawnSecondBounds(before: number, after: number): { low: number; high: number } {
+  return { low: Math.floor((before - START_CLOCK_SLACK_MS) / 1000) * 1000, high: after + START_CLOCK_SLACK_MS };
+}
+
+describe("the seconds a real spawn may be named (workspaces-62j)", () => {
+  it("accepts the observed shape: a spawn that returned at x.996 named second x+1 (the boot clock dates a start a few ms late)", () => {
+    const after = 1795109941996;
+    const named = 1795109942000;
+    const { low, high } = spawnSecondBounds(after - 3, after);
+    expect(named).toBeGreaterThanOrEqual(low);
+    expect(named).toBeLessThanOrEqual(high);
+  });
+
+  it("the Linux boot clock itself names the next second for a process that began 4 ms before it (the two 10 ms truncations)", async () => {
+    const E = 1795109942000; // a second boundary
+    const trueStart = E - 4; // the process began at x.996
+    const boot = trueStart - 30_002; // it began 30.002 s after boot: starttime truncates to 3000 ticks (2 ms early)
+    const readAt = boot + 100_009; // /proc/uptime read 100.009 s after boot prints "100.00" (9 ms truncated: the boot instant reads 9 ms late)
+    const stat = `4242 (sleep) S 1 4242 4242 0 -1 4194560 100 0 0 0 1 2 0 0 20 0 1 0 3000 1000000 100 18446744073709551615 0 0 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0`;
+    const clock = new LinuxProcStartClock({
+      now: () => readAt,
+      readText: async (p: string) => {
+        if (p === "/proc/uptime") return "100.00 0";
+        if (p === "/proc/4242/stat") return stat;
+        throw new Error(`ENOENT ${p}`);
+      },
+    });
+    const dated = (await clock.startedAtMs([4242])).get(4242)!;
+    expect(dated - trueStart).toBe(7); // 9 ms late boot instant, 2 ms early ticks
+    expect(Math.floor(dated / 1000) * 1000).toBe(E); // the next second
+    const { low, high } = spawnSecondBounds(trueStart - 1, trueStart);
+    expect(Math.floor(dated / 1000) * 1000).toBeGreaterThanOrEqual(low);
+    expect(Math.floor(dated / 1000) * 1000).toBeLessThanOrEqual(high);
+  });
+});
+
 describe("real processes, real ps, the platform's own clock", () => {
   it("never names a second before the one the process was spawned in", async () => {
     installProcessStartClock(createProcessStartClock());
@@ -215,9 +260,11 @@ describe("real processes, real ps, the platform's own clock", () => {
         const row = (await listNativeProcesses()).find((r) => r.pid === child.pid);
         expect(row, "the spawned process is listed").toBeDefined();
         const named = parsePsLstartMs(row!.startedAt!);
-        // The process began between `before` and `after`; the second named must be that second (100 ms of read slack at a boundary).
-        expect(named).toBeGreaterThanOrEqual(Math.floor((before - 100) / 1000) * 1000);
-        expect(named).toBeLessThanOrEqual(after);
+        // The process began between `before` and `after`; the second named must be that second, within the start clock's own error
+        // (spawnSecondBounds: the same read slack at both ends; workspaces-62j).
+        const { low, high } = spawnSecondBounds(before, after);
+        expect(named).toBeGreaterThanOrEqual(low);
+        expect(named).toBeLessThanOrEqual(high);
       }
     } finally {
       for (const child of children) child.kill("SIGKILL");
