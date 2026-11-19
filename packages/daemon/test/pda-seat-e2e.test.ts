@@ -396,7 +396,11 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
       await until("the stale-probe message to reach pda", () => fake.entries("research").length === entriesBefore + 1);
     } finally {
       // The runner rewrites its sidecar when the message's entry arrives; put the original back only if it has not.
-      const rewritten = await until("the runner to rewrite its sidecar", () => sidecar()?.held === undefined, 5_000).catch(() => false);
+      // Giving up is a decision here (restore the file), but the wait's evidence is still reported (workspaces-c2q).
+      const rewritten = await until("the runner to rewrite its sidecar", () => sidecar()?.held === undefined, 5_000).catch((error: unknown) => {
+        console.warn(`pda-seat-e2e cleanup: restoring the sidecar by hand: ${String(error)}`);
+        return false;
+      });
       if (!rewritten) writeFileSync(file, JSON.stringify({ ...base, aliveAt: new Date().toISOString() }));
     }
   }, 180_000 * MAX_LOAD_SCALE); // up to 60 s for the tick, then the two sends

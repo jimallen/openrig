@@ -87,4 +87,3 @@ describe("workspaces-c2q: a wait's test must outlast the wait at the load ceilin
     expect(waitBound(60_000, reading(0), () => 0).ms).toBe(60_000);
   }, 7_000);
 });
-
