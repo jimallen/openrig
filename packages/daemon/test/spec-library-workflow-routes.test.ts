@@ -3,6 +3,7 @@
 // Covers active-lens GET/POST/DELETE + workflow-kind library entry +
 // /:id/review for workflow entries.
 
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
@@ -73,7 +74,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
     lensFilePath = join(tmp, "active-workflow-lens.json");
 
     const svc = new SpecReviewService();
-    lib = new SpecLibraryService({ roots: [], specReviewService: svc });
+    lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [], specReviewService: svc });
     lib.scan();
 
     lensStore = new ActiveLensStore({ filePath: lensFilePath });

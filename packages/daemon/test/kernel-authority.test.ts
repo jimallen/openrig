@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -135,7 +136,7 @@ describe("kernel operational launch default", () => {
       const launchHarness = vi.fn(async () => ({ ok: false as const, error: "inert boundary" }));
       const adapter = { runtime, project: async () => ({ projected: [], skipped: [], failed: [] }),
         deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-      const orchestrator = new StartupOrchestrator({ db: f.db, sessionRegistry: f.registry, eventBus: new EventBus(f.db), tmuxAdapter: {} as TmuxAdapter });
+      const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry: f.registry, eventBus: new EventBus(f.db), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
         binding: { ...f.binding, kernelAuthority: false }, adapter, plan: { entries: [] } as never,
         resolvedStartupFiles: [], startupActions: [], isRestore: mode === "resume",

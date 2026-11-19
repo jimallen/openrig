@@ -13,7 +13,7 @@
 // (ctx% via ContextUsageStore) and the four seeded behaviors are later RED-first
 // increments (A5 items 5-8) — deliberately NOT here.
 
-import { readGuardedStartupFile } from "../domain/culture-file-guard.js";
+import { readGuardedStartupFile } from "./node-guarded-file-reader.js";
 import nodePath from "node:path";
 import { randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";

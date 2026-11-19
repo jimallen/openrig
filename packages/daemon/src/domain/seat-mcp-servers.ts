@@ -8,7 +8,7 @@ import { specMemberForSeat } from "./surge-seat.js";
 import type { RigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { PROJECT_RIG_WORKSPACES, projectRigSlug } from "./project-rig.js";
-import { judgeSpecSource, specSourceTrustOf } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, specSourceTrustOf, type SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import {
   commandBinarySha256, mcpArgFilePins, mcpServerPlacementProblem, normalizeMcpServers, serializeMcpServer, specFileTrustProblem, validateMcpServersBlock,
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
@@ -126,6 +126,14 @@ export type TrustedSeatSpecRead =
  * parsed, validated whole, and (for an operator-named file) matched to the seat's rig. It returns the seat's member when the
  * spec declares it; what the caller then checks about the member is the caller's. Reads only.
  */
+/** workspaces-c2w: the spec source files port for the recorded-spec judge, built from the node:fs this module already imports (its
+ *  node:fs line is in the hexagonal baseline): a plain realpath and UTF-8 read, as the judge did before. Retiring this module's own
+ *  node:fs line is a later unit's work. */
+const SEAT_SPEC_SOURCE_FILES: SpecSourceFiles = {
+  realpath: (p) => fs.realpathSync(p),
+  readText: (p) => fs.readFileSync(p, "utf-8"),
+};
+
 export function readTrustedSeatSpec(input: {
   specSource: string | null;
   operatorSpecFile?: string;
@@ -157,7 +165,7 @@ export function readTrustedSeatSpec(input: {
   // it decides what runs just as an operator-named file does (a value recorded by `rig up`, or a file or link changed
   // after `set`, is not trusted for having been recorded). An operator-named file is read with the recorded directory as a
   // root only when the recorded source itself passes.
-  const trust = specSourceTrustOf({ specRoots: () => input.trustedSpecRoots ?? [], ...(input.io ? { io: input.io } : {}), ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}) }, input.recordedExactDepthRoot);
+  const trust = specSourceTrustOf(SEAT_SPEC_SOURCE_FILES, { specRoots: () => input.trustedSpecRoots ?? [], ...(input.io ? { io: input.io } : {}), ...(input.runningInstall ? { runningInstall: input.runningInstall } : {}) }, input.recordedExactDepthRoot);
   const runningInstall = input.runningInstall?.() ?? null;
   let recordedPasses = false;
   if (input.specSource && nodePath.isAbsolute(input.specSource)) {

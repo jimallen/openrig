@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -156,7 +157,7 @@ describe("AgentSpec startup integration", () => {
     });
 
     // 8. Run startup orchestrator
-    const orchestrator = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupResult = await orchestrator.startNode({
       rigId: rig.id,
       nodeId: node.id,

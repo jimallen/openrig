@@ -4,13 +4,45 @@
 // guard imports node:fs itself (local/architecture/hexagonal-boundary.md).
 import fs from "node:fs";
 import { guardedReadOpsFrom, type GuardedReadOps } from "../domain/credential-file.js";
-import type { GuardedFileCheck } from "../domain/culture-file-guard.js";
+import {
+  checkCultureFileWith, checkGuardedFileWith, persistedCulturePathWith, readGuardedStartupFileWith, resolveCultureFileWith,
+  type CultureFileCheck, type CultureFileTarget, type GuardedFileCheck, type GuardedFileKind,
+} from "../domain/culture-file-guard.js";
+import type { CulturePathIo } from "../domain/culture-file-ref.js";
+import { runningShippedSpecsRoot } from "../domain/builtin-startup-files.js";
 import { checkVendoredFileWith, type VendoredDirEntry, type VendoredTreeDeps } from "../domain/vendored-file-guard.js";
 import { readPersonaFileWith } from "../domain/agent-ref-guard.js";
-import type { SpecSourceFiles } from "../domain/rig-spec-source-service.js";
+import type { SpecSourceFiles } from "../domain/recorded-spec-source-judge.js";
 
 /** node:fs as the guarded read's operations: one O_NOFOLLOW|O_NONBLOCK open, fstat and read on that descriptor, lstat identity. */
 export const nodeGuardedReadOps: GuardedReadOps = guardedReadOpsFrom(fs);
+
+type GuardHooks = { beforeOpen?: () => void; afterRead?: () => void };
+
+/** Any guarded file (spec, plugin JSON, culture) through the guarded reader: the shared procedure over node:fs. */
+export function checkGuardedFile(kind: GuardedFileKind, requested: string, resolvedPath: string, hooks?: GuardHooks): GuardedFileCheck {
+  return checkGuardedFileWith(nodeGuardedReadOps, kind, requested, resolvedPath, hooks);
+}
+
+/** A culture file through the guarded reader (culture wording and cap). */
+export function checkCultureFile(requested: string, resolvedPath: string, hooks?: GuardHooks): CultureFileCheck {
+  return checkCultureFileWith(nodeGuardedReadOps, requested, resolvedPath, hooks);
+}
+
+/** The real path to persist for a culture file (lexically resolved when it does not resolve). */
+export function persistedCulturePath(resolvedPath: string): string {
+  return persistedCulturePathWith(nodeGuardedReadOps, resolvedPath);
+}
+
+/** Where a rig's culture_file points (culture-file-guard.ts resolveCultureFileWith), resolved on the real file system. */
+export function resolveCultureFile(cultureFile: string, rigRoot: string, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = nodeGuardedReadOps): CultureFileTarget {
+  return resolveCultureFileWith(io, cultureFile, rigRoot, specsRoot);
+}
+
+/** The ONE reader for a startup file flagged `guardedRead` (culture-file-guard.ts readGuardedStartupFileWith), over node:fs. */
+export function readGuardedStartupFile(file: { path: string; absolutePath: string }, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = nodeGuardedReadOps): string {
+  return readGuardedStartupFileWith(nodeGuardedReadOps, file, specsRoot, io);
+}
 
 /** A bundled file through the guarded reader (regular file, one link, VENDORED_FILE_MAX_BYTES, one descriptor). */
 export function checkVendoredFile(
@@ -43,12 +75,14 @@ export function readGuardedPersonaFile(path: string): string {
 
 /**
  * The production additions to an `AgentResolverFsOps` (spread them into every filesystem the resolver is given outside tests):
- * realpath for confinement and the guarded agent.yaml reader. Without them the resolver can only check refs lexically, which is
- * all an in-memory test filesystem needs.
+ * realpath for confinement, the guarded agent.yaml reader and (workspaces-c2w) the shared guarded file reader the instantiator and
+ * preflight read culture and guarded startup files through. Without them the resolver can only check refs lexically, which is all an
+ * in-memory test filesystem needs.
  */
 export const guardedAgentRefFsOps = {
   realpath: (p: string): string => fs.realpathSync(p),
   readPersonaFile: readGuardedPersonaFile,
+  guardedRead: nodeGuardedReadOps,
 };
 
 /** The spec source files port over node:fs: a plain realpath and UTF-8 read (behaviour unchanged by workspaces-yx6). */

@@ -1,3 +1,4 @@
+import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -45,7 +46,7 @@ describe("o9o.46: every shared-docs builder follows OPENRIG_HOME, and OPENRIG_SH
     scratchInstance();
     const named = temp("o9o46-named-");
     vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", named);
-    expect(specSourceTrustOf(undefined).exactDepthRoot?.()).toBe(path.join(named, "rigs"));
+    expect(specSourceTrustOf(nodeSpecSourceFiles, undefined).exactDepthRoot?.()).toBe(path.join(named, "rigs"));
     expect(resolveLegacyTopologyRigsRoot()).toBe(path.join(named, "rigs"));
   });
 

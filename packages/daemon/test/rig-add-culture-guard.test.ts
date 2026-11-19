@@ -1,3 +1,4 @@
+import { checkCultureFile, nodeGuardedReadOps, persistedCulturePath } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
@@ -96,7 +97,7 @@ async function runningRig() {
   const eventBus = new EventBus(db);
   const tmux = mockTmux();
   const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {}, sessionIdFactory: () => "sess-add" });
   const readLog: string[] = [];
   const resolverFs: AgentResolverFsOps = { readFile: (p) => { readLog.push(p); return fs.readFileSync(p, "utf-8"); }, exists: (p) => fs.existsSync(p) };
@@ -122,7 +123,7 @@ async function runningRig() {
   return { readLog, outside, db, root, rigRoot, rigId, tmux, inst, member, read, addCwd, startupPaths };
 }
 
-import { CULTURE_FILE_MAX_BYTES, checkCultureFile, persistedCulturePath } from "../src/domain/culture-file-guard.js";
+import { CULTURE_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
@@ -504,8 +505,8 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     const repair = (row: Parameters<typeof snapshot>[0], cwd: string) => {
       fs.rmSync(nodePath.join(cwd, "CLAUDE.md"), { force: true }); // `rig down` strips the blocks; resume puts them back
       const ops = realOps(cwd);
-      const guidance = seatGuidance(snapshot(row) as never, cwd, null, ops.exists, ops.readFile)!;
-      return { guidance, repaired: restoreMissingGuidance(guidance, ops) };
+      const guidance = seatGuidance(snapshot(row) as never, cwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
+      return { guidance, repaired: restoreMissingGuidance(guidance, ops, nodeGuardedReadOps) };
     };
 
     it("CONTROL: an unswapped culture file is put back, with the flag carried onto the item", async () => {
@@ -545,7 +546,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       fs.rmSync(real);
       execFileSync("mkfifo", [real]);
       const ops = realOps(f.addCwd);
-      const guidance = seatGuidance(snap as never, f.addCwd, null, ops.exists, ops.readFile)!;
+      const guidance = seatGuidance(snap as never, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real)!;
       expect(item.unresolved).toBe(true);
       expect(item.unresolvedReason).toMatch(/is not a regular file/);
@@ -563,9 +564,9 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       swap(real, f.outside);
       fs.rmSync(nodePath.join(f.addCwd, "CLAUDE.md"), { force: true });
       const ops = { exists: (p: string) => fs.existsSync(p), readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), cwd: f.addCwd };
-      const guidance = seatGuidance(snap as never, f.addCwd, null, ops.exists, ops.readFile)!;
+      const guidance = seatGuidance(snap as never, f.addCwd, null, ops.exists, ops.readFile, nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real)!;
-      const repaired = restoreMissingGuidance(guidance, ops);
+      const repaired = restoreMissingGuidance(guidance, ops, nodeGuardedReadOps);
       f.db.close();
       return { item, repaired };
     };
@@ -592,7 +593,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       const snap = snapshot(row);
       snap.resolvedStartupFiles = snap.resolvedStartupFiles.map((e: ResolvedStartupFile) => (e.guardedRead ? { ...e, deliveryHint: "auto" } : e));
       fs.writeFileSync(real, BIG("# SKILL\n"));
-      const guidance = seatGuidance(snap as never, f.addCwd, null, (p: string) => fs.existsSync(p), (p: string) => fs.readFileSync(p, "utf-8"))!;
+      const guidance = seatGuidance(snap as never, f.addCwd, null, (p: string) => fs.existsSync(p), (p: string) => fs.readFileSync(p, "utf-8"), nodeGuardedReadOps)!;
       const item = guidance.items.find((i) => i.sourcePath === real);
       expect(item?.unresolved).toBe(true);
       expect(item?.unresolvedReason).toMatch(/over the 262144-byte limit/);
@@ -603,7 +604,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
   describe("ORCHESTRATOR reads", () => {
     const makeOrch = (db: never) => {
       const sessionRegistry = new SessionRegistry(db);
-      const orch = new StartupOrchestrator({ db, sessionRegistry, eventBus: new EventBus(db), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} } as never);
+      const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus: new EventBus(db), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} } as never);
       const sent: string[] = [];
       (orch as unknown as { sendInteractiveText: unknown }).sendInteractiveText = async (_i: unknown, text: string) => { sent.push(text); return null; };
       return { orch: orch as unknown as Record<string, (...a: unknown[]) => Promise<{ ok: boolean; remainingFiles: ResolvedStartupFile[] }>>, sent };
@@ -647,7 +648,7 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       // '# SKILL' content would classify the file as skill_install (pre-launch) if it were read plainly.
       fs.writeFileSync(real, BIG("# SKILL\n"));
       const sessionRegistry = new SessionRegistry(f.db as never);
-      const orch = new StartupOrchestrator({ db: f.db, sessionRegistry, eventBus: new EventBus(f.db), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} } as never);
+      const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: f.db, sessionRegistry, eventBus: new EventBus(f.db), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} } as never);
       const preLaunch: string[][] = [];
       const adapter = { ...noopAdapter("claude-code"), deliverStartup: vi.fn(async (files: ResolvedStartupFile[]) => { preLaunch.push(files.map((x) => x.path)); return { delivered: 0, failed: [] }; }) };
       const file: ResolvedStartupFile = { ...sendTextFile(real, true), deliveryHint: "auto" };

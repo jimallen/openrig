@@ -224,7 +224,7 @@ import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
 import { deriveActivityUrl } from "./domain/activity-endpoint.js";
 import { ensureActivityHookToken, readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
-import { guardedAgentRefFsOps } from "./adapters/node-guarded-file-reader.js";
+import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
 import { DEFAULT_PATH_JUDGE_IO, codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/codex-mcp-servers.js";
 import { piRetainedFieldLookups } from "./adapters/pi-retained-field-lookups.js";
@@ -1040,7 +1040,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8") });
+  const startupOrchestrator = new StartupOrchestrator({ readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
@@ -1240,7 +1240,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     db, rigRepo, podRepo,
     // OF-103: a recorded spec source is judged again at every fresh-launch read, against the same roots as MCP (lazy:
     // the spec library roots are captured further down, before the library initializer runs).
-    specSourceTrust: specSourceTrustOf({ specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
+    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
     sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "omp": ompAdapter, "pda": pdaAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
@@ -1571,7 +1571,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // spec folders are judged against the same trust a fresh launch applies to a recorded spec source.
   const hostReadiness = new HostReadinessService({
     terminal: tmuxAdapter,
-    specSourceTrust: specSourceTrustOf({ specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
+    specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
     pathJudgeIo: DEFAULT_PATH_JUDGE_IO,
     homeDir: daemonHome,
     seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: async () => path }),
@@ -1836,7 +1836,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       if (fs.existsSync(builtinSpecsRoot)) {
         roots.unshift({ path: builtinSpecsRoot, sourceType: "builtin" });
       }
-      const lib = new SpecLibraryService({ roots, specReviewService });
+      const lib = new SpecLibraryService({ roots, specReviewService, guardedRead: nodeGuardedReadOps });
       lib.scan();
       return lib;
     })(),
@@ -1848,6 +1848,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // slice 22 populated-VM-env story both depend on this symmetry.
     // Provider caches belong to their selected provider homes, not OPENRIG_HOME.
     pluginDiscoveryService: new PluginDiscoveryService({
+      guardedRead: nodeGuardedReadOps,
       openrigPluginsDir: getDefaultOpenRigPath("plugins"),
       scanVendoredPluginFolders,
       claudeCacheDir: nodePath.join(os.homedir(), ".claude", "plugins", "cache"),

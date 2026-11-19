@@ -24,7 +24,7 @@ import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { DEFAULT_PATH_JUDGE_IO } from "../src/domain/codex-mcp-servers.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
+import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
@@ -88,9 +88,9 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
       checkReady: async () => ({ ready: true }),
     };
     const specRoots = () => [path.join(daemonDir, "specs")];
-    const trust = specSourceTrustOf({ specRoots, io: DEFAULT_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots, io: DEFAULT_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) });
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     const inst = new PodRigInstantiator({
       specSourceTrust: trust,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,

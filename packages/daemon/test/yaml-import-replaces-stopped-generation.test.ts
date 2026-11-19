@@ -2,6 +2,7 @@
 // rig with the same name, so the guard saw two targets for every seat name. An explicit YAML import now
 // archives prior same-name generations confirmed stopped, atomically with creating the replacement.
 // Real PodRigInstantiator.instantiate over a fixture DB; tmux, runtime adapters and files are fakes.
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import { resolve } from "node:path";
@@ -53,7 +54,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     sendKeys: vi.fn(async () => ({ ok: true as const })),
     ...(probe ? { probeSession: vi.fn(probe) } : {}),
   } as unknown as TmuxAdapter;
-  const startupOrchestrator = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   if (opts.attention) {
     startupOrchestrator.startNode = async (input) => {
       sessionRegistry.updateStartupStatus(input.sessionId, "attention_required");

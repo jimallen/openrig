@@ -37,8 +37,7 @@ import { inspectBundleBehaviour } from "../domain/bundle-behaviour-inspect.js";
 import type { BundleBehaviour } from "../domain/bundle-behaviour.js";
 import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/bundle-types.js";
 import { assertShippableSubstance } from "../domain/agent-resolver.js";
-import { checkCultureFile } from "../domain/culture-file-guard.js";
-import { checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
+import { checkCultureFile, checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
 import { collectVendoredTree, readContainedVendoredFile, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
 
 /**

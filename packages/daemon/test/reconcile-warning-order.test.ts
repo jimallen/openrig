@@ -15,7 +15,7 @@
 // higher-priority is a FINDING, not an ordering input — this pin freezes presentation, never semantics.
 import { describe, expect, it } from "vitest";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
-import type { AgentResolverFsOps, GuardedAgentResolverFsOps } from "../src/domain/agent-resolver.js";
+import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 
@@ -36,7 +36,7 @@ profiles:
       skills: []
       runtime_resources: [claude-activity-hooks]`;
 
-function fsOps(): GuardedAgentResolverFsOps {
+function fsOps(): GuardedRigSpecFsOps {
   return lexicalAgentFs({
     exists: (p) => p.includes("agents/impl"),
     readFile: (p) => {

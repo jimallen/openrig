@@ -1,3 +1,5 @@
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -444,7 +446,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
 
     // 2. Config refresh: effort is removed from the resolved config
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: tmux });
-    const instantiator = new PodRigInstantiator({
+    const instantiator = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       podRepo: ctx.podRepo,
@@ -706,7 +708,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const rig = ctx.rigRepo.createRig("prec-refresh");
     const node = ctx.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", effort: "medium", cwd: "/w" });
     ctx.rigRepo.setNodeEffortChoice(node.id, "high");
-    const instantiator = new PodRigInstantiator({
+    const instantiator = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: ctx.db, rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       nodeLauncher: { db: ctx.db } as any, startupOrchestrator: {} as any, fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: {} as any,
     });

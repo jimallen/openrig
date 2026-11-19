@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
@@ -330,7 +331,7 @@ describe("StartupOrchestrator rebuild integration", () => {
   }
 
   function createOrch(): StartupOrchestrator {
-    return new StartupOrchestrator({
+    return new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
       db, sessionRegistry, eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},

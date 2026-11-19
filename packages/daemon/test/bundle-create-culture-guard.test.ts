@@ -9,6 +9,7 @@
 // FIFO row: a writer stays attached (looping) and is killed in `finally`, so a regression that reads the
 // FIFO FAILS (the request returns 201) instead of hanging the worker. Same pattern as rig-add-culture.test.ts.
 
+import { checkCultureFile } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -20,7 +21,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
-import { checkCultureFile } from "../src/domain/culture-file-guard.js";
+
 
 const MARKER = "BUNDLE-CULTURE-MARKER";
 const OVER = 256 * 1024 + 1;

@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -110,7 +111,7 @@ describe("ContextMonitor readiness ownership", () => {
       plan: { runtime: "claude-code", cwd: home, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       resolvedStartupFiles: [], startupActions: [{ type: "send_text", value: "fixture role", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }],
     };
-    const orchestrator = new StartupOrchestrator({ db, sessionRegistry: registry, eventBus: events, tmuxAdapter: tmux, sleep: async () => {} });
+    const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: events, tmuxAdapter: tmux, sleep: async () => {} });
     vi.mocked(adapter.project).mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "projection unavailable" }] });
     expect((await orchestrator.startNode(input)).startupStatus).toBe("failed");
     expect(tmux.sendText).not.toHaveBeenCalled();

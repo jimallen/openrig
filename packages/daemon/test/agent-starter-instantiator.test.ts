@@ -15,6 +15,8 @@
 // - Composition with `session_source.mode: "rebuild"` works
 //   independently (both apply on fresh_start; per slice schema).
 
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
@@ -29,7 +31,7 @@ import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { AgentResolverFsOps, GuardedAgentResolverFsOps } from "../src/domain/agent-resolver.js";
+import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
@@ -60,7 +62,7 @@ function mockAdapter(runtime = "claude-code"): RuntimeAdapter {
   };
 }
 
-function mockFs(files: Record<string, string>): GuardedAgentResolverFsOps {
+function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
     readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
@@ -153,12 +155,12 @@ function setupWithStarter(opts: {
   const eventBus = new EventBus(db);
   const tmux = mockTmux();
   const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-  const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+  const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const adapter = mockAdapter("claude-code");
   const codexAdapter = mockAdapter("codex");
   const fsOps = mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
 
-  const inst = new PodRigInstantiator({
+  const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
     startupOrchestrator: startupOrch,
     fsOps,

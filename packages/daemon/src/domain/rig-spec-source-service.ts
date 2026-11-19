@@ -8,7 +8,9 @@ import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema } from "./rigspec-schema.js";
 import { declaresRig } from "./seat-mcp-servers.js";
-import { judgeSpecSource, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, type SpecSourceFiles, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
+
+export type { SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import { specMemberForSeat } from "./surge-seat.js";
 
 export type SpecSourceRefusalCode =
@@ -42,17 +44,6 @@ type Declared = { runtime: string | null; agentRef: string | null; profile: stri
 /** `declared` finds the member that declares a seat: its own, or for a surge seat (`<pod>.<member><N>`) the member it copies. */
 type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; declared: (logicalId: string) => Declared | null }
   | { ok: false; code: "spec_unreadable" | "spec_invalid"; message: string };
-
-/**
- * The spec source files port (workspaces-yx6): where a recorded spec source leads, and its text. Errors carry the errno `code`
- * (ENOENT for a missing file or a link that leads nowhere). The production adapter is adapters/node-guarded-file-reader.ts
- * `nodeSpecSourceFiles`: a plain realpath and UTF-8 read, as this service did before (CoS 2026-11-19, option (i): behaviour
- * unchanged; a guarded read of the spec is a separate unit).
- */
-export interface SpecSourceFiles {
-  realpath(path: string): string;
-  readText(path: string): string;
-}
 
 /** Read a spec source: links followed, parsed and validated. `show` reads it the way a fresh launch does (re-anchored to the
  *  running install when it is a shipped spec); `set` reads exactly the file it judges and records (`reanchor: false`). */
@@ -89,10 +80,9 @@ export class RigSpecSourceService {
   constructor(private readonly deps: {
     rigRepo: RigRepository;
     eventBus: EventBus;
-    /** Where a recorded spec may live. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
+    /** Where a recorded spec may live, and (trust.files, the SpecSourceFiles port; workspaces-c2w) how a spec source is located and
+     *  read. A spec outside these roots is refused whoever asks (Jim, 2026-10-26). */
     trust: SpecSourceTrust;
-    /** How a spec source is located and read (the routes pass adapters/node-guarded-file-reader.ts `nodeSpecSourceFiles`). */
-    specFiles: SpecSourceFiles;
   }) {
     if (deps.rigRepo.db !== deps.eventBus.db) throw new Error("RigSpecSourceService: eventBus must share the rig repository's db handle");
   }
@@ -110,7 +100,7 @@ export class RigSpecSourceService {
         const judged = judgeSpecSource({ specSource, use: "read", rigName: rig.rig.name, seatFolders: rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c), trust: this.deps.trust });
         if (!judged.ok && judged.code !== "spec_unreadable") unavailable = `A launch would refuse this source: ${judged.message}`;
         else {
-          const loaded = loadSpec(this.deps.specFiles, specSource);
+          const loaded = loadSpec(this.deps.trust.files, specSource);
           if (loaded.ok) resolvedPath = loaded.resolvedPath; else unavailable = loaded.message;
         }
       }
@@ -140,7 +130,7 @@ export class RigSpecSourceService {
     const seatFolders = rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c);
     const judged = judgeSpecSource({ specSource, use: "record", rigName: rig.rig.name, seatFolders, trust: this.deps.trust });
     if (!judged.ok) return { ok: false, code: judged.code, message: judged.message };
-    const loaded = loadSpec(this.deps.specFiles, specSource, false);
+    const loaded = loadSpec(this.deps.trust.files, specSource, false);
     if (!loaded.ok) return { ok: false, code: loaded.code, message: loaded.message };
 
     // The spec's own name, or, for a project rig (named after its project folder at launch), the name the launch path

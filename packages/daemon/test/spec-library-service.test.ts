@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync, linkSync, readFileSync, existsSync, realpathSync } from "node:fs";
@@ -57,7 +58,7 @@ describe("SpecLibraryService", () => {
   });
 
   function createLibrary(roots?: Array<{ path: string; sourceType: "builtin" | "user_file" }>) {
-    return new SpecLibraryService({
+    return new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
       roots: roots ?? [{ path: tmpDir, sourceType: "user_file" }],
       specReviewService,
     });

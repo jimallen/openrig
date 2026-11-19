@@ -20,7 +20,7 @@ import { FIXTURE_SPEC_SOURCE_TRUST } from "./helpers/spec-source-trust.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { TerminalAdapter } from "../src/adapters/terminal-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { guardedAgentRefFsOps } from "../src/adapters/node-guarded-file-reader.js";
+import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 
 const KERNEL = (command: string) => `version: "0.2"
 name: kernel
@@ -93,7 +93,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
     } as unknown as TmuxAdapter;
     const terminal = new TerminalAdapter();
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => [root] },
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,

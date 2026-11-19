@@ -1,7 +1,7 @@
 import { answerDialogKeys } from "./hc-dialog-input.js";
 import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger } from "../domain/plugin-copy-prune.js";
 import { operationalLaunchArg } from "./kernel-authority.js";
-import { readGuardedStartupFile } from "../domain/culture-file-guard.js";
+import { readGuardedStartupFile } from "./node-guarded-file-reader.js";
 import nodePath from "node:path";
 import fs from "node:fs";
 import { createHash } from "node:crypto";

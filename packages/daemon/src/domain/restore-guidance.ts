@@ -22,7 +22,8 @@ import {
   type ManagedBlockMergeFsOps,
 } from "./managed-blocks.js";
 import { resolveConcreteHint } from "./runtime-adapter.js";
-import { readGuardedStartupFile } from "./culture-file-guard.js";
+import { readGuardedStartupFileWith } from "./culture-file-guard.js";
+import type { GuardedReadOps } from "./credential-file.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import type { NodeStartupSnapshot } from "./types.js";
 
@@ -58,6 +59,8 @@ export function seatGuidance(
   claudeManagedBlockFile: string | null | undefined,
   exists: (path: string) => boolean,
   readFile: (path: string) => string,
+  /** workspaces-c2w: the shared guarded file reader a `guardedRead` (culture) item is read through. */
+  guardedRead: GuardedReadOps,
 ): SeatGuidance | null {
   if (!startupCtx || !cwd) return null;
   const fileName = startupCtx.runtime === "claude-code"
@@ -80,7 +83,7 @@ export function seatGuidance(
     let hint: string = f.deliveryHint;
     if (hint === "auto") {
       try {
-        hint = resolveConcreteHint(f.path, f.guardedRead ? readGuardedStartupFile(f) : readFile(f.absolutePath));
+        hint = resolveConcreteHint(f.path, f.guardedRead ? readGuardedStartupFileWith(guardedRead, f) : readFile(f.absolutePath));
       } catch (err) {
         // A guarded culture overlay that is refused is always reported, whatever its name.
         if (f.guardedRead) {
@@ -148,7 +151,7 @@ export function appendIsCleanupSafe(content: string, blocks: Array<{ blockId: st
 /** Put back only the missing managed guidance blocks. Existing blocks and any other text in the
  *  file are left exactly as they are, and nothing is written unless cleanup would later remove
  *  exactly what was added. Never throws: a failure becomes a reported gap. */
-export function restoreMissingGuidance(guidance: SeatGuidance, fs: ManagedBlockMergeFsOps): GuidanceRepair {
+export function restoreMissingGuidance(guidance: SeatGuidance, fs: ManagedBlockMergeFsOps, guardedRead: GuardedReadOps): GuidanceRepair {
   const repair: GuidanceRepair = { restored: [], gaps: [] };
   let states: Map<string, BlockState>;
   let existing: string | null;
@@ -178,7 +181,7 @@ export function restoreMissingGuidance(guidance: SeatGuidance, fs: ManagedBlockM
         repair.gaps.push(`${item.blockId}: its source ${item.sourcePath} no longer exists`);
         continue;
       }
-      toWrite.push({ blockId: item.blockId, content: item.guardedRead ? readGuardedStartupFile({ path: item.blockId, absolutePath: item.sourcePath }) : fs.readFile(item.sourcePath) });
+      toWrite.push({ blockId: item.blockId, content: item.guardedRead ? readGuardedStartupFileWith(guardedRead, { path: item.blockId, absolutePath: item.sourcePath }) : fs.readFile(item.sourcePath) });
     } catch (err) {
       repair.gaps.push(`${item.blockId}: ${(err as Error).message}`);
     }

@@ -1,9 +1,9 @@
-// workspaces-yx6 unit 1a: node:fs stays here only for the node-bound wrappers (checkGuardedFile and the culture readers) that domain
-// callers not yet handed a GuardedReadOps still use; unit 1b hands them one and removes this import (hexagonal-baseline.txt).
-import nodeFs from "node:fs";
+// workspaces-c2w (unit 1b): no node:fs here. Every read goes through the shared guarded file reader port (GuardedReadOps) the caller
+// hands in; the node:fs bindings (checkGuardedFile, checkCultureFile, persistedCulturePath, resolveCultureFile, readGuardedStartupFile)
+// live in adapters/node-guarded-file-reader.ts.
 import nodePath from "node:path";
 import { runningShippedSpecsRoot } from "./builtin-startup-files.js";
-import { guardedReadOpsFrom, type GuardedReadOps } from "./credential-file.js";
+import type { GuardedReadOps } from "./credential-file.js";
 import { confineShippedCulture, isShippedCulture, shippedCultureReadProblem, type CulturePathIo } from "./culture-file-ref.js";
 
 /**
@@ -93,21 +93,6 @@ export const PLUGIN_JSON_KIND: GuardedFileKind = {
   allowHardLinks: true,
 };
 
-/** The guarded read's file operations over node:fs, for the node-bound wrappers below that the domain callers not yet handed a
- *  reader still use (workspaces-yx6 unit 1a; unit 1b hands every caller the reader and removes these). */
-const NODE_GUARDED_READ_OPS: GuardedReadOps = guardedReadOpsFrom(nodeFs);
-
-/** {@link checkGuardedFileWith} over node:fs. Kept for the domain callers that are not yet handed a GuardedReadOps (workspaces-yx6
- *  unit 1b); a caller that has one (the vendored and persona guards' ports, an adapter) calls checkGuardedFileWith. */
-export function checkGuardedFile(
-  kind: GuardedFileKind,
-  requested: string,
-  resolvedPath: string,
-  hooks?: { beforeOpen?: () => void; afterRead?: () => void },
-): GuardedFileCheck {
-  return checkGuardedFileWith(NODE_GUARDED_READ_OPS, kind, requested, resolvedPath, hooks);
-}
-
 /**
  * Check and read one guarded file, through `ops` (the shared guarded file reader; workspaces-yx6). Order: realpath (follows every
  * symlink) -> open the RESOLVED path once with O_NOFOLLOW|O_NONBLOCK (a symlink swapped in at the leaf fails; a FIFO swapped in
@@ -173,26 +158,24 @@ export function checkGuardedFileWith(
   }
 }
 
-/** The culture-file flavour of {@link checkGuardedFile}: same reader, culture wording and cap. */
-export function checkCultureFile(
+/** The culture-file flavour of {@link checkGuardedFileWith}: same reader, culture wording and cap. */
+export function checkCultureFileWith(
+  ops: GuardedReadOps,
   requested: string,
   resolvedPath: string,
   hooks?: { beforeOpen?: () => void; afterRead?: () => void },
 ): CultureFileCheck {
-  return checkGuardedFile(CULTURE_FILE_KIND, requested, resolvedPath, hooks);
+  return checkGuardedFileWith(ops, CULTURE_FILE_KIND, requested, resolvedPath, hooks);
 }
 
 /**
- * The path to persist for a culture file: the RESOLVED real path, so a later symlink retarget cannot change
+ * The path to persist for a culture file: the RESOLVED real path (through `io`), so a later symlink retarget cannot change
  * what delivery and restore read. An unresolvable path is returned lexically resolved; the delivery-time
  * guard then refuses it as not found.
  */
-export function persistedCulturePath(resolvedPath: string): string {
-  try { return nodeFs.realpathSync(resolvedPath); } catch { return nodePath.resolve(resolvedPath); }
+export function persistedCulturePathWith(io: CulturePathIo, resolvedPath: string): string {
+  try { return io.realpath(resolvedPath); } catch { return nodePath.resolve(resolvedPath); }
 }
-
-/** The filesystem's side of the CulturePathIo port (culture-file-ref.ts). */
-const FS_PATH_IO: CulturePathIo = { realpath: (p) => nodeFs.realpathSync(p) };
 
 /** Where a culture_file points, and how it is recorded as a startup file. */
 export type CultureFileTarget =
@@ -204,12 +187,12 @@ export type CultureFileTarget =
  * - `shipped:<relative>`: a file in the RUNNING install's specs folder (runningShippedSpecsRoot: the daemon module's own location, never
  *   caller input), confined and recorded as typed by confineShippedCulture (culture-file-ref.ts), through the CulturePathIo port.
  * - anything else: relative to the rig root (or absolute, for `rig add --culture`), recorded by its real path, as before.
- * Existence and the file itself are judged later by the guarded reader, at add and at every delivery (readGuardedStartupFile re-checks a
- * shipped: file's confinement on the real path it reads).
+ * Existence and the file itself are judged later by the guarded reader, at add and at every delivery (readGuardedStartupFileWith
+ * re-checks a shipped: file's confinement on the real path it reads). Every path is resolved through `io` (a GuardedReadOps is one).
  */
-export function resolveCultureFile(cultureFile: string, rigRoot: string, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = FS_PATH_IO): CultureFileTarget {
+export function resolveCultureFileWith(io: CulturePathIo, cultureFile: string, rigRoot: string, specsRoot: string = runningShippedSpecsRoot()): CultureFileTarget {
   if (!isShippedCulture(cultureFile)) {
-    return { ok: true, absolutePath: persistedCulturePath(nodePath.resolve(rigRoot, cultureFile)), ownerRoot: rigRoot, shipped: false };
+    return { ok: true, absolutePath: persistedCulturePathWith(io, nodePath.resolve(rigRoot, cultureFile)), ownerRoot: rigRoot, shipped: false };
   }
   const target = confineShippedCulture(cultureFile, specsRoot, io);
   return target.ok ? { ...target, shipped: true } : target;
@@ -217,11 +200,12 @@ export function resolveCultureFile(cultureFile: string, rigRoot: string, specsRo
 
 /**
  * The ONE reader every adapter (claude-code, codex, pi, stub) uses for a startup file flagged
- * `guardedRead` (the rig culture overlay): fresh start and restore alike. Throws with the refusal message,
- * which each adapter already records as a failed startup file (a required file then fails the delivery).
+ * `guardedRead` (the rig culture overlay): fresh start and restore alike, through `ops`. Throws with the refusal message,
+ * which each adapter already records as a failed startup file (a required file then fails the delivery). `io` resolves the shipped:
+ * confinement check; it is `ops` unless a test separates them.
  */
-export function readGuardedStartupFile(file: { path: string; absolutePath: string }, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = FS_PATH_IO): string {
-  const checked = checkCultureFile(file.path, file.absolutePath);
+export function readGuardedStartupFileWith(ops: GuardedReadOps, file: { path: string; absolutePath: string }, specsRoot: string = runningShippedSpecsRoot(), io: CulturePathIo = ops): string {
+  const checked = checkCultureFileWith(ops, file.path, file.absolutePath);
   if (!checked.ok) throw new Error(checked.message);
   // workspaces-o9o.52 (verify-sec review): a shipped: culture is confined again at EVERY delivery, on the real path of the file this read
   // opened, so a link retargeted out of the install's specs folder after `rig add` / `rig up` is refused, never read.

@@ -4,6 +4,7 @@
 // header. This test file exercises the two new endpoints + the additive
 // PluginEntry.skillCount field.
 
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
@@ -31,7 +32,7 @@ function setup(): TestEnv {
   mkdirSync(claudeCacheDir, { recursive: true });
   mkdirSync(codexCacheDir, { recursive: true });
   mkdirSync(specLibraryDir, { recursive: true });
-  const service = new PluginDiscoveryService({
+  const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
     openrigPluginsDir,
     claudeCacheDir,
     codexCacheDir,

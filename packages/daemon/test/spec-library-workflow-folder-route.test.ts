@@ -5,6 +5,7 @@
 // `workflowSpecCache` + `workflowsFolderDir`, then surfaces both
 // valid + diagnostic rows alongside built-in starters (OQ-3).
 
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
@@ -72,7 +73,7 @@ describe("spec-library route folder scan (slice 11)", () => {
     mkdirSync(builtinDir, { recursive: true });
     lensFilePath = join(tmp, "active-workflow-lens.json");
 
-    lib = new SpecLibraryService({ roots: [], specReviewService: new SpecReviewService() });
+    lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [], specReviewService: new SpecReviewService() });
     lib.scan();
     lensStore = new ActiveLensStore({ filePath: lensFilePath });
   });

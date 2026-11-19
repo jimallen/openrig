@@ -1,7 +1,7 @@
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
 import nodePath from "node:path";
 import { effortPrecedence, readSeatEffort } from "./seat-effort.js";
-import { checkCultureFile, persistedCulturePath, resolveCultureFile, readGuardedStartupFile } from "./culture-file-guard.js";
+import { checkCultureFileWith, resolveCultureFileWith, readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type Database from "better-sqlite3";
 import {
   resolvePermissionPolicyAttachment,
@@ -311,7 +311,7 @@ import { RigSpecCodec as PodRigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema as PodRigSpecSchema, VALID_EDGE_KINDS } from "./rigspec-schema.js";
 import { specMemberForSeat } from "./surge-seat.js";
 import { rigPreflight, preflightValidatedSpec } from "./rigspec-preflight.js";
-import { resolveAgentRef, type GuardedAgentResolverFsOps } from "./agent-resolver.js";
+import { resolveAgentRef, type GuardedRigSpecFsOps } from "./agent-resolver.js";
 import { resolveNodeConfig, type ResolvedNodeConfig } from "./profile-resolver.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { planProjection, claudeConflictTargetPath, projectionConflictWarnings, filterProtectedProjections, type ProjectionPlan } from "./projection-planner.js";
@@ -322,7 +322,7 @@ import type { Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember, Startup
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
 import type { SeatSkillProjection, SeatSkillProjectionResult, SeatStartupRead } from "./seat-startup-source.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
-import { judgeSpecSource, specSourceTrustOf, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
 import fs from "node:fs";
 import { resolveConcreteHint } from "./runtime-adapter.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
@@ -349,16 +349,17 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 
 interface PodInstantiatorDeps {
   db: Database.Database;
-  /** OF-103: where a rig's recorded spec source may live; judged again at every fresh-launch read. Absent: no root is
-   *  trusted, so a recorded source is refused (it never fails open). */
-  specSourceTrust?: SpecSourceTrust;
+  /** OF-103: where a rig's recorded spec source may live, and (workspaces-c2w) how the judge reads a spec; judged again at every
+   *  fresh-launch read. Required: a caller that trusts no root passes specSourceTrustOf(files, undefined), so a recorded source is
+   *  refused (it never fails open), as the former absent default did. */
+  specSourceTrust: SpecSourceTrust;
   rigRepo: RigRepository;
   podRepo: PodRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
   nodeLauncher: NodeLauncher;
   startupOrchestrator: StartupOrchestrator;
-  fsOps: GuardedAgentResolverFsOps;
+  fsOps: GuardedRigSpecFsOps;
   /** §6 reconciliation: main's managed Claude activity-hook delivery asset paths, forwarded to
    *  preflight (defaults to daemon-shipped assets; tests inject fixtures). Restores main's proven
    *  threading, dropped when the restacked 4.8 instantiator won the warnings-site conflicts. */
@@ -1051,7 +1052,7 @@ export class PodRigInstantiator {
       }
       cultureFile = opts.cultureFile;
       // workspaces-o9o.52: `shipped:<relative>` resolves in the running install's specs folder and must stay inside it.
-      const cultureTarget = resolveCultureFile(cultureFile, rigRoot);
+      const cultureTarget = resolveCultureFileWith(this.deps.fsOps.guardedRead, cultureFile, rigRoot);
       if (!cultureTarget.ok) return { ok: false, code: "validation_failed", errors: [cultureTarget.message] };
       const resolvedCulture = cultureTarget.shipped ? cultureTarget.absolutePath : nodePath.resolve(rigRoot, cultureFile);
       if (!this.deps.fsOps.exists(resolvedCulture)) {
@@ -1061,7 +1062,7 @@ export class PodRigInstantiator {
       // startup context, so it must be a single-link regular file of bounded size that the daemon opened
       // once (culture-file-guard.ts), refused here, before any seat exists. TRUST BOUNDARY: the API caller
       // is trusted, there is no folder allowlist; this guards against accidents and swaps, not a hostile caller.
-      const checked = checkCultureFile(cultureFile, resolvedCulture);
+      const checked = checkCultureFileWith(this.deps.fsOps.guardedRead, cultureFile, resolvedCulture);
       if (!checked.ok) {
         return { ok: false, code: "validation_failed", errors: [checked.message] };
       }
@@ -2644,7 +2645,7 @@ export class PodRigInstantiator {
       // The RESOLVED real path is persisted, not the requested one, and delivery/restore read it through the shared guarded
       // reader (guardedRead): a later symlink retarget or FIFO swap cannot slip through. A shipped: culture (workspaces-o9o.52) is
       // recorded as typed under the running install's specs folder, its owner, so re-anchoring follows a moved install.
-      const culture = resolveCultureFile(rigSpec.cultureFile, rigRoot);
+      const culture = resolveCultureFileWith(this.deps.fsOps.guardedRead, rigSpec.cultureFile, rigRoot);
       if (!culture.ok) throw new Error(culture.message);
       files.push({
         path: rigSpec.cultureFile,
@@ -2811,7 +2812,7 @@ export class PodRigInstantiator {
   private judgeRecordedSpec(specSource: string, rig: { rig: { name: string }; nodes: Array<{ cwd?: string | null }> }) {
     return judgeSpecSource({
       specSource, use: "read", rigName: rig.rig.name, seatFolders: rig.nodes.map((n) => n.cwd).filter((c): c is string => !!c),
-      trust: this.deps.specSourceTrust ?? specSourceTrustOf(undefined),
+      trust: this.deps.specSourceTrust,
     });
   }
 
@@ -3068,7 +3069,7 @@ export class PodRigInstantiator {
       // The RESOLVED real path is persisted, not the requested one, and delivery/restore read it through the shared guarded
       // reader (guardedRead): a later symlink retarget or FIFO swap cannot slip through. A shipped: culture (workspaces-o9o.52) is
       // recorded as typed under the running install's specs folder, its owner, so re-anchoring follows a moved install.
-      const culture = resolveCultureFile(rigSpec.cultureFile, rigRoot);
+      const culture = resolveCultureFileWith(this.deps.fsOps.guardedRead, rigSpec.cultureFile, rigRoot);
       if (!culture.ok) throw new Error(culture.message);
       files.push({
         path: rigSpec.cultureFile,
@@ -3197,7 +3198,7 @@ export class PodRigInstantiator {
     return files.map((f) => {
       if (f.deliveryHint !== "auto") return f;
       try {
-        const content = f.guardedRead ? readGuardedStartupFile(f) : this.deps.fsOps.readFile(f.absolutePath);
+        const content = f.guardedRead ? readGuardedStartupFileWith(this.deps.fsOps.guardedRead, f) : this.deps.fsOps.readFile(f.absolutePath);
         return { ...f, deliveryHint: resolveConcreteHint(f.path, content) };
       } catch {
         // If file can't be read, default to send_text (safest — delivered after harness ready)

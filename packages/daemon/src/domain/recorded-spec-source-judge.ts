@@ -14,14 +14,25 @@
 //     <shared-docs rigs>/<name>/rig.yaml (a link kept in a folder a seat can write could be retargeted later);
 //  4. a file admitted only by the shared-docs rigs folder must sit in a folder named for this rig or for its spec.
 // Recording adds a fifth: the typed path must be what a launch reads (OF-104).
-import fs from "node:fs";
 import nodePath from "node:path";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { DEFAULT_PATH_JUDGE_IO, specFileTrustProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { resolveSharedDocsRigsRoot } from "../openrig-compat.js";
 
+/**
+ * The spec source files port (workspaces-yx6/c2w): where a spec source leads, and its text. Errors carry the errno `code` (ENOENT for
+ * a missing file or a link that leads nowhere). The production adapter is adapters/node-guarded-file-reader.ts `nodeSpecSourceFiles`:
+ * a plain realpath and UTF-8 read, as before (CoS 2026-11-19, option (i): a guarded read of the spec is a separate unit).
+ */
+export interface SpecSourceFiles {
+  realpath(path: string): string;
+  readText(path: string): string;
+}
+
 export interface SpecSourceTrust {
+  /** How the judge reads a spec's own name (the folder rule). Required: the domain has no file system of its own (workspaces-c2w). */
+  files: SpecSourceFiles;
   /** Where a spec may live: released copies, the spec library, the running install's bundled specs. */
   roots: () => string[];
   /** A root that takes EXACTLY <root>/<name>/rig.yaml by real location and nothing deeper: the shared-docs rigs folder,
@@ -34,10 +45,11 @@ export interface SpecSourceTrust {
   io?: PathJudgeIo;
 }
 
-/** The trust the daemon applies to a recorded spec source, built from the MCP trust it already carries. The shared-docs
- *  rigs folder is the daemon's own and never comes from a caller. */
-export function specSourceTrustOf(mcp: { specRoots?: () => string[]; io?: PathJudgeIo; runningInstall?: () => string | null } | undefined, exactDepthRoot?: () => string): SpecSourceTrust {
+/** The trust the daemon applies to a recorded spec source, built from the MCP trust it already carries and the spec source files
+ *  port the caller hands in. The shared-docs rigs folder is the daemon's own and never comes from a caller. */
+export function specSourceTrustOf(files: SpecSourceFiles, mcp: { specRoots?: () => string[]; io?: PathJudgeIo; runningInstall?: () => string | null } | undefined, exactDepthRoot?: () => string): SpecSourceTrust {
   return {
+    files,
     roots: () => [...(mcp?.specRoots?.() ?? [])],
     exactDepthRoot: exactDepthRoot ?? resolveSharedDocsRigsRoot,
     ...(mcp?.runningInstall ? { runningInstall: mcp.runningInstall } : {}),
@@ -92,9 +104,9 @@ function typedUnderRoots(typed: string, roots: string[], io: PathJudgeIo): boole
 }
 
 /** The spec's own `name`, read best-effort for the folder rule; null when it cannot be read or parsed. */
-function specNameAt(file: string, io: PathJudgeIo): string | null {
+function specNameAt(file: string, io: PathJudgeIo, files: SpecSourceFiles): string | null {
   try {
-    const raw = RigSpecCodec.parse(fs.readFileSync(io.realpath(file), "utf-8")) as unknown;
+    const raw = RigSpecCodec.parse(files.readText(io.realpath(file))) as unknown;
     const name = (raw as { name?: unknown } | null)?.name;
     return typeof name === "string" ? name : null;
   } catch { return null; }
@@ -168,7 +180,7 @@ export function judgeSpecSource(input: {
   // named for this rig or for the spec's own name (a project rig is named after its project, its spec is not).
   const folders = [exactFolder, typedFolder].filter((f): f is string => f !== null);
   if (folders.length > 0) {
-    const specName = specNameAt(readPath, io);
+    const specName = specNameAt(readPath, io, input.trust.files);
     const wrong = folders.find((f) => f !== input.rigName && f !== specName);
     if (wrong !== undefined) {
       return { ok: false, code: "spec_untrusted", message: `${readPath} lies in the shared-docs folder '${wrong}', which is neither this rig's name ('${input.rigName}') nor its spec's name ('${specName ?? "unreadable"}'). ${hint}` };

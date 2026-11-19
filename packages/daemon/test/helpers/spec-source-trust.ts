@@ -1,3 +1,4 @@
+import { nodeSpecSourceFiles } from "../../src/adapters/node-guarded-file-reader.js";
 import fs from "node:fs";
 import os from "node:os";
 import type { PathJudgeIo } from "../../src/domain/codex-mcp-servers.js";
@@ -18,6 +19,7 @@ export const PERMISSIVE_JUDGE_IO: PathJudgeIo = {
  * instantiator refuses a recorded source when it carries none, so a test that records a fixture spec passes this.
  */
 export const FIXTURE_SPEC_SOURCE_TRUST: SpecSourceTrust = {
+  files: nodeSpecSourceFiles,
   roots: () => [fs.realpathSync(os.tmpdir())],
   io: PERMISSIVE_JUDGE_IO,
 };

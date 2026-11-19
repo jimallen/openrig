@@ -12,7 +12,7 @@ import {
   validatePermissionPolicyRef,
 } from "../src/domain/permission-policy/policy-ref.js";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
-import type { AgentResolverFsOps, GuardedAgentResolverFsOps } from "../src/domain/agent-resolver.js";
+import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
@@ -27,7 +27,7 @@ profiles:
       skills: []
 `;
 
-function fsOps(): GuardedAgentResolverFsOps {
+function fsOps(): GuardedRigSpecFsOps {
   return lexicalAgentFs({
     exists: (p) => p.includes("agents/impl"),
     readFile: (p) => {

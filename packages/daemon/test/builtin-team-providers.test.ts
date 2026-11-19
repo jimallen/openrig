@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -37,7 +38,7 @@ describe("built-in team names and resource resolution", () => {
   });
   for (const [name, seats] of choices) {
     it(`${name}: discovers its seats and resolves their selected resources`, async () => {
-      const lib = new SpecLibraryService({
+      const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
         roots: [{ path: specs, sourceType: "builtin" }],
         specReviewService: new SpecReviewService(),
       });

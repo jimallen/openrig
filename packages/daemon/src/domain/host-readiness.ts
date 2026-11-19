@@ -9,6 +9,10 @@
 import nodePath from "node:path";
 import { untrustedPathProblem, type PathJudgeIo, type UntrustedRule } from "./codex-mcp-servers.js";
 import type { SpecSourceTrust } from "./recorded-spec-source-judge.js";
+
+/** The part of a SpecSourceTrust the readiness check judges: the roots only. It never reads a spec, so it takes no SpecSourceFiles
+ *  (workspaces-c2w). */
+export type SpecRootsTrust = Pick<SpecSourceTrust, "roots" | "exactDepthRoot" | "runningInstall">;
 import type { SeatRuntimeProbe } from "./rigspec-preflight.js";
 
 /** One row, in `rig doctor`'s shape. */
@@ -230,7 +234,7 @@ export async function sightRuntimes(probe: SeatRuntimeProbe, shell: RuntimeSight
  * Every folder a spec source may live in, judged by the rule a launch applies when it reads one (ownership, and no
  * component writable by group or others). A root that does not exist yet is not a problem.
  */
-export function judgeSpecRoots(trust: SpecSourceTrust, io: PathJudgeIo): HostReadinessRow {
+export function judgeSpecRoots(trust: SpecRootsTrust, io: PathJudgeIo): HostReadinessRow {
   const name = "spec_source_folders";
   const roots = [...new Set([...trust.roots(), ...(trust.exactDepthRoot ? [trust.exactDepthRoot()] : [])])];
   // The running install's own folder is judged as a launch judges it: an enclosing git tree does not count (o9o.91).
@@ -299,7 +303,7 @@ export class HostReadinessService {
     private readonly deps: {
       terminal: SeatShellProbeTerminal;
       io: HostReadinessIo;
-      specSourceTrust: SpecSourceTrust;
+      specSourceTrust: SpecRootsTrust;
       /** The path judge's filesystem reads (the startup adapter passes the real ones). */
       pathJudgeIo: PathJudgeIo;
       homeDir: string;

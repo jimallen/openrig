@@ -1,3 +1,5 @@
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -19,7 +21,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { ContinuityPolicyMaterializer } from "../src/domain/continuity-policy-materializer.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { AgentResolverFsOps, GuardedAgentResolverFsOps } from "../src/domain/agent-resolver.js";
+import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { HarnessLaunchResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
@@ -54,7 +56,7 @@ function mockAdapter(runtime = "claude-code"): RuntimeAdapter {
   };
 }
 
-function mockFs(files: Record<string, string>): GuardedAgentResolverFsOps {
+function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
     readFile: (p: string) => { if (p in files) return files[p]!; throw new Error(`Not found: ${p}`); },
     exists: (p: string) => p in files,
@@ -92,7 +94,7 @@ describe("PodRigInstantiator", () => {
     const eventBus = new EventBus(db);
     const tmux = mockTmux();
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const adapter = mockAdapter();
     const codexAdapter = mockAdapter("codex");
     const files = fsFiles ?? { [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") };
@@ -451,7 +453,7 @@ profiles:
     const eventBus = new EventBus(db);
     const tmux = mockTmux();
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const adapter = mockAdapter();
     const fsOps = mockFs({
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: `
@@ -479,7 +481,7 @@ profiles:
       [`${RIG_ROOT}/agents/impl/guidance/role.md`]: "# role",
     });
 
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, codex: mockAdapter(), terminal: mockAdapter() },
       tmuxAdapter: tmux,
@@ -729,7 +731,7 @@ profiles:
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
 
     // Startup orchestrator that fails for qa
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const origStartNode = startupOrch.startNode.bind(startupOrch);
     let callCount = 0;
     startupOrch.startNode = async (input) => {
@@ -744,7 +746,7 @@ profiles:
 
     const adapter = mockAdapter();
     const fsOps = mockFs(files);
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch, fsOps,
       adapters: { "claude-code": adapter },
@@ -778,10 +780,10 @@ profiles:
     const db = createFullTestDb();
     const db2 = createFullTestDb();
     const rigRepo = new RigRepository(db);
-    expect(() => new PodRigInstantiator({
+    expect(() => new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: db2, rigRepo, podRepo: new PodRepository(db2), sessionRegistry: new SessionRegistry(db2),
       eventBus: new EventBus(db2), nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: new RigRepository(db2), sessionRegistry: new SessionRegistry(db2), eventBus: new EventBus(db2), tmuxAdapter: mockTmux() }),
-      startupOrchestrator: new StartupOrchestrator({ db: db2, sessionRegistry: new SessionRegistry(db2), eventBus: new EventBus(db2), tmuxAdapter: mockTmux() }),
+      startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: db2, sessionRegistry: new SessionRegistry(db2), eventBus: new EventBus(db2), tmuxAdapter: mockTmux() }),
       fsOps: mockFs({}), adapters: {},
     })).toThrow(/same db handle/);
     db.close();
@@ -1284,9 +1286,9 @@ profiles:
       checkReady: vi.fn(async () => ({ ready: true })),
       launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true })),
     };
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const fsOps = mockFs(files);
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": failAdapter, "codex": failAdapter, "terminal": failAdapter },
       tmuxAdapter: tmux,
@@ -1482,7 +1484,7 @@ state: 2-named
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     // Startup orchestrator that returns attention_required for ALL nodes
     // (simulates trust-gate on a disposable workspace).
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     startupOrch.startNode = async (input) => {
       sessionRegistry.updateStartupStatus(input.sessionId, "attention_required");
       return {
@@ -1492,7 +1494,7 @@ state: 2-named
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
       };
     };
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
@@ -1551,7 +1553,7 @@ state: 2-named
     function instantiator(fail: (logicalNodeId: string) => boolean, statusOf: (logicalNodeId: string) => "failed" | "attention_required" = () => "failed") {
       const ctx = setup({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"), [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa") });
       const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
-      const startupOrch = new StartupOrchestrator({ db: ctx.db, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
+      const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: ctx.db, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
       startupOrch.startNode = async (input) => {
         const logicalId = ctx.rigRepo.getRig(input.rigId)!.nodes.find((n) => n.id === input.nodeId)!.logicalId;
         if (!fail(logicalId)) { ctx.sessionRegistry.updateStartupStatus(input.sessionId, "ready"); return { ok: true, startupStatus: "ready", continuityOutcome: "fresh" }; }
@@ -1559,7 +1561,7 @@ state: 2-named
         ctx.sessionRegistry.updateStartupStatus(input.sessionId, status);
         return { ok: false, startupStatus: status, errors: ["Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored"], paneTail: tail };
       };
-      const inst = new PodRigInstantiator({
+      const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
         db: ctx.db, rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, nodeLauncher,
         startupOrchestrator: startupOrch,
         fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"), [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa") }),
@@ -1620,7 +1622,7 @@ state: 2-named
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
     });
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     startupOrch.startNode = async (input) => {
       sessionRegistry.updateStartupStatus(input.sessionId, "attention_required");
       return {
@@ -1630,7 +1632,7 @@ state: 2-named
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
       };
     };
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
@@ -1659,7 +1661,7 @@ state: 2-named
       [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa"),
     });
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const origStartNode = startupOrch.startNode.bind(startupOrch);
     let callCount = 0;
     startupOrch.startNode = async (input) => {
@@ -1675,7 +1677,7 @@ state: 2-named
       }
       return origStartNode(input);
     };
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
@@ -1717,7 +1719,7 @@ state: 2-named
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
     });
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     startupOrch.startNode = async (input) => {
       sessionRegistry.updateStartupStatus(input.sessionId, "failed");
       return {
@@ -1726,7 +1728,7 @@ state: 2-named
         errors: ["terminal failure (NOT trust-gate)"],
       };
     };
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
@@ -1752,7 +1754,7 @@ state: 2-named
       [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa"),
     });
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
     let callCount = 0;
     startupOrch.startNode = async (input) => {
       callCount++;
@@ -1768,7 +1770,7 @@ state: 2-named
         evidence: "trust prompt",
       };
     };
-    const inst = new PodRigInstantiator({
+    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({

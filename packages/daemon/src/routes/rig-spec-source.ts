@@ -48,8 +48,7 @@ export function rigSpecSourceRoutes(opts?: RigSpecSourceRoutesOpts): Hono {
     return new RigSpecSourceService({
       rigRepo: c.get("rigRepo" as never) as RigRepository,
       eventBus: c.get("eventBus" as never) as EventBus,
-      trust: specSourceTrustOf(mcpTrust, sharedDocsRigsRoot),
-      specFiles: nodeSpecSourceFiles,
+      trust: specSourceTrustOf(nodeSpecSourceFiles, mcpTrust, sharedDocsRigsRoot),
     });
   };
 

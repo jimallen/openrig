@@ -1,6 +1,7 @@
 // A real daemon for startup-pump.real.test.ts: the real createDaemon on a database file and a private core, with a real StartupOrchestrator on the daemon's own
 // seat host, so its guard, pump and hand-off are the daemon's. Stubbed through DaemonOptions, and nothing else: the gate (a file the seat's stub program creates)
 // and the hop, which types through the real core under the real delivery guard, as the real hops do. The runtime adapter is the stub's, so no real agent runs.
+import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
 import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { HcClient } from "../../src/adapters/hc-client.js";
@@ -71,7 +72,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ tmux, fsOps }), {
 });
 
 const file = (name: string): ResolvedStartupFile => ({ path: name, absolutePath: join(dir, name), ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] });
-const orchestrator = new StartupOrchestrator({ db: daemon.db, sessionRegistry: sessions, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
+const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRegistry: sessions, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
 
 note("booted");
 const result = await orchestrator.startNode({

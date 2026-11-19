@@ -2,11 +2,12 @@
 // spec serves every host whatever its install prefix. The root is the install's own (runningShippedSpecsRoot), the lexical AND real target
 // must stay inside it, and the file is recorded as typed under the install with the specs folder as its owner, so a moved or upgraded
 // install is followed by the existing re-anchoring.
+import { checkCultureFile, readGuardedStartupFile, resolveCultureFile } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
-import { checkCultureFile, readGuardedStartupFile, resolveCultureFile } from "../src/domain/culture-file-guard.js";
+
 import { reanchorBuiltinStartupFile, runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { RigSpecSchema as PodRigSpecSchema } from "../src/domain/rigspec-schema.js";
 

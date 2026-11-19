@@ -2,7 +2,8 @@ import { readdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from "
 import { join, relative, dirname, extname, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { checkGuardedFile, SPEC_FILE_KIND } from "./culture-file-guard.js";
+import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
+import type { GuardedReadOps } from "./credential-file.js";
 import { SpecReviewService } from "./spec-review-service.js";
 
 export interface SpecLibraryEntry {
@@ -36,6 +37,9 @@ export interface SpecLibraryEntry {
 export interface SpecLibraryOpts {
   roots: Array<{ path: string; sourceType: "builtin" | "user_file" }>;
   specReviewService: SpecReviewService;
+  /** workspaces-c2w: the shared guarded file reader every spec is read through (production: adapters/node-guarded-file-reader.ts
+   *  nodeGuardedReadOps). */
+  guardedRead: GuardedReadOps;
 }
 
 export type SpecLibraryMutationResult =
@@ -151,10 +155,12 @@ export class SpecLibraryService {
   private workflowEntries = new Map<string, SpecLibraryEntry>();
   private readonly roots: SpecLibraryOpts["roots"];
   private readonly specReviewService: SpecReviewService;
+  private readonly guardedRead: GuardedReadOps;
 
   constructor(opts: SpecLibraryOpts) {
     this.roots = opts.roots;
     this.specReviewService = opts.specReviewService;
+    this.guardedRead = opts.guardedRead;
   }
 
   scan(): void {
@@ -174,7 +180,7 @@ export class SpecLibraryService {
 
         // Guarded read (OF-16): the walk's stat said "file", but the entry can change before the read, and
         // a runaway or hard-linked file is not a spec. Skip and log a refusal; a vanished file is silent.
-        const checked = checkGuardedFile(SPEC_FILE_KIND, absPath, absPath);
+        const checked = checkGuardedFileWith(this.guardedRead, SPEC_FILE_KIND, absPath, absPath);
         if (!checked.ok) {
           if (checked.reason !== "not_found") console.warn(`[openrig] spec library skipped ${absPath}: ${checked.message}`);
           continue;
@@ -230,14 +236,14 @@ export class SpecLibraryService {
     const wfEntry = this.workflowEntries.get(id);
     if (wfEntry) {
       // OF-111: the guarded reader the scan uses (a FIFO, runaway or hard-linked file swapped in since the scan is refused).
-      const checked = checkGuardedFile(SPEC_FILE_KIND, wfEntry.sourcePath, wfEntry.sourcePath);
+      const checked = checkGuardedFileWith(this.guardedRead, SPEC_FILE_KIND, wfEntry.sourcePath, wfEntry.sourcePath);
       return { entry: wfEntry, yaml: checked.ok ? checked.content : "" };
     }
     const entry = this.entries.get(id);
     if (!entry) return null;
 
     // OF-111: guarded as the scan is; a refused or vanished file is "not readable", as a failed read was.
-    const checked = checkGuardedFile(SPEC_FILE_KIND, entry.sourcePath, entry.sourcePath);
+    const checked = checkGuardedFileWith(this.guardedRead, SPEC_FILE_KIND, entry.sourcePath, entry.sourcePath);
     return checked.ok ? { entry, yaml: checked.content } : null;
   }
 
@@ -292,7 +298,7 @@ export class SpecLibraryService {
     }
 
     // OF-111: nothing is written over a file the guarded reader refuses (rename rewrites it in place).
-    const checked = checkGuardedFile(SPEC_FILE_KIND, entry.sourcePath, entry.sourcePath);
+    const checked = checkGuardedFileWith(this.guardedRead, SPEC_FILE_KIND, entry.sourcePath, entry.sourcePath);
     if (!checked.ok) {
       return { ok: false, code: "invalid_spec", error: `Spec '${entry.name}' could not be read for rename: ${checked.message}` };
     }

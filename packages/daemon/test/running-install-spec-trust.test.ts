@@ -7,6 +7,7 @@
 //
 // The prefix is built on the real filesystem (identity is dev:ino, and the git-tree rule looks for a real .git) in a trusted
 // base outside temp, since the judge refuses every temp location; modes are set the way Homebrew installs them.
+import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { chmodSync, copyFileSync, mkdirSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -49,7 +50,7 @@ function scaffold(opts: { prefixGit?: boolean } = {}) {
   if (opts.prefixGit !== false) mkdirSync(join(prefix, ".git"));
   const inst = install(prefix);
   homebrewModes(base);
-  const trust = specSourceTrustOf({ specRoots: () => [inst.specs], runningInstall: () => inst.daemon, io: DEFAULT_PATH_JUDGE_IO });
+  const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [inst.specs], runningInstall: () => inst.daemon, io: DEFAULT_PATH_JUDGE_IO });
   return { base, prefix, ...inst, trust };
 }
 
@@ -82,7 +83,7 @@ describe("o9o.91: the waiver opens nothing else (negative controls)", () => {
     mkdirSync(join(repo, "specs"));
     writeFileSync(join(repo, "specs", "rig.yaml"), "name: kernel\npods: []\n");
     homebrewModes(repo);
-    const trust = specSourceTrustOf({ specRoots: () => [join(repo, "specs")], runningInstall: () => s.daemon, io: DEFAULT_PATH_JUDGE_IO });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [join(repo, "specs")], runningInstall: () => s.daemon, io: DEFAULT_PATH_JUDGE_IO });
     const r = judgeSpecSource({ specSource: join(repo, "specs", "rig.yaml"), use: "read", rigName: "kernel", seatFolders: [], trust });
     expect(r).toMatchObject({ ok: false, code: "spec_untrusted" });
     expect(!r.ok && r.message).toContain(`lies inside the git work tree ${repo}`);
@@ -114,7 +115,7 @@ describe("o9o.91: the waiver opens nothing else (negative controls)", () => {
 
   it("with no running install named, the git-tree rule applies to the install as before", () => {
     const s = scaffold();
-    const trust = specSourceTrustOf({ specRoots: () => [s.specs], io: DEFAULT_PATH_JUDGE_IO });
+    const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => [s.specs], io: DEFAULT_PATH_JUDGE_IO });
     const r = judgeSpecSource({ specSource: s.kernel, use: "read", rigName: "kernel", seatFolders: [], trust });
     expect(r).toMatchObject({ ok: false, code: "spec_untrusted" });
   });

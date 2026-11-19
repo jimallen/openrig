@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -438,7 +439,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       launchHarness,
     } as unknown as RuntimeAdapter;
 
-    const orchestrator = new StartupOrchestrator({
+    const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
       db,
       sessionRegistry: registry,
       eventBus,
@@ -842,7 +843,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({
+        const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,
@@ -939,7 +940,7 @@ description: Custom member policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({
+        const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,
@@ -1038,7 +1039,7 @@ description: Custom rig policy
           launchHarness,
         } as unknown as RuntimeAdapter;
 
-        const startupOrch = new StartupOrchestrator({
+        const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
           db,
           sessionRegistry: registry,
           eventBus,

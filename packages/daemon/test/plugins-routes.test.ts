@@ -8,6 +8,7 @@
 // DESIGN.md §5.4. Per IMPL-PRD §3.3 'Code touches' this allocation is explicit;
 // documenting in compliance with banked SC-29 verbatim-declaration rule."
 
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { Hono } from "hono";
@@ -37,7 +38,7 @@ function setup(): TestEnv {
   mkdirSync(claudeCacheDir, { recursive: true });
   mkdirSync(codexCacheDir, { recursive: true });
   mkdirSync(specLibraryDir, { recursive: true });
-  const service = new PluginDiscoveryService({
+  const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
     openrigPluginsDir,
     claudeCacheDir,
     codexCacheDir,
@@ -368,7 +369,7 @@ describe("plugins HTTP routes", () => {
     it("includes shipped built-in agents even when the user library is empty", async () => {
       writeClaudePluginManifest(join(env.openrigPluginsDir, "openrig-core"), { name: "openrig-core", version: "0.1.0" });
       const builtinSpecs = fileURLToPath(new URL("../specs", import.meta.url));
-      const service = new PluginDiscoveryService({
+      const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: env.openrigPluginsDir, claudeCacheDir: env.claudeCacheDir,
         codexCacheDir: env.codexCacheDir, specLibraryDir: env.specLibraryDir,
         additionalSpecLibraryDirs: [builtinSpecs, builtinSpecs],

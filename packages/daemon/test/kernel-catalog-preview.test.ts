@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,7 +11,7 @@ const reviews = new SpecReviewService();
 
 describe("kernel catalog preview versus selected materialization (#21)", () => {
   it("labels the library's default graph without pretending it is the running kernel", () => {
-    const library = new SpecLibraryService({ roots: [{ path: specs, sourceType: "builtin" }], specReviewService: reviews });
+    const library = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [{ path: specs, sourceType: "builtin" }], specReviewService: reviews });
     library.scan();
     const entry = library.list({ kind: "rig" }).find(e => e.relativePath === "rigs/launch/kernel/rig.yaml")!;
     const { yaml } = library.get(entry.id)!;

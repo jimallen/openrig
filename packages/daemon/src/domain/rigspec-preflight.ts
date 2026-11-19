@@ -132,11 +132,11 @@ export class RigSpecPreflight {
 
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema } from "./rigspec-schema.js";
-import { resolveAgentRef, type GuardedAgentResolverFsOps } from "./agent-resolver.js";
+import { resolveAgentRef, type GuardedRigSpecFsOps } from "./agent-resolver.js";
 import { resolveNodeConfig, type ResolutionContext } from "./profile-resolver.js";
 import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd, resolveLaunchCwd } from "./cwd-resolution.js";
 import nodePath from "node:path";
-import { checkCultureFile, resolveCultureFile } from "./culture-file-guard.js";
+import { checkCultureFileWith, resolveCultureFileWith } from "./culture-file-guard.js";
 import { mcpServerPlacementProblem } from "./codex-mcp-servers.js";
 import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./claude-activity-hooks.js";
 import {
@@ -163,7 +163,7 @@ export interface RigPreflightInput {
   cwdOverride?: string;
   /** See PreflightSpecContext.cwdsCreatedByLaunch. */
   cwdsCreatedByLaunch?: readonly string[];
-  fsOps: GuardedAgentResolverFsOps;
+  fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
   skillsRoot?: string;
   systemSkills?: string[];
@@ -191,7 +191,7 @@ export interface PreflightSpecContext {
   mcpTrustIo?: import("./codex-mcp-servers.js").PathJudgeIo;
   rigRoot: string;
   cwdOverride?: string;
-  fsOps: GuardedAgentResolverFsOps;
+  fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
   skillsRoot?: string;
   systemSkills?: string[];
@@ -363,10 +363,10 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
   // required-startup-file failure (unchanged behaviour); only an existing file is judged.
   if (rigSpec.cultureFile) {
     // workspaces-o9o.52: a shipped: culture_file resolves in the running install's specs folder and must stay inside it.
-    const target = resolveCultureFile(rigSpec.cultureFile, preflightCtx.rigRoot);
+    const target = resolveCultureFileWith(preflightCtx.fsOps.guardedRead, rigSpec.cultureFile, preflightCtx.rigRoot);
     if (!target.ok) errors.push(target.message);
     else {
-      const checked = checkCultureFile(rigSpec.cultureFile, target.absolutePath);
+      const checked = checkCultureFileWith(preflightCtx.fsOps.guardedRead, rigSpec.cultureFile, target.absolutePath);
       if (!checked.ok && checked.reason !== "not_found") errors.push(checked.message);
     }
   }

@@ -3,6 +3,7 @@
 // first message. Restore then ran `claude --resume fe08b428-...` and got "No conversation found".
 // The resume id is kept but marked `unproven` until a prompt is submitted by the current occupant.
 // Nothing here pins whether such a launch should also fail readiness: that is a product call (see the unit report).
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -94,7 +95,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
       sendText: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true), sendKeys: vi.fn(async () => ({ ok: true as const })),
       capturePaneContent: vi.fn(async () => "❯ \n") });
     const settings: Pick<SettingsStore, "resolveOne"> = { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) };
-    const orch = new StartupOrchestrator({ db, sessionRegistry: reg, eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
+    const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry: reg, eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
       readinessSettings: settings, sleep: async () => {} });
     const binding: NodeBinding = { id: "b1", nodeId: seed.nodeId, tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
     const input: StartupInput = { ...seed, binding, adapter, isRestore: opts.resume === true,

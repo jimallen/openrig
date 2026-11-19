@@ -79,7 +79,6 @@ src/domain/context-usage-store.ts node:fs value upstream
 src/domain/context-usage-store.ts node:os value upstream
 src/domain/continuity-policy-materializer.ts node:fs value upstream
 src/domain/crash-cart-discovery.ts better-sqlite3 value upstream
-src/domain/culture-file-guard.ts node:fs value fork
 src/domain/current-work.ts better-sqlite3 type upstream
 src/domain/current-work.ts node:fs value upstream
 src/domain/cwd-resolution.ts node:fs value upstream
@@ -211,7 +210,6 @@ src/domain/queue-wake-repository.ts better-sqlite3 type upstream
 src/domain/rebuild-priming-chain.ts node:fs value upstream
 src/domain/reconciler.ts better-sqlite3 type upstream
 src/domain/reconciler.ts src/adapters/tmux.js type upstream
-src/domain/recorded-spec-source-judge.ts node:fs value fork
 src/domain/rehydrate-eligibility.ts better-sqlite3 type upstream
 src/domain/request-phase-observer.ts node:http type upstream
 src/domain/requirements-probe.ts src/adapters/shell-quote.js value upstream

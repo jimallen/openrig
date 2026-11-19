@@ -4,6 +4,7 @@
 //  2. A self-named stale folder sorting before "openrig-core" won a hook conflict with it. The canonical openrig-core
 //     folder (the one seats load) always wins; folder order breaks ties only between other folders.
 //  3. The selection rule is pure domain logic over in-memory folders; the folder scan is an adapter behind it.
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -34,7 +35,7 @@ function plugin(dir: string, name: string, command = REFOCUS): void {
 
 function service(plugins: string, warnings: string[]): discovery.PluginDiscoveryService {
   const spare = path.join(path.dirname(plugins), "spare");
-  return new discovery.PluginDiscoveryService({
+  return new discovery.PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
     openrigPluginsDir: plugins, claudeCacheDir: path.join(spare, "c"), codexCacheDir: path.join(spare, "x"),
     specLibraryDir: path.join(spare, "s"), warn: (m) => warnings.push(m),
   });

@@ -2,6 +2,7 @@
 // passed on): on Sparky an oh-my-zsh "update? [Y/n]" prompt swallowed a seat's launch command and OpenRig reported only
 // "Readiness timeout after 30s". Here a controlled script stands in for that shell: it prints the prompt, reads one line
 // (the launch command typed into the pane becomes its answer) and then waits. The surfaced error must quote it.
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { execFileSync } from "node:child_process";
 import { execFile } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -77,7 +78,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       launchHarness: async () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return { ok: true as const }; },
       checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
     };
-    const orch = new StartupOrchestrator({
+    const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
       db: database, sessionRegistry, eventBus: new EventBus(database), tmuxAdapter,
       sleep: async () => {}, listProcesses: async () => [],
     });

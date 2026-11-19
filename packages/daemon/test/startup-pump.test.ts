@@ -1,5 +1,6 @@
 // S4g, startup text through the pump: the real StartupOrchestrator, MessagePump, MessageStore and delivery guard on a real database; only the gate, the
 // hop and the seat host are stubs. The real daemon on a private core is startup-pump.real.test.ts.
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -101,7 +102,7 @@ describe("startup text through the pump", () => {
   });
   afterEach(() => { pump.stop(); db.close(); });
 
-  const orchestrator = (waitMs = 300) => new StartupOrchestrator({
+  const orchestrator = (waitMs = 300) => new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
     db, sessionRegistry: sessions, eventBus: new EventBus(db), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
   });

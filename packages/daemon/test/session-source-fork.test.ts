@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -769,7 +770,7 @@ describe("StartupOrchestrator forkSource integration", () => {
   }
 
   function createOrch(): StartupOrchestrator {
-    return new StartupOrchestrator({
+    return new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
       db, sessionRegistry, eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},

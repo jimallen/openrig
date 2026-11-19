@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSync } from "node:fs";
@@ -32,7 +33,7 @@ describe("spec library routes", () => {
     tmpDir = mkdtempSync(join(tmpdir(), "spec-lib-routes-"));
     writeFileSync(join(tmpDir, "rig.yaml"), VALID_RIG_YAML);
     const svc = new SpecReviewService();
-    lib = new SpecLibraryService({
+    lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
       roots: [{ path: tmpDir, sourceType: "user_file" }],
       specReviewService: svc,
     });
@@ -187,7 +188,7 @@ services:
 `);
 
     const svc = new SpecReviewService();
-    const svcLib = new SpecLibraryService({
+    const svcLib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
       roots: [{ path: tmpDir, sourceType: "user_file" }],
       specReviewService: svc,
     });

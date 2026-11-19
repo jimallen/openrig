@@ -3,7 +3,8 @@
 // (VendoredPluginFolderScan) by reading the plugins folder, and is what the composition root and `rig doctor` use.
 import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { checkGuardedFile, PLUGIN_JSON_KIND } from "../domain/culture-file-guard.js";
+import { PLUGIN_JSON_KIND } from "../domain/culture-file-guard.js";
+import { checkGuardedFile } from "./node-guarded-file-reader.js";
 import {
   hookIdentitiesOf,
   selectIgnoredVendoredPlugins,

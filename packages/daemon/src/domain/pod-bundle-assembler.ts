@@ -17,7 +17,7 @@ export interface PodAssemblerFsOps extends AgentResolverFsOps {
   /** Raw bytes, for files the bundle copies verbatim (agent packages, culture, docs, startup files). */
   readFileBuffer(path: string): Uint8Array;
   /**
-   * The guarded reader for the rig's culture file (culture-file-guard.ts `checkCultureFile`): one open with
+   * The guarded reader for the rig's culture file (adapters/node-guarded-file-reader.ts `checkCultureFile`, over culture-file-guard.ts checkCultureFileWith): one open with
    * O_NOFOLLOW|O_NONBLOCK, regular file, one link, at most the size cap. Production wires it; when absent
    * (in-memory test filesystems) the culture file is read with `readFileBuffer` like any other rig file.
    */

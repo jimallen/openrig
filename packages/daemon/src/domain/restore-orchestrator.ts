@@ -5,7 +5,8 @@ import { classifyRunningSessions, type RunningSessionClassification } from "./re
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "../adapters/non-interruptive.js";
 import { effortPrecedence, readSeatEffort } from "./seat-effort.js";
 import { readSeatMcpServers } from "./seat-mcp-servers.js";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import nodeFs, { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { guardedReadOpsFrom } from "./credential-file.js";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
 import { NativePermissionStore } from "./native-permission-store.js";
@@ -106,6 +107,11 @@ export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
 /** A seat the operator named in `--fresh` that came up fresh-primed did what was asked; mark it so the roll-up counts it clean. */
+/** workspaces-c2w: the shared guarded file reader for restore-guidance's culture items, built from the node:fs this module already
+ *  imports (its node:fs line is in the hexagonal baseline): the o9o.182 precedent for a domain module that does its own file I/O,
+ *  adding no new import. Retiring this module's own node:fs line is a later unit's work. */
+const RESTORE_GUARDED_READ = guardedReadOpsFrom(nodeFs);
+
 function freshRequestedMark(result: RestoreNodeResult, freshLogicalIds: string[] | undefined): RestoreNodeResult {
   return result.status === "fresh-primed" && freshLogicalIds?.includes(result.logicalId) ? { ...result, requestedFresh: true } : result;
 }
@@ -1395,7 +1401,7 @@ export class RestoreOrchestrator {
     let guidance: ReturnType<typeof seatGuidance>;
     try {
       guidance = seatGuidance(startupGiven ?? data.nodeStartupContext?.[node.id] ?? null, node.cwd,
-        this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"));
+        this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"), RESTORE_GUARDED_READ);
     } catch (err) {
       warnings?.push(`Restore: ${node.logicalId}: could not check its guidance: ${(err as Error).message}`);
       return { ...result, guidanceGaps: ["(guidance check failed)"] };
@@ -1545,7 +1551,7 @@ export class RestoreOrchestrator {
     if (resumeRequested && resumeToken && launchResult) {
       let guidance: ReturnType<typeof seatGuidance> = null;
       try {
-        guidance = seatGuidance(resumeCtx, node.cwd, this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"));
+        guidance = seatGuidance(resumeCtx, node.cwd, this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"), RESTORE_GUARDED_READ);
       } catch (err) {
         // Guidance never blocks the exact resume; the post-launch check discloses the gap.
         warnings?.push(`Restore guidance: ${node.logicalId}: could not read its saved guidance selection: ${(err as Error).message}`);
@@ -1556,7 +1562,7 @@ export class RestoreOrchestrator {
           readFile: (path) => readFileSync(path, "utf-8"),
           writeFile: (path, content) => writeFileSync(path, content, "utf-8"),
           mkdirp: (path) => mkdirSync(path, { recursive: true }),
-        });
+        }, RESTORE_GUARDED_READ);
         // OF-138: a block put back here is the restore working as designed (`rig down` strips every managed block), and
         // the file then holds it. It is not a warning: eight seats of one `rig up --existing` each printed "put back
         // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,
@@ -1801,7 +1807,7 @@ export class RestoreOrchestrator {
 
           try {
             const { StartupOrchestrator } = await import("./startup-orchestrator.js");
-            const startupOrch = new StartupOrchestrator({ readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter,
+            const startupOrch = new StartupOrchestrator({ guardedRead: RESTORE_GUARDED_READ, readinessSettings: this.settings, db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmuxAdapter: this.tmuxAdapter,
               ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}) });
             const replayAsRestore = baseStatus !== "fresh-primed";
             const shouldLaunchHarness = isPodAware;

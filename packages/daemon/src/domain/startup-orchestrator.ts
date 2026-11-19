@@ -1,6 +1,7 @@
 import { launchCodeMode, recordSessionCodeMode, withCodeMode } from "./claude-code-mode.js";
 import { nonInterruptiveNotice } from "../adapters/non-interruptive.js";
-import { readGuardedStartupFile } from "./culture-file-guard.js";
+import { readGuardedStartupFileWith } from "./culture-file-guard.js";
+import type { GuardedReadOps } from "./credential-file.js";
 import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
@@ -218,6 +219,9 @@ interface StartupOrchestratorDeps {
   tmuxAdapter: TmuxAdapter;
   /** Read file content for concrete-hint resolution. */
   readFile?: (path: string) => string;
+  /** workspaces-c2w: the shared guarded file reader a startup file flagged `guardedRead` (the rig culture overlay) is read through.
+   *  Required: production passes adapters/node-guarded-file-reader.ts nodeGuardedReadOps. */
+  guardedRead: GuardedReadOps;
   /** Sleep between paste and submit for tmux-driven TUIs. */
   sleep?: (ms: number) => Promise<void>;
   readinessSettings?: SettingsReader;
@@ -272,6 +276,7 @@ export class StartupOrchestrator {
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.readFile = deps.readFile ?? (() => "");
+    this.guardedRead = deps.guardedRead;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.readinessSettings = deps.readinessSettings ?? DEFAULT_SETTINGS;
     this.listProcesses = deps.listProcesses;
@@ -288,6 +293,7 @@ export class StartupOrchestrator {
   }
 
   private readFile: (path: string) => string;
+  private readonly guardedRead: GuardedReadOps;
 
   /** The process this Claude resume launch started, as the launch itself observes it (#1077): the one
    *  the adapter's readiness check pinned first, else one observed now. A rotation its hook later
@@ -825,7 +831,7 @@ export class StartupOrchestrator {
 
   /** The rig culture overlay (guardedRead) is read through the shared guarded reader, never a plain read. */
   private readStartupFile(file: ResolvedStartupFile): string {
-    return file.guardedRead ? readGuardedStartupFile(file) : this.readFile(file.absolutePath);
+    return file.guardedRead ? readGuardedStartupFileWith(this.guardedRead, file) : this.readFile(file.absolutePath);
   }
 
   private safeReadStartupFile(file: ResolvedStartupFile): string {

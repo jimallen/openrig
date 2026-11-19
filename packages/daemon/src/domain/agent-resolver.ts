@@ -6,6 +6,7 @@ import type { AgentSpec, AgentResources } from "./types.js";
 import { PersonaFileRefused, resolveAgentRefDir } from "./agent-ref-guard.js";
 import { hasAgentRefScheme } from "./agent-ref-grammar.js";
 import type { PathJudgeIo } from "./codex-mcp-servers.js";
+import type { GuardedReadOps } from "./credential-file.js";
 
 // -- Types --
 
@@ -30,17 +31,20 @@ export interface AgentResolverFsOps {
 }
 
 /**
- * The filesystem every PRODUCTION construction must hand the resolver: the guard's two members (and the deployed agents
- * release, o9o.53) are required, so
- * a new construction that forgets `...guardedAgentRefFsOps` fails to compile instead of silently resolving
- * unguarded. (`AgentResolverFsOps` keeps them optional only so in-memory test filesystems stay small; the
- * test tree is not type-checked.)
+ * The guarded file system every PRODUCTION construction must hand the services that resolve and read a rig spec's files (the
+ * agent resolver, the instantiator, preflight): the guard's members (and the deployed agents release, o9o.53) are required,
+ * so a new construction that forgets `...guardedAgentRefFsOps` fails to compile instead of silently reading
+ * unguarded. (`AgentResolverFsOps` keeps them optional only so in-memory test filesystems stay small.)
+ * workspaces-c2w: renamed from GuardedRigSpecFsOps when it began to carry `guardedRead` for culture and startup files too.
  */
-export type GuardedAgentResolverFsOps = AgentResolverFsOps & {
+export type GuardedRigSpecFsOps = AgentResolverFsOps & {
   realpath(path: string): string;
   readPersonaFile(path: string): string;
   /** workspaces-o9o.53: required here so a production construction cannot leave agents-release: refs unresolvable. */
   agentsReleaseRoot: string;
+  /** workspaces-c2w: the shared guarded file reader (culture files, guarded startup files), so these services read no file of
+   *  their own. Production: adapters/node-guarded-file-reader.ts `guardedAgentRefFsOps` carries nodeGuardedReadOps. */
+  guardedRead: GuardedReadOps;
 };
 
 export interface ResolvedAgentSpec {

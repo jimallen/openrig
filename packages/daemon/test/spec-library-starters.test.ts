@@ -1,3 +1,4 @@
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -193,7 +194,7 @@ describe("Starter specs", () => {
   });
 
   it("built-in library scan discovers all bundled rig specs", () => {
-    const lib = new SpecLibraryService({
+    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
       roots: [{ path: SPECS_ROOT, sourceType: "builtin" }],
       specReviewService,
     });
@@ -206,7 +207,7 @@ describe("Starter specs", () => {
   });
 
   it("service-backed rigs expose hasServices, non-service rigs do not", () => {
-    const lib = new SpecLibraryService({
+    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
       roots: [{ path: SPECS_ROOT, sourceType: "builtin" }],
       specReviewService,
     });
@@ -243,7 +244,7 @@ describe("Starter specs", () => {
   });
 
   it("starter and factory summaries describe their different team sizes", () => {
-    const lib = new SpecLibraryService({ roots: [{ path: SPECS_ROOT, sourceType: "builtin" }], specReviewService });
+    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [{ path: SPECS_ROOT, sourceType: "builtin" }], specReviewService });
     lib.scan();
     const rigs = lib.list({ kind: "rig" });
     expect(rigs.find((entry) => entry.name === "starter")?.summary).toContain("Claude Code builder and a Codex reviewer");
@@ -703,7 +704,7 @@ describe("Starter specs", () => {
   });
 
   it("built-in library scan discovers vault-specialist agent", () => {
-    const lib = new SpecLibraryService({
+    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
       roots: [{ path: SPECS_ROOT, sourceType: "builtin" }],
       specReviewService,
     });

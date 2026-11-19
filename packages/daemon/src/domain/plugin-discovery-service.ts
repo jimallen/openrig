@@ -32,7 +32,8 @@
 import { existsSync, lstatSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, basename, dirname, isAbsolute, relative, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { checkGuardedFile, PLUGIN_JSON_KIND, SPEC_FILE_KIND } from "./culture-file-guard.js";
+import { checkGuardedFileWith, PLUGIN_JSON_KIND, SPEC_FILE_KIND } from "./culture-file-guard.js";
+import type { GuardedReadOps } from "./credential-file.js";
 
 export type PluginRuntime = "claude" | "codex";
 // Slice 3.3 fix-C — `rig-cwd` source per DESIGN §5.4 union (4th category):
@@ -181,6 +182,9 @@ export interface PluginDiscoveryServiceOpts {
   warn?: (message: string) => void;
   /** The vendored-plugin folder scan (an adapter: adapters/vendored-plugin-folders.ts). Without it no folder is ignored. */
   scanVendoredPluginFolders?: VendoredPluginFolderScan;
+  /** workspaces-c2w: the shared guarded file reader the plugin manifests, hook registries and agent.yaml files are read through
+   *  (production: adapters/node-guarded-file-reader.ts nodeGuardedReadOps). */
+  guardedRead: GuardedReadOps;
 }
 
 /** One folder of the vendored plugins dir, as the selection rule needs it: its name, its manifests' declared names and
@@ -382,8 +386,8 @@ export class PluginDiscoveryService {
     const claudeManifestPath = join(entry.path, CLAUDE_MANIFEST_REL);
     const codexManifestPath = join(entry.path, CODEX_MANIFEST_REL);
 
-    const claudeManifest = readManifest(claudeManifestPath);
-    const codexManifest = readManifest(codexManifestPath);
+    const claudeManifest = readManifest(this.opts.guardedRead, claudeManifestPath);
+    const codexManifest = readManifest(this.opts.guardedRead, codexManifestPath);
 
     const skills: PluginSkillSummary[] = [];
     const skillsDir = join(entry.path, "skills");
@@ -404,7 +408,7 @@ export class PluginDiscoveryService {
         hooks.push({
           runtime: "claude",
           relativePath: "hooks/claude.json",
-          events: extractHookEvents(claudeHooks),
+          events: extractHookEvents(this.opts.guardedRead, claudeHooks),
         });
       }
       const codexHooks = join(hooksDir, "codex.json");
@@ -412,7 +416,7 @@ export class PluginDiscoveryService {
         hooks.push({
           runtime: "codex",
           relativePath: "hooks/codex.json",
-          events: extractHookEvents(codexHooks),
+          events: extractHookEvents(this.opts.guardedRead, codexHooks),
         });
       }
     }
@@ -430,7 +434,7 @@ export class PluginDiscoveryService {
     const refs: AgentReference[] = [];
     const roots = new Set([this.opts.specLibraryDir, ...(this.opts.additionalSpecLibraryDirs ?? [])]);
     const seen = new Set<string>();
-    const candidates = [...roots].flatMap((root) => walkAgentYamls(root));
+    const candidates = [...roots].flatMap((root) => walkAgentYamls(this.opts.guardedRead, root));
     for (const candidate of candidates) {
       if (seen.has(candidate.path)) continue;
       seen.add(candidate.path);
@@ -465,14 +469,14 @@ export class PluginDiscoveryService {
 
     for (const manifestRel of [CLAUDE_MANIFEST_REL, CODEX_MANIFEST_REL]) {
       const manifestPath = join(pluginPath, manifestRel);
-      const manifest = readManifest(manifestPath);
+      const manifest = readManifest(this.opts.guardedRead, manifestPath);
       if (manifest?.name !== OBSOLETE_LAB_PLUGIN_ID) continue;
 
       const hooksRef = manifest.raw["hooks"];
       if (typeof hooksRef !== "string" || !hooksRef.trim()) continue;
 
       const hooksPath = join(pluginPath, hooksRef);
-      const registry = readJsonObject(hooksPath);
+      const registry = readJsonObject(this.opts.guardedRead, hooksPath);
       if (!registry || !removeObsoleteLabRefocusCommands(registry)) continue;
 
       // A folder the daemon cannot write (read-only, another owner) must not stop it starting: the lab copy
@@ -512,7 +516,7 @@ export class PluginDiscoveryService {
 
     // Read the first available manifest for name/version/description.
     const primaryManifestPath = hasClaude ? claudeManifestPath : codexManifestPath;
-    const manifest = readManifest(primaryManifestPath);
+    const manifest = readManifest(this.opts.guardedRead, primaryManifestPath);
     if (!manifest) return null;
 
     const name = manifest.name ?? basename(pluginPath);
@@ -593,8 +597,8 @@ function safeReaddir(dir: string): string[] {
  * OF-111: parse one plugin JSON file through the guarded reader (regular file, one link, size cap, one descriptor).
  * Throws on a refusal or a parse error; every caller already treats a throw as "no usable file".
  */
-function readGuardedJson(path: string): unknown {
-  const checked = checkGuardedFile(PLUGIN_JSON_KIND, path, path);
+function readGuardedJson(ops: GuardedReadOps, path: string): unknown {
+  const checked = checkGuardedFileWith(ops, PLUGIN_JSON_KIND, path, path);
   if (!checked.ok) throw new Error(checked.message);
   return JSON.parse(checked.content);
 }
@@ -607,10 +611,10 @@ function isDir(p: string): boolean {
   }
 }
 
-function readManifest(manifestPath: string): PluginManifestSummary | null {
+function readManifest(ops: GuardedReadOps, manifestPath: string): PluginManifestSummary | null {
   if (!existsSync(manifestPath)) return null;
   try {
-    const raw = readGuardedJson(manifestPath) as Record<string, unknown>;
+    const raw = readGuardedJson(ops, manifestPath) as Record<string, unknown>;
     return {
       raw,
       name: typeof raw.name === "string" ? raw.name : null,
@@ -654,9 +658,9 @@ function readMcpServers(
   return out;
 }
 
-function extractHookEvents(hooksJsonPath: string): string[] {
+function extractHookEvents(ops: GuardedReadOps, hooksJsonPath: string): string[] {
   try {
-    const data = readGuardedJson(hooksJsonPath) as { hooks?: Record<string, unknown> };
+    const data = readGuardedJson(ops, hooksJsonPath) as { hooks?: Record<string, unknown> };
     if (data.hooks && typeof data.hooks === "object") {
       return Object.keys(data.hooks);
     }
@@ -666,9 +670,9 @@ function extractHookEvents(hooksJsonPath: string): string[] {
   return [];
 }
 
-function readJsonObject(path: string): Record<string, unknown> | null {
+function readJsonObject(ops: GuardedReadOps, path: string): Record<string, unknown> | null {
   try {
-    const parsed = readGuardedJson(path);
+    const parsed = readGuardedJson(ops, path);
     return isObject(parsed) ? parsed : null;
   } catch {
     return null;
@@ -786,12 +790,13 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 function extractHookIdentities(
+  ops: GuardedReadOps,
   hooksJsonPath: string,
   runtime: PluginRuntime,
   pluginPath: string,
 ): string[] {
   try {
-    return hookIdentitiesOf(readGuardedJson(hooksJsonPath), runtime, pluginPath);
+    return hookIdentitiesOf(readGuardedJson(ops, hooksJsonPath), runtime, pluginPath);
   } catch {
     return [];
   }
@@ -832,7 +837,7 @@ interface AgentYamlCandidate {
   content: string;
 }
 
-function walkAgentYamls(rootDir: string): AgentYamlCandidate[] {
+function walkAgentYamls(ops: GuardedReadOps, rootDir: string): AgentYamlCandidate[] {
   const out: AgentYamlCandidate[] = [];
   walk(rootDir);
   return out;
@@ -847,7 +852,7 @@ function walkAgentYamls(rootDir: string): AgentYamlCandidate[] {
       if (entry === "agent.yaml" || entry === "agent.yml") {
         // Guarded read (OF-16): a FIFO, device, oversize file or hard link named agent.yaml in a scanned
         // root is skipped and logged, never read plain (a FIFO would block the scan forever).
-        const checked = checkGuardedFile(SPEC_FILE_KIND, p, p);
+        const checked = checkGuardedFileWith(ops, SPEC_FILE_KIND, p, p);
         if (checked.ok) out.push({ path: p, content: checked.content });
         else console.warn(`[openrig] plugin discovery skipped ${p}: ${checked.message}`);
       }

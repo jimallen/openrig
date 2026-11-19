@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
 import { RigSpecSchema as PodRigSpecSchema } from "../src/domain/rigspec-schema.js";
-import type { AgentResolverFsOps, GuardedAgentResolverFsOps } from "../src/domain/agent-resolver.js";
+import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb, createTestApp as createBaseTestApp } from "./helpers/test-app.js";
 import { SystemPreflight } from "../../cli/src/system-preflight.js";
@@ -56,7 +56,7 @@ launch_posture: full_bypass
 # Operator full
 `;
 
-function fsOps(): GuardedAgentResolverFsOps {
+function fsOps(): GuardedRigSpecFsOps {
   return lexicalAgentFs({
     exists: (path) => path.includes("agents/impl") || path.endsWith("policies/operator-full.md"),
     readFile: (path) => {
@@ -67,7 +67,7 @@ function fsOps(): GuardedAgentResolverFsOps {
   });
 }
 
-function collisionFsOps(): GuardedAgentResolverFsOps {
+function collisionFsOps(): GuardedRigSpecFsOps {
   return lexicalAgentFs({
     // Exactly the persona folders and their agent.yaml: a substring match would also "find" agents/ and rigs/
     // folders inside the persona, which the agent_ref guard reads as a spec tree root.

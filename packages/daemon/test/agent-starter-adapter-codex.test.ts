@@ -4,6 +4,8 @@
 // `deliverStartup`'s `guidance_merge` branch writes the starter content
 // into the per-seat AGENTS.md managed block.
 
+import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
+import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi } from "vitest";
 import fs from "node:fs";
@@ -98,7 +100,7 @@ describe("Agent Starter v1 vertical — real Codex adapter delivery (M2 R2)", ()
       const eventBus = new EventBus(db);
       const tmux = mockTmux();
       const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-      const startupOrch = new StartupOrchestrator({ db, sessionRegistry, eventBus, tmuxAdapter: tmux });
+      const startupOrch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
 
       const codexFs = mockCodexFs({
         [registryEntryPath]: CODEX_STARTER,
@@ -133,7 +135,7 @@ describe("Agent Starter v1 vertical — real Codex adapter delivery (M2 R2)", ()
         exists: (p: string) => p === `${RIG_ROOT}/agents/impl/agent.yaml`,
       });
 
-      const inst = new PodRigInstantiator({
+      const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
         db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
         startupOrchestrator: startupOrch, fsOps,
         adapters: {

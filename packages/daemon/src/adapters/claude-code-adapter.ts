@@ -3,7 +3,7 @@ import { pruneDroppedPluginFiles, type PluginCopyClaims, type ProjectionLedger }
 import { claudeForkHomeRefusal } from "../domain/claude-config-dir.js";
 import { findClaudeTranscriptByToken } from "../domain/continuity-policy-materializer.js";
 import { operationalLaunchArgs, operationalLaunchArg } from "./kernel-authority.js";
-import { readGuardedStartupFile } from "../domain/culture-file-guard.js";
+import { readGuardedStartupFile } from "./node-guarded-file-reader.js";
 import nodePath from "node:path";
 import fs from "node:fs";
 import { createHash, randomUUID } from "node:crypto";

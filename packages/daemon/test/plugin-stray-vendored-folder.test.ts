@@ -6,6 +6,7 @@
 // and never moves or deletes it. Every root here is a temp dir (OPENRIG_HOME, and HOME through the entrypoint helper): nothing
 // touches ~/.openrig.
 
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -64,7 +65,7 @@ function treeDigest(dir: string): string[] {
 
 function discovery(pluginsDir: string, warnings: string[]): PluginDiscoveryService {
   const root = nodePath.dirname(pluginsDir);
-  return new PluginDiscoveryService({
+  return new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
     openrigPluginsDir: pluginsDir,
     claudeCacheDir: nodePath.join(root, "claude-cache"),
     codexCacheDir: nodePath.join(root, "codex-cache"),

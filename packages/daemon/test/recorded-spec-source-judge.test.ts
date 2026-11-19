@@ -5,6 +5,7 @@
 // recorded by `rig up` before OF-102, a link retargeted, or a file swapped after `set`, is held to the same rules.
 // Deployed entrypoint: startup.ts constructs PodRigInstantiator with specSourceTrust (the MCP spec roots) and passes the same
 // roots as mcpTrust to SeatLifecycleService; routes/rig-spec-source.ts builds RigSpecSourceService with specSourceTrustOf.
+import { nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
@@ -35,7 +36,7 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
     exact = path.join(root, "shared-docs", "rigs");
     outside = path.join(root, "outside");
     for (const d of [trusted, exact, outside]) fs.mkdirSync(d, { recursive: true });
-    trust = { roots: () => [trusted], exactDepthRoot: () => exact, io: PERMISSIVE_JUDGE_IO };
+    trust = { files: nodeSpecSourceFiles, roots: () => [trusted], exactDepthRoot: () => exact, io: PERMISSIVE_JUDGE_IO };
   });
   afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -203,10 +204,10 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
 
   describe("the daemon's own trust (specSourceTrustOf)", () => {
     it("takes the roots from the MCP trust it is given, and its shared-docs rigs folder from the daemon's home, never from a caller", () => {
-      const built = specSourceTrustOf({ specRoots: () => ["/a", "/b"] });
+      const built = specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => ["/a", "/b"] });
       expect(built.roots()).toEqual(["/a", "/b"]);
       expect(built.exactDepthRoot!()).toMatch(/shared-docs[\\/]rigs$/);
-      expect(specSourceTrustOf(undefined).roots()).toEqual([]);   // no roots wired: nothing is trusted, it never fails open
+      expect(specSourceTrustOf(nodeSpecSourceFiles, undefined).roots()).toEqual([]);   // no roots wired: nothing is trusted, it never fails open
     });
   });
 });

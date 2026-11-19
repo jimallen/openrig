@@ -7,6 +7,7 @@
 // The decisions read the adapter's declaration (`freshStart`, `startupContent`), never the runtime's name, so the
 // harness rows below use the existing claude-code fixtures with an adapter that declares what pda declares.
 
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import fs from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -56,7 +57,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       sendText: vi.fn(async () => ({ ok: true as const })), sendKeys: vi.fn(async () => ({ ok: true as const })),
       hasSession: vi.fn(async () => true), capturePaneContent: vi.fn(async () => "❯ \n"), listPanes: vi.fn(async () => []),
     } as unknown as TmuxAdapter;
-    const orch = new StartupOrchestrator({
+    const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps,
       db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => {},
       readinessSettings: { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) } as never,
     });
