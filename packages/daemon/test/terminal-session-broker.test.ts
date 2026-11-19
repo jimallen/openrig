@@ -329,24 +329,32 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
   });
 
   it("a link planted at the old predictable name is never written through: its target keeps its bytes", async () => {
-    // A fixed instant unique to this run (the real clock plus the pid), so the old predictable name can never collide across runs.
-    const fixed = Date.now() * 1000 + (process.pid % 1000);
+    // The whole row runs under a PRIVATE temp root (TMPDIR -> a fresh mkdtemp directory), so the planted old-style name and the broker's
+    // own directory are both inside it and nothing is planted in the shared temp dir (verify-sec / CoS nit, rxn). Cleanup unlinks the exact
+    // files it made and rmdir's the directories (empty-only): no recursive delete.
+    const privateTmp = fs.mkdtempSync(nodePath.join(os.tmpdir(), "rxn-private-tmp-"));
+    const savedTmpdir = process.env["TMPDIR"];
+    process.env["TMPDIR"] = privateTmp;
+    const fixed = 1_700_000_000_123;
     const spy = vi.spyOn(Date, "now").mockReturnValue(fixed);
-    const victimDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "rxn-victim-"));
+    const victimDir = fs.mkdtempSync(nodePath.join(privateTmp, "rxn-victim-"));
     const victim = nodePath.join(victimDir, "victim.txt");
-    fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
-    const planted = nodePath.join(os.tmpdir(), `openrig-term-dev@rig-${fixed}.log`);
+    const planted = nodePath.join(privateTmp, `openrig-term-dev@rig-${fixed}.log`);
+    let broker: TerminalSessionBroker | null = null;
     try {
+      expect(os.tmpdir()).toBe(privateTmp);  // the planted name below is where the old code would have written
+      fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
       fs.symlinkSync(victim, planted);
       const { tmux } = capture();
-      const broker = track(new TerminalSessionBroker("dev@rig", tmux));
+      broker = track(new TerminalSessionBroker("dev@rig", tmux));
       await broker.attach(makeSub()).catch(() => undefined);
       expect(fs.readFileSync(victim, "utf8")).toBe("keep me\n");
     } finally {
+      broker?.dispose();  // its own file and directory go first (unlink + rmdir), so privateTmp can be emptied
       spy.mockRestore();
-      // Unlink the exact paths this row made, then rmdir its own directory (empty-only): no recursive delete (verify-sec nit, rxn).
+      if (savedTmpdir === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmpdir;
       for (const p of [planted, victim]) { try { fs.unlinkSync(p); } catch { /* not made, or already gone */ } }
-      try { fs.rmdirSync(victimDir); } catch { /* not empty or already gone: left in place */ }
+      for (const d of [victimDir, privateTmp]) { try { fs.rmdirSync(d); } catch { /* not empty or already gone: left in place */ } }
     }
   });
 
