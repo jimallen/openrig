@@ -1,0 +1,69 @@
+// The repo's linter (workspaces-wwb). `npm run lint` runs it after the type checks; `npm run lint:eslint` runs it alone.
+//
+// Rule set: ESLint's recommended rules and typescript-eslint's recommended rules on every JavaScript and TypeScript
+// file, plus typescript-eslint's type-aware recommended rules on every file a package tsconfig covers. Nothing here
+// turns a rule off. The only rules off are the ones typescript-eslint's own preset switches off for TypeScript files
+// because the type checker or its replacement rule covers them (its `eslint-recommended` block, e.g. no-undef).
+//
+// Existing findings are debt, not silenced: eslint-suppressions.json records them per file and per rule, ESLint
+// applies it automatically, a count above it fails, and a count below it also fails until it is lowered with
+// `npm run lint:eslint -- --prune`, so the record only ever shrinks. Inline directive comments (the ones that
+// disable a rule or configure one in a file) have no effect: `noInlineConfig` is on.
+import js from "@eslint/js";
+import { defineConfig } from "eslint/config";
+import globals from "globals";
+import tseslint from "typescript-eslint";
+
+/** Files a package tsconfig covers, linted with type information (each through its nearest tsconfig.json). */
+export const TYPED_FILES = [
+  "packages/{daemon,cli,ui,tui}/src/**/*.{ts,tsx}",
+  "packages/{daemon,cli,ui,tui}/test/**/*.{ts,tsx}",
+  "packages/ui/twin/**/*.{ts,tsx}",
+];
+
+export default defineConfig(
+  {
+    name: "openrig/ignores",
+    ignores: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/twin-out/**",
+      "**/coverage/**",
+      ".rig-worktrees/**",
+      ".workspaces/**",
+      ".worktrees/**",
+      ".evidence/**",
+      "demo/proof/**",
+      "packages/daemon/context-packs/**",
+      // Third-party code, vendored verbatim.
+      "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/**",
+    ],
+  },
+  {
+    name: "openrig/linter-options",
+    linterOptions: {
+      noInlineConfig: true,
+      reportUnusedDisableDirectives: "error",
+      reportUnusedInlineConfigs: "error",
+    },
+  },
+  {
+    name: "openrig/globals",
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
+    name: "openrig/browser-globals",
+    files: ["packages/ui/src/**", "packages/ui/twin/**"],
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  js.configs.recommended,
+  tseslint.configs.recommended,
+  {
+    name: "openrig/type-aware",
+    files: TYPED_FILES,
+    extends: [tseslint.configs.recommendedTypeCheckedOnly],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+  },
+);

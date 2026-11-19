@@ -25,7 +25,7 @@ For every change, run what the pull-request template asks for:
 
 ```sh
 npm run build
-npm run lint      # typecheck only; there is no formatter or style linter
+npm run lint      # typecheck, then ESLint; there is no formatter
 npm test          # = npm run test:repo && npm run test:workspaces
 ```
 
@@ -37,7 +37,7 @@ to `main`. In the PR description, say which layers you ran and which you could n
 
 | Layer | Command | What it proves | What it cannot prove | When to run it |
 |---|---|---|---|---|
-| Typecheck | `npm run lint` | Builds the daemon, then `tsc --noEmit` passes for daemon, ui, cli and tui | Any runtime behaviour. Formatting. | Every change |
+| Typecheck and lint | `npm run lint` | Builds the daemon, then `tsc --noEmit` passes for daemon, ui, cli and tui and their test projects, then ESLint (`npm run lint:eslint`, about 2.5 min) finds nothing beyond the debt recorded in `eslint-suppressions.json` | Any runtime behaviour. Formatting. | Every change |
 | Build | `npm run build` | All four workspaces compile (the UI also runs `vite build`) | That the *published* package is complete (see Packaging) | Every change |
 | Repo checks | `npm run test:repo` | Builds the daemon, then runs `node --test --test-concurrency=1 scripts/*.test.mjs`, `scripts/check-first-run-references.mjs`, `scripts/check-docs-guard.mjs`, `mirror-skills --check` and `generate-context-packs --check` | Package behaviour | Every change. It matters most when you touch `scripts/`, `docs/` or skills. |
 | Package suites | `npm run test:workspaces`. One package: `npm run test -w packages/cli`. One file, from the repo root: `npx vitest run packages/cli/test/<file>.test.ts` | Vitest unit and integration tests for daemon, cli, tui and ui. Some of them start real scenario daemons, tmux sessions and stub runners. | The installed package. Real Claude Code or Codex. CI's sandbox conditions (see CI). | Every change (`npm test` covers it) |
@@ -164,7 +164,7 @@ cheapest first, and each tier refuses to start until every tier below it has pas
 | Tier | What runs | What it proves | Typical time |
 |---|---|---|---|
 | 0, diff hygiene | `git diff --check`, then a scan of every line the diff adds | No whitespace errors (reported by file, line and kind; the offending line is never printed, since it can hold a credential). No unconditional skip, todo, `.only`, `.fails` or `x`-prefixed test, no skip whose condition is a constant (`skipIf(true)`, `runIf(false)`), no lint or type suppression, no loosened `tsconfig` strictness (code files), and no credential-shaped literal (any file; the scan reports where, never the value). Other conditional skips such as `skipIf(isWindows)` pass here; the never-skip reporter checks them. | seconds |
-| 1, build and types | `npm run lint` | The daemon builds and `tsc --noEmit` is clean for every package and test project | about 75 s |
+| 1, build, types and lint | `npm run lint` | The daemon builds, `tsc --noEmit` is clean for every package and test project, and ESLint adds no finding to `eslint-suppressions.json` | about 4 min (75 s of it the type checks) |
 | 2, reach | `npm run test:repo`, then for each of daemon, cli, tui and ui, `vitest run --maxWorkers=4` (under `nice`) on the files the diff reaches | The repo checks pass, and every test that imports, names or is itself a changed file passes | seconds up to about half the suite |
 | 3, full suite | the command after `--`, `npm test` by default | Everything `npm test` proves | the full suite |
 

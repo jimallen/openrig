@@ -48,7 +48,7 @@ cd openrig
 npm ci                 # exactly what package-lock.json records
 npm run build          # all workspaces
 npm test               # repo checks + daemon, cli, tui, ui test suites
-npm run lint           # typecheck every package
+npm run lint           # typecheck every package, then ESLint (scripts/lint-eslint.mjs)
 ```
 
 `npm ci` installs the locked versions and never rewrites `package-lock.json`, which is what CI
@@ -93,7 +93,11 @@ your working copy.
   and what was simulated; a stub alone does not prove the native interaction works.
 - Do not edit `CHANGELOG.md`. Maintainers write release notes at the tag.
 - Do not bump versions.
-- Match the surrounding style. `npm run lint` typechecks; it does not format code.
+- Match the surrounding style. `npm run lint` typechecks and runs ESLint (`eslint.config.mjs`: the recommended rules of
+  ESLint and typescript-eslint, type-aware on package sources); it does not format code. Findings that existed when
+  ESLint was added are recorded in `eslint-suppressions.json`, per file and per rule, and a change may not add to
+  them. No rule is turned off and inline disable comments have no effect. When you fix recorded findings, lower the
+  record with `npm run lint:eslint -- --prune`.
 - Write commit messages in the form the log already uses: `fix(cli): …`, `feat(daemon): …`,
   `docs(reference): …`, `test: …`.
 

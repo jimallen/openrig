@@ -290,7 +290,8 @@ and no model cost.
 `npm test` runs `test:repo` (builds the daemon, runs `node --test scripts/*.test.mjs`, the docs
 guard, `mirror-skills --check` and `generate-context-packs --check`) and then the daemon, CLI,
 TUI and web UI suites (the web UI since workspaces-o9o.107: this fork has no PR CI to run it). `npm run test:ui` runs the web UI suite alone. `npm run lint` typechecks all four
-packages.
+packages and then runs ESLint (`scripts/lint-eslint.mjs`), which fails on any finding beyond the debt recorded in
+`eslint-suppressions.json`.
 
 - **Docs guard** (`scripts/check-docs-guard.mjs`). Under `docs/`, git may track only
   `docs/as-built/`, `docs/reference/`, `docs/releases/` and exactly `docs/DESIGN.md`;

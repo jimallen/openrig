@@ -20,8 +20,9 @@
     "typecheck:ui-tests": "tsc --noEmit -p packages/ui/test/tsconfig.json",
     "typecheck:tui-tests": "tsc --noEmit -p packages/tui/test/tsconfig.json",
     "typecheck:cli-tests": "tsc --noEmit -p packages/cli/test/tsconfig.json",
+    "lint:eslint": "node scripts/lint-eslint.mjs",
     "typecheck:prep": "npm run build -w packages/daemon",
-    "lint": "npm run typecheck:prep && tsc --noEmit --project packages/daemon/tsconfig.json && tsc --noEmit --project packages/ui/tsconfig.json && tsc --noEmit --project packages/cli/tsconfig.json && tsc --noEmit --project packages/tui/tsconfig.json && npm run typecheck:daemon-tests && npm run typecheck:ui-tests && npm run typecheck:tui-tests && npm run typecheck:cli-tests",
+    "lint": "npm run typecheck:prep && tsc --noEmit --project packages/daemon/tsconfig.json && tsc --noEmit --project packages/ui/tsconfig.json && tsc --noEmit --project packages/cli/tsconfig.json && tsc --noEmit --project packages/tui/tsconfig.json && npm run typecheck:daemon-tests && npm run typecheck:ui-tests && npm run typecheck:tui-tests && npm run typecheck:cli-tests && npm run lint:eslint",
     "build:package": "bash scripts/build-package.sh",
     "test:tui-package": "node scripts/test-tui-package.mjs",
     "mirror-skills": "node scripts/mirror-skills.mjs",
@@ -36,8 +37,12 @@
     "The daemon and the cli run on @hono/node-server 2 and never import @hono/node-ws; packages/cli/test/packaging-deps-mirror.test.ts fails if one starts to, or if a published manifest declares it."
   ],
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@hono/node-server": "^1.19.11",
-    "@hono/node-ws": "1.3.1"
+    "@hono/node-ws": "1.3.1",
+    "eslint": "10.14.0",
+    "globals": "17.13.0",
+    "typescript-eslint": "8.72.1"
   },
   "engines": {
     "node": "^22 || ^24 || ^26"

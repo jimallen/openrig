@@ -49,8 +49,9 @@ projection, process observation, migrations, restore):
 
 ## Test it
 
-The short version is `npm run build`, `npm run lint`, `npm test`. `test-layers.md` has the full ladder, including the
-stub-agent scenarios, which run the real CLI, daemon, tmux and SQLite with scripted agents and no model cost.
+The short version is `npm run build`, `npm run lint` (type checks, then ESLint), `npm test`. `test-layers.md` has the
+full ladder, including the stub-agent scenarios, which run the real CLI, daemon, tmux and SQLite with scripted agents
+and no model cost.
 
 - The scenario runner starts its own daemon and tmux server and drops your session's `TMUX` and daemon variables, so
   it won't touch the daemon your session runs on.

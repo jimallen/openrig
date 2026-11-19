@@ -19,7 +19,7 @@ Locally, `npm test` builds only the daemon, and `test:workspaces` and `test:ui` 
 
 | Gate | Command | Covers |
 |---|---|---|
-| Typecheck | `npm run lint` | daemon + **ui** + cli + tui tsconfigs — UI typecheck STAYS blocking |
+| Typecheck and lint | `npm run lint` | daemon + **ui** + cli + tui tsconfigs — UI typecheck STAYS blocking — then ESLint against the debt record `eslint-suppressions.json` |
 | Build | `npm run build` | all workspaces — the UI dist ships in the package, so its build STAYS blocking |
 | Repo scripts | `npm run test:repo` | daemon build, script self-tests, first-run reference check, docs guard, skill mirror check, context-pack generation check |
 | Unit tests | `npm run test:workspaces` | `packages/daemon` + `packages/cli` + `packages/tui` + `packages/ui` |

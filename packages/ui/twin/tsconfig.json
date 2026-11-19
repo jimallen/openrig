@@ -1,0 +1,4 @@
+{
+  "//": "Editor and lint only: gives the twin sources their real project (tsconfig.twin.json) so the TypeScript language server and typed ESLint rules resolve them. The build does not read this file.",
+  "extends": "../tsconfig.twin.json"
+}
