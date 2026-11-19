@@ -1,6 +1,6 @@
 // workspaces-wwb: the repo's ESLint setup. The full run is what `npm run lint` does (scripts/lint-eslint.mjs); these
 // rows pin the parts where the linter could silently stop biting: a rule turned off in the config, inline directives
-// taking effect again, a file left out of every group, a stale or ignored debt record, a killed run read as a pass.
+// taking effect again, a file left out of every group, a stale, ignored or raised debt record, a killed run read as a pass.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -12,7 +12,10 @@ import { isDeepStrictEqual } from "node:util";
 import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import config from "../eslint.config.mjs";
-import { GROUPS, SUPPRESSIONS_FILE, eslintExtraArgs, exitOf, groupRuns, lintableFiles, ruleTotals, staleEntries } from "./lint-eslint.mjs";
+import {
+  BASE_ENV, GROUPS, SUPPRESSIONS_FILE, baseRef, checkRecord, eslintExtraArgs, exitOf, groupRuns, integrationBranch, lintableFiles,
+  recordRaises, ruleTotals, staleEntries,
+} from "./lint-eslint.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const OFF = new Set(["off", 0]);
@@ -124,6 +127,85 @@ test("the committed debt record names only files that exist", () => {
   const record = JSON.parse(readFileSync(join(ROOT, SUPPRESSIONS_FILE), "utf8"));
   assert.ok(Object.keys(record).length > 0, "control: the record is not empty");
   assert.deepEqual(staleEntries(record, ROOT), []);
+});
+
+test("the record may only fall: any count above the base's, and any file or rule the base lacks, is a raise", () => {
+  const base = { "a.ts": { r1: { count: 2 }, r2: { count: 1 } }, "b.ts": { r1: { count: 3 } } };
+  assert.deepEqual(recordRaises(base, base), [], "control: the same record raises nothing");
+  // Lowered, dropped (rule and file) and equal entries are not raises.
+  assert.deepEqual(recordRaises(base, { "a.ts": { r1: { count: 1 } } }), []);
+  assert.deepEqual(recordRaises(base, {
+    "a.ts": { r1: { count: 3 }, r2: { count: 1 }, r3: { count: 1 } },
+    "b.ts": { r1: { count: 3 } },
+    "c.ts": { r1: { count: 1 } },
+  }), [
+    { file: "a.ts", rule: "r1", base: 2, now: 3 },
+    { file: "a.ts", rule: "r3", base: null, now: 1 },
+    { file: "c.ts", rule: "r1", base: null, now: 1 },
+  ]);
+});
+
+test("the base is --base, else the environment variable, else the highest release-<N>, else origin/main", () => {
+  const branches = ["main", "release-3", "release-10", "release-7", "release-5-pre-rebase", "workspaces-wwb/linter"];
+  assert.equal(integrationBranch(branches), "release-10", "by number, not by name: release-10 is above release-7");
+  assert.equal(integrationBranch(["main", "release-5-pre-rebase"]), "origin/main");
+  assert.equal(baseRef([], {}, branches), "release-10");
+  assert.equal(baseRef([], { [BASE_ENV]: "abc123" }, branches), "abc123");
+  assert.equal(baseRef(["--base", "def456"], { [BASE_ENV]: "abc123" }, branches), "def456");
+  assert.throws(() => baseRef(["--base"], {}, branches), /--base needs a ref/);
+  assert.throws(() => baseRef(["--base", "--prune"], {}, branches), /--base needs a ref/);
+});
+
+test("a change that adds a finding and raises its record entry fails against the record committed at the merge base", () => {
+  const repo = mkdtempSync(join(tmpdir(), "wwb-base-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-c", "user.name=t", "-c", "user.email=t@t.invalid", ...args],
+      { cwd: repo, encoding: "utf8" });
+    const write = (path, text) => {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), text);
+    };
+    const recorded = { "src/a.ts": { "no-floating-promises": { count: 1 } } };
+    git("init", "-q", "-b", "trunk");
+    write("src/a.ts", "x\n");
+    git("add", "."); git("commit", "-q", "-m", "before the linter");
+    const preLinter = git("rev-parse", "HEAD").trim();
+    write("scripts/lint-eslint.mjs", "x\n"); write(SUPPRESSIONS_FILE, JSON.stringify(recorded));
+    git("add", "."); git("commit", "-q", "-m", "the linter");
+    git("branch", "release-1");
+    git("checkout", "-q", "-b", "unit");
+    // The paired change: a new finding in src/a.ts, and its entry raised to match, committed together.
+    const raised = { "src/a.ts": { "no-floating-promises": { count: 2 } } };
+    write("src/a.ts", "x\ny\n"); write(SUPPRESSIONS_FILE, JSON.stringify(raised));
+    git("add", "."); git("commit", "-q", "-m", "a finding and a raised record");
+    // The integration branch moves on after the unit was cut: the merge base, not its tip, is the base.
+    git("checkout", "-q", "release-1");
+    write(SUPPRESSIONS_FILE, JSON.stringify({ "src/a.ts": { "no-floating-promises": { count: 5 } } }));
+    git("commit", "-q", "-am", "the integration branch moves"); git("checkout", "-q", "unit");
+
+    const failed = checkRecord(repo, raised, [], {});
+    assert.equal(failed.code, 1);
+    assert.match(failed.lines.join("\n"), /src\/a\.ts {2}no-floating-promises {2}1 -> 2/);
+    assert.equal(checkRecord(repo, recorded, [], {}).code, 0, "control: the base's own record passes");
+    assert.equal(checkRecord(repo, {}, [], {}).code, 0, "a record that fell passes");
+    // A base that predates the linter has no record: the range adds it.
+    const introduced = checkRecord(repo, raised, ["--base", preLinter], {});
+    assert.equal(introduced.code, 0);
+    assert.match(introduced.lines[0], /predates the linter/);
+    // No base, or a base with the linter and no record, refuses the run (exit 2): never skipped.
+    assert.equal(checkRecord(repo, raised, ["--base", "no-such-ref"], {}).code, 2);
+    assert.equal(checkRecord(repo, raised, [], { [BASE_ENV]: "no-such-ref" }).code, 2);
+    git("branch", "-q", "-D", "release-1");
+    assert.equal(checkRecord(repo, raised, [], {}).code, 2, "no release branch and no origin/main");
+    git("checkout", "-q", "-b", "broken", preLinter);
+    write("scripts/lint-eslint.mjs", "x\n"); git("add", "."); git("commit", "-q", "-m", "linter without a record");
+    // HEAD on that commit, so the merge base is the commit itself.
+    const refused = checkRecord(repo, raised, ["--base", "broken"], {});
+    assert.equal(refused.code, 2);
+    assert.match(refused.lines[0], /has scripts\/lint-eslint\.mjs but no eslint-suppressions\.json/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
 });
 
 test("a run that was killed, could not start or exited non-zero is never read as a pass", () => {

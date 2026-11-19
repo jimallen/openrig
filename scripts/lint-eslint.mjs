@@ -11,12 +11,22 @@
 // goes to the first group whose folder holds it, and to `rest` when none does: one group per file by construction.
 //
 // The bar: eslint-suppressions.json holds the findings that existed when the linter was added, per file and per
-// rule. ESLint applies it on its own: a count above it fails, a count below it fails until it is pruned (the record
-// only shrinks). ESLint does not notice an entry for a file that no longer exists (no group lints that file), so
-// this script fails on one. Warnings fail too (--max-warnings 0).
+// rule. ESLint applies it on its own: a count above it fails, a count below it fails until it is pruned. ESLint does
+// not notice an entry for a file that no longer exists (no group lints that file), so this script fails on one.
+// Warnings fail too (--max-warnings 0).
 //
-//   node scripts/lint-eslint.mjs            check, every group, then print the record's per-rule totals
-//   node scripts/lint-eslint.mjs --prune    also lower the record where findings were fixed (and drop deleted files)
+// The record only falls. ESLint compares findings with the record, so a change that adds a finding AND raises its
+// entry would pass ESLint; before ESLint runs, this script compares the record on disk with the record committed at a
+// base, and fails on any per-file, per-rule count above the base's and on any file or rule the base's record does
+// not hold. The base is the merge base of HEAD and, in order: `--base <ref>`, $LINT_ESLINT_BASE, or the integration
+// branch (the highest-numbered local release-<N> branch, else origin/main). A base that cannot be resolved refuses
+// the run (exit 2): the check is never skipped. One case has no record to compare: a base that predates the linter
+// (no record and no scripts/lint-eslint.mjs), which is the range that introduces it; the run says so. Lint the
+// integration branch after a merge with `--base <its sha before the merge>`: at its own tip the merge base is HEAD.
+//
+//   node scripts/lint-eslint.mjs                 check, every group, then print the record's per-rule totals
+//   node scripts/lint-eslint.mjs --prune         also lower the record where findings were fixed (and drop deleted files)
+//   node scripts/lint-eslint.mjs --base <ref>    compare the record with the one at the merge base of HEAD and <ref>
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -72,6 +82,104 @@ export function ruleTotals(record) {
   return Object.fromEntries(Object.entries(totals).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
 }
 
+/** The environment variable naming the base ref when no --base is given. */
+export const BASE_ENV = "LINT_ESLINT_BASE";
+
+/** The branch units merge into: the highest-numbered `release-<N>` among `branches`, else origin/main. */
+export function integrationBranch(branches) {
+  const releases = branches
+    .map((name) => /^release-(\d+)$/.exec(name))
+    .filter(Boolean)
+    .sort((a, b) => Number(b[1]) - Number(a[1]));
+  return releases.length > 0 ? releases[0][0] : "origin/main";
+}
+
+/** The ref the record is compared with: `--base <ref>`, else $LINT_ESLINT_BASE, else the integration branch. */
+export function baseRef(argv, env, branches) {
+  const at = argv.indexOf("--base");
+  if (at >= 0) {
+    const ref = argv[at + 1];
+    if (!ref || ref.startsWith("--")) throw new Error("--base needs a ref");
+    return ref;
+  }
+  if (env[BASE_ENV]) return env[BASE_ENV];
+  return integrationBranch(branches);
+}
+
+/** Every per-file, per-rule entry of `current` above `base`'s; a file or rule `base` does not hold is always one. */
+export function recordRaises(base, current) {
+  const raises = [];
+  for (const [file, rules] of Object.entries(current)) {
+    for (const [rule, { count }] of Object.entries(rules)) {
+      const was = base[file]?.[rule];
+      if (was === undefined || count > was.count) raises.push({ file, rule, base: was?.count ?? null, now: count });
+    }
+  }
+  return raises;
+}
+
+const gitIn = (root) => (args) =>
+  execFileSync("git", args, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+
+/** Whether `path` exists in commit `sha`. */
+function inCommit(git, sha, path) {
+  try {
+    git(["cat-file", "-e", `${sha}:${path}`]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The record committed at the merge base of HEAD and `ref`: { mergeBase, record }, or record null when the merge base
+ *  predates the linter. Throws when the ref or the merge base cannot be resolved, or the base has the linter and no record. */
+export function baseRecord(root, ref, git = gitIn(root)) {
+  let refSha;
+  let mergeBase;
+  try {
+    refSha = git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).trim();
+  } catch {
+    throw new Error(`base ${ref} is not a commit here`);
+  }
+  try {
+    mergeBase = git(["merge-base", refSha, "HEAD"]).trim();
+  } catch {
+    throw new Error(`HEAD has no merge base with ${ref} (${refSha})`);
+  }
+  if (inCommit(git, mergeBase, SUPPRESSIONS_FILE)) {
+    return { mergeBase, record: JSON.parse(git(["show", `${mergeBase}:${SUPPRESSIONS_FILE}`])) };
+  }
+  if (inCommit(git, mergeBase, "scripts/lint-eslint.mjs")) {
+    throw new Error(`the merge base ${mergeBase} has scripts/lint-eslint.mjs but no ${SUPPRESSIONS_FILE}`);
+  }
+  return { mergeBase, record: null };
+}
+
+/** The record check, before ESLint runs: { code, lines }. Code 0 passes, 1 a count rose, 2 refused (no base). */
+export function checkRecord(root, record, argv, env, git = gitIn(root)) {
+  let ref;
+  let base;
+  try {
+    const branches = git(["for-each-ref", "--format=%(refname:short)", "refs/heads/"]).split("\n").filter(Boolean);
+    ref = baseRef(argv, env, branches);
+    base = baseRecord(root, ref, git);
+  } catch (error) {
+    return { code: 2, lines: [`lint:eslint: REFUSED: no base to compare ${SUPPRESSIONS_FILE} with: ${error.message}`,
+      `  name one with --base <ref> or ${BASE_ENV}=<ref>`] };
+  }
+  if (base.record === null) {
+    return { code: 0, lines: [`lint:eslint: base ${ref} (merge base ${base.mergeBase}) predates the linter: this range adds it, so its ${SUPPRESSIONS_FILE} is the starting record`] };
+  }
+  const raises = recordRaises(base.record, record);
+  if (raises.length === 0) {
+    return { code: 0, lines: [`lint:eslint: ${SUPPRESSIONS_FILE} holds no count above the base ${ref} (merge base ${base.mergeBase})`] };
+  }
+  return { code: 1, lines: [
+    `lint:eslint: ${SUPPRESSIONS_FILE} rises above the base ${ref} (merge base ${base.mergeBase}); the record may only fall:`,
+    ...raises.map((r) => `  ${r.file}  ${r.rule}  ${r.base === null ? "not in the base" : r.base} -> ${r.now}`),
+  ] };
+}
+
 /** A child's exit: its status, or 1 when it was killed or could not start (never read as a pass). */
 export function exitOf(result) {
   if (result.error || result.signal || typeof result.status !== "number") return 1;
@@ -83,6 +191,9 @@ function main(argv) {
   const prune = argv.includes("--prune");
   const recordPath = join(root, SUPPRESSIONS_FILE);
   let record = JSON.parse(readFileSync(recordPath, "utf8"));
+  const checked = checkRecord(root, record, argv, process.env);
+  for (const line of checked.lines) (checked.code === 0 ? console.log : console.error)(line);
+  if (checked.code !== 0) return checked.code;
   const stale = staleEntries(record, root);
   if (stale.length > 0 && !prune) {
     console.error(`lint:eslint: ${SUPPRESSIONS_FILE} has entries for files that no longer exist (run with --prune):`);
