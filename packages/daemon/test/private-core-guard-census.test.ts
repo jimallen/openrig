@@ -9,9 +9,9 @@
 //
 // Structural, over every test source of packages/{daemon,cli,tui,ui}/test (the TypeScript parser, no type checker). A direct start is a
 // call of hcServerUntilUp or hcServerUntilUpResult, any call that passes the array ["server", "start" | "restart"], or a spawn of the hc
-// binary itself (spawn, spawnSync, execFile, execFileSync of HC, hc or "hc") with a verb that starts a core when none is running:
-// ["ls", ...], ["run", ...] or ["server", "status", ...] (measured on hc 0.1.x: each started a private core; `--version` and
-// `server stop` did not). Those verbs through a scratch core's own wrapper (s.run([...])) are not counted: that core is the wrapper's,
+// binary itself (spawn, spawnSync, execFile, execFileSync of HC, hc or "hc") whose arguments start a core when none is running:
+// the CLI's one list of those, HC_CORE_AUTOSTART in packages/cli/src/tmux-health.ts, read here through startsHcCore (verify-qa:
+// the census must not keep a second list). Those verbs through a scratch core's own wrapper (s.run([...])) are not counted: that core is the wrapper's,
 // with its own reaper. Its env is the start's second argument (hcServerUntilUp(hc, env, verb)) or the `env` property of an object
 // argument; a name declared as `{ ...other, ... }` stands for `other` unless it sets XDG_RUNTIME_DIR itself (the guard selects by
 // that entry alone). It is guarded when the same file assigns
@@ -25,6 +25,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { HC_CORE_AUTOSTART, startsHcCore } from "../../cli/src/tmux-health.js";
 
 const PACKAGES = fileURLToPath(new URL("../../", import.meta.url));
 const TEST_ROOTS = ["daemon/test", "cli/test", "tui/test", "ui/test"];
@@ -52,11 +53,10 @@ const SPAWNS = ["spawn", "spawnSync", "execFile", "execFileSync"];
 const HC_PROGRAM = /^(?:this\.)?(?:HC|hc)!?$|^["'`]hc["'`]$/;
 const words = (arg: ts.Expression | undefined): string[] => arg && ts.isArrayLiteralExpression(arg)
   ? arg.elements.map((e) => ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e) ? e.text : "") : [];
-/** A spawn of the hc binary with a verb that starts a core when none is running. */
+/** A spawn of the hc binary whose arguments start a core when none is running (the CLI's list, through startsHcCore). */
 const autostartsCore = (call: ts.CallExpression, name: string | null, source: ts.SourceFile): boolean => {
   if (name === null || !SPAWNS.includes(name) || !call.arguments[0] || !HC_PROGRAM.test(call.arguments[0].getText(source))) return false;
-  const [verb, sub] = words(call.arguments[1]);
-  return verb === "ls" || verb === "run" || (verb === "server" && sub === "status");
+  return startsHcCore(words(call.arguments[1]));
 };
 
 export interface CoreStart { line: number; env: string | null; guarded: boolean }
@@ -158,7 +158,14 @@ describe("every private hc core a test starts itself is guarded against its work
     ["hc ls under an armed guard", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); spawnSync(HC, ["ls", "--all", "--json"], { env });`, [true]],
     ["hc run --bg by name, no guard", `execFileSync("hc", ["run", "--bg", "--", "sh"], { env });`, [false]],
     ["hc server status, no guard", `spawnSync(HC!, ["server", "status", "--json"], { env });`, [false]],
+    ["hc schema, no guard", `spawnSync(HC, ["schema"], { env });`, [false]],
+    ["hc --skill, no guard", `execFileSync(HC, ["--skill"], { env });`, [false]],
+    ["hc get, no guard", `spawnSync(HC, ["get", "t1", "--json"], { env });`, [false]],
+    ["hc schema under an armed guard", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); spawnSync(HC, ["schema"], { env });`, [true]],
+    ["hc server stop starts nothing", `spawnSync(HC, ["server", "stop"], { env });`, []],
     ["hc --version starts nothing", `execFileSync(HC, ["--version"], { env });`, []],
+    // The census reads the CLI's list, so every entry of it is a start here: a verb added there is counted here with no edit.
+    ...HC_CORE_AUTOSTART.map((entry) => [`every listed entry counts: hc ${entry.join(" ")}`, `spawnSync(HC, ${JSON.stringify([...entry])}, { env });`, [false]] as const),
     ["another program's run is not hc's", `spawnSync("npm", ["run", "build"], { env });`, []],
     ["a scratch core's own wrapper is not counted", `s.run(["ls", "--json"]); scratch.run(["run", "--bg", "sh"]);`, []],
     // An env built by spreading another selects the same core, unless it sets its own runtime dir.

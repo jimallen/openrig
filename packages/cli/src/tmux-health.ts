@@ -2,14 +2,33 @@
 // protocol generation and is an accepted version too. Which versions are accepted is one rule, the daemon's (hc-version.ts):
 // the tested minor line from the oldest accepted release up, with a warning when it is not the tested version. The file keeps its old name so its importers do not move; its subject is hc, not tmux.
 //
-// A health check must never START a core. `hc server status`, `hc --skill` and `hc schema` all start one when none
-// runs (spike 1+2), with the caller's env. So this module runs only `hc --version` (measured safe) and reads the core's
-// socket itself, which is what the daemon's HcClient does too.
+// A health check must never START a core. Several hc invocations start one when none runs, with the caller's env
+// (HC_CORE_AUTOSTART below). So this module runs only `hc --version` (measured safe) and reads the core's socket itself,
+// which is what the daemon's HcClient does too.
 import { createConnection } from "node:net";
 import { HC_GENERATION, HC_OLDEST_ACCEPTED_VERSION, HC_TESTED_VERSION, HC_TESTED_VERSIONS, judgeHcVersion, parseHcVersionOutput, resolveHcSocket } from "@openrig/daemon/hc";
 
 // The tested versions (HC_TESTED_VERSION is the newest), the oldest accepted one and the protocol generation are the daemon's (hc-surface.ts); re-exported so importers keep one place to ask.
 export { HC_GENERATION, HC_OLDEST_ACCEPTED_VERSION, HC_TESTED_VERSION, HC_TESTED_VERSIONS };
+
+/**
+ * The hc invocations that start a core when none runs, in the caller's env: the ONE list (workspaces-djh). A read must not run
+ * one with no core listening, and a test that runs one on a private core arms that core's guard first
+ * (packages/daemon/test/private-core-guard-census.test.ts reads this list through startsHcCore).
+ * Measured on hc 0.1.18, each on a private core under env -i: `ls`, `run`, `get`, `server status` and `schema` each started a core.
+ * `--skill` is here from spike 1+2, which saw it start one; on 0.1.18 it printed the manual and started none (two probes). It
+ * stays listed: an accepted older hc may still start one, and an extra entry only makes a test arm a guard it may not need.
+ */
+export const HC_CORE_AUTOSTART: ReadonlyArray<readonly string[]> = [["ls"], ["run"], ["get"], ["server", "status"], ["schema"], ["--skill"]];
+
+/** Whether `hc <args>` is one of HC_CORE_AUTOSTART: the args begin with one of its entries. */
+export function startsHcCore(args: readonly string[]): boolean {
+  return HC_CORE_AUTOSTART.some((entry) => entry.every((word, i) => args[i] === word));
+}
+
+/** The install probe's only hc call. Checked against HC_CORE_AUTOSTART when this module loads, so it cannot become one that starts a core. */
+const HC_VERSION_ARGS = ["--version"] as const;
+if (startsHcCore(HC_VERSION_ARGS)) throw new Error(`tmux-health: the install probe \`hc ${HC_VERSION_ARGS.join(" ")}\` would start a core`);
 
 const HELLO_TIMEOUT_MS = 3_000;
 
@@ -113,7 +132,7 @@ function notInstalled(err: unknown): HcProbeResult {
 export function probeHcInstall(exec: (cmd: string) => string): HcProbeResult {
   let output: string;
   try {
-    output = exec("hc --version");
+    output = exec(`hc ${HC_VERSION_ARGS.join(" ")}`);
   } catch (err) {
     return notInstalled(err);
   }
@@ -123,7 +142,7 @@ export function probeHcInstall(exec: (cmd: string) => string): HcProbeResult {
 export async function probeHcInstallAsync(exec: (cmd: string) => Promise<string>): Promise<HcProbeResult> {
   let output: string;
   try {
-    output = await exec("hc --version");
+    output = await exec(`hc ${HC_VERSION_ARGS.join(" ")}`);
   } catch (err) {
     return notInstalled(err);
   }
