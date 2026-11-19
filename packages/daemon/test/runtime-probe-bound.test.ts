@@ -13,7 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-verifier.js";
 import { mkTemp } from "./helpers/temp-roots.js";
-import { waitBound } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 
 /**
@@ -287,7 +287,10 @@ describe("a row that fails before its own last lines still leaves nothing behind
     // The fake hangs in its own process group, as boundedProbeExec starts one; the row then stops early, as a failing row does.
     const probe = spawn(path.join(fake.dir, "hangy"), ["--version"], { detached: true, stdio: "ignore" });
     const started = waitBound(10_000);
-    while (starts(fake.log).length === 0 && !started.expired()) await new Promise((r) => setTimeout(r, 25));
+    while (starts(fake.log).length === 0) {
+      if (started.expired()) throw waitTimedOut("timed out waiting for the fake to record its start", started);
+      await new Promise((r) => setTimeout(r, 25));
+    }
     const [s] = starts(fake.log);
     expect(s, "positive control: the fake recorded its start").toBeDefined();
     expect(s!.pids.filter(exists), "positive control: the fake and its TERM-ignoring descendant are running").toEqual(s!.pids);
