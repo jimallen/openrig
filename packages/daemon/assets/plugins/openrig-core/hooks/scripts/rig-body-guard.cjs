@@ -734,9 +734,14 @@ function killViolations(res) {
 
 // workspaces-tyh: git commands that run the host's git hooks (the post-checkout hook for worktree add / clone / checkout),
 // whose global hook on this host has side effects OUTSIDE the repo — on 2026-11-19 a review worktree add without the
-// override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins. Refused
-// unless the command disables hooks with `-c core.hooksPath=/dev/null`. Rides the same resolve() as the kill rules, so a
-// wrapper (sudo, env, nohup) or quoting the guard reads cannot hide it; text that only mentions the verb is not a command.
+// override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins. An ACCIDENT
+// guard that FAILS CLOSED on command-visible config injection (CoS 2026-11-19): a protected subcommand is refused unless
+// its FINAL core.hooksPath is /dev/null, and ANY git command (protected or not) carrying a command-visible config
+// injection that could re-enable a hook or alias a verb — `-c alias.*`, `--config-env`, or a GIT_CONFIG_PARAMETERS /
+// GIT_CONFIG_COUNT / GIT_CONFIG_KEY_* / GIT_CONFIG_VALUE_* env assignment — is refused (the guard cannot compute git's
+// final effective config from such a command). Rides the same resolve() as the kill rules, so a wrapper (sudo, env,
+// nohup) or quoting the guard reads cannot hide it; text that only mentions the verb is not a command. A git alias
+// defined in repo or global git config (not on the command line) is the stated residual (top-of-file header).
 // The protected subcommands, every one of which runs a git hook: post-checkout (checkout/switch/clone/worktree add),
 // post-merge (pull/merge), post-rewrite (rebase/amend), pre-commit/commit-msg/post-commit (commit), applypatch (am),
 // post-checkout/post-commit (cherry-pick/revert), pre-push (push), post-checkout (submodule update). (CoS 2026-11-19.)
@@ -757,41 +762,45 @@ function gitConfigPair(pair) {
  *  effective core.hooksPath (git uses the LAST -c) is not /dev/null, or which carries a run-time alias definition or
  *  --config-env (either can redirect to, or re-enable, a hook). An inline-defined alias used as the subcommand is
  *  resolved to its first word. Aliases from repo/global config are a stated limit (file header), not seen here. */
-function gitViolations(res) {
+// A command-visible git-config env assignment that injects config (and so can re-enable a hook or define an alias):
+// GIT_CONFIG_PARAMETERS, or the GIT_CONFIG_COUNT / GIT_CONFIG_KEY_<n> / GIT_CONFIG_VALUE_<n> family.
+const GIT_CONFIG_ENV_RE = /^(?:GIT_CONFIG_PARAMETERS|GIT_CONFIG_COUNT|GIT_CONFIG_KEY_\d+|GIT_CONFIG_VALUE_\d+)=/;
+
+function gitViolations(res, words) {
   if (!res || baseName(res.name) !== "git") return [];
   const args = res.args;
-  let finalHooksPath;            // the value of the LAST -c core.hooksPath=... ; undefined = unset
-  let hasConfigEnv = false;      // --config-env: its value comes from an env var the guard cannot read
-  let hasInlineAlias = false;
-  const aliasDefs = new Map();   // -c alias.<name>=<value> -> the alias's first word
+  // (CoS 2026-11-19) command-visible git config injection that can re-enable a hook or alias a verb — a `-c alias.*`,
+  // `--config-env`, or a GIT_CONFIG_* env assignment — is refused on ANY git command, protected or not: the guard
+  // cannot compute git's FINAL effective config from such a command, so it fails closed. (`words` is the command's
+  // original words, which still carry leading env assignments that resolve() strips from `res.args`.)
+  let injected = (words || args).some((w) => !w.expands && GIT_CONFIG_ENV_RE.test(w.text));
+  let finalHooksPath;            // the value of the LAST -c core.hooksPath=... (git uses the last); undefined = unset
   let i = 0;
   for (; i < args.length; i++) {
     const t = args[i].text;
     let pairText = null;
     if (t === "-c" && args[i + 1] && !args[i + 1].expands) { pairText = args[i + 1].text; i++; }
     else if (t.startsWith("-c") && t.length > 2 && !args[i].expands) pairText = t.slice(2);
-    else if (t === "--config-env" || t.startsWith("--config-env=")) { hasConfigEnv = true; if (t === "--config-env") i++; continue; }
+    else if (t === "--config-env" || t.startsWith("--config-env=")) { injected = true; if (t === "--config-env") i++; continue; }
     else if (GIT_VALUED_GLOBAL.has(t)) { i++; continue; }  // a global option that takes the next token
     else if (t.startsWith("-")) continue;                  // another global flag
     else break;                                             // the first non-option word is the subcommand
     const pair = pairText === null ? null : gitConfigPair(pairText);
     if (pair) {
-      if (pair.name === "core.hookspath") finalHooksPath = pair.value;                 // last one wins (F2)
-      else if (pair.name.startsWith("alias.")) { hasInlineAlias = true; aliasDefs.set(pair.name.slice(6), pair.value.trim().split(/\s+/)[0] || ""); }
+      if (pair.name === "core.hookspath") finalHooksPath = pair.value;   // last one wins
+      else if (pair.name.startsWith("alias.")) injected = true;          // -c alias.* on any command
     }
   }
-  if (i >= args.length) return [];
-  const subword = args[i].text;
-  const resolved = aliasDefs.has(subword) ? aliasDefs.get(subword) : subword;          // F3: -c alias.sw=checkout sw
+  const subword = i < args.length ? args[i].text : "";
+  const command = subword ? `git ${subword}` : "a git command";
+  if (injected) return [{ kind: "git-hooks", command }];                 // fail closed on command-visible config injection
   const nextText = args.slice(i + 1).find((a) => !a.text.startsWith("-"))?.text;
   const protectedSub =
-    GIT_SINGLE_WORD_HOOK_SUBCOMMANDS.has(resolved) ||
-    (resolved === "worktree" && (aliasDefs.has(subword) || nextText === "add")) ||
-    (resolved === "submodule" && (aliasDefs.has(subword) || nextText === "update"));
+    GIT_SINGLE_WORD_HOOK_SUBCOMMANDS.has(subword) ||
+    (subword === "worktree" && nextText === "add") ||
+    (subword === "submodule" && nextText === "update");
   if (!protectedSub) return [];
-  const command = `git ${resolved}`;
-  if (hasInlineAlias || hasConfigEnv) return [{ kind: "git-hooks", command }];          // F3
-  return finalHooksPath === "/dev/null" ? [] : [{ kind: "git-hooks", command }];        // F2: the FINAL value must be /dev/null
+  return finalHooksPath === "/dev/null" ? [] : [{ kind: "git-hooks", command }];   // protected: the FINAL hooksPath must be /dev/null
 }
 
 /** A pgrep that selects by pattern (or pidof) feeding a later `xargs ... kill` in the same pipeline. */
@@ -985,7 +994,7 @@ function scanPipeline(cmds, resolved, from, to, depth, out) {
     if (!res) continue;
     if (res.scripts) for (const sw of res.scripts) scanScriptWords([sw], depth, out);
     for (const v of killViolations(res)) out.push(v);
-    for (const v of gitViolations(res)) out.push(v);
+    for (const v of gitViolations(res, cmds[i].words)) out.push(v);
     if (patternFeed && (res.name === "xargs" || res.name === "parallel") && res.args.some((a) => !a.expands && baseName(a.text) === "kill")) {
       out.push({ kind: "kill-pattern", command: "kill" });
     }
@@ -1032,7 +1041,7 @@ function scanPipeline(cmds, resolved, from, to, depth, out) {
     if (!handled && !NON_RUNNERS.has(res.name) && baseName(res.name) !== "git") {
       // a runner this guard does not model that runs git among its arguments (xargs git worktree add, find -exec git checkout)
       const gj = res.args.findIndex((a) => !a.expands && baseName(a.text) === "git");
-      if (gj >= 0) for (const v of gitViolations({ name: "git", args: res.args.slice(gj + 1) })) out.push(v);
+      if (gj >= 0) { const gw = res.args.slice(gj + 1); for (const v of gitViolations({ name: "git", args: gw }, gw)) out.push(v); }
     }
     if (!handled && !NON_RUNNERS.has(res.name)) {
       // OF-251 review F-1/F-3: a runner this guard does not model (find -exec, parallel, docker exec, script, tmux, ...): `rig <guarded command> ...` among its
@@ -1111,7 +1120,10 @@ function check(command, options) {
     if (KILL_FALLBACK_RE.test(command)) violations.push({ kind: "unparseable-kill", command: null });
     // workspaces-tyh: an unparseable command (e.g. nested wrappers past MAX_DEPTH) that names a protected git
     // subcommand and does not carry core.hooksPath=/dev/null is refused too (fail closed).
-    if (GIT_FALLBACK_RE.test(command) && !/core\.hookspath\s*=\s*\/dev\/null/i.test(command)) violations.push({ kind: "git-hooks", command: null });
+    // CoS 2026-11-19: on a parse error the FINAL effective config cannot be inferred, so any text naming a protected
+    // git verb is refused outright — no credit for a textual core.hooksPath=/dev/null (which may be a comment, or
+    // overridden by a later -c). The refusal tells the seat to simplify the command.
+    if (GIT_FALLBACK_RE.test(command)) violations.push({ kind: "git-hooks", command: null });
   }
   deadline = Infinity;
   if (violations.length === 0) return { block: false, violations, reason: "" };
@@ -1142,7 +1154,7 @@ function gitRefusal(command) {
   return [
     "rig-body-guard BLOCKED this command before it ran. Nothing was executed.",
     `Why: \`${what}\` runs the host's git hooks (post-checkout / post-merge / post-rewrite / commit / push), and a global git hook on this host has side effects OUTSIDE this repo. On 2026-11-19 a review worktree add without the override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins.`,
-    `Fix: disable hooks for this one command with \`-c core.hooksPath=/dev/null\` as the FINAL config, and with no \`-c alias.*\` or \`--config-env\`: \`git -c core.hooksPath=/dev/null ${sub} ...\`.`,
+    `Fix: run it as \`git -c core.hooksPath=/dev/null ${sub} ...\` with /dev/null the FINAL core.hooksPath, and with NO config injection — no \`-c alias.*\`, no \`--config-env\`, and no GIT_CONFIG_PARAMETERS / GIT_CONFIG_COUNT / GIT_CONFIG_KEY_* / GIT_CONFIG_VALUE_* in the environment. If the command would not parse (deeply nested wrappers), simplify it so the guard can read it.`,
   ].join("\n");
 }
 

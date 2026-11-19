@@ -54,6 +54,16 @@ const DENY: Row[] = [
   { note: "inline alias to checkout", cmd: "git -c alias.sw=checkout sw next" },
   { note: "inline alias to worktree add", cmd: "git -c 'alias.wta=worktree add' wta wt" },
   { note: "any -c alias.* on a protected command", cmd: "git -c alias.foo=status -c core.hooksPath=/dev/null checkout main" },
+  // verify-sec round 2: a `!`shell inline alias invoked as the subcommand
+  { note: "a !shell inline alias", cmd: "git -c 'alias.run=!git checkout main' run" },
+  // verify-sec round 2: git config injected via the environment (GIT_CONFIG_PARAMETERS / the GIT_CONFIG_COUNT family)
+  { note: "GIT_CONFIG_PARAMETERS defines an alias", cmd: "GIT_CONFIG_PARAMETERS=\"'alias.sw'='checkout'\" git sw main" },
+  { note: "GIT_CONFIG_COUNT family defines an alias", cmd: "GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=alias.sw GIT_CONFIG_VALUE_0=checkout git sw main" },
+  { note: "GIT_CONFIG_PARAMETERS behind env", cmd: "env GIT_CONFIG_PARAMETERS=\"'core.hooksPath'='/tmp/h'\" git checkout main" },
+  // CoS ruling: config injection is refused on ANY git command, protected or not
+  { note: "-c alias.* on a non-protected command", cmd: "git -c alias.lg=log lg" },
+  { note: "--config-env on a non-protected command", cmd: "git --config-env=core.hooksPath=HP status" },
+  { note: "GIT_CONFIG_PARAMETERS on a non-protected command", cmd: "GIT_CONFIG_PARAMETERS=\"'x.y'='z'\" git status" },
 ];
 
 /** Every row must be allowed. */
@@ -80,8 +90,6 @@ const ALLOW: Row[] = [
   { note: "git add", cmd: "git add -A" },
   { note: "git log", cmd: "git log --oneline -5" },
   { note: "git fetch (no checkout)", cmd: "git fetch origin" },
-  // an inline alias to a NON-hook command is allowed (not protected)
-  { note: "inline alias to a non-hook command", cmd: "git -c alias.lg=log lg" },
   // only mentioned as text, not run
   { note: "echo mentions the verb", cmd: "echo git worktree add wt" },
   { note: "grep for the verb", cmd: "grep -r 'git clone' ." },
@@ -105,12 +113,17 @@ describe("workspaces-tyh: the guard refuses every hook-running git subcommand wi
     expect(guard.check(row.cmd), row.cmd).toMatchObject({ block: false });
   });
 
-  it("F4 parse-error fallback: a deeply nested wrapper around a protected git command is refused, unless /dev/null is present", () => {
-    const blocked = guard.check(deeplyNested("git checkout main"));
-    expect(blocked.block).toBe(true);
-    expect(blocked.violations[0]?.kind).toBe("git-hooks");
-    const allowed = guard.check(deeplyNested("git -c core.hooksPath=/dev/null checkout main"));
-    expect(allowed.block).toBe(false);
+  it("F4 parse-error fallback: a deeply nested wrapper around a protected git verb is refused outright, with NO textual-/dev/null credit (CoS 2026-11-19)", () => {
+    for (const inner of [
+      "git checkout main",
+      "git checkout main # core.hooksPath=/dev/null",                       // a textual /dev/null in a comment is not the effective config
+      "git -c core.hooksPath=/dev/null -c core.hooksPath=/tmp/hooks checkout main", // a later -c wins; unparseable so we cannot tell
+      "git -c core.hooksPath=/dev/null checkout main",                      // even a genuine override: when unparseable, fail closed
+    ]) {
+      const v = guard.check(deeplyNested(inner));
+      expect(v.block, inner).toBe(true);
+      expect(v.violations[0]?.kind, inner).toBe("git-hooks");
+    }
   });
 
   it("the refusal says nothing ran and names the -c core.hooksPath=/dev/null fix", () => {
