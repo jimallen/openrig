@@ -229,25 +229,30 @@ describe("a temp name swapped after the exclusive create is never reported as wr
     expect(fs.lstatSync(file).nlink).toBe(2);
   });
 
-  // Found by the ct2 FAIL-fix battery: with the link-count check in, every plain swap leaves the written file with no name (nlink 0), so
-  // only this sequence needs the device/inode compare: an alias keeps the written file at exactly one name while the temp name is swapped.
-  it("an alias made to the temp file, then the temp name swapped for a link: refused (the identity compare), the alias and the link left", () => {
+  // Found by the ct2 FAIL-fix battery; corrected after verify-sec2's 2nd review: with the link-count check in, every plain swap leaves the
+  // written file with no name (nlink 0), and a LINK swapped in is caught by the kind check first. Only this sequence needs the
+  // device/inode compare: an alias keeps the written file at exactly one name while a different REGULAR file takes the temp name.
+  it("an alias made to the temp file, then a different regular file at the temp name: refused by the device/inode compare alone", () => {
     const file = path.join(tmp, "settings.json");
     fs.writeFileSync(file, "{}\n", { mode: 0o600 });
-    const victim = victimFile();
     const alias = path.join(tmp, "alias.json");
     const real = guardedFileOpsFrom(fs, uid, () => "ct2", () => 2);
     const ops = { ...real, createExclusive: (p: string, mode: number) => {
       const fd = real.createExclusive(p, mode);
       fs.linkSync(p, alias); // the written file keeps one name: the alias
       fs.unlinkSync(p);
-      fs.symlinkSync(victim, p);
+      fs.writeFileSync(p, "theirs\n", { mode: 0o600 }); // a different regular file at the temp name
       return fd;
     } };
     expect(rewriteGuardedFileWith(ops, file, CLAUDE_SETTINGS_POLICY, append("x"))).toMatchObject({ ok: false, problem: "swapped_during_write" });
-    expect(fs.lstatSync(alias).nlink).toBe(1);
-    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
-    expect(fs.readFileSync(victim, "utf-8")).toBe("keep me\n");
+    // Neither the link-count check nor the kind check can see this: both names are regular files of one name each, different inodes.
+    const atAlias = fs.lstatSync(alias);
+    const atTarget = fs.lstatSync(file);
+    expect(atAlias.isFile() && atTarget.isFile()).toBe(true);
+    expect(atAlias.nlink).toBe(1);
+    expect(atTarget.nlink).toBe(1);
+    expect(atAlias.ino).not.toBe(atTarget.ino);
+    expect(fs.readFileSync(file, "utf-8")).toBe("theirs\n");
   });
 
   it("positive control: with no swap the same ops write the file in place, a regular file with the new content and the kept mode", () => {
