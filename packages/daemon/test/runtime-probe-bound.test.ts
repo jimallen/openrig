@@ -2,7 +2,7 @@
 // before it listens): boundedProbeExec ends the probe's process group after its bound, and RuntimeVerifier runs
 // its version/help probes through it when given one. Fake binaries only; nothing real is started.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,12 +14,70 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-verifier.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { waitBound } from "./helpers/wait-timeout.js";
+import { hasProcFs, identityOf, startToken, startedWithin } from "./helpers/orphan-reaper.js";
+
+/**
+ * workspaces-cvt: every fixture directory a row makes, with when it was made. After each row, whatever happened in it, the processes the
+ * row's fixtures started are stopped. A row that failed before its own last lines (the load-only TypeError on `pids` did) otherwise left
+ * a TERM-ignoring descendant running for good: two were found live on Sparky, hours after their rows.
+ */
+const fixtureDirs: Array<{ dir: string; madeAt: number }> = [];
+function fixtureDir(prefix: string): string {
+  const madeAt = Date.now();
+  const dir = mkTemp(path.join(os.tmpdir(), prefix));
+  fixtureDirs.push({ dir, madeAt });
+  return dir;
+}
+const TOKEN_SOURCE = hasProcFs() ? "proc" : "ps";
+
+/** The pids a fixture directory's processes recorded: the start log's pids, and the pid/child fields of its `pids` file. */
+function recordedPids(dir: string): { pids: number[]; groups: number[] } {
+  const log = starts(path.join(dir, "starts.log"));
+  const pids = log.flatMap((s) => s.pids);
+  try {
+    const rec = JSON.parse(fs.readFileSync(path.join(dir, "pids"), "utf8")) as { pid?: number; child?: number };
+    for (const v of [rec.pid, rec.child]) if (Number.isInteger(v)) pids.push(v as number);
+  } catch { /* no pids file, or not written yet */ }
+  return { pids, groups: log.map((s) => s.pgid) };
+}
+
+/**
+ * Stop what a fixture directory's processes left: every process whose arguments name the directory (the fake, its shell, the child's
+ * ready-<pid> path: these exist even when the fake never wrote its start log), every pid the directory recorded, and every member of a
+ * process group it recorded. Only a process that started after the directory was made counts, so a reused pid or group is left alone; its
+ * start token is read at selection and read again right before the SIGKILL. Never this process. Returns the pids signalled.
+ */
+function stopFixtureProcesses(dir: string, madeAt: number): number[] {
+  const { pids, groups } = recordedPids(dir);
+  const rows = execFileSync("ps", ["-A", "-o", "pid=,pgid=,args="]).toString().split("\n")
+    .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), args: m[3]! }));
+  const named = rows.filter((r) => r.args.includes(`${dir}/`)).map((r) => r.pid);
+  const grouped = rows.filter((r) => groups.includes(r.pgid)).map((r) => r.pid);
+  const selected: Array<{ pid: number; token: string }> = [];
+  for (const pid of new Set([...named, ...pids, ...grouped])) {
+    if (pid === process.pid) continue;
+    const id = identityOf(pid);
+    if (!id || !startedWithin(id, madeAt, Date.now())) continue;
+    const token = startToken(pid, TOKEN_SOURCE);
+    if (token) selected.push({ pid, token });
+  }
+  const signalled: number[] = [];
+  for (const { pid, token } of selected) {
+    if (startToken(pid, TOKEN_SOURCE) !== token) continue;
+    try { process.kill(pid, "SIGKILL"); signalled.push(pid); } catch { /* gone */ }
+  }
+  return signalled;
+}
+afterEach(() => {
+  for (const { dir, madeAt } of fixtureDirs.splice(0)) stopFixtureProcesses(dir, madeAt);
+});
 
 // A fake runtime: logs each start's pid and process group, then per mode for --version and --help.
 // "hang" ignores stdin, HUP and TERM and leaves a child in its group that ignores them too.
 type Mode = "ok" | "fail" | "hang";
 function fakeRuntime(name: string, version: Mode, help: Mode): { dir: string; log: string } {
-  const dir = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-"));
+  const dir = fixtureDir("runtime-probe-bound-");
   const log = path.join(dir, "starts.log");
   fs.writeFileSync(path.join(dir, name), `#!${process.execPath}
 const fs = require("node:fs");
@@ -121,7 +179,7 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
   });
 
   it("a probe that prints and exits 0 while a descendant keeps its output open answers at once; the descendant is ended", async () => {
-    const dir = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-holder-"));
+    const dir = fixtureDir("runtime-probe-bound-holder-");
     const log = path.join(dir, "pids");
     const script = path.join(dir, "holder");
     // Prints its version, leaves a child (same group, inheriting stdout) that ignores TERM, and exits 0.
@@ -143,7 +201,7 @@ process.stdout.write("holder 4.5.6\\n", () => process.exit(0));
 
 describe("boundedProbeExec reads everything the probe wrote before closing the pipes", () => {
   it("a probe that writes a large version output just before exiting, while a descendant holds stdout, is read in full", async () => {
-    const dir = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-late-"));
+    const dir = fixtureDir("runtime-probe-bound-late-");
     const log = path.join(dir, "pids");
     const script = path.join(dir, "late");
     const SIZE = 300_000; // larger than a pipe buffer: much of it is still in the pipe when the probe exits
@@ -163,7 +221,7 @@ process.stdout.write("late 1.0.0 " + "x".repeat(${SIZE}) + "\\n", () => process.
   });
 
   it("output written in the last instant before the pipes close (a descendant's final line on TERM) is still read", async () => {
-    const dir = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-tail-"));
+    const dir = fixtureDir("runtime-probe-bound-tail-");
     const script = path.join(dir, "tail");
     // The probe prints its version and exits 0; its descendant holds stdout, and on TERM writes a final line and exits.
     fs.writeFileSync(script, `#!${process.execPath}
@@ -177,9 +235,31 @@ process.stdout.write("tail 2.0.0\\n", () => process.exit(0));
   });
 });
 
+describe("a row that fails before its own last lines still leaves nothing behind (workspaces-cvt)", () => {
+  it("the after-row cleanup stops a hanging fake and its descendant found only by their arguments, with the start log gone", async () => {
+    const fake = fakeRuntime("hangy", "hang", "ok");
+    const named = () => execFileSync("ps", ["-A", "-o", "pid=,args="]).toString().split("\n").filter((l) => l.includes(`${fake.dir}/`));
+    // The fake hangs in its own process group, as boundedProbeExec starts one; the row then stops early, as a failing row does.
+    const probe = spawn(path.join(fake.dir, "hangy"), ["--version"], { detached: true, stdio: "ignore" });
+    const started = waitBound(10_000);
+    while (starts(fake.log).length === 0 && !started.expired()) await new Promise((r) => setTimeout(r, 25));
+    const [s] = starts(fake.log);
+    expect(s, "positive control: the fake recorded its start").toBeDefined();
+    expect(s!.pids.filter(exists), "positive control: the fake and its TERM-ignoring descendant are running").toEqual(s!.pids);
+    expect(s!.pids).toContain(probe.pid);
+    // The leak's case: the start log never came (here: removed), so only the processes' own arguments name them.
+    fs.rmSync(fake.log);
+    const entry = fixtureDirs.find((f) => f.dir === fake.dir);
+    expect(entry, "the fixture directory is registered for the after-row cleanup").toBeDefined();
+    expect(stopFixtureProcesses(entry!.dir, entry!.madeAt).sort(), "it signals exactly the fake and its descendant").toEqual([...s!.pids].sort());
+    expect(await leftAfterReapBound(s!), `pids ${s!.pids.join(",")} group ${s!.pgid}`).toEqual([]);
+    expect(named()).toEqual([]);
+  });
+});
+
 describe("boundedProbeExec leaves a descendant that closed its stdio alone, as main does", () => {
   it("a probe that exits 0 leaving a descendant with its stdio closed answers at once, and the descendant keeps running", async () => {
-    const dir = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-bg-"));
+    const dir = fixtureDir("runtime-probe-bound-bg-");
     const log = path.join(dir, "pids");
     const script = path.join(dir, "updater");
     // Prints its version, starts a background child (same group, stdio closed: like an updater without setsid), exits 0.
