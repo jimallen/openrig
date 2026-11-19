@@ -34,9 +34,11 @@ If a provider isn't signed in yet, the last step reports `FAILED [4/4]`, and `ri
 **Or step by step:**
 
 ```bash
-npm install -g @openrig/cli
+(umask 022 && npm install -g @openrig/cli)
 rig setup --dry-run
 ```
+
+Under a login umask that lets your group write (`002`, common on Linux), npm leaves the installed package writable by your group, and a launch then refuses the specs it ships (`rig doctor` reports `spec_source_folders` FAIL, `startup_source_untrusted`). Install with `(umask 022 && npm install -g @openrig/cli)`, or remove that write afterwards from the package's files and folders (never following a link) with `find "$(npm root -g)/@openrig/cli" \( -type f -o -type d \) \( -perm -020 -o -perm -002 \) -exec chmod go-w {} +`, and once the daemon runs (`rig daemon start`), check that `rig doctor` passes `spec_source_folders`; it reads the daemon, so it has no such row before. The install script in this repository, `scripts/install.sh`, installs under umask 022, removes that write and stops if any is left.
 
 To install with Bun instead, run `bun add -g @openrig/cli`. OpenRig still runs on Node.js, so install Node.js 22 as well. Bun may block this package's postinstall script, in which case the Node.js and SQLite check described under [what OpenRig changes on your machine](#what-openrig-changes-on-your-machine) runs at the CLI's first run instead of at install time.
 
@@ -366,7 +368,7 @@ Node):
 
 ```bash
 nvm install 22          # or 24; fnm or your package manager work the same way
-npm install -g @openrig/cli
+(umask 022 && npm install -g @openrig/cli)
 rig --version
 ```
 

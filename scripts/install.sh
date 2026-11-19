@@ -21,6 +21,27 @@ install_step() {
   fi
 }
 
+# Remove group and other write from every file and folder of the installed package (an earlier install, or one npm wrote under another
+# umask). find -type f/-type d never matches a symbolic link and find never follows one, so no link, and nothing a link names, changes.
+# POSIX -perm -020/-002 (not GNU's /022), so it runs on macOS too. Afterwards nothing may be left writable by group or others.
+install_narrow() {
+  if [ ! -d "$1" ]; then
+    printf 'Installed package not found: %s\n' "$1" >&2
+    install_failed 1 '[2/4] locate the installed package'
+  fi
+  printf '\n[2/4] remove group and other write from %s (files and folders only, never a link)\n' "$1"
+  if find "$1" \( -type f -o -type d \) \( -perm -020 -o -perm -002 \) -exec chmod go-w {} +; then :; else
+    install_failed "$?" "[2/4] chmod go-w under $1"
+  fi
+  if install_left=$(find "$1" \( -type f -o -type d \) \( -perm -020 -o -perm -002 \) -print); then :; else
+    install_failed "$?" "[2/4] recount group or other write under $1"
+  fi
+  if [ -n "$install_left" ]; then
+    printf 'Still writable by group or others:\n%s\n' "$install_left" >&2
+    install_failed 1 "[2/4] remove group and other write under $1"
+  fi
+}
+
 install_main() {
   case "$#:$1" in
     0:|1:--dry-run) ;;
@@ -34,10 +55,12 @@ install_main() {
     'OpenRig install plan (macOS or Linux):' \
     '  [1/4] Check node and npm on PATH; print their versions.' \
     '  [2/4] npm install -g @openrig/cli' \
-    '        Installs the published CLI and dependencies into your npm global prefix.' \
+    '        Installs the published CLI and dependencies into your npm global prefix, under umask 022.' \
     '        npm prefix -g locates that installation; its bin/rig is used below.' \
     '        Run node "$(npm root -g)/@openrig/cli/scripts/check-abi.mjs" if present.' \
     '        Check Node/SQLite explicitly even if npm skipped postinstall; report if unavailable.' \
+    '        Remove group and other write from the installed package: its files and folders only, never a link.' \
+    '        A launch refuses a spec source in a folder others can change: after rig daemon start, rig doctor must pass spec_source_folders.' \
     '  [3/4] rig setup --dry-run' \
     "        Show the installed version's setup plan without applying it." \
     '  [4/4] rig setup' \
@@ -66,7 +89,12 @@ install_main() {
   done
   install_step 1/4 node --version
   install_step 1/4 npm --version
+  # workspaces-ix8: under a group-writable login umask (002) npm left the installed package 0775, and a launch then refuses the specs it
+  # ships (spec_source_folders, startup_source_untrusted). The install runs under 022; the caller's umask is restored for setup.
+  install_umask=$(umask)
+  umask 022
   install_step 2/4 npm install -g @openrig/cli
+  umask "$install_umask"
   if install_prefix=$(npm prefix -g); then :; else
     install_failed "$?" '[2/4] npm prefix -g'
   fi
@@ -80,7 +108,9 @@ install_main() {
   if install_modules=$(npm root -g); then :; else
     install_failed "$?" '[2/4] npm root -g'
   fi
-  install_checker="$install_modules/@openrig/cli/scripts/check-abi.mjs"
+  install_package="$install_modules/@openrig/cli"
+  install_narrow "$install_package"
+  install_checker="$install_package/scripts/check-abi.mjs"
   if [ -f "$install_checker" ]; then
     install_step 2/4 node "$install_checker"
     printf '\n%s\n' 'Node/SQLite compatibility check passed.'
@@ -90,6 +120,7 @@ install_main() {
   install_step 3/4 "$install_rig" setup --dry-run
   install_step 4/4 "$install_rig" setup
   printf '\n%s\n' 'Follow the next steps printed by rig setup: start the daemon, open the OpenRig view, then tell the operator what you want to build.'
+  printf '%s\n' 'Once the daemon runs, rig doctor must report spec_source_folders as pass (it reads the daemon; it has no row before then).'
 }
 
 # Setup prints policy guidance, not an input prompt. EOF keeps children from

@@ -117,7 +117,9 @@ Codex and may install a missing one, as described below. A failed step prints
 `rig setup` lists each sign-in under "Some steps need attention". If the only remaining failures are provider
 sign-ins, the install steps finished: sign in to each selected provider as below, then continue at
 [Start the kernel](#start-the-kernel-and-check-its-state). To install only what the selected providers need, go step
-by step instead:
+by step instead.
+
+Under a login umask that lets your group write (`002`, common on Linux), npm leaves the installed package writable by your group, and a launch then refuses the specs it ships (`rig doctor` reports `spec_source_folders` FAIL, `startup_source_untrusted`). Install with `(umask 022 && npm install -g @openrig/cli)`, or remove that write afterwards from the package's files and folders (never following a link) with `find "$(npm root -g)/@openrig/cli" \( -type f -o -type d \) \( -perm -020 -o -perm -002 \) -exec chmod go-w {} +`, and once the daemon runs (`rig daemon start`), check that `rig doctor` passes `spec_source_folders`; it reads the daemon, so it has no such row before. The install script in this repository, `scripts/install.sh`, installs under umask 022, removes that write and stops if any is left.
 
 ### Choose your providers
 
@@ -125,7 +127,7 @@ Ask: **“Which working account do you want this team to use: Claude Code, Codex
 or both?”** Reuse an explicit choice already made. Recommend the account the
 user already has working; a second subscription is not a prerequisite.
 
-Install OpenRig (`npm install -g @openrig/cli`) and check `hc --version`. With npm 11 or later, an `npm warn install-scripts` line for `@openrig/cli` is expected: the postinstall Node.js and SQLite check was skipped, and the CLI runs it itself at its first run (and `rig doctor` every time). Check **only the selected providers**:
+Install OpenRig (`(umask 022 && npm install -g @openrig/cli)`; see above) and check `hc --version`. With npm 11 or later, an `npm warn install-scripts` line for `@openrig/cli` is expected: the postinstall Node.js and SQLite check was skipped, and the CLI runs it itself at its first run (and `rig doctor` every time). Check **only the selected providers**:
 
 - Claude Code: `claude --version` and `claude auth status`. If sign-in is missing,
   ask once: “Please run `claude auth login` in your launch environment.”

@@ -24,6 +24,11 @@ function fixture(t, overrides = {}) {
   const modules = path.join(dir, "global modules with spaces");
   const checker = path.join(modules, "@openrig", "cli", "scripts", "check-abi.mjs");
   fs.mkdirSync(bin);
+  // workspaces-ix8: the narrowing runs the host's own find and chmod (the PATH here is only this folder).
+  for (const tool of ["find", "chmod"]) {
+    const real = spawnSync("/bin/sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
+    fs.symlinkSync(real, path.join(bin, tool));
+  }
   fs.mkdirSync(path.join(prefix, "bin"), { recursive: true });
   fs.mkdirSync(path.dirname(checker), { recursive: true });
   fs.writeFileSync(checker, `import fs from "node:fs";
@@ -39,6 +44,7 @@ printf 'npm:%s\n' "$*" >>"$TEST_LOG"
 case "$*" in
   --version) printf '%s\n' "$TEST_NPM_VERSION" ;;
   'install -g @openrig/cli')
+    printf 'npm-umask:%s\n' "$(umask)" >>"$TEST_LOG"
     if [ "$SKIP_POSTINSTALL" = 1 ]; then printf 'npm warn install-scripts postinstall skipped\n' >&2; fi
     printf 'npm native output\n'; printf 'npm native error\n' >&2; exit "\${INSTALL_EXIT:-0}" ;;
   'prefix -g') printf '%s\n' "$TEST_PREFIX"; exit "\${PREFIX_EXIT:-0}" ;;
@@ -52,14 +58,18 @@ printf 'installed:%s\n' "$*" >>"$TEST_LOG"
 if read -r answer; then printf 'unexpected stdin\n' >&2; exit 92; fi
 case "$*" in
   'setup --dry-run') printf 'setup preview\n'; exit "\${PREVIEW_EXIT:-0}" ;;
-  setup) printf 'setup native output\n'; printf 'setup native error\n' >&2
+  setup) printf 'setup-umask:%s\n' "$(umask)" >>"$TEST_LOG"; printf 'setup native output\n'; printf 'setup native error\n' >&2
     printf 'Next steps: choose providers, then rig up\n'; exit "\${SETUP_EXIT:-0}" ;;
   *) exit 93 ;;
 esac`);
   const env = { PATH: bin, HOME: dir, TEST_PREFIX: prefix, TEST_MODULES: modules, TEST_NODE: process.execPath, TEST_NPM_VERSION: "10.9.4", TEST_LOG: path.join(dir, "calls"), ...overrides };
-  return { dir, bin, prefix, checker, env,
+  const pkg = path.join(modules, "@openrig", "cli");
+  return { dir, bin, prefix, checker, pkg, env,
     calls: () => fs.existsSync(env.TEST_LOG) ? fs.readFileSync(env.TEST_LOG, "utf8").trim().split("\n") : [],
+    // The call log without the umask lines (rows about the umask read those themselves).
+    steps: () => (fs.existsSync(env.TEST_LOG) ? fs.readFileSync(env.TEST_LOG, "utf8").trim().split("\n") : []).filter(x => !/^(npm|setup)-umask:/.test(x)),
     run: (...args) => spawnSync("/bin/sh", [script, ...args], { env, encoding: "utf8", timeout: 10000 }),
+    runUnderUmask: (mask, ...args) => spawnSync("/bin/sh", ["-c", `umask ${mask}; exec /bin/sh "$0" "$@"`, script, ...args], { env, encoding: "utf8", timeout: 10000 }),
   };
 }
 
@@ -70,7 +80,7 @@ test("dry run needs no tools and only prints the complete plan", t => {
   f.env.PATH = path.join(f.dir, "absent");
   const r = f.run("--dry-run");
   assert.equal(r.status, 0, r.stderr);
-  for (const text of ["[1/4]", "npm install -g @openrig/cli", "npm root -g", "scripts/check-abi.mjs", "even if npm skipped postinstall", "rig setup --dry-run", "[4/4] rig setup", "both Claude Code and Codex", "rig setup installs herdr by default", "unavailable herdr install is a warning", "rig setup --ghostty attempts it after acceptance", "launch a team or open a kernel conversation", "Dry run:", ...nodeAdvice]) assert.ok(r.stdout.includes(text), text);
+  for (const text of ["[1/4]", "npm install -g @openrig/cli", "under umask 022", "Remove group and other write from the installed package: its files and folders only, never a link.", "after rig daemon start, rig doctor must pass spec_source_folders", "npm root -g", "scripts/check-abi.mjs", "even if npm skipped postinstall", "rig setup --dry-run", "[4/4] rig setup", "both Claude Code and Codex", "rig setup installs herdr by default", "unavailable herdr install is a warning", "rig setup --ghostty attempts it after acceptance", "launch a team or open a kernel conversation", "Dry run:", ...nodeAdvice]) assert.ok(r.stdout.includes(text), text);
   assert.deepEqual(f.calls(), []);
 });
 
@@ -115,7 +125,7 @@ test("installed rig wins over stale PATH and a prefix containing spaces works", 
   const f = fixture(t);
   const r = f.run();
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(f.calls(), ["node:--version", "npm:--version", "npm:install -g @openrig/cli", "npm:prefix -g", "npm:root -g", `node:${f.checker}`, "abi:check", "installed:setup --dry-run", "installed:setup"]);
+  assert.deepEqual(f.steps(), ["node:--version", "npm:--version", "npm:install -g @openrig/cli", "npm:prefix -g", "npm:root -g", `node:${f.checker}`, "abi:check", "installed:setup --dry-run", "installed:setup"]);
   assert.match(r.stdout, /choose providers, then rig up/);
   assert.match(r.stderr, /setup native error/);
 });
@@ -172,4 +182,70 @@ test("the actual HTTP download piped to sh preserves setup failure", async t => 
   assert.match(stderr, /setup native error/);
   assert.match(stderr, /FAILED \[4\/4\].*exit 43/);
   assert.ok(!f.calls().includes("STALE"));
+});
+
+// workspaces-ix8: after the release-7 deploy, the installed @openrig/cli was 0775 (an npm global install under umask 002), and a launch
+// refused the specs it ships (rig doctor spec_source_folders FAIL, startup_source_untrusted).
+const mode = (p) => fs.lstatSync(p).mode & 0o777;
+
+test("a group-writable installed package is narrowed: files and folders lose group and other write, links and what they name do not change", t => {
+  const f = fixture(t);
+  const specs = path.join(f.pkg, "daemon", "specs");
+  fs.mkdirSync(specs, { recursive: true });
+  const spec = path.join(specs, "rig.yaml");
+  fs.writeFileSync(spec, "name: x\n");
+  const open = path.join(f.pkg, "open.txt");
+  fs.writeFileSync(open, "x\n");
+  // What links inside the package point to, outside it: they must keep their modes.
+  const outsideFile = path.join(f.dir, "outside-file");
+  const outsideDir = path.join(f.dir, "outside-dir");
+  fs.writeFileSync(outsideFile, "keep\n");
+  fs.mkdirSync(outsideDir);
+  fs.symlinkSync(outsideFile, path.join(f.pkg, "link-to-file"));
+  fs.symlinkSync(outsideDir, path.join(f.pkg, "link-to-dir"));
+  for (const [p, m] of [[specs, 0o775], [path.join(f.pkg, "daemon"), 0o775], [f.pkg, 0o777], [spec, 0o664], [open, 0o666], [outsideFile, 0o666], [outsideDir, 0o777]]) fs.chmodSync(p, m);
+  const r = f.run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(mode(specs).toString(8), "755");
+  assert.equal(mode(path.join(f.pkg, "daemon")).toString(8), "755");
+  assert.equal(mode(f.pkg).toString(8), "755");
+  assert.equal(mode(spec).toString(8), "644");
+  assert.equal(mode(open).toString(8), "644");
+  assert.equal(mode(outsideFile).toString(8), "666");
+  assert.equal(mode(outsideDir).toString(8), "777");
+  assert.ok(fs.lstatSync(path.join(f.pkg, "link-to-file")).isSymbolicLink());
+  assert.ok(fs.lstatSync(path.join(f.pkg, "link-to-dir")).isSymbolicLink());
+  assert.match(r.stdout, /remove group and other write from .*files and folders only, never a link/);
+});
+
+test("npm install runs under umask 022, and the caller's own umask is back for rig setup", t => {
+  const f = fixture(t);
+  const r = f.runUnderUmask("002");
+  assert.equal(r.status, 0, r.stderr);
+  const calls = f.calls();
+  assert.ok(calls.includes("npm-umask:0022"), calls.join("\n"));
+  assert.ok(calls.includes("setup-umask:0002"), calls.join("\n"));
+});
+
+test("the install never runs rig doctor: its spec_source_folders row reads the daemon, which is not running yet", t => {
+  const f = fixture(t);
+  const r = f.run();
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!f.steps().some(x => x.startsWith("installed:doctor")), f.steps().join("\n"));
+  assert.match(r.stdout, /Once the daemon runs, rig doctor must report spec_source_folders as pass/);
+});
+
+test("anything still writable by group or others after the narrowing fails the install, naming it", t => {
+  const f = fixture(t);
+  fs.unlinkSync(path.join(f.bin, "chmod"));
+  fs.writeFileSync(path.join(f.bin, "chmod"), "#!/bin/sh\nexit 0\n", { mode: 0o755 }); // a chmod that changes nothing
+  const open = path.join(f.pkg, "open.txt");
+  fs.writeFileSync(open, "x\n");
+  fs.chmodSync(open, 0o666);
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /Still writable by group or others:/);
+  assert.ok(r.stderr.includes(open), r.stderr);
+  assert.match(r.stderr, /FAILED \[2\/4\] remove group and other write under/);
+  assert.ok(!f.steps().includes("installed:setup"));
 });
