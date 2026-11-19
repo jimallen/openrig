@@ -199,7 +199,8 @@ export const sliceList: SliceListResponse = {
 export interface TwinFeedEvent { type: string; seq: number; createdAt: string; [key: string]: unknown; }
 export const feedEvents: TwinFeedEvent[] = [
   // workspaces-tfl: a shipped card naming a slice with a proof packet (fixtures-coverage.ts proofDetailByName), so the feed
-  // shows a proof preview and its thumbnail opens ProofImageViewer.
+  // shows a proof preview and its thumbnail opens ProofImageViewer. Feed.tsx's sliceForCard matches the slice by tag or by its
+  // name in the summary; this card carries both, so either alone is enough (measured: without the tag the viewer still opens).
   { type: "queue.delivery.closed", seq: 105, createdAt: "2025-09-01T02:10:00.000Z", summary: "Shipped EX.1.0.0.01 with its proof packet", sourceSession: "coordinator@acme-build", rigId: "rig_alpha", qitemId: "wf-demo-proof", state: "closed", closureReason: "handed_off_to", tags: ["EX.1.0.0.01"] },
   { type: "queue.updated", seq: 104, createdAt: "2025-09-01T02:05:00.000Z", summary: "Example item: hardest-first checkpoint delivered", sourceSession: "builder2@acme-build", destinationSession: "coordinator@acme-build", rigId: "rig_alpha", qitemId: "wf-demo-002", state: "in_progress", priority: "routine" },
   { type: "queue.delivery.closed", seq: 103, createdAt: "2025-09-01T01:55:00.000Z", summary: "Example merge: seat-scoped post-compaction restore", sourceSession: "coordinator@acme-build", rigId: "rig_alpha", qitemId: "wf-demo-001", state: "closed", closureReason: "handed_off_to" },
