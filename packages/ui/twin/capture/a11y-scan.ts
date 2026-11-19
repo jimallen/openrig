@@ -12,6 +12,16 @@
 //   [--build-timeout-ms <ms>]  how long one twin:build may take (default 600000), the same way.
 //   --no-sandbox: pass it where Chrome cannot use its sandbox (a host with unprivileged user namespaces disabled, e.g.
 //   Ubuntu 23.10+). The page is the twin's own file:// build.
+//
+// The regression gate (workspaces-e7e; the pure half is a11y-baseline.ts):
+//   --check   compare the run with the baseline. Exit 0: pass. Exit 1: drift, and only drift (a violation not in the
+//             baseline, or a baseline entry no longer violated). Exit 2: the run cannot judge (a scan failed or did not
+//             run, Chrome did not start, a bad flag, no baseline file), so a merge script never reads a broken browser as a
+//             regression.
+//   --update  rewrite the baseline to this run; it only shrinks. Add --accept-new to record new violations (a reviewed
+//             decision). Exit codes as for --check.
+//   [--baseline <file>]  default test/a11y-baseline.json (under packages/ui).
+//   --check and --update need the whole scan, so neither takes --only.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -20,18 +30,22 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileProblem, reap, startToken, type ProcessIdentity } from "./owned-chrome.js";
 import { DIALOGS_NOT_SCANNED, NOT_SCANNED, SURFACES, crashMessage, renderMarkdown, summarizeByRule, type ScanRecord, type Surface, type Theme, type Violation } from "./a11y-report.js";
+import { THEMES, gateOutcome, parseBaseline, type A11yBaseline, type GateMode } from "./a11y-baseline.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const UI_DIR = path.resolve(__dirname, "..", "..");
 const INTENT = path.join(UI_DIR, "twin-out", "intent.html");
-const THEMES: Theme[] = ["light", "dark"];
+const DEFAULT_BASELINE = path.join(UI_DIR, "test", "a11y-baseline.json");
 const SETTLE_QUIET_MS = 1500;
 const SETTLE_MAX_MS = 20_000;
 const OPEN_MAX_MS = 10_000;
 
+/** Under --check or --update every failure that is not drift is "cannot judge" (exit 2); otherwise the scanner's exit 1. */
+const GATED = process.argv.includes("--check") || process.argv.includes("--update");
+
 function fail(msg: string): never {
   process.stderr.write(`twin:a11y FAILED — ${msg}\n`);
-  process.exit(1);
+  process.exit(GATED ? 2 : 1);
 }
 
 function parseArgs(argv: string[]) {
@@ -48,9 +62,14 @@ function parseArgs(argv: string[]) {
     if (!Number.isInteger(v) || v <= 0) fail(`--${flag} must be a positive integer`);
     return v;
   };
+  if ("check" in out && "update" in out) fail("--check and --update are separate runs: pass one");
+  const mode: GateMode | null = "check" in out ? "check" : "update" in out ? "update" : null;
+  if (mode && out["only"] !== undefined) fail(`--${mode} needs the whole scan, so it does not take --only`);
+  if ("accept-new" in out && mode !== "update") fail("--accept-new only goes with --update");
   return {
     out: path.resolve(out["out"]), chrome: out["chrome"] || undefined, noSandbox: "no-sandbox" in out, only: out["only"] ? out["only"].split(",") : null,
     startTimeoutMs: ms("start-timeout-ms", 20_000), surfaceTimeoutMs: ms("surface-timeout-ms", 120_000), buildTimeoutMs: ms("build-timeout-ms", 600_000),
+    mode, acceptNew: "accept-new" in out, baseline: out["baseline"] ? path.resolve(out["baseline"]) : DEFAULT_BASELINE,
   };
 }
 
@@ -234,6 +253,16 @@ async function main() {
   const commit = spawnSync("git", ["rev-parse", "HEAD"], { cwd: UI_DIR, encoding: "utf8" }).stdout.trim() || "unknown";
   const surfaces = args.only ? SURFACES.filter((s) => args.only!.includes(s.id)) : SURFACES;
   if (surfaces.length === 0) fail("--only matched no surface");
+  // Read before the scan: a missing or malformed baseline is known in a second, not after the whole run. --update may start
+  // from no file (an empty baseline); --check may not.
+  let baseline: A11yBaseline = {};
+  if (args.mode) {
+    if (existsSync(args.baseline)) {
+      try { baseline = parseBaseline(readFileSync(args.baseline, "utf8")); } catch (e) { fail(`${args.baseline}: ${(e as Error).message}`); }
+    } else if (args.mode === "check") {
+      fail(`no baseline at ${args.baseline}`);
+    }
+  }
   mkdirSync(args.out, { recursive: true });
   const held: Held = {};
   let cdp: Cdp | undefined;
@@ -274,6 +303,12 @@ async function main() {
     }
     cdp?.close();
     await release(held);
+  }
+  if (args.mode) {
+    const outcome = gateOutcome(args.mode, records, baseline, surfaces, args.acceptNew);
+    if (outcome.write !== undefined) writeFileSync(args.baseline, outcome.write);
+    (outcome.exitCode === 0 ? process.stdout : process.stderr).write(outcome.message + "\n");
+    process.exitCode = outcome.exitCode;
   }
 }
 

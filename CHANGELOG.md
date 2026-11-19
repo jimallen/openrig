@@ -30,6 +30,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now a Pi launch declares its gate before its command is typed, so pump messages wait as `runner_starting` until the runner reads its input, and every direct send refuses with nothing typed. Ids the daemon builds from a session name or a queue item id carry that part in the marker alphabet (`dev@rig` becomes `dev_40rig`): the model monitor's notice, each recipient's id in a `rig send --id` fan-out, and a queue item's nudge and wake ids.
 - Behaviour change, upgrade edge: ids stored before the upgrade are not aliased to their new form. A `rig send --id` retry that itself spans the upgrade (sent under the same id once before and once after) may be delivered twice, because the pre-upgrade row keeps its `@` id and the retry gets the new one.
 
+### The UI accessibility scan is a regression gate: `twin:a11y --check` against a committed baseline (workspaces-e7e)
+
+- Symptom: the twin accessibility scan (`npm run twin:a11y`) only wrote a report. Nothing failed when a fixed axe rule came back, and no CI job runs the scan.
+- Now `packages/ui/test/a11y-baseline.json` records every violation the scan accepts (per rule, surface and theme, the offending selectors), and `twin:a11y --check` compares a full run with it. It exits 0 on a match; 1 on drift only (a violation not in the baseline, or a baseline entry no longer violated); and 2 when the run cannot judge (a failed or missing scan, Chrome not starting, no baseline, a bad flag), so a broken browser never reads as a regression.
+- `--update` rewrites the baseline, but only downwards. It refuses an incomplete run, and a new violation needs `--accept-new` as well. Both modes refuse `--only`.
+- The baseline starts with the 116 `label-content-name-mismatch` elements on 13 surfaces that remain at release-7 642b92090; no other default rule is violated there. The decision logic is pure and tested in `npm test` (`test/a11y-baseline.test.ts`). The browser run takes about 15 minutes and is a pre-merge step for UI changes (twin README, test-layers).
+
 ### A seat whose guard cannot run refuses kill commands, and `rig doctor` names it (workspaces-o9o.173)
 
 - Symptom: when a Claude seat's rig-body guard could not run (its node or guard script missing, for example after a node upgrade removed the daemon's node, or the guard crashing or timing out), the wrapper's degraded check refused only a `rig` command with a backtick or `$(`. Every other command ran, broad kills included: `pkill -f vitest` stopped other seats' processes as if no guard existed.

@@ -1,0 +1,172 @@
+{
+  "label-content-name-mismatch": {
+    "/ [dark]": [
+      "a[data-testid=\"dashboard-card-01\"]",
+      "a[data-testid=\"dashboard-card-02\"]",
+      "a[data-testid=\"dashboard-card-03\"]",
+      "a[data-testid=\"dashboard-card-04\"]",
+      "a[data-testid=\"dashboard-card-05\"]",
+      "a[data-testid=\"dashboard-card-06\"]"
+    ],
+    "/ [light]": [
+      "a[data-testid=\"dashboard-card-01\"]",
+      "a[data-testid=\"dashboard-card-02\"]",
+      "a[data-testid=\"dashboard-card-03\"]",
+      "a[data-testid=\"dashboard-card-04\"]",
+      "a[data-testid=\"dashboard-card-05\"]",
+      "a[data-testid=\"dashboard-card-06\"]"
+    ],
+    "/progress [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/progress [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project/mission/release-1.0.0 [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project/mission/release-1.0.0 [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project/slice/EX.1.0.0.01 [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project/slice/EX.1.0.0.01 [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project/slice/EX.2.0.0.07 [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/project/slice/EX.2.0.0.07 [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/rigs/rig_alpha/nodes/lead.coordinator [dark]": [
+      ".w-max"
+    ],
+    "/rigs/rig_alpha/nodes/lead.coordinator [light]": [
+      ".w-max"
+    ],
+    "/slices [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/slices [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/slices/EX.1.0.0.01 [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/slices/EX.1.0.0.01 [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/steering [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/steering [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "/topology/seat/rig_alpha/lead.coordinator [dark]": [
+      ".w-max"
+    ],
+    "/topology/seat/rig_alpha/lead.coordinator [light]": [
+      ".w-max"
+    ],
+    "dialog: file drawer (SharedDetailDrawer file) [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "dialog: file drawer (SharedDetailDrawer file) [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "dialog: image lightbox (Lightbox) [dark]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ],
+    "dialog: image lightbox (Lightbox) [light]": [
+      "a[data-testid=\"project-slice-EX.1.0.0.01\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.02\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.03\"]",
+      "a[data-testid=\"project-slice-EX.1.0.0.04\"]",
+      "a[data-testid=\"project-slice-EX.2.0.0.07\"]"
+    ]
+  }
+}

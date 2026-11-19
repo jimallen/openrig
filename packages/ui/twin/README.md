@@ -82,6 +82,33 @@ hit) and `a11y-report.json`.
 - It is a manual script, not part of `npm test` (one twin build per route). The fast check that axe runs at all,
   `test/a11y-axe.test.tsx`, is part of `npm test`.
 
+### The regression gate: `--check` against `test/a11y-baseline.json` (workspaces-e7e)
+
+```
+CHROME_BIN=<chrome> npm run twin:a11y -- --out <dir> --check [--no-sandbox] [--baseline <file>]
+```
+
+`test/a11y-baseline.json` records every violation the scan accepts today: per axe rule, per scan (`<surface> [<theme>]`),
+the offending elements' selectors. `--check` runs the whole scan and compares:
+
+| Exit | Meaning |
+|---|---|
+| 0 | Pass: every violation is in the baseline, and every baseline entry is still violated. |
+| 1 | Drift, and only drift: a violation not in the baseline (a fixed rule came back, or a new one), or a baseline entry no longer violated (stale). |
+| 2 | Cannot judge: a scan failed or did not run, Chrome did not start, no baseline file, or a bad flag. Never read this as a regression. |
+
+- **The baseline only shrinks.** `--update` (instead of `--check`) rewrites it from the run, refuses an incomplete run, and
+  refuses a new violation unless `--accept-new` is given too. Recording a new violation is a reviewed decision, never a way to
+  turn a red gate green.
+- **Stale fails.** The change that fixes a baselined violation shrinks the baseline (`--update`) in the same change.
+- `--check` and `--update` need the whole scan, so they refuse `--only`.
+- The decision is pure and unit-tested without a browser (`twin/capture/a11y-baseline.ts`, `test/a11y-baseline.test.ts`,
+  part of `npm test`, which also fails on a baseline that is not in canonical form or names a scan the gate does not run).
+- The browser run takes about 15 minutes and needs Chrome, so it is not part of `npm test`: run it before merging a change
+  to `packages/ui`, on a machine shared by several agents under its heavy-job queue.
+- Selectors come from axe and can change when a baselined element's markup changes; that reads as one new and one stale
+  entry. Re-run `--update` once the change is reviewed.
+
 ## Known follow-up
 
 Graph rigNode badges read STALE/UNKNOWN — the per-node LIVE activity comes from the SSE
