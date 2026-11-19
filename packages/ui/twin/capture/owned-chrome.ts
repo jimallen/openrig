@@ -116,8 +116,15 @@ function reapWhenGone(argv: string[]): void {
   if (!owner.start || !profile || !tmpRoot) return;
   let chrome: ProcessIdentity | undefined;
   let done = false;
+  // workspaces-cvt: an owner gone at a look is reaped once its end of the pipe has closed, so a "chrome" line already in the pipe is read
+  // first. Under load this reaper can finish booting after its scanner was killed; reaping on that first look discarded the handover,
+  // and a Chrome process without the profile flag was never signalled. A pipe that never closes (its end inherited elsewhere) holds the
+  // reap back by one tick, not more.
+  let inputClosed = false;
+  let goneSeen = false;
   const check = () => {
     if (done || startToken(owner.pid) === owner.start) return;
+    if (!inputClosed && !goneSeen) { goneSeen = true; return; }
     done = true;
     clearInterval(timer);
     reap({ profile, tmpRoot, ...(chrome ? { chrome } : {}) });
@@ -133,8 +140,9 @@ function reapWhenGone(argv: string[]): void {
       if (m) chrome = { pid: Number(m[1]), start: m[2]! };
     }
   });
-  process.stdin.on("end", check); // the scanner's end of the pipe closed: look now, not at the next tick
-  process.stdin.on("error", check);
+  const closed = () => { inputClosed = true; check(); };
+  process.stdin.on("end", closed); // the scanner's end of the pipe closed: look now, not at the next tick
+  process.stdin.on("error", closed);
   const timer = setInterval(check, 1000);
   check();
 }
