@@ -773,14 +773,18 @@ function gitViolations(res, words) {
   // `--config-env`, or a GIT_CONFIG_* env assignment — is refused on ANY git command, protected or not: the guard
   // cannot compute git's FINAL effective config from such a command, so it fails closed. (`words` is the command's
   // original words, which still carry leading env assignments that resolve() strips from `res.args`.)
-  let injected = (words || args).some((w) => !w.expands && GIT_CONFIG_ENV_RE.test(w.text));
+  // Jim 2026-11-19 ("refuse computed values"): a GIT_CONFIG_* env assignment refuses whether its value is literal or
+  // COMPUTED ($(...), backticks, a variable) — the shell expands it before git, so the guard cannot read the effective
+  // config. The NAME prefix is literal, so the regex matches regardless of the value.
+  let injected = (words || args).some((w) => GIT_CONFIG_ENV_RE.test(w.text));
   let finalHooksPath;            // the value of the LAST -c core.hooksPath=... (git uses the last); undefined = unset
   let i = 0;
   for (; i < args.length; i++) {
     const t = args[i].text;
     let pairText = null;
-    if (t === "-c" && args[i + 1] && !args[i + 1].expands) { pairText = args[i + 1].text; i++; }
-    else if (t.startsWith("-c") && t.length > 2 && !args[i].expands) pairText = t.slice(2);
+    // git's -c is always two tokens (`-c name=value`); it rejects a glued `-ccore...` ("unknown option"), so there is
+    // no glued form to parse. A -c with a COMPUTED value ($(...), backtick, variable) refuses (Jim 2026-11-19).
+    if (t === "-c" && args[i + 1]) { const v = args[i + 1]; if (v.expands || v.param) injected = true; else pairText = v.text; i++; }
     else if (t === "--config-env" || t.startsWith("--config-env=")) { injected = true; if (t === "--config-env") i++; continue; }
     else if (GIT_VALUED_GLOBAL.has(t)) { i++; continue; }  // a global option that takes the next token
     else if (t.startsWith("-")) continue;                  // another global flag

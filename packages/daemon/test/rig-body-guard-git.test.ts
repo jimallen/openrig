@@ -64,6 +64,18 @@ const DENY: Row[] = [
   { note: "-c alias.* on a non-protected command", cmd: "git -c alias.lg=log lg" },
   { note: "--config-env on a non-protected command", cmd: "git --config-env=core.hooksPath=HP status" },
   { note: "GIT_CONFIG_PARAMETERS on a non-protected command", cmd: "GIT_CONFIG_PARAMETERS=\"'x.y'='z'\" git status" },
+  // verify-sec attempt-3 / Jim "refuse computed values": a config injection whose VALUE is computed ($(...), backtick,
+  // variable) is expanded by the shell before git, so it is refused too — not dropped as unreadable.
+  { note: "computed GIT_CONFIG_PARAMETERS value", cmd: "GIT_CONFIG_PARAMETERS=\"$(printf \"'alias.run'='checkout'\")\" git run main" },
+  { note: "computed GIT_CONFIG_COUNT family value", cmd: "GIT_CONFIG_COUNT=\"$(printf 1)\" GIT_CONFIG_KEY_0=\"$(printf alias.run)\" GIT_CONFIG_VALUE_0=\"$(printf checkout)\" git run main" },
+  { note: "variable GIT_CONFIG_PARAMETERS value", cmd: "GIT_CONFIG_PARAMETERS=$P git run main" },
+  { note: "computed -c value ($())", cmd: "git -c \"alias.run=$(printf checkout)\" run main" },
+  { note: "backtick -c value", cmd: "git -c \"alias.x=`printf checkout`\" run main" },
+  { note: "variable -c value", cmd: "git -c \"core.hooksPath=$HP\" checkout main" },
+  // these uniquely exercise the computed--c branch: a whole-value computed -c on a NON-protected command, which reads
+  // as no parseable pair, so ONLY "refuse a computed -c" catches it (not the alias./hooksPath checks).
+  { note: "whole-value variable -c on a non-protected command", cmd: "git -c \"$GITCFG\" status" },
+  { note: "whole-value computed -c on a non-protected command", cmd: "git -c \"$(cat cfg)\" worktree list" },
 ];
 
 /** Every row must be allowed. */
