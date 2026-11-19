@@ -1,0 +1,88 @@
+// workspaces-tyh: the seat Bash guard refuses `git worktree add`, `git clone` and `git checkout` unless the command
+// disables git hooks with `-c core.hooksPath=/dev/null`. A global git hook on this host has side effects OUTSIDE the
+// repo: on 2026-11-19 a review worktree created without the override ran the global post-checkout hook, which pulled an
+// unrelated repo and reinstalled Claude plugins. The rule rides the shared path of rig-body-guard.cjs (the Claude
+// PreToolUse hook and the Pi tool_call extension), reading the shell structure the other rules read — quoting and
+// wrappers cannot hide it, and text that only mentions the verb (echo, grep) is not a command.
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+const here = dirname(fileURLToPath(import.meta.url));
+const pluginRoot = join(here, "..", "assets", "plugins", "openrig-core");
+const require = createRequire(import.meta.url);
+const guard = require(join(pluginRoot, "hooks", "scripts", "rig-body-guard.cjs")) as {
+  check: (command: unknown) => { block: boolean; violations: Array<{ kind: string; command: string | null }>; reason: string };
+  hookDecision: (raw: string) => { output: { hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string } } | null; note: string | null };
+};
+
+interface Row { cmd: string; note: string }
+
+/** Every row must be refused with kind "git-hooks". */
+const DENY: Row[] = [
+  { note: "the incident shape: worktree add with no override", cmd: "git worktree add ../.rig-worktrees/wt abc123" },
+  { note: "clone with no override", cmd: "git clone https://github.com/x/y.git" },
+  { note: "checkout with no override", cmd: "git checkout main" },
+  { note: "checkout -b", cmd: "git checkout -b feature" },
+  { note: "a quoted git name", cmd: "'git' worktree add wt" },
+  { note: "a quoted path argument", cmd: 'git worktree add "wt dir" main' },
+  { note: "a path-prefixed git", cmd: "/usr/bin/git clone url" },
+  { note: "behind the env wrapper", cmd: "env git worktree add wt" },
+  { note: "behind sudo", cmd: "sudo git clone url" },
+  { note: "behind nohup", cmd: "nohup git checkout main" },
+  { note: "hooksPath set but NOT disabled (points elsewhere)", cmd: "git -c core.hooksPath=/tmp/hooks worktree add wt" },
+  { note: "a -c that is not core.hooksPath", cmd: "git -c user.name=x worktree add wt" },
+  { note: "-C global option before the subcommand, no override", cmd: "git -C /repo checkout main" },
+  { note: "as the second command of a list", cmd: "cd /repo && git worktree add wt" },
+  { note: "worktree add with a quoted core.hooksPath pointing elsewhere", cmd: "git -c \"core.hooksPath=/tmp/h\" clone url" },
+];
+
+/** Every row must be allowed. */
+const ALLOW: Row[] = [
+  { note: "override present: worktree add", cmd: "git -c core.hooksPath=/dev/null worktree add ../.rig-worktrees/wt abc123" },
+  { note: "override present: clone", cmd: "git -c core.hooksPath=/dev/null clone https://github.com/x/y.git" },
+  { note: "override present: checkout", cmd: "git -c core.hooksPath=/dev/null checkout main" },
+  { note: "override, double-quoted pair", cmd: 'git -c "core.hooksPath=/dev/null" worktree add wt' },
+  { note: "override, single-quoted pair", cmd: "git -c 'core.hooksPath=/dev/null' checkout main" },
+  { note: "override with another global option", cmd: "git -c core.hooksPath=/dev/null -C /repo worktree add wt" },
+  { note: "override, config name is case-insensitive", cmd: "git -c CORE.hooksPath=/dev/null clone url" },
+  { note: "override behind sudo", cmd: "sudo git -c core.hooksPath=/dev/null clone url" },
+  // non-target git subcommands run no checkout hook
+  { note: "git status", cmd: "git status" },
+  { note: "git worktree list", cmd: "git worktree list" },
+  { note: "git worktree remove", cmd: "git worktree remove wt" },
+  { note: "git worktree prune", cmd: "git worktree prune" },
+  { note: "git commit", cmd: "git commit -m 'x'" },
+  { note: "git add", cmd: "git add -A" },
+  { note: "git log", cmd: "git log --oneline -5" },
+  // only mentioned as text, not run
+  { note: "echo mentions the verb", cmd: "echo git worktree add wt" },
+  { note: "grep for the verb", cmd: "grep -r 'git clone' ." },
+];
+
+describe("workspaces-tyh: the guard refuses git worktree add / clone / checkout without -c core.hooksPath=/dev/null", () => {
+  it.each(DENY.map((r) => [r.note, r] as const))("refuses: %s", (_note, row) => {
+    const verdict = guard.check(row.cmd);
+    expect(verdict.block, row.cmd).toBe(true);
+    expect(verdict.violations[0]?.kind, row.cmd).toBe("git-hooks");
+  });
+
+  it.each(ALLOW.map((r) => [r.note, r] as const))("allows: %s", (_note, row) => {
+    expect(guard.check(row.cmd), row.cmd).toMatchObject({ block: false });
+  });
+
+  it("the refusal says nothing ran and names the -c core.hooksPath=/dev/null fix", () => {
+    const reason = guard.check("git worktree add wt").reason;
+    expect(reason).toContain("BLOCKED this command before it ran. Nothing was executed.");
+    expect(reason).toMatch(/core\.hooksPath=\/dev\/null/);
+    expect(reason).toMatch(/hook/i);
+  });
+
+  it("the PreToolUse hook denies a bare worktree add and allows the overridden form", () => {
+    const deny = guard.hookDecision(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git worktree add wt" } }));
+    expect(deny.output?.hookSpecificOutput?.permissionDecision).toBe("deny");
+    const allow = guard.hookDecision(JSON.stringify({ tool_name: "Bash", tool_input: { command: "git -c core.hooksPath=/dev/null worktree add wt" } }));
+    expect(allow.output).toBeNull();
+  });
+});

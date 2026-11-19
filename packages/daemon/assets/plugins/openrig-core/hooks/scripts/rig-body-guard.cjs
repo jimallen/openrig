@@ -730,6 +730,45 @@ function killViolations(res) {
   return [];
 }
 
+// workspaces-tyh: git commands that run the host's git hooks (the post-checkout hook for worktree add / clone / checkout),
+// whose global hook on this host has side effects OUTSIDE the repo — on 2026-11-19 a review worktree add without the
+// override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins. Refused
+// unless the command disables hooks with `-c core.hooksPath=/dev/null`. Rides the same resolve() as the kill rules, so a
+// wrapper (sudo, env, nohup) or quoting the guard reads cannot hide it; text that only mentions the verb is not a command.
+const GIT_HOOK_SUBCOMMANDS = new Set(["clone", "checkout", "worktree"]);
+// git GLOBAL options (before the subcommand) that consume the NEXT token as their value.
+const GIT_VALUED_GLOBAL = new Set(["-c", "-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env", "--exec-path"]);
+
+/** True when a `-c` pair (name=value) disables git hooks: core.hooksPath (config names are case-insensitive) set to /dev/null. */
+function disablesGitHooks(pair) {
+  const eq = pair.indexOf("=");
+  return eq > 0 && pair.slice(0, eq).toLowerCase() === "core.hookspath" && pair.slice(eq + 1) === "/dev/null";
+}
+
+/** The git-hooks violations of one resolved simple command ({ name, args }): a `git worktree add`, `git clone` or
+ *  `git checkout` that does not carry `-c core.hooksPath=/dev/null`. */
+function gitViolations(res) {
+  if (!res || baseName(res.name) !== "git") return [];
+  const args = res.args;
+  let hooksDisabled = false;
+  let i = 0;
+  for (; i < args.length; i++) {
+    const t = args[i].text;
+    if (t === "-c") { const v = args[i + 1]; if (v && !v.expands && disablesGitHooks(v.text)) hooksDisabled = true; i++; continue; }
+    if (t.startsWith("-c") && t.length > 2 && !args[i].expands) { if (disablesGitHooks(t.slice(2))) hooksDisabled = true; continue; }
+    if (GIT_VALUED_GLOBAL.has(t)) { i++; continue; }  // a global option that takes the next token
+    if (t.startsWith("-")) continue;                  // another global flag
+    break;                                             // the first non-option word is the subcommand
+  }
+  const sub = i < args.length ? args[i].text : "";
+  if (!GIT_HOOK_SUBCOMMANDS.has(sub)) return [];
+  if (sub === "worktree") {
+    const next = args.slice(i + 1).find((a) => !a.text.startsWith("-"));   // only `worktree add` runs a checkout hook
+    if (!next || next.text !== "add") return [];
+  }
+  return hooksDisabled ? [] : [{ kind: "git-hooks", command: `git ${sub}` }];
+}
+
 /** A pgrep that selects by pattern (or pidof) feeding a later `xargs ... kill` in the same pipeline. */
 function selectsForXargs(res) {
   if (!res) return false;
@@ -921,6 +960,7 @@ function scanPipeline(cmds, resolved, from, to, depth, out) {
     if (!res) continue;
     if (res.scripts) for (const sw of res.scripts) scanScriptWords([sw], depth, out);
     for (const v of killViolations(res)) out.push(v);
+    for (const v of gitViolations(res)) out.push(v);
     if (patternFeed && (res.name === "xargs" || res.name === "parallel") && res.args.some((a) => !a.expands && baseName(a.text) === "kill")) {
       out.push({ kind: "kill-pattern", command: "kill" });
     }
@@ -963,6 +1003,11 @@ function scanPipeline(cmds, resolved, from, to, depth, out) {
       // a runner this guard does not model that runs a kill among its arguments (xargs pkill -f, find -exec pkill, docker exec c pkill -f)
       const kj = res.args.findIndex((a) => !a.expands && KILLERS.has(baseName(a.text)));
       if (kj >= 0) for (const v of killViolations({ name: baseName(res.args[kj].text), args: res.args.slice(kj + 1) })) out.push(v);
+    }
+    if (!handled && !NON_RUNNERS.has(res.name) && baseName(res.name) !== "git") {
+      // a runner this guard does not model that runs git among its arguments (xargs git worktree add, find -exec git checkout)
+      const gj = res.args.findIndex((a) => !a.expands && baseName(a.text) === "git");
+      if (gj >= 0) for (const v of gitViolations({ name: "git", args: res.args.slice(gj + 1) })) out.push(v);
     }
     if (!handled && !NON_RUNNERS.has(res.name)) {
       // OF-251 review F-1/F-3: a runner this guard does not model (find -exec, parallel, docker exec, script, tmux, ...): `rig <guarded command> ...` among its
@@ -1060,9 +1105,19 @@ function killRefusal(kind) {
   ].join("\n");
 }
 
+function gitRefusal(command) {
+  const sub = command.startsWith("git ") ? command.slice(4) : "<subcommand>";
+  return [
+    "rig-body-guard BLOCKED this command before it ran. Nothing was executed.",
+    `Why: \`${command}\` runs the host's git hooks (a post-checkout or post-clone hook), and a global git hook on this host has side effects OUTSIDE this repo. On 2026-11-19 a review worktree add without the override ran the global post-checkout hook, which pulled an unrelated repo and reinstalled Claude plugins.`,
+    `Fix: disable hooks for this one command with \`-c core.hooksPath=/dev/null\`: \`git -c core.hooksPath=/dev/null ${sub} ...\`.`,
+  ].join("\n");
+}
+
 function refusal(violations) {
   const first = violations[0];
   if (KILL_KINDS.has(first.kind)) return killRefusal(first.kind);
+  if (first.kind === "git-hooks") return gitRefusal(first.command);
   const cmd = first.command ? `rig ${first.command}` : "a rig command";
   const spec = first.command && MESSAGE_COMMANDS[first.command];
   const why = {
