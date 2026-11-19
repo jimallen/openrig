@@ -77,7 +77,7 @@ test("type-aware rules run on package sources (a floating promise in packages/tu
 
 test("every file goes to exactly one group, by folder, the rest to `rest`; a group with no files is not run", () => {
   const files = ["packages/daemon/src/a.ts", "packages/daemon/test/b.test.ts", "packages/daemon/scripts/c.mjs",
-    "packages/cli/src/d.ts", "packages/tui/src/e.ts", "packages/daemon-src-lookalike/f.ts", "scripts/g.mjs"];
+    "packages/cli/src/d.ts", "packages/tui/src/e.ts", "packages/cli-extra/f.ts", "scripts/g.mjs"];
   const runs = groupRuns(files, ["--max-warnings", "0"]);
   const filesOf = (run) => run.args.slice(run.args.indexOf("--") + 1);
   for (const run of runs) assert.deepEqual(run.args.slice(0, 3), ["--max-warnings", "0", "--"]);
@@ -86,7 +86,7 @@ test("every file goes to exactly one group, by folder, the rest to `rest`; a gro
     "daemon-test": ["packages/daemon/test/b.test.ts"],
     cli: ["packages/cli/src/d.ts"],
     tui: ["packages/tui/src/e.ts"],
-    rest: ["packages/daemon/scripts/c.mjs", "packages/daemon-src-lookalike/f.ts", "scripts/g.mjs"],
+    rest: ["packages/daemon/scripts/c.mjs", "packages/cli-extra/f.ts", "scripts/g.mjs"],   // cli-extra is not in packages/cli/
   });
   assert.deepEqual(runs.flatMap(filesOf).sort(), [...files].sort());
   assert.ok(GROUPS.some((g) => g.name === "ui") && !runs.some((r) => r.name === "ui"), "control: ui has no file here and is not run");
