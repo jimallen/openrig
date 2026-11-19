@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 it("keeps the TUI and return prompt after a real launch-group SIGINT, then restores normal SIGINT", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "tui-sig-"));
@@ -44,9 +45,9 @@ else if (process.argv[2] === 'up') {
   child.stdout.on("data", chunk => { output += String(chunk); });
   child.stderr.on("data", chunk => { errors += String(chunk); });
   async function until(check: () => boolean): Promise<void> {
-    const deadline = Date.now() + 8_000;
+    const bound = waitBound(8_000);
     while (!check()) {
-      if (child.exitCode !== null || child.signalCode !== null || Date.now() > deadline) throw new Error(`TUI did not reach expected frame: ${errors}\n${output.slice(-3000)}`);
+      if (child.exitCode !== null || child.signalCode !== null || bound.expired()) throw waitTimedOut(`TUI did not reach expected frame: ${errors}\n${output.slice(-3000)}`, bound);
       await new Promise(resolve => setTimeout(resolve, 20));
     }
   }
@@ -80,4 +81,4 @@ else if (process.argv[2] === 'up') {
     await new Promise<void>(resolve => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
   }
-}, 30_000);
+}, 30_000 * MAX_LOAD_SCALE);   // its waits stretch up to MAX_LOAD_SCALE under load (workspaces-0w6)

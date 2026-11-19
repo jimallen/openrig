@@ -22,7 +22,7 @@
 // helpers/scenario-surfaces and staging-docker-invoker's "parent did not end"; each sets its timer to its bound's scaled `bound.ms`.
 // A new one is not caught here.
 import { readdirSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -33,7 +33,7 @@ function testSources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = join(dir, e.name);
     if (e.isDirectory()) return e.name === "node_modules" ? [] : testSources(full);
-    return /\.(ts|mts|cts)$/.test(e.name) ? [full] : [];
+    return /\.(ts|mts|cts|tsx)$/.test(e.name) ? [full] : [];   // .tsx: the ui tests (workspaces-0w6)
   });
 }
 
@@ -52,7 +52,10 @@ const readsClock = (n: ts.Node): boolean => contains(n, (x) => ts.isCallExpressi
 /** A call of `expired()` or `attempts()` on a receiver whose type, through the TypeScript checker (not its spelling), is the WaitBound
  *  that helpers/wait-timeout.ts declares (verify-qa round 2: `other.expired()` on a foreign object, or an alias of one, is not the
  *  bound), and whose value waitBound() made (workspaces-3u9). */
-const inHelper = (d: ts.Node): boolean => d.getSourceFile().fileName.replace(/\\/g, "/").endsWith("/helpers/wait-timeout.ts");
+/** workspaces-0w6: the helper is this file's sibling helpers/wait-timeout.ts, by its full path (or the rows' in-memory copy of it), so
+ *  the tui, ui and cli tests share the one helper: a copy at any other path, even one named helpers/wait-timeout.ts, is not it. */
+const HELPER_PATHS = new Set([join(TEST_DIR, "helpers", "wait-timeout.ts").replace(/\\/g, "/"), "/mem/helpers/wait-timeout.ts"]);
+const inHelper = (d: ts.Node): boolean => HELPER_PATHS.has(d.getSourceFile().fileName.replace(/\\/g, "/"));
 /** Made by waitBound() (workspaces-3u9): a call that resolves, through the checker, to the waitBound declared in helpers/wait-timeout.ts,
  *  or a `const` whose initializer is one (followed through `const` aliases). The type alone is not enough: a hand-made object, a cast,
  *  a parameter, a reassignable `let` or another function's result can carry the type without being one waitBound() made. */
@@ -159,13 +162,20 @@ function clockGuards(n: ts.Node, stop: (p: ts.Node) => boolean): ts.Expression[]
 const isIntervalCallback = (p: ts.Node): boolean => ts.isFunctionLike(p) && ts.isCallExpression(p.parent) && callsNamed(p.parent, ["setInterval"]);
 
 /** evidenced: throws waitTimedOut with a bound scaled by load; unscaled: throws waitTimedOut but its guard or loop compares the raw
- *  clock or a fixed count instead of asking the bound (part 3); rethrow: hands back a caught failure as it is; bare: any other Error. */
-export interface WaitGiveUp { at: string; kind: "evidenced" | "unscaled" | "rethrow" | "bare" }
+ *  clock or a fixed count instead of asking the bound (part 3); rethrow: hands back a caught failure as it is; bare: any other Error;
+ *  fallthrough (workspaces-0w6): a loop whose own condition reads the clock and whose next statement is not a throw, so when the clock
+ *  runs out it gives up by falling through to whatever follows (an assertion, a return), with no evidence of how long it waited or
+ *  under what load. */
+export interface WaitGiveUp { at: string; kind: "evidenced" | "unscaled" | "rethrow" | "bare" | "fallthrough" }
 
 /** The declarations the in-memory rows type-check against: the real WaitBound's shape at helpers/wait-timeout.ts, and globals a row may
  *  use: `bound` (a WaitBound that waitBound() made), `other` (a foreign object with the same method names), `WB` (the WaitBound type). */
 const ROW_PRELUDE: Record<string, string> = {
   "/mem/helpers/wait-timeout.ts": "declare class WaitBound { #now: () => number; readonly deadline: number; readonly ms: number; expired(): boolean;"
+    + " attempts(n: number): number }\nexport type { WaitBound };\nexport declare function waitBound(ms: number): WaitBound;\n"
+    + "export declare function waitTimedOut(lead: string, bound: WaitBound, last?: string): Error;\n",
+  // workspaces-0w6: a byte-for-byte copy of the helper at another path; the census must not credit a bound made by its waitBound().
+  "/mem/copy/helpers/wait-timeout.ts": "declare class WaitBound { #now: () => number; readonly deadline: number; readonly ms: number; expired(): boolean;"
     + " attempts(n: number): number }\nexport type { WaitBound };\nexport declare function waitBound(ms: number): WaitBound;\n"
     + "export declare function waitTimedOut(lead: string, bound: WaitBound, last?: string): Error;\n",
   "/mem/globals.ts": "declare const waitBound: typeof import(\"./helpers/wait-timeout\").waitBound;\n"
@@ -193,10 +203,10 @@ function rowProgram(files: Record<string, string>): { program: ts.Program; names
   return { program: ts.createProgram(Object.keys(all), options, host), names: Object.keys(files).map((n) => `/mem/${n}`) };
 }
 
-/** The daemon's test project (tsconfig.test.json), type-checked as the type check does. */
-function testProgram(): ts.Program {
-  const configPath = join(TEST_DIR, "..", "tsconfig.test.json");
-  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, join(TEST_DIR, ".."));
+/** A package's test project (the daemon's tsconfig.test.json; tui, ui and cli's test/tsconfig.json), type-checked as the type check
+ *  does. */
+function testProgram(configPath: string): ts.Program {
+  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, dirname(configPath));
   return ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true });
 }
 
@@ -218,6 +228,15 @@ export function waitGiveUps(files: Record<string, string>, given?: { program: ts
       out.push({ at: `${file}:${src.getLineAndCharacterOfPosition(site.getStart(src)).line + 1}`, kind });
     };
     const visit = (n: ts.Node): void => {
+      const condition = isLoop(n) ? loopCondition(n) : undefined;   // `for (;;)` has none
+      if (isLoop(n) && condition && readsClock(condition)) {
+        const holder = n.parent;
+        const after = ts.isBlock(holder) || ts.isSourceFile(holder) || ts.isCaseOrDefaultClause(holder)
+          ? holder.statements[holder.statements.indexOf(n) + 1] : undefined;
+        if (!(after && ts.isThrowStatement(after))) {
+          out.push({ at: `${file}:${src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1}`, kind: "fallthrough" });
+        }
+      }
       if (ts.isThrowStatement(n)) {
         const holder = n.parent;
         const before = ts.isBlock(holder) || ts.isSourceFile(holder) ? holder.statements[holder.statements.indexOf(n) - 1] : undefined;
@@ -236,6 +255,44 @@ export function waitGiveUps(files: Record<string, string>, given?: { program: ts
 }
 
 const at = (rows: WaitGiveUp[], kind: WaitGiveUp["kind"]): string[] => rows.filter((r) => r.kind === kind).map((r) => r.at);
+const fileCounts = (sites: string[]): Record<string, number> =>
+  sites.reduce<Record<string, number>>((acc, site) => { const f = site.replace(/:\d+$/, ""); acc[f] = (acc[f] ?? 0) + 1; return acc; }, {});
+/** workspaces-0w6: the daemon's fall-through waits at release-7 e49450fdf, per file. Shrink-only (see the daemon census row). */
+const DAEMON_FALLTHROUGH: Record<string, number> = {
+  "claude-native-wiring.test.ts": 2,
+  "daemon-entrypoint-hermetic-env.test.ts": 1,
+  "event-loop-monitor.test.ts": 1,
+  "events-route.test.ts": 1,
+  "execution-view-responsive.test.ts": 1,
+  "harness/tmux-exec-load.ts": 1,
+  "hc-scratch.test.ts": 1,
+  "helpers/orphan-reaper.ts": 2,
+  "keep-capture-on-kill-failure.test.ts": 2,
+  "of119-pi-runner-main-wiring.test.ts": 2,
+  "omp-runner-early-exit.test.ts": 1,
+  "orphan-reaper.test.ts": 2,
+  "packages-routes.test.ts": 2,
+  "pi-runner-handshake-native.test.ts": 2,
+  "private-core-owner-death.real.test.ts": 1,
+  "proof-judgments.test.ts": 1,
+  "proof-source-watcher-evidence.test.ts": 2,
+  "provider-claude-usage.test.ts": 1,
+  "runner-hc-title.test.ts": 1,
+  "runner-interrupt-orphans.real.test.ts": 2,
+  "runner-pane-guard.real.test.ts": 1,
+  "runtime-probe-bound.test.ts": 4,
+  "seat-attention-reconciler.test.ts": 1,
+  "seat-hc-status.real.test.ts": 1,
+  "session-transport.test.ts": 2,
+  "shell-paste-race.real.test.ts": 1,
+  "stub-launch-failure.test.ts": 1,
+  "stub-preseed.test.ts": 1,
+  "tmux-parent-env-hook-native.test.ts": 1,
+  "transcript-boundary-dedup.test.ts": 2,
+  "transcript-capture-native.test.ts": 3,
+  "transcript-seat-env-native.test.ts": 1,
+  "views-routes.test.ts": 2,
+};
 
 describe("workspaces-o9o.179: no daemon test wait gives up without its evidence", () => {
   it("the scanner finds each give-up shape and tells a scaled waitTimedOut, an unscaled one, a rethrow and a bare Error apart (its own controls)", () => {
@@ -293,6 +350,12 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
       "retry.ts": "async function w() { for (let i = 0; i < 3; i++) { if (await probe()) return; }\nthrow new Error('x'); }",
       "failure.ts": "async function w() { for (;;) { if (bad()) throw new Error('x'); if (Date.now() > end) return; await nap(); } }",
       "oneshot.ts": "new Promise((_, reject) => setTimeout(() => { if (Date.now() > 0) reject(new Error('late')); }, 9));",
+      // workspaces-0w6: a loop that reads the clock in its own condition and then falls through instead of throwing.
+      "fallthrough.ts": "async function w() {\n  const end = Date.now() + 9;\n  while (!ok() && Date.now() < end) await nap();\n  expect(ok()).toBe(true);\n}",
+      "fallthrough-bound.ts": "async function w() {\n  while (!ok() && !bound.expired()) await nap();\n  return ok();\n}",
+      "fallthrough-last.ts": "async function w() {\n  for (let t = Date.now(); Date.now() - t < 9;) await nap();\n}",
+      "fallthrough-case.ts": "async function w(k: number) {\n  switch (k) { case 1: while (Date.now() < end) await nap(); break; }\n}",
+      "copied.ts": "import { waitBound, waitTimedOut } from \"./copy/helpers/wait-timeout\";\nasync function w() { const b25 = waitBound(9); for (;;) { if (b25.expired()) throw waitTimedOut('x', b25); await nap(); } }",
     });
     expect(rows).toEqual([
       { at: "clock.ts:1", kind: "bare" },
@@ -338,6 +401,11 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
       { at: "clock-loop.ts:1", kind: "bare" },
       { at: "interval.ts:1", kind: "bare" },
       { at: "rethrow.ts:1", kind: "rethrow" },
+      { at: "fallthrough.ts:3", kind: "fallthrough" },
+      { at: "fallthrough-bound.ts:2", kind: "fallthrough" },   // asking the bound does not help: the give-up must throw its evidence
+      { at: "fallthrough-last.ts:2", kind: "fallthrough" },    // nothing after the loop at all
+      { at: "fallthrough-case.ts:2", kind: "fallthrough" },
+      { at: "copied.ts:2", kind: "unscaled" },   // a copy of the helper at another path is not the helper: its bound is not credited (0w6)
     ]);
   });
 
@@ -434,7 +502,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
   it("every wait in the daemon tests gives up through waitTimedOut", () => {
     const fileNames = testSources(TEST_DIR);
     expect(fileNames.length).toBeGreaterThan(1000);   // the population scanned, so a clean result is not an empty walk
-    const program = testProgram();
+    const program = testProgram(join(TEST_DIR, "..", "tsconfig.test.json"));
     expect(fileNames.filter((f) => !program.getSourceFile(f))).toEqual([]);   // every test source is type-checked, none skipped
     const rows = waitGiveUps({}, { program, fileNames, root: TEST_DIR });
     expect(at(rows, "bare")).toEqual([]);
@@ -442,5 +510,32 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     expect(at(rows, "evidenced").length).toBeGreaterThanOrEqual(40);   // the give-ups found, so a clean result is not a blind scanner
     // Rethrows hand back the failure the wait last saw (an assertion's diff; the CLI's own error after its retries), kept as it is.
     expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:285", "pi-usage-cost.test.ts:168"]);
+    // workspaces-0w6 (CoS ruling): the fall-through waits o9o.174 left, by file and count. Shrink-only: no file may gain one and no
+    // other file may have one. Their conversion is its own bead, after workspaces-cvt. Counted per file, not per line, so an edit that
+    // only moves lines in these files (cvt touches several) does not break the pin.
+    const fallthrough = fileCounts(at(rows, "fallthrough"));
+    expect(Object.entries(fallthrough).filter(([f, n]) => n > (DAEMON_FALLTHROUGH[f] ?? 0))).toEqual([]);
   }, 300_000);   // type-checks the whole test project once
+
+  // workspaces-0w6: the tui, ui and cli tests flake under load too (tui refresh-activity, ui twin-a11y-scan-cleanup). Their waits share
+  // this package's helpers/wait-timeout.ts (imported by path, as tui's tests already import daemon source), and each package's tests are
+  // censused over its own test type-check project (packages/<name>/test/tsconfig.json, the one lint gates at zero errors).
+  it.each([
+    // [package, the fewest test sources it has (so a clean result is not an empty walk), the fewest give-ups found, its rethrows]
+    ["tui", 100, 1, [] as string[]],
+    ["ui", 200, 1, [] as string[]],
+    ["cli", 300, 1, [] as string[]],
+  ])("every wait in the %s tests gives up through waitTimedOut", (name, minFiles, minEvidenced, rethrows) => {
+    const dir = join(TEST_DIR, "..", "..", name, "test");
+    const fileNames = testSources(dir);
+    expect(fileNames.length).toBeGreaterThan(minFiles);
+    const program = testProgram(join(dir, "tsconfig.json"));
+    expect(fileNames.filter((f) => !program.getSourceFile(f))).toEqual([]);
+    const rows = waitGiveUps({}, { program, fileNames, root: dir });
+    expect(at(rows, "bare")).toEqual([]);
+    expect(at(rows, "unscaled")).toEqual([]);
+    expect(at(rows, "evidenced").length).toBeGreaterThanOrEqual(minEvidenced);
+    expect(at(rows, "rethrow").sort()).toEqual(rethrows);
+    expect(at(rows, "fallthrough")).toEqual([]);
+  }, 300_000);
 });

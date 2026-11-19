@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, existsSyn
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 const UI = path.resolve(__dirname, "..");
 const TSX = path.join(UI, "node_modules", ".bin", "tsx");
@@ -52,7 +53,7 @@ function runScan(chrome: string): Promise<{ code: number | null; stderr: string 
     });
     let stderr = "";
     child.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
-    const cap = setTimeout(() => child.kill("SIGKILL"), 30_000);
+    const cap = setTimeout(() => child.kill("SIGKILL"), waitBound(30_000).ms);   // scaled by load (workspaces-0w6)
     child.on("exit", (code) => { clearTimeout(cap); resolve({ code, stderr }); });
   });
 }
@@ -94,7 +95,7 @@ describe("twin:a11y start-up failure leaves nothing behind (o9o.130)", () => {
         for (const s of held) s.destroy();
         server.close();
       }
-    }, 45_000);
+    }, 45_000 * MAX_LOAD_SCALE);
   }
 });
 
@@ -195,7 +196,7 @@ function runScan2(chrome: string, extra: string[], opts: { pathHead?: string; ki
     let stdout = "", stderr = "";
     child.stdout.on("data", (d: Buffer) => { stdout += d.toString(); });
     child.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
-    const cap = setTimeout(() => child.kill("SIGKILL"), opts.capMs ?? 30_000);
+    const cap = setTimeout(() => child.kill("SIGKILL"), waitBound(opts.capMs ?? 30_000).ms);   // scaled by load (workspaces-0w6)
     if (opts.killAfterPid) {
       const poll = setInterval(() => { if (existsSync(path.join(dir, `${opts.killAfterPid}.helper.pid`))) { clearInterval(poll); setTimeout(() => child.kill("SIGKILL"), 300); } }, 50);
       child.on("exit", () => clearInterval(poll));
@@ -204,7 +205,14 @@ function runScan2(chrome: string, extra: string[], opts: { pathHead?: string; ki
   });
 }
 const helperPidOf = (name: string) => Number(readFileSync(path.join(dir, `${name}.helper.pid`), "utf8").trim());
-const until = async (ok: () => boolean, ms: number) => { const end = Date.now() + ms; while (!ok() && Date.now() < end) await new Promise((r) => setTimeout(r, 100)); return ok(); };
+/** workspaces-0w6: waits for `ok`, giving up through waitTimedOut with the load evidence (it fell through to `expect(...).toBe(true)`). */
+const until = async (ok: () => boolean, ms: number, what: string): Promise<void> => {
+  const bound = waitBound(ms);
+  while (!ok()) {
+    if (bound.expired()) throw waitTimedOut(`timed out waiting: ${what}`, bound);
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
 
 describe("twin:a11y leaves nothing behind when the scanner itself dies, or a helper is busy (o9o.184)", () => {
 
@@ -222,12 +230,12 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
       expect(pid).toBeGreaterThan(0);
       expect(helper).toBeGreaterThan(0);
       expect(profile.startsWith(path.join(dir, "tmp", "twin-a11y-"))).toBe(true);
-      expect(await until(() => !alive(pid) && !alive(helper) && !existsSync(profile), 10_000)).toBe(true);
+      await until(() => !alive(pid) && !alive(helper) && !existsSync(profile), 10_000, "Chrome, its helper and the profile are gone");
     } finally {
       for (const s of held) s.destroy();
       server.close();
     }
-  }, 45_000);
+  }, 45_000 * MAX_LOAD_SCALE);
 
   it("the scanner dying before its reaper could look (killed by its own Chrome, first thing): Chrome, helper and profile are still reaped", async () => {
     const held: net.Socket[] = [];
@@ -239,14 +247,14 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
       const r = await runScan2(standInWithHelper(name, `DevTools listening on ws://127.0.0.1:${port}/devtools/browser/x`, false, { killParent: true, flagInTitle: true }),
         ["--start-timeout-ms", "20000", "--only", "/"]);
       expect(r.signal).toBe("SIGKILL");
-      expect(await until(() => existsSync(path.join(dir, `${name}.helper.pid`)), 5_000), "positive control: the helper started").toBe(true);
+      await until(() => existsSync(path.join(dir, `${name}.helper.pid`)), 5_000, "positive control: the helper started");
       const pid = pidOf(name), helper = helperPidOf(name), profile = profileOf(name)!;
-      expect(await until(() => !alive(pid) && !alive(helper) && !existsSync(profile), 10_000)).toBe(true);
+      await until(() => !alive(pid) && !alive(helper) && !existsSync(profile), 10_000, "Chrome, its helper and the profile are gone");
     } finally {
       for (const s of held) s.destroy();
       server.close();
     }
-  }, 45_000);
+  }, 45_000 * MAX_LOAD_SCALE);
 
   it("a process naming the profile only as a substring is not this run's Chrome: it survives the reap", async () => {
     const held: net.Socket[] = [];
@@ -260,13 +268,13 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
       expect(r.signal).toBe("SIGKILL");
       const decoys = [1, 2].map((i) => Number(readFileSync(path.join(dir, `${name}.decoy${i}.pid`), "utf8").trim()));
       expect(decoys.every((d) => d > 0), "positive control: both decoys started").toBe(true);
-      expect(await until(() => !alive(pidOf(name)) && !alive(helperPidOf(name)), 10_000), "Chrome and its exact-flag helper are reaped").toBe(true);
+      await until(() => !alive(pidOf(name)) && !alive(helperPidOf(name)), 10_000, "Chrome and its exact-flag helper are reaped");
       expect(decoys.map(alive)).toEqual([true, true]);
     } finally {
       for (const s of held) s.destroy();
       server.close();
     }
-  }, 45_000);
+  }, 45_000 * MAX_LOAD_SCALE);
 
   it("a helper still writing the profile after Chrome exits is stopped and the profile removed, not an ENOTEMPTY failure", async () => {
     const name = "chrome-busy-helper";
@@ -274,9 +282,9 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
     expect(r.stderr).not.toMatch(/ENOTEMPTY/);
     expect(r.stderr).toMatch(/did not start within 800 ms/);
     expect(r.code).toBe(1);
-    expect(await until(() => !alive(helperPidOf(name)), 5_000)).toBe(true);
+    await until(() => !alive(helperPidOf(name)), 5_000, "the busy helper is stopped");
     expect(existsSync(profileOf(name)!)).toBe(false);
-  }, 45_000);
+  }, 45_000 * MAX_LOAD_SCALE);
 
   for (const [label, silent, hang, message] of [
     ["a page command that never returns", "Runtime.evaluate", false, /FAILED: timed out after 2000 ms.*\/ \[light\]/],
@@ -291,9 +299,9 @@ describe("twin:a11y leaves nothing behind when the scanner itself dies, or a hel
         expect(r.signal, `the scan ended by itself, not by the test's cap; stdout: ${r.stdout.slice(-400)} stderr: ${r.stderr.slice(-400)}`).toBeNull();
         expect(r.stdout).toMatch(message);
         expect(existsSync(path.join(dir, "out", "a11y-report.json"))).toBe(true);
-        expect(await until(() => !alive(pidOf(name)) && !alive(helperPidOf(name)), 10_000)).toBe(true);
+        await until(() => !alive(pidOf(name)) && !alive(helperPidOf(name)), 10_000, "Chrome and its helper are reaped");
       } finally { dev.close(); }
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   }
 });
 

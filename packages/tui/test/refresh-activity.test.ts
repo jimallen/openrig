@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 const children: ChildProcessWithoutNullStreams[] = [];
 const tempDirs: string[] = [];
@@ -21,9 +22,9 @@ function responseFor(route: string): unknown {
 }
 
 async function until(check: () => boolean, timeoutMs = 5_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs;
+  const bound = waitBound(timeoutMs);
   while (!check()) {
-    if (Date.now() >= deadline) throw new Error("timed out waiting for TUI requests");
+    if (bound.expired()) throw waitTimedOut("timed out waiting for TUI requests", bound);
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
@@ -104,14 +105,15 @@ esac
       const idleReads = requests.length;
 
       child.stdin.write("\x1b[B");
-      await until(() => requests.length > idleReads || child.exitCode != null, 1_500).catch(() => {});
+      let waited = "";   // the wait's own evidence, if it gave up, for the assertion below (workspaces-0w6)
+      await until(() => requests.length > idleReads || child.exitCode != null, 1_500).catch((error: unknown) => { waited = `; ${String(error)}`; });
       const activeReads = requests.length;
 
       expect(idleReads, "an unchanged open TUI must not rebuild the fleet in a five-second series").toBe(initialReads);
-      expect(activeReads, "operator input must request fresh data").toBeGreaterThan(idleReads);
+      expect(activeReads, `operator input must request fresh data${waited}`).toBeGreaterThan(idleReads);
     } finally {
       await stop(child);
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
-  }, 12_000);
+  }, 12_000 * MAX_LOAD_SCALE);   // its waits stretch up to MAX_LOAD_SCALE under load (workspaces-0w6)
 });

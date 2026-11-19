@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { createServer } from "node:http";
 import { PageRead } from "../src/page-read.js";
+import { waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 async function until(condition: () => boolean, timeout = 500) {
-  const started = Date.now();
+  const bound = waitBound(timeout);
   while (!condition()) {
-    if (Date.now() - started >= timeout) throw new Error("condition not reached");
+    if (bound.expired()) throw waitTimedOut("condition not reached", bound);
     await new Promise(resolve => setTimeout(resolve, 5));
   }
 }

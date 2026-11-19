@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findHc, startHcScratch, type HcScratch } from "../../daemon/test/helpers/hc-scratch.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 const require = createRequire(import.meta.url);
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -38,10 +39,10 @@ describe.skipIf(!HC)("rig whoami identity inside a real hc terminal (private cor
     expect(run.status, run.stderr).toBe(0);
     const send = hc.run(["send", name, `node ${JSON.stringify(probe)} > ${JSON.stringify(out)}`]);
     expect(send.status, send.stderr).toBe(0);
-    const deadline = Date.now() + 20_000;
+    const bound = waitBound(20_000);
     for (;;) {
       try { return JSON.parse(readFileSync(out, "utf8")) as { id: string | null; source: unknown }; } catch { /* not written yet */ }
-      if (Date.now() > deadline) throw new Error(`terminal ${name} wrote no identity`);
+      if (bound.expired()) throw waitTimedOut(`terminal ${name} wrote no identity`, bound);
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
     }
   }
@@ -50,11 +51,11 @@ describe.skipIf(!HC)("rig whoami identity inside a real hc terminal (private cor
     const seen = runInTerminal("seatq", ["openrig.seat=verify-qa@eztrack"]);
     expect(seen.id).toMatch(/^t[0-9a-z]+$/);
     expect(seen.source).toEqual({ sessionName: "verify-qa@eztrack" });
-  });
+  }, 20_000 * MAX_LOAD_SCALE);   // its wait stretches up to MAX_LOAD_SCALE under load (workspaces-0w6)
 
   it("a terminal that is not an OpenRig seat has no identity", () => {
     const seen = runInTerminal("plain", ["herdr.space=elsewhere"]);
     expect(seen.id).toMatch(/^t[0-9a-z]+$/);
     expect(seen.source).toBeNull();
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 async function line(child: ChildProcessWithoutNullStreams): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -117,10 +118,10 @@ it("two standalone TUIs stay usable and expose the second control path without r
     return child;
   };
   const waitFor = async (child: ChildProcessWithoutNullStreams, predicate: () => boolean) => {
-    const deadline = Date.now() + 5000;
+    const bound = waitBound(5000);
     while (!predicate()) {
-      if (child.exitCode !== null || child.signalCode !== null || Date.now() > deadline) {
-        throw new Error(`Standalone TUI did not become usable: ${outputs.get(child)}`);
+      if (child.exitCode !== null || child.signalCode !== null || bound.expired()) {
+        throw waitTimedOut(`Standalone TUI did not become usable: ${outputs.get(child)}`, bound);
       }
       await new Promise(resolve => setTimeout(resolve, 20));
     }
@@ -152,7 +153,7 @@ it("two standalone TUIs stay usable and expose the second control path without r
     await Promise.all(launched.map(stop));
     fs.rmSync(root, { recursive: true, force: true });
   }
-}, 15000);
+}, 15000 * MAX_LOAD_SCALE);   // its waits stretch up to MAX_LOAD_SCALE under load (workspaces-0w6)
 
 
 it.each([false, true])("recovers after a killed reservation owner without removing a concurrent replacement (delayed=$delayed)", async (delayed) => {

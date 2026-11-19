@@ -10,6 +10,7 @@ import { DaemonClient } from "../src/client.js";
 import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { mkHcTestRoot, hcServerUntilUp } from "../../daemon/test/helpers/hc-scratch.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -105,8 +106,11 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
     hcServerUntilUp(HC, cleanEnv, "start");
     expect(existsSync(socket())).toBe(true);
     expect(await watch()).toBeUndefined();
-    const until = Date.now() + 10_000;
-    while (!existsSync(envFile) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    const bound = waitBound(10_000);
+    while (!existsSync(envFile)) {
+      if (bound.expired()) throw waitTimedOut(`the terminal wrote no env file: ${envFile}`, bound);
+      await new Promise((r) => setTimeout(r, 100));
+    }
     const terminalEnv = readFileSync(envFile, "utf8");
     expect(terminalEnv).toContain("OPENRIG_URL=http://127.0.0.1:");  // positive control: this is the terminal's env, and the daemon address is in it
     for (const name of SECRETS) expect(terminalEnv).not.toContain(name);
@@ -114,7 +118,7 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
     // hc 0.1.16: live at 100 ms, `{"hidden_finished":1,"terminals":[]}` by 2 s). Whether the terminal is still live when `ls` runs is a race.
     const ls = spawnSync(HC, ["ls", "--all", "--json"], { env: cleanEnv, encoding: "utf8" }).stdout;
     expect(ls).toContain("cr-951006fa75ef7730ec3258ce");  // the terminal is on this core: cr- + 24 hex of sha256("my-rig") (shasum -a 256)
-  });
+  }, 20_000 * MAX_LOAD_SCALE);   // its wait stretches up to MAX_LOAD_SCALE under load (workspaces-0w6)
 
   it("control: the unguarded `hc run` from a caller holding the secrets starts a core that hands them to a terminal (the hazard the guard closes)", async () => {
     const dirs = ["h2", "c2", "d2", "s2", "r2"];
@@ -129,12 +133,15 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
       const callerEnv = { ...env2, ...Object.fromEntries(SECRETS.map((n) => [n, SECRET_VALUE(n)])) };
       expect(spawnSync(HC, ["run", "--bg", "--name", "ctl", "--", "sh", "-c", `env > ${file2}.tmp && mv ${file2}.tmp ${file2}`], { env: callerEnv, encoding: "utf8" }).status).toBe(0);
       expect(existsSync(resolveHcSocket(env2))).toBe(true);
-      const until = Date.now() + 10_000;
-      while (!existsSync(file2) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+      const bound = waitBound(10_000);
+      while (!existsSync(file2)) {
+        if (bound.expired()) throw waitTimedOut(`the control terminal wrote no env file: ${file2}`, bound);
+        await new Promise((r) => setTimeout(r, 100));
+      }
       const terminalEnv = readFileSync(file2, "utf8");
       for (const name of SECRETS) expect(terminalEnv).toContain(name);
     } finally {
       spawnSync(HC, ["server", "stop"], { env: env2, stdio: "ignore" });
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

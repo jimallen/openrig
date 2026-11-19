@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createServer } from "node:http";
 import { DaemonClient } from "../src/daemon-client.js";
 import { subscribeActivityEvents } from "../src/live-events.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
 function delay(ms: number): Promise<void> { return new Promise(resolve => setTimeout(resolve, ms)); }
 
@@ -78,9 +79,11 @@ describe("temporary activity stream opening failures", () => {
       onStatus: status => statuses.push(status),
     });
     try {
-      const end = Date.now() + 6_500;
-      while (!received && Date.now() < end) await delay(10);
-      expect(received).toBe(true);
+      const bound = waitBound(6_500);
+      while (!received) {
+        if (bound.expired()) throw waitTimedOut(`the reconnected stream delivered no event (calls ${calls}, statuses ${statuses.join(",")})`, bound);
+        await delay(10);
+      }
       expect(calls).toBe(2);
       expect(statuses).toContain("dropped");
       expect(statuses).toContain("reconnecting");
@@ -91,5 +94,5 @@ describe("temporary activity stream opening failures", () => {
       server.closeAllConnections();
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
-  }, 8_000);
+  }, 8_000 * MAX_LOAD_SCALE);   // its wait stretches up to MAX_LOAD_SCALE under load (workspaces-0w6)
 });
