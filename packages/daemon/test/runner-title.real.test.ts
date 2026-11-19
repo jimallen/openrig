@@ -14,7 +14,7 @@ import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -121,7 +121,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await scratch.client().call("terminal.send", { terminal: "verify-qa", text: "x \u001b]2;hijacked\u0007 y" }, { timeoutMs: 20_000 }).catch(() => undefined);
     await new Promise((r) => setTimeout(r, 1500));
     expect((await get("verify-qa")).title).toBe("verify-qa");
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("the program hc shows for the seat is its name (the pane header), and it stays once the banner has scrolled off", async () => {
     await startRunner("ot-pane", [], "verify-qa@eztrack");
@@ -142,7 +142,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     expect(rows[rows.length - 2], "but the rule naming the seat is the pane's second-last row").toContain("── verify-qa@eztrack · pi ·");
     expect(await detected(), "the detected program still names the seat").toBe("verify-qa.eztrack");
     expect((await get("ot-pane")).title).toBe("verify-qa@eztrack");
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a restarted runner (a new process for the same seat) sets the title and prints the banner again", async () => {
     await scratch.client().call("terminal.kill", { terminal: "verify-qa" });
@@ -152,5 +152,5 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const pane = await until(() => screen("verify-qa"), (t) => t.includes(PI_RUNNER_READY_MARKER), "the READY marker after restart");
     expect((await get("verify-qa")).title).toBe("verify-qa");
     expect(pane.split("\n").map((l) => l.trim())).toContain("── verify-qa · pi · openai-codex/gpt-6-luna:medium ──");
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

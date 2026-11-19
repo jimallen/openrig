@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // OF-46. The activity-hook token (and every provider key) is a credential. A process's command line is readable by every local user
 // through `ps`, and a core that keeps its clients' argv would keep it. These tests pin the consequence on hc: no process the adapter
@@ -89,7 +89,7 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
         expect(argv).not.toContain(secret);
       }
     } finally { await adapter.killSession(name); }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("values with quotes, dollars, hashes, semicolons, backslashes, spaces and a line break arrive byte-exact", async () => {
     const awkward = "a'b\"c $HOME #d ; e\\f ~ %g {h} \tz\nline2";
@@ -97,7 +97,7 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
     try {
       expect(await inSeat("of46-quote", "printenv ANTHROPIC_API_KEY")).toBe(`${awkward}\n`);
     } finally { await adapter.killSession("of46-quote"); }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("getSessionEnv returns a launch value exactly as set: dollars, quotes, backticks and backslashes are not escaped (OF-113)", async () => {
     // The seat reads its launch identity back with getSessionEnv (launch generation, home). A label holds the value as given.
@@ -124,7 +124,7 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
       expect(JSON.stringify(after.labels)).not.toContain(HOOK);
       expect(processTable()).not.toContain(HOOK);
     } finally { await adapter.killSession("of46-resp"); }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("an undeliverable credential fails the launch and leaves no half-credentialed seat, naming no value", async () => {
     const result = await adapter.createSession("of46-bad", home, { OPENRIG_NODE_ID: "n", OPENRIG_ACTIVITY_HOOK_TOKEN: `${HOOK}\0kill` });

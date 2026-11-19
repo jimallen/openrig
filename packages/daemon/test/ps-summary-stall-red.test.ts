@@ -19,7 +19,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { seedHostShaped } from "./helpers/seed-host-shaped.js";
 import { buildStallApp } from "./fixtures/ps-stall-http-child.js";
 import { HEALTHZ_RESPONSIVENESS_BUDGET_MS } from "../src/domain/event-loop-monitor.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
@@ -306,5 +306,5 @@ describe("slice-04 ps/summary event-loop regression", () => {
     // ones are indistinguishable from scheduler noise on a loaded host and are NOT caught here.
     const worstWallMs = Math.max(0, ...health.map((h) => h.ms));
     expect(worstWallMs).toBeLessThan(Math.max(2_000, 10 * idleWorstMs));
-  }, 240_000);
+  }, 240_000 * MAX_LOAD_SCALE);
 });

@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { isProbeShellReady } from "../src/domain/native-resume-probe.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Security review N3 on a real core, through the adapter production uses, with the real guard. The fake can only assume what
 // hc does with an address, a finished terminal and a respawn's new address; here the core answers.
@@ -132,7 +133,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     await expect(adapter.killSession(probe)).resolves.toEqual({ ok: true });
     expect((await get(probe)).state).toBe("finished");
     await expect(adapter.sendKeys(probe, ["Enter"])).resolves.toMatchObject({ ok: false });
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("refuses input to a terminal labelled as a probe that the adapter did not make, and to a managed seat under a typing guard", async () => {
     const forged = "rigged-refresh-forged";

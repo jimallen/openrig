@@ -25,6 +25,7 @@ import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-en
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { getFreeLoopbackPort, killIfRunning, spawnDaemonEntrypoint, TEST_DAEMON_BIND_HOST } from "./helpers/daemon-entrypoint.js";
 import { spawnScenarioDaemon, type ScenarioDaemon } from "./helpers/scenario-daemon.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
@@ -141,7 +142,7 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
     const daemon = await spawnDaemonEntrypoint({
       home: tempDir(),
       nodeArgs: ["--import", pathToFileURL(PRELOAD).href],
-      readyTimeoutMs: CEILING_MS - 20_000,
+      readyTimeoutMs: (CEILING_MS - 20_000) / MAX_LOAD_SCALE,  // workspaces-c2q: the wait's base is a quarter of the ceiling's budget, so at MAX_LOAD_SCALE it stretches to the same 280 s
     });
     running.push(() => killIfRunning(daemon.child));
     const hosts = listeningHosts(daemon.stdout());
@@ -162,7 +163,7 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
     const offered: number[] = [];
     const daemon = await spawnDaemonEntrypoint({
       home: tempDir(),
-      readyTimeoutMs: CEILING_MS - 20_000,
+      readyTimeoutMs: (CEILING_MS - 20_000) / MAX_LOAD_SCALE,  // workspaces-c2q: the wait's base is a quarter of the ceiling's budget, so at MAX_LOAD_SCALE it stretches to the same 280 s
       portSource: async () => { const port = offered.length === 0 ? held : await getFreeLoopbackPort(); offered.push(port); return port; },
     });
     running.push(() => killIfRunning(daemon.child));

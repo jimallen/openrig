@@ -20,6 +20,7 @@ import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
 import { pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import { makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const SEAT = "dev-research@rig";
 let db: Database.Database;
@@ -194,5 +195,5 @@ describe("end to end: the real runner retries its held message after the route's
     await waitFor(() => r.fake.entries("research").length === 1, "the message to be admitted", 10_000);
     expect(r.fake.entries("research")[0]!.content).toBe("poison or not");
     expect(fs.existsSync(releaseFile(r.args.sessionName, r.args.stateRoot))).toBe(false);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

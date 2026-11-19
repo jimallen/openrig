@@ -22,6 +22,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -111,12 +112,12 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     expect(answers.viaTransport, "startup hands the source to the SessionTransport").toMatchObject({ kind: "busy", tool: "exec" });
     expect(answers.viaTransport!.line).toMatch(/^busy: running exec for \d+ s \(since \d\d:\d\dZ\)$/);
     expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", tool: "exec" });
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("a seat relaunched fresh, its token not yet known, shows no earlier session's call", async () => {
     const answers = await ask(FRESH_SEAT);
     expect(answers.viaTransport).toMatchObject({ kind: "busy", tool: null });
     expect(answers.viaTransport!.line).toMatch(/^busy: turn running, last hook UserPromptSubmit /);
     expect(answers.viaRoute).toMatchObject({ kind: "busy", tool: null });
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 });

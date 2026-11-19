@@ -33,6 +33,7 @@ import { createPdaUsageSink, type PdaUsagePostResult } from "../src/adapters/pda
 import { acquireRunnerLock, installPdaRunnerFatalHandlers } from "../src/adapters/pda-runner.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { assistantEntry, HOOK_TOKEN, makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const SESSION = "research@rig";
 const BASE = "http://127.0.0.1:8150";
@@ -324,7 +325,7 @@ describe("(b) the real runner process: main()'s signal handlers, the SIGKILL pat
     expect(JSON.stringify(spill)).toContain('"entryId"');                              // the fact survived the stop
     expect(fs.existsSync(rig.paths.runnerLockPath)).toBe(false);                       // and the lock went last
     expect(JSON.parse(fs.readFileSync(rig.paths.runnerStatePath, "utf8"))).toMatchObject({ exited: { code: 0 } });
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 
   it("the release removes this process's lock and never a successor's", () => {
     const lockPath = path.join(tmp(), "runner.lock");
@@ -386,7 +387,7 @@ describe("(b) the real runner process: main()'s signal handlers, the SIGKILL pat
     await adapter.launchHarness({ id: "b", nodeId: "n", tmuxSession: rig.args.sessionName, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: "x" });
     expect(typedAt).toHaveLength(1);
     expect(typedAt[0]! - t0).toBeLessThan(2000);
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 });
 
 describe("(d) the restart race: the next runner is not started until the old one has spilled and released", () => {
@@ -413,7 +414,7 @@ describe("(d) the restart race: the next runner is not started until the old one
     expect(result.ok).toBe(false);           // the fake pane starts no new runner, so the attach wait times out: only the typing moment matters
     expect(atTyping).toEqual({ spill: true, lock: false });
     expect(await p.exit).toEqual({ code: 0, signal: null });
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 });
 
 
@@ -502,7 +503,7 @@ describe("(e) the real hangup, a request in flight, a stop during the startup ca
     expect(JSON.stringify(JSON.parse(fs.readFileSync(rig.paths.usagePendingPath, "utf8")))).toContain('"entryId"');
     expect(fs.existsSync(rig.paths.runnerLockPath)).toBe(false);
     expect(JSON.parse(fs.readFileSync(rig.paths.runnerStatePath, "utf8"))).toMatchObject({ exited: { code: 0 } });
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 
   it("F2 and F4: a message POST in flight when the stop arrives is aborted (the stop does not wait out its 10 s budget), the message stays queued, and the lock is never gone while the process is alive", async () => {
     rig = await makeRig({ realStreams: true });
@@ -532,7 +533,7 @@ describe("(e) the real hangup, a request in flight, a stop during the startup ca
     expect(fs.existsSync(rig.paths.runnerLockPath)).toBe(false);
     expect(rig.outboxRaw()).toContain('"op":"enq"');
     expect(rig.outboxRaw()).not.toContain('"op":"ack"');            // nothing was written after the stop: the message is still queued
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 
   it("F2: activity posts still queued behind a daemon that never answers do not keep the stopped process (and so its lock) alive for their 1.5 s budgets each", async () => {
     rig = await makeRig({ realStreams: true });
@@ -560,7 +561,7 @@ describe("(e) the real hangup, a request in flight, a stop during the startup ca
     p.child.stdout!.destroy();                                       // the reader of the pane goes away: the runner's next write is EPIPE
     p.child.kill("SIGTERM");
     expect(await p.exit).toEqual({ code: 0, signal: null });
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 
   it("F3: a stop that lands while the startup calls are in flight ends the attach: no READY, no event stream, exit 0, lock released", async () => {
     rig = await makeRig({ realStreams: true });
@@ -575,7 +576,7 @@ describe("(e) the real hangup, a request in flight, a stop during the startup ca
     expect(p.out()).not.toContain("READY");
     expect(proxy.seen.filter((r) => r.includes("/events"))).toEqual([]);
     expect(fs.existsSync(rig.paths.runnerLockPath)).toBe(false);
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 });
 
 // ── (c) exit 70 ──────────────────────────────────────────────────────────────

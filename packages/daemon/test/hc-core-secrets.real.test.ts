@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { startCoreWithCli } from "../src/adapters/hc-core-watch.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // N2 on a real core: a terminal with no launch wrapper, as `rig chatroom --terminal` or a person's `hc run` starts. Fake values.
 const OPERATOR_NAMES = ["OPENRIG_AUTH_BEARER_TOKEN", "OPENRIG_TERMINAL_BEARER_TOKEN", "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN"];
@@ -25,7 +26,7 @@ describe.skipIf(!HC)("a core and its operator secrets, on a private hc core", ()
     } finally {
       core.stop();
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("control: a core started by hand with them does pass them on, which is why the daemon's start removes them", async () => {
     const core = new PrivateCore("hcu", secrets);
@@ -36,5 +37,5 @@ describe.skipIf(!HC)("a core and its operator secrets, on a private hc core", ()
     } finally {
       core.stop();
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

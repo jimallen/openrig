@@ -10,7 +10,7 @@ import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import type { TmuxFileOps } from "../src/adapters/tmux.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const q = (v: string) => "'" + v.replaceAll("'", "'\"'\"'") + "'";
 let zshPath = "";
@@ -84,7 +84,7 @@ describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriti
       expect(fs.existsSync(p.marker)).toBe(false);
       expect(await p.screen()).toContain("parse error");
     } finally { await p.close(); }
-  });
+  }, 30_000 * MAX_LOAD_SCALE);   // its wait (waitBound(30_000) above) stretches to 120 s under load (workspaces-c2q)
 
   it("sendShellCommand with sourceInPane starts the command and keeps it in a subshell", async () => {
     const p = await pane();

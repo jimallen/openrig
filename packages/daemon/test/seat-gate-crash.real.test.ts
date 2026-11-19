@@ -16,7 +16,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { piSeatGate } from "../src/adapters/seat-gate-readers.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -146,7 +146,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       await until(() => effectsOf(seat.effects), (e) => e.length === 2, "the new id");
       expect(effectsOf(seat.effects)).toEqual(["hello once", "a new one"]);
       expect(fs.readFileSync(seat.session, "utf8")).not.toContain("openrig-msg");
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("a block with no marker is unchanged: the same text twice is two messages", async () => {
       const seat = await piSeat("plain");
@@ -155,7 +155,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       await until(() => effectsOf(seat.effects), (e) => e.length === 1, "the first");
       await send(name, "plain text");
       await until(() => effectsOf(seat.effects), (e) => e.length === 2, "the second");
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("a forged marker for a delivered id confirms nothing, and a forged first copy does not block the real one", async () => {
       const seat = await piSeat("forge");
@@ -169,7 +169,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       expect(await gate(NONCE).lookup("seat", messageId("m1"))).toMatchObject({ kind: "seen", record: { nonce: NONCE } });
       expect(await gate("aaaaaaaaaaaaaaaa").lookup("seat", messageId("m1"))).toEqual({ kind: "not_seen" });
       expect(await gate(NONCE).lookup("seat", messageId("never"))).toEqual({ kind: "not_seen" });
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("a command Pi refuses leaves the id open: the repeat goes through", async () => {
       const seat = await piSeat("refused");
@@ -179,7 +179,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       await until(() => screen(name), (t) => t.includes("ERROR rpc"), "Pi's refusal");
       await send(name, marked("try again", "m1"));
       await until(() => effectsOf(seat.effects), (e) => e.length === 1, "the resend");
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     // One row per step. `expected` is what the second life does with a resend of the same id.
     const steps: Array<{ row: string; crash?: string; mode?: string; resend: "reaches the agent" | "is dropped" }> = [
@@ -205,7 +205,7 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       await send(second.name, marked("the control", "m2"));
       await until(() => effectsOf(seat.effects), (e) => e.includes("the control"), "the new id");
       expect(effectsOf(seat.effects)).toEqual(["the message", "the control"]);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 
   describe("OMP", () => {
@@ -226,6 +226,6 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
       await send(second.name, marked("the control", "m3"));
       await until(() => effectsOf(seat.effects), (e) => e.includes("the control"), "the new id");
       expect(effectsOf(seat.effects)).toEqual(["hello once", "the message", "the control"]);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 });

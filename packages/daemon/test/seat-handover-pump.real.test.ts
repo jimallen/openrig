@@ -13,6 +13,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-handover-pump-daemon.ts");
@@ -120,7 +121,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     expect(packets(f)).toMatchObject([{ outbox_id: id, message_state: "received", class: "lifecycle", lane: 0, attempts: 1, ack_evidence: "gate_seen" }]);
     expect(f.seatLog()).toHaveLength(1);
     expect(f.seatLog()[0]).toContain(`successor agent ${id} `);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a gate that never records: the handover fails, the candidate unwinds, the row ends, and the next attempt time passes with nothing typed", async () => {
     const f = await fixture({ gate: "no-gate", backoffMs: 13_500 });
@@ -132,7 +133,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     await new Promise((r) => setTimeout(r, 3_000));
     expect(f.hopLog().filter((l) => l.startsWith("claimed "))).toHaveLength(1);
     expect(f.seatLog()).toHaveLength(1);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a message queued during the launch reaches the successor after its packet, and never blocks it", async () => {
     const f = await fixture({ gate: "gate", queued: "queued-1" });
@@ -140,5 +141,5 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     expect(answer, JSON.stringify(answer)).toMatchObject({ status: 200 });
     await until(() => f.seatLog(), (l) => l.length >= 2, "the queued message");
     expect(f.seatLog().map((l) => l.split(" ").slice(0, 3).join(" "))).toEqual([expect.stringMatching(/^successor agent seat-msg-handover-.*-restore$/), "successor agent queued-1"]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

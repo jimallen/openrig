@@ -18,7 +18,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { startFakePda, type FakePda } from "./helpers/fake-pda.js";
 import { BEARER } from "./helpers/pda-runner-rig.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -93,7 +93,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await until(async () => rows(await screen("w47plain")), (r) => r.some((l) => l.startsWith("[pi-runner] ERROR forged")), "the forged row");
     const text = await screen("w47plain");
     expect(text, "the wipe took the earlier text off what terminal.read returns").not.toContain("OLD-LINE");
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   for (const kind of ["pi", "pda"] as const) {
     const label = `${kind}-runner`;

@@ -6,6 +6,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { killIfRunning, spawnDaemonEntrypoint } from "./helpers/daemon-entrypoint.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // These two pins start a real node process (tsx + the whole daemon module graph). Under heavy host load
 // that start-up alone has exceeded 20-30 s. Both wait on events (healthz, child exit), never on a clock,
@@ -109,7 +110,7 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
     // handler — and the clean drain must yield exit 0.
     const home = tempDir();
     // The helper pins the bind host to loopback and retries a port lost between reservation and bind (OF-232).
-    const { child, stderr } = await spawnDaemonEntrypoint({ home, readyTimeoutMs: HEAVY_LOAD_CEILING_MS - 20_000 });
+    const { child, stderr } = await spawnDaemonEntrypoint({ home, readyTimeoutMs: (HEAVY_LOAD_CEILING_MS - 20_000) / MAX_LOAD_SCALE });  // workspaces-c2q: the wait's base is a quarter of the ceiling's budget, so at MAX_LOAD_SCALE it stretches to the same 280 s
     try {
       child.kill("SIGINT");
       const [code] = (await once(child, "exit")) as [number | null];

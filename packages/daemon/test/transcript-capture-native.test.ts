@@ -124,7 +124,7 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       await adapter.killSession("seat-b");
       rmSync(root, { recursive: true, force: true });
     }
-  }, 45_000);
+  }, 45_000 * MAX_LOAD_SCALE);
 
   it("keeps real idle transcript health fresh across a variable 4.2s capture", async () => {
     const root = mkdtempSync(join(tmpdir(), "capture-fresh-hc-"));

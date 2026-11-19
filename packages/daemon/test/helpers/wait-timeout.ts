@@ -1,4 +1,16 @@
+// The shared bound for test waits (workspaces-o9o.174, 3u9, 0w6): waitBound() scales a wait's bound with the measured load, and
+// waitTimedOut() is the error a wait gives up with, carrying that evidence. The daemon, tui, ui and cli tests all import this file.
+//
+// workspaces-c2q: waitBound() also refuses a bound that its test's vitest timeout cannot hold at the load ceiling (base x
+// MAX_LOAD_SCALE), read through vitest's public TestRunner.getCurrentTest() (wait-bound.test.ts pins what it reports). Not
+// checked, by design:
+//   - a bound with an injected clock: a test of the bound itself, not a wait;
+//   - a bound made in a hook (beforeAll, afterEach, ...): vitest reports no current test there, and hookTimeout is not read;
+//   - a bound made in a fixture process or any code outside a vitest run: there is no test;
+//   - a test with no timeout (0);
+//   - the time a test spends before its wait starts, and several waits in one test adding up: the check is per wait.
 import os from "node:os";
+import { TestRunner } from "vitest";
 
 /** The machine's 1-minute load average and core count at one moment. */
 export interface LoadReading { load1: number; cores: number }
@@ -69,10 +81,31 @@ export type { WaitBound };
  * clamp(load1/cores, 1, 4). An idle machine keeps the bound it names; a real hang still fails within 4x.
  */
 export function waitBound(baseMs: number, read: () => LoadReading = hostLoad, now: () => number = Date.now): WaitBound {
+  if (now === Date.now) coveredByItsTest(baseMs);
   const startedAt = now();
   const bound = new WaitBound(startedAt, baseMs, read(), now);
   Object.freeze(bound);   // not `return Object.freeze(...)`: Readonly<WaitBound> drops the #now brand from the type
   return bound;
+}
+
+/**
+ * workspaces-c2q: a wait's bound stretches up to MAX_LOAD_SCALE x under load, so the test holding it needs a vitest timeout at least
+ * that long, or vitest ends the test first with a bare "Test timed out" and the wait never throws its evidence (o9o.174 scaled the
+ * bounds and no test timeout). Checked where the bound is made, against the timeout of the test running it (vitest's effective one:
+ * its own, else the config's testTimeout, else vitest's default), on the worst case and not the measured load, so the answer is the
+ * same on an idle machine and a loaded one. Setup the test spends before the wait is not modelled. Not checked: a bound with an
+ * injected clock (a test of the bound itself, not a wait), one made outside a test (a hook, a fixture process), or a test with no
+ * timeout (0).
+ */
+function coveredByItsTest(baseMs: number): void {
+  const test = TestRunner.getCurrentTest();
+  if (!test || !(test.timeout > 0)) return;
+  const worst = baseMs * MAX_LOAD_SCALE;
+  if (worst > test.timeout) {
+    throw new Error(`workspaces-c2q: a wait bound of ${baseMs} ms stretches to ${worst} ms under load (x${MAX_LOAD_SCALE}), past the`
+      + ` ${test.timeout} ms timeout of its test "${test.name}": vitest would end the test before the wait could give up with its`
+      + ` evidence. Give the test a timeout of at least ${worst} ms (its timeout x MAX_LOAD_SCALE).`);
+  }
 }
 
 /**

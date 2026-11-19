@@ -10,6 +10,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a private hc core", () => {
   const core = new PrivateCore();
@@ -40,5 +41,5 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
     const verdict = await waitUntil(async () => { await rec.reconcileAll(); return store.getForNode("n1"); }, (v) => v?.reason === "session_missing", "session_missing");
     expect(verdict).toMatchObject({ verdict: "pane_missing", evidenceSource: "tmux_session" });
     expect(lost().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []))).toEqual([SEAT]);
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 });

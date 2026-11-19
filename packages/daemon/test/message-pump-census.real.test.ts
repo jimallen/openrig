@@ -22,6 +22,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-census-daemon.ts");
@@ -208,7 +209,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await received(s, "m1");
       agentOnce(s, "m1");
       expect(lines(s, "unmarked")).toEqual([]);
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("P1, staged with its Enter lost: the restart sees this marker on the composer and presses Enter alone", async () => {
       const s = await seatFixture(["lose-enter"]);
@@ -222,7 +223,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await received(s, "m1");
       agentOnce(s, "m1");
       expect(lines(s, "dropped")).toEqual([]);  // Enter alone: no second copy was typed
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("P1, a long message with its Enter lost: it went as a short paste, so its marker shows, and the restart presses Enter alone, once", async () => {
       const s = await seatFixture(["lose-enter"]);
@@ -236,7 +237,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await until(() => s.log(), (l) => l.some((x) => x.startsWith("agent long ")), "the short paste", 30_000);
       expect(lines(s, "ctrl-u")).toEqual([]);
       expect(lines(s, "dropped")).toEqual([]);
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("a person's collapsed paste of exactly that size, with no paste of ours behind it, is left alone", async () => {
       const s = await seatFixture();
@@ -262,7 +263,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await received(s, "m1");
       expect(s.hop().filter((l) => l === "claimed m1")).toHaveLength(1);
       agentOnce(s, "m1");
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("P2, landed and unread: the restart repeats it under the same id and nonce, the gate drops the repeat, and the next message passes", async () => {
       const s = await seatFixture(["hold"]);
@@ -279,7 +280,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await received(s, "m2");
       agentOnce(s, "m1");
       agentOnce(s, "m2");
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("a send through SessionTransport survives the same crash: the transport wrote nothing", async () => {
       const s = await seatFixture();
@@ -291,7 +292,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await received(s, "t1");
       await settleLook();
       expect(s.log()).toEqual(["agent t1 from a sender"]);
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
   });
 
   describe("the core restarts, the seat alive", () => {
@@ -303,7 +304,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       s.accept("m1");
       await received(s, "m1");
       agentOnce(s, "m1");
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("P1, staged with its Enter lost: Enter alone after the restart, one copy", async () => {
       const s = await seatFixture(["lose-enter"]);
@@ -314,7 +315,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await received(s, "m1");
       agentOnce(s, "m1");
       expect(lines(s, "dropped")).toEqual([]);
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("P2, landed: the record stands, and nothing is sent again", async () => {
       const s = await seatFixture();
@@ -325,7 +326,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await settleLook();
       expect(s.hop().filter((l) => l === "claimed m1")).toHaveLength(1);
       agentOnce(s, "m1");
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
   });
 
   describe("the seat restarts", () => {
@@ -341,7 +342,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await s.launch();
       await received(s, "m1");
       agentOnce(s, "m1");
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("M5, recorded and never durable: reconcile clears it, the row reopens, and the resend reaches the agent once", async () => {
       const s = await seatFixture(["die-after-record"]);
@@ -354,7 +355,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       await s.launch();
       await until(() => s.read("m1"), (r) => r.message_state === "received" && lines(s, "agent m1 ").length === 1, "the resend", 40_000);
       agentOnce(s, "m1");
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
   });
 
   it("Claude: a new process reconciles through the daemon's own onGateCleared, and a row recorded but never durable opens again", async () => {
@@ -375,7 +376,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     await until(() => s.read("m1"), (r) => r.delivery_state === "pending" && r.message_state === "attempting", "the row reopened");
     expect(s.read("m1").native_nonce).toBe(nonce);
     expect(existsSync(join(s.seen, name))).toBe(false);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   describe("compaction", () => {
     it("M6: refused while compacting, nothing recorded: the pump's next attempt lands, once", async () => {
@@ -386,7 +387,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
       spawnSync("/bin/rm", ["-f", join(s.dir, "compacting")]);
       await received(s, "m1");
       agentOnce(s, "m1");
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
   });
 
   it("a person's draft holds the attempt, across a daemon crash too: nothing is added or submitted", async () => {
@@ -405,5 +406,5 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const screen = (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(s.name) })).text;
     expect(screen).toContain("half a thought");
     expect(screen).not.toContain("openrig-msg");
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 });

@@ -18,6 +18,7 @@ import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { physicalRows } from "./helpers/hc-physical-screen.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { panePi, until, type PanePi } from "./helpers/pi-runner-pane.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Restated here, not imported: what the rule is for a pane `columns` wide (the label cut to the width, else the label, a space and rule characters).
 const LABEL = "── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ──";
@@ -91,7 +92,7 @@ describe.skipIf(!findHc())("a Pi seat's pane console across resizes, through a p
     expect(screen.filter((r) => r.includes("you ▸ ping after height")), "the new line is on the screen once").toHaveLength(1);
     const history = (await scratch.client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");
     expect(history.filter((l) => l.trimEnd() === "[pi:err] flood line 299"), "the last numbered line is kept, once").toHaveLength(1);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("the output history survives: every numbered line is in the scrollback and on the screen exactly once, in order", async () => {
     const history = (await scratch.client().call<{ text: string }>("terminal.read", { terminal: "seat", lines: 5000 })).text.split("\n");

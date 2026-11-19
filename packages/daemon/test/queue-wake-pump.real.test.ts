@@ -17,6 +17,7 @@ import { WAKE_ESCALATION_TAG } from "../src/domain/queue-wake-ladder.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/wake-pump-daemon.ts");
@@ -133,5 +134,5 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     expect(escalations()).toEqual([{ state: "done" }]);
     expect(lines("seat.log").filter((l) => l === `agent ${wakeId}`)).toHaveLength(1);
     expect(item(qitemId).state).toBe("pending");  // the wake arrived: the item is still the seat's to claim
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 });

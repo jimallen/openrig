@@ -23,6 +23,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -85,5 +86,5 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     expect(answers.viaTransport, "startup hands the reader to the SessionTransport").toMatchObject({ kind: "busy", source: "hc_status" });
     expect(answers.viaTransport!.line).toMatch(/^busy: working since .*Z \(hc status\); bash started .*Z, 66 min ago, no end recorded$/); // workspaces-o9o.4: run-level hc, the call unended
     expect(answers.viaRoute, "the node list route sees it through the server's context").toMatchObject({ kind: "busy", source: "hc_status" });
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 });

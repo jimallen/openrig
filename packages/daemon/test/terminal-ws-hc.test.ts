@@ -12,6 +12,7 @@ import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcInput } from "../src/adapters/hc-input.js";
 import { registerTerminalWs, terminalSizeFrame } from "../src/routes/terminal-ws.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 describe("terminalSizeFrame", () => {
   it("is a JSON text frame the UI recognises whole, restated here rather than imported", () => {
@@ -94,7 +95,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     } finally {
       ws.close();
     }
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it("reads a seat and refuses every other terminal of the core: an address, a bare name, an unlabelled terminal under a seat's hc name", async () => {
     const MARK = "NOT_A_SEAT_SECRET";
@@ -124,7 +125,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     } finally {
       ws.close();
     }
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it("marks a person's typing as human input under the seat's delivery guard, when the daemon has one", async () => {
     const log: string[] = [];
@@ -155,7 +156,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
       (other as import("node:http").Server).closeAllConnections?.();
       await closed;
     }
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it("tells the socket the terminal's size before its first byte, and again when it changes, back to the original when the writer leaves", async () => {
     const terminal = await get("dialog@rig");
@@ -170,5 +171,5 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     } finally {
       ws.close();
     }
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 });

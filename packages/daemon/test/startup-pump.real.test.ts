@@ -13,6 +13,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/startup-pump-daemon.ts");
@@ -115,7 +116,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
       { message_state: "received", class: "lifecycle", lane: 0, attempts: 1, ack_evidence: "gate_seen", occupant_generation: f.tenure },
       { message_state: "received", class: "lifecycle", lane: 0, attempts: 1, ack_evidence: "gate_seen", occupant_generation: f.tenure },
     ]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a gate that never records: startup fails, the row ends, the next file never goes, and nothing more is typed", async () => {
     const f = await fixture({ gate: "no-gate", waitMs: 1_500 });
@@ -124,12 +125,12 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     await new Promise((r) => setTimeout(r, 1_500));
     expect(f.hopLog().filter((l) => l.startsWith("claimed "))).toHaveLength(1);
     expect(f.seatLog()).toEqual(["agent file one"]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a new occupant during startup: its text never reaches that occupant, and startup fails", async () => {
     const f = await fixture({ gate: "gate", newOccupant: true });
     expect(await f.result()).toMatchObject({ ok: false, startupStatus: "failed" });
     expect(startupRows(f)).toMatchObject([{ message_state: "undeliverable", occupant_generation: f.tenure, attempts: 0 }]);
     expect(f.seatLog()).toEqual([]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

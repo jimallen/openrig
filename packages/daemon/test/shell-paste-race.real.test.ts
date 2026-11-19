@@ -18,7 +18,7 @@ import type { HcClient, HcTerminal } from "../src/adapters/hc-client.js";
 import { HcHost, hcTerminalName } from "../src/adapters/hc-host.js";
 import { HcInput, type HcShellCommandOptions } from "../src/adapters/hc-input.js";
 import { HC, PrivateCore } from "./hc-private-core.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const SHELLS = ["/bin/zsh", "/bin/bash"].filter((candidate) => existsSync(candidate));
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -195,7 +195,7 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
       } finally {
         await teardown(t);
       }
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   // Both shells the finding measured (zsh and bash 3.2 on this Mac) run a pasted line when asked; the fix must not depend on which.

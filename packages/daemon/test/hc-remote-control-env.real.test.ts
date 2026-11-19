@@ -5,6 +5,7 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HcHost } from "../src/adapters/hc-host.js";
 import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 /** The core's own env, as a core started by the app or a first CLI call would hold it. */
 const CORE_ENV = { DISABLE_GROWTHBOOK: "core", DO_NOT_TRACK: "core", ANTHROPIC_BASE_URL: "https://core.example", CORE_ONLY: "core" };
@@ -33,7 +34,7 @@ describe.skipIf(!HC)("the Remote Control names on a private hc core", () => {
     expect(env.get("DO_NOT_TRACK")).toBe("core");
     expect(env.get("ANTHROPIC_BASE_URL")).toBe("https://core.example");
     expect(env.get("DISABLE_TELEMETRY")).toBe("daemon");
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("a Remote Control seat sees none of them, and keeps everything else the core gives", async () => {
     const result = await host.createSession("rc@rig", core.root, {}, { remoteControl: true });
@@ -48,7 +49,7 @@ describe.skipIf(!HC)("the Remote Control names on a private hc core", () => {
     for (const name of ["DISABLE_GROWTHBOOK", "DO_NOT_TRACK", "ANTHROPIC_BASE_URL", "DISABLE_TELEMETRY"]) expect(env.has(name), name).toBe(false);
     expect(env.get("CORE_ONLY")).toBe("core");
     expect(env.has("HC_TERMINAL_ID")).toBe(true);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("a Remote Control seat that set one keeps its own value, and is warned by name", async () => {
     const result = await host.createSession("own@rig", core.root, { DISABLE_GROWTHBOOK: "seat-value" }, { remoteControl: true });
@@ -60,7 +61,7 @@ describe.skipIf(!HC)("the Remote Control names on a private hc core", () => {
     const env = await seen("own@rig");
     expect(env.get("DISABLE_GROWTHBOOK")).toBe("seat-value");
     expect(env.has("DO_NOT_TRACK")).toBe(false);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("a respawned successor of a Remote Control seat sees none of them; a plain one is unchanged", async () => {
     await expect(lifecycle.respawnPane("rc@rig", undefined, { cwd: core.root, env: {}, remoteControl: true })).resolves.toMatchObject({ ok: true });
@@ -70,5 +71,5 @@ describe.skipIf(!HC)("the Remote Control names on a private hc core", () => {
     const plain = await seen("plain@rig");
     expect(plain.get("DISABLE_GROWTHBOOK")).toBe("core");
     expect(plain.get("DISABLE_TELEMETRY")).toBe("daemon");
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

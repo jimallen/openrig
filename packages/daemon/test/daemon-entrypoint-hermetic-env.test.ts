@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { killIfRunning, spawnDaemonEntrypoint, testDaemonEnv, testDaemonUserHome, type EntrypointDaemon } from "./helpers/daemon-entrypoint.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // workspaces-o9o.61. spawnDaemonEntrypoint spread process.env into the test daemon. Inside vitest that env has already been
 // scrubbed (test/hermetic-env.setup.ts), but a standalone tsx caller (incident 2026-11-16 ~20:50Z, build-impl4) handed the
@@ -132,7 +133,7 @@ describe("o9o.61: a test daemon started outside vitest gets none of the caller's
     daemons.push(daemon);
     await waitFor(() => ambient.connections() > before, 20_000);
     expect(ambient.connections()).toBe(0);
-  }, 240_000);
+  }, 240_000 * MAX_LOAD_SCALE);
 
   it("the daemon's own env carries none of the seat's live-state names, and HOME is private to the test home", async () => {
     const root = tempDir("o9o61-");
@@ -164,7 +165,7 @@ describe("o9o.61: a test daemon started outside vitest gets none of the caller's
     expect(childEnv["PATH"]).toBe(process.env["PATH"]);
     expect(childEnv["OPENRIG_HOME"]).toBe(home);
     expect(childEnv["OPENRIG_HC_NO_START_CORE"]).toBe("1");
-  }, 240_000);
+  }, 240_000 * MAX_LOAD_SCALE);
 });
 
 // Review of f56e9f131 (verify-qa2): opts.env was spread AFTER the private values, so a caller could put the live routing back

@@ -18,6 +18,7 @@ import { crossHostMessageId, farSeatName } from "../src/domain/seat-messaging/fa
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { getFreeLoopbackPort } from "./helpers/daemon-entrypoint.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const OLD_BUILD = "72f894b1f0f5b0b80ffec3a60b847ca5b6ade741";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -185,7 +186,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await wait(800);
     expect(agentCopies(far, farId).length).toBe(1);
     expect(far.count()).toBe(1);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("new to new: a repeated far accept after the seat took it adds no row and no copy, and a changed body is refused", async () => {
     const { near, far } = await pair();
@@ -203,7 +204,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await wait(800);
     expect(agentCopies(far, farId).length).toBe(1);
     expect(far.count()).toBe(1);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("the sender's daemon killed after the far commit: on boot the row reads the far row, and the seat has one copy", async () => {
     const { near, far } = await pair();
@@ -220,7 +221,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await state(far, farId, "received");
     await wait(500);
     expect(agentCopies(far, farId).length).toBe(1);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("the far daemon down: the row is held, and it goes when the far daemon is back, once", async () => {
     const { near, far } = await pair();
@@ -239,7 +240,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await state(far, farId, "received");
     await wait(500);
     expect(agentCopies(far, farId).length).toBe(1);
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   it("new to old: the sender is told, nothing is held here, and today's path reaches the far seat", async () => {
     const { near, far } = await pair();
@@ -255,7 +256,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     await until(() => far.read("m4"), Boolean, "today's row at the far end");
     expect(far.read("m4")).toMatchObject({ destination_session: s.name });
     await until(() => agentCopies(far, "m4"), (l) => l.length > 0, "the agent's copy");
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("a new CLI on an old local daemon: nothing is held here, and today's path reaches the far seat once", async () => {
     const { near, far } = await pair();
@@ -269,7 +270,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(near.count()).toBe(0);
     await state(far, "m8", "received");
     expect(agentCopies(far, "m8").length).toBe(1);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("old to new: an old CLI's POST to /api/transport/send still lands, row first, on the far pump", async () => {
     const { far } = await pair();
@@ -281,7 +282,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(res.json["reason"]).toBe("handed_to_pump");
     await state(far, "m5", "received");
     expect(agentCopies(far, "m5").length).toBe(1);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("the far daemon goes old mid-flight: the row is held and resumes on return, with no accept lost and no double", async () => {
     const { near, far } = await pair();
@@ -325,7 +326,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const after = String(far.read(crossHostMessageId(id, "o9o16-shell-2"))?.body).split("\n");
     expect([after[0], after[after.length - 1]]).toEqual(["From: a shell on laptop", "↩ No reply path: a shell on laptop is not a seat; no rig address answers it"]);
     expect(after.join("\n")).not.toContain("<unknown sender>");
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   // workspaces-o9o.34: the ssh transport runs `rig send` again ON the far host. A shell sender (no seat) used to be labelled there with the FAR
   // host's operator name. Here `ssh` is a stand-in on PATH that runs the remote command line as ssh would: a fresh environment (nothing of the
@@ -360,7 +361,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       `↩ No reply path: near-operator is a shell on ${id}, not a seat; no rig address answers it`,
     ]);
     expect(lines.join("\n")).not.toContain("far-operator");
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("a seat's send: the far seat's reply line names the sender by the far registry, and that command delivers the answer to it", async () => {
     const { near, far } = await pair();
@@ -384,7 +385,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const answer = crossHostMessageId(String(http(far, "/healthz").json["selfHostId"]), "o9o16-reply");
     await state(near, answer, "received");
     await until(() => agentCopies(near, answer), (l) => l.length > 0, "the sender's copy of the answer");
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("decision 36: undeliverable at the far end ends the sender's row, and its own daemon tells it, once", async () => {
     const { near, far } = await pair();
@@ -406,5 +407,5 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     expect(items[0]!.body).toContain("never arrives");
     expect(far.read(farId)?.ack_detail).toBe(`origin-polls:laptop`);
     expect(near.read("m7")?.ack_detail).toMatch(/^qitem-returned-/);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 });

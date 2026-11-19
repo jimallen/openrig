@@ -18,6 +18,7 @@ import { createPdaUsagePoster, createPdaUsageSink, type PdaUsageReporter } from 
 import { pdaUsageApp, PDA_NODE, PDA_SEAT, PDA_USAGE_TOKEN } from "./helpers/pda-usage-route.js";
 import fs from "node:fs";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 let rig: Rig | null = null;
 afterEach(async () => { await rig?.cleanup(); rig = null; });
@@ -256,5 +257,5 @@ describe("the real runner process (node --import tsx) posts usage facts only wit
       await new Promise<void>((resolve) => daemon.close(() => resolve()));
       fs.rmSync(home, { recursive: true, force: true });
     }
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 });

@@ -6,7 +6,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SLOW_OUTPUT_CHUNKS } from "../src/adapters/stub-runner.js";
 import type { StubScript } from "../src/adapters/stub-script.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Slice 51-01 items 6-8 — slow_output real-spawn observable: the WIRED runner renders
 // the deterministic multi-part chunk sequence to a REAL pane (the production-identical
@@ -58,5 +58,5 @@ describe("stub-runner slow_output (real-spawn observable)", () => {
     for (const idx of indices) expect(idx).toBeGreaterThanOrEqual(0); // every chunk present
     // Ascending order in the real pane transcript.
     for (let i = 1; i < indices.length; i++) expect(indices[i]).toBeGreaterThan(indices[i - 1]!);
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 });

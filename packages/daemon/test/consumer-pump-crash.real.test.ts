@@ -18,6 +18,7 @@ import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.j
 import { postRestartDeliveryId } from "../src/domain/post-restart-notifier.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-pump.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/consumer-pump-daemon.ts");
@@ -136,7 +137,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     expect(f.rows()).toHaveLength(1);
     expect(f.hopLog().filter((l) => l.startsWith("claimed"))).toEqual([`claimed ${id}`]);
     expect(f.seatLog()).toEqual([`agent ${id}`]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("post-restart: a session started after the restore ends the row, with no notice and nothing at the seat (the check is wired in startup)", async () => {
     const f = await fixture();
@@ -148,7 +149,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     await new Promise((r) => setTimeout(r, 300));
     expect(f.rows()).toMatchObject([{ outbox_id: id, ack_evidence: "superseded", attempts: 0, message_previous_occupant: null }]);
     expect(f.seatLog()).toEqual([]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("watchdog: a seat out across 3 scans and a daemon restart gets one row per occurrence and one delivery, and every scan reads sent", async () => {
     const f = await fixture();
@@ -170,7 +171,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     expect(f.rows().map((r) => r.message_state)).toEqual(["undeliverable", "undeliverable", "received"]);
     expect(f.hopLog().filter((l) => l.startsWith("claimed"))).toEqual([`claimed ${newest}`]);
     expect(f.seatLog()).toEqual([`agent ${newest}`]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("watchdog: a generation-bound wake stops at a target that handed over after the fire; a role-bound one goes on, labelled", async () => {
     const f = await fixture();
@@ -189,5 +190,5 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     await eachRow(f, roleId, (r) => r.message_state === "received", "the role-bound wake received");
     expect(f.seatLog()).toEqual([`agent ${roleId}`]);
     expect(f.hopLog().find((l) => l.startsWith(`body ${roleId}`))).toContain(PREVIOUS_OCCUPANT_LABEL);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

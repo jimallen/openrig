@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, readFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Slice 51-01 items 6-8 — the stub runner's OWN clock honors the injected clock.
 //
@@ -56,7 +56,7 @@ describe("stub-runner own-clock determinism (PRD §5)", () => {
     const sidecar = await waitForSidecar(dir);
     expect(sidecar["ready"]).toBe(true);
     expect(sidecar["updatedAt"]).toBe(INJECTED_ISO);
-  }, 20_000);
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("falls back to real wall-clock when the injected clock is absent (production path intact)", async () => {
     dir = mkdtempSync(join(tmpdir(), "stub-clock-fallback-"));
@@ -67,5 +67,5 @@ describe("stub-runner own-clock determinism (PRD §5)", () => {
     const updatedAt = String(sidecar["updatedAt"]);
     expect(updatedAt).not.toBe(INJECTED_ISO);
     expect(Number.isNaN(Date.parse(updatedAt))).toBe(false);
-  }, 20_000);
+  }, 20_000 * MAX_LOAD_SCALE);
 });

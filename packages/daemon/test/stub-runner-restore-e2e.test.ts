@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { StubScript } from "../src/adapters/stub-script.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Slice 51-01 items 6-8 — restore real-spawn observable: the WIRED runner TRIGGERS the
 // real restore reader (compaction-restore-bridge.cjs) — arch R3: TRIGGER, never fabricate.
@@ -66,5 +66,5 @@ describe("stub-runner restore (real-spawn observable)", () => {
     const marker = JSON.parse(readFileSync(markerPath, "utf8"));
     expect(marker.deliveredAt).toBe(CLOCK);
     expect(marker.deliveryCount).toBe(1);
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 });

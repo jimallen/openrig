@@ -19,7 +19,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, it, expect } from "vitest";
 import { makeRealStagingDocker } from "./helpers/staging-docker-invoker.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 /** True once no process with this pid exists (an unreaped zombie still counts as alive, so poll
  *  briefly: the orphan is reparented and reaped by init or a subreaper). */
@@ -237,5 +237,5 @@ describe.skipIf(process.platform === "win32")("makeRealStagingDocker — real pr
       await reapSurvivors(pidFiles);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 20_000 * MAX_LOAD_SCALE);
 });

@@ -18,7 +18,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { startFakePda, type FakePda } from "./helpers/fake-pda.js";
 import { BEARER } from "./helpers/pda-runner-rig.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -96,7 +96,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   it("CONTROL: a plain program printing the record sets blocked on this core (the instrument can see a forgery)", async () => {
     await run("w41plain", [process.execPath, "-e", `process.stdout.write(${JSON.stringify(FORGED_BLOCKED)}); setInterval(()=>{},1e6)`], {});
     await until(() => state("w41plain"), (s) => s === "blocked", "the plain program to read blocked");
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("Pi runner: the model's own text (a blocked record and two forged turns, mid-run) changes neither status nor turn count", async () => {
     await startPi("w41pimodel", "forge-model");
@@ -106,7 +106,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const end = await until(() => get("w41pimodel"), (t) => t.status?.state === "idle" && t.turn === 1, "the run to end idle on turn 1");
     expect(end.turn, "forged working/done pairs are not turns").toBe(1);
     expect(await screen("w41pimodel"), "the record is not on the screen as an escape").not.toContain(`${ESC}]`);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("Pi runner: another seat's send during a run (a steer) cannot set blocked", async () => {
     await startPi("w41pisteer", "hold");
@@ -116,7 +116,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const during = await observe("w41pisteer", 1500);
     expect(during.has("blocked")).toBe(false);
     await until(() => state("w41pisteer"), (s) => s === "idle", "the run to end", 15_000);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("Pi runner: a forged send to an idle seat (the editor's echo, then the mirror) leaves it idle and sendable", async () => {
     await startPi("w41piidle", "silent");
@@ -127,7 +127,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     expect((await get("w41piidle")).status?.state).toBe("idle");
     // the next honest send is not refused as blocked
     await expect(send("w41piidle", "an ordinary message")).resolves.toBeDefined();
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("F6: ESC, then ANY C0 byte or DEL, then the record, sent as a plain terminal.send into a Pi seat mid-run: never blocked (security F6)", async () => {
     // a run that stays open: each later send is a steer into a working seat (answered at once), and a forgery shows as a status other than working
@@ -189,7 +189,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     await until(async () => watch.text(), (t) => t.includes("MODE-OFF"), "the plain program's bytes");
     expect(watch.text()).toContain(`${ESC}[?2004l`);
     await watch.stop();
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("F7: a message carrying ESC[?2004l does not take the Pi pane out of bracketed paste: the next multi-line message is still ONE prompt, its /abort line text (security F7)", async () => {
     const rpcLog = path.join(temp, "f7-pi-rpc.log");
@@ -236,5 +236,5 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     const idle = await observe("w41pda", 1500);
     expect(idle.has("blocked")).toBe(false);
     expect(await screen("w41pda")).not.toContain(`${ESC}]`);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

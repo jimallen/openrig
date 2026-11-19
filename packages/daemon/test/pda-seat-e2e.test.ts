@@ -44,7 +44,7 @@ import { startFakePda, nonAllowlisted, type FakePda } from "./helpers/fake-pda.j
 import { assistantEntry, assistantMessage, deltaEvent, messageEnd, messageStart, runEnd, runStart } from "./helpers/pda-real-shapes.js";
 import { parsePdaRunnerState, pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import { claimTestPort } from "./helpers/test-ports.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -108,6 +108,8 @@ class Gate {
 
 describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (private core), real runner, fake pda", () => {
   let core: HcScratch;
+  /** workspaces-c2q: the first usage row's settle may give up; row 11 asserts the rows, and says if it did, with its evidence. */
+  let firstRowSettle = "";
   let scaffold: HermeticScaffold;
   let daemon: ScenarioDaemon;
   let fake: FakePda;
@@ -234,7 +236,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     // The seat's own message is not echoed back as somebody else's (the envelope makes `other ▸` a multi-line block, so
     // the check is on the marker, not on a line holding the text).
     expect(pane).not.toContain("other ▸");
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("row 9 (frames): a reply that ends in a yes/no question does not make rig send refuse or wait: the runner's word decides, not the pane", async () => {
     const entriesBefore = fake.entries("research").length;
@@ -258,7 +260,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(waited.code, waited.stdout).toBe(0);
     expect(Date.now() - t0).toBeLessThan(12_000);
     await until("the waited message to reach pda", () => fake.entries("research").length === entriesBefore + 2);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("row 4: another client's message appears in rig capture, as 'other', and is never sent back to pda", async () => {
     const posts = fake.postBodies.length;
@@ -267,7 +269,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(pane).toMatch(/other ▸ OTHER-CLIENT-MARK from the laptop/);
     expect(occurrences(pane, "OTHER-CLIENT-MARK")).toBe(1);
     expect(fake.postBodies).toHaveLength(posts);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("row 5: pda restarts: the stream reconnects with no replay, and the message sent meanwhile is delivered once", async () => {
     const before = await captureText();
@@ -324,7 +326,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     const heldPane = await captureText();
     expect(heldPane).toContain("pda did not take the message");
     expect(heldPane).toContain("rig seat pda-release");
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("row 9 (held): a send to the held seat is refused with the runner's own reason, and no byte reaches the pane", async () => {
     expect(held, "row 6 must have held a message").toBeDefined();
@@ -397,7 +399,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
       const rewritten = await until("the runner to rewrite its sidecar", () => sidecar()?.held === undefined, 5_000).catch(() => false);
       if (!rewritten) writeFileSync(file, JSON.stringify({ ...base, aliveAt: new Date().toISOString() }));
     }
-  }, 180_000); // up to 60 s for the tick, then the two sends
+  }, 180_000 * MAX_LOAD_SCALE); // up to 60 s for the tick, then the two sends
 
   const psAll = () => new Promise<string>((res, rej) => execFile("ps", ["-A", "-ww", "-o", "pid=,args="], { maxBuffer: 64 * 1024 * 1024 }, (e, o) => e ? rej(e) : res(o)));
   /** This scaffold's pda-runner processes: the argv names the scaffold's own state root. */
@@ -463,7 +465,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     const record = await core.client().call("terminal.read", { terminal: hcTerminalName(PDA_SEAT), lines: 100_000 });
     expect(occurrences(JSON.stringify(record), "RM-RF-MUST-NOT-BE-TYPED")).toBe(0);
     expect(await core.client().call<{ state: string }>("terminal.get", { terminal: hcTerminalName(PDA_SEAT) })).toMatchObject({ state: "finished" });
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   let postsAtDown = 0;
   let requestsAtDown = 0;
@@ -545,7 +547,9 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(occurrences(done, "STREAM-ALPHA"), JSON.stringify(done.slice(-1500))).toBe(1);
     await until("the sidecar to say idle", () => sidecar()?.busy === false);
     // Let the first fact's post finish before the next run ends (row 11 asserts the rows; this is only a settle).
-    await until("the first usage row", () => usageCount() >= 1, 20_000).catch(() => undefined);
+    await until("the first usage row", () => usageCount() >= 1, 20_000).catch((error: unknown) => {
+      firstRowSettle = `the earlier settle for the first usage row gave up: ${String(error)}`;
+    });
   }, 120_000);
 
   it("row 11: with usage.pda_cost_facts on, usage rows are stored as own, a zero price is NULL, a priced entry keeps its price, a foreign run is 'other'", async () => {
@@ -567,7 +571,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
       const rows = d.prepare(`SELECT entry_id, origin, cost_total, cost_basis, agent, seat_session, input_tokens, output_tokens
         FROM pda_usage_entries ORDER BY CAST(entry_id AS INTEGER)`).all();
       const seat = { agent: "research", seat_session: PDA_SEAT };
-      expect(rows).toEqual([
+      expect(rows, firstRowSettle).toEqual([
         { entry_id: "900001", origin: "own", cost_total: null, cost_basis: "declared_zero_price", input_tokens: 1, output_tokens: 1, ...seat },
         { entry_id: "900002", origin: "own", cost_total: 0.25, cost_basis: "model_priced", input_tokens: 10, output_tokens: 5, ...seat },
         { entry_id: "900003", origin: "other", cost_total: null, cost_basis: "declared_zero_price", input_tokens: 1, output_tokens: 1, ...seat },

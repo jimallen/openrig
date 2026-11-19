@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import type { ChildProcess } from "node:child_process";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // M1 A4a — REAL-SPAWN liveness proof. The lessons idle-process-needs-refd-handle +
 // in-memory-test-path-hides-real-spawn-bugs are explicit: an in-process test CANNOT prove a
@@ -103,5 +103,5 @@ describe("A4a gateway spawn wrapper e2e (real spawned process)", () => {
     await waitFor(() => exited === true, 5000);
     expect(child.exitCode === 0 || child.signalCode === "SIGTERM").toBe(true);
     await closeStub(stub2);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

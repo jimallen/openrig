@@ -29,6 +29,7 @@ import {
   taskFailed, thinkingDeltaEvent, toolEnd, toolResultEntry, toolResultMessage, toolStart, userEntry, userMessage, waitFor, type Rig,
 } from "./helpers/pda-runner-rig.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const ESC = "\u001b";
 const REASSERT = `${ESC}[?2004h`;
@@ -919,7 +920,7 @@ describe("pda-runner: the outbox glue", () => {
     expect(file.ids).not.toContain("9999");
     expect(file.requests).toHaveLength(500);
     expect(file.requests[499]).toMatch(/^openrig\/node-under-test\/launch-1\/\d+$/);
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 
   it("an unanswered own submission is reported; a foreign one is not", async () => {
     const { rig, stream } = await attached();
@@ -1711,7 +1712,7 @@ describe("pda-runner: the real process (node --import tsx)", () => {
     const side = JSON.parse(fs.readFileSync(rig.paths.runnerStatePath, "utf8"));
     expect(side).toMatchObject({ ready: false, exited: { code: 0 }, launchId: "proc-launch" });
     expect(nonAllowlisted(rig.fake.requests)).toEqual([]);
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 
   it("the real process posts activity to the daemon endpoint it is given, with the hook token as bearer", async () => {
     const hooks: Array<{ url: string | undefined; auth: string | undefined; body: Record<string, unknown> }> = [];
@@ -1747,7 +1748,7 @@ describe("pda-runner: the real process (node --import tsx)", () => {
       await p.exit;
       await new Promise<void>((resolve) => daemon.close(() => resolve()));
     }
-  }, 60000);
+  }, 60000 * MAX_LOAD_SCALE);
 
   it("a message log that cannot be opened at startup: exit 5, a code only (no path, no content), an exited sidecar, and pda is never contacted", async () => {
     const rig = await makeRig({ realStreams: true });

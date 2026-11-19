@@ -19,7 +19,7 @@ import { createHerdrAppCli, HerdrAppProvider } from "../src/domain/terminal/herd
 import { TerminalService, type TerminalServiceDeps } from "../src/domain/terminal/terminal-service.js";
 import type { LiveSeatRow } from "../src/domain/terminal/terminal-views-store.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 20_000): Promise<T> {
   const bound = waitBound(ms);
@@ -123,7 +123,7 @@ if (argv[0] === "ls") {
     await scratch.client().call("terminal.kill", { terminal: "viewer1" });
     await until(() => get("viewer1"), (t) => t.state !== "live", "the viewer to end");
     expect((await get(hcTerminalName(lead))).state, "the seat outlives its viewer").toBe("live");
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("a seat the core no longer lists live is named absent, not opened (the liveness probe has a positive control above)", async () => {
     await scratch.client().call("terminal.kill", { terminal: hcTerminalName("dev-one@w37") });
@@ -133,7 +133,7 @@ if (argv[0] === "ls") {
     expect(result.absent).toEqual([{ seat: "dev-one@w37", host: null, reason: "hc terminal dev-one@w37 is not alive" }]);
     expect([...result.opened].sort()).toEqual(["cos-lead@w37", "pi-test@w37"]);
     expect(log().length).toBeGreaterThan(before);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("with no app window the open is refused by name before anything is made, and the status says why", async () => {
     fs.writeFileSync(path.join(dir, "down"), "");

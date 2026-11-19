@@ -6,6 +6,7 @@ import { HcLifecycle } from "../src/adapters/hc-lifecycle.js";
 import { HcCoreWatch, lossReason, probeCore, startCoreWithCli, type HcNotice, type HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { judgeHcVersion } from "../src/adapters/hc-version.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const linux = process.platform === "linux";
 const SEAT = { "openrig.seat": "w@rig" };
@@ -69,7 +70,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     await until(() => watch!.view().terminals.get("t1"), (t) => t?.state === "finished", "the finish");
     expect(notices).toContainEqual({ kind: "finished", address: "t1", reason: "killed", seat: "w@rig" });
     expect(watch!.view().terminals.get("t1")).toMatchObject({ reason: "killed", exit_code: null, signal: 1 });
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("reconnects after `hc server restart`: programs live, the same core, a fresh snapshot with seq from zero", async () => {
     const seat = await run("s-w", ["sleep", "300"]);
@@ -87,7 +88,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     expect(watch!.pinnedCoreId()).toBe(coreId);
     await core.client.call("terminal.label", { terminal: "s-w", labels: { b: "2" } });
     await until(() => watch!.view().terminals.get(seat.address)?.labels, (l) => l?.b === "2", "an event on the new connection");
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!linux)("reads a SIGKILLed core as a stale socket that nothing restarts, then starts it and re-verifies it: programs live, screen inexact", async () => {
     const seat = await run("s-w", ["sleep", "300"]);
@@ -107,7 +108,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     expect(after).toMatchObject({ state: "present", hello: { generation: 1, core: { id: beforeId } } });
     const terminal = await core.client.call<HcTerminal>("terminal.get", { terminal: seat.address });
     expect(terminal).toMatchObject({ state: "live", pid: seat.pid, screen: "inexact" });
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!linux)("starts a killed core itself, only when its socket is stale, and notes screen: inexact", async () => {
     const seat = await run("s-w", ["sleep", "300"]);
@@ -120,7 +121,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     expect(notices).toContainEqual({ kind: "core_started" });
     expect(notices).toContainEqual({ kind: "screen_inexact", address: seat.address });
     expect(watch!.view().terminals.get(seat.address)).toMatchObject({ state: "live", pid: seat.pid, screen: "inexact" });
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!linux)("reads holder loss as a lost seat with hc's reason, and the lifecycle agrees", async () => {
     const seat = await run(hcTerminalName("w@rig"), ["sleep", "300"]);
@@ -136,7 +137,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     expect(starts).toBe(0);  // the core itself never went down
     await expect(new HcLifecycle(core.client).isPaneDead("w@rig")).resolves.toBe(true);
     expect((await core.client.call<HcTerminal>("terminal.get", { terminal: seat.address })).reason).toBe("holder_lost");
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!linux)("reads a stopped core's silence as a dead stream, never starts a second core beside it, and recovers when it runs again", async () => {
     await run("s-w", ["sleep", "300"]);
@@ -150,7 +151,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     process.kill(pid, "SIGCONT");
     await until(() => connected(), (n) => n >= 2, "the stream after the core runs again", 15_000);
     expect(starts).toBe(0);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("recovers from `missed`: a subscriber that falls behind gets a replacement snapshot, and later events still apply", async () => {
     const seat = await run("s-w", ["sleep", "300"]);

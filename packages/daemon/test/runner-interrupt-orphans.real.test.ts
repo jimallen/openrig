@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { HC } from "./hc-private-core.js";
 import { hasProcFs } from "./helpers/orphan-reaper.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const FIXTURE_DIR = join(here, "fixtures", "runner-interrupt");
@@ -158,7 +158,7 @@ describe.skipIf(!HC || !hasProcFs())("an interrupted vitest run leaves none of i
     const deadline = Date.now() + 20_000;
     while (recorded.some(sameProc) && Date.now() < deadline) await sleep(100);
     expect(show(recorded.filter(sameProc))).toEqual([]);
-  }, 150_000);
+  }, 150_000 * MAX_LOAD_SCALE);
 
   // workspaces-21r review (verify-qa): when the readiness wait gives up with the inner run still alive, afterEach must stop
   // that run too. The fixture comes up whole (worker, core, both terminals) but never reports ready.

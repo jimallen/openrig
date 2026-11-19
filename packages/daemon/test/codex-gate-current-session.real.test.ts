@@ -25,6 +25,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/codex-gate-startup-daemon.ts");
@@ -157,17 +158,17 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const result = await ask(SEAT, MESSAGE);
     expect(result.hasGate, "startup built a gate for the Codex seat").toBe(true);
     expect(result.answer).toMatchObject({ kind: "seen" });
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("o9o.87 review F1: a later archived rig's row with the same name and an old token is not the live seat's current session", async () => {
     const result = await ask(LIVE_FIRST_SEAT, LIVE_FIRST_MESSAGE);
     expect(result.hasGate).toBe(true);
     expect(result.answer).toMatchObject({ kind: "seen" });
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("a seat whose current session has its token: the gate reads that session's thread", async () => {
     const result = await ask(TOKEN_SEAT, TOKEN_MESSAGE);
     expect(result.hasGate).toBe(true);
     expect(result.answer).toMatchObject({ kind: "seen" });
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 });

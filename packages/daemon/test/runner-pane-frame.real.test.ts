@@ -11,6 +11,7 @@ import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { PI_RUNNER_READY_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { panePi, until, type PanePi } from "./helpers/pi-runner-pane.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const RULE = "── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ";
 const BANNER = "── verify-qa@eztrack · pi · openai-codex/gpt-6-luna:medium ──";
@@ -59,7 +60,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     const history = await pi.history("seat");
     expect(count(history, "you ▸ hello there"), "the message shows once, as the runner's own line").toBe(1);
     expect(count(history, "❯ hello there"), "the typed line was never written into the output").toBe(0);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("the rule and the input line stay at the bottom while 300 lines scroll past; the scrollback keeps every line once", async () => {
     await scratch.client().call("terminal.send", { terminal: "seat", text: "flood the pane" }, { timeoutMs: 20_000 });
@@ -74,7 +75,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     for (const n of [0, 1, 150, 298, 299]) expect(exactly(history, `[pi:err] flood line ${n}`), `flood line ${n} in the scrollback`).toBe(1);
     expect(count(history, "❯"), "the input row is not copied into the scrollback").toBe(1);
     expect(count(history, RULE), "nor the rule, beyond the banner printed once at the start").toBe(2);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a typed, unsent line survives output arriving: it stays on the input line", async () => {
     await pi.keys("seat", ["d", "r", "a", "f", "t"]);
@@ -82,7 +83,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     await scratch.client().call("terminal.send", { terminal: "seat", text: "ping" }, { timeoutMs: 20_000 }).catch(() => undefined);
     await until(() => get("seat"), (t) => t.status?.state === "idle" && (t.turn ?? 0) >= 3, "the turn to end");
     expect((await bottom("seat")).input.trim()).toBe("❯");
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   const paste = (id: string, body: string) => scratch.client().call("terminal.send", { terminal: "seat", text: `${body}\n${MARKER(id)}` }, { timeoutMs: 30_000 });
   const idle = (turn: number) => until(() => get("seat"), (t) => t.status?.state === "idle" && (t.turn ?? 0) >= turn, `idle at turn ${turn}`, 40_000);
@@ -108,7 +109,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     expect(count(history, "Message one: please acknowledge."), "the refused repeat left no echo").toBe(1);
     const refused = await bottom("seat");
     expect(refused.input.trim(), "and the input line is empty").toBe("❯");
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a rig message pasted during a busy turn steers Pi, with the rule and an empty input line intact", async () => {
     const turn = (await get("seat")).turn ?? 0;
@@ -125,7 +126,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     const history = await pi.history("seat");
     expect(count(history, "you (steer) ▸ Message two: sent while busy.")).toBe(1);
     expect(count(history, "Message two: sent while busy.")).toBe(1);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("escape sequences in Pi's output cannot move the region or wipe the rule and input line: the frame is intact and later output lands below", async () => {
     const turn = (await get("seat")).turn ?? 0;
@@ -142,7 +143,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     expect(rule.startsWith(RULE)).toBe(true);
     expect(input.trim()).toBe("❯");
     expect(screen.slice(0, screen.length - 2).some((l) => l.includes("──") && l.trim() !== BANNER), "no copy of the rule above the frame").toBe(false);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("what the runner prints on stderr (here, that Pi could not be started) goes into the output region too, above the rule and the input line", async () => {
     await pi.start("nopi", "verify-qa@eztrack", { noPi: true });
@@ -151,5 +152,5 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     const ruleAt = screen.findIndex((l) => l.startsWith(RULE) && l.includes("── ───────")); // the rule row (the banner has no fill)
     expect(ruleAt, "the rule is on the pane").toBeGreaterThan(-1);
     expect(at, "the error is in the output region, above the rule (the runner exited, so the frame was given back after it)").toBeLessThan(ruleAt);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 });

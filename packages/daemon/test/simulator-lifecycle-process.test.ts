@@ -14,6 +14,7 @@ import Database from "better-sqlite3";
 import { afterEach, describe, expect, it } from "vitest";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { killIfRunning, spawnDaemonEntrypoint } from "./helpers/daemon-entrypoint.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const HEAVY_LOAD_CEILING_MS = 300_000;
 const tempDirs: string[] = [];
@@ -37,7 +38,7 @@ describe("OF-208 a scenario-daemon-style spawn never calls simctl", () => {
     const { child, port } = await spawnDaemonEntrypoint({
       home,
       env: { PATH: `${stubDir}:/usr/bin:/bin:${path.dirname(process.execPath)}` },
-      readyTimeoutMs: HEAVY_LOAD_CEILING_MS - 20_000,
+      readyTimeoutMs: (HEAVY_LOAD_CEILING_MS - 20_000) / MAX_LOAD_SCALE,  // workspaces-c2q: the wait's base is a quarter of the ceiling's budget, so at MAX_LOAD_SCALE it stretches to the same 280 s
     });
     try {
       // A rig whose seat is named for the device the stub would never report; the removal path runs end to end.

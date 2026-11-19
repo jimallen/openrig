@@ -12,6 +12,7 @@ import { deliveryTokenFor, withDeliveryToken } from "../src/adapters/hc-delivery
 import { sweepHcUnsettled } from "../src/domain/hc-unsettled-sweep.js";
 import type { OutboxEntry } from "../src/domain/outbox-handler.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 /** A program on a pty. It echoes what it is typed (so a token is on the screen), logs every chunk of stdin as hex, and
  *  with `turns` reports idle, then working and done for each Enter, so the core's turn counter moves. Bracketed paste on.
@@ -144,7 +145,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     await new Promise((resolve) => setTimeout(resolve, 1_500));
     expect(occurrences(stub.stdin(), "\x1b[200~hello <tok-a1>\x1b[201~")).toBe(1);
     expect(occurrences(stub.stdin(), "\r")).toBe(1);
-  }, 40_000);
+  }, 40_000 * MAX_LOAD_SCALE);
 
   it("settles a send by a turn that carries its token, for a program that reports status", async () => {
     const stub = await launch("turns");
@@ -157,7 +158,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     const settled = await until(() => d.verify(pending(first)), (o) => o.state !== "waiting", "the turn to advance", 20_000);
     expect(settled).toMatchObject({ state: "delivered", evidence: "turn_with_token" });
     expect(occurrences(stub.stdin(), "\x1b[200~work please <tok-w1>\x1b[201~")).toBe(1);
-  }, 45_000);
+  }, 45_000 * MAX_LOAD_SCALE);
 
   it("takes the core's own acknowledgement when there is no one at the keyboard", async () => {
     const stub = await launch("turns");
@@ -480,7 +481,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     expect(await delivery(2_000).deliver(stub.seat, "x")).toMatchObject({ state: "not_delivered", reason: "finished" });
     expect(await delivery(2_000).deliver("never@rig", "x")).toMatchObject({ state: "not_delivered", reason: "not_found" });
     expect(stub.stdin()).toBe("");
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it("gives the native inbox an ancestor of the agent: the terminal's pid is the login shell the agent is typed into", async () => {
     const host = new HcHost(core.client, { daemonEnv: { PATH: process.env.PATH, HOME: core.env.HOME, SHELL: "/bin/sh" } });

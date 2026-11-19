@@ -15,6 +15,7 @@ import { createHash } from "node:crypto";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
 import { findIgnoredVendoredPlugins, scanVendoredPluginFolders } from "../src/adapters/vendored-plugin-folders.js";
 import { killIfRunning, spawnDaemonEntrypoint, type EntrypointDaemon } from "./helpers/daemon-entrypoint.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGE_CORE = nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 const STALE = "openrig-core.bak-20261021-stale";
@@ -199,5 +200,5 @@ describe("o9o.44: the daemon starts with a stale openrig-core copy in its plugin
     expect(ids).not.toContain(STALE);
     expect(daemon.stderr() + daemon.stdout()).toContain(stale);
     expect(treeDigest(stale)).toEqual(before);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 });

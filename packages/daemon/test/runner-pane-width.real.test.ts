@@ -15,6 +15,7 @@ import { charWidth } from "../src/adapters/runner-pane-frame.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { coreSequenceWidths, sweepCoreWidths } from "./helpers/hc-width-sweep.js";
 import { panePi, until } from "./helpers/pi-runner-pane.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 /** hc 0.1.16 and 0.1.17 disagree on these four code points (2 cells, 1 cell); the table is 0.1.17's. Measured both ways. hc 0.1.18 (Linux, hc-hc018) gave the table's answer for every one of the 1,111,999 code points, these four included. */
 const VERSION_DEPENDENT = new Set([0x302e, 0x302f, 0x16ff0, 0x16ff1]);
@@ -47,7 +48,7 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
     }
     expect(compared, "the sweep covered the whole range, less DEL, C1, surrogates and the four").toBe(0x10ffff - 0x20 + 1 - 0x21 - 0x800 - VERSION_DEPENDENT.size);
     expect(wrong.slice(0, 20), `${wrong.length} code points differ`).toEqual([]);
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   it("the code points the bug names: 🚀 and the Transport and Map block (its emoji; U+1F6C6 and U+1F6FF are one cell), ✅ ❌ ⭐ ⚡, the U+1FA70 block, a flag's letters are two cells; marks outside U+0300 are none", async () => {
     const widths = await sweepCoreWidths(scratch);
@@ -55,7 +56,7 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
     for (const cp of [0x483, 0x5b0, 0x94d, 0xe31, 0x200d, 0xfe0f, 0x20e3, 0xe0067]) expect([cp.toString(16), widths[cp]], `the core: U+${cp.toString(16)}`).toEqual([cp.toString(16), 0]);
     for (const cp of [0x1f680, 0x1f6c5, 0x1f6dc, 0x1f6fc, 0x2705, 0x274c, 0x2b50, 0x26a1, 0x1fa70, 0x1faf8, 0x1f1e6]) expect(charWidth(cp), `charWidth U+${cp.toString(16)}`).toBe(2);
     for (const cp of [0x483, 0x5b0, 0x94d, 0xe31, 0x200d, 0xfe0f, 0x20e3, 0xe0067]) expect(charWidth(cp), `charWidth U+${cp.toString(16)}`).toBe(0);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("a multi-code-point sequence is drawn as the code points added up (hc 0.1.16) or as one cluster (hc 0.1.17), nothing else; charWidth adds up", async () => {
     const drawn = await coreSequenceWidths(scratch, SEQUENCES.map(([s]) => s));
@@ -64,7 +65,7 @@ describe.skipIf(!findHc())("charWidth against a private hc core", () => {
       expect(added, `${label}: charWidth adds the code points up`).toBe([...text].reduce((n, c) => n + charWidth(c.codePointAt(0)!), 0));
       expect([added, cluster], `${label}: the core drew ${drawn[i]} cells`).toContain(drawn[i]);
     });
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("the width probe's answer is read only once it is complete: held 3 s between opening its output and writing it, the answer is still right (workspaces-cvt)", async () => {
     // Under full-suite load the probe's output existed before its bytes, and a read in between saw every code point undefined.

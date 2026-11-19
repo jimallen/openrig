@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { HC, PrivateCore as TestPrivateCore } from "./hc-private-core.js";
 import { PrivateCore as HelperPrivateCore } from "./helpers/hc-private-core.js";
 import { hasProcFs } from "./helpers/orphan-reaper.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const WORKER = join(here, "fixtures", "private-core-owner-kill-worker.mts");
@@ -113,7 +113,7 @@ describe.skipIf(!HC || !hasProcFs())("a private core does not outlive the test w
     while (before.some(sameProc) && !bound.expired()) await sleep(100);
     expect(before.filter(sameProc).map((p) => `${p.pid}:${p.comm}`)).toEqual([]);
     expect(existsSync(meta.root)).toBe(true); // the owner died before stop(): the root is the row's sweep to remove
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   /** Watchdogs that guard this core: the reaper's shell, named by its label, holding the core's runtime-dir entry as an argument. */
   const watchdogs = (runtimeDir: string | undefined): number => spawnSync("ps", ["-eo", "args="], { encoding: "utf8" }).stdout

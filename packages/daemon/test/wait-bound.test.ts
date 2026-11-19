@@ -1,8 +1,8 @@
 // workspaces-o9o.174 part 3 (CoS ruling): a test wait's bound scales with the machine's measured load, bound x clamp(load1/cores, 1, 4).
 // An idle machine keeps today's bound; a real hang still fails within 4x; the timeout message prints the scale and both numbers.
 // Every row injects the load reading (and the clock where it matters), never the real load.
-import { describe, expect, it } from "vitest";
-import { loadScale, waitBound, waitTimedOut, type LoadReading } from "./helpers/wait-timeout.js";
+import { beforeAll, describe, expect, it, TestRunner } from "vitest";
+import { loadScale, MAX_LOAD_SCALE, waitBound, waitTimedOut, type LoadReading } from "./helpers/wait-timeout.js";
 
 const reading = (load1: number, cores = 20) => (): LoadReading => ({ load1, cores });
 
@@ -54,3 +54,32 @@ describe("workspaces-o9o.174 part 3: a test wait's bound scales with the measure
       + "cores at the start, 26.10 at the end); last: 0");
   });
 });
+
+// workspaces-c2q: a bound its test's timeout cannot hold at the load ceiling is refused where it is made, so a slow wait under load
+// gives up with its evidence instead of vitest ending the test first. The guard reads vitest's public TestRunner.getCurrentTest();
+// the first row fails if a vitest upgrade changes what that reports.
+describe("workspaces-c2q: a wait's test must outlast the wait at the load ceiling", () => {
+  let inHook: unknown = "not run";
+  beforeAll(() => { inHook = TestRunner.getCurrentTest(); });
+
+  it("vitest reports the running test and its own timeout, the config's when it names none, and no test in a hook", async () => {
+    expect(TestRunner.getCurrentTest()?.name).toBe("vitest reports the running test and its own timeout, the config's when it names none, and no test in a hook");
+    expect(TestRunner.getCurrentTest()?.timeout).toBe(20_000);   // packages/daemon/vitest.config.ts testTimeout
+    expect(await (async () => TestRunner.getCurrentTest()?.timeout)()).toBe(20_000);   // through an awaited helper too
+    expect(inHook).toBeUndefined();
+  });
+
+  it("an explicit timeout is the one reported", () => {
+    expect(TestRunner.getCurrentTest()?.timeout).toBe(7_000);
+  }, 7_000);
+
+  it("a bound whose ceiling passes the test's timeout is refused with both numbers; one that fits exactly is made", () => {
+    expect(() => waitBound(1_751)).toThrow(/^workspaces-c2q: a wait bound of 1751 ms stretches to 7004 ms under load \(x4\), past the 7000 ms timeout of its test "a bound whose ceiling/);
+    expect(waitBound(7_000 / MAX_LOAD_SCALE).baseMs).toBe(1_750);
+  }, 7_000);
+
+  it("a bound with an injected clock is a test of the bound, not a wait, and is not checked", () => {
+    expect(waitBound(60_000, reading(0), () => 0).ms).toBe(60_000);
+  }, 7_000);
+});
+

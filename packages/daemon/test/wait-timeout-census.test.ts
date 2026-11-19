@@ -256,6 +256,70 @@ export function waitGiveUps(files: Record<string, string>, given?: { program: ts
   });
 }
 
+/** workspaces-c2q (0w6's surviving mutant M12): a call to a wait whose evidence is then thrown away and nothing records that it gave
+ *  up: `await wait().catch(() => {})` as a statement (a handler with no parameter, or one it never reads, whose result is discarded),
+ *  or `try { await wait(); } catch {}` with an empty catch block that never reads the error. A later assertion then fails without
+ *  saying how long the wait waited or under what load. Using the outcome is a decision, not a discard, and is not counted:
+ *  `const done = await wait().catch(() => false)`, or a catch block that sets a flag. "A wait" is a call that resolves, through the
+ *  checker, to a function whose own body calls the helper's waitTimedOut; a wait reached through a further call is not seen. Returns
+ *  the sites and, as the positive control, how many wait calls were seen at all. */
+export function swallowedWaits(files: Record<string, string>, given?: { program: ts.Program; fileNames: string[]; root: string }):
+  { swallowed: string[]; waitCalls: number } {
+  const { program, names, root } = given
+    ? { program: given.program, names: given.fileNames, root: given.root } : { ...rowProgram(files), root: "/mem" };
+  const checker = program.getTypeChecker();
+  const isHelperCall = (x: ts.Node): boolean => {
+    if (!ts.isCallExpression(x)) return false;
+    const d = checker.getResolvedSignature(x)?.declaration;
+    return d !== undefined && ts.isFunctionDeclaration(d) && d.name?.text === "waitTimedOut" && inHelper(d);
+  };
+  const isWait = (x: ts.Node): boolean => {
+    if (!ts.isCallExpression(x) || isHelperCall(x)) return false;
+    const d = checker.getResolvedSignature(x)?.declaration;
+    return d !== undefined && ts.isFunctionLike(d) && "body" in d && d.body !== undefined && contains(d.body, isHelperCall);
+  };
+  /** Contains a wait call, not counting ones inside a nested function (a callback the block only defines). */
+  const callsWait = (n: ts.Node): boolean => {
+    let found = false;
+    const visit = (x: ts.Node): void => { if (found || ts.isFunctionLike(x)) return; if (isWait(x)) found = true; else ts.forEachChild(x, visit); };
+    ts.forEachChild(n, visit);
+    return found || isWait(n);
+  };
+  /** The binding is missing, or never read in `body`. A destructured binding counts as read. */
+  const unread = (name: ts.BindingName | undefined, body: ts.Node): boolean => {
+    if (name === undefined) return true;
+    if (!ts.isIdentifier(name)) return false;
+    const symbol = checker.getSymbolAtLocation(name);
+    return !contains(body, (x) => ts.isIdentifier(x) && x !== name && checker.getSymbolAtLocation(x) === symbol);
+  };
+  let waitCalls = 0;
+  const swallowed = names.flatMap((fileName) => {
+    const src = program.getSourceFile(fileName);
+    if (!src) throw new Error(`not in the program: ${fileName}`);
+    const file = relative(root, fileName);
+    const out: string[] = [];
+    const site = (n: ts.Node): string => `${file}:${src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1}`;
+    const visit = (n: ts.Node): void => {
+      if (isWait(n)) waitCalls++;
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === "catch"
+        && callsWait(n.expression.expression)) {
+        const h = n.arguments[0];
+        const holder = ts.isAwaitExpression(n.parent) || ts.isVoidExpression(n.parent) ? n.parent.parent : n.parent;
+        const discarded = ts.isExpressionStatement(holder) || ts.isVoidExpression(holder);
+        if (discarded && h && (ts.isArrowFunction(h) || ts.isFunctionExpression(h)) && unread(h.parameters[0]?.name, h.body)) {
+          out.push(site(n.expression.name));
+        }
+      }
+      if (ts.isTryStatement(n) && n.catchClause && callsWait(n.tryBlock) && n.catchClause.block.statements.length === 0
+        && unread(n.catchClause.variableDeclaration?.name, n.catchClause.block)) out.push(site(n.catchClause));
+      ts.forEachChild(n, visit);
+    };
+    visit(src);
+    return out;
+  });
+  return { swallowed, waitCalls };
+}
+
 const at = (rows: WaitGiveUp[], kind: WaitGiveUp["kind"]): string[] => rows.filter((r) => r.kind === kind).map((r) => r.at);
 const fileCounts = (sites: string[]): Record<string, number> =>
   sites.reduce<Record<string, number>>((acc, site) => { const f = site.replace(/:\d+$/, ""); acc[f] = (acc[f] ?? 0) + 1; return acc; }, {});
@@ -541,5 +605,43 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     expect(at(rows, "evidenced").length).toBeGreaterThanOrEqual(minEvidenced);
     expect(at(rows, "rethrow").sort()).toEqual(rethrows);
     expect(at(rows, "fallthrough")).toEqual([]);
+  }, 300_000);
+});
+
+describe("workspaces-c2q: no test throws a wait's evidence away", () => {
+  it("the scanner finds a discarded wait error in .catch() and in try/catch, and passes one that is read (its own controls)", () => {
+    // Each row a module (export {}), so its until() is its own and not merged with the others' in one global scope.
+    const wait = "export {};\nasync function until(ok: () => boolean) { const bound = waitBound(9); while (!ok()) { if (bound.expired()) throw waitTimedOut('x', bound); await nap(); } }\n";
+    const r = swallowedWaits({
+      "catch-empty.ts": wait + "async function t() { await until(() => true).catch(() => {}); }",
+      "catch-unread.ts": wait + "async function t() { await until(() => true).catch((error) => { log('gave up'); }); }",
+      "try-empty.ts": wait + "async function t() {\n  try { await until(() => true); } catch { }\n}",
+      "try-unread.ts": wait + "async function t() {\n  try { await until(() => true); } catch (e) { }\n}",
+      "try-flag.ts": wait + "async function t() { try { await until(() => true); } catch { gaveUp = true; } }",
+      "catch-decision.ts": wait + "async function t() { const done = await until(() => true).catch(() => false); }",
+      "catch-void.ts": wait + "function t() { void until(() => true).catch(() => {}); }",
+      "catch-read.ts": wait + "async function t() { let w = ''; await until(() => true).catch((error) => { w = String(error); }); }",
+      "try-read.ts": wait + "async function t() { try { await until(() => true); } catch (e) { last = e; } }",
+      "try-rethrow.ts": wait + "async function t() { try { await until(() => true); } catch (e) { throw e; } }",
+      "not-a-wait.ts": "export {};\nasync function fetchIt() { return 1; }\nasync function t() { await fetchIt().catch(() => {}); try { await fetchIt(); } catch { } }",
+      "nested.ts": wait + "async function t() { try { const f = () => until(() => true); } catch { } }",
+      "imported-name.ts": "export {};\ndeclare function until(ok: () => boolean): Promise<void>;\nasync function t() { await until(() => true).catch(() => {}); }",
+    });
+    expect(r.swallowed).toEqual(["catch-empty.ts:3", "catch-unread.ts:3", "try-empty.ts:4", "try-unread.ts:4", "catch-void.ts:3"]);
+    expect(r.waitCalls).toBe(11);   // one until() call in each of the eleven files that define it (nested's is inside a callback, still a call)
+  });
+
+  it.each([
+    // [package, the fewest wait calls it makes (so a clean result is not a blind scanner)]
+    ["daemon", 100],
+    ["tui", 5],
+    ["ui", 5],
+    ["cli", 2],
+  ])("the %s tests read every wait error they catch", (name, minWaitCalls) => {
+    const dir = name === "daemon" ? TEST_DIR : join(TEST_DIR, "..", "..", name, "test");
+    const program = testProgram(name === "daemon" ? join(TEST_DIR, "..", "tsconfig.test.json") : join(dir, "tsconfig.json"));
+    const r = swallowedWaits({}, { program, fileNames: testSources(dir), root: dir });
+    expect(r.swallowed).toEqual([]);
+    expect(r.waitCalls).toBeGreaterThanOrEqual(minWaitCalls);
   }, 300_000);
 });

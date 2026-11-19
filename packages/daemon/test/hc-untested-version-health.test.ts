@@ -12,7 +12,7 @@ import { HcCoreRefusalHealthSource } from "../src/domain/hc-core-refusal-health.
 import { HcUntestedVersionHealthSource } from "../src/domain/hc-untested-version-health.js";
 import type { HealthSourceCoverage } from "../src/domain/health-detectors.js";
 import { createDaemon } from "../src/startup.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock shows up.
 const T0 = new Date("2031-03-04T05:00:00.000Z");
@@ -132,7 +132,7 @@ describe("the notice follows the core the watch is connected to", () => {
     expect(untested.coverage()).toEqual([]);            // the refusal speaks; no stale untested row beside it
     expect(version).toBeNull();
     expect(reasonOf(refused.coverage()[0])).toContain("0.2.0");
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });
 
 describe("the daemon's `rig health` carries it beside the refusal notice", () => {

@@ -18,6 +18,7 @@ import { fileURLToPath } from "node:url";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { until } from "./helpers/pi-runner-pane.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNER = fileURLToPath(new URL("../src/adapters/pi-runner.ts", import.meta.url));
@@ -60,17 +61,17 @@ describe.skipIf(!findHc())("a hostile error line does not break the Pi runner's 
       expect.stringMatching(/^\[omp-runner\] ERROR OMP exited during startup, before its RPC transport started \(.*\/bin\/omp, exit code 1\)\. Its last output: fake omp failedafter-hostile$/),
       "[omp-runner] EXITED omp exited (code 1)",
     ]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a PATH string in the `not found on PATH` line, printed with the frame open: the whole line", async () => {
     const lines = await runToEnd("a", { path: `/nonexistent-dir:${ONTO_THE_RULE_ROW}hostile-path-tail` });
     expect(omp(lines).filter((l) => l.includes("ERROR launch")), "the one error line, whole").toEqual([
       "[omp-runner] ERROR launch: 'omp' was not found on PATH (/nonexistent-dir:hostile-path-tail)",
     ]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a flag in the `unknown flag` line, printed before the frame opens: the whole line on one row", async () => {
     const lines = await runToEnd("c", { path: "<bin>", flags: [`${ESC}[5;1Hhostile-flag`] });
     expect(lines.filter((l) => l.includes("ERROR")), "the one error line, whole, on one row").toEqual(["[pi-runner] ERROR unknown flag: hostile-flag"]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

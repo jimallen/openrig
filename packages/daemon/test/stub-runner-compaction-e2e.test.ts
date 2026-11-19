@@ -6,7 +6,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildStubTranscript } from "../src/adapters/stub-runner.js";
 import type { StubScript } from "../src/adapters/stub-script.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Slice 51-01 items 6-8 — R1 real-spawn proof: the WIRED runner executes a scenario
 // script and its `emit compaction` step FIRES the exact shipped precompact seam,
@@ -99,5 +99,5 @@ describe("stub-runner compaction behavior (real-spawn wiring, R1)", () => {
     // On the discovery path input.transcript_path is unset and the marker records
     // transcriptPath:null; asserting the explicit own path kills that false green.
     expect(marker.transcriptPath).toBe(join(dir!, ".openrig", "stub", "transcript.jsonl"));
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 });

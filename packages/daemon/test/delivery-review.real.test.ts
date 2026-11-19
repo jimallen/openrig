@@ -24,6 +24,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { HC_SOCKET_PATH_LIMIT, hcCountedSocketBytes } from "./helpers/hc-scratch.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { claimTestPortSync } from "./helpers/test-ports.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/delivery-daemon.ts");
@@ -155,7 +156,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await state(s, "m1", "received");
       await until(() => agent(s, "m1"), (l) => l.length > 0, "the agent's copy");
       expect(agent(s, "m1")).toHaveLength(1);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("a seat killed while it was queued: the row stays open, and the new process gets it once", async () => {
       const s = fixture(["die-queued"], "claude-code"); await s.launch();
@@ -173,7 +174,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await state(s, "m1", "received");
       await until(() => agent(s, "m1"), (l) => l.length > 0, "the agent's copy");
       expect(agent(s, "m1")).toHaveLength(1);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("a message taken as a queued_command attachment is received: it never gets a user record", async () => {
       const s = fixture(["as-attachment", "queued"], "claude-code"); await s.launch();
@@ -182,7 +183,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       s.accept("m1");
       await state(s, "m1", "received");
       expect(readFileSync(join(s.dir, "transcript.jsonl"), "utf8")).toContain("queued_command");
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 
   describe("sec re-check F1: both crash directions on a real peer record", () => {
@@ -204,7 +205,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(s.read("m1").message_state).toBe("received");
       expect(agent(s, "m1")).toHaveLength(1);
       expect(s.hop().filter((l) => l === "claimed m1")).toHaveLength(1);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("the hook crashed and the prompt ran: the lookup finds the peer record, and nothing is sent again", async () => {
       const s = fixture(["as-peer", "hook-crash"], "claude-code"); await s.launch();
@@ -213,7 +214,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await wait(500);
       expect(agent(s, "m1")).toHaveLength(1);
       expect(s.hop().filter((l) => l === "claimed m1")).toHaveLength(1);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 
   describe("sec F2: reconcile confirms by id and nonce", () => {
@@ -227,7 +228,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       s.flag("register-claude", JSON.stringify({ nodeId: s.nodeId, sessionName: s.name, transcriptPath: transcript }));
       await hopSaw(s, "registered");
       expect(s.read("n1").delivery_state).toBe("sending");
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   describe("sec F3: the nonce stays secret and a marker only counts at the end of a prompt", () => {
@@ -240,7 +241,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(s.read("m1").native_nonce).not.toBeNull();
       expect(body).not.toContain(String(s.read("m1").native_nonce));
       expect(body).not.toContain("nativeNonce");
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     it("a prompt quoting an old marker in its text is not a repeat, and confirms nothing", async () => {
       const s = fixture(); await s.launch();
@@ -251,7 +252,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(hook(`Jim here: why did you get ${marker} twice? Please stop the deploy.`).stdout).not.toContain("block");
       expect(hook(`${marker}\nthat line opened this message`).stdout).not.toContain("block");
       expect(hook(`trailing, so a real repeat\n${marker}`).stdout).toContain("block");
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   describe("sec F4: no message can block a seat for good", () => {
@@ -265,7 +266,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       }
       s.accept("m2");
       await state(s, "m2", "received");
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     it("an operator can end a stuck message by id: rig seat cancel-message's route, and the seat goes on", async () => {
       const s = fixture(["hold"]); await s.launch();
@@ -277,7 +278,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(http(s, `/api/transport/cancel-message/${encodeURIComponent(s.name)}/stuck`, { reason: "poison" }).status).toBe(200);
       expect(s.read("stuck")).toMatchObject({ message_state: "undeliverable", message_closed_reason: "poison" });
       await hopSaw(s, "claimed next", 45_000);
-    }, 70_000);
+    }, 70_000 * MAX_LOAD_SCALE);
   });
 
   describe("sec F5, QA F3: decision 1 on the real ports", () => {
@@ -289,14 +290,14 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await state(s, "m1", "undeliverable");
       expect(queueItems(s).map((q) => q.d)).toEqual([s.lead]);
       expect(queueItems(s)[0]!.body).toContain("body of m1");
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     it("a record beats the archive: a message that arrived is not returned", async () => {
       const s = fixture(); await s.launch();
       s.accept("m1"); daemon(s); await state(s, "m1", "received");
       archive(s); await wait(400);
       expect(queueItems(s)).toEqual([]);
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     // OF-209 (Jim, 2026-11-01): a seat removed from a LIVE rig (`rig remove` deletes the node) is not gone for good: a successor can be added at the
     // same address, so its messages wait, and go back to their senders only once the rig is archived. This row said "goes back too" at once, which
@@ -320,7 +321,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       archive(s);
       await state(s, "m1", "undeliverable");
       expect(queueItems(s).map((q) => q.d)).toEqual([s.lead]);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("a held message on an archived seat goes back, with the guard still on", async () => {
       const s = fixture(); await s.launch();
@@ -332,7 +333,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(s.read("h1").delivery_state).toBe("retained");
       archive(s);
       await state(s, "h1", "undeliverable");
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     it("a seat with no gate and a send path's crash-left row is still left alone when its rig is archived: nobody can know what reached it", async () => {
       const s = fixture([], "terminal");
@@ -340,7 +341,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       archive(s); daemon(s); await hopSaw(s, "booted"); await wait(400);
       expect(s.read("left").message_state).toBe("attempting");
       expect(queueItems(s)).toEqual([]);
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   describe("QA F1: the relay's ack never blocks a copy the gate passed", () => {
@@ -353,7 +354,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         await wait(1200);
         expect(agent(s, "m1")).toHaveLength(1);
         expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
-      }, 40_000);
+      }, 40_000 * MAX_LOAD_SCALE);
     }
   });
 
@@ -426,7 +427,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await state(s, "m1", "received", 40_000);
       expect(readFileSync(pi.effects, "utf8").split("\n").filter(Boolean)).toHaveLength(1);
       expect(existsSync(canary)).toBe(false);
-    }, 120_000);
+    }, 120_000 * MAX_LOAD_SCALE);
 
     // workspaces-d7l: twice under load this row saw Pi get the message twice. Load stretches one window: the runner is the terminal's foreground
     // (so the pump counts the agent as present) for seconds before it reads its input. This holds that window open on purpose, by timing and
@@ -452,7 +453,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await wait(1_500); // anything the pump typed during the held start has been read by now
       const effects = readFileSync(pi.effects, "utf8").split("\n").filter(Boolean);
       expect(effects, `effects ${JSON.stringify(effects)}; hops ${JSON.stringify(s.hop())}`).toHaveLength(1);
-    }, 120_000);
+    }, 120_000 * MAX_LOAD_SCALE);
 
     // workspaces-d7l, verify-qa2: the same window on a fresh launch, reached by an ordinary send, not the pump. The launch writes its pending
     // record (buildPendingRunnerState, as PiRuntimeAdapter.launch does) and types the runner's command; the send comes while that runner is the
@@ -482,7 +483,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await wait(1_500); // anything typed during the held start has been read by now
       expect(effects(), `hops ${JSON.stringify(s.hop())}`).toHaveLength(1);
       expect(effects()[0]).toContain("hello via transport");
-    }, 120_000);
+    }, 120_000 * MAX_LOAD_SCALE);
 
     // The launch `hc-input.ts` types for a sourced seat: `( . cmd )`, so the agent runs inside a forked subshell, whose argv is the login shell's.
     // Live seats on Sparky show this: claude pgid 2149701 tpgid 2149701, under a zsh of that pid, under the login zsh.
@@ -512,7 +513,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         await state(s, "m1", "received", 30_000);
         await until(() => agent(s, "m1"), (l) => l.length > 0, "the agent's copy");
         expect(agent(s, "m1")).toHaveLength(1);
-      }, 70_000);
+      }, 70_000 * MAX_LOAD_SCALE);
     }
 
     it("a bare prompt with the agent backgrounded is still a bare prompt: nothing is typed", async () => {
@@ -533,7 +534,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await until(() => s.read("m1"), (r) => r.message_pause_reason === "agent_absent" && r.attempts === 0, "the pause on the row");
       await wait(400);
       expect(existsSync(canary)).toBe(false);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("health names a seat with no agent at once, not after 15 minutes", async () => {
       const s = fixture([], "codex");
@@ -543,7 +544,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await hopSaw(s, "paused:agent_absent m1");
       await hopSaw(s, "booted");
       await healthSays(s, "its agent is not running");
-    }, 50_000);
+    }, 50_000 * MAX_LOAD_SCALE);
 
     it("a Codex seat back at its login shell: nothing is typed", async () => {
       const s = fixture();
@@ -556,7 +557,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await hopSaw(s, "paused:agent_absent m1");
       await wait(400);
       expect(existsSync(canary)).toBe(false);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 
   describe("real proof: lifecycle text with no sender to return to", () => {
@@ -573,7 +574,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         expect(String(s.read("l1").message_closed_reason)).toContain("no sender");
         expect(s.read("l1").body).toBe("lifecycle text");
         await healthSays(s, "no sender to return them to", "l1");
-      }, 40_000);
+      }, 40_000 * MAX_LOAD_SCALE);
     }
 
     it("a lifecycle message with a real sender goes back to that sender", async () => {
@@ -584,7 +585,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       daemon(s);
       await state(s, "l2", "undeliverable");
       expect(queueItems(s).map((q) => q.d)).toEqual([s.lead]);
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   describe("a long message: a short paste, and the gate hook adds its text", () => {
@@ -618,14 +619,14 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(spoolFiles(s)).toEqual([]);
       expect(s.read("long")).toMatchObject({ message_state: "attempting", delivery_state: "pending", message_parts: null });
       expect(s.read("next").attempts).toBe(0);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("claude-code: a short message still pastes", async () => {
       const s = fixture([], "claude-code"); await s.launch();
       s.accept("short"); daemon(s);
       await state(s, "short", "received");
       expect(agent(s, "short")).toHaveLength(1);
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     for (const runtime of ["codex"]) {
       it(`${runtime}: the agent gets the body from the hook, in the turn of a short paste, and that record is the arrival`, async () => {
@@ -643,7 +644,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         await state(s, "next", "received");
         expect(spoolFiles(s)).toEqual([]);  // its text does not stay on disk
         expect(http(s, `/api/transport/read-message/${encodeURIComponent(s.name)}/long`, undefined, s.name).status).toBe(404);
-      }, 60_000);
+      }, 60_000 * MAX_LOAD_SCALE);
 
       it(`${runtime}: a hook that crashed let only the note run: the row stays open though the prompt is on file, and the next attempt carries the body`, async () => {
         const s = fixture(["hook-crash"], runtime); await s.launch();
@@ -656,7 +657,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         await state(s, "long", "received", 30_000);
         expect(context(s, "long")).toEqual([`context long ${sha(body)} 1500`]);
         expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
-      }, 70_000);
+      }, 70_000 * MAX_LOAD_SCALE);
     }
 
     it("codex, OF-229: a relay killed after its record and before it exits gave the agent only the note, so the row does not read received until the body is on file, and the next attempt carries it", async () => {
@@ -718,7 +719,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(context(s, "long")).toHaveLength(4);
       await healthSays(s, "could not be found on the agent's file");
       expect(s.read("long")).toMatchObject({ message_state: "received", delivery_state: "delivered" });
-    }, 120_000);
+    }, 120_000 * MAX_LOAD_SCALE);
 
     it("past 9000 characters: numbered parts, each its own id and turn, in order, whole, and received only when all are", async () => {
       const s = fixture(); await s.launch();
@@ -733,7 +734,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       ]);
       expect(s.read("big")).toMatchObject({ message_parts: 3, message_parts_done: 3, ack_evidence: "gate_seen" });
       await hopSaw(s, "claimed next");
-    }, 70_000);
+    }, 70_000 * MAX_LOAD_SCALE);
 
     it("a part that has not arrived holds the message open, and the parts before it are not sent again", async () => {
       const s = fixture(); await s.launch();
@@ -745,7 +746,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await state(s, "big", "received", 30_000);
       expect(context(s, "big.part1of2")).toHaveLength(1);
       expect(context(s, "big.part2of2")).toHaveLength(1);
-    }, 70_000);
+    }, 70_000 * MAX_LOAD_SCALE);
 
     it("staged with its Enter lost, it is finished with Enter alone", async () => {
       const s = fixture(["lose-enter"]); await s.launch();
@@ -757,7 +758,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await until(() => s.log().filter((l) => l.startsWith("context long ") || l.startsWith("dropped")), (l) => l.length > 0, "the agent's turn");
       expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
       expect(context(s, "long")).toHaveLength(1);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("security F3: cancelling a long message clears its text from the seat's spool", async () => {
       const s = fixture(["lose-enter"]); await s.launch();
@@ -766,7 +767,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await hopSaw(s, "booted");
       expect(http(s, `/api/transport/cancel-message/${encodeURIComponent(s.name)}/long`, { reason: "no longer wanted" }, null).status).toBe(200);
       expect(spoolFiles(s)).toEqual([]);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
 
     it("a seat whose relay declared an older gate gets the message whole: a short paste there would lose the text", async () => {
       const s = fixture(); await s.launch();
@@ -775,7 +776,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await state(s, "long", "received");
       expect(agent(s, "long")[0]).toContain("x".repeat(1500));
       expect(context(s, "long")).toEqual([]);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 
   describe("a seat that cannot take a message right now is named at once", () => {
@@ -786,7 +787,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await hopSaw(s, "booted");
       expect(s.log()).toEqual([]);
       await healthSays(s, "shows no composer");
-    }, 50_000);
+    }, 50_000 * MAX_LOAD_SCALE);
 
     it("a terminal that has gone, in a rig still live: health says so at once", async () => {
       const s = fixture(); await s.launch();
@@ -796,7 +797,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await hopSaw(s, "paused:seat_stopped m1");
       await hopSaw(s, "booted");
       await healthSays(s, "its terminal is not running");
-    }, 50_000);
+    }, 50_000 * MAX_LOAD_SCALE);
   });
 
   describe("a real approval dialog", () => {
@@ -810,7 +811,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await healthSays(s, "waiting on a dialog");
       s.flag("unblock");
       await state(s, "m1", "received", 30_000);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 
   describe("real proof F4: a draft shows on rig health at once", () => {
@@ -824,7 +825,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await healthSays(s, "wait behind a draft");
       await core.client.call("terminal.keys", { terminal: s.address, keys: ["ctrl+u"] });
       await state(s, "m1", "received", 30_000);
-    }, 70_000);
+    }, 70_000 * MAX_LOAD_SCALE);
   });
 
   describe("QA F4: a lost Enter never needs a person, whatever the body looks like", () => {
@@ -836,7 +837,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         await until(() => agent(s, "m1"), (l) => l.length > 0, "the agent's copy");
         expect(agent(s, "m1")).toHaveLength(1);
         expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
-      }, 40_000);
+      }, 40_000 * MAX_LOAD_SCALE);
     }
   });
 
@@ -857,7 +858,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       mkdirSync(s.gateDir, { recursive: true }); writeFileSync(join(s.gateDir, "gate.json"), JSON.stringify({ version: 1 }));
       daemon(s); await hopSaw(s, "booted");
       await until(() => s.read("m1"), (r) => r.delivery_state === "pending", "the row reopened");
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   describe("QA F6: a hook that crashed, with the thread's rollout unknown", () => {
@@ -868,7 +869,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       await wait(500);
       expect(agent(s, "m1")).toHaveLength(1);
       expect(s.hop().filter((l) => l === "claimed m1")).toHaveLength(1);
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   describe("sec F6, F7: what rests on disk", () => {
@@ -880,6 +881,6 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
       expect(res.status).toBe(413);
       expect((JSON.parse(res.text) as { reason: string }).reason).toBe("message_too_large");
       expect(s.withDb((c) => (c.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n)).toBe(0);
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 });

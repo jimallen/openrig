@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { STUB_CLOCK_ANNOUNCEMENT } from "../src/adapters/stub-runner.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Slice 51-01 items 6-8 — RIDER (review-r1 safety escalation, orch-ruled): the injected
 // clock SELF-ANNOUNCES. OPENRIG_TEST_CLOCK_NOW is read in the SHIPPED precompact hook, so
@@ -75,9 +75,9 @@ describe("injected-clock self-announcement (stub runner)", () => {
 
   it("emits the announcement on stderr when OPENRIG_TEST_CLOCK_NOW is active", async () => {
     expect(await runRunner(INJECTED_ISO)).toContain(STUB_CLOCK_ANNOUNCEMENT);
-  }, 20_000);
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("stays SILENT (no announcement) when the injected clock is absent — production path", async () => {
     expect(await runRunner(undefined)).not.toContain(STUB_CLOCK_ANNOUNCEMENT);
-  }, 20_000);
+  }, 20_000 * MAX_LOAD_SCALE);
 });

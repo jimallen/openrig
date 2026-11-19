@@ -20,7 +20,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { startFakePda, type FakePda } from "./helpers/fake-pda.js";
 import { BEARER } from "./helpers/pda-runner-rig.js";
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNERS = fileURLToPath(new URL("../src/adapters/", import.meta.url));
@@ -89,7 +89,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       expect(runnerSummary(await until(() => get("w37pi"), (t) => t.status?.state === "idle" && t.turn === turn, `turn ${turn} to end idle`))).toEqual({ reported: true, status: "idle", turn });
     }
     expect(await screen("w37pi"), "the status record is consumed by the core, never drawn").not.toMatch(/7501|\u001b/);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("pda runner: reported:true and idle once attached, and the turn counter advances for each run pda makes", async () => {
     fake = await startFakePda({ token: BEARER, agents: ["research"] });
@@ -108,5 +108,5 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       expect(runnerSummary(await until(() => get("w37pda"), (t) => t.status?.state === "idle" && t.turn === turn, `turn ${turn} to end idle`))).toEqual({ reported: true, status: "idle", turn });
     }
     expect(await screen("w37pda")).not.toMatch(/7501|\u001b/);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

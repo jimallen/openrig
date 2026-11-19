@@ -8,6 +8,7 @@ import { HcInput } from "../src/adapters/hc-input.js";
 import { HcViewer, cursorOfPaint, type ViewEnd, type ViewHandlers, type ViewSize } from "../src/adapters/hc-viewer.js";
 import { TerminalBrokerRegistry, TerminalSessionBroker, type TerminalSubscriber } from "../src/terminal/TerminalSessionBroker.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 /** The live view against a private hc core (own HOME, XDG paths and HC_SESSION; the host's core and the app are never contacted).
  *  Programs are node scripts, so the suite needs nothing but node and hc. */
@@ -96,7 +97,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     } finally {
       await opened.view.close();
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("follows the terminal's size through the size event, and back when the last writer leaves", async () => {
     await run("sized@rig", LOGGER, join(core.root, "sized"), "plain");
@@ -117,7 +118,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     } finally {
       await opened.view.close();
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("paints the escapes, the program's modes and the cursor, which terminal.read never gives", async () => {
     await run("paint@rig", "process.stdout.write('\\x1b[?1049h\\x1b[?1000h\\x1b[2J\\x1b[31mRED\\x1b[0m plain\\x1b[12;20H');setInterval(()=>{},1e6)");
@@ -136,7 +137,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     } finally {
       await opened.view.close();
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("reports a program's exit with its code and reason, and a finished terminal as ended, a missing one as absent", async () => {
     await run("short@rig", "process.stdout.write('bye\\r\\n');setTimeout(()=>process.exit(3),1200)");
@@ -150,7 +151,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     const after = await viewer.view("short@rig", recorder().handlers);
     expect(after).toMatchObject({ ok: false, end: { reason: "program_ended", exitCode: 3, endReason: "exited" } });
     expect(await viewer.view("nobody@rig", recorder().handlers)).toEqual({ ok: false, end: { reason: "absent" } });
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("attaches again after the core restarts and the program lives: a fresh paint, announced", async () => {
     await run("ticker@rig", "let n=0;setInterval(()=>process.stdout.write('tick '+(++n)+'\\r\\n'),100)");
@@ -170,7 +171,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     } finally {
       await opened.view.close();
     }
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   describe("through the stream broker", () => {
     it("never reads the history of a full-screen app that reports the mouse, and a raw read that does is the injection", async () => {
@@ -195,7 +196,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       } finally {
         broker.dispose();
       }
-    });
+    }, 20_000 * MAX_LOAD_SCALE);
 
     it("scrolls a plain screen from plain text, bottom-anchored, and returns to a true screen", async () => {
       await core.client.call("terminal.run", {
@@ -220,7 +221,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       } finally {
         broker.dispose();
       }
-    });
+    }, 20_000 * MAX_LOAD_SCALE);
 
     it("types a person's keys and pasted text into the program through terminal.keys and a writer at its own size", async () => {
       await runLogger("typed@rig", "plain");
@@ -240,7 +241,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       } finally {
         broker.dispose();
       }
-    });
+    }, 20_000 * MAX_LOAD_SCALE);
 
     it("gives two subscribers a paint each, and closes both with the exit code when the program ends", async () => {
       await run("pair@rig", "process.stdout.write('PAIR-SCREEN\\r\\n');setTimeout(()=>process.exit(4),1500)");
@@ -256,7 +257,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       expect(b.closed[0]).toEqual(a.closed[0]);
       expect(broker.subscriberCount).toBe(0);
       expect(registry.size).toBe(0);
-    });
+    }, 20_000 * MAX_LOAD_SCALE);
 
     it("closes 1008 for a session that is not there", async () => {
       const registry = new TerminalBrokerRegistry(viewer);

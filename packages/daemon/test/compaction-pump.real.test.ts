@@ -19,6 +19,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/compaction-pump-daemon.ts");
@@ -161,7 +162,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     expect(f.stage() ?? null).toBeNull();
     expect(count(f.hopLog(), `claimed ${RESTORE}`)).toBe(1);
     expect(f.seatLog()).toEqual([`agent ${RESTORE}`, `agent ${COMPLIANCE}`, "agent m1"]);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("killed with the restore on the pty and unread: the stage stays, the next poll accepts nothing, and the agent sees each prompt once", async () => {
     const f = await fixture({ hold: true });
@@ -182,7 +183,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     await poll(f, "triggered");
     await received(f, COMPLIANCE);
     expect(f.seatLog().filter((l) => l.startsWith("agent "))).toEqual([`agent ${RESTORE}`, `agent ${COMPLIANCE}`]);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("killed after the claim and before any byte left: the new daemon's pump sends it, and the sequence goes on", async () => {
     const f = await fixture();
@@ -200,7 +201,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     await poll(f, "triggered");
     await received(f, COMPLIANCE);
     expect(f.seatLog()).toEqual([`agent ${RESTORE}`, `agent ${COMPLIANCE}`]);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   // A message queued before the boot is on its row when the pump's first pass runs, and startup.ts starts that pass before it builds the enforcer, so
   // the hold the enforcer takes for a restored sequence (restoreStages) comes after the pass. MEASURED (real daemon, private core, stub agent; the
@@ -222,5 +223,5 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     expect(agent.filter((l) => l === "agent m0")).toHaveLength(1);
     expect(agent.filter((l) => l !== "agent m0")).toEqual([`agent ${RESTORE}`, `agent ${COMPLIANCE}`]);
     expect(f.read("m0")).toMatchObject({ message_state: "received" });
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 });

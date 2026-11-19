@@ -10,7 +10,7 @@ import { connectHcCore, type HcCoreWatch } from "../src/adapters/hc-core-watch.j
 import { HcCoreRefusalHealthSource } from "../src/domain/hc-core-refusal-health.js";
 import type { HealthSourceCoverage } from "../src/domain/health-detectors.js";
 import { createDaemon } from "../src/startup.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Far from the wall clock, so a source that read Date.now() instead of its clock shows up.
 const T0 = new Date("2031-03-04T05:00:00.000Z");
@@ -112,7 +112,7 @@ describe("the notice follows the real client's refusal", () => {
     await until(() => source.coverage().length > 0, "the notice");
     expect(reasonOf(source.coverage()[0])).toContain("9.9.9");
     await expect(client.call("probe")).rejects.toBeInstanceOf(HcUnavailableError);  // fail-closed behaviour unchanged
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 
   it("does not appear for a core that is merely down", async () => {
     const core = new ScriptedCore();
@@ -126,7 +126,7 @@ describe("the notice follows the real client's refusal", () => {
     cores.splice(0);
     await until(() => watch.state() === "reconnecting", "the loss");
     expect(source.coverage()).toEqual([]);
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });
 
 describe("the daemon's `rig health` carries it", () => {

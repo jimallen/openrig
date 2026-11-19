@@ -20,6 +20,7 @@ import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-pu
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-daemon.ts");
@@ -153,7 +154,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     await received(f, "m1");
     expect(f.read("m1")).toMatchObject({ attempts: 2, delivery_state: "delivered", ack_evidence: "gate_seen" });
     expect(f.seatLog()).toEqual(["agent m1 body of m1"]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("killed after the bytes left and the gate recorded: the restart reads the record and sends nothing", async () => {
     const f = await fixture();
@@ -168,7 +169,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     expect(f.read("m1").attempts).toBe(1);
     expect(count(f.hopLog(), "claimed m1")).toBe(1);
     expect(f.seatLog()).toEqual(["agent m1 body of m1"]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("killed after the bytes left and before the seat read them: the restart sends again, the gate drops the repeat, and a new id still passes", async () => {
     const f = await fixture({ hold: true });
@@ -188,7 +189,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     const log = f.seatLog();
     expect(log.filter((l) => l.startsWith("agent "))).toEqual(["agent m1 body of m1", "agent m2 body of m2"]);
     expect(log.filter((l) => l === "dropped m1").length).toBeGreaterThanOrEqual(1);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a send through SessionTransport to a gated seat is the pump's alone: killed mid-attempt, the seat gets it once and never from the transport", async () => {
     const f = await fixture();
@@ -203,7 +204,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     await new Promise((r) => setTimeout(r, 800));
     expect(f.seatLog()).toEqual(["agent t1 from a sender"]);
     expect(count(f.hopLog(), "claimed t1")).toBe(1);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("the transport's answer says handed to the pump, nothing was sent by it", async () => {
     const f = await fixture();
@@ -212,7 +213,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     expect(f.hopLog().find((x) => x.startsWith("transport t2"))).toBe("transport t2 handed_to_pump sent=false");
     await received(f, "t2");
     expect(f.seatLog()).toEqual(["agent t2 x"]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   const hold = (f: Fixture, id: string, sender: string, messageClass?: "lifecycle") => {
     const h = createDb(f.db);
@@ -233,7 +234,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     await received(f, "h1");
     expect(f.seatLog()).toEqual([`agent h1 ${PREVIOUS_OCCUPANT_LABEL} held h1`]);
     expect(f.read("h1")).toMatchObject({ body: "held h1", delivery_state: "delivered" });
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("held lifecycle text whose occupant changed goes back to its sender, and a crash repeats no item", async () => {
     const f = await fixture();
@@ -249,7 +250,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     } finally { h.close(); }
     expect(f.seatLog()).toEqual([]);
     expect(f.hopLog().filter((l) => l.startsWith("claimed"))).toEqual([]);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("with the setting off, the same daemon drives nothing", async () => {
     const f = await fixture();
@@ -259,5 +260,5 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     await new Promise((r) => setTimeout(r, 1_000));
     expect(f.read("m1")).toMatchObject({ message_state: "accepted", attempts: 0 });
     expect(f.hopLog()).toEqual(["booted"]);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 });

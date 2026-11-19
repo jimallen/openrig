@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { createServer, type Server } from "node:http";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 // Slice 51-01 items 6-8 — R2 real-spawn proof: the WIRED runner actually POSTs the
 // canonical activity event set over the WIRE to /api/activity/hooks. The hermetic
@@ -89,5 +89,5 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
     // Turn ordering: SessionStart precedes the turn's UserPromptSubmit, which precedes Stop.
     expect(events().indexOf("SessionStart")).toBeLessThan(events().indexOf("UserPromptSubmit"));
     expect(events().indexOf("UserPromptSubmit")).toBeLessThan(events().indexOf("Stop"));
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 });
