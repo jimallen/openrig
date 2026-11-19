@@ -20,22 +20,49 @@ import { scanDeletes } from "./helpers/scoped-delete-census.js";
 
 const PACKAGES = fileURLToPath(new URL("../../", import.meta.url));
 
+const DECLARATION = /\.d\.[cm]?ts$/;
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const full = join(dir, e.name);
     if (e.isDirectory()) return ["node_modules", "dist"].includes(e.name) ? [] : sources(full);
-    return /\.(ts|tsx|mts|cts)$/.test(e.name) && !e.name.endsWith(".d.ts") ? [full] : [];
+    return /\.[cm]?[jt]sx?$/.test(e.name) && !DECLARATION.test(e.name) ? [full] : []; // TypeScript and JavaScript, every module flavour
   });
 }
 
+/** Every file under `dir` (node_modules and dist aside), walked independently of sources(). */
+function everyFile(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name))
+    .filter((f) => !relative(dir, f).split(/[\\/]/).some((seg) => seg === "node_modules" || seg === "dist"));
+}
+
+/** Files that hold no code the census could read. */
+const NON_CODE = /\.(md|ya?ml|json|txt|base64|css)$/;
+/** Code in another language, read by hand (verify-sec, part 2 #3): none deletes recursively. */
+const OTHER_LANGUAGE: Record<string, string> = {
+  "daemon/test/fixtures/rig-here-scheme.py": "deletes nothing",
+  "daemon/test/helpers/delivery-seat.py": "only os.remove of its own single marker files under its base directory (no tree delete)",
+  "daemon/test/helpers/pty-hangup.py": "deletes nothing",
+  "daemon/test/helpers/inotify-enospc-shim.c": "deletes nothing",
+};
+
 /** Reads one tree's sources and returns the unprovable recursive deletes by key, the files read, and the provable keys. */
-function census(sub: "src" | "test"): { unprovable: Record<string, number>; files: number; provable: string[]; single: Record<string, number> } {
+function census(sub: "src" | "test"): { unprovable: Record<string, number>; files: number; provable: string[]; single: Record<string, number>; recursive: number } {
   // Fail closed (verify-sec F5): every package (a folder of packages/ with a package.json) has this tree, read without error and
   // yielding files; a root that cannot be read throws here instead of dropping out.
   const packages = readdirSync(PACKAGES, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(PACKAGES, e.name, "package.json"))).map((e) => e.name);
   expect(packages.sort()).toEqual(expect.arrayContaining(["cli", "daemon", "tui", "ui"]));
   const perRoot = packages.map((p) => ({ p, files: sources(join(PACKAGES, p, sub)) }));
-  for (const { p, files } of perRoot) expect(files.length, `packages/${p}/${sub} yields no source file`).toBeGreaterThan(0);
+  for (const { p, files } of perRoot) {
+    expect(files.length, `packages/${p}/${sub} yields no source file`).toBeGreaterThan(0);
+    // Positive per root (verify-sec, part 2 #3): every file on disk is read, a declaration, non-code, or other-language code read by hand.
+    const read = new Set(files);
+    const unaccounted = everyFile(join(PACKAGES, p, sub)).filter((f) => !read.has(f) && !DECLARATION.test(f) && !NON_CODE.test(f)
+      && !(relative(PACKAGES, f).replace(/\\/g, "/") in OTHER_LANGUAGE));
+    expect(unaccounted.map((f) => relative(PACKAGES, f)), `packages/${p}/${sub}: files the census neither read nor accounted for`).toEqual([]);
+  }
   const files = perRoot.flatMap((r) => r.files);
   const scans = files.map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), scan: scanDeletes(relative(PACKAGES, f).replace(/\\/g, "/"), readFileSync(f, "utf8"), f) }));
   const found = scans.flatMap((x) => x.scan.recursive);
@@ -44,7 +71,7 @@ function census(sub: "src" | "test"): { unprovable: Record<string, number>; file
   const single = Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle]));
   // CoS ruling 3: eval and Function / new Function are refused in product sources (none existed when this was added).
   if (sub === "src") expect(scans.filter((x) => x.scan.dynamicCode > 0).map((x) => x.file), "eval / new Function in product sources").toEqual([]);
-  return { unprovable, files: files.length, provable: found.filter((x) => x.provable).map((x) => x.key), single };
+  return { unprovable, files: files.length, provable: found.filter((x) => x.provable).map((x) => x.key), single, recursive: found.length };
 }
 const counts = (list: Record<string, { count: number }>): Record<string, number> => Object.fromEntries(Object.entries(list).map(([k, { count }]) => [k, count]));
 
@@ -136,6 +163,7 @@ const LISTED_SRC: Record<string, { count: number; why: string }> = {
 
 /** Non-recursive forced deletes in the test trees, by file (a single file, or a literal `rm -f` of one). */
 const SINGLE_TESTS: Record<string, number> = {
+  "daemon/test/helpers/relay-of229.cjs": 2, // read since the census reads JavaScript (verify-sec, part 2 #3)
   "cli/test/hc-core-probe.real.test.ts": 1,
   "cli/test/hc-health.test.ts": 1,
   "cli/test/health.test.ts": 1,
@@ -325,6 +353,11 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "ui/test/a11y-baseline.test.ts|<anonymous>|TSX": { count: 1, why: "the repo's tsx running the a11y scanner; the command word is a variable, so it is listed (CoS ruling 2)" },
   "ui/test/markdown-viewer.test.tsx|<anonymous>|runner": { count: 1, why: "the repo's tsx running a child render script; the command word is a variable, so it is listed (CoS ruling 2)" },
   "ui/test/twin-a11y-scan-cleanup.test.ts|<anonymous>|bin": { count: 1, why: "the repo's tsx (TSX or TSX_ROOT) running the a11y scanner; the command word is a variable, so it is listed (CoS ruling 2)" },
+  // verify-sec, part 2 #2-#3
+  "daemon/test/hc-core-refusal-health.test.ts|ScriptedCore.close|this.dir": { count: 1, why: "the core's dir is a readonly field made with mkdtemp and written nowhere; it is listed only because the file also writes process.env[key] (restoring HC_SOCKET and OPENRIG_HC_NO_START_CORE), an element write with a computed key, which fails closed (verify-sec, part 2 #2)" },
+  "daemon/test/hc-launch-refusal.test.ts|RefusingCore.close|this.dir": { count: 1, why: "the core's dir is a readonly field made with mkdtemp and written nowhere; it is listed only because the file also writes process.env[key] (restoring HC_SOCKET and OPENRIG_HC_NO_START_CORE), an element write with a computed key, which fails closed (verify-sec, part 2 #2)" },
+  "daemon/test/hc-untested-version-health.test.ts|ScriptedCore.close|this.dir": { count: 1, why: "the core's dir is a readonly field made with mkdtemp and written nowhere; it is listed only because the file also writes process.env[key] (restoring HC_SOCKET and OPENRIG_HC_NO_START_CORE), an element write with a computed key, which fails closed (verify-sec, part 2 #2)" },
+  "daemon/test/helpers/stub-codex-tui.cjs|<module>|spawnSync": { count: 1, why: "spawnSync destructured from require(\"node:child_process\") (CoS ruling 1); its one call runs node (process.execPath) on the stub relay; read since the census reads JavaScript (verify-sec, part 2 #3)" },
 };
 
 /** Non-recursive forced deletes in product sources, by file. */
@@ -339,21 +372,23 @@ const SINGLE_SRC: Record<string, number> = {
 
 describe("a recursive delete of a computed path deletes only what its caller made (workspaces-42t)", () => {
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
-    const { unprovable, files, provable, single } = census("src");
+    const { unprovable, files, provable, single, recursive } = census("src");
     expect(unprovable).toEqual(counts(LISTED_SRC));
     expect(single, "non-recursive forced deletes, by file (verify-sec F2: kept in the global census)").toEqual(SINGLE_SRC);
     // Positive controls: the census reads the product tree (well over a thousand files) and finds provable deletes in it, so an
     // exact list cannot come from a census that read nothing.
     expect(files).toBeGreaterThan(1000);
     expect(provable.length, JSON.stringify(provable)).toBeGreaterThanOrEqual(10);
+    expect({ recursive, provable: provable.length }, "recursive deletes in the product trees, and how many are provable (verify-sec, part 2 #4)").toEqual({ recursive: 101, provable: 15 });
   });
 
   it("test sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
-    const { unprovable, files, provable, single } = census("test");
+    const { unprovable, files, provable, single, recursive } = census("test");
     expect(unprovable).toEqual(counts(LISTED_TESTS));
     expect(single, "non-recursive forced deletes in the test trees, by file").toEqual(SINGLE_TESTS);
     expect(files).toBeGreaterThan(2000);
-    expect(provable.length).toBeGreaterThanOrEqual(1000); // the teardowns of mkdtemp roots, through helpers, arrays and fields
+    // The totals, pinned (verify-sec, part 2 #4): a new recursive delete in a test, provable or not, moves them.
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1545, provable: 1324 });
   });
 
   const keyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", body).recursive.map((d) => [d.target, d.provable]);
@@ -435,6 +470,24 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // workspaces-tf5 (verify-sec attempt 3, folded into part 2): a binding of fs.promises is an fs namespace
     ["a computed member on an imported fs.promises binding", `import { promises as fsp } from "node:fs"; function f(p: string, k: "rm") { fsp[k](p, { recursive: true }); }`, [["fsp[k](p, { recursive: true })", false]]],
     ["a computed member on a required fs.promises binding", `const { promises: fsp } = require("node:fs"); function f(p: string, k: "rm") { fsp[k](p, { recursive: true }); }`, [["fsp[k](p, { recursive: true })", false]]],
+    // verify-sec, part 2 #1: realpath proves only the made directory itself; a link under it may resolve anywhere
+    ["the realpath of a made directory", `const d = realpathSync(mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["the realpath of a name holding one", `const r = mkdtempSync(p); const d = realpathSync(r); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["the realpath of a path under a made directory", `const r = mkdtempSync(p); const d = realpathSync(join(r, "link")); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["the realpath of a name holding a path under one", `const r = join(mkdtempSync(p), "link"); const d = realpathSync(r); rmSync(d, { recursive: true });`, [["d", false]]],
+    // verify-sec, part 2 #2: a computed key may write the traced property
+    ["an object field overwritten through a computed key", `function mk() { return { dir: mkdtempSync(p), ["dir"]: "/" }; } const o = mk(); rmSync(o.dir, { recursive: true });`, [["o.dir", false]]],
+    ["an object field beside an unrelated computed key", `function mk() { return { dir: mkdtempSync(p), [k]: 1 }; } const o = mk(); rmSync(o.dir, { recursive: true });`, [["o.dir", false]]],
+    ["an object field with only plain keys", `function mk() { return { dir: mkdtempSync(p), n: 1 }; } const o = mk(); rmSync(o.dir, { recursive: true });`, [["o.dir", true]]],
+    ["a class field written through this[...]", `class C { d = mkdtempSync(p); g() { this["d"] = "/"; } f() { rmSync(this.d, { recursive: true }); } }`, [["this.d", false]]],
+    ["a class field written through an instance index", `class C { d = mkdtempSync(p); f() { rmSync(this.d, { recursive: true }); } } const c = new C(); c[k] = "/";`, [["this.d", false]]],
+    ["a class with a computed member", `class C { d = mkdtempSync(p); ["d"] = "/"; f() { rmSync(this.d, { recursive: true }); } }`, [["this.d", false]]],
+    ["a class field beside a literal element write to another property", `class C { d = mkdtempSync(p); n: Record<string, number> = {}; f() { this.n["x"] = 1; rmSync(this.d, { recursive: true }); } }`, [["this.d", true]]],
+    ["a class field written through a literal element of its own name", `class C { d = mkdtempSync(p); f() { rmSync(this.d, { recursive: true }); } } const c = new C(); c["d"] = "/";`, [["this.d", false]]],
+    ["the realpath of a name that is the root on one path and under it on another", `let r = mkdtempSync(p); if (c) r = join(r, "link"); const d = realpathSync(r); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["the realpath of a helper that returns a made directory", `function mk() { return mkdtempSync(p); } const d = realpathSync(mk()); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["the realpath of a helper that returns a path under one", `function mk() { return join(mkdtempSync(p), "link"); } const d = realpathSync(mk()); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a class field read through this[...] only", `class C { d = mkdtempSync(p); f() { void this["d"]; rmSync(this.d, { recursive: true }); } }`, [["this.d", true]]],
     ["globalThis.process.execPath is node too", `import { spawn } from "node:child_process"; spawn(globalThis.process.execPath, ["-e", "1"]);`, []],
     ["another object's process.execPath is not", `import { spawn } from "node:child_process"; spawn(other.process.execPath, ["-e", "1"]);`, [["other.process.execPath", false]]],
     ["process.execPath is node, not a delete", `import { execFileSync } from "node:child_process"; function f(a: string[]) { execFileSync(process.execPath, a); }`, []],

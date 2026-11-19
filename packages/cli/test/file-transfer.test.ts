@@ -8,7 +8,7 @@ import { describe, it, expect } from "vitest";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync, rmdirSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import {
   parseFilePathArg,
@@ -190,6 +190,7 @@ describe("checkLocalPath — resolve-then-recheck deny wall", () => {
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_HOME"];
       else process.env["OPENRIG_HOME"] = saved;
+      rmdirSync(customHome); // the checks write nothing in it; rmdir removes only an empty directory (workspaces-42t, verify-sec 5)
     }
   });
 

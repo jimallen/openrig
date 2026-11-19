@@ -418,6 +418,8 @@ function helperMade(fnName: string, prop: string | null, ctx: Ctx, seen: Memo): 
 function propertyMade(e: ts.Expression, prop: string, ctx: Ctx, seen: Memo): boolean {
   const x = bare(e);
   if (ts.isObjectLiteralExpression(x)) {
+    // FAIL CLOSED (verify-sec, part 2 #2): a computed key may name `prop` too, after the traced one
+    if (x.properties.some((p) => p.name !== undefined && ts.isComputedPropertyName(p.name))) return false;
     let last: ts.ObjectLiteralElementLike | undefined;
     for (const p of x.properties) {
       if (ts.isSpreadAssignment(p)) last = p;
@@ -447,6 +449,7 @@ function classFieldMade(at: ts.Node, prop: string, ctx: Ctx, seen: Memo): boolea
     const values: ts.Expression[] = [];
     let ok = true;
     for (const m of cls.members) {
+      if (m.name !== undefined && ts.isComputedPropertyName(m.name)) ok = false; // FAIL CLOSED (verify-sec, part 2 #2): it may declare `prop`
       if (ts.isPropertyDeclaration(m) && m.name.getText(ctx.source) === prop && m.initializer) values.push(m.initializer);
       if (ts.isConstructorDeclaration(m) && m.parameters.some((p) => ts.isIdentifier(p.name) && p.name.text === prop && p.modifiers?.length)) ok = false;
     }
@@ -457,6 +460,12 @@ function classFieldMade(at: ts.Node, prop: string, ctx: Ctx, seen: Memo): boolea
         const own = c.expression.kind === ts.SyntaxKind.ThisKeyword && ts.findAncestor(c, (a) => a === cls) !== undefined;
         if (w.kind === "assign" && own) values.push(w.value);
         else if (w.kind !== "read") ok = false;
+      }
+      // FAIL CLOSED (verify-sec, part 2 #2): an element write (this["dir"] = v, o[k] = v) anywhere in the file may be this field,
+      // unless its key is a literal naming another property (a literal names exactly one)
+      if (ts.isElementAccessExpression(c) && writeKind(c).kind !== "read") {
+        const k = c.argumentExpression;
+        if (!((ts.isStringLiteralLike(k) || ts.isNumericLiteral(k)) && k.text !== prop)) ok = false;
       }
       ts.forEachChild(c, look);
     };
@@ -478,6 +487,31 @@ function parentIsMade(p: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   const scope = declaringScope(x, x.text);
   const values = scope ? valuesOf(scope, x.text) : null;
   return !!values && values.length > 0 && values.every((g) => "expr" in g && isChildJoin(g.expr));
+}
+
+/** Whether `v` is the mkdtemp root itself: a mkdtemp call, the realpath of one, or a name whose every value is one. Nothing joined under it. */
+function rootValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
+  const e = bare(v);
+  if (ts.isCallExpression(e)) {
+    const name = calleeName(e);
+    if (MKDTEMP.has(name)) return true;
+    if (REALPATH.has(name)) return e.arguments.length === 1 && rootValue(e.arguments[0]!, ctx, seen);
+    if (!ts.isIdentifier(e.expression)) return false;
+    // a helper (this file, or a relative import) whose every return is the root itself
+    const r = resolveFunction(e.expression.text, ctx);
+    if (!r) return false;
+    return memo(seen, `rootfn:${r.ctx.abs}:${e.expression.text}`, () => {
+      const returns = returnsOf(r.fn);
+      return !!returns && returns.every((ret) => rootValue(ret, r.ctx, seen));
+    });
+  }
+  if (!ts.isIdentifier(e)) return false;
+  const scope = declaringScope(e, e.text);
+  if (!scope) return false;
+  return memo(seen, `root:${ctx.abs}:${e.text}:${scope.pos}`, () => {
+    const values = valuesOf(scope, e.text);
+    return !!values && values.length > 0 && values.every((g) => "expr" in g && rootValue(g.expr, ctx, seen));
+  });
 }
 
 /** Whether expression `v` can only evaluate to a directory made with mkdtemp, or to nothing (null, undefined). */
@@ -503,7 +537,8 @@ function madeValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
       return false;
     }
     if (name === "dirname" && e.arguments.length === 1) return parentIsMade(e.arguments[0]!, ctx, seen);
-    if (REALPATH.has(name) && e.arguments.length === 1) return madeValue(e.arguments[0]!, ctx, seen); // the same directory, resolved
+    // the made directory itself, resolved; a path joined under it may be a link out of it (verify-sec, part 2 #1)
+    if (REALPATH.has(name) && e.arguments.length === 1) return rootValue(e.arguments[0]!, ctx, seen);
     if (ts.isPropertyAccessExpression(e.expression) && ["pop", "shift"].includes(name) && e.arguments.length === 0) {
       const src = arraySource(e.expression.expression);
       return src !== null && arrayElementsMade(src, src.text, ctx, seen);
