@@ -19,6 +19,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: on a tmux host, the terminal view's pipe-pane output went to `openrig-term-<session>-<ms>.log` directly in the system temp directory (normally /tmp), created without an exclusive open. Another local user could pre-create that name (a link, or a file of their own) and read or redirect a seat's terminal output.
 - Now the output lives in a private directory (an unpredictable name, mode 0700, yours) and the file is created exclusively, never through a link, at 0600, as the tmux send-script file already was. At teardown the file is unlinked and its directory removed only when empty; nothing is deleted recursively. hc hosts were not affected: they stream the view.
 
+### A symlinked managed skill .gitignore is refused, never replaced by a world-writable file (workspaces-727)
+
+- Symptom: when the `.gitignore` OpenRig manages beside a projected skill loadout was a symbolic link (a dotfiles layout), a rewrite took the replacement's mode from the link itself (0777) and renamed it over the link: the link was replaced by a world-writable file and the file it named was left behind.
+- Now planning refuses a symlinked managed Git ignore file before anything is projected, naming it (replace the link with the file itself), as it already refuses an unmanaged or a tracked one; and the replacement itself only ever replaces a regular file, keeping that file's own mode.
+
 ### The TUI says what world it is showing (workspaces-o9o.172)
 
 - Symptom: the TUI's control socket could say where the screen is (`state`) and which commands exist (`commands`), but not what it shows, so nothing could check that the TUI agrees with `rig ps` and `rig queue`.

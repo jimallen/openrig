@@ -1,9 +1,9 @@
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { listPluginSkillNames, reconcileSkillLoadout, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "../src/domain/skill-catalog.js";
+import { listPluginSkillNames, reconcileSkillLoadout, resolvePluginSkills, resolveSkillLoadout, writeFileAtomic, type SkillLoadout } from "../src/domain/skill-catalog.js";
 
 const roots: string[] = [];
 
@@ -393,6 +393,42 @@ describe("managed skill catalog and composable loadouts", () => {
     expect(existsSync(join(f.project, ".openrig", "skill-loadouts", "codex.json"))).toBe(false);
     expect(readFileSync(ignorePath, "utf8")).toBe("/managed/SKILL.md\n");
     expect(git(f.root, "status", "--porcelain=v1", "--untracked-files=all")).toBe("");
+  });
+
+  // workspaces-727 (from the kgu census): writeFileAtomic took the replacement's mode from lstat(path), so a symlinked managed .gitignore
+  // was replaced by a WORLD-WRITABLE file (the link's own 0777) and the file it named was left behind. A link is never rewritten now.
+  it("never replaces a symlinked managed .gitignore, and never writes one world-writable: the link and its target are left as they are", () => {
+    const f = fixture([]);
+    writeSkill(f.catalog, "managed");
+    writeSkill(f.catalog, "second");
+    commit(f.root);
+    const first = resolveSkillLoadout({ catalogRoot: f.catalog, projectSkills: ["managed"] });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(reconcileSkillLoadout({ loadout: first.loadout, runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
+    // The managed .gitignore moves to a dotfiles copy at 0644 and is linked back in its place.
+    const ignorePath = join(f.project, ".agents", "skills", ".gitignore");
+    const dotfiles = join(f.root, "dotfiles");
+    mkdirSync(dotfiles, { recursive: true });
+    const real = join(dotfiles, "skills.gitignore");
+    renameSync(ignorePath, real);
+    chmodSync(real, 0o644);
+    symlinkSync(real, ignorePath);
+    const before = readFileSync(real, "utf8");
+
+    const both = resolveSkillLoadout({ catalogRoot: f.catalog, projectSkills: ["managed", "second"] });
+    expect(both.ok).toBe(true);
+    if (!both.ok) return;
+    const result = reconcileSkillLoadout({ loadout: both.loadout, runtime: "codex", cwd: f.project, apply: true });
+
+    // The reported symptom first: what the path names (followed) must not be writable by others.
+    expect((statSync(ignorePath).mode & 0o777).toString(8)).not.toBe("777");
+    expect(lstatSync(ignorePath).isSymbolicLink()).toBe(true);
+    expect(lstatSync(real).mode & 0o777).toBe(0o644);
+    expect(readFileSync(real, "utf8")).toBe(before);
+    // Refused at planning, before anything is projected (the writer's own refusal is the layer behind it).
+    expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "git_exclusion_failed" }] });
+    expect(JSON.stringify(result)).toContain("Git ignore file that is a symbolic link");
   });
 
   it("does not hide an unowned same-path skill in a sibling linked worktree", () => {
@@ -1102,5 +1138,33 @@ describe("plugin skills in the managed loadout", () => {
     const result = resolvePluginSkills({ pluginId: "core", pluginRoot: plugin, runtime: "claude-code" });
     expect(result.entries).toEqual([]);
     expect(result.warnings).toEqual([expect.stringMatching(/^plugin_skill_skipped: plugin core skills at .*skills\.md/)]);
+  });
+});
+
+// workspaces-727: the replacement itself, behind planning's refusal (a link that appears after planning, and the rollback's restore).
+describe("writeFileAtomic replaces only a regular file, keeping its mode (workspaces-727)", () => {
+  const dir = () => { const d = mkdtempSync(join(tmpdir(), "openrig-727-")); roots.push(d); return d; };
+  it("refuses a symbolic link at the path: the link and the file it names are left as they are", () => {
+    const d = dir();
+    const real = join(d, "real");
+    writeFileSync(real, "keep\n");
+    chmodSync(real, 0o644);
+    const link = join(d, ".gitignore");
+    symlinkSync(real, link);
+    expect(() => writeFileAtomic(link, "new\n")).toThrow(/not a regular file/);
+    expect(lstatSync(link).isSymbolicLink()).toBe(true);
+    expect(readFileSync(real, "utf8")).toBe("keep\n");
+    expect(lstatSync(real).mode & 0o777).toBe(0o644);
+    expect(readdirSync(d).sort()).toEqual([".gitignore", "real"]);
+  });
+  it("replaces a regular file with its own mode (0640 stays 0640), and leaves no temp file", () => {
+    const d = dir();
+    const file = join(d, ".gitignore");
+    writeFileSync(file, "old\n");
+    chmodSync(file, 0o640);
+    writeFileAtomic(file, "new\n");
+    expect(readFileSync(file, "utf8")).toBe("new\n");
+    expect(lstatSync(file).mode & 0o777).toBe(0o640);
+    expect(readdirSync(d)).toEqual([".gitignore"]);
   });
 });

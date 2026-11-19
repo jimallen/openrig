@@ -12,6 +12,7 @@ import {
   rmSync,
   writeFileSync,
   type Dirent,
+  type Stats,
 } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -727,6 +728,11 @@ function planGitIgnoreFile(input: {
   targets: Array<{ path: string; directory: boolean }>;
   coveragePaths: string[];
 }): GitIgnorePlan | null {
+  // workspaces-727: a managed Git ignore file is rewritten only as a plain file. A symbolic link there (a dotfiles layout) is refused
+  // before anything changes, like an unmanaged or a tracked one: OpenRig never replaces the link or writes its block into the far file.
+  if (lstatIfPresent(input.path)?.isSymbolicLink()) {
+    throw new Error(`refusing to modify a Git ignore file that is a symbolic link at ${input.path}; replace the link with the file itself`);
+  }
   const originalExists = existsSync(input.path);
   const originalContent = originalExists ? readFileSync(input.path, "utf8") : "";
   const hasManagedBlock = originalContent.includes(input.begin) || originalContent.includes(input.end);
@@ -803,12 +809,33 @@ function planGitIgnores(input: {
   return plans.filter((plan): plan is GitIgnorePlan => plan !== null);
 }
 
-function writeFileAtomic(path: string, content: string): void {
+/** lstat, or undefined when nothing is there: a missing name (ENOENT) or a parent that is not a directory (ENOTDIR), the two answers
+ *  existsSync also reads as absent. */
+function lstatIfPresent(path: string): Stats | undefined {
+  try {
+    return lstatSync(path);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return undefined;
+    throw err;
+  }
+}
+
+/** Exported for its own rows (workspaces-727): the projection's plain-file replacement, which planning's link refusal sits in front of. */
+export function writeFileAtomic(path: string, content: string): void {
   mkdirSync(nodePath.dirname(path), { recursive: true });
+  // workspaces-727 (kgu census): the mode used to come from lstat(path), which for a symbolic link is the link's own 0777, so a linked
+  // .gitignore was replaced by a world-writable file. Only a regular file is replaced, and it keeps its own mode; anything else at the
+  // path (a link included) is refused. A link swapped in after this check is replaced by the rename, never written through, and the
+  // replacement still carries the regular file's mode.
+  const existing = lstatIfPresent(path);
+  if (existing && !existing.isFile()) {
+    throw new Error(`refusing to replace ${path}: it is not a regular file (a symbolic link or another kind); OpenRig never rewrites a link`);
+  }
   const temporary = `${path}.${randomUUID()}.tmp`;
   try {
-    writeFileSync(temporary, content, "utf8");
-    if (existsSync(path)) chmodSync(temporary, lstatSync(path).mode & 0o777);
+    writeFileSync(temporary, content, { encoding: "utf8", flag: "wx" });
+    if (existing) chmodSync(temporary, existing.mode & 0o777);
     renameSync(temporary, path);
   } finally {
     rmSync(temporary, { force: true });
