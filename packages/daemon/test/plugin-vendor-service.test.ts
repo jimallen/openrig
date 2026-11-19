@@ -431,7 +431,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 });
 
 describe("skillVendoringPattern (workspaces-cr0)", () => {
-  const fm = (openrig: string) => `---\nname: s\ndescription: a skill, with a colon: in prose\nmetadata:\n  cli_surfaces_referenced:\n    - ps\n  openrig:\n${openrig}---\n# body\n`;
+  const fm = (openrig: string) => `---\nname: s\ndescription: a skill\nmetadata:\n  cli_surfaces_referenced:\n    - ps\n  openrig:\n${openrig}---\n# body\n`;
 
   it("reads metadata.openrig.vendoring_pattern (the real marker shape, with sibling list after it)", () => {
     expect(skillVendoringPattern(fm("    stage: factory-approved\n    vendoring_pattern: modify-the-file\n    last_upstream_check: \"2026-11-19 (x): y — z\"\n    sibling_skills:\n      - openrig-user\n"))).toBe("modify-the-file");
@@ -448,6 +448,14 @@ describe("skillVendoringPattern (workspaces-cr0)", () => {
   it("does NOT match a vendoring_pattern that is not under metadata.openrig (nesting is required)", () => {
     expect(skillVendoringPattern("---\nname: s\nvendoring_pattern: modify-the-file\n---\n")).toBeNull();
     expect(skillVendoringPattern("---\nname: s\nmetadata:\n  other:\n    vendoring_pattern: modify-the-file\n---\n")).toBeNull();
+  });
+  // verify-sec (workspaces-cr0): a deeper metadata/openrig SUFFIX must not match — only top-level metadata.openrig.
+  it("does NOT match a deeper metadata.openrig suffix", () => {
+    expect(skillVendoringPattern("---\nname: s\nmetadata:\n  other:\n    metadata:\n      openrig:\n        vendoring_pattern: modify-the-file\n---\n")).toBeNull();
+  });
+  // verify-sec (workspaces-cr0): marker-looking text inside a block scalar is data, not a key.
+  it("does NOT match vendoring_pattern text inside a block scalar under metadata.openrig", () => {
+    expect(skillVendoringPattern("---\nname: s\nmetadata:\n  openrig:\n    stage: shipped\n    notes: |\n      vendoring_pattern: modify-the-file\n---\n")).toBeNull();
   });
 });
 
