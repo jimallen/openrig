@@ -6,13 +6,5 @@
     "state: storytelling cards with every kind open [light]": [
       "th:nth-child(1)"
     ]
-  },
-  "heading-order": {
-    "dialog: sub-spec drawer (SharedDetailDrawer sub-spec) [dark]": [
-      "h3"
-    ],
-    "dialog: sub-spec drawer (SharedDetailDrawer sub-spec) [light]": [
-      "h3"
-    ]
   }
 }

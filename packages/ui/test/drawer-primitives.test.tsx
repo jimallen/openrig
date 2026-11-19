@@ -311,6 +311,23 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
   // Negative-assertion guard lives in test/node-selection-migration.test.tsx.
 });
 
+// workspaces-9sg: the drawer opens over any page, whose last heading may be its h1, so each viewer's title is an h2 (axe
+// heading-order: an h3 straight after an h1 skips a level). The browser measurement is the twin scan's sub-spec drawer.
+describe("Drawer viewer titles are level-two headings (workspaces-9sg)", () => {
+  it("SubSpecPreview: the spec's kind and name", () => {
+    const { getByRole } = render(<SubSpecPreview specKind="rig" specName="openrig-velocity" />);
+    expect(getByRole("heading", { level: 2, name: "rig: openrig-velocity" })).toBeTruthy();
+  });
+  it("FileViewer: the file's path", () => {
+    const { getByRole } = render(<FileViewer path="docs/guide.md" kind="markdown" content="body" />);
+    expect(getByRole("heading", { level: 2, name: "docs/guide.md" })).toBeTruthy();
+  });
+  it("QueueItemViewer: the queue item's id", () => {
+    const { getByRole } = render(<QueueItemViewer qitemId="qitem-20260506-test" body="b" />);
+    expect(getByRole("heading", { level: 2, name: "qitem-20260506-test" })).toBeTruthy();
+  });
+});
+
 // ---------------------------------------------------------------------------
 // Triggers — click → setSelection with correct DrawerSelection shape
 // ---------------------------------------------------------------------------

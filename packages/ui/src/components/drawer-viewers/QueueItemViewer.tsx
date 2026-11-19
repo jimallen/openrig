@@ -97,7 +97,7 @@ export function QueueItemViewer({
     <div data-testid="queue-item-viewer" className="flex flex-col h-full">
       <header className="px-4 py-3 border-b border-outline-variant">
         <SectionHeader tone="muted">Queue item</SectionHeader>
-        <h3 className="mt-1 font-mono text-xs text-on-surface break-all">{qitemId}</h3>
+        <h2 className="mt-1 font-mono text-xs text-on-surface break-all">{qitemId}</h2>
       </header>
       {damaged.length > 0 ? (
         <div data-testid="queue-item-viewer-damaged" role="note" className="mx-4 mt-3 border border-tertiary/60 bg-tertiary/5 p-3 font-mono text-[11px] text-on-surface">

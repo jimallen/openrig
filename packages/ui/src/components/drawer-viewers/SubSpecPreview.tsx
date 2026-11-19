@@ -24,9 +24,9 @@ export function SubSpecPreview({
     <div data-testid="sub-spec-preview" className="flex flex-col h-full">
       <header className="px-4 py-3 border-b border-outline-variant">
         <SectionHeader tone="muted">Referenced spec</SectionHeader>
-        <h3 className="mt-1 font-mono text-xs text-on-surface break-all">
+        <h2 className="mt-1 font-mono text-xs text-on-surface break-all">
           {specKind}: {specName}
-        </h3>
+        </h2>
       </header>
       <div className="px-4 py-3 border-b border-outline-variant space-y-1.5 font-mono text-xs">
         <div className="flex items-baseline justify-between gap-3">

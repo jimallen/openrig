@@ -141,7 +141,7 @@ function FileViewerBody({
           <ToolMark tool={path} size="sm" decorative />
           <SectionHeader tone="muted">{toolBrand(path).label}</SectionHeader>
         </div>
-        <h3 className="mt-1 font-mono text-xs text-on-surface break-all">{path}</h3>
+        <h2 className="mt-1 font-mono text-xs text-on-surface break-all">{path}</h2>
         {target && (
           <div data-testid="file-viewer-root-path" className="mt-1 font-mono text-[9px] text-on-surface-variant break-all">
             {target.root}/{target.path}

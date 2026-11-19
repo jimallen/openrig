@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The detail drawer's title is a level-two heading (workspaces-9sg)
+
+- Symptom: the drawer opened from a rig spec's member row titled the referenced spec with an h3 while the page's last heading was its h1, so a screen reader's heading list skipped a level (axe `heading-order`, 2 elements in the a11y baseline).
+- Now the drawer's three viewers (the referenced spec, a file, a queue item) title themselves with an h2, which follows any page's h1. The baseline drops those 2 elements.
+
 ### The skill and plugin pages' file trees and the Explorer are named landmarks (workspaces-tzq)
 
 - Symptom: on a skill page, a skill file page and a plugin page, a screen reader listed two identical unnamed "complementary" regions: the app's Explorer and the page's file tree (axe `landmark-unique`, 6 elements in the a11y baseline).
