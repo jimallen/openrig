@@ -418,6 +418,14 @@ export class PluginVendorService {
           this.logger(`[plugin-vendor] global skill '${skillName}' at ${targetDir} is unversioned/external authority; leaving it unchanged`);
           continue;
         }
+        // workspaces-cr0: a marked target the owner deliberately forked (metadata.openrig vendoring_pattern:
+        // modify-the-file) is left alone, as a git work tree is — reconciling it would erase the owner's edits.
+        // Only the target is checked: the running package is the authority, never a fork.
+        const targetSkillMd = nodePath.join(targetDir, "SKILL.md");
+        if (this.fs.exists(targetSkillMd) && skillVendoringPattern(this.fs.readFile(targetSkillMd)) === "modify-the-file") {
+          this.logger(`[plugin-vendor] global skill '${skillName}' at ${targetDir} is marked vendoring_pattern: modify-the-file (a deliberate fork); leaving it unchanged`);
+          continue;
+        }
         const targetVersion = this.fs.readFile(versionMarker).trim();
         parseNumericVersion(targetVersion, versionMarker);
         const differing = this.drift(sourceDir, targetDir, keep);
@@ -479,6 +487,39 @@ export class PluginVendorService {
 
 function hashContent(content: string): string {
   return createHash("sha256").update(content).digest("hex");
+}
+
+/**
+ * The `vendoring_pattern` under `metadata.openrig` in a SKILL.md's frontmatter, or null (workspaces-cr0). Pure: a
+ * minimal indentation walk over the frontmatter block, not a full YAML parse — enough to read the one nested scalar
+ * the vendor-marker convention writes. `modify-the-file` marks a deliberate fork the seed reconcile must leave alone
+ * (reconciling it would erase the owner's edits — the same reason the seed reconcile leaves a git work tree alone).
+ */
+export function skillVendoringPattern(skillMd: string): string | null {
+  const block = skillMd.match(/^---\r?\n([\s\S]*?)\r?\n---/);
+  if (!block) return null;
+  const path: Array<{ indent: number; key: string }> = [];
+  for (const raw of block[1]!.split(/\r?\n/)) {
+    const trimmed = raw.trim();
+    if (trimmed === "" || trimmed.startsWith("#")) continue;
+    const colon = raw.indexOf(":");
+    if (colon === -1) continue; // a list item (`- foo`) or a bare line: no nesting key here
+    const indent = raw.length - raw.trimStart().length;
+    const key = raw.slice(0, colon).trim();
+    let value = raw.slice(colon + 1).trim();
+    while (path.length > 0 && path[path.length - 1]!.indent >= indent) path.pop();
+    if (value === "") { path.push({ indent, key }); continue; } // a nesting key (its children follow)
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      value = value.slice(1, -1);
+    }
+    if (
+      key === "vendoring_pattern" && path.length >= 2 &&
+      path[path.length - 1]!.key === "openrig" && path[path.length - 2]!.key === "metadata"
+    ) {
+      return value;
+    }
+  }
+  return null;
 }
 
 /**

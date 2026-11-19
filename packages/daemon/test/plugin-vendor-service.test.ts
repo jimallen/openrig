@@ -17,7 +17,7 @@
 
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
-import { PluginVendorService } from "../src/domain/plugin-vendor-service.js";
+import { PluginVendorService, skillVendoringPattern } from "../src/domain/plugin-vendor-service.js";
 
 // Injectable fs ops for test mock
 function mockFs(initialFiles?: Record<string, string>) {
@@ -397,6 +397,57 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
 
   it("fails loudly when a skill folder to project is missing", () => {
     expect(() => service(mockFs()).ensureSkillDirGlobally(RIGS, "rigs", "0.6.7", ["/home/test/.claude/skills"])).toThrow(/'rigs' is missing at/);
+  });
+
+  // workspaces-cr0: a marked target the owner deliberately forked (metadata.openrig vendoring_pattern:
+  // modify-the-file) is left alone, even though it carries OpenRig's version marker — reconciling it would
+  // erase the owner's edits (the same reason as the git-work-tree skip, for a fork in a non-git seed root).
+  const FORKED = "---\nname: rigs\nmetadata:\n  openrig:\n    stage: factory-approved\n    vendoring_pattern: modify-the-file\n---\n# rigs, locally forked\n";
+
+  it("leaves a marked target alone when its SKILL.md is a vendoring_pattern: modify-the-file fork", () => {
+    const marker = "/home/test/.claude/skills/rigs/.openrig-vendor-version";
+    const skill = "/home/test/.claude/skills/rigs/SKILL.md";
+    const fs = mockFs({ [`${RIGS}/SKILL.md`]: "# rigs 0.6.9 from the package", [marker]: "0.6.8\n", [skill]: FORKED });
+    const logger = vi.fn();
+
+    service(fs, logger).ensureSkillDirGlobally(RIGS, "rigs", "0.6.9", ["/home/test/.claude/skills"]);
+
+    expect(fs._store[skill]).toBe(FORKED);        // not overwritten
+    expect(fs._store[marker]).toBe("0.6.8\n");    // version marker not bumped
+    expect(logger).toHaveBeenCalledWith(expect.stringMatching(/'rigs'.*modify-the-file.*deliberate fork.*unchanged/i));
+  });
+
+  it("still reconciles a marked target whose SKILL.md is not a modify-the-file fork", () => {
+    const marker = "/home/test/.claude/skills/rigs/.openrig-vendor-version";
+    const skill = "/home/test/.claude/skills/rigs/SKILL.md";
+    const plain = "---\nname: rigs\nmetadata:\n  openrig:\n    stage: shipped\n---\n# rigs 0.6.8 local\n";
+    const fs = mockFs({ [`${RIGS}/SKILL.md`]: "# rigs 0.6.9 from the package", [marker]: "0.6.8\n", [skill]: plain });
+
+    service(fs).ensureSkillDirGlobally(RIGS, "rigs", "0.6.9", ["/home/test/.claude/skills"]);
+
+    expect(fs._store[skill]).toBe("# rigs 0.6.9 from the package");  // overwritten
+    expect(fs._store[marker]).toBe("0.6.9\n");
+  });
+});
+
+describe("skillVendoringPattern (workspaces-cr0)", () => {
+  const fm = (openrig: string) => `---\nname: s\ndescription: a skill, with a colon: in prose\nmetadata:\n  cli_surfaces_referenced:\n    - ps\n  openrig:\n${openrig}---\n# body\n`;
+
+  it("reads metadata.openrig.vendoring_pattern (the real marker shape, with sibling list after it)", () => {
+    expect(skillVendoringPattern(fm("    stage: factory-approved\n    vendoring_pattern: modify-the-file\n    last_upstream_check: \"2026-11-19 (x): y — z\"\n    sibling_skills:\n      - openrig-user\n"))).toBe("modify-the-file");
+  });
+  it("strips quotes from the value", () => {
+    expect(skillVendoringPattern(fm("    vendoring_pattern: \"vendored-as-is\"\n"))).toBe("vendored-as-is");
+  });
+  it("is null when the openrig block has no vendoring_pattern", () => {
+    expect(skillVendoringPattern(fm("    stage: shipped\n"))).toBeNull();
+  });
+  it("is null when there is no frontmatter at all", () => {
+    expect(skillVendoringPattern("# just a body\nvendoring_pattern: modify-the-file\n")).toBeNull();
+  });
+  it("does NOT match a vendoring_pattern that is not under metadata.openrig (nesting is required)", () => {
+    expect(skillVendoringPattern("---\nname: s\nvendoring_pattern: modify-the-file\n---\n")).toBeNull();
+    expect(skillVendoringPattern("---\nname: s\nmetadata:\n  other:\n    vendoring_pattern: modify-the-file\n---\n")).toBeNull();
   });
 });
 
