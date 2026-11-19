@@ -12,6 +12,8 @@
 //   [--build-timeout-ms <ms>]  how long one twin:build may take (default 600000), the same way.
 //   --no-sandbox: pass it where Chrome cannot use its sandbox (a host with unprivileged user namespaces disabled, e.g.
 //   Ubuntu 23.10+). The page is the twin's own file:// build.
+//   --all-rules (workspaces-tfl): run every rule axe-core has, the ones off by default and the experimental ones too, for a
+//   one-off audit. Each scan then checks that axe evaluated every rule, and fails, named, when it did not.
 //
 // The regression gate (workspaces-e7e; the pure half is a11y-baseline.ts):
 //   --check   compare the run with the baseline. Exit 0: pass. Exit 1: drift, and only drift (a violation not in the
@@ -21,7 +23,8 @@
 //   --update  rewrite the baseline to this run; it only shrinks. Add --accept-new to record new violations (a reviewed
 //             decision). Exit codes as for --check.
 //   [--baseline <file>]  default test/a11y-baseline.json (under packages/ui).
-//   --check and --update need the whole scan, so neither takes --only.
+//   --check and --update need the whole scan, so neither takes --only, and they judge axe's default rules, so neither takes
+//   --all-rules.
 // Without --check or --update the scan reports and exits 0, or 2 when any scan failed or did not run (verify-screen N1).
 // An unknown flag, a stray argument, a value after a flag that takes none, or a flag missing its value exits 2.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -31,7 +34,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { profileProblem, reap, startToken, type ProcessIdentity } from "./owned-chrome.js";
-import { DIALOGS_NOT_SCANNED, NOT_SCANNED, SURFACES, crashMessage, renderMarkdown, summarizeByRule, type ScanRecord, type Surface, type Theme, type Violation } from "./a11y-report.js";
+import { DIALOGS_NOT_SCANNED, NOT_SCANNED, SURFACES, crashMessage, renderMarkdown, stepAction, stepProblem, summarizeByRule, type ScanRecord, type Surface, type Theme, type Violation } from "./a11y-report.js";
 import { THEMES, gateOutcome, parseBaseline, plainScanOutcome, type A11yBaseline, type GateMode } from "./a11y-baseline.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -52,7 +55,7 @@ function fail(msg: string, code?: 1 | 2): never {
 
 /** The flags the scanner takes (verify-screen N1): those that take a value, and those that do not. */
 const VALUE_FLAGS = new Set(["out", "chrome", "only", "start-timeout-ms", "surface-timeout-ms", "build-timeout-ms", "baseline"]);
-const BOOLEAN_FLAGS = new Set(["no-sandbox", "check", "update", "accept-new"]);
+const BOOLEAN_FLAGS = new Set(["no-sandbox", "check", "update", "accept-new", "all-rules"]);
 
 function parseArgs(argv: string[]) {
   // verify-screen N1: an unknown flag, a stray argument, a value after a flag that takes none, or a flag missing its value
@@ -77,9 +80,11 @@ function parseArgs(argv: string[]) {
   if ("check" in out && "update" in out) fail("--check and --update are separate runs: pass one");
   const mode: GateMode | null = "check" in out ? "check" : "update" in out ? "update" : null;
   if (mode && out["only"] !== undefined) fail(`--${mode} needs the whole scan, so it does not take --only`);
+  if (mode && "all-rules" in out) fail(`--${mode} judges axe's default rules, so it does not take --all-rules`, 2);
   if ("accept-new" in out && mode !== "update") fail("--accept-new only goes with --update");
   return {
     out: path.resolve(out["out"]), chrome: out["chrome"] || undefined, noSandbox: "no-sandbox" in out, only: out["only"] ? out["only"].split(",") : null,
+    allRules: "all-rules" in out,
     startTimeoutMs: ms("start-timeout-ms", 20_000), surfaceTimeoutMs: ms("surface-timeout-ms", 120_000), buildTimeoutMs: ms("build-timeout-ms", 600_000),
     mode, acceptNew: "accept-new" in out, baseline: out["baseline"] ? path.resolve(out["baseline"]) : DEFAULT_BASELINE,
   };
@@ -200,7 +205,19 @@ async function release(held: Held): Promise<void> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function scanOne(cdp: Cdp, surface: Surface, theme: Theme, axeSource: string): Promise<ScanRecord> {
+/** The axe.run call: default rules, or (--all-rules) every rule enabled by id, returning what ran alongside the violations. */
+function axeRunExpression(allRules: boolean): string {
+  const options = allRules
+    ? "{ resultTypes: ['violations'], rules: Object.fromEntries(axe.getRules().map((r) => [r.ruleId, { enabled: true }])) }"
+    : "{ resultTypes: ['violations'] }";
+  return `axe.run(document, ${options}).then(r => ({
+    all: axe.getRules().map(x => x.ruleId),
+    ran: [...r.violations, ...r.passes, ...r.incomplete, ...r.inapplicable].map(x => x.id),
+    violations: r.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, helpUrl: v.helpUrl, nodes: v.nodes.map(n => ({ target: n.target })) })),
+  }))`;
+}
+
+async function scanOne(cdp: Cdp, surface: Surface, theme: Theme, axeSource: string, allRules = false): Promise<ScanRecord> {
   const { targetId } = await cdp.send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await cdp.send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
   const s = <T = unknown>(m: string, p: Record<string, unknown> = {}) => cdp.send<T>(m, p, sessionId);
@@ -232,22 +249,52 @@ async function scanOne(cdp: Cdp, surface: Surface, theme: Theme, axeSource: stri
     await settle();
     const pageCrash = await crashed();
     if (pageCrash !== null) return { surface: surface.id, theme, ok: false, error: `the page crashed in the twin: ${pageCrash}` };
-    if (surface.open) {
-      const { click, expect } = surface.open;
-      if (!(await ev<boolean>(`!!document.querySelector(${JSON.stringify(click)})`))) return { surface: surface.id, theme, ok: false, error: `trigger not found: ${click}` };
-      await ev(`document.querySelector(${JSON.stringify(click)}).click()`);
-      let opened = false;
-      for (const t0 = Date.now(); !opened && Date.now() - t0 < OPEN_MAX_MS; ) { await sleep(200); opened = await ev<boolean>(`!!document.querySelector(${JSON.stringify(expect)})`); }
-      if (!opened) return { surface: surface.id, theme, ok: false, error: `dialog did not open: ${expect}` };
-      await settle();
-      const dialogCrash = await crashed();
-      if (dialogCrash !== null) return { surface: surface.id, theme, ok: false, error: `the page crashed after opening the dialog: ${dialogCrash}` };
+    // workspaces-tfl: the surface's scripted steps, in order. Each action's element must exist, and a focus or hover must
+    // take (:focus-visible, :hover), so a step that silently did nothing is a named failure, never a scan of the wrong state.
+    for (const [i, step] of (surface.steps ?? []).entries()) {
+      const n = `step ${i + 1}`;
+      const problem = stepProblem(step);
+      if (problem !== null) return { surface: surface.id, theme, ok: false, error: `${n} is malformed: ${problem}` };
+      const action = stepAction(step);
+      if (action !== null) {
+        const sel = JSON.stringify(action.selector);
+        if (!(await ev<boolean>(`!!document.querySelector(${sel})`))) return { surface: surface.id, theme, ok: false, error: `${n}: ${action.kind} target not found: ${action.selector}` };
+        await ev(`document.querySelector(${sel}).scrollIntoView({ block: "center" }); true`);
+        if (action.kind === "click") {
+          await ev(`document.querySelector(${sel}).click(); true`);
+        } else if (action.kind === "focus") {
+          // A key press first, so the browser treats the focus as keyboard focus (what :focus-visible styles).
+          await s("Input.dispatchKeyEvent", { type: "keyDown", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 });
+          await s("Input.dispatchKeyEvent", { type: "keyUp", key: "Shift", code: "ShiftLeft", windowsVirtualKeyCode: 16 });
+          await ev(`document.querySelector(${sel}).focus(); true`);
+          if (!(await ev<boolean>(`document.querySelector(${sel}).matches(":focus-visible")`))) return { surface: surface.id, theme, ok: false, error: `${n}: focus did not take (:focus-visible): ${action.selector}` };
+        } else {
+          const at = await ev<{ x: number; y: number }>(`(() => { const r = document.querySelector(${sel}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+          await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y });
+          await sleep(200);
+          if (!(await ev<boolean>(`document.querySelector(${sel}).matches(":hover")`))) return { surface: surface.id, theme, ok: false, error: `${n}: hover did not take (:hover): ${action.selector}` };
+        }
+      }
+      if (step.expect !== undefined) {
+        const want = JSON.stringify(step.expect);
+        let seen = false;
+        for (const t0 = Date.now(); !seen && Date.now() - t0 < OPEN_MAX_MS; ) { await sleep(200); seen = await ev<boolean>(`!!document.querySelector(${want})`); }
+        if (!seen) return { surface: surface.id, theme, ok: false, error: `${n}: did not appear: ${step.expect}` };
+      }
+      if (action?.kind === "click") {
+        await settle();
+        const stepCrash = await crashed();
+        if (stepCrash !== null) return { surface: surface.id, theme, ok: false, error: `the page crashed after ${n}: ${stepCrash}` };
+      }
     }
     await ev(axeSource + "\n;true");
-    const raw = await ev<Array<{ id: string; impact: Violation["impact"]; help: string; helpUrl: string; nodes: Array<{ target: unknown[] }> }>>(
-      "axe.run(document, { resultTypes: ['violations'] }).then(r => r.violations.map(v => ({ id: v.id, impact: v.impact, help: v.help, helpUrl: v.helpUrl, nodes: v.nodes.map(n => ({ target: n.target })) })))",
-    );
-    const violations: Violation[] = raw.map((v) => ({ id: v.id, impact: v.impact ?? null, help: v.help, helpUrl: v.helpUrl, targets: v.nodes.map((n) => n.target.map(String).join(" ")) }));
+    const raw = await ev<{ all: string[]; ran: string[]; violations: Array<{ id: string; impact: Violation["impact"]; help: string; helpUrl: string; nodes: Array<{ target: unknown[] }> }> }>(axeRunExpression(allRules));
+    if (allRules) {
+      const ran = new Set(raw.ran);
+      const missed = raw.all.filter((id) => !ran.has(id));
+      if (missed.length) return { surface: surface.id, theme, ok: false, error: `--all-rules: axe did not evaluate ${missed.length} rule(s): ${missed.join(", ")}` };
+    }
+    const violations: Violation[] = raw.violations.map((v) => ({ id: v.id, impact: v.impact ?? null, help: v.help, helpUrl: v.helpUrl, targets: v.nodes.map((n) => n.target.map(String).join(" ")) }));
     return { surface: surface.id, theme, ok: true, violations };
   } catch (e) {
     return { surface: surface.id, theme, ok: false, error: (e as Error).message };
@@ -300,7 +347,7 @@ async function main() {
         built = surface.route;
       }
       for (const theme of THEMES) {
-        const r = await withTimeout(scanOne(cdp, surface, theme, axeSource), args.surfaceTimeoutMs, `timed out after ${args.surfaceTimeoutMs} ms`)
+        const r = await withTimeout(scanOne(cdp, surface, theme, axeSource, args.allRules), args.surfaceTimeoutMs, `timed out after ${args.surfaceTimeoutMs} ms`)
           .catch((e: Error): ScanRecord => ({ surface: surface.id, theme, ok: false, error: e.message }));
         records.push(r);
         process.stdout.write(`${r.ok ? `${r.violations.length} rule(s)` : `FAILED: ${r.error}`}  ${surface.id} [${theme}]\n`);
@@ -309,8 +356,8 @@ async function main() {
   } finally {
     // The report first (only for a scan that started): a cleanup failure must not lose it.
     if (started) {
-      writeFileSync(path.join(args.out, "a11y-report.json"), JSON.stringify({ axeVersion, commit, records, rules: summarizeByRule(records), notScanned: NOT_SCANNED, dialogsNotScanned: DIALOGS_NOT_SCANNED }, null, 1));
-      writeFileSync(path.join(args.out, "a11y-report.md"), renderMarkdown(records, NOT_SCANNED, { axeVersion, commit }, DIALOGS_NOT_SCANNED));
+      writeFileSync(path.join(args.out, "a11y-report.json"), JSON.stringify({ axeVersion, commit, ruleSet: args.allRules ? "all" : "default", records, rules: summarizeByRule(records), notScanned: NOT_SCANNED, dialogsNotScanned: DIALOGS_NOT_SCANNED }, null, 1));
+      writeFileSync(path.join(args.out, "a11y-report.md"), renderMarkdown(records, NOT_SCANNED, { axeVersion, commit, ruleSet: args.allRules ? "all" : "default" }, DIALOGS_NOT_SCANNED));
       process.stdout.write(`report: ${path.join(args.out, "a11y-report.md")}\n`);
     }
     cdp?.close();

@@ -63,7 +63,7 @@ real-interface change BREAKS the twin build = compile-time drift detection. (Pro
 ## Accessibility scan: `npm run twin:a11y` (workspaces-o9o.130)
 
 ```
-CHROME_BIN=<chrome> npm run twin:a11y -- --out <dir> [--no-sandbox] [--only <surface id>[,<id>...]] [--start-timeout-ms <ms>]
+CHROME_BIN=<chrome> npm run twin:a11y -- --out <dir> [--no-sandbox] [--only <surface id>[,<id>...]] [--start-timeout-ms <ms>] [--all-rules]
 ```
 
 Builds the twin for every surface in `twin/capture/a11y-report.ts` (each route of `src/routes.tsx`, plus the dialogs the
@@ -72,9 +72,23 @@ disabled or filtered) in light and dark. Writes `a11y-report.md` (violations by 
 hit) and `a11y-report.json`.
 
 - A route the twin has no fixture for is listed in `NOT_SCANNED` with the reason; a test fails if a route is in neither list.
+  Since workspaces-tfl every route is scanned (`twin/fixtures-coverage.ts` holds the fixtures that made the last four reachable).
+- A surface can carry scripted **steps** (workspaces-tfl), run in order before the scan: `click`, `focus` (keyboard focus,
+  checked against `:focus-visible`) or `hover` (checked against `:hover`) on the first element matching a selector, then wait
+  for an `expect` selector. A dialog surface's steps open the dialog; a `state: ` surface's steps leave a row expanded, a card
+  open or an element focused or hovered. A step whose element is missing, or whose focus or hover does not take, fails the scan
+  with its number, so a scan never silently measures the wrong state. A page surface whose first step only `expect`s an element
+  proves its fixture rendered rather than an empty or error state.
+- The app's menus are native `<select>`s: their open list is drawn by the browser, not the DOM, so there is no open-menu state
+  to scan.
+- `--all-rules`: a one-off audit with every rule axe-core has, the ones off by default (`target-size`,
+  `color-contrast-enhanced`, ...) and the experimental ones too. Each scan checks that axe evaluated every rule. Its findings are
+  filed as beads, not added to any baseline, so `--check` and `--update` refuse it (exit 2).
 - Dialogs are every component in `src` that renders one (a hand-written `role="dialog"`, a Radix `DialogContent`, a
   `VellumSheet`), not only the Radix ones. Each is scanned through a dialog surface, or listed in `DIALOGS_NOT_SCANNED`
-  with the reason the twin cannot open it; a test fails if one is in neither.
+  with the reason the twin cannot open it; a test fails if one is in neither. Since workspaces-tfl only dialogs nothing in
+  `src` opens are listed there (the drawer's "system" kind, `SnapshotPanel`, `TestsVerificationTab`'s viewer), and a test
+  checks that they still have no opener.
 - If Chrome does not start or answer within `--start-timeout-ms` (default 20000), the scan exits 1 (2 under `--check` or
   `--update`: the run cannot judge) and leaves neither Chrome nor its profile behind.
 - A page that crashes to the router's error screen is a failed scan with the error, never a scan of the error screen.

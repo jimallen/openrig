@@ -38,6 +38,21 @@ import {
   correctiveQitemById,
   correctiveMdByPath,
 } from "./corrective/fixtures-corrective.js";
+// workspaces-tfl: the surfaces the accessibility scan could not reach before.
+import {
+  librarySkills,
+  skillFilesListByPath,
+  skillFilesReadByPath,
+  SKILL_ID,
+  pluginDetailById,
+  pluginUsedById,
+  pluginFilesListByPath,
+  pluginFilesReadByPath,
+  libraryReviewById,
+  workflowTraceById,
+  proofDetailByName,
+  proofTreeByPath,
+} from "./fixtures-coverage.js";
 
 // Mission workspace root (matches /api/config workspace.root); the Steering
 // tab's brief reads MISSION_BRIEF.md relative to a files-root containing the mission path.
@@ -74,6 +89,41 @@ function route(pathname: string, search: URLSearchParams): Response {
   // Settings (useSettings, staleTime:0). workspace.root unblocks the /project surface
   // (useWorkspaceName); preview settings keep the terminal pane consistent.
   if (pathname === "/api/config") return json(configResponse);
+  // workspaces-tfl: the spec library as useSpecLibrary asks for it (GET /api/specs/library[?kind=], and a review per entry).
+  // Before this, every /api/specs/* fell through to the 404 and the library pages scanned their error states.
+  if (pathname === "/api/specs/library") {
+    const kind = search.get("kind");
+    return json(kind ? specLibrary.filter((e) => e.kind === kind) : specLibrary);
+  }
+  const review = /^\/api\/specs\/library\/([^/]+)\/review$/.exec(pathname);
+  if (review) {
+    const body = libraryReviewById[decodeURIComponent(review[1] ?? "")];
+    return body ? json(body) : json({ error: "not_found" }, 404);
+  }
+  // workspaces-tfl: the skill library, one skill's files, and one plugin's detail and files.
+  if (pathname === "/api/skills/library") return json(librarySkills);
+  const skillFiles = /^\/api\/skills\/([^/]+)\/files\/(list|read)$/.exec(pathname);
+  if (skillFiles && decodeURIComponent(skillFiles[1] ?? "") === SKILL_ID) {
+    const p = search.get("path") ?? "";
+    const body = skillFiles[2] === "list" ? skillFilesListByPath[p] : skillFilesReadByPath[p];
+    if (body) return json(body);
+  }
+  const plugin = /^\/api\/plugins\/([^/]+)(\/used-by|\/files\/list|\/files\/read)?$/.exec(pathname);
+  if (plugin) {
+    const id = decodeURIComponent(plugin[1] ?? "");
+    const p = search.get("path") ?? "";
+    const body = plugin[2] === undefined ? pluginDetailById[id]
+      : plugin[2] === "/used-by" ? pluginUsedById[id]
+      : !pluginDetailById[id] ? undefined
+      : plugin[2] === "/files/list" ? pluginFilesListByPath[p] : pluginFilesReadByPath[p];
+    if (body) return json(body);
+  }
+  // workspaces-tfl: a workflow instance's trace (its page). An unknown instance falls through to the 404.
+  const trace = /^\/api\/workflow\/([^/]+)\/trace$/.exec(pathname);
+  if (trace) {
+    const body = workflowTraceById[decodeURIComponent(trace[1] ?? "")];
+    if (body) return json(body);
+  }
   if (pathname.startsWith("/api/spec-library") || pathname.startsWith("/api/library")) return json(specLibrary);
   // Workspace slices (the /project surface; missions derive from these).
   // The corrective demo slices merge into the base list (same fictional family).
@@ -104,7 +154,7 @@ function route(pathname: string, search: URLSearchParams): Response {
   // Slice-page prerequisite (useSliceDetail) — miss → the page's honest 404.
   cr = pathname.match(/^\/api\/slices\/([^/]+)$/);
   if (cr) {
-    const v = correctiveDetailByName[decodeURIComponent(cr[1]!)];
+    const v = correctiveDetailByName[decodeURIComponent(cr[1]!)] ?? proofDetailByName[decodeURIComponent(cr[1]!)];
     return v ? json(v) : json({ error: "not_found" }, 404);
   }
   // useQueueItemMap — feed-card actionability + NeedsYou drill.
@@ -130,7 +180,7 @@ function route(pathname: string, search: URLSearchParams): Response {
   // useFilesList (the Artifacts navigator): per-folder entries.
   if (pathname === "/api/files/list") {
     const p = search.get("path") ?? "";
-    return json({ root: "workspace", path: p, entries: artifactsTreeByPath[p] ?? [] });
+    return json({ root: "workspace", path: p, entries: artifactsTreeByPath[p] ?? proofTreeByPath[p] ?? [] });
   }
   // useFilesRead -> MISSION_BRIEF.md (Panel 2) + the corrective evidence md
   // (the §7.2 RIGHT drawer is LIVE in the twin); other files unavailable.

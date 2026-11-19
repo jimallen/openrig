@@ -2,14 +2,46 @@
 // parameterised one filled with a twin fixture id, plus the dialogs the twin can open), what is not and why, and how axe-core's
 // results are folded into a report by rule and surface. No IO here; a11y-scan.ts drives the browser.
 
-/** One page of the twin to scan. `open`: click this trigger, wait for this element, then scan with the dialog open. */
+/**
+ * One scripted step before the scan (workspaces-tfl): at most one action on the first element matching its selector, then,
+ * when `expect` is given, wait for that element. `click` clicks it; `focus` gives it keyboard focus (the scan checks it then
+ * matches :focus-visible); `hover` moves the mouse over it (checked against :hover). A step with only `expect` proves the
+ * page rendered its fixture rather than an empty or error state. A step that cannot be done fails the scan, named.
+ */
+export interface Step {
+  click?: string;
+  focus?: string;
+  hover?: string;
+  expect?: string;
+}
+
+/** The action of a step and its selector, or null for an expect-only step. */
+export function stepAction(step: Step): { kind: "click" | "focus" | "hover"; selector: string } | null {
+  if (step.click !== undefined) return { kind: "click", selector: step.click };
+  if (step.focus !== undefined) return { kind: "focus", selector: step.focus };
+  if (step.hover !== undefined) return { kind: "hover", selector: step.hover };
+  return null;
+}
+
+/** Why a step is malformed (no field, or more than one action), or null. */
+export function stepProblem(step: Step): string | null {
+  const actions = [step.click, step.focus, step.hover].filter((a) => a !== undefined).length;
+  if (actions > 1) return "more than one action";
+  if (actions === 0 && step.expect === undefined) return "neither an action nor an expect";
+  return null;
+}
+
+/**
+ * One page of the twin to scan, in the state its steps leave it in. A dialog surface's id starts "dialog: " and its steps
+ * open the dialog; an interaction-state surface's id starts "state: ".
+ */
 export interface Surface {
   id: string;
   /** The route path given to TWIN_ROUTE. */
   route: string;
   /** The route pattern in src/routes.tsx this surface covers. */
   pattern: string;
-  open?: { click: string; expect: string };
+  steps?: Step[];
 }
 
 const page = (pattern: string, route = pattern): Surface => ({ id: route, route, pattern });
@@ -40,28 +72,110 @@ export const SURFACES: Surface[] = [
   page("/slices/$name", "/slices/EX.1.0.0.01"),
   {
     id: "dialog: restore (LaunchRecoveryModal)", route: "/topology/rig/rig_bravo", pattern: "/topology/rig/$rigId",
-    open: { click: '[data-testid="rig-primary-action-rig_bravo"]', expect: '[data-testid="launch-recovery-modal"]' },
+    steps: [{ click: '[data-testid="rig-primary-action-rig_bravo"]', expect: '[data-testid="launch-recovery-modal"]' }],
   },
   {
     id: "dialog: rollback (PackageDetail)", route: "/packages/pkg_relay", pattern: "/packages/$packageId",
-    open: { click: '[data-testid="rollback-btn"]', expect: '[data-testid="rollback-dialog"]' },
+    steps: [{ click: '[data-testid="rollback-btn"]', expect: '[data-testid="rollback-dialog"]' }],
   },
   {
     id: "dialog: open in terminal (TerminalLauncher)", route: "/topology/rig/rig_alpha", pattern: "/topology/rig/$rigId",
-    open: { click: '[data-testid="terminal-launcher-button"]', expect: '[data-testid="terminal-launcher-dialog"]' },
+    steps: [{ click: '[data-testid="terminal-launcher-button"]', expect: '[data-testid="terminal-launcher-dialog"]' }],
   },
   // Non-Radix dialogs (role="dialog" by hand). The drawer is one component with one body per selection kind.
   {
     id: "dialog: queue item drawer (SharedDetailDrawer qitem)", route: "/for-you", pattern: "/for-you",
-    open: { click: '[data-testid^="feed-card-show-context-"]', expect: '[data-testid="shared-detail-drawer"]' },
+    steps: [{ click: '[data-testid^="feed-card-show-context-"]', expect: '[data-testid="shared-detail-drawer"]' }],
   },
   {
     id: "dialog: file drawer (SharedDetailDrawer file)", route: "/project/slice/EX.2.0.0.07", pattern: "/project/slice/$sliceId",
-    open: { click: '[data-testid="plan-full-prd"]', expect: '[data-testid="shared-detail-drawer"]' },
+    steps: [{ click: '[data-testid="plan-full-prd"]', expect: '[data-testid="shared-detail-drawer"]' }],
   },
   {
     id: "dialog: image lightbox (Lightbox)", route: "/project/slice/EX.2.0.0.07", pattern: "/project/slice/$sliceId",
-    open: { click: '[data-testid="plan-artifact-stack-mockup.png-image"]', expect: '[data-testid="proof-lightbox"]' },
+    steps: [{ click: '[data-testid="plan-artifact-stack-mockup.png-image"]', expect: '[data-testid="proof-lightbox"]' }],
+  },
+  // workspaces-tfl: the routes and dialogs the twin had no fixture for (twin/fixtures-coverage.ts). The first step of each
+  // waits for an element only the fixture-backed page renders, so a route that falls back to its empty or error state is a
+  // failed scan, not a scan of that state.
+  {
+    id: "/workflow/instance/wf_inst_review_1", route: "/workflow/instance/wf_inst_review_1", pattern: "/workflow/instance/$instanceId",
+    steps: [{ expect: '[data-testid="workflow-instance-graph"]' }],
+  },
+  {
+    id: "/specs/skills/<review-flow>", route: "/specs/skills/b3BlbnJpZy1tYW5hZ2VkOmNvcmUvcmV2aWV3LWZsb3c", pattern: "/specs/skills/$skillToken",
+    steps: [{ expect: '[data-testid="skill-detail-viewer-content"]' }],
+  },
+  {
+    id: "/specs/skills/<review-flow>/file/<examples/walkthrough.md>",
+    route: "/specs/skills/b3BlbnJpZy1tYW5hZ2VkOmNvcmUvcmV2aWV3LWZsb3c/file/ZXhhbXBsZXMvd2Fsa3Rocm91Z2gubWQ",
+    pattern: "/specs/skills/$skillToken/file/$fileToken",
+    steps: [{ expect: '[data-testid="skill-detail-viewer-path"]' }],
+  },
+  {
+    id: "/plugins/vendored:openrig-core", route: "/plugins/vendored:openrig-core", pattern: "/plugins/$pluginId",
+    steps: [{ expect: '[data-testid="plugin-detail-viewer-content"]' }],
+  },
+  {
+    id: "dialog: sub-spec drawer (SharedDetailDrawer sub-spec)", route: "/specs/library/spec_build_rig", pattern: "/specs/library/$entryId",
+    steps: [
+      { click: '[data-testid="lib-tab-configuration"]', expect: '[data-testid="lib-member-sub-spec-dev-impl"]' },
+      { click: '[data-testid="lib-member-sub-spec-dev-impl"]', expect: '[data-testid="shared-detail-drawer"] [data-testid="sub-spec-preview"]' },
+    ],
+  },
+  {
+    id: "dialog: proof image viewer (ProofImageViewer)", route: "/for-you", pattern: "/for-you",
+    steps: [{ click: '[data-testid="feed-card-proof-screenshot-proof-01/restore.png"]', expect: '[data-testid="proof-image-viewer"]' }],
+  },
+  {
+    id: "dialog: proof capture lightbox (Lightbox ProofTab)", route: "/project/slice/EX.2.0.0.07", pattern: "/project/slice/$sliceId",
+    steps: [
+      { click: '[data-testid="project-tab-proof"]', expect: '[data-testid="proof-thumb-stack-390-delivered.png"] button' },
+      { click: '[data-testid="proof-thumb-stack-390-delivered.png"] button', expect: '[data-testid="proof-lightbox"]' },
+    ],
+  },
+  // workspaces-tfl: interaction states. Each leaves the page in a state the default load never shows: rows expanded, cards
+  // open, an element with keyboard focus or under the mouse. Selectors measured in the twin at e49450fdf (rows start closed).
+  {
+    id: "state: topology tree with a rig and its first pod expanded", route: "/topology", pattern: "/topology",
+    steps: [
+      { click: 'button[aria-label="Expand acme-build"]', expect: 'button[aria-label="Collapse acme-build"]' },
+      { click: '[data-testid^="topology-pod-rig_alpha-"] button[aria-label^="Expand"]', expect: '[data-testid^="topology-pod-rig_alpha-"] button[aria-label^="Collapse"]' },
+    ],
+  },
+  {
+    id: "state: project portfolio with both missions expanded", route: "/project", pattern: "/project",
+    steps: [
+      { click: '[data-testid="portfolio-toggle-release-2.0.0"]', expect: '[data-testid="portfolio-toggle-release-2.0.0"][aria-expanded="true"]' },
+      { click: '[data-testid="portfolio-toggle-release-1.0.0"]', expect: '[data-testid="portfolio-toggle-release-1.0.0"][aria-expanded="true"]' },
+    ],
+  },
+  {
+    id: "state: storytelling cards with every kind open", route: "/lab/card-previews", pattern: "/lab/card-previews",
+    steps: [
+      { click: '[data-testid="feed-card-shipped-first-conveyor-run-toggle"]', expect: '[data-testid="feed-card-shipped-first-conveyor-run-toggle"][aria-expanded="true"]' },
+      { click: '[data-testid="feed-card-incident-auth-bearer-tailscale-trust-toggle"]', expect: '[data-testid="feed-card-incident-auth-bearer-tailscale-trust-toggle"][aria-expanded="true"]' },
+      { click: '[data-testid="feed-card-progress-release-0.3.1-toggle"]', expect: '[data-testid="feed-card-progress-release-0.3.1-toggle"][aria-expanded="true"]' },
+      { click: '[data-testid="feed-card-approval-qitem-20260511201234-abcdef01-toggle"]', expect: '[data-testid="feed-card-approval-qitem-20260511201234-abcdef01-toggle"][aria-expanded="true"]' },
+      { click: '[data-testid="feed-card-concept-concept-storytelling-primitives-toggle"]', expect: '[data-testid="feed-card-concept-concept-storytelling-primitives-toggle"][aria-expanded="true"]' },
+    ],
+  },
+  {
+    id: "state: review agents band with every agent row open", route: "/project/slice/EX.2.0.0.07", pattern: "/project/slice/$sliceId",
+    steps: [
+      { click: "details:not([open]) > summary", expect: "details[open]" },
+      { click: "details:not([open]) > summary" },
+      // Each click needs a row still closed, so three clicks that find their target open all three rows.
+      { click: "details:not([open]) > summary" },
+    ],
+  },
+  {
+    id: "state: keyboard focus on a card toggle", route: "/lab/card-previews", pattern: "/lab/card-previews",
+    steps: [{ focus: '[data-testid="feed-card-shipped-first-conveyor-run-toggle"]' }],
+  },
+  {
+    id: "state: mouse over a card toggle", route: "/lab/card-previews", pattern: "/lab/card-previews",
+    steps: [{ hover: '[data-testid="feed-card-incident-auth-bearer-tailscale-trust-toggle"]' }],
   },
 ];
 
@@ -70,17 +184,15 @@ export const SURFACES: Surface[] = [
  * or named here, and so is every drawer kind and image-dialog opener the inventory counts. Each is a gap in the scan.
  */
 export const DIALOGS_NOT_SCANNED: Array<{ dialog: string; reason: string }> = [
-  { dialog: "SharedDetailDrawer sub-spec", reason: "opened from RigSpecDisplay's member rows; the twin has no rig spec to review (/specs/rig shows \"No RigSpec Selected\")" },
-  { dialog: "SharedDetailDrawer system", reason: "no opener: nothing in src sets a \"system\" selection" },
-  { dialog: "ProofImageViewer", reason: "FeedCard opens it from a card's proof screenshots, and no fixture card has a proof preview; TestsVerificationTab's opener is mounted nowhere" },
-  { dialog: "Lightbox (ProofTab)", reason: "ProofTab opens it from a proof capture, and the twin has no proof captures" },
-  { dialog: "SnapshotPanel", reason: "mounted nowhere in src" },
+  { dialog: "SharedDetailDrawer system", reason: "no opener: nothing in src sets a \"system\" selection (dead code, reported in workspaces-tfl)" },
+  { dialog: "ProofImageViewer (TestsVerificationTab)", reason: "TestsVerificationTab is mounted nowhere in src (dead code, reported in workspaces-tfl); the same viewer is scanned from a feed card" },
+  { dialog: "SnapshotPanel", reason: "mounted nowhere in src (dead code, reported in workspaces-tfl)" },
 ];
 
 /** The component a dialog surface opens: the first word inside the id's parentheses. */
 export function dialogComponentOf(surface: Surface): string | null {
   const m = /\(([A-Za-z0-9]+)/.exec(surface.id);
-  return surface.open && m ? m[1]! : null;
+  return surface.id.startsWith("dialog: ") && surface.steps?.length && m ? m[1]! : null;
 }
 
 /**
@@ -102,12 +214,7 @@ export function dialogComponents(files: Record<string, string>): string[] {
 }
 
 /** Routes the twin has no fixture for, with why. Each is a gap in the scan, reported as one. */
-export const NOT_SCANNED: Array<{ pattern: string; reason: string }> = [
-  { pattern: "/workflow/instance/$instanceId", reason: "no workflow instance in the twin's fixtures" },
-  { pattern: "/specs/skills/$skillToken", reason: "no skill in the twin's fixtures" },
-  { pattern: "/specs/skills/$skillToken/file/$fileToken", reason: "no skill in the twin's fixtures" },
-  { pattern: "/plugins/$pluginId", reason: "no plugin in the twin's fixtures" },
-];
+export const NOT_SCANNED: Array<{ pattern: string; reason: string }> = [];
 
 /** Every `path: "..."` in a routes source (src/routes.tsx). */
 export function routePatterns(routesSource: string): string[] {
@@ -182,7 +289,7 @@ export function summarizeByRule(records: ScanRecord[]): RuleSummary[] {
 export function renderMarkdown(
   records: ScanRecord[],
   notScanned: Array<{ pattern: string; reason: string }>,
-  meta: { axeVersion: string; commit: string },
+  meta: { axeVersion: string; commit: string; ruleSet?: "default" | "all" },
   dialogsNotScanned: Array<{ dialog: string; reason: string }> = [],
 ): string {
   const ok = records.filter((r) => r.ok);
@@ -190,7 +297,7 @@ export function renderMarkdown(
   const rules = summarizeByRule(records);
   const clean = ok.filter((r) => r.ok && r.violations.length === 0).length;
   const lines = [
-    `# Twin accessibility scan (axe-core ${meta.axeVersion}, default rules)`,
+    `# Twin accessibility scan (axe-core ${meta.axeVersion}, ${meta.ruleSet === "all" ? "every rule, off-by-default and experimental included" : "default rules"})`,
     "",
     `Commit ${meta.commit}. ${ok.length} scans (surface x theme) ran, ${clean} clean; ${failed.length} failed; ${rules.length} rules violated, ${rules.reduce((n, r) => n + r.nodes, 0)} elements.`,
     "",
@@ -207,6 +314,7 @@ export function renderMarkdown(
   }
   lines.push("## Routes not scanned", "");
   for (const n of notScanned) lines.push(`- ${n.pattern}: ${n.reason}`);
+  if (notScanned.length === 0) lines.push("None: every route is scanned.");
   if (dialogsNotScanned.length) {
     lines.push("", "## Dialogs not scanned", "");
     for (const d of dialogsNotScanned) lines.push(`- ${d.dialog}: ${d.reason}`);

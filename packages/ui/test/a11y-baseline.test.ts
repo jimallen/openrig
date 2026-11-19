@@ -235,4 +235,24 @@ describe("twin:a11y gate flags and exit codes (real scanner, no browser)", () =>
     expect(r.stderr).toContain("--accept-new only goes with --update");
     expect(r.code).toBe(2);
   }, 40_000);
+
+  // workspaces-tfl: --all-rules is the one-off audit; the gate judges axe's default rules only.
+  it("--all-rules is a known flag: a plain --all-rules scan gets as far as Chrome (exit 1)", async () => {
+    const r = await scan("--all-rules", "--only", "/");
+    expect(r.stderr).not.toContain("unknown flag");
+    expect(r.stderr).toMatch(/chrome/i);
+    expect(r.code).toBe(1);
+  }, 40_000);
+
+  it("--check refuses --all-rules (exit 2): the baseline holds axe's default rules", async () => {
+    const r = await scan("--check", "--all-rules", "--baseline", goodBaseline());
+    expect(r.stderr).toContain("--check judges axe's default rules, so it does not take --all-rules");
+    expect(r.code).toBe(2);
+  }, 40_000);
+
+  it("--update refuses --all-rules (exit 2), even with --accept-new", async () => {
+    const r = await scan("--update", "--accept-new", "--all-rules", "--baseline", goodBaseline());
+    expect(r.stderr).toContain("--update judges axe's default rules, so it does not take --all-rules");
+    expect(r.code).toBe(2);
+  }, 40_000);
 });

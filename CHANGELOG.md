@@ -14,6 +14,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - c2w: the culture-file guard and the recorded-spec judge no longer import node:fs (hexagonal boundary). Every service that reads a culture, spec, plugin or guarded startup file (the instantiator, preflight, startup delivery, restore guidance, the spec library, plugin discovery, the spec-source judge) is handed the shared guarded file reader, or the `SpecSourceFiles` port, by the daemon's startup wiring, and a missing wiring no longer compiles. The reads, their order and their refusals are the same.
 
+### The UI accessibility scan reaches every route, the dialogs it skipped, and the states a click opens (workspaces-tfl)
+
+- Symptom: `twin:a11y` never scanned four routes (a workflow instance, a skill and its file page, a plugin) or five dialogs, scanned only what each page shows on load, and the spec library pages scanned their error state, because the twin answered none of `/api/specs/library`.
+- Now the twin has fixtures for all four routes, the rig spec's member rows (the sub-spec drawer), a feed card's proof screenshots (ProofImageViewer) and a slice's proof captures (the Proof tab's Lightbox), and it serves the spec library and its reviews. A surface can carry scripted steps (click, keyboard focus, hover, then wait for an element), so the scan covers expanded tree, portfolio and agent rows, opened cards, a focused and a hovered control. A step that cannot be done fails that scan by name.
+- `--all-rules` runs a one-off audit with every axe rule, the ones off by default and the experimental ones too, and checks that axe evaluated each. The gate judges axe's default rules, so `--check` and `--update` refuse it (exit 2).
+- Still not scanned, because nothing in the app opens them: the drawer's "system" kind, `SnapshotPanel` and `TestsVerificationTab`'s viewer.
+
 ### Internal changes with no change in behaviour (workspaces-yx6)
 
 - yx6: the persona-file guard, the bundled-file guard (its single reads and folder walk) and `rig spec-source` read files through ports in their own words (the shared guarded file reader, the vendored file and tree ports, `SpecSourceFiles`), bound to node:fs in one adapter (`adapters/node-guarded-file-reader.ts`), so those three domain modules no longer import node:fs (hexagonal boundary). The reads, their order and their refusals are the same; the spec source is still read with a plain read. The culture-file guard and the recorded-spec judge followed in workspaces-c2w (above).

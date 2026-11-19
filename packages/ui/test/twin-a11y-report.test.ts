@@ -4,7 +4,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import {
-  DIALOGS_NOT_SCANNED, NOT_SCANNED, SURFACES, crashMessage, dialogComponentOf, dialogComponents, renderMarkdown, routePatterns, summarizeByRule, unaccountedRoutes, type ScanRecord, type Violation,
+  DIALOGS_NOT_SCANNED, NOT_SCANNED, SURFACES, crashMessage, dialogComponentOf, dialogComponents, renderMarkdown, routePatterns, stepAction, stepProblem, summarizeByRule, unaccountedRoutes, type ScanRecord, type Violation,
 } from "../twin/capture/a11y-report.js";
 
 const routesSource = readFileSync(path.resolve(__dirname, "..", "src", "routes.tsx"), "utf8");
@@ -35,9 +35,30 @@ describe("twin:a11y covers every route (o9o.130)", () => {
     for (const s of SURFACES) expect(patterns.has(s.pattern), s.pattern).toBe(true);
     for (const n of NOT_SCANNED) expect(patterns.has(n.pattern), n.pattern).toBe(true);
     expect(new Set(SURFACES.map((s) => s.id)).size).toBe(SURFACES.length);
-    const dialogs = SURFACES.filter((s) => s.open);
-    expect(dialogs.length).toBeGreaterThanOrEqual(3);
-    for (const d of dialogs) expect(d.open!.click && d.open!.expect, d.id).toBeTruthy();
+    // --only takes a comma-separated list of ids, so an id with a comma could never be picked alone.
+    expect(SURFACES.filter((s) => s.id.includes(",")).map((s) => s.id)).toEqual([]);
+    const dialogs = SURFACES.filter((s) => s.id.startsWith("dialog: "));
+    expect(dialogs.length).toBeGreaterThanOrEqual(9);
+    for (const d of dialogs) {
+      const last = d.steps?.at(-1);
+      expect(last && last.click && last.expect, d.id).toBeTruthy();
+    }
+  });
+
+  // workspaces-tfl: the four routes the twin had no fixture for are scanned now, each behind a step that waits for an
+  // element only its fixture-backed page renders.
+  it("every route is scanned: none is left in NOT_SCANNED (workspaces-tfl)", () => {
+    expect(NOT_SCANNED).toEqual([]);
+    for (const pattern of ["/workflow/instance/$instanceId", "/specs/skills/$skillToken", "/specs/skills/$skillToken/file/$fileToken", "/plugins/$pluginId"]) {
+      const surface = SURFACES.find((s) => s.pattern === pattern);
+      expect(surface?.steps?.[0]?.expect, pattern).toMatch(/^\[data-testid="[a-z-]+"\]$/);
+    }
+  });
+
+  it("every step of every surface is well formed (workspaces-tfl)", () => {
+    const steps = SURFACES.flatMap((s) => (s.steps ?? []).map((step) => ({ id: s.id, step })));
+    expect(steps.length).toBeGreaterThan(20);
+    for (const { id, step } of steps) expect(stepProblem(step), id).toBeNull();
   });
 });
 
@@ -65,13 +86,31 @@ describe("twin:a11y covers every dialog (o9o.130, verify-qa2 finding 1)", () => 
   });
 
   it("the drawer is scanned for both kinds the twin can open, and the lightbox from the seeded Review media", () => {
-    const ids = SURFACES.filter((s) => s.open).map((s) => s.id);
+    const ids = SURFACES.filter((s) => s.id.startsWith("dialog: ")).map((s) => s.id);
     expect(ids).toEqual(expect.arrayContaining([
       "dialog: queue item drawer (SharedDetailDrawer qitem)",
       "dialog: file drawer (SharedDetailDrawer file)",
       "dialog: image lightbox (Lightbox)",
     ]));
     expect(SURFACES.find((s) => s.id === "dialog: image lightbox (Lightbox)")!.route).toBe("/project/slice/EX.2.0.0.07");
+  });
+
+  it("workspaces-tfl: the sub-spec drawer and both proof viewers are scanned; only openerless dialogs stay unscanned", () => {
+    const ids = SURFACES.map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining([
+      "dialog: sub-spec drawer (SharedDetailDrawer sub-spec)",
+      "dialog: proof image viewer (ProofImageViewer)",
+      "dialog: proof capture lightbox (Lightbox ProofTab)",
+    ]));
+    expect(DIALOGS_NOT_SCANNED.map((d) => d.dialog)).toEqual(["SharedDetailDrawer system", "ProofImageViewer (TestsVerificationTab)", "SnapshotPanel"]);
+    // Each of those has no opener: nothing in src (outside comments and the component itself) mounts or selects it.
+    const code = (f: string) => srcFiles[f]!.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
+    const others = (name: string) => Object.keys(srcFiles).filter((f) => !f.endsWith(`/${name}.tsx`) && !/\.test\.tsx?$/.test(f));
+    expect(others("SnapshotPanel").filter((f) => /<SnapshotPanel\b/.test(code(f)))).toEqual([]);
+    expect(others("TestsVerificationTab").filter((f) => /<TestsVerificationTab\b/.test(code(f)))).toEqual([]);
+    // The drawer declares the "system" kind in its own selection type; nothing else sets one.
+    expect(others("SharedDetailDrawer").filter((f) => /type:\s*"system"/.test(code(f)))).toEqual([]);
+    expect(/type:\s*"system"/.test(code(Object.keys(srcFiles).find((f) => f.endsWith("/SharedDetailDrawer.tsx"))!))).toBe(true);
   });
 
   it("the report lists the dialogs not scanned", () => {
@@ -136,6 +175,30 @@ describe("summarizeByRule (o9o.130)", () => {
     expect(md).toContain("Commit abc1234. 3 scans (surface x theme) ran, 0 clean; 1 failed; 3 rules violated, 11 elements.");
     expect(md).toContain("## button-name (critical): help button-name");
     expect(md).toContain("- /broken [light]: twin:build failed (1)");
-    for (const n of NOT_SCANNED) expect(md).toContain(`- ${n.pattern}: ${n.reason}`);
+    const gap = [{ pattern: "/x/$id", reason: "no x in the fixtures" }];
+    expect(renderMarkdown(records, gap, { axeVersion: "4.14.1", commit: "abc1234" })).toContain("- /x/$id: no x in the fixtures");
+    expect(md).toContain("None: every route is scanned.");
+  });
+
+  it("the report says which rule set ran (workspaces-tfl)", () => {
+    expect(renderMarkdown([], [], { axeVersion: "4.14.1", commit: "c", ruleSet: "all" })).toContain("axe-core 4.14.1, every rule, off-by-default and experimental included");
+    expect(renderMarkdown([], [], { axeVersion: "4.14.1", commit: "c", ruleSet: "default" })).toContain("axe-core 4.14.1, default rules");
+  });
+});
+
+describe("scripted steps (workspaces-tfl)", () => {
+  it("a step's action is the one action it names, or none for an expect-only step", () => {
+    expect(stepAction({ click: "#a", expect: "#b" })).toEqual({ kind: "click", selector: "#a" });
+    expect(stepAction({ focus: "#a" })).toEqual({ kind: "focus", selector: "#a" });
+    expect(stepAction({ hover: "#a" })).toEqual({ kind: "hover", selector: "#a" });
+    expect(stepAction({ expect: "#b" })).toBeNull();
+  });
+
+  it("a step with two actions, or with nothing at all, is malformed", () => {
+    expect(stepProblem({ click: "#a", hover: "#a" })).toBe("more than one action");
+    expect(stepProblem({ focus: "#a", click: "#b", expect: "#c" })).toBe("more than one action");
+    expect(stepProblem({})).toBe("neither an action nor an expect");
+    expect(stepProblem({ expect: "#b" })).toBeNull();
+    expect(stepProblem({ hover: "#a" })).toBeNull();
   });
 });
