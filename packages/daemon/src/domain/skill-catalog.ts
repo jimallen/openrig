@@ -2,10 +2,14 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import nodeFs, {
   chmodSync,
+  closeSync,
+  constants as fsConstants,
   existsSync,
+  fchmodSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -17,7 +21,7 @@ import nodeFs, {
 } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
-import { guardedFileOpsFrom, rewriteGuardedFileWith, type CredentialFilePolicy, type GuardedFileOps } from "./credential-file.js";
+import { guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps } from "./credential-file.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
@@ -649,6 +653,13 @@ function readOwnershipManifest(path: string, runtime: SkillRuntime, targetRoot: 
   };
 }
 
+/** The credential rule's write half bound to node:fs, for every file the projection writes beside a loadout: the managed Git ignore files
+ *  (workspaces-727) and the ownership manifest (workspaces-rbn). */
+const projectionFileOps = guardedFileOpsFrom(nodeFs, () => (typeof process.getuid === "function" ? process.getuid() : -1),
+  () => randomBytes(6).toString("hex"), () => process.pid);
+
+/** Copy a skill tree into the staging folder. Each file is created exclusively, never through a link at its name, with the source's mode
+ *  set on its own descriptor (workspaces-rbn: a plain write then a chmod BY PATH followed a link planted at the name). */
 function copyDirectoryExact(source: string, target: string): void {
   mkdirSync(target, { recursive: true });
   for (const entry of readdirSync(source, { withFileTypes: true })) {
@@ -658,8 +669,14 @@ function copyDirectoryExact(source: string, target: string): void {
     if (stat.isSymbolicLink()) throw new Error(`symlink is not allowed in a managed skill: ${src}`);
     if (stat.isDirectory()) copyDirectoryExact(src, dest);
     else if (stat.isFile()) {
-      writeFileSync(dest, readFileSync(src));
-      chmodSync(dest, stat.mode & 0o777);
+      const { O_WRONLY, O_CREAT, O_EXCL, O_NOFOLLOW } = fsConstants;
+      const fd = openSync(dest, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600);
+      try {
+        fchmodSync(fd, stat.mode & 0o777);
+        writeFileSync(fd, readFileSync(src));
+      } finally {
+        closeSync(fd);
+      }
     } else throw new Error(`unsupported filesystem entry in a managed skill: ${src}`);
   }
 }
@@ -827,9 +844,6 @@ function lstatIfPresent(path: string): Stats | undefined {
  *  this user's, with one name. */
 const GIT_IGNORE_POLICY: CredentialFilePolicy = { label: "the managed Git ignore file", kind: "user-config", maxBytes: 4 * 1024 * 1024 };
 
-const gitIgnoreFileOps = guardedFileOpsFrom(nodeFs, () => (typeof process.getuid === "function" ? process.getuid() : -1),
-  () => randomBytes(6).toString("hex"), () => process.pid);
-
 /**
  * Write a managed Git ignore file through the credential rule's write half (workspaces-727, verify-sec2; exported for its own rows): the
  * file is judged first (a link, another user's file or a hard-linked one is refused and left exactly as it is), then replaced by a fresh
@@ -846,14 +860,14 @@ export function writeGitIgnoreWith(ops: GuardedFileOps, path: string, content: s
 
 function applyGitIgnore(plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) rmSync(plan.path, { force: true });
-  else writeGitIgnoreWith(gitIgnoreFileOps, plan.path, plan.nextContent);
+  else writeGitIgnoreWith(projectionFileOps, plan.path, plan.nextContent);
 }
 
 function restoreGitIgnore(plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) {
     if (existsSync(plan.path)) return;
   } else if (!existsSync(plan.path) || readFileSync(plan.path, "utf8") !== plan.nextContent) return;
-  if (plan.originalExists) writeGitIgnoreWith(gitIgnoreFileOps, plan.path, plan.originalContent);
+  if (plan.originalExists) writeGitIgnoreWith(projectionFileOps, plan.path, plan.originalContent);
   else rmSync(plan.path, { force: true });
 }
 
@@ -1252,9 +1266,9 @@ export function reconcileSkillLoadout(input: {
       projectSelection,
       skills: nextOwned,
     };
-    const tmpManifest = `${manifestPath}.${randomUUID()}.tmp`;
-    writeFileSync(tmpManifest, `${JSON.stringify(nextManifest, null, 2)}\n`, "utf8");
-    renameSync(tmpManifest, manifestPath);
+    // workspaces-rbn: a fresh temp file created exclusively (never through a link at its name), 0644 set on its descriptor, fsynced and
+    // renamed into place (the plain writeFileSync at the temp name followed a link planted there).
+    writeReplacingWith(projectionFileOps, manifestPath, `${JSON.stringify(nextManifest, null, 2)}\n`, 0o644);
     rmSync(stagingRoot, { recursive: true, force: true });
     return {
       ok: true,

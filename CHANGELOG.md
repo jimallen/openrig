@@ -40,6 +40,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - A swap at a Codex seat home's profile copy now stops the seat's launch or handover (`seat_credential_refused`) like any credential refusal, instead of falling back to launching on the shared Codex home.
 - Swapping the temp name needs write access to the folder the file is in.
 
+### The skill projection never writes through a link at its staged copies or its manifest's temp name (workspaces-rbn)
+
+- Symptom: projecting a skill loadout copied each skill file into its staging folder with a plain write and then set its mode by path, and wrote the ownership manifest (`.openrig/skill-loadouts/<runtime>.json`) to a temp file with a plain write before renaming it into place. A link waiting at either name was followed: the file it pointed to was overwritten (and, for a staged copy, had its mode changed), and the manifest became that link.
+- Now each staged file is created exclusively, never through a link at its name, with the source file's mode set on the file itself; and the manifest is written through the same guarded replacement as the files beside a credential (a fresh temp file created exclusively, 0644, renamed into place). A link at either name fails the projection, which is rolled back.
+- Planting at those names needs write access to the project's own folders.
+
 ### Internal changes with no change in behaviour (workspaces-yx6)
 
 - yx6: the persona-file guard, the bundled-file guard (its single reads and folder walk) and `rig spec-source` read files through ports in their own words (the shared guarded file reader, the vendored file and tree ports, `SpecSourceFiles`), bound to node:fs in one adapter (`adapters/node-guarded-file-reader.ts`), so those three domain modules no longer import node:fs (hexagonal boundary). The reads, their order and their refusals are the same; the spec source is still read with a plain read. The culture-file guard and the recorded-spec judge followed in workspaces-c2w (above).
