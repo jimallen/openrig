@@ -169,11 +169,13 @@ export function commandReference(value, program, { prose = false } = {}) {
 
 export async function loadAuthorities(root) {
   const from = (p) => import(pathToFileURL(path.join(root, p)).href);
-  const [{ createProgram }, { resolveLibrarySpec }, { SpecLibraryService }, { SpecReviewService }] = await Promise.all([
+  const [{ createProgram }, { resolveLibrarySpec }, { SpecLibraryService }, { SpecReviewService }, { nodeGuardedReadOps }] = await Promise.all([
     from("packages/cli/src/index.ts"), from("packages/cli/src/commands/specs.ts"),
     from("packages/daemon/src/domain/spec-library-service.ts"), from("packages/daemon/src/domain/spec-review-service.ts"),
+    // workspaces-c2w: the spec library reads through the guarded file reader it is handed (no file system of its own).
+    from("packages/daemon/src/adapters/node-guarded-file-reader.ts"),
   ]);
-  const library = new SpecLibraryService({ roots: [{ path: path.join(root, "packages/daemon/specs"), sourceType: "builtin" }], specReviewService: new SpecReviewService() });
+  const library = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [{ path: path.join(root, "packages/daemon/specs"), sourceType: "builtin" }], specReviewService: new SpecReviewService() });
   library.scan();
   const entries = library.list({ kind: "rig" });
   if (!entries.length) throw new Error(`empty builtin rig library: ${RIGS}`);
