@@ -25,7 +25,7 @@ describe.skipIf(!HC)("RuntimeVerifier.verifyHc against a private hc core", () =>
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
-  const guard = new PrivateCoreGuard(env, root, "runtime-verifier.hc.real");
+  const guard = new PrivateCoreGuard(env, root, "runtime-verifier.hc.real", HC);
   const socket = resolveHcSocket(env, env.HOME);
   const installed = /(\d+\.\d+\.\d+)/.exec(spawnSync(HC, ["--version"], { encoding: "utf8" }).stdout)?.[1];
   const accepted = installed !== undefined && judgeHcVersion(installed).verdict !== "refused";

@@ -55,8 +55,8 @@ describe.skipIf(!HC)("rig chatroom watch --terminal never starts or feeds a core
     XDG_CONFIG_HOME: join(root, "c2"), XDG_DATA_HOME: join(root, "d2"), XDG_STATE_HOME: join(root, "s2"), XDG_RUNTIME_DIR: join(root, "r2"),
   };
   // workspaces-djh: each guard reaps its core (serve, hold, terminal programs) if the worker dies before the core is stopped.
-  const guard = new PrivateCoreGuard(env, root, "chatroom-hc-core.real");
-  const guard2 = new PrivateCoreGuard(env2, root, "chatroom-hc-core.real:control");
+  const guard = new PrivateCoreGuard(env, root, "chatroom-hc-core.real", HC);
+  const guard2 = new PrivateCoreGuard(env2, root, "chatroom-hc-core.real:control", HC);
   const saved = { ...process.env };
   const socket = () => resolveHcSocket(env);
   let server: http.Server;

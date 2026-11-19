@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { HcClient, resolveHcSocket } from "../src/adapters/hc-client.js";
 import { hcCountedSocketBytes, hcScratchBase, hcScratchFallback, hcServerUntilUp, hcSocketFits, HC_SOCKET_PATH_LIMIT } from "./helpers/hc-scratch.js";
 import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
+import { mkPrivateHcRoot } from "./helpers/private-hc-target.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 export { hcServerUntilUp };
@@ -23,14 +24,14 @@ export class PrivateCore {
 
   /** `hc` is the binary on PATH; a test of this harness passes a stand-in. */
   constructor(tag: string, extraEnv: NodeJS.ProcessEnv = {}, private readonly hc: string = HC) {
-    this.root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), `hc-${tag}-`));
+    this.root = mkPrivateHcRoot(hcScratchBase(process.env, hcScratchFallback(tmpdir())), `hc-${tag}-`);
     this.env = {
       PATH: process.env.PATH, HOME: join(this.root, "h"), HC_SESSION: `${tag}${process.pid}`,
       XDG_CONFIG_HOME: join(this.root, "c"), XDG_DATA_HOME: join(this.root, "d"), XDG_STATE_HOME: join(this.root, "s"), XDG_RUNTIME_DIR: join(this.root, "r"),
       ...extraEnv,
     };
     try {
-      this.guard = new PrivateCoreGuard(this.env, this.root, `hc-private-core:${tag}`);
+      this.guard = new PrivateCoreGuard(this.env, this.root, `hc-private-core:${tag}`, this.hc);
     } catch (error) {
       rmSync(this.root, { recursive: true, force: true });
       throw error;

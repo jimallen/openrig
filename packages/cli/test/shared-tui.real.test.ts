@@ -19,7 +19,7 @@ describe.skipIf(!HC)("shared kernel terminal against a private hc core", () => {
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-djh: reaps this core (serve, hold, terminal programs) if the worker dies before afterAll stops it.
-  const guard = new PrivateCoreGuard(env, root, "shared-tui.real");
+  const guard = new PrivateCoreGuard(env, root, "shared-tui.real", HC);
   const saved = { ...process.env };
   let address = "";
 

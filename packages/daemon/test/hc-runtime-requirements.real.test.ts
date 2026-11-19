@@ -18,7 +18,7 @@ describe.skipIf(!HC)("the Pi and OMP runner's pane input under a private hc core
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
-  const guard = new PrivateCoreGuard(env, root, "hc-runtime-requirements.real");
+  const guard = new PrivateCoreGuard(env, root, "hc-runtime-requirements.real", HC);
   let client: HcClient;
 
   // The runner's real editor (runner-pane-io.ts createRunnerInput, the one wirePiRunnerInput calls), run by tsx on the

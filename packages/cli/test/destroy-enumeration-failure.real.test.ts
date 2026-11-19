@@ -22,7 +22,7 @@ describe.skipIf(!HC)("rig destroy --all with an unreadable database, against a p
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-djh: reaps this core (serve, hold, terminal programs) if the worker dies before afterAll stops it.
-  const guard = new PrivateCoreGuard(env, root, "destroy-enumeration-failure.real");
+  const guard = new PrivateCoreGuard(env, root, "destroy-enumeration-failure.real", HC);
   let call: HcCall;
   let coreUp = false;
   const state = async (terminal: string) => ((await call("terminal.get", { terminal })) as { state: string }).state;

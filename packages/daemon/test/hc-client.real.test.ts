@@ -16,7 +16,7 @@ describe.skipIf(!HC)("HcClient against a private hc core", () => {
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
   // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
-  const guard = new PrivateCoreGuard(env, root, "hc-client.real");
+  const guard = new PrivateCoreGuard(env, root, "hc-client.real", HC);
   let client: HcClient;
 
   beforeAll(() => {

@@ -11,11 +11,11 @@ import { hcScratchBase, hcScratchFallback } from "./helpers/hc-scratch.js";
 describe("o9o.163: the private core guard selects only the core's own processes", () => {
   it("accepts a runtime dir inside the core's root, and refuses the root itself, a sibling with the same prefix, or any other dir", () => {
     const root = "/scratch/hc-x-abc";
-    expect(() => new PrivateCoreGuard({ XDG_RUNTIME_DIR: `${root}/r` }, root, "t")).not.toThrow();
+    expect(() => new PrivateCoreGuard({ XDG_RUNTIME_DIR: `${root}/r` }, root, "t", "/nonexistent/hc")).not.toThrow();
     for (const runtime of [root, `${root}-other/r`, "/scratch/shared-runtime", "/run/user/1000"]) {
-      expect(() => new PrivateCoreGuard({ XDG_RUNTIME_DIR: runtime }, root, "t"), runtime).toThrow(/not inside the core's own root/);
+      expect(() => new PrivateCoreGuard({ XDG_RUNTIME_DIR: runtime }, root, "t", "/nonexistent/hc"), runtime).toThrow(/not inside the core's own root/);
     }
-    expect(() => new PrivateCoreGuard({}, root, "t")).toThrow(/no XDG_RUNTIME_DIR/);
+    expect(() => new PrivateCoreGuard({}, root, "t", "/nonexistent/hc")).toThrow(/no XDG_RUNTIME_DIR/);
   });
 
   it("a PrivateCore whose extra env moves the runtime dir out of its root is refused, and its root is removed", () => {

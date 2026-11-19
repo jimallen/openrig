@@ -1,7 +1,8 @@
 import { execFileSync, spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { accessSync, closeSync, constants, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
+import { closeSync, existsSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
+import { assertPrivateHcTarget, type HcCoreTarget } from "./private-hc-target.js";
 
 /**
  * A test that starts a process which outlives the test runner (a tmux server, a daemon the CLI detaches) must not rely on
@@ -49,10 +50,11 @@ export interface OrphanReaperTargets {
   /**
    * workspaces-1lk: private hc cores to stop when the owner dies, through their own control channel, before the capped sweep:
    * `<hc> server stop` with only XDG_RUNTIME_DIR=<runtimeDir> and HC_SESSION=<session> (and PATH=/usr/bin:/bin) in its environment.
-   * A core with many terminals carries more processes than the cap, and a sweep over the cap signals none. Checked at arming: an
-   * absolute executable hc, an absolute runtime dir, a plain session name.
+   * A core with many terminals carries more processes than the cap, and a sweep over the cap signals none. Checked at arming by
+   * assertPrivateHcTarget (private-hc-target.ts): only a test's own private core, never the live one; refused otherwise. Before it
+   * runs hc the watchdog checks again that the runtime dir still resolves where it did at arming and its herdr-core is no symlink.
    */
-  hcCores?: Array<{ hc: string; runtimeDir: string; session: string }>;
+  hcCores?: HcCoreTarget[];
 }
 
 export const hasProcFs = (): boolean => existsSync("/proc/self/environ");
@@ -148,9 +150,10 @@ export function listenerPids(port: number): number[] {
  * (tmux servers among them). TWO paths are outside both. The first: `tmux -S <socket> kill-server`, on the TERM sweep, before the cap is evaluated. It selects no pid; it names a socket, and the socket was
  * checked once, at arming, by assertOwnedTmuxSocket (an absolute path that is not in tmux's shared per-user directory; that check does NOT require the path to be inside a directory the test
  * created, so the bound on this path is the callers' (scenario-daemon.ts, hermetic-env.ts, hc-scratch.ts pass their own scaffold sockets), not a start-time or ancestor test). The second (workspaces-1lk): `<hc> server stop` for an hcCores target, also on the TERM sweep before the cap. It selects no pid
- * either; it names one core by runtime dir and session, in an otherwise empty environment, checked at arming (an absolute executable
- * hc, an absolute runtime dir, a plain session name). The bound on it is again the callers': the private-core guard and hc-scratch
- * pass only their own core's runtime dir, which each has checked lies inside the core's own fresh root. The last line ends
+ * either; it names one core by runtime dir and session, in an otherwise empty environment, checked at arming by assertPrivateHcTarget
+ * (private-hc-target.ts: the fixture's own hc binary; a session that is set, plain, not `default` and not one the live install uses; a
+ * runtime dir that resolves inside a temp root this process made, apart from the live runtime dir) and again, for where the runtime
+ * dir resolves, right before the call. The last line ends
  * the watchdog's own process group only if the watchdog IS its group's leader (it is spawned detached, so the group holds only the watchdog and its children); run any other way, it kills nothing.
  * An entry containing a backslash or a tab is never matched by the macOS (awk) selector (awk -v processes escapes, and index() treats only spaces as separators); that errs toward selecting fewer processes.
  * The ancestor chains are read at arming, and a failed parent read while building either of them refuses to arm (fail closed, as for the owner's start time) rather than protecting a shorter chain.
@@ -235,7 +238,8 @@ famtake() {
       env) fam="$fam
 $(family "$2")"; shift 2 ;;
       tmux) shift 2 ;;
-      pid|hc) shift 4 ;;
+      pid) shift 4 ;;
+      hc) shift 5 ;;
       *) shift ;;
     esac
   done
@@ -245,7 +249,8 @@ tmuxkill() {
     case "$1" in
       tmux) tmux -S "$2" kill-server >/dev/null 2>&1 & shift 2 ;;
       env) shift 2 ;;
-      pid|hc) shift 4 ;;
+      pid) shift 4 ;;
+      hc) shift 5 ;;
       *) shift ;;
     esac
   done
@@ -261,24 +266,29 @@ selected() {
         done
         shift 2 ;;
       pid) if same "$2" "$3" "$4"; then echo "$2"; fi; shift 4 ;;
-      hc) shift 4 ;;
+      hc) shift 5 ;;
       *) shift ;;
     esac
   done
 }
 # workspaces-1lk: a private hc core is stopped through its own control channel before the capped sweep. A core with many terminals
 # carries more processes than the cap (a delivery-review core: 113), and a sweep over the cap signals none. The call names only that
-# core (its runtime dir and session, checked at arming) in an otherwise empty environment, is bounded (15 s), and is followed by a
-# pause for the core's processes to end. The only process it may signal is its own child, the hc call, past its bound.
+# core (its runtime dir and session, checked at arming by assertPrivateHcTarget) in an otherwise empty environment, is bounded (15 s),
+# and is followed by a pause for the core's processes to end. The only process it may signal is its own child, the hc call, past its
+# bound. Right before the call the runtime dir must still resolve where it did at arming ($5), its herdr-core (the socket's folder)
+# must not be a symlink, and the session must not be empty or default; otherwise it calls nothing.
 hcstop() {
   hcwait=
   while [ $# -gt 0 ]; do
     case "$1" in
-      hc) env -i PATH=/usr/bin:/bin "XDG_RUNTIME_DIR=$3" "HC_SESSION=$4" "$2" server stop >/dev/null 2>&1 &
-          hp=$!; k=0
-          while kill -0 "$hp" 2>/dev/null && [ "$k" -lt 150 ]; do sleep 0.1; k=$((k + 1)); done
-          kill -KILL "$hp" 2>/dev/null; wait "$hp" 2>/dev/null; hcwait=2
-          shift 4 ;;
+      hc) real=$(cd "$3" 2>/dev/null && pwd -P) || real=
+          if [ -n "$real" ] && [ "$real" = "$5" ] && [ ! -L "$5/herdr-core" ] && [ -n "$4" ] && [ "$4" != default ]; then
+            env -i PATH=/usr/bin:/bin "XDG_RUNTIME_DIR=$3" "HC_SESSION=$4" "$2" server stop >/dev/null 2>&1 &
+            hp=$!; k=0
+            while kill -0 "$hp" 2>/dev/null && [ "$k" -lt 150 ]; do sleep 0.1; k=$((k + 1)); done
+            kill -KILL "$hp" 2>/dev/null; wait "$hp" 2>/dev/null; hcwait=2
+          fi
+          shift 5 ;;
       tmux|env) shift 2 ;;
       pid) shift 4 ;;
       *) shift ;;
@@ -356,17 +366,10 @@ child.unref();
 if (child.pid === undefined) process.exit(1);
 process.stdout.write(String(child.pid));`;
 
-/** workspaces-1lk: what an hc core target may name (see OrphanReaperTargets.hcCores). Throws, arming nothing, otherwise. */
-function assertHcCoreTarget(core: { hc: string; runtimeDir: string; session: string }): void {
-  if (!isAbsolute(core.hc)) throw new Error(`hc core target: hc must be an absolute path, not ${JSON.stringify(core.hc)}`);
-  try { accessSync(core.hc, constants.X_OK); } catch { throw new Error(`hc core target: ${core.hc} is not an executable`); }
-  if (!isAbsolute(core.runtimeDir)) throw new Error(`hc core target: the runtime dir must be an absolute path, not ${JSON.stringify(core.runtimeDir)}`);
-  if (!/^[A-Za-z0-9._-]+$/.test(core.session)) throw new Error(`hc core target: the session must be a plain name ([A-Za-z0-9._-]), not ${JSON.stringify(core.session)}`);
-}
-
 export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () => void; pid: number } {
   for (const socket of targets.tmuxSockets ?? []) assertOwnedTmuxSocket(socket);
-  for (const core of targets.hcCores ?? []) assertHcCoreTarget(core);
+  // workspaces-1lk: each target with the runtime dir as it resolves now, which the watchdog compares again before it runs hc.
+  const hcCores = (targets.hcCores ?? []).map((core) => ({ ...core, real: assertPrivateHcTarget(core) }));
   if ((targets.environ?.length ?? 0) > 0 && !canSweepEnviron()) {
     throw new Error("environ-based reaping needs /proc (Linux) or `ps -E` (macOS); on this platform record process identities instead");
   }
@@ -378,7 +381,7 @@ export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () =>
     ...(targets.tmuxSockets ?? []).flatMap((socket) => ["tmux", socket]),
     ...(targets.environ ?? []).flatMap((entry) => ["env", entry]),
     ...(targets.identities ?? []).flatMap((id) => ["pid", String(id.pid), id.started, id.command]),
-    ...(targets.hcCores ?? []).flatMap((core) => ["hc", core.hc, core.runtimeDir, core.session]),
+    ...hcCores.flatMap((core) => ["hc", core.hc, core.runtimeDir, core.session, core.real]),
   ];
   const argv = ["-c", WATCHDOG, `reaper:${targets.label ?? "test"}`, String(owner), ownerStart, source, String(targets.maxSelected ?? WATCHDOG_SELECTION_CAP), [...new Set([...ancestorsOf(owner, source), ...ancestorsOf(targets.armerPid ?? process.pid, source)])].join(" "), ...args];
   // workspaces-o9o.90: the watchdog is started by a short-lived launcher that exits at once, so it is NOT a descendant of

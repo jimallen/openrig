@@ -11,25 +11,30 @@
  * not used: both helpers name the session after the worker's pid, so two cores of one worker share it.
  *
  * workspaces-1lk: when its owner dies, the watchdog first stops the core through its own control channel, `hc server stop` with
- * only this core's XDG_RUNTIME_DIR and HC_SESSION (hc resolved on the core's own PATH), and then sweeps. A core with many terminals
- * (a delivery-review core: 113 processes) carries more processes than the sweep's cap, and a sweep over the cap signals none: the
- * core outlived its watchdog. Without an HC_SESSION, or with no hc on the core's PATH, it arms the sweep alone, as before. While the
- * owner lives it sends no hc command, so a stand-in hc that logs its calls (hc-private-core-start-budget.test.ts) sees only the
- * helper's own. Where the environment cannot be swept (neither /proc nor `ps -E`), it arms nothing.
+ * only this core's XDG_RUNTIME_DIR and HC_SESSION, run by the hc binary the fixture was given (never one found on PATH), and then
+ * sweeps. A core with many terminals (a delivery-review core: 113 processes) carries more processes than the sweep's cap, and a
+ * sweep over the cap signals none: the core outlived its watchdog. arm() refuses (throws) unless the target is provably this test's
+ * own private core (assertPrivateHcTarget, private-hc-target.ts): an unset or empty HC_SESSION, `default` or a live session, no
+ * binary, or a runtime dir that does not resolve inside a temp root this process made (mkPrivateHcRoot) arms nothing and fails the
+ * test. While the owner lives it sends no hc command, so a stand-in hc that logs its calls (hc-private-core-start-budget.test.ts)
+ * sees only the helper's own. Where the environment cannot be swept (neither /proc nor `ps -E`), it arms nothing.
  */
-import { spawnSync } from "node:child_process";
 import { isAbsolute, relative } from "node:path";
 import { canSweepEnviron, pidsWithEnv, reapWhenOwnerDies } from "./orphan-reaper.js";
+import type { HcCoreTarget } from "./private-hc-target.js";
 
 const sleepSync = (ms: number): void => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
 
 export class PrivateCoreGuard {
   private readonly entry: string;
-  private readonly hcCore: { hc: string; runtimeDir: string; session: string } | null;
+  private readonly hcCore: HcCoreTarget;
   private reaper: { disarm: () => void } | null = null;
 
-  /** `root` is the core's own fresh temp root: the runtime dir must be inside it, or the entry could name processes that are not this core's. */
-  constructor(env: NodeJS.ProcessEnv, root: string, private readonly label: string) {
+  /**
+   * `root` is the core's own fresh temp root (made with mkPrivateHcRoot): the runtime dir must be inside it, or the entry could name
+   * processes that are not this core's. `hc` is the binary the fixture runs the core with; the watchdog runs that one and no other.
+   */
+  constructor(env: NodeJS.ProcessEnv, root: string, private readonly label: string, hc: string) {
     const runtime = env.XDG_RUNTIME_DIR;
     if (!runtime) throw new Error("private core guard: the core's env has no XDG_RUNTIME_DIR to select it by");
     const rel = relative(root, runtime);
@@ -37,9 +42,8 @@ export class PrivateCoreGuard {
       throw new Error(`private core guard: XDG_RUNTIME_DIR ${runtime} is not inside the core's own root ${root}, so it cannot select only this core's processes`);
     }
     this.entry = `XDG_RUNTIME_DIR=${runtime}`;
-    const session = env.HC_SESSION;
-    const hc = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8", env: { PATH: env.PATH ?? "" } }).stdout?.trim() ?? "";
-    this.hcCore = session && /^[A-Za-z0-9._-]+$/.test(session) && isAbsolute(hc) ? { hc, runtimeDir: runtime, session } : null;
+    // Checked when armed, not here: a suite that skips (no hc on this host) still builds its guard while vitest collects it.
+    this.hcCore = { hc, runtimeDir: runtime, session: env.HC_SESSION ?? "" };
   }
 
   /**
@@ -49,7 +53,7 @@ export class PrivateCoreGuard {
    */
   arm(): void {
     if (this.reaper || !canSweepEnviron()) return;
-    this.reaper = reapWhenOwnerDies({ environ: [this.entry], hcCores: this.hcCore ? [this.hcCore] : [], label: this.label });
+    this.reaper = reapWhenOwnerDies({ environ: [this.entry], hcCores: [this.hcCore], label: this.label });
   }
 
   /** After `hc server stop`: disarms once no process carries the core's entry (within `withinMs`). Otherwise it stays armed. */
