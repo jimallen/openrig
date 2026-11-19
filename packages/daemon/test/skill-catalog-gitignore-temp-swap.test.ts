@@ -88,6 +88,7 @@ describe("the managed .gitignore's temp file cannot be swapped (workspaces-727, 
     // A link left at the .gitignore is never reported as a success.
     expect(fs.lstatSync(ignorePath).isSymbolicLink()).toBe(true);
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
-    expect(JSON.stringify(result)).toContain("was replaced by a symbolic link while it was written");
+    // workspaces-ct2: the shared writer's own refusal (swapped_during_write), not a check of skill-catalog's.
+    expect(JSON.stringify(result)).toMatch(/the managed Git ignore file .*\.gitignore was replaced while it was written/);
   });
 });

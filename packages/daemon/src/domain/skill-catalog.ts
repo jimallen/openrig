@@ -834,16 +834,14 @@ const gitIgnoreFileOps = guardedFileOpsFrom(nodeFs, () => (typeof process.getuid
  * Write a managed Git ignore file through the credential rule's write half (workspaces-727, verify-sec2; exported for its own rows): the
  * file is judged first (a link, another user's file or a hard-linked one is refused and left exactly as it is), then replaced by a fresh
  * temp file created O_CREAT|O_EXCL|O_NOFOLLOW with the judged file's mode (0644 for a new one) pinned on its descriptor, fsynced and
- * renamed into place. Nothing is ever chmod-ed by path, so a name swapped in at the temp file cannot have its target changed. The
- * rename moves whatever is at the temp name, so a link found at the path afterwards fails the write: it is never reported as done.
+ * renamed into place. Nothing is ever chmod-ed by path, so a name swapped in at the temp file cannot have its target changed, and an
+ * entry swapped in there is refused after the rename by the shared writer itself (workspaces-ct2: "swapped_during_write"), so it is never
+ * reported as done.
  */
 export function writeGitIgnoreWith(ops: GuardedFileOps, path: string, content: string): void {
   mkdirSync(nodePath.dirname(path), { recursive: true });
   const result = rewriteGuardedFileWith(ops, path, GIT_IGNORE_POLICY, () => content, { createMode: 0o644 });
   if (!result.ok) throw new Error(result.message);
-  if (ops.lstatMode(path)?.isSymbolicLink) {
-    throw new Error(`the managed Git ignore file ${path} was replaced by a symbolic link while it was written; it was not written through the link`);
-  }
 }
 
 function applyGitIgnore(plan: GitIgnorePlan): void {

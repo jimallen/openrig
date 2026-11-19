@@ -1199,7 +1199,8 @@ describe("writeGitIgnoreWith replaces only a regular file, keeping its mode (wor
         return fd;
       },
     };
-    expect(() => writeGitIgnoreWith(swapping, file, "new\n")).toThrow(/replaced by a symbolic link while it was written/);
+    // workspaces-ct2: the shared writer's own refusal (swapped_during_write), not a check of skill-catalog's.
+    expect(() => writeGitIgnoreWith(swapping, file, "new\n")).toThrow(/the managed Git ignore file .*\.gitignore was replaced while it was written/);
     expect(swapped).toBe(1);
     expect(lstatSync(victim).mode & 0o777).toBe(0o600);
     expect(readFileSync(victim, "utf8")).toBe("keep me\n");
