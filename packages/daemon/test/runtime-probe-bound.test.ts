@@ -2,7 +2,7 @@
 // before it listens): boundedProbeExec ends the probe's process group after its bound, and RuntimeVerifier runs
 // its version/help probes through it when given one. Fake binaries only; nothing real is started.
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -14,63 +14,79 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-verifier.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { waitBound } from "./helpers/wait-timeout.js";
-import { hasProcFs, identityOf, startToken, startedWithin } from "./helpers/orphan-reaper.js";
+import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 
 /**
- * workspaces-cvt: every fixture directory a row makes, with when it was made. After each row, whatever happened in it, the processes the
- * row's fixtures started are stopped. A row that failed before its own last lines (the load-only TypeError on `pids` did) otherwise left
- * a TERM-ignoring descendant running for good: two were found live on Sparky, hours after their rows.
+ * workspaces-cvt: every fixture directory a row makes. After each row, whatever happened in it, the processes the row's fixtures started
+ * are stopped. A row that failed before its own last lines (the load-only TypeError on `pids` did) otherwise left a TERM-ignoring
+ * descendant running for good: two were found live on Sparky, hours after their rows.
  */
-const fixtureDirs: Array<{ dir: string; madeAt: number }> = [];
+const fixtureDirs: string[] = [];
 function fixtureDir(prefix: string): string {
-  const madeAt = Date.now();
   const dir = mkTemp(path.join(os.tmpdir(), prefix));
-  fixtureDirs.push({ dir, madeAt });
+  fixtureDirs.push(dir);
   return dir;
 }
 const TOKEN_SOURCE = hasProcFs() ? "proc" : "ps";
+/** A process's start identity now ("" when gone): orphan-reaper's startToken. Injectable, so a row can present a pid as reused. */
+type TokenReader = (pid: number) => string;
+const realToken: TokenReader = (pid) => startToken(pid, TOKEN_SOURCE);
 
-/** The pids a fixture directory's processes recorded: the start log's pids, and the pid/child fields of its `pids` file. */
-function recordedPids(dir: string): { pids: number[]; groups: number[] } {
-  const log = starts(path.join(dir, "starts.log"));
-  const pids = log.flatMap((s) => s.pids);
-  try {
-    const rec = JSON.parse(fs.readFileSync(path.join(dir, "pids"), "utf8")) as { pid?: number; child?: number };
-    for (const v of [rec.pid, rec.child]) if (Number.isInteger(v)) pids.push(v as number);
-  } catch { /* no pids file, or not written yet */ }
-  return { pids, groups: log.map((s) => s.pgid) };
+/** Script text for a fixture: `record(pid)` appends `<pid> <start token>` to <dir>/ids, read exactly as startToken reads it, at spawn. */
+const recordJs = (dir: string): string => `
+const __ids = ${JSON.stringify(path.join(dir, "ids"))};
+const __tok = (pid) => {
+  try { const s = require("node:fs").readFileSync("/proc/" + pid + "/stat", "utf8"); const f = s.slice(s.lastIndexOf(")") + 2).split(" ")[19] || ""; return /^\\d+$/.test(f) ? f : ""; }
+  catch { try { return require("node:child_process").execFileSync("ps", ["-o", "lstart=", "-p", String(pid)], { env: { ...process.env, LC_ALL: "C" } }).toString().trim().replace(/\\s+/g, " "); } catch { return ""; } }
+};
+const record = (pid) => { const t = __tok(pid); if (t) require("node:fs").appendFileSync(__ids, pid + " " + t + "\\n"); };
+`;
+
+/** The identities a fixture directory's processes recorded at spawn. */
+function recordedIdentities(dir: string): Array<{ pid: number; token: string }> {
+  let text = "";
+  try { text = fs.readFileSync(path.join(dir, "ids"), "utf8"); } catch { return []; }
+  return text.split("\n").map((l) => /^(\d+) (.+)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ pid: Number(m[1]), token: m[2]! }));
 }
+const argsOf = (pid: number): string => {
+  const r = spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() : "";
+};
 
 /**
- * Stop what a fixture directory's processes left: every process whose arguments name the directory (the fake, its shell, the child's
- * ready-<pid> path: these exist even when the fake never wrote its start log), every pid the directory recorded, and every member of a
- * process group it recorded. Only a process that started after the directory was made counts, so a reused pid or group is left alone; its
- * start token is read at selection and read again right before the SIGKILL. Never this process. Returns the pids signalled.
+ * Stop what a fixture directory's processes left, each only with proof that it is one of them (verify-qa2, cvt review: a bare pid or
+ * group number is no proof, since a reused one would be signalled):
+ *  - a recorded identity: the pid's start token now equals the token the fixture recorded when it started it;
+ *  - or the process's own arguments name the directory (a unique mkTemp path; the fake, its shell, and every child, which is passed the
+ *    directory: these exist even when a fake was ended before it recorded anything).
+ * Right before each SIGKILL the token is read again and must be unchanged, and a process selected by its arguments must still name the
+ * directory. Never this process. Returns the pids signalled.
  */
-function stopFixtureProcesses(dir: string, madeAt: number): number[] {
-  const { pids, groups } = recordedPids(dir);
-  const rows = execFileSync("ps", ["-A", "-o", "pid=,pgid=,args="]).toString().split("\n")
-    .map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => ({ pid: Number(m[1]), pgid: Number(m[2]), args: m[3]! }));
-  const named = rows.filter((r) => r.args.includes(`${dir}/`)).map((r) => r.pid);
-  const grouped = rows.filter((r) => groups.includes(r.pgid)).map((r) => r.pid);
-  const selected: Array<{ pid: number; token: string }> = [];
-  for (const pid of new Set([...named, ...pids, ...grouped])) {
-    if (pid === process.pid) continue;
-    const id = identityOf(pid);
-    if (!id || !startedWithin(id, madeAt, Date.now())) continue;
-    const token = startToken(pid, TOKEN_SOURCE);
-    if (token) selected.push({ pid, token });
+function stopFixtureProcesses(dir: string, readToken: TokenReader = realToken): number[] {
+  const mark = `${dir}/`;
+  const selected = new Map<number, { token: string; recorded: boolean }>();
+  for (const { pid, token } of recordedIdentities(dir)) {
+    if (pid !== process.pid && readToken(pid) === token) selected.set(pid, { token, recorded: true });
+  }
+  const rows = execFileSync("ps", ["-A", "-o", "pid=,args="]).toString().split("\n")
+    .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ pid: Number(m[1]), args: m[2]! }));
+  for (const { pid, args } of rows) {
+    if (pid === process.pid || selected.has(pid) || !args.includes(mark)) continue;
+    const token = readToken(pid);
+    if (token) selected.set(pid, { token, recorded: false });
   }
   const signalled: number[] = [];
-  for (const { pid, token } of selected) {
-    if (startToken(pid, TOKEN_SOURCE) !== token) continue;
+  for (const [pid, { token, recorded }] of selected) {
+    if (readToken(pid) !== token) continue;
+    if (!recorded && !argsOf(pid).includes(mark)) continue;
     try { process.kill(pid, "SIGKILL"); signalled.push(pid); } catch { /* gone */ }
   }
   return signalled;
 }
 afterEach(() => {
-  for (const { dir, madeAt } of fixtureDirs.splice(0)) stopFixtureProcesses(dir, madeAt);
+  for (const dir of fixtureDirs.splice(0)) stopFixtureProcesses(dir);
 });
 
 // A fake runtime: logs each start's pid and process group, then per mode for --version and --help.
@@ -80,6 +96,8 @@ function fakeRuntime(name: string, version: Mode, help: Mode): { dir: string; lo
   const dir = fixtureDir("runtime-probe-bound-");
   const log = path.join(dir, "starts.log");
   fs.writeFileSync(path.join(dir, name), `#!${process.execPath}
+${recordJs(dir)}
+record(process.pid);
 const fs = require("node:fs");
 const { spawn, execFileSync } = require("node:child_process");
 const arg = process.argv[2];
@@ -90,6 +108,7 @@ if (mode === "hang") {
   process.on("SIGHUP", () => {});
   const ready = ${JSON.stringify(dir)} + "/ready-" + process.pid;
   const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});process.on('SIGHUP',()=>{});require('node:fs').writeFileSync(process.argv[1],'');setInterval(()=>{},1000)", ready], { stdio: "ignore" });
+  record(child.pid);
   child.unref();
   const until = Date.now() + 5000;
   while (!fs.existsSync(ready) && Date.now() < until) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
@@ -184,8 +203,10 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
     const script = path.join(dir, "holder");
     // Prints its version, leaves a child (same group, inheriting stdout) that ignores TERM, and exits 0.
     fs.writeFileSync(script, `#!${process.execPath}
+${recordJs(dir)}
 const { spawn } = require("node:child_process");
-const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { stdio: ["ignore", "inherit", "inherit"] });
+const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)", ${JSON.stringify(dir)}], { stdio: ["ignore", "inherit", "inherit"] });
+record(process.pid); record(child.pid);
 require("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ pid: process.pid, child: child.pid }));
 process.stdout.write("holder 4.5.6\\n", () => process.exit(0));
 `, { mode: 0o755 });
@@ -206,8 +227,10 @@ describe("boundedProbeExec reads everything the probe wrote before closing the p
     const script = path.join(dir, "late");
     const SIZE = 300_000; // larger than a pipe buffer: much of it is still in the pipe when the probe exits
     fs.writeFileSync(script, `#!${process.execPath}
+${recordJs(dir)}
 const { spawn } = require("node:child_process");
-const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)"], { stdio: ["ignore", "inherit", "inherit"] });
+const child = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{});setInterval(()=>{},1000)", ${JSON.stringify(dir)}], { stdio: ["ignore", "inherit", "inherit"] });
+record(process.pid); record(child.pid);
 require("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ child: child.pid }));
 process.stdout.write("late 1.0.0 " + "x".repeat(${SIZE}) + "\\n", () => process.exit(0));
 `, { mode: 0o755 });
@@ -225,8 +248,10 @@ process.stdout.write("late 1.0.0 " + "x".repeat(${SIZE}) + "\\n", () => process.
     const script = path.join(dir, "tail");
     // The probe prints its version and exits 0; its descendant holds stdout, and on TERM writes a final line and exits.
     fs.writeFileSync(script, `#!${process.execPath}
+${recordJs(dir)}
 const { spawn } = require("node:child_process");
-spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{process.stdout.write('TAIL ' + 'y'.repeat(200000) + '\\\\n',()=>process.exit(0))});setInterval(()=>{},1000)"], { stdio: ["ignore", "inherit", "inherit"] });
+const tailChild = spawn(process.execPath, ["-e", "process.on('SIGTERM',()=>{process.stdout.write('TAIL ' + 'y'.repeat(200000) + '\\\\n',()=>process.exit(0))});setInterval(()=>{},1000)", ${JSON.stringify(dir)}], { stdio: ["ignore", "inherit", "inherit"] });
+record(process.pid); record(tailChild.pid);
 process.stdout.write("tail 2.0.0\\n", () => process.exit(0));
 `, { mode: 0o755 });
     const out = await boundedProbeExec(5_000, 300)(`${script} --version`);
@@ -236,7 +261,7 @@ process.stdout.write("tail 2.0.0\\n", () => process.exit(0));
 });
 
 describe("a row that fails before its own last lines still leaves nothing behind (workspaces-cvt)", () => {
-  it("the after-row cleanup stops a hanging fake and its descendant found only by their arguments, with the start log gone", async () => {
+  it("the after-row cleanup stops a hanging fake and its descendant found only by their arguments, with the start log and the identity records gone", async () => {
     const fake = fakeRuntime("hangy", "hang", "ok");
     const named = () => execFileSync("ps", ["-A", "-o", "pid=,args="]).toString().split("\n").filter((l) => l.includes(`${fake.dir}/`));
     // The fake hangs in its own process group, as boundedProbeExec starts one; the row then stops early, as a failing row does.
@@ -247,13 +272,31 @@ describe("a row that fails before its own last lines still leaves nothing behind
     expect(s, "positive control: the fake recorded its start").toBeDefined();
     expect(s!.pids.filter(exists), "positive control: the fake and its TERM-ignoring descendant are running").toEqual(s!.pids);
     expect(s!.pids).toContain(probe.pid);
-    // The leak's case: the start log never came (here: removed), so only the processes' own arguments name them.
+    // The leak's case: the fake was ended before it wrote anything (here: its records removed), so only the processes' own arguments name them.
+    expect(recordedIdentities(fake.dir).map((r) => r.pid).sort(), "positive control: the fake recorded both identities at spawn").toEqual([...s!.pids].sort());
+    expect(recordedIdentities(fake.dir).filter((r) => realToken(r.pid) !== r.token), "each recorded token is the one startToken reads").toEqual([]);
     fs.rmSync(fake.log);
-    const entry = fixtureDirs.find((f) => f.dir === fake.dir);
-    expect(entry, "the fixture directory is registered for the after-row cleanup").toBeDefined();
-    expect(stopFixtureProcesses(entry!.dir, entry!.madeAt).sort(), "it signals exactly the fake and its descendant").toEqual([...s!.pids].sort());
+    fs.rmSync(path.join(fake.dir, "ids"));
+    expect(fixtureDirs, "the fixture directory is registered for the after-row cleanup").toContain(fake.dir);
+    expect(stopFixtureProcesses(fake.dir).sort(), "it signals exactly the fake and its descendant").toEqual([...s!.pids].sort());
     expect(await leftAfterReapBound(s!), `pids ${s!.pids.join(",")} group ${s!.pgid}`).toEqual([]);
     expect(named()).toEqual([]);
+  });
+
+  it("a recorded pid whose start identity no longer matches (a reused pid) is left alone; with its own identity it is stopped", async () => {
+    const dir = fixtureDir("runtime-probe-bound-reuse-");
+    // A process that does not name the directory: only its record could select it.
+    const other = spawn("sleep", ["60"], { stdio: "ignore" });
+    const exited = new Promise<string | null>((resolve) => other.once("exit", (_code, signal) => resolve(signal)));
+    const token = realToken(other.pid!);
+    expect(token, "positive control: its start token is readable").not.toBe("");
+    fs.writeFileSync(path.join(dir, "ids"), `${other.pid} ${token}\n`);
+    // An injected reader presents the recorded pid as reused: the same number, another start.
+    const reused: TokenReader = (pid) => (pid === other.pid ? `${token}-reused` : realToken(pid));
+    expect(stopFixtureProcesses(dir, reused), "a pid whose start identity changed is never signalled").toEqual([]);
+    expect(exists(other.pid!), "the process the reused pid names is still running").toBe(true);
+    expect(stopFixtureProcesses(dir), "with its recorded identity it is stopped").toEqual([other.pid]);
+    expect(await exited).toBe("SIGKILL");
   });
 });
 
@@ -264,8 +307,10 @@ describe("boundedProbeExec leaves a descendant that closed its stdio alone, as m
     const script = path.join(dir, "updater");
     // Prints its version, starts a background child (same group, stdio closed: like an updater without setsid), exits 0.
     fs.writeFileSync(script, `#!${process.execPath}
+${recordJs(dir)}
 const { spawn } = require("node:child_process");
-const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)"], { stdio: "ignore" });
+const child = spawn(process.execPath, ["-e", "setInterval(()=>{},1000)", ${JSON.stringify(dir)}], { stdio: "ignore" });
+record(process.pid); record(child.pid);
 child.unref();
 require("node:fs").writeFileSync(${JSON.stringify(log)}, JSON.stringify({ child: child.pid }));
 process.stdout.write("updater 7.8.9\\n", () => process.exit(0));
