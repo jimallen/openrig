@@ -1,6 +1,6 @@
 // The runner ports' adapters (workspaces-31l): src/domain/runner-ports.ts answered with the pda and pi runner
-// protocols. The protocol functions stay where they are (pda-runner-protocol.ts and pi-runner-protocol.ts, the latter
-// partly upstream's); this file only adapts them to the domain's ports.
+// protocols. The seat-path and sidecar functions it calls stay, unchanged, in pda-runner-protocol.ts and
+// pi-runner-protocol.ts; this file only adapts them to the domain's ports.
 
 import fs from "node:fs";
 import { parsePdaRunnerState, pdaSeatPaths, pdaSidecarAlive } from "./pda-runner-protocol.js";
