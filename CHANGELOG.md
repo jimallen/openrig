@@ -22,6 +22,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Still not scanned, because nothing in the app opens them: the drawer's "system" kind, `SnapshotPanel` and `TestsVerificationTab`'s viewer.
 - `test/a11y-baseline.json` records what the new surfaces found under axe's default rules, 10 elements, each filed: landmark-unique on the skill, skill file and plugin pages (workspaces-tzq), heading-order in the sub-spec drawer (workspaces-9sg), empty-table-header in the storytelling card (workspaces-zv9).
 
+### A file OpenRig rewrites beside a credential is never reported written when another entry was swapped in at its temp name (workspaces-ct2)
+
+- Symptom: the guarded rewrite (workspaces-o9o.182) creates its temp file exclusively and sets its mode on the file itself, then renames it into place. The rename moves whatever is at the temp name, so an entry swapped in there after the create (a link to another file, or another file) landed at the target, and the write still reported success. Affected: the Claude settings and MCP config, the Codex config and profile copies, the host bindings, the Codex seat registry and the Slack connector config.
+- Now the temp file stays open across the rename, and the entry at the target afterwards must be that same file (device and inode, without following a link). Anything else is refused, naming the file: the write reports `swapped_during_write` (or fails, where the caller treats a failed write as an error), and the swapped-in entry is left as it is, never written through and never deleted.
+- Swapping the temp name needs write access to the folder the file is in.
+
 ### Internal changes with no change in behaviour (workspaces-yx6)
 
 - yx6: the persona-file guard, the bundled-file guard (its single reads and folder walk) and `rig spec-source` read files through ports in their own words (the shared guarded file reader, the vendored file and tree ports, `SpecSourceFiles`), bound to node:fs in one adapter (`adapters/node-guarded-file-reader.ts`), so those three domain modules no longer import node:fs (hexagonal boundary). The reads, their order and their refusals are the same; the spec source is still read with a plain read. The culture-file guard and the recorded-spec judge followed in workspaces-c2w (above).

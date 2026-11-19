@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rewriteGuardedFile } from "../src/adapters/guarded-rewrite.js";
-import { CLAUDE_SETTINGS_POLICY, CODEX_CONFIG_POLICY, HOST_BINDINGS_POLICY, guardedFileOpsFrom, rewriteGuardedFileWith } from "../src/domain/credential-file.js";
+import { CLAUDE_SETTINGS_POLICY, CODEX_CONFIG_POLICY, HOST_BINDINGS_POLICY, guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith } from "../src/domain/credential-file.js";
 import { RegistryHostDirectory } from "../src/adapters/registry-host-directory.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
 
@@ -151,5 +151,81 @@ describe("the daemon reads host-bindings.json under the rule (workspaces-o9o.182
     fs.chmodSync(bindings, 0o664);
     expect(new RegistryHostDirectory({ registry, bindings }).nameFor("host-learned")).toBe("stu");
     expect(fs.statSync(bindings).mode & 0o022).toBe(0);
+  });
+});
+
+// workspaces-ct2 (found on 727): the rename moves whatever is at the temp name. A name swapped in there after the exclusive create (a link to
+// an outside file, or another file) used to land at the target while the write reported ok. The writer now keeps the temp file's descriptor
+// open across the rename and compares its device and inode with lstat(target): a mismatch is refused and reported, the swapped entry left
+// as it is (never written through, never deleted).
+describe("a temp name swapped after the exclusive create is never reported as written (workspaces-ct2)", () => {
+  const uid = () => process.getuid?.() ?? 0;
+  /** Real ops whose createExclusive, after creating the temp file for real, swaps its name for `swapIn(name)` (the attacker's move). */
+  const swapping = (swapIn: (name: string) => void) => {
+    const real = guardedFileOpsFrom(fs, uid, () => "ct2", () => 2);
+    let swapped = 0;
+    const ops = {
+      ...real,
+      createExclusive: (p: string, mode: number) => {
+        const fd = real.createExclusive(p, mode);
+        fs.unlinkSync(p);
+        swapIn(p);
+        swapped += 1;
+        return fd;
+      },
+    };
+    return { ops, swapped: () => swapped };
+  };
+  const victimFile = () => {
+    const victim = path.join(tmp, "victim.txt");
+    fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
+    fs.chmodSync(victim, 0o600);
+    return victim;
+  };
+
+  it("rewriteGuardedFileWith: a link swapped in at the temp name is refused, not reported written; its target and the link are left as they are", () => {
+    const file = path.join(tmp, "settings.json");
+    fs.writeFileSync(file, "{}\n", { mode: 0o600 });
+    const victim = victimFile();
+    const s = swapping((name) => fs.symlinkSync(victim, name));
+    const result = rewriteGuardedFileWith(s.ops, file, CLAUDE_SETTINGS_POLICY, append("x"));
+    expect(s.swapped()).toBe(1);
+    expect(result).toMatchObject({ ok: false, problem: "swapped_during_write" });
+    expect(JSON.stringify(result)).toContain(file);
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true); // never deleted: OpenRig did not make it
+    expect(fs.readFileSync(victim, "utf-8")).toBe("keep me\n");
+    expect(fs.lstatSync(victim).mode & 0o777).toBe(0o600);
+  });
+
+  it("rewriteGuardedFileWith: a regular file swapped in at the temp name is refused too (the inode is compared, not only the kind)", () => {
+    const file = path.join(tmp, "config.toml");
+    fs.writeFileSync(file, "a = 1\n", { mode: 0o600 });
+    const s = swapping((name) => fs.writeFileSync(name, "theirs\n", { mode: 0o600 }));
+    expect(rewriteGuardedFileWith(s.ops, file, CODEX_CONFIG_POLICY, append("b = 2"))).toMatchObject({ ok: false, problem: "swapped_during_write" });
+    expect(s.swapped()).toBe(1);
+    expect(fs.readFileSync(file, "utf-8")).toBe("theirs\n");
+  });
+
+  it("writeReplacingWith: a link swapped in at the temp name throws, naming the target; the link's target keeps its bytes and mode", () => {
+    const file = path.join(tmp, "profile.config.toml");
+    const victim = victimFile();
+    const s = swapping((name) => fs.symlinkSync(victim, name));
+    expect(() => writeReplacingWith(s.ops, file, "model = \"x\"\n", 0o600)).toThrow(/profile\.config\.toml.*replaced while it was written/);
+    expect(s.swapped()).toBe(1);
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(victim, "utf-8")).toBe("keep me\n");
+    expect(fs.lstatSync(victim).mode & 0o777).toBe(0o600);
+  });
+
+  it("positive control: with no swap the same ops write the file in place, a regular file with the new content and the kept mode", () => {
+    const file = path.join(tmp, "settings.json");
+    fs.writeFileSync(file, "{}\n");
+    fs.chmodSync(file, 0o640);
+    const ops = guardedFileOpsFrom(fs, uid, () => "ct2", () => 2);
+    expect(rewriteGuardedFileWith(ops, file, CLAUDE_SETTINGS_POLICY, append("x"))).toEqual({ ok: true, written: true, path: file });
+    expect(fs.lstatSync(file).isFile()).toBe(true);
+    expect(fs.readFileSync(file, "utf-8")).toBe("{}\nx\n");
+    expect(fs.statSync(file).mode & 0o777).toBe(0o640);
+    expect(fs.readdirSync(tmp)).toEqual(["settings.json"]);
   });
 });

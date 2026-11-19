@@ -31,7 +31,7 @@ export interface CredentialFilePolicy {
 
 export type CredentialFileProblem =
   | "missing" | "symlink" | "unexpected_link_target" | "not_regular_file" | "hard_linked" | "wrong_owner" | "group_or_other_access"
-  | "group_or_other_write" | "too_large" | "unreadable";
+  | "group_or_other_write" | "too_large" | "unreadable" | "swapped_during_write";
 
 export type CredentialFileRead =
   | { ok: true; content: string }
@@ -103,6 +103,8 @@ export function credentialFileRefusal(path: string, policy: CredentialFilePolicy
       return `${it} can be changed by other users; run: chmod go-w ${shellQuote(path)}`;
     case "too_large":
       return `${it} is over the ${policy.maxBytes}-byte limit for ${policy.label}; it is not a credential file`;
+    case "swapped_during_write":
+      return `${it} was replaced while it was written (another entry was swapped in at OpenRig's temp name); OpenRig did not write through it and left it as it is, so check who else writes in that folder, then retry`;
     case "unreadable":
       return `${it} could not be read (check its permissions)`;
   }
@@ -436,6 +438,19 @@ export interface GuardedFileOps extends CredentialFileOps {
   randomSuffix(): string;
   /** This process's id, for the temp name. */
   pid(): number;
+  /** fstat(fd): the open file's device and inode (workspaces-ct2). */
+  fdIdentity(fd: number): FileIdentity;
+  /** lstat(path), never following a link: its device and inode and whether it is a link, or null when absent (ENOENT). */
+  pathEntry(path: string): (FileIdentity & { isSymbolicLink: boolean }) | null;
+}
+
+/** Thrown by writeReplacingWith when the entry renamed into place is not the file it wrote (workspaces-ct2); rewriteGuardedFileWith returns
+ *  it as the "swapped_during_write" refusal. */
+export class GuardedWriteSwappedError extends Error {
+  constructor(readonly target: string) {
+    super(`${target} was replaced while it was written (another entry was swapped in at OpenRig's temp name); OpenRig did not write through it and left it as it is`);
+    this.name = "GuardedWriteSwappedError";
+  }
 }
 
 export type GuardedRewriteResult =
@@ -487,28 +502,43 @@ export function rewriteGuardedFileWith(
   }
   const next = mutate(current);
   if (next === null || (next === current && !options.rewriteUnchanged)) return { ok: true, written: false, path: target };
-  writeReplacingWith(ops, target, next, mode);
+  try {
+    writeReplacingWith(ops, target, next, mode);
+  } catch (err) {
+    if (err instanceof GuardedWriteSwappedError) return relabel(refusal(target, judged, "swapped_during_write"));
+    throw err;
+  }
   return { ok: true, written: true, path: target };
 }
 
-/** Write `content` to `target` as a fresh file renamed over it: never through a link at the target or at the temp name. */
+/**
+ * Write `content` to `target` as a fresh file renamed over it: never through a link at the target or at the temp name. The rename moves
+ * whatever is at the temp name, so the temp file's descriptor stays open across it (its inode cannot be freed and reused meanwhile) and
+ * the entry now at `target` must be that same file, compared by device and inode with lstat (workspaces-ct2). Anything else (a link or a
+ * file someone swapped in at the temp name) throws GuardedWriteSwappedError, and the entry is left as it is: never written through, never
+ * deleted.
+ */
 export function writeReplacingWith(ops: GuardedFileOps, target: string, content: string, mode: number): void {
   const slash = target.lastIndexOf("/");
   const dir = slash >= 0 ? target.slice(0, slash + 1) : "";
   const temp = `${dir}.${target.slice(slash + 1)}.openrig-${ops.pid()}-${ops.randomSuffix()}.tmp`;
   const fd = ops.createExclusive(temp, mode);
+  let renamed = false;
   try {
-    try {
-      ops.fchmod(fd, mode); // the umask never widens or narrows it
-      ops.writeAll(fd, content);
-      ops.fsync(fd);
-    } finally {
-      ops.close(fd);
-    }
+    ops.fchmod(fd, mode); // the umask never widens or narrows it
+    ops.writeAll(fd, content);
+    ops.fsync(fd);
+    const written = ops.fdIdentity(fd);
     ops.rename(temp, target);
+    renamed = true;
+    const now = ops.pathEntry(target);
+    if (now === null || now.isSymbolicLink || now.dev !== written.dev || now.ino !== written.ino) throw new GuardedWriteSwappedError(target);
   } catch (err) {
-    ops.removeQuiet(temp);
+    // Before the rename the temp name may still be ours to remove; after it, whatever is at the target is not removed.
+    if (!renamed) ops.removeQuiet(temp);
     throw err;
+  } finally {
+    ops.close(fd);
   }
 }
 
@@ -530,7 +560,8 @@ function rewriteTarget(ops: GuardedFileOps, path: string, policy: CredentialFile
 export interface NodeFsWriteLike extends NodeFsLike {
   constants: NodeFsLike["constants"] & { O_WRONLY: number; O_CREAT: number; O_EXCL: number };
   openSync(path: string, flags: number, mode?: number): number;
-  lstatSync(path: string): { isSymbolicLink(): boolean; mode: number };
+  lstatSync(path: string): { isSymbolicLink(): boolean; mode: number; dev: number; ino: number };
+  fstatSync(fd: number): { isFile(): boolean; nlink: number; uid: number; mode: number; size: number; dev: number; ino: number };
   writeFileSync(fd: number, data: string, encoding: "utf-8"): void;
   fsyncSync(fd: number): void;
   renameSync(from: string, to: string): void;
@@ -558,5 +589,18 @@ export function guardedFileOpsFrom(fs: NodeFsWriteLike, currentUid: () => number
     removeQuiet: (path) => fs.rmSync(path, { force: true }),
     randomSuffix,
     pid,
+    fdIdentity: (fd) => {
+      const st = fs.fstatSync(fd);
+      return { dev: st.dev, ino: st.ino };
+    },
+    pathEntry: (path) => {
+      try {
+        const st = fs.lstatSync(path);
+        return { dev: st.dev, ino: st.ino, isSymbolicLink: st.isSymbolicLink() };
+      } catch (err) {
+        if (errnoCode(err) === "ENOENT") return null;
+        throw err;
+      }
+    },
   };
 }
