@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import http from "node:http";
 import { spawn, spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 
 const script = path.join(import.meta.dirname, "install.sh");
 const source = fs.readFileSync(script, "utf8");
@@ -24,11 +25,6 @@ function fixture(t, overrides = {}) {
   const modules = path.join(dir, "global modules with spaces");
   const checker = path.join(modules, "@openrig", "cli", "scripts", "check-abi.mjs");
   fs.mkdirSync(bin);
-  // workspaces-ix8: the narrowing runs the host's own find and chmod (the PATH here is only this folder).
-  for (const tool of ["find", "chmod"]) {
-    const real = spawnSync("/bin/sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
-    fs.symlinkSync(real, path.join(bin, tool));
-  }
   fs.mkdirSync(path.join(prefix, "bin"), { recursive: true });
   fs.mkdirSync(path.dirname(checker), { recursive: true });
   fs.writeFileSync(checker, `import fs from "node:fs";
@@ -38,7 +34,8 @@ console.error("ABI native detail");
 process.exitCode = Number(process.env.ABI_EXIT || 0);
 `);
   const write = (file, body) => fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
-  write(path.join(bin, "node"), 'printf "node:%s\\n" "$*" >>"$TEST_LOG"; if [ "$1" = --version ]; then printf "v22.22.1\\n"; else exec "$TEST_NODE" "$@"; fi');
+  // A node -e script is logged as one entry ("node:-e"), not its lines.
+  write(path.join(bin, "node"), 'if [ "$1" = -e ]; then printf "node:-e\\n" >>"$TEST_LOG"; else printf "node:%s\\n" "$*" >>"$TEST_LOG"; fi; if [ "$1" = --version ]; then printf "v22.22.1\\n"; else exec "$TEST_NODE" "$@"; fi');
   write(path.join(bin, "npm"), `
 printf 'npm:%s\n' "$*" >>"$TEST_LOG"
 case "$*" in
@@ -80,7 +77,7 @@ test("dry run needs no tools and only prints the complete plan", t => {
   f.env.PATH = path.join(f.dir, "absent");
   const r = f.run("--dry-run");
   assert.equal(r.status, 0, r.stderr);
-  for (const text of ["[1/4]", "npm install -g @openrig/cli", "under umask 022", "Remove group and other write from the installed package: its files and folders only, never a link.", "after rig daemon start, rig doctor must pass spec_source_folders", "npm root -g", "scripts/check-abi.mjs", "even if npm skipped postinstall", "rig setup --dry-run", "[4/4] rig setup", "both Claude Code and Codex", "rig setup installs herdr by default", "unavailable herdr install is a warning", "rig setup --ghostty attempts it after acceptance", "launch a team or open a kernel conversation", "Dry run:", ...nodeAdvice]) assert.ok(r.stdout.includes(text), text);
+  for (const text of ["[1/4]", "npm install -g @openrig/cli", "under umask 022", "Remove group and other write from the installed package: each entry opened without following a link and changed on its descriptor;", "a hard-linked file or another user's entry stops the install. Never run as root.", "after rig daemon start, rig doctor must pass spec_source_folders", "npm root -g", "scripts/check-abi.mjs", "even if npm skipped postinstall", "rig setup --dry-run", "[4/4] rig setup", "both Claude Code and Codex", "rig setup installs herdr by default", "unavailable herdr install is a warning", "rig setup --ghostty attempts it after acceptance", "launch a team or open a kernel conversation", "Dry run:", ...nodeAdvice]) assert.ok(r.stdout.includes(text), text);
   assert.deepEqual(f.calls(), []);
 });
 
@@ -125,7 +122,7 @@ test("installed rig wins over stale PATH and a prefix containing spaces works", 
   const f = fixture(t);
   const r = f.run();
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(f.steps(), ["node:--version", "npm:--version", "npm:install -g @openrig/cli", "npm:prefix -g", "npm:root -g", `node:${f.checker}`, "abi:check", "installed:setup --dry-run", "installed:setup"]);
+  assert.deepEqual(f.steps(), ["node:--version", "node:-e", "npm:--version", "npm:install -g @openrig/cli", "npm:prefix -g", "npm:root -g", "node:-e", `node:${f.checker}`, "abi:check", "installed:setup --dry-run", "installed:setup"]);
   assert.match(r.stdout, /choose providers, then rig up/);
   assert.match(r.stderr, /setup native error/);
 });
@@ -215,7 +212,7 @@ test("a group-writable installed package is narrowed: files and folders lose gro
   assert.equal(mode(outsideDir).toString(8), "777");
   assert.ok(fs.lstatSync(path.join(f.pkg, "link-to-file")).isSymbolicLink());
   assert.ok(fs.lstatSync(path.join(f.pkg, "link-to-dir")).isSymbolicLink());
-  assert.match(r.stdout, /remove group and other write from .*files and folders only, never a link/);
+  assert.match(r.stdout, /remove group and other write from .*each entry opened without following a link and changed on its descriptor/);
 });
 
 test("npm install runs under umask 022, and the caller's own umask is back for rig setup", t => {
@@ -235,17 +232,166 @@ test("the install never runs rig doctor: its spec_source_folders row reads the d
   assert.match(r.stdout, /Once the daemon runs, rig doctor must report spec_source_folders as pass/);
 });
 
-test("anything still writable by group or others after the narrowing fails the install, naming it", t => {
+// verify-sec2 (ix8 F1): chmod by path on a hard-linked file changes the other name's file too. Any hard-linked file stops the install.
+test("a hard-linked file in the installed package stops the install, named, and the other name's file is not changed", t => {
   const f = fixture(t);
-  fs.unlinkSync(path.join(f.bin, "chmod"));
-  fs.writeFileSync(path.join(f.bin, "chmod"), "#!/bin/sh\nexit 0\n", { mode: 0o755 }); // a chmod that changes nothing
+  const outside = path.join(f.dir, "outside-file");
+  fs.writeFileSync(outside, "keep\n");
+  fs.chmodSync(outside, 0o664);
+  const inPackage = path.join(f.pkg, "linked.txt");
+  fs.linkSync(outside, inPackage);
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(`not narrowed: ${inPackage} is hard-linked`), r.stderr);
+  assert.match(r.stderr, /FAILED \[2\/4\] narrow the installed package/);
+  assert.equal(mode(outside).toString(8), "664");
+  assert.ok(!f.steps().includes("installed:setup"));
+});
+
+// verify-sec2 (ix8 F3): a package root that is a link (or not a folder) stops the install; nothing behind it changes.
+for (const [label, make] of [
+  ["a symbolic link to a folder", (f, outsideDir) => { fs.renameSync(f.pkg, outsideDir); fs.symlinkSync(outsideDir, f.pkg); }],
+  ["a regular file", (f) => { fs.rmSync(f.pkg, { recursive: true }); fs.writeFileSync(f.pkg, "not a folder\n"); }],
+]) test(`a package root that is ${label} stops the install, named, and nothing behind it changes`, t => {
+  const f = fixture(t);
+  const outsideDir = path.join(f.dir, "outside-dir");
   const open = path.join(f.pkg, "open.txt");
   fs.writeFileSync(open, "x\n");
   fs.chmodSync(open, 0o666);
+  make(f, outsideDir);
   const r = f.run();
   assert.equal(r.status, 1, r.stderr);
-  assert.match(r.stderr, /Still writable by group or others:/);
-  assert.ok(r.stderr.includes(open), r.stderr);
-  assert.match(r.stderr, /FAILED \[2\/4\] remove group and other write under/);
+  assert.ok(r.stderr.includes(`not narrowed: the installed package ${f.pkg} is not a folder (a symbolic link, or something else)`), r.stderr);
+  if (fs.existsSync(path.join(outsideDir, "open.txt"))) assert.equal(mode(path.join(outsideDir, "open.txt")).toString(8), "666");
   assert.ok(!f.steps().includes("installed:setup"));
+});
+
+// Jim's decision ("Close it properly"): the race between the walk and the change is closed on the descriptor. A --require hook (scratch
+// only) swaps the entry at the moment it is opened: it must be refused, and whatever the swap pointed at must keep its mode.
+function hook(f, body) {
+  const file = path.join(f.dir, "hook.cjs");
+  fs.writeFileSync(file, `const fs = require("fs"), path = require("path");\n${body}\n`);
+  f.env.NODE_OPTIONS = `--require ${file}`;
+}
+const swapAtOpen = (replace) => `const realOpen = fs.openSync; let done = false;
+fs.openSync = function (name, ...rest) {
+  if (!done && path.basename(String(name)) === "victim.txt") { done = true; ${replace} }
+  return realOpen.call(this, name, ...rest);
+};`;
+
+test("an entry swapped for a link between the walk and its open is refused, and the link's target keeps its mode", t => {
+  const f = fixture(t);
+  const victim = path.join(f.pkg, "victim.txt");
+  fs.writeFileSync(victim, "x\n");
+  fs.chmodSync(victim, 0o664);
+  const outside = path.join(f.dir, "outside-target");
+  fs.writeFileSync(outside, "keep\n");
+  fs.chmodSync(outside, 0o666);
+  hook(f, swapAtOpen(`fs.unlinkSync(name); fs.symlinkSync(${JSON.stringify(outside)}, name);`));
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(`not narrowed: ${victim} changed after it was checked, or is a symbolic link (ELOOP)`), r.stderr);
+  assert.equal(mode(outside).toString(8), "666");
+  assert.ok(!f.steps().includes("installed:setup"));
+});
+
+test("an entry swapped for another file between the walk and its open is refused (device and inode), and that file keeps its mode", t => {
+  const f = fixture(t);
+  const victim = path.join(f.pkg, "victim.txt");
+  fs.writeFileSync(victim, "x\n");
+  fs.chmodSync(victim, 0o664);
+  const other = path.join(f.dir, "other-file");
+  fs.writeFileSync(other, "theirs\n");
+  fs.chmodSync(other, 0o666);
+  hook(f, swapAtOpen(`fs.renameSync(${JSON.stringify(other)}, name);`));
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(`not narrowed: ${victim} was swapped for another entry after it was checked`), r.stderr);
+  assert.equal(mode(victim).toString(8), "666"); // the swapped-in file (now at that name) was not changed
+});
+
+test("a folder swapped for a link between its open and the chdir into it is refused, and the folder behind the link is not walked", t => {
+  const f = fixture(t);
+  const sub = path.join(f.pkg, "sub");
+  fs.mkdirSync(sub);
+  fs.chmodSync(sub, 0o775);
+  const outsideDir = path.join(f.dir, "outside-dir");
+  fs.mkdirSync(outsideDir);
+  const inside = path.join(outsideDir, "theirs.txt");
+  fs.writeFileSync(inside, "x\n");
+  fs.chmodSync(inside, 0o666);
+  hook(f, `const realChdir = process.chdir; let done = false;
+process.chdir = function (to) {
+  if (!done && to === "sub") { done = true; fs.renameSync("sub", "sub.moved"); fs.symlinkSync(${JSON.stringify(outsideDir)}, "sub"); }
+  return realChdir.call(this, to);
+};`);
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(`not narrowed: ${sub} was swapped after it was opened`), r.stderr);
+  assert.equal(mode(inside).toString(8), "666");
+});
+
+test("a folder moved out of the package while it is walked is refused when the walk climbs back", t => {
+  const f = fixture(t);
+  const sub = path.join(f.pkg, "sub");
+  fs.mkdirSync(sub);
+  fs.writeFileSync(path.join(sub, "a.txt"), "x\n");
+  const outsideDir = path.join(f.dir, "outside-dir");
+  fs.mkdirSync(outsideDir);
+  hook(f, `const realReaddir = fs.readdirSync; let done = false;
+fs.readdirSync = function (p, ...rest) {
+  const names = realReaddir.call(this, p, ...rest);
+  if (!done && path.basename(process.cwd()) === "sub") { done = true; fs.renameSync(process.cwd(), ${JSON.stringify(path.join(outsideDir, "sub"))}); }
+  return names;
+};`);
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(`not narrowed: ${f.pkg} was swapped while it was narrowed`), r.stderr);
+});
+
+test("a mode that cannot be changed stops the install, named (nothing is left half-done silently)", t => {
+  const f = fixture(t);
+  const open = path.join(f.pkg, "open.txt");
+  fs.writeFileSync(open, "x\n");
+  fs.chmodSync(open, 0o666);
+  hook(f, `fs.fchmodSync = () => { const e = new Error("EPERM: operation not permitted, fchmod"); e.code = "EPERM"; throw e; };`);
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /not narrowed: EPERM: operation not permitted, fchmod/);
+  assert.match(r.stderr, /FAILED \[2\/4\] narrow the installed package/);
+  assert.ok(!f.steps().includes("installed:setup"));
+});
+
+test("anything in the package other than a folder, a regular file or a link stops the install, named", t => {
+  const f = fixture(t);
+  const fifo = path.join(f.pkg, "a-pipe");
+  assert.equal(spawnSync("mkfifo", [fifo]).status, 0, "mkfifo is required for this row");
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.ok(r.stderr.includes(`not narrowed: ${fifo} is not a regular file or a folder`), r.stderr);
+});
+
+test("the install refuses to run as root, before anything is installed", t => {
+  const f = fixture(t);
+  hook(f, `process.getuid = () => 0;`);
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /Refusing to install as root: run this as the user who will run OpenRig/);
+  assert.match(r.stderr, /FAILED \[1\/4\] refuse to run as root/);
+  assert.ok(!f.steps().includes("npm:install -g @openrig/cli"));
+});
+
+test("the narrowing code itself refuses to run as root", t => {
+  const f = fixture(t);
+  const js = /^install_narrow_js='([^']*)'$/m.exec(source)[1];
+  hook(f, `process.getuid = () => 0;`);
+  const r = spawnSync(process.execPath, ["-e", js, f.pkg], { env: { ...process.env, NODE_OPTIONS: f.env.NODE_OPTIONS }, encoding: "utf8" });
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /not narrowed: refusing to run as root/);
+});
+
+// One code in two repos: ~/.agents scripts/openrig-deploy embeds the same text and pins the same sha256 (workspaces-ocb).
+test("the narrowing code is the one pinned for both install.sh and openrig-deploy", () => {
+  const js = /^install_narrow_js='([^']*)'$/m.exec(source)[1];
+  assert.equal(crypto.createHash("sha256").update(js).digest("hex"), "44809ff589078cf17e7d0d922966155c17d15286f234626265f41e28a96ec0e6");
 });

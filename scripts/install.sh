@@ -21,24 +21,65 @@ install_step() {
   fi
 }
 
-# Remove group and other write from every file and folder of the installed package (an earlier install, or one npm wrote under another
-# umask). find -type f/-type d never matches a symbolic link and find never follows one, so no link, and nothing a link names, changes.
-# POSIX -perm -020/-002 (not GNU's /022), so it runs on macOS too. Afterwards nothing may be left writable by group or others.
+# Remove group and other write from the installed package (an earlier install, or one npm wrote under another umask). workspaces-ix8, after
+# verify-sec2's review and Jim's decision ("Close it properly"): no find and no chmod by path. A few lines of Node walk the package and,
+# for each entry, open it without following a link (O_NOFOLLOW; O_DIRECTORY for a folder), check on the open descriptor that it is the
+# entry the walk saw (device and inode), a folder or a regular file with one name, and this user's, then fchmod THAT descriptor. Each
+# folder is narrowed before it is listed and is entered with chdir, checked against its descriptor, so every name inside is opened
+# relative to the folder already checked. A link already in the package is left as it is, never followed or changed; an entry that
+# turns into a link or another file between the walk and the open, a hard-linked file, another user's entry, or anything else stops the
+# install, named. The package root must be a real folder (F3). It refuses to run as root. The same code (sha256 pinned in this repo's
+# tests and in ~/.agents tests/test_openrig_deploy.py) narrows the deploys in ~/.agents scripts/openrig-deploy.
+install_narrow_js='const fs = require("fs"), path = require("path");
+const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = fs.constants;
+const stop = (m) => { console.error(`not narrowed: ${m}`); process.exit(1); };
+process.on("uncaughtException", (e) => stop(e && e.message ? e.message : String(e)));
+const uid = typeof process.getuid === "function" ? process.getuid() : -1;
+if (uid === 0) stop("refusing to run as root: install and narrow OpenRig as the user who runs it");
+const root = path.resolve(process.argv[1] || "");
+const same = (a, b) => a.dev === b.dev && a.ino === b.ino;
+let narrowed = 0, checked = 0;
+function open(name, at, judged, kind) {
+  let fd;
+  try { fd = fs.openSync(name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | (kind === "folder" ? O_DIRECTORY : 0)); }
+  catch (e) { stop(`${at} changed after it was checked, or is a symbolic link (${e.code})`); }
+  const st = fs.fstatSync(fd);
+  if (!(kind === "folder" ? st.isDirectory() : st.isFile()) || !same(st, judged)) stop(`${at} was swapped for another entry after it was checked`);
+  if (kind === "file" && st.nlink !== 1) stop(`${at} is hard-linked (another name reaches the same file); it is not changed`);
+  if (st.uid !== uid) stop(`${at} belongs to another user`);
+  checked += 1;
+  if (st.mode & 0o022) { fs.fchmodSync(fd, st.mode & 0o7777 & ~0o022); narrowed += 1; }
+  return { fd, st };
+}
+function walk(at, here) {
+  for (const name of fs.readdirSync(".")) {
+    const p = path.join(at, name), seen = fs.lstatSync(name);
+    if (seen.isSymbolicLink()) continue;
+    if (seen.isFile()) { fs.closeSync(open(name, p, seen, "file").fd); continue; }
+    if (!seen.isDirectory()) stop(`${p} is not a regular file or a folder`);
+    const child = open(name, p, seen, "folder");
+    process.chdir(name);
+    if (!same(fs.statSync("."), child.st)) stop(`${p} was swapped after it was opened`);
+    walk(p, child.st);
+    process.chdir("..");
+    if (!same(fs.statSync("."), here)) stop(`${at} was swapped while it was narrowed`);
+    fs.closeSync(child.fd);
+  }
+}
+let judged;
+try { judged = fs.lstatSync(root); } catch (e) { stop(`the installed package ${root} does not exist (${e.code})`); }
+if (judged.isSymbolicLink() || !judged.isDirectory()) stop(`the installed package ${root} is not a folder (a symbolic link, or something else)`);
+const top = open(root, root, judged, "folder");
+process.chdir(root);
+if (!same(fs.statSync("."), top.st)) stop(`${root} was swapped after it was opened`);
+walk(root, top.st);
+console.log(`narrowed ${narrowed} of ${checked} files and folders in ${root}; none is writable by group or others`);
+'
+
 install_narrow() {
-  if [ ! -d "$1" ]; then
-    printf 'Installed package not found: %s\n' "$1" >&2
-    install_failed 1 '[2/4] locate the installed package'
-  fi
-  printf '\n[2/4] remove group and other write from %s (files and folders only, never a link)\n' "$1"
-  if find "$1" \( -type f -o -type d \) \( -perm -020 -o -perm -002 \) -exec chmod go-w {} +; then :; else
-    install_failed "$?" "[2/4] chmod go-w under $1"
-  fi
-  if install_left=$(find "$1" \( -type f -o -type d \) \( -perm -020 -o -perm -002 \) -print); then :; else
-    install_failed "$?" "[2/4] recount group or other write under $1"
-  fi
-  if [ -n "$install_left" ]; then
-    printf 'Still writable by group or others:\n%s\n' "$install_left" >&2
-    install_failed 1 "[2/4] remove group and other write under $1"
+  printf '\n[2/4] remove group and other write from %s (each entry opened without following a link and changed on its descriptor)\n' "$1"
+  if node -e "$install_narrow_js" "$1"; then :; else
+    install_failed "$?" "[2/4] narrow the installed package $1"
   fi
 }
 
@@ -59,7 +100,8 @@ install_main() {
     '        npm prefix -g locates that installation; its bin/rig is used below.' \
     '        Run node "$(npm root -g)/@openrig/cli/scripts/check-abi.mjs" if present.' \
     '        Check Node/SQLite explicitly even if npm skipped postinstall; report if unavailable.' \
-    '        Remove group and other write from the installed package: its files and folders only, never a link.' \
+    '        Remove group and other write from the installed package: each entry opened without following a link and changed on its descriptor;' \
+    '        a linked or swapped entry, a hard-linked file or another user'"'"'s entry stops the install. Never run as root.' \
     '        A launch refuses a spec source in a folder others can change: after rig daemon start, rig doctor must pass spec_source_folders.' \
     '  [3/4] rig setup --dry-run' \
     "        Show the installed version's setup plan without applying it." \
@@ -88,6 +130,11 @@ install_main() {
     fi
   done
   install_step 1/4 node --version
+  # workspaces-ix8: never as root (a root install could narrow, or be steered to, any file on the host).
+  if [ "$(node -e 'process.stdout.write(String(typeof process.getuid === "function" ? process.getuid() : -1))')" = 0 ]; then
+    printf '%s\n' 'Refusing to install as root: run this as the user who will run OpenRig (npm installs into that user'"'"'s prefix).' >&2
+    install_failed 1 '[1/4] refuse to run as root'
+  fi
   install_step 1/4 npm --version
   # workspaces-ix8: under a group-writable login umask (002) npm left the installed package 0775, and a launch then refuses the specs it
   # ships (spec_source_folders, startup_source_untrusted). The install runs under 022; the caller's umask is restored for setup.
