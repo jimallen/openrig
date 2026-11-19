@@ -309,7 +309,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     // The message's own entry is not echoed back as somebody else's: it shows as often as an ordinary send of it does.
     expect(after).not.toMatch(/other ▸ From: /);
     expect(occurrences(after, "DURING-OUTAGE-MSG")).toBe(ordinarySendShows);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   // The hold rows share one held message: row 6 makes it, row 9 refuses against it, row 6 (release) delivers it.
   let held: { requestId: string; code: string } | undefined;
@@ -360,7 +360,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(fake.postsByRequestId.get(held!.requestId)).toBe(7);
     const cleared = await until("the hold to clear", () => { const s = sidecar(); return s && !s.held && s.outboxPending === 0 ? s : null; });
     expect(cleared.connected).toBe(true);
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   it("row 9 (stale): a sidecar older than the alive window is no answer: a forged held head refuses only while fresh", async () => {
     // OF-185. A forged file is believed or disbelieved by its age alone, but the real runner rewrites its sidecar every

@@ -31,7 +31,7 @@ async function until(f: () => boolean | Promise<boolean>, what: string) {
 // paste, the state a seat launch races): the text then reaches the program as plain keystrokes that
 // the line editor reads, widgets and all, once the prompt appears. .zshrc holds there until the test opens a
 // gate file after its send returns (a fixed 1.5 s hold ended before a send on a loaded host).
-describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriting zsh widget, on an hc seat", { timeout: 60_000 }, () => {
+describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriting zsh widget, on an hc seat", { timeout: 60_000 * MAX_LOAD_SCALE }, () => {
   let scratch: HcScratch;
   beforeAll(() => { scratch = startHcScratch(); }, 60_000);
   afterAll(() => scratch?.cleanup());
@@ -84,7 +84,7 @@ describe.skipIf(!findHc() || !zshPath)("launch line survives a keystroke-rewriti
       expect(fs.existsSync(p.marker)).toBe(false);
       expect(await p.screen()).toContain("parse error");
     } finally { await p.close(); }
-  }, 30_000 * MAX_LOAD_SCALE);   // its wait (waitBound(30_000) above) stretches to 120 s under load (workspaces-c2q)
+  });
 
   it("sendShellCommand with sourceInPane starts the command and keeps it in a subshell", async () => {
     const p = await pane();

@@ -400,7 +400,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (sent && !state.content.includes("DONE")) state.content = state.content + '{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"DONE rig context get skills/x"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n';
       return { generationId: state.generationId, content: state.content };
     };
-    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, sleep: async () => {}, readGenerationRecord }).spawn();
+    const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("the prompt");
     const since = await session.captureSince("the prompt");
     expect(since).toContain("DONE rig context get skills/x");
