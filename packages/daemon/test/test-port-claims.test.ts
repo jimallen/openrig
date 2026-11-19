@@ -90,7 +90,7 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     try {
       const port = JSON.parse(holder.out) as number;
       expect(Number.isInteger(port)).toBe(true);
-      await expect(claimTestPort({ probe: async () => port, attempts: 2 })).rejects.toThrow(/no unclaimed loopback port/);
+      await expect(claimTestPort({ probe: () => Promise.resolve(port), attempts: 2 })).rejects.toThrow(/no unclaimed loopback port/);
     } finally { process.kill(holder.pid, "SIGKILL"); }
   });
 
@@ -167,11 +167,11 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     writeFileSync(file, gone);   // what a test process killed before its exit hook leaves: its pid, now gone
     expect(readFileSync(file, "utf8"), "premise: a dead claimant's file is on the offered port").toBe(gone);
     try {
-      const staged = await stagedClaim("not a pid", async () => port);
+      const staged = await stagedClaim("not a pid", () => Promise.resolve(port));
       expect(staged.p).toBe(port);
       expect(readFileSync(staged.file, "utf8")).toBe("not a pid");
       writeFileSync(file, gone);
-      const absent = await claimFromAbsent(async () => port);
+      const absent = await claimFromAbsent(() => Promise.resolve(port));
       expect(absent).toBe(port);
     } finally { rmSync(file, { force: true }); releasePort(port); }
   });

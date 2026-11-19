@@ -429,12 +429,16 @@ describe("workspaces-3bz: which ref sync and init take as upstream", () => {
   });
 
   it("no --upstream and no origin: refused", () => {
-    expect(chooseUpstreamRef(undefined, {})).toMatchObject({ ok: false, message: expect.stringContaining("no origin") });
+    const none = chooseUpstreamRef(undefined, {});
+    expect(none.ok).toBe(false);
+    expect(none.ok ? "" : none.message).toContain("no origin");
     expect(chooseUpstreamRef(undefined, { mirror: OTHER })).toMatchObject({ ok: false });
   });
 
   it.each(["origin/main", "refs/remotes/origin/main", "origin/release-7"])("an explicit %s on the fork's remote is refused", (ref) => {
-    expect(chooseUpstreamRef(ref, { origin: FORK_HTTPS })).toMatchObject({ ok: false, message: expect.stringContaining(`refusing --upstream ${ref}`) });
+    const chosen = chooseUpstreamRef(ref, { origin: FORK_HTTPS });
+    expect(chosen.ok).toBe(false);
+    expect(chosen.ok ? "" : chosen.message).toContain(`refusing --upstream ${ref}`);
   });
 
   it("the fork's remote under another name is refused too", () => {

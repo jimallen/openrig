@@ -65,7 +65,7 @@ describe("workspaces-c2q: a wait's test must outlast the wait at the load ceilin
   it("vitest reports the running test and its own timeout, the config's when it names none, and no test in a hook", async () => {
     expect(TestRunner.getCurrentTest()?.name).toBe("vitest reports the running test and its own timeout, the config's when it names none, and no test in a hook");
     expect(TestRunner.getCurrentTest()?.timeout).toBe(20_000);   // packages/daemon/vitest.config.ts testTimeout
-    expect(await (async () => TestRunner.getCurrentTest()?.timeout)()).toBe(20_000);   // through an awaited helper too
+    expect(await (async () => { await Promise.resolve(); return TestRunner.getCurrentTest()?.timeout; })()).toBe(20_000);   // through an awaited helper too, past an await
     expect(inHook).toBeUndefined();
   });
 

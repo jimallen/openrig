@@ -52,9 +52,9 @@ describe("the owner-death reaper (owned-chrome.ts reap-when-gone)", () => {
       { cwd: UI, stdio: ["pipe", "ignore", "pipe"] });
     started.push(reaper);
     let stderr = "";
-    reaper.stderr!.on("data", (d: Buffer) => { stderr += d.toString(); });
+    reaper.stderr.on("data", (d: Buffer) => { stderr += d.toString(); });
     // The scanner's handover, already in the pipe before the reaper reads anything; then the scanner's end closes, as at its death.
-    reaper.stdin!.end(`chrome ${chrome.pid} ${chromeStart}\n`);
+    reaper.stdin.end(`chrome ${chrome.pid} ${chromeStart}\n`);
     const reaperExit = await new Promise<number | null>((resolve) => reaper.once("exit", (code) => resolve(code)));
 
     expect(reaperExit, `the reaper exits 0 once it has reaped; stderr: ${stderr}`).toBe(0);

@@ -44,7 +44,7 @@ const record = (pid) => { const t = __tok(pid); if (t) require("node:fs").append
 
 /** The identities a fixture directory's processes recorded at spawn. */
 function recordedIdentities(dir: string): Array<{ pid: number; token: string }> {
-  let text = "";
+  let text: string;
   try { text = fs.readFileSync(path.join(dir, "ids"), "utf8"); } catch { return []; }
   return text.split("\n").map((l) => /^(\d+) (.+)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
     .map((m) => ({ pid: Number(m[1]), token: m[2]! }));

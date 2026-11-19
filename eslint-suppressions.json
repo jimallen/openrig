@@ -15089,9 +15089,6 @@
   "packages/daemon/test/test-port-claims.test.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
-    },
-    "@typescript-eslint/require-await": {
-      "count": 1
     }
   },
   "packages/daemon/test/tmux-adapter.test.ts": {

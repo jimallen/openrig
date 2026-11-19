@@ -8,6 +8,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { inspect } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
@@ -107,7 +108,7 @@ esac
       child.stdin.write("\x1b[B");
       // The wait's own evidence, if it gave up, for the assertion below (workspaces-0w6): until() resolves to undefined.
       const gaveUp = await until(() => requests.length > idleReads || child.exitCode != null, 1_500).catch((error: unknown) => error);
-      const waited = gaveUp === undefined ? "" : `; ${String(gaveUp)}`;
+      const waited = gaveUp === undefined ? "" : `; ${inspect(gaveUp)}`;
       const activeReads = requests.length;
 
       expect(idleReads, "an unchanged open TUI must not rebuild the fleet in a five-second series").toBe(initialReads);

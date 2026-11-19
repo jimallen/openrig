@@ -40,8 +40,8 @@ import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-r
 /** A tmux host that records the sessions it is asked to create and runs nothing else (the seat-credential-refusal precedent). */
 class CountingTmux extends TmuxAdapter {
   readonly created: string[] = [];
-  constructor() { super(async () => { throw new Error("stand-in: no exec"); }, undefined, async () => { throw new Error("stand-in: no exec"); }); }
-  override async createSession(name: string): Promise<TmuxResult> { this.created.push(name); return { ok: true }; }
+  constructor() { super(() => Promise.reject(new Error("stand-in: no exec")), undefined, () => Promise.reject(new Error("stand-in: no exec"))); }
+  override createSession(name: string): Promise<TmuxResult> { this.created.push(name); return Promise.resolve({ ok: true }); }
 }
 
 let dir: string;

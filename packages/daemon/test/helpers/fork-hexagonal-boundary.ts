@@ -492,7 +492,7 @@ export function chooseUpstreamRef(explicit: string | undefined, remotes: Readonl
 
 /** This clone's remotes, name -> URL. */
 export function gitRemotes(): Record<string, string> {
-  let out = "";
+  let out: string;
   try {
     out = execFileSync("git", ["-C", REPO_ROOT, "config", "--get-regexp", "^remote\\..*\\.url$"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
   } catch { return {}; }   // exit 1: no remote at all

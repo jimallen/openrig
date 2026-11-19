@@ -202,7 +202,6 @@ export function readTrustedSeatSpec(input: {
     }
   }
   let specPath: string;
-  let bytes: Buffer;
   try {
     specPath = fs.realpathSync(operator ? specSource : reanchorShippedSpecPath(specSource));
   } catch (err) {
@@ -213,7 +212,7 @@ export function readTrustedSeatSpec(input: {
   if (!checked.ok) {
     return unavailable(checked.reason === "not_found" ? `it could not be read (ENOENT).` : `it was refused (${checked.message}).`);
   }
-  bytes = checked.raw;
+  const bytes = checked.raw;
   const yaml = bytes.toString("utf-8");
   const specSha256 = createHash("sha256").update(bytes).digest("hex");
   let raw: unknown;
