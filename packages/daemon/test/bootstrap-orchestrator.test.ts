@@ -1520,6 +1520,11 @@ exports:
 
     // Bootstrap from bundle
     const bundleResolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    // workspaces-zl0: record the temp folder THIS bootstrap's resolver makes, so the cleanup check below judges only it
+    // and never the shared os.tmpdir(), where another run's rigbundle-* folders may be (seen 2026-11-19: 11 of them).
+    const madeByThisRun: string[] = [];
+    const resolveBundle = bundleResolver.resolve.bind(bundleResolver);
+    bundleResolver.resolve = async (bundle: string) => { const resolved = await resolveBundle(bundle); madeByThisRun.push(resolved.tempDir); return resolved; };
     const exec = createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
@@ -1555,13 +1560,10 @@ exports:
       .get(result.runId) as { source_kind: string };
     expect(run.source_kind).toBe("rig_bundle");
 
-    // Verify temp dir was cleaned up by the orchestrator's finally block
-    // After the plan completes, no rigbundle- temp dirs should remain from this test
-    const tmpBase = os.tmpdir();
-    const leakedDirs = fs.readdirSync(tmpBase).filter((d) =>
-      d.startsWith("rigbundle-") && fs.existsSync(path.join(tmpBase, d, "bundle.yaml"))
-    );
-    expect(leakedDirs).toHaveLength(0);
+    // Verify temp dir was cleaned up by the orchestrator's finally block: the one folder this run's resolver made is gone.
+    expect(madeByThisRun, "the bundle was resolved through this run's resolver, once").toHaveLength(1);
+    expect(path.basename(madeByThisRun[0]!).startsWith("rigbundle-"), "it is the resolver's own temp folder").toBe(true);
+    expect(fs.existsSync(madeByThisRun[0]!), `${madeByThisRun[0]} was left behind`).toBe(false);
   });
 
   // T26: rig_bundle with null resolver throws
