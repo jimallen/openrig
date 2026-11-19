@@ -7,7 +7,9 @@
 // Structural, over every daemon test source (the TypeScript parser, no type checker). A direct start is a call of hcServerUntilUp or
 // hcServerUntilUpResult, or any call that passes the array ["server", "start" | "restart"]. Its env is the start's second argument
 // (hcServerUntilUp(hc, env, verb)) or the `env` property of an object argument. It is guarded when the same file assigns
-// `new PrivateCoreGuard(<that env, the same expression text>, ...)` to a name or a property and calls `.arm()` on that name or property.
+// `new PrivateCoreGuard(<that env, the same expression text>, ...)` to a name or a property and calls `.arm()` on that name or property,
+// in source order: the guard is built, then armed, then the start (a guard armed after the start leaves the window open). Source order
+// approximates run order: a start inside a function written above the arm but called before it would pass; no test has that shape.
 // Every other start is listed below with the reason it needs no guard of its own; the list must match the tree exactly, so an entry
 // cannot go stale and a new unguarded start is a decision, not a silent pass.
 import { readdirSync, readFileSync } from "node:fs";
@@ -40,12 +42,12 @@ const startsServer = (arg: ts.Expression): boolean => ts.isArrayLiteralExpressio
 
 export interface CoreStart { line: number; env: string | null; guarded: boolean }
 
-/** Every direct core start in one source, and whether a PrivateCoreGuard on the same env is built and armed in that source. */
+/** Every direct core start in one source, and whether a PrivateCoreGuard on the same env is built, then armed, before it in that source. */
 export function coreStarts(fileName: string, text: string): CoreStart[] {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
-  const guards = new Map<string, string>(); // the guard's holder (a name or a property, as written) -> the env it was built on
-  const armed = new Set<string>();
-  const starts: Array<{ line: number; env: string | null }> = [];
+  const guards: Array<{ holder: string; env: string; at: number }> = []; // holder: a name or a property, as written
+  const arms: Array<{ holder: string; at: number }> = [];
+  const starts: Array<{ line: number; env: string | null; at: number }> = [];
   walk(source, (n) => {
     const holderOf = (node: ts.Node): string | null => {
       const p = node.parent;
@@ -55,11 +57,11 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
     };
     if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "PrivateCoreGuard" && n.arguments?.[0]) {
       const holder = holderOf(n);
-      if (holder) guards.set(holder, n.arguments[0].getText(source));
+      if (holder) guards.push({ holder, env: n.arguments[0].getText(source), at: n.getStart(source) });
     }
     if (!ts.isCallExpression(n)) return;
     const name = calleeName(n);
-    if (name === "arm" && ts.isPropertyAccessExpression(n.expression)) armed.add(n.expression.expression.getText(source));
+    if (name === "arm" && ts.isPropertyAccessExpression(n.expression)) arms.push({ holder: n.expression.expression.getText(source), at: n.getStart(source) });
     const isHelper = name !== null && START_HELPERS.includes(name);
     if (!isHelper && !n.arguments.some(startsServer)) return;
     let env: string | null = isHelper && n.arguments.length >= 2 && !ts.isArrowFunction(n.arguments[0]!) ? n.arguments[1]!.getText(source) : null;
@@ -70,9 +72,10 @@ export function coreStarts(fileName: string, text: string): CoreStart[] {
         if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "env") env = "env";
       }
     }
-    starts.push({ line: source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1, env });
+    starts.push({ line: source.getLineAndCharacterOfPosition(n.getStart(source)).line + 1, env, at: n.getStart(source) });
   });
-  return starts.map((s) => ({ ...s, guarded: s.env !== null && [...guards].some(([holder, env]) => env === s.env && armed.has(holder)) }));
+  return starts.map(({ line, env, at }) => ({ line, env, guarded: env !== null && guards.some((g) => g.env === env
+    && arms.some((a) => a.holder === g.holder && g.at < a.at && a.at < at)) }));
 }
 
 /** Starts that need no guard of their own, by file: how many, and why. The tree must match this exactly. */
@@ -112,6 +115,12 @@ describe("every private hc core a test starts itself is guarded against its work
     ["a spawned start, guarded", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); spawnSync(HC, ${server("start")}, { env, stdio: "ignore" });`, [true]],
     ["a spawned restart with no guard", `spawnSync(bin, ${server("restart")}, { env: scratch.env });`, [false]],
     ["a stop is not a start", `spawnSync(HC, ${server("stop")}, { env, stdio: "ignore" });`, []],
+    // Source order: the guard is built, then armed, then the core starts. A guard armed after the start leaves the window open.
+    ["a guard armed only after the start", `const guard = new PrivateCoreGuard(env, root, "t"); hcServerUntilUp(HC, env, "start"); guard.arm();`, [false]],
+    ["a guard built and armed only after the start", `hcServerUntilUp(HC, env, "start"); const guard = new PrivateCoreGuard(env, root, "t"); guard.arm();`, [false]],
+    ["an arm between two starts guards only the later one", `const guard = new PrivateCoreGuard(env, root, "t"); hcServerUntilUp(HC, env, "start"); guard.arm(); hcServerUntilUp(HC, env, "restart");`, [false, true]],
+    ["an arm before the guard is built", `this.guard.arm(); this.guard = new PrivateCoreGuard(this.env, this.root, "t"); hcServerUntilUp(this.hc, this.env, "start");`, [false]],
+    ["a restart later in the file, under the guard armed before the first start", `const guard = new PrivateCoreGuard(env, root, "t"); guard.arm(); hcServerUntilUp(HC, env, "start"); hcServerUntilUp(HC, env, "restart");`, [true, true]],
   ] as const)("%s", (_name, body, want) => {
     expect(coreStarts("row.ts", PRE + body).map((s) => s.guarded)).toEqual(want);
   });
