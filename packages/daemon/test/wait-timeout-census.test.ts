@@ -147,6 +147,11 @@ const loopCondition = (loop: ts.IterationStatement): ts.Node | undefined =>
   ts.isForStatement(loop) ? loop.condition : ts.isWhileStatement(loop) || ts.isDoStatement(loop) ? loop.expression : undefined;
 const sleeps = (n: ts.Node): boolean => contains(n, (x) => callsNamed(x, ["setTimeout", "sleep"]));
 const isLoop = (n: ts.Node): n is ts.IterationStatement => ts.isIterationStatement(n, false);
+/** The statement `offset` places from `n` in the statement list holding it (a block, a file, or a switch case: workspaces-0w6). */
+const sibling = (n: ts.Statement, offset: number): ts.Statement | undefined => {
+  const h = n.parent;
+  return ts.isBlock(h) || ts.isSourceFile(h) || ts.isCaseOrDefaultClause(h) ? h.statements[h.statements.indexOf(n) + offset] : undefined;
+};
 
 /** Walks up from `n` to the nearest loop (or `stop`) inside the same function; the clock-reading `if` conditions that guarded it on
  *  the way (none: not a clock-guarded give-up). */
@@ -230,16 +235,13 @@ export function waitGiveUps(files: Record<string, string>, given?: { program: ts
     const visit = (n: ts.Node): void => {
       const condition = isLoop(n) ? loopCondition(n) : undefined;   // `for (;;)` has none
       if (isLoop(n) && condition && readsClock(condition)) {
-        const holder = n.parent;
-        const after = ts.isBlock(holder) || ts.isSourceFile(holder) || ts.isCaseOrDefaultClause(holder)
-          ? holder.statements[holder.statements.indexOf(n) + 1] : undefined;
+        const after = sibling(n, 1);
         if (!(after && ts.isThrowStatement(after))) {
           out.push({ at: `${file}:${src.getLineAndCharacterOfPosition(n.getStart(src)).line + 1}`, kind: "fallthrough" });
         }
       }
       if (ts.isThrowStatement(n)) {
-        const holder = n.parent;
-        const before = ts.isBlock(holder) || ts.isSourceFile(holder) ? holder.statements[holder.statements.indexOf(n) - 1] : undefined;
+        const before = sibling(n, -1);
         const guards = clockGuards(n, isLoop);
         if (guards.length > 0) record(n, n.expression, guards.every(scaled));
         else if (before && isLoop(before) && (sleeps(before) || readsClock(before))) record(n, n.expression, scaled(loopCondition(before)));
@@ -354,6 +356,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
       "fallthrough.ts": "async function w() {\n  const end = Date.now() + 9;\n  while (!ok() && Date.now() < end) await nap();\n  expect(ok()).toBe(true);\n}",
       "fallthrough-bound.ts": "async function w() {\n  while (!ok() && !bound.expired()) await nap();\n  return ok();\n}",
       "fallthrough-last.ts": "async function w() {\n  for (let t = Date.now(); Date.now() - t < 9;) await nap();\n}",
+      "case-throw.ts": "async function w(k: number) {\n  switch (k) { case 1: while (Date.now() < end) await nap(); throw new Error('x'); }\n}",
       "fallthrough-case.ts": "async function w(k: number) {\n  switch (k) { case 1: while (Date.now() < end) await nap(); break; }\n}",
       "copied.ts": "import { waitBound, waitTimedOut } from \"./copy/helpers/wait-timeout\";\nasync function w() { const b25 = waitBound(9); for (;;) { if (b25.expired()) throw waitTimedOut('x', b25); await nap(); } }",
     });
@@ -404,6 +407,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
       { at: "fallthrough.ts:3", kind: "fallthrough" },
       { at: "fallthrough-bound.ts:2", kind: "fallthrough" },   // asking the bound does not help: the give-up must throw its evidence
       { at: "fallthrough-last.ts:2", kind: "fallthrough" },    // nothing after the loop at all
+      { at: "case-throw.ts:2", kind: "bare" },   // a throw after the loop inside a case: not a fall-through
       { at: "fallthrough-case.ts:2", kind: "fallthrough" },
       { at: "copied.ts:2", kind: "unscaled" },   // a copy of the helper at another path is not the helper: its bound is not credited (0w6)
     ]);
