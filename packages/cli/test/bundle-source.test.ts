@@ -12,6 +12,7 @@ import { PodBundleAssembler, type PodAssemblerFsOps } from "../../daemon/src/dom
 const unguardedFsOps = (ops: Omit<PodAssemblerFsOps, "readVendoredFile" | "readPersonaFile">): PodAssemblerFsOps => ops as PodAssemblerFsOps;
 import { parseGitHubBundleLink, selectGitHubBundleSource, prepareGitHubBundle, importGitHubBundle, bundleIdentityLines, bundleGit, authoredCompatibility } from "../src/lib/bundle-source.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 
 const state = vi.hoisted(() => ({ host: undefined as string | undefined, origin: "local-instance", remote: "local-instance" }));
 vi.mock("../src/local-origin.js", () => ({ readLocalOrigin: () => state.origin }));
@@ -25,10 +26,11 @@ const refs = `${A}\tHEAD\n${A}\trefs/heads/main\n${B}\trefs/heads/feature/team\n
 describe("GitHub bundle source", () => {
   let root: string;
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-source-test-"));
+    // workspaces-42t: made as prepareGitHubBundle makes its directory, so importGitHubBundle may delete what a fake prepare names inside it.
+    root = makeOwnedTemp(path.join(os.tmpdir(), "bundle-source-test-"));
     state.host = undefined; state.origin = "local-instance"; state.remote = "local-instance";
   });
-  afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
+  afterEach(() => { if (fs.existsSync(root)) removeOwnedTemp(root); });  // a failure path may already have removed it
 
   it.each([
     [URL, A, "main", "rigs/dev"],
