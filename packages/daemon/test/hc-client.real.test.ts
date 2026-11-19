@@ -4,6 +4,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { HcClient, HcError, type HcHello, type HcTerminal, resolveHcSocket } from "../src/adapters/hc-client.js";
 import { mkHcTestRoot, hcServerUntilUp } from "./helpers/hc-scratch.js";
+import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 
@@ -14,16 +15,20 @@ describe.skipIf(!HC)("HcClient against a private hc core", () => {
     PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `t${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
+  // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
+  const guard = new PrivateCoreGuard(env, root, "hc-client.real");
   let client: HcClient;
 
   beforeAll(() => {
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
+    guard.arm();
     hcServerUntilUp(HC, env, "start");
     client = new HcClient(resolveHcSocket(env, env.HOME));
   });
 
   afterAll(() => {
     spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
+    guard.releaseWhenStopped(); // a core not seen stopped keeps its guard, which reaps it when the worker ends
     rmSync(root, { recursive: true, force: true });
   });
 

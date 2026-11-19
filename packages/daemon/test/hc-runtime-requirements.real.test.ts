@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join, resolve } from "node:path";
 import { HcClient, resolveHcSocket } from "../src/adapters/hc-client.js";
 import { mkHcTestRoot, hcServerUntilUp } from "./helpers/hc-scratch.js";
+import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
 
 const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout.trim();
 const PANE_IO = resolve(__dirname, "../src/adapters/runner-pane-io.ts");
@@ -16,6 +17,8 @@ describe.skipIf(!HC)("the Pi and OMP runner's pane input under a private hc core
     PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `q${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
+  // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
+  const guard = new PrivateCoreGuard(env, root, "hc-runtime-requirements.real");
   let client: HcClient;
 
   // The runner's real editor (runner-pane-io.ts createRunnerInput, the one wirePiRunnerInput calls), run by tsx on the
@@ -32,12 +35,14 @@ describe.skipIf(!HC)("the Pi and OMP runner's pane input under a private hc core
       `writeFileSync(ready, "");`,
       `setInterval(() => {}, 1000);`,
     ].join("\n"));
+    guard.arm();
     hcServerUntilUp(HC, env, "start");
     client = new HcClient(resolveHcSocket(env, env.HOME));
   });
 
   afterAll(() => {
     spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
+    guard.releaseWhenStopped(); // a core not seen stopped keeps its guard, which reaps it when the worker ends
     rmSync(root, { recursive: true, force: true });
   });
 

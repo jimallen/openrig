@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { hcScratchBase, hcScratchFallback, hcServerUntilUp } from "./helpers/hc-scratch.js";
+import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
 import { join } from "node:path";
 import { HcClient, type HcTerminal, resolveHcSocket } from "../src/adapters/hc-client.js";
 import { HcHost, hcTerminalName } from "../src/adapters/hc-host.js";
@@ -32,6 +33,8 @@ describe.skipIf(!HC)("HcPlacement against a private hc core", () => {
     PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `p${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),
   };
+  // workspaces-wzl: reaps this core if the worker dies before afterAll (o9o.163's owner-death guard, helpers/private-core-guard.ts).
+  const guard = new PrivateCoreGuard(env, root, "hc-placement.real");
   let client: HcClient;
   let host: HcHost;
   let app: LabelStrippingApp;
@@ -39,6 +42,7 @@ describe.skipIf(!HC)("HcPlacement against a private hc core", () => {
 
   beforeAll(() => {
     for (const d of ["h", "c", "d", "s", "r"]) mkdirSync(join(root, d), { recursive: true, mode: 0o700 });
+    guard.arm();
     hcServerUntilUp(HC, env, "start");
     client = new HcClient(resolveHcSocket(env, env.HOME));
     host = new HcHost(client, { daemonEnv: { PATH: process.env.PATH, HOME: env.HOME, SHELL: "/bin/sh" } });
@@ -48,6 +52,7 @@ describe.skipIf(!HC)("HcPlacement against a private hc core", () => {
 
   afterAll(() => {
     spawnSync(HC, ["server", "stop"], { env, stdio: "ignore" });
+    guard.releaseWhenStopped(); // a core not seen stopped keeps its guard, which reaps it when the worker ends
     rmSync(root, { recursive: true, force: true });
   });
 

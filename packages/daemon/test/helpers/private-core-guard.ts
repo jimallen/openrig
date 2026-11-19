@@ -3,7 +3,8 @@
  * test/helpers/hc-private-core.ts). Those helpers stopped their core only through stop(), in an afterAll; a worker that died
  * first (SIGKILL, a stopped run, a timeout) left the core and its terminal programs running with nothing to reap them. The
  * guard is the one hc-scratch uses (o9o.90): `reapWhenOwnerDies`, armed before the core starts and disarmed only after the
- * core is seen stopped.
+ * core is seen stopped. workspaces-wzl: every test that starts a core of its own arms one too (hc-input.real left a core, its hold
+ * and its terminal programs behind a stopped run); private-core-guard-census.test.ts keeps it so.
  *
  * Selection: the core's own runtime dir, `XDG_RUNTIME_DIR=<root>/r`, as an exact environment entry. The root is a fresh
  * mkdtemp, so no other process carries it, while the core, its holders and every terminal program inherit it. HC_SESSION is
