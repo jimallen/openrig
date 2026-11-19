@@ -1,4 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, parse, resolve } from "node:path";
 import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { HcClient, HcError, SEAT_LABEL, hcTerminalName, resolveHcSocket } from "@openrig/daemon/hc";
@@ -91,6 +94,28 @@ export interface DestroyDeps {
   killHcSeat: (seat: string) => Promise<HcSeatOutcome>;
   sleep: (ms: number) => Promise<void>;
   now: () => Date;
+  /** The account's home directory, which no target may be or contain (workspaces-42t). Defaults to os.homedir(). */
+  homeDir?: () => string;
+}
+
+/** A path as it lies on disk: its real path when it exists, else the absolute path. */
+function onDisk(p: string): string {
+  try { return realpathSync(p); } catch { return resolve(p); }
+}
+
+/**
+ * workspaces-42t: why a destroy target must never be deleted or moved, or null. `rig destroy` removes its targets recursively, and they
+ * come from configuration (OPENRIG_HOME, the database and transcripts settings): one that names the filesystem root, the home
+ * directory or an ancestor of it would take the account's files with it.
+ */
+export function unsafeDestroyTarget(targetPath: string, home: string): string | null {
+  const target = onDisk(targetPath);
+  const h = onDisk(home);
+  if (target === parse(target).root) return "it is the filesystem root";
+  if (target === h) return "it is the home directory";
+  if (isWithinPath(h, target)) return "it contains the home directory";
+  if (dirname(target) === target) return "it is a filesystem root";
+  return null;
 }
 
 function normalizePathForPrefix(path: string): string {
@@ -243,6 +268,13 @@ export async function executeDestroy(plan: DestroyPlan, deps: DestroyDeps): Prom
   const warnings = [...plan.warnings];
   const backupPaths: string[] = [];
   let stateRecreated = false;
+
+  // workspaces-42t: a target that is the root, the home directory or an ancestor of it is refused before anything is touched.
+  const home = (deps.homeDir ?? homedir)();
+  for (const target of plan.targets) {
+    const why = unsafeDestroyTarget(target.path, home);
+    if (why !== null) throw new Error(`rig destroy refuses to remove or move ${target.path} (${target.kind}): ${why}. Check OPENRIG_HOME and the configured database and transcripts paths.`);
+  }
 
   // The seats could not be listed: stop before the daemon is touched, so the run can be repeated as it was.
   if (plan.scope === "all" && plan.seatEnumerationFailures.length > 0) {

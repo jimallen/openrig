@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import os from "node:os";
 import nodePath from "node:path";
 import { parse as parseYaml, parseDocument, isMap, isSeq } from "yaml";
@@ -170,7 +171,8 @@ export function stageConfiguration(rigDir: string, rigSpecFile: string, declared
   if (!specInRig || specInRig === ".." || specInRig.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(specInRig)) {
     throw new ConfigurationError(`${rigSpecFile} isn't inside the rig folder ${rigDir}, so a configuration can't be staged from it`);
   }
-  const stagingDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "rig-configuration-"));
+  // workspaces-42t: the caller removes stagingDir later; removeOwnedTemp takes only a directory made here.
+  const stagingDir = makeOwnedTemp(nodePath.join(os.tmpdir(), "rig-configuration-"));
   try {
     fs.cpSync(rigDir, stagingDir, { recursive: true, dereference: true, filter: (src) => !/(^|[\\/])(\.git|node_modules)$/.test(src) });
     const rigSpecPath = nodePath.join(stagingDir, specInRig);
@@ -195,7 +197,7 @@ export function stageConfiguration(rigDir: string, rigSpecFile: string, declared
     fs.writeFileSync(rigSpecPath, doc.toString());
     return { stagingDir, rigSpecPath };
   } catch (err) {
-    fs.rmSync(stagingDir, { recursive: true, force: true });
+    removeOwnedTemp(stagingDir);
     if (err instanceof ConfigurationError) throw err;
     throw new ConfigurationError(`couldn't stage a copy of ${rigDir}: ${err instanceof Error ? err.message : String(err)}`);
   }

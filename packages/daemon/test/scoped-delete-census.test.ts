@@ -1,0 +1,92 @@
+// workspaces-42t: a recursive delete of a computed path deletes only what its caller made. On 2026-11-19 a test mutant turned a
+// teardown into a recursive delete of /tmp. This census reads every product source (packages/*/src) with the TypeScript parser
+// (helpers/scoped-delete-census.ts): each recursive delete (an fs rm/rmdir whose options set `recursive`, rimraf, trash, a spawn of
+// `rm -r`/`rm -f` or `gio trash`) is either PROVABLE, its target only ever a directory the same code made with mkdtemp (or a literal
+// path inside one), or listed below by its file, its enclosing function and its target text, with the reason it deletes only what
+// its caller made. The list must match the tree exactly, by count, so an entry cannot go stale and a new unprovable delete is a
+// decision, not a silent pass. A temporary directory that crosses a function boundary goes through adapters/owned-temp.ts
+// (makeOwnedTemp, removeOwnedTemp), which refuses at run time any path this process did not make.
+//
+// Non-recursive forced deletes (`rmSync(p, { force: true })`) are counted, not listed: without `recursive` they remove one file or
+// an empty directory and fail on anything else, so they cannot take a tree.
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { scanDeletes } from "./helpers/scoped-delete-census.js";
+
+const PACKAGES = fileURLToPath(new URL("../../", import.meta.url));
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) return ["node_modules", "dist"].includes(e.name) ? [] : sources(full);
+    return /\.(ts|tsx|mts|cts)$/.test(e.name) && !e.name.endsWith(".d.ts") ? [full] : [];
+  });
+}
+
+const JIM_WORKSPACE = "Jim, 2026-11-19: workspace items are deletable by rm/delete/prune; targets are always <root>/<name> from a symlink-skipping scan";
+
+/** Recursive deletes the parser cannot prove, by `<file>|<enclosing function>|<target>`: how many, and why each deletes only its own. */
+const LISTED: Record<string, { count: number; why: string }> = {
+  "cli/src/commands/destroy.ts|removePath|targetPath": { count: 1, why: "rig destroy's targets (state root, transcripts) come from configuration; executeDestroy refuses, before anything else, a target that is the filesystem root, the home directory or an ancestor of it (unsafeDestroyTarget)" },
+  "cli/src/commands/scope.ts|action(callback)|sliceAbs": { count: 1, why: "the slice folder is claimed by an exclusive mkdirSync (EEXIST if another creator made it) and rolled back only when createdSlice" },
+  "daemon/src/adapters/hook-seen-store.ts|HookSeenStore.discardSpool|this.spoolDir(seat)": { count: 1, why: "the store's own spool: <root>/<seatGateFolder(seat)>/spool, where seatGateFolder percent-encodes every '/' and '.'" },
+  "daemon/src/adapters/hook-seen-store.ts|HookSeenStore.discardSpool|this.resentDir(seat)": { count: 1, why: "the store's own resend counts: <root>/<seatGateFolder(seat)>/resent" },
+  "daemon/src/adapters/owned-temp.ts|remove|p": { count: 1, why: "removeOwnedTemp's remover: called only after the path is checked to be a directory makeOwnedTemp made, or inside one" },
+  "daemon/src/adapters/plugin-vendor-fs.ts|removeTree|p": { count: 1, why: "the vendor swap's remover (plugin-vendor-service.ts): its staged tree (an exclusive makeDir), the old copy it renamed aside, and leftovers named .<plugin>.openrig-(staging|old)-* that only the swap creates" },
+  "daemon/src/domain/agent-images/agent-image-library-service.ts|AgentImageLibraryService.install|targetDir": { count: 1, why: "the image directory is created by an exclusive mkdirSync in this call and removed only when that install did not finish" },
+  "daemon/src/domain/bundle-source-resolver.ts|LegacyBundleSourceResolver.cleanup|tempDir": { count: 1, why: "refuseUnlessMade: the resolver deletes only an extraction directory it made with mkdtemp" },
+  "daemon/src/domain/bundle-source-resolver.ts|PodBundleSourceResolver.cleanup|tempDir": { count: 1, why: "refuseUnlessMade: the resolver deletes only an extraction directory it made with mkdtemp" },
+  "daemon/src/domain/bundle-source-resolver.ts|materializePodBundle|nodePath.join(targetRoot, rel)": { count: 1, why: "an explicitly requested stopped-team replacement: each rel comes from walking the extracted bundle (directory entries, no '..'), and every original is copied to a fresh mkdtemp backup before any is removed" },
+  "daemon/src/domain/context-packs/context-pack-library-service.ts|ContextPackLibraryService.composeFromFiles|targetDir": { count: 2, why: "the pack directory is created by an exclusive mkdirSync in this call (createdTarget) and removed only when that compose failed or did not index as itself" },
+  "daemon/src/domain/context-packs/context-pack-library-service.ts|ContextPackLibraryService.removeByRef|removedPath": { count: 1, why: JIM_WORKSPACE },
+  "daemon/src/domain/skill-catalog.ts|reconcileSkillLoadout|action.target": { count: 1, why: "rollback of this apply: each action.target was written by this call (its original moved to the mkdtemp staging root first) and is restored from that backup" },
+  "daemon/src/routes/agent-images.ts|delete(callback)|entry.sourcePath": { count: 1, why: JIM_WORKSPACE },
+  "daemon/src/routes/agent-images.ts|post(callback)|entry.sourcePath": { count: 1, why: `${JIM_WORKSPACE} (prune)` },
+};
+
+describe("a recursive delete of a computed path deletes only what its caller made (workspaces-42t)", () => {
+  it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
+    const roots = readdirSync(PACKAGES).map((p) => join(PACKAGES, p, "src"));
+    const files = roots.flatMap((r) => { try { return sources(r); } catch { return []; } });
+    const found = files.flatMap((f) => scanDeletes(relative(PACKAGES, f).replace(/\\/g, "/"), readFileSync(f, "utf8")).recursive);
+    const unprovable: Record<string, number> = {};
+    for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
+    expect(unprovable).toEqual(Object.fromEntries(Object.entries(LISTED).map(([k, { count }]) => [k, count])));
+    // Positive controls: the census reads the product tree (well over a thousand files) and finds provable deletes in it, so an
+    // exact list cannot come from a census that read nothing.
+    expect(files.length).toBeGreaterThan(1000);
+    expect(found.filter((x) => x.provable).length, JSON.stringify(found.filter((x) => x.provable).map((x) => x.key))).toBeGreaterThanOrEqual(10);
+  });
+
+  const keyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", body).recursive.map((d) => [d.target, d.provable]);
+  it.each([
+    ["a mkdtemp directory itself", `function f() { const dir = mkdtempSync(join(tmpdir(), "x-")); rmSync(dir, { recursive: true, force: true }); }`, [["dir", true]]],
+    ["a literal path inside one", `function f() { const dir = fs.mkdtempSync(p); fs.rmSync(join(dir, "sub", "x"), { recursive: true }); }`, [[`join(dir, "sub", "x")`, true]]],
+    ["the temp root itself is not made here", `function f() { rmSync(tmpdir(), { recursive: true, force: true }); }`, [["tmpdir()", false]]],
+    ["the parent of a mkdtemp directory", `function f() { const dir = mkdtempSync(p); rmSync(dirname(dir), { recursive: true }); }`, [["dirname(dir)", false]]],
+    ["a part that climbs out", `function f() { const dir = mkdtempSync(p); rmSync(join(dir, ".."), { recursive: true }); }`, [[`join(dir, "..")`, false]]],
+    ["a computed part", `function f(name: string) { const dir = mkdtempSync(p); rmSync(join(dir, name), { recursive: true }); }`, [["join(dir, name)", false]]],
+    ["a parameter", `function f(dir: string) { rmSync(dir, { recursive: true, force: true }); }`, [["dir", false]]],
+    ["a later assignment of something else", `function f() { let dir = mkdtempSync(p); dir = tmpdir(); rmSync(dir, { recursive: true }); }`, [["dir", false]]],
+    ["an assignment in a closure", `function f() { let dir = mkdtempSync(p); const g = () => { dir = "/"; }; g(); rmSync(dir, { recursive: true }); }`, [["dir", false]]],
+    ["null first, then mkdtemp, through an alias", `function f() { let tmp: string | null = null; const root = mkdtempSync(p); tmp = root; if (tmp) rmSync(tmp, { recursive: true }); }`, [["tmp", true]]],
+    ["an awaited promise mkdtemp", `async function f() { const dir = await mkdtemp(p); await rm(dir, { recursive: true, force: true }); }`, [["dir", true]]],
+    ["a field", `class C { d = ""; f() { rmSync(this.d, { recursive: true }); } }`, [["this.d", false]]],
+    ["recursive: false is not a tree delete", `function f(p: string) { rmSync(p, { recursive: false, force: true }); }`, []],
+    ["force alone is not a tree delete", `function f(p: string) { rmSync(p, { force: true }); }`, []],
+    ["computed options are counted", `function f(p: string, o: object) { rmSync(p, o); }`, [["p", false]]],
+    ["rimraf", `function f(p: string) { rimrafSync(p); }`, [["p", false]]],
+    ["a shell rm -rf", `function f(p: string) { execFileSync("rm", ["-rf", p]); }`, [[`["-rf", p]`, false]]],
+  ] as const)("%s", (_name, body, want) => {
+    expect(keyOf(body)).toEqual(want);
+  });
+
+  it("names a delete by its file, enclosing function and target (no line), so a move does not stale the list", () => {
+    const body = `class Store { wipe(seat: string) { fs.rmSync(this.dir(seat), { recursive: true, force: true }); } }\nconst x = { removeDir: (p: string) => fs.rmSync(p, { recursive: true }) };`;
+    expect(scanDeletes("a.ts", body).recursive.map((d) => d.key)).toEqual(["a.ts|Store.wipe|this.dir(seat)", "a.ts|removeDir|p"]);
+    expect(scanDeletes("a.ts", body).forcedSingle).toBe(0);
+    expect(scanDeletes("a.ts", `rmSync(f, { force: true }); rmSync(g, { force: true });`).forcedSingle).toBe(2);
+  });
+});

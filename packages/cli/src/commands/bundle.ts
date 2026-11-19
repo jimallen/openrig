@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import os from "node:os";
 import nodePath from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,7 +166,7 @@ release rather than from the repository.
         ...(hasCompatibility ? { compatibility } : {}),
         ...(opts.allowDrift ? { allowDrift: true } : {}),
       }, { timeoutMs: 120_000 });
-      if (stagingDir) fs.rmSync(stagingDir, { recursive: true, force: true });
+      if (stagingDir) removeOwnedTemp(stagingDir);  // stageConfiguration made it (workspaces-42t)
 
       if (opts.json) {
         console.log(JSON.stringify(res.data));

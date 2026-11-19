@@ -120,6 +120,7 @@ import { PsProjectionService } from "./domain/ps-projection.js";
 import { SeatActivityService } from "./domain/seat-activity-service.js";
 import { readClaudeSelfReportEvidence } from "./adapters/claude-code-adapter.js";
 import { replaceFile } from "./adapters/replace-file.js";
+import { makeOwnedTemp, removeOwnedTemp } from "./adapters/owned-temp.js";
 import { writeFileAtomicWithMode } from "./adapters/write-file-atomic.js";
 import { SeatStructuralActivityService } from "./domain/seat-structural-activity-service.js";
 import { deriveSelfHostIdSource, SeatIdentityReconciler, reconcileSelfHostIdentity } from "./domain/seat-identity-reconciler.js";
@@ -1579,10 +1580,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: async () => path }),
     daemonRuntimeProbe: daemonRuntimeProbe(),
     io: {
-      makeResultDir: () => fs.mkdtempSync(nodePath.join(os.tmpdir(), "openrig-doctor-")),
+      makeResultDir: () => makeOwnedTemp(nodePath.join(os.tmpdir(), "openrig-doctor-")),  // workspaces-42t: removeDir takes only this
       nonce: () => randomBytes(16).toString("hex"),
       readText: (p: string) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
-      removeDir: (p: string) => fs.rmSync(p, { recursive: true, force: true }),
+      removeDir: (p: string) => removeOwnedTemp(p),
       sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
       now: () => Date.now(),
       shell: () => process.env.SHELL || "/bin/sh",

@@ -23,9 +23,16 @@ export interface BundleResolvedSource {
  * Resolves a .rigbundle archive into bootstrap-compatible sources.
  * Extracts, verifies, parses manifest, maps vendored packages.
  */
+/** workspaces-42t: a resolver's cleanup deletes recursively, so it takes only a directory that same resolver made with mkdtemp. */
+function refuseUnlessMade(made: ReadonlySet<string>, tempDir: string): void {
+  if (!made.has(tempDir)) throw new Error(`bundle source resolver: refusing to delete ${tempDir}: this resolver did not make it`);
+}
+
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 export class LegacyBundleSourceResolver {
   private fsOps: FsOps;
+  /** workspaces-42t: the extraction directories this resolver made; cleanup removes only these. */
+  private readonly made = new Set<string>();
 
   constructor(deps: { fsOps: FsOps }) {
     this.fsOps = deps.fsOps;
@@ -37,6 +44,7 @@ export class LegacyBundleSourceResolver {
    */
   async resolve(bundlePath: string): Promise<BundleResolvedSource> {
     const tempDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "rigbundle-"));
+    this.made.add(tempDir);
 
     try {
       // Extract + verify (archive digest + content integrity)
@@ -106,10 +114,12 @@ export class LegacyBundleSourceResolver {
     }
   }
 
-  /** Remove the temp extraction directory. */
+  /** Remove a temp extraction directory this resolver made; any other path is refused (thrown), and nothing is deleted. */
   cleanup(tempDir: string): void {
+    refuseUnlessMade(this.made, tempDir);
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
+      this.made.delete(tempDir);
     } catch {
       // Best-effort cleanup
     }
@@ -132,8 +142,12 @@ export interface PodBundleResolvedSource {
  * Extracts, verifies manifest shape, returns paths for downstream resolution.
  */
 export class PodBundleSourceResolver {
+  /** workspaces-42t: the extraction directories this resolver made; cleanup removes only these. */
+  private readonly made = new Set<string>();
+
   async resolve(bundlePath: string): Promise<PodBundleResolvedSource> {
     const tempDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "podbundle-"));
+    this.made.add(tempDir);
 
     try {
       // Safe unpack with digest/symlink/integrity verification
@@ -188,9 +202,12 @@ export class PodBundleSourceResolver {
     }
   }
 
+  /** Remove a temp extraction directory this resolver made; any other path is refused (thrown), and nothing is deleted. */
   cleanup(tempDir: string): void {
+    refuseUnlessMade(this.made, tempDir);
     try {
       fs.rmSync(tempDir, { recursive: true, force: true });
+      this.made.delete(tempDir);
     } catch {
       // Best-effort cleanup
     }

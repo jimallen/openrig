@@ -1,0 +1,47 @@
+// workspaces-42t: the one maker and remover of a temporary directory the caller made. A recursive delete of a computed path may remove
+// only what its caller made (on 2026-11-19 a test mutant turned a teardown into a recursive delete of /tmp). makeOwnedTemp makes the
+// directory with mkdtemp and records its real path; removeOwnedTemp deletes only a recorded directory or a path strictly inside one,
+// and refuses anything else before any filesystem change, so a wrong or widened path cannot reach anything this process did not make.
+import fs from "node:fs";
+import nodePath from "node:path";
+
+/** Real paths of the directories this process made with makeOwnedTemp and has not yet removed. */
+const made = new Set<string>();
+
+/** Where a path lies, without following a link at the path itself: its parent's real path, then its own name. */
+function located(p: string): string {
+  const abs = nodePath.resolve(p);
+  try { return nodePath.join(fs.realpathSync(nodePath.dirname(abs)), nodePath.basename(abs)); } catch { return abs; }
+}
+
+/** The recorded directory that `p` is, or lies strictly inside; null when there is none. */
+function ownerOf(p: string): string | null {
+  const at = located(p);
+  for (const root of made) {
+    const rel = nodePath.relative(root, at);
+    if (rel === "" || (!rel.startsWith("..") && !nodePath.isAbsolute(rel))) return root;
+  }
+  return null;
+}
+
+/** `fs.mkdtempSync(prefix)`, recorded as made by this process. `prefix` is a path prefix, as mkdtemp takes it. */
+export function makeOwnedTemp(prefix: string): string {
+  const dir = fs.mkdtempSync(prefix);
+  made.add(fs.realpathSync(dir));
+  return dir;
+}
+
+export interface OwnedTempRemoval { remove: (p: string) => void }
+
+const realRemoval: OwnedTempRemoval = { remove: (p) => fs.rmSync(p, { recursive: true, force: true }) };
+
+/**
+ * Deletes `dir` (recursively; a missing one is fine) only when this process made it with makeOwnedTemp, or it lies strictly inside
+ * such a directory. Anything else is refused with an error before anything is deleted. `removal` lets a test watch the refusal.
+ */
+export function removeOwnedTemp(dir: string, removal: OwnedTempRemoval = realRemoval): void {
+  const root = ownerOf(dir);
+  if (root === null) throw new Error(`owned temp: refusing to delete ${dir}: it is not a directory this process made with makeOwnedTemp, nor inside one`);
+  removal.remove(dir);
+  if (located(dir) === root) made.delete(root);
+}

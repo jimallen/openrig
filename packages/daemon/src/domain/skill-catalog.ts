@@ -5,6 +5,7 @@ import nodeFs, {
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   realpathSync,
@@ -1212,8 +1213,8 @@ export function reconcileSkillLoadout(input: {
   const appliedGitIgnores: GitIgnorePlan[] = [];
   try {
     mkdirSync(nodePath.dirname(targetRoot), { recursive: true });
-    stagingRoot = nodePath.join(nodePath.dirname(targetRoot), `.openrig-skill-stage-${randomUUID()}`);
-    mkdirSync(stagingRoot, { recursive: true });
+    // workspaces-42t: made with mkdtemp, so the two cleanups below provably delete only this attempt's own staging tree.
+    stagingRoot = mkdtempSync(nodePath.join(nodePath.dirname(targetRoot), ".openrig-skill-stage-"));
     const staged = nodePath.join(stagingRoot, "new");
     const backups = nodePath.join(stagingRoot, "old");
     mkdirSync(staged, { recursive: true });

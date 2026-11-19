@@ -397,11 +397,14 @@ function buildSliceCreateCommand(): Command {
         const readmePath = path.join(sliceAbs, "SPEC.md");
         const proofPath = path.join(sliceAbs, "PROOF.md");
         let scaffoldCompleted = false;
+        let createdSlice = false;  // workspaces-42t: the rollback removes the slice folder only if this call made it
         try {
           // Persist the parent id before building the scaffold. Incomplete
           // scaffolds roll back; the ordinal remains reserved even then.
           ensureMissionIdPersisted(mission, missionsRoot);
-          fs.mkdirSync(sliceAbs, { recursive: true });
+          fs.mkdirSync(path.dirname(sliceAbs), { recursive: true });
+          fs.mkdirSync(sliceAbs);  // exclusive: a folder another creator made in the meantime is EEXIST here, never written or removed
+          createdSlice = true;
           fs.mkdirSync(path.join(sliceAbs, "proof"), { recursive: true });
           // New scaffolds author SPEC.md; existing README-backed nodes are never rewritten.
           const readmeOnly = Boolean(opts.readmeOnly);
@@ -426,7 +429,7 @@ function buildSliceCreateCommand(): Command {
         } catch (error) {
           // PROOF.md is the final scaffold file. Once complete, leave this
           // pending registration available for a later creator to repair.
-          if (!scaffoldCompleted) {
+          if (!scaffoldCompleted && createdSlice) {
             fs.rmSync(sliceAbs, { recursive: true, force: true });
             // The parent identity may already be shared by another creator.
             // Rolling this child back must not undo it or authored parent edits.

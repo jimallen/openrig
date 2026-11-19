@@ -1,5 +1,6 @@
 import { Command } from "commander";
-import { copyFileSync, lstatSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, lstatSync } from "node:fs";
+import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { ConfigStore } from "../config-store.js";
@@ -130,8 +131,9 @@ async function realEmit(): Promise<CrashCartEmit> {
         copyFile: copyFileSync,
         exists: existsOrThrow,
         configuredDbPath: new ConfigStore().resolve().db.path,
-        makeScratchDir: () => mkdtempSync(join(tmpdir(), "crash-cart-")),
-        removeScratchDir: (d) => rmSync(d, { recursive: true, force: true }),
+        // workspaces-42t: the scratch remover deletes only a directory the maker made.
+        makeScratchDir: () => makeOwnedTemp(join(tmpdir(), "crash-cart-")),
+        removeScratchDir: (d) => removeOwnedTemp(d),
         openDb: cc.openDaemonDbReadonly,
         openrigUrl,
       });

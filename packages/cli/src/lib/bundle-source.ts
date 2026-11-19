@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { mkdirSync, mkdtempSync, realpathSync, statSync, lstatSync, readdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { mkdirSync, realpathSync, statSync, lstatSync, readdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { readGuardedPersonaFile, PersonaFileRefused } from "@openrig/daemon/agent-ref";
@@ -195,7 +196,7 @@ export interface PreparedBundleSource {
 export async function prepareGitHubBundle(input: string, git = bundleGit, importsRoot = path.join(getOpenRigHome(), "bundle-imports")): Promise<PreparedBundleSource> {
   const parsed = parseGitHubBundleLink(input);
   mkdirSync(importsRoot, { recursive: true, mode: 0o700 });
-  const owned = mkdtempSync(path.join(importsRoot, "import-"));
+  const owned = makeOwnedTemp(path.join(importsRoot, "import-"));  // workspaces-42t: every later delete of it, or inside it, is checked
   const checkoutDir = path.join(owned, "source");
   try {
     mkdirSync(checkoutDir);
@@ -220,7 +221,7 @@ export async function prepareGitHubBundle(input: string, git = bundleGit, import
     writeFileSync(receiptPath, JSON.stringify(source, null, 2) + "\n");
     return { source, folder, checkoutDir, archivePath: path.join(owned, "bundle.rigbundle"), receiptPath };
   } catch (error) {
-    rmSync(owned, { recursive: true, force: true });
+    removeOwnedTemp(owned);
     throw error;
   }
 }
@@ -312,8 +313,8 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
     }
   } catch (error) {
     // No request has started: the entire owned import (including its receipt) is disposable.
-    rmSync(path.dirname(prepared.receiptPath), { recursive: true, force: true });
-    if (configurationStaging) rmSync(configurationStaging, { recursive: true, force: true });
+    removeOwnedTemp(path.dirname(prepared.receiptPath));
+    if (configurationStaging) removeOwnedTemp(configurationStaging);
     throw error;
   }
   const bundlePath = opts.output ? path.resolve(opts.output) : prepared.archivePath;
@@ -334,8 +335,8 @@ export async function importGitHubBundle(input: string, deps: StatusDeps, opts: 
     throw new Error(`Bundle creation outcome is unknown; inputs remain at ${path.dirname(prepared.receiptPath)}${configurationStaging ? ` and ${configurationStaging}` : ""}. Check the daemon and archive before retrying; no install was requested.`);
   }
   // A returned response settles this request. A timeout above does not authorize deleting its input.
-  rmSync(prepared.checkoutDir, { recursive: true, force: true });
-  if (configurationStaging) rmSync(configurationStaging, { recursive: true, force: true });
+  removeOwnedTemp(prepared.checkoutDir);
+  if (configurationStaging) removeOwnedTemp(configurationStaging);
   if (res.status < 400 && (!(res.data.packageDigest as { value?: unknown } | undefined)?.value
     || (res.data.source as BundleSource | undefined)?.resolvedCommit !== prepared.source.resolvedCommit)) {
     throw new Error(`The daemon did not return bundle source/digest evidence. Update the local daemon before importing links. The created archive is retained at ${bundlePath}; no install was requested.`);
