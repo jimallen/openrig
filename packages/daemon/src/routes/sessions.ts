@@ -39,6 +39,7 @@ import { createHash } from "node:crypto";
 import { SeatIdentityStore } from "../domain/seat-identity-store.js";
 import { parseSqliteUtcMs } from "../domain/sqlite-time.js";
 import { requestPdaRelease } from "../domain/pda-release.js";
+import { pdaSeatRunner } from "../adapters/runner-seat-files.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import type { SeatTerminalStatusReader } from "../domain/seat-posture.js";
 import type { SeatOpenCallsSource } from "../domain/codex-open-calls.js";
@@ -573,6 +574,7 @@ sessionAdminRoutes.post("/:sessionName/pda-release", terminalAuthGuard(), async 
   const result = requestPdaRelease({
     db: sessionRegistry.db,
     stateRoot: typeof pda?.stateRoot === "string" ? pda.stateRoot : null,
+    runner: pdaSeatRunner,
     findSession: (name) => sessionRegistry.findResumeContextByName(name),
     ...(eventBus ? { emit: (event) => eventBus.emit(event) } : {}),
   }, { sessionName, reason: body["reason"], actor });

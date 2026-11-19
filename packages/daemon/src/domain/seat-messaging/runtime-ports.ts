@@ -3,7 +3,6 @@ import type Database from "better-sqlite3";
 import { codexSeatGate } from "../../adapters/codex-seat-gate.js";
 import { hookSeatGate } from "../../adapters/hook-seat-gate.js";
 import type { HookSeenStore } from "../../adapters/hook-seen-store.js";
-import { parsePiRunnerState, piSeatPaths, type PiRunnerState } from "../../adapters/pi-runner-protocol.js";
 import { piSeatGate } from "../../adapters/seat-gate-readers.js";
 import type { SeatMarker } from "../../adapters/seat-gate-marker.js";
 import { gateLogInFlight, seatGateLogPath } from "../../adapters/seat-gate-store.js";
@@ -13,12 +12,18 @@ import type { ClaudeNativeInbox } from "../claude-native-inbox.js";
 import { seatInputPoint } from "./input-point.js";
 import type { LastHop, MessageId, SeatGate } from "./ports.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
+import type { PiSeatRunner } from "../runner-ports.js";
+
+/** The runner sidecar as the pi hop reads it (workspaces-31l: named through the hop, not the pi runner protocol). */
+type PiHopRunnerState = NonNullable<ReturnType<ConstructorParameters<typeof PiSeatHop>[0]["runnerState"]>>;
 
 export interface RuntimeSeatPortsDeps {
   db: Database.Database;
   rows: HopRows & { nonceOf(id: MessageId): string | null };
   hookStore: HookSeenStore;
   stateRoots: { pi: string; omp: string };
+  /** A pi or omp seat's runner files: its sidecar and its state folder (src/adapters/runner-seat-files.ts). */
+  piRunner: PiSeatRunner<PiHopRunnerState>;
   client: Pick<HcClient, "call">;
   input: HcHopInput;
   guard: HopGuard;
@@ -66,17 +71,17 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
     return runtime === "pi" ? this.deps.stateRoots.pi : runtime === "omp" ? this.deps.stateRoots.omp : null;
   }
 
-  private runnerState(seat: string): PiRunnerState | null {
+  private runnerState(seat: string): PiHopRunnerState | null {
     const root = this.stateRoot(this.runtimeOf(seat));
     if (root === null) return null;
-    try { return parsePiRunnerState(fs.readFileSync(piSeatPaths(root, seat).runnerStatePath, "utf8")); } catch { return null; }
+    return this.deps.piRunner.state(root, seat);
   }
 
   /** The seat's gate log holds this marker's intent and nothing after it. A log that cannot be read proves nothing: false, and the attempt goes as before. */
   private inFlight(seat: string, marker: SeatMarker): boolean {
     const root = this.stateRoot(this.runtimeOf(seat));
     if (root === null) return false;
-    try { return gateLogInFlight(fs.readFileSync(seatGateLogPath(piSeatPaths(root, seat).seatRoot), "utf8"), marker); } catch { return false; }
+    try { return gateLogInFlight(fs.readFileSync(seatGateLogPath(this.deps.piRunner.seatRoot(root, seat)), "utf8"), marker); } catch { return false; }
   }
 
   gateFor(seat: string): SeatGate | null {

@@ -50,6 +50,7 @@ import { SeatMessagingHealthSource } from "./domain/seat-messaging/message-healt
 import { PumpHandOff } from "./domain/seat-messaging/hand-off.js";
 import { messageId } from "./domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "./domain/seat-messaging/runtime-ports.js";
+import { piSeatRunner } from "./adapters/runner-seat-files.js";
 import { MessageObligations, NO_SEAT_MESSAGING_PORTS } from "./domain/seat-messaging/pump-ports.js";
 import { DbSeatDirectory, GuardHeldMessages, QueueSenderReturn } from "./domain/seat-messaging/seat-directory.js";
 import { watchdogDeliveryOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
@@ -1408,7 +1409,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const codexOpenCalls = new CodexRolloutOpenCalls(currentSessionCodexRollout);
   // Seat Messaging: one setting, read at boot, default on. Off, no pump and no health source exist, and every path is as it was.
   const localSeatMessagingPorts = opts?.seatMessagingPorts ?? (hcClient && hcAdapter ? new RuntimeSeatPorts({
-    db, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME)), stateRoots: { pi: piStateRoot, omp: ompStateRoot },
+    db, rows: seatMessages, hookStore: new HookSeenStore(seatGateRoot(OPENRIG_HOME)), stateRoots: { pi: piStateRoot, omp: ompStateRoot }, piRunner: piSeatRunner,
     foregroundGroup: foregroundGroupPrograms, client: hcClient, guard: deliveryGuard, inbox: () => claudeNativeInbox, fileIncludes: transcriptHasPrompt,
     bodyGraceMs: opts?.seatGateBodyGraceMs,
     rolloutOf: currentSessionCodexRollout,

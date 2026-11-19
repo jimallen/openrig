@@ -16,6 +16,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/domain/seat-messaging/runtime-ports.js";
+import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 
 describe("the seats the pump serves", () => {
   let db: Database.Database;
@@ -45,7 +46,7 @@ describe("the seats the pump serves", () => {
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ports-"));
-    ports = new RuntimeSeatPorts({
+    ports = new RuntimeSeatPorts({ piRunner: piSeatRunner,
       db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: async () => { throw new Error("no core here"); } },
       guard: { operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
       inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,

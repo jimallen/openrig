@@ -17,8 +17,8 @@ import { setOff } from "./active-occupant.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import type Database from "better-sqlite3";
-import { PDA_RUNTIME, parsePdaRunnerState, pdaSeatPaths } from "../adapters/pda-runner-protocol.js";
-import { pdaSidecarAlive } from "../adapters/pda-runtime-adapter.js";
+import { PDA_RUNTIME } from "./runner-vocabulary.js";
+import type { PdaSeatRunner, PdaSidecar } from "./runner-ports.js";
 
 export type PdaReleaseResult =
   | { ok: true; sessionName: string; heldRequestId: string; heldCode: string; runnerAlive: boolean; message: string }
@@ -28,6 +28,8 @@ export interface PdaReleaseDeps {
   db: Database.Database;
   /** <OPENRIG_HOME>/state/pda, from the registered pda adapter; null when no pda adapter is registered. */
   stateRoot: string | null;
+  /** The seat's runner files: where they are and what its sidecar says (src/adapters/runner-seat-files.ts). */
+  runner: PdaSeatRunner;
   findSession(sessionName: string): { sessionId: string; nodeId: string; rigId: string; runtime: string | null } | null;
   emit?: (event: { type: "seat.pda_release_requested"; rigId: string; nodeId: string; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }) => void;
   now?: () => Date;
@@ -56,7 +58,7 @@ export function requestPdaRelease(deps: PdaReleaseDeps, input: { sessionName: st
     return refuse(409, "seat_state_unsafe", `'${input.sessionName}' has a session name that is not one path segment; nothing was written.`);
   }
   const root = nodePath.resolve(deps.stateRoot);
-  const paths = pdaSeatPaths(root, name);
+  const paths = deps.runner.paths(root, name);
   if (nodePath.dirname(paths.seatRoot) !== root) {
     return refuse(409, "seat_state_unsafe", `The state dir of '${name}' is not directly under the pda state root; nothing was written.`);
   }
@@ -67,10 +69,10 @@ export function requestPdaRelease(deps: PdaReleaseDeps, input: { sessionName: st
   if (seatDir.isSymbolicLink() || !seatDir.isDirectory()) {
     return refuse(409, "seat_state_unsafe", `The state dir of '${name}' is not a real directory (a symlink or a file); nothing was written.`);
   }
-  let state: ReturnType<typeof parsePdaRunnerState> = null;
+  let state: PdaSidecar | null = null;
   try {
     const st = fs.lstatSync(paths.runnerStatePath);
-    if (st.isFile()) state = parsePdaRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
+    if (st.isFile()) state = deps.runner.sidecar(fs.readFileSync(paths.runnerStatePath, "utf8"));
   } catch { state = null; }
   if (!state?.held) return refuse(409, "no_held_message", `No message is held for '${name}'; nothing to release.`);
   const held = state.held;
@@ -86,7 +88,7 @@ export function requestPdaRelease(deps: PdaReleaseDeps, input: { sessionName: st
   const now = (deps.now ?? (() => new Date()))();
   try { fs.writeSync(fd, `${JSON.stringify({ requestedAt: now.toISOString() })}\n`); } finally { fs.closeSync(fd); }
   deps.emit?.({ type: "seat.pda_release_requested", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: name, heldRequestId: held.requestId, heldCode: held.code, reason, actor: input.actor });
-  const runnerAlive = !state.exited && pdaSidecarAlive(state, now.getTime());
+  const runnerAlive = !state.exited && state.alive(now.getTime());
   return {
     ok: true, sessionName: name, heldRequestId: held.requestId, heldCode: held.code, runnerAlive,
     message: `Release requested for ${name} (held: ${held.code}). ${runnerAlive
