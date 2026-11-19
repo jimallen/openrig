@@ -8,7 +8,9 @@ import { specMemberForSeat } from "./surge-seat.js";
 import type { RigSpec, RigSpecPod, RigSpecPodMember } from "./types.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { PROJECT_RIG_WORKSPACES, projectRigSlug } from "./project-rig.js";
-import { judgeSpecSource, specSourceTrustOf, type SpecSourceFiles } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, specSourceRefused, specSourceTrustOf, type SpecSourceFiles } from "./recorded-spec-source-judge.js";
+import { checkGuardedFileWith, SPEC_FILE_KIND } from "./culture-file-guard.js";
+import { guardedReadOpsFrom } from "./credential-file.js";
 import {
   commandBinarySha256, mcpArgFilePins, mcpServerPlacementProblem, normalizeMcpServers, serializeMcpServer, specFileTrustProblem, validateMcpServersBlock,
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
@@ -126,12 +128,20 @@ export type TrustedSeatSpecRead =
  * parsed, validated whole, and (for an operator-named file) matched to the seat's rig. It returns the seat's member when the
  * spec declares it; what the caller then checks about the member is the caller's. Reads only.
  */
-/** workspaces-c2w: the spec source files port for the recorded-spec judge, built from the node:fs this module already imports (its
- *  node:fs line is in the hexagonal baseline): a plain realpath and UTF-8 read, as the judge did before. Retiring this module's own
- *  node:fs line is a later unit's work. */
+/** The guarded read over the node:fs this module already imports (its node:fs line is in the hexagonal baseline; retiring it is a
+ *  later unit's work). workspaces-ah4: the spec is read as every other reader of a recorded spec reads it, through the guarded reader
+ *  with SPEC_FILE_KIND, so a FIFO, a file with more than one hard link and one over the size cap are refused, never read. */
+const SPEC_GUARDED_READ = guardedReadOpsFrom(fs);
+
+/** workspaces-c2w/ah4: the spec source files port for the recorded-spec judge: realpath, and the text through the guarded read. */
 const SEAT_SPEC_SOURCE_FILES: SpecSourceFiles = {
   realpath: (p) => fs.realpathSync(p),
-  readText: (p) => fs.readFileSync(p, "utf-8"),
+  readText: (p) => {
+    const checked = checkGuardedFileWith(SPEC_GUARDED_READ, SPEC_FILE_KIND, p, p);
+    if (checked.ok) return checked.content;
+    if (checked.reason === "not_found") throw Object.assign(new Error(checked.message), { code: "ENOENT" });
+    throw specSourceRefused(checked.message);
+  },
 };
 
 export function readTrustedSeatSpec(input: {
@@ -195,10 +205,15 @@ export function readTrustedSeatSpec(input: {
   let bytes: Buffer;
   try {
     specPath = fs.realpathSync(operator ? specSource : reanchorShippedSpecPath(specSource));
-    bytes = fs.readFileSync(specPath);
   } catch (err) {
     return unavailable(`it could not be read (${(err as NodeJS.ErrnoException).code ?? (err as Error).message}).`);
   }
+  // workspaces-ah4: the spec's bytes through the guarded read (SPEC_FILE_KIND), the one rule at every reader of a recorded spec.
+  const checked = checkGuardedFileWith(SPEC_GUARDED_READ, SPEC_FILE_KIND, specPath, specPath);
+  if (!checked.ok) {
+    return unavailable(checked.reason === "not_found" ? `it could not be read (ENOENT).` : `it was refused (${checked.message}).`);
+  }
+  bytes = checked.raw;
   const yaml = bytes.toString("utf-8");
   const specSha256 = createHash("sha256").update(bytes).digest("hex");
   let raw: unknown;

@@ -24,6 +24,10 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { reanchorShippedSpecPath } from "../src/domain/builtin-startup-files.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
+import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
+import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.js";
+import type { ChildProcess } from "node:child_process";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
 name: ${name}
@@ -89,8 +93,13 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   let reconciler: ReturnType<typeof vi.fn<typeof reconcileSkillLoadout>>;
   // OF-103: the roots a recorded spec source must lie under; the fixture folder by default, narrowed by the rows that pin the re-judge.
   let trustedRoots: string[];
+  // workspaces-ah4: the io the instantiator's judge uses; a row replaces it to stand in a file swapped after the judge's check.
+  let judgeIo: PathJudgeIo;
+  let fifoWriter: ChildProcess | null;
 
   beforeEach(() => {
+    judgeIo = PERMISSIVE_JUDGE_IO;
+    fifoWriter = null;
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "of32-fresh-")));
     trustedRoots = [root];
     releaseA = path.join(root, "releases", "aaaaaaa", "rigs", "team");
@@ -149,7 +158,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
-      specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots },
+      specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, get io() { return judgeIo; } },
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.
       fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
@@ -171,6 +180,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   });
 
   afterEach(() => {
+    if (fifoWriter && fifoWriter.exitCode === null && fifoWriter.signalCode === null) fifoWriter.kill("SIGKILL");
     db.close();
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -293,6 +303,16 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       fs.linkSync(other, path.join(releaseB, "CULTURE.md"));
     }, "startup_source_unavailable", "preflight"],
     ["a required startup file is missing", () => fs.rmSync(path.join(releaseB, "agents", "impl", "guidance", "role.md")), "startup_source_unavailable", "required startup file guidance/role.md"],
+    // workspaces-ah4: the spec itself is read through the guarded reader (SPEC_FILE_KIND), as `rig spec-source set` reads it.
+    ["the spec is over the spec-file size limit", () => fs.writeFileSync(path.join(releaseB, "rig.yaml"), RIG() + "# " + "x".repeat(SPEC_FILE_MAX_BYTES) + "\n"), "startup_source_unavailable", `over the ${SPEC_FILE_MAX_BYTES}-byte limit`],
+    ["the spec became a FIFO after the judge's check", () => {
+      const spec = path.join(releaseB, "rig.yaml");
+      const stand = path.join(root, "stand-rig.yaml");
+      fs.copyFileSync(spec, stand);
+      fs.rmSync(spec);
+      fifoWriter = fifoWithWriter(spec, RIG());
+      judgeIo = judgeSeesRegularFile(spec, stand);
+    }, "startup_source_unavailable", "is not a regular file"],
   ] as const)("refuses with the reason, before stopping anything, when %s", async (_label, damage, code, reason) => {
     const seat = await launchRig();
     retarget("bbbbbbb");

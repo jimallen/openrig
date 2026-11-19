@@ -322,7 +322,7 @@ import type { Node, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember, Startup
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "./runtime-adapter.js";
 import type { SeatSkillProjection, SeatSkillProjectionResult, SeatStartupRead } from "./seat-startup-source.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
-import { judgeSpecSource, type SpecSourceTrust } from "./recorded-spec-source-judge.js";
+import { judgeSpecSource, type SpecSourceTrust, SPEC_SOURCE_REFUSED } from "./recorded-spec-source-judge.js";
 import fs from "node:fs";
 import { resolveConcreteHint } from "./runtime-adapter.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
@@ -2901,14 +2901,20 @@ export class PodRigInstantiator {
       };
     }
 
+    // workspaces-ah4: read through the spec source port the judge reads with (the guarded reader with SPEC_FILE_KIND in production),
+    // so the rule is one at every reader of the recorded spec: a FIFO, a file with more than one hard link or one over the size cap
+    // is refused, never read.
     let specPath: string;
     let yaml: string;
+    const files = this.deps.specSourceTrust.files;
     try {
-      specPath = fs.realpathSync(reanchorShippedSpecPath(specSource));
-      yaml = fs.readFileSync(specPath, "utf-8");
+      specPath = files.realpath(reanchorShippedSpecPath(specSource));
+      yaml = files.readText(specPath);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
-      return unavailable(code === "ENOENT" ? "the file (or a link on its path) no longer exists." : `it could not be read (${code ?? (err as Error).message}).`);
+      return unavailable(code === "ENOENT" ? "the file (or a link on its path) no longer exists."
+        : code === SPEC_SOURCE_REFUSED ? `it was refused (${(err as Error).message}).`
+        : `it could not be read (${code ?? (err as Error).message}).`);
     }
     let raw: unknown;
     try {
