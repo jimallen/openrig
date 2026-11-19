@@ -815,8 +815,8 @@ describe("SuccessorSessionLauncher", () => {
       const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
       expect((res as { message: string }).message).toContain('is running "env"');
-      expect(getPaneCommand.mock.calls.length).toBeGreaterThan(2);
-      expect(getPaneCommand.mock.calls.length).toBeLessThanOrEqual(14);
+      // Exactly the bound the unnamed foreground gets (verify-qa nit): the two quick reads, then ceil(exitTimeoutMs / exitPollMs) = 10 polls.
+      expect(getPaneCommand).toHaveBeenCalledTimes(12);
       expect(launchHarness).not.toHaveBeenCalled();
     });
 
