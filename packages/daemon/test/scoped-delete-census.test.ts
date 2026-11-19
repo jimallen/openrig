@@ -45,6 +45,72 @@ const LISTED: Record<string, { count: number; why: string }> = {
   "daemon/src/domain/skill-catalog.ts|reconcileSkillLoadout|action.target": { count: 1, why: "rollback of this apply: each action.target was written by this call (its original moved to the mkdtemp staging root first) and is restored from that backup" },
   "daemon/src/routes/agent-images.ts|delete(callback)|entry.sourcePath": { count: 1, why: JIM_WORKSPACE },
   "daemon/src/routes/agent-images.ts|post(callback)|entry.sourcePath": { count: 1, why: `${JIM_WORKSPACE} (prune)` },
+  // child_process sites whose command word is not a literal, or child_process functions used as values (CoS rulings 1-2, 2026-11-19)
+  "cli/src/ask-wake.ts|<anonymous>|cmd": { count: 1, why: "runs the wake command buildWakeCommand makes (`codex exec resume ...` or `claude -p --resume ...`); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/bin-wrapper.ts|canLoadInstalledNative|node": { count: 1, why: "re-runs or probes the CLI under a node binary it found; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/bin-wrapper.ts|maybeReexecWithSiblingNode|preferredNode": { count: 1, why: "re-runs or probes the CLI under a node binary it found; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/daemon.ts|readProcessState|execFileSync": { count: 1, why: "node:child_process execFileSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/commands/daemon.ts|spawn|cmd": { count: 1, why: "the daemon command's spawn port: starts the daemon process it is given; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/doctor.ts|exec|c": { count: 2, why: "the doctor's exec port: runs the check command lines doctor builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/doctor.ts|probeNativeSqliteForReal|spawnSync": { count: 1, why: "node:child_process spawnSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/commands/human.ts|realRun|command": { count: 1, why: "the human verb's run port; its one call is `rig-here kernel`; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/preflight.ts|<anonymous>|c": { count: 1, why: "the preflight exec port: runs the check command lines preflight builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/preflight.ts|<anonymous>|execSync": { count: 1, why: "node:child_process execSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/commands/rsi.ts|realRun|command": { count: 1, why: "the rsi verb's run port; its one call is `rig-here rsi`; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/setup.ts|exec|cmd": { count: 1, why: "the setup exec port: runs the check and install command lines setup builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/start.ts|<anonymous>|cmd": { count: 1, why: "the start command's exec port: runs the probe command lines start builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/commands/start.ts|action(callback)|execSync": { count: 1, why: "node:child_process execSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/commands/ui.ts|exec|execFile": { count: 2, why: "node:child_process execFile handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/cross-host-executor.ts|runCrossHostCommand|nodeSpawn": { count: 1, why: "node:child_process nodeSpawn handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/daemon-auto-start.ts|<anonymous>|cmd": { count: 1, why: "the auto-start exec port: runs the probe command lines it builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/daemon-auto-start.ts|prepareDaemonAutoStart|execSync": { count: 1, why: "node:child_process execSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/lib/bundle-source.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/lib/file-transfer.ts|runFileCopy|nodeSpawn": { count: 1, why: "node:child_process nodeSpawn handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/node-runtime-gate.ts|openNativeDatabase|spawnSync": { count: 1, why: "node:child_process spawnSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/shared-tui.ts|<anonymous>|hc": { count: 2, why: "runs the hc binary (hc ls, hc attach) found on PATH; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/system-preflight.ts|quietPreflightExec|cmd": { count: 1, why: "the system preflight's exec: runs the check command lines it builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/terminal-columns.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "cli/src/tmux-health.ts|probeHcInstallAsync|`hc ${HC_VERSION_ARGS.join(\" \")}`": { count: 1, why: "the install probe's injected exec, called with `hc --version` only (HC_VERSION_ARGS, checked at load against HC_CORE_AUTOSTART); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "cli/src/tmux-health.ts|probeHcInstall|`hc ${HC_VERSION_ARGS.join(\" \")}`": { count: 1, why: "the install probe's injected exec, called with `hc --version` only (HC_VERSION_ARGS, checked at load against HC_CORE_AUTOSTART); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/bounded-probe-exec.ts|<anonymous>|cmd": { count: 1, why: "the bounded probe runner: runs the probe command line it is given, in its own process group, under a time limit; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/codex-resume.ts|<anonymous>|execSync": { count: 1, why: "node:child_process execSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/adapters/codex-resume.ts|runSyncSite(callback)|cmd": { count: 1, why: "runs the codex version / resume probe command line it builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/codex-runtime-adapter.ts|defaultProfilePreflight|execSync": { count: 1, why: "node:child_process execSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/adapters/codex-runtime-adapter.ts|runSyncSite(callback)|cmd": { count: 1, why: "runs the codex profile preflight command line it builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/hc-core-watch.ts|<anonymous>|options.hcPath ?? \"hc\"": { count: 1, why: "runs `<hc> server start` with the configured hc path; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/hc-runtime-requirements.ts|probeCodexVersion(callback)|execFile": { count: 1, why: "node:child_process execFile handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/adapters/native-inbox-os.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/adapters/pi-runner.ts|piLaunchCapabilityError(callback)|command": { count: 1, why: "runs the pi runtime command (its launch, a capability probe, `--version`); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/pi-runner.ts|run|file": { count: 1, why: "runs the pi runtime command (its launch, a capability probe, `--version`); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/pi-runner.ts|spawnChild|command": { count: 1, why: "runs the pi runtime command (its launch, a capability probe, `--version`); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/preflight-exec.ts|<module>|exec": { count: 1, why: "node:child_process exec promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/adapters/seat-runtime-probe.ts|<anonymous>|file": { count: 1, why: "runs a seat runtime's resolved executable with `--version`; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/seat-runtime-probe.ts|<anonymous>|resolved.path": { count: 1, why: "runs a seat runtime's resolved executable with `--version`; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/adapters/tmux-exec.ts|<module>|exec": { count: 1, why: "node:child_process exec promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/adapters/tmux-exec.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/domain/bootstrap-orchestrator.ts|BootstrapOrchestrator.handlePodAwareSpec|execSync": { count: 1, why: "node:child_process execSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/domain/bootstrap-orchestrator.ts|runSyncSite(callback)|cmd": { count: 1, why: "runs the runtime version probe command lines the bootstrap builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/claude-managed-launch.ts|<anonymous>|context.executable": { count: 1, why: "runs the managed claude executable with `--help`; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/codex-daemon-support.ts|probeCodexDaemonSupport(callback)|execFile": { count: 1, why: "node:child_process execFile handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/domain/codex-profile-preflight.ts|verifyCodexProfileLoads|cmd": { count: 1, why: "runs the codex profile check command line it builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/codex-thread-id.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/domain/execution-view.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/domain/kernel-boot.ts|defaultProbeRuntimes|exec": { count: 2, why: "node:child_process exec handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/domain/native-process-executable.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/domain/provider/claude-auth-status-reader.ts|<anonymous>|file": { count: 1, why: "runs the claude executable with `auth status --json`; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/rigspec-preflight.ts|piVersionWarning|RUNTIME_COMMANDS[\"pi\"]!": { count: 1, why: "runs a runtime's own command (RUNTIME_COMMANDS) to read its version; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/rigspec-preflight.ts|verifyOmpRuntimeAvailable|RUNTIME_COMMANDS[\"omp\"]!": { count: 1, why: "runs a runtime's own command (RUNTIME_COMMANDS) to read its version; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/terminal/herdr-app-provider.ts|<anonymous>|file": { count: 1, why: "runs the herdr app binary (ls, do <command>); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/terminal/herdr-app-provider.ts|do|binary": { count: 1, why: "runs the herdr app binary (ls, do <command>); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/terminal/herdr-app-provider.ts|ls|binary": { count: 1, why: "runs the herdr app binary (ls, do <command>); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/domain/tmux-option-defaults.ts|runSyncSite(callback)|`command -v ${bin}`": { count: 1, why: "runs `command -v <bin>` to find a binary; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/routes/rigspec.ts|post(callback)|execSync": { count: 1, why: "node:child_process execSync handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/routes/rigspec.ts|runSyncSite(callback)|cmd": { count: 1, why: "runs the runtime version probe command lines the route builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "daemon/src/startup.ts|<anonymous>|cmd": { count: 1, why: "the ask service's exec port (startup.ts composition root): runs the wake command it is given; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "tui/src/main.ts|<anonymous>|cliExecutable": { count: 3, why: "runs the rig CLI's own executable (config get, crash-cart, daemon start); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "tui/src/main.ts|performCrashCart|cliExecutable": { count: 1, why: "runs the rig CLI's own executable (config get, crash-cart, daemon start); its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "tui/src/specs/launch.ts|<anonymous>|command.executable": { count: 1, why: "runs the spec launch's executable (the rig CLI) with the launch arguments; its command word is not a literal, so it is listed (CoS ruling 2)" },
+  "tui/src/terminals/open-window.ts|openTerminalInWindow|execFile": { count: 1, why: "node:child_process execFile handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
 };
 
 /** Non-recursive forced deletes in product sources, by file. */
@@ -68,6 +134,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     const files = perRoot.flatMap((r) => r.files);
     const scans = files.map((f) => ({ file: relative(PACKAGES, f).replace(/\\/g, "/"), scan: scanDeletes(relative(PACKAGES, f).replace(/\\/g, "/"), readFileSync(f, "utf8")) }));
     const found = scans.flatMap((x) => x.scan.recursive);
+    // CoS ruling 3: eval and Function / new Function are refused in product sources (none existed when this was added).
+    expect(scans.filter((x) => x.scan.dynamicCode > 0).map((x) => x.file), "eval / new Function in product sources").toEqual([]);
     const single = Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle]));
     expect(single, "non-recursive forced deletes, by file (verify-sec F2: kept in the global census)").toEqual(SINGLE_SRC);
     const unprovable: Record<string, number> = {};
@@ -113,6 +181,21 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     ["rm --recursive", `function f(p: string) { execFileSync("rm", ["--recursive", p]); }`, [[`["--recursive", p]`, false]]],
     ["/bin/rm -rf", `function f(p: string) { execFileSync("/bin/rm", ["-rf", p]); }`, [[`["-rf", p]`, false]]],
     ["rm in a shell string", `function f(p: string) { execSync("rm -rf " + p); }`, [[`"rm -rf " + p`, false]]],
+    // verify-sec (2nd re-review): every other way to reach a delete counts as a tree delete (CoS rulings 1-2)
+    ["an import alias of rmSync", `import { rmSync as deleteTree } from "node:fs"; function f() { const d = mkdtempSync(p); deleteTree(d, { recursive: true }); }`, [["deleteTree(d, { recursive: true })", false]]],
+    ["a computed member on fs", `import fs from "node:fs"; function f(p: string) { fs["rmSync"](p, { recursive: true }); }`, [[`fs["rmSync"](p, { recursive: true })`, false]]],
+    ["a computed key on fs", `import * as fs from "node:fs"; function f(p: string, k: "rmSync") { fs[k](p); }`, [["fs[k](p)", false]]],
+    ["rmSync through .call", `import fs from "node:fs"; function f(p: string) { fs.rmSync.call(fs, p, { recursive: true }); }`, [["fs.rmSync", false]]],
+    ["rmSync handed on as a value", `import fs from "node:fs"; function f(p: string) { [p].forEach(fs.rmSync); }`, [["fs.rmSync", false]]],
+    ["a destructured rm from fs/promises", `import fsp from "node:fs/promises"; const { rm } = fsp; async function f(p: string) { await rm(p, { force: true }); }`, [["rm", false]]],
+    ["a rimraf import under any name", `import nuke from "rimraf"; function f(p: string) { nuke(p); }`, [["nuke(p)", false]]],
+    ["a const command word that is rm", `import { execFileSync } from "node:child_process"; const command = "rm"; function f(p: string) { execFileSync(command, ["-rf", p]); }`, [[`["-rf", p]`, false]]],
+    ["a template command line", `import { execSync } from "node:child_process"; const command = "rm"; function f(p: string) { execSync(\`\${command} -rf \${p}\`); }`, [["`${command} -rf ${p}`", false]]],
+    ["an aliased child_process call with a computed command", `import { execFileSync as run } from "node:child_process"; function f(c: string) { run(c, []); }`, [["c", false]]],
+    ["a child_process function as a value", `import { execFile } from "node:child_process"; import { promisify } from "node:util"; const go = promisify(execFile);`, [["execFile", false]]],
+    ["process.execPath is node, not a delete", `import { execFileSync } from "node:child_process"; function f(a: string[]) { execFileSync(process.execPath, a); }`, []],
+    ["a const command word that is not rm", `import { execFileSync } from "node:child_process"; const node = "node"; function f() { execFileSync(node, ["-v"]); }`, []],
+    ["a command word given two values is not a literal", `import { execFileSync } from "node:child_process"; let c = "node"; c = pick(); function f() { execFileSync(c, ["-v"]); }`, [["c", false]]],
     ["rm with a computed operand", `function f(p: string) { execFileSync("rm", ["-f", p]); }`, [[`["-f", p]`, false]]],
   ] as const)("%s", (_name, body, want) => {
     expect(keyOf(body)).toEqual(want);
@@ -123,9 +206,10 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(scanDeletes("a.ts", body).recursive.map((d) => d.key)).toEqual(["a.ts|Store.wipe|this.dir(seat)", "a.ts|removeDir|p"]);
     expect(scanDeletes("a.ts", body).forcedSingle).toBe(0);
     expect(scanDeletes("a.ts", `rmSync(f, { force: true }); rmSync(g, { force: true });`).forcedSingle).toBe(2);
+    expect(scanDeletes("a.ts", `eval("1"); new Function("return 1"); Function("x");`).dynamicCode).toBe(3); // CoS ruling 3
     // a literal rm -f of one file is a single forced delete, not a tree one (verify-sec F2)
-    expect(scanDeletes("a.ts", `execFileSync("rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1 });
-    expect(scanDeletes("a.ts", `execFileSync("/bin/rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1 }); // a path to rm is rm
+    expect(scanDeletes("a.ts", `execFileSync("rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0 });
+    expect(scanDeletes("a.ts", `execFileSync("/bin/rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0 }); // a path to rm is rm
     // every word literal: --recursive alone decides it
     expect(scanDeletes("a.ts", `execFileSync("rm", ["--recursive", "/tmp/x"]);`).recursive.map((d) => d.provable)).toEqual([false]);
   });

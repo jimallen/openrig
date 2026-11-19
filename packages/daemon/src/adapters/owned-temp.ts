@@ -3,6 +3,10 @@
 // directory with mkdtemp and records its real path and its identity (device and inode); removeOwnedTemp deletes only a recorded
 // directory, or a path strictly inside one, while the directory at that path is still the one it made, and refuses anything else
 // before any filesystem change, so a wrong or widened path, or a directory put in its place, cannot be reached (verify-sec F3).
+//
+// Accepted residual (CoS ruling, 2026-11-19): between the identity check (lstat) and the remover's use of the path, a process of the
+// same user could swap the directory. That process could delete the target directly anyway, so the window adds no reach; it is out
+// of scope. The same holds for the bundle resolvers' cleanup (domain/bundle-source-resolver.ts).
 import fs from "node:fs";
 import nodePath from "node:path";
 

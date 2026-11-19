@@ -16,11 +16,21 @@ export interface RecursiveDelete {
   provable: boolean;
 }
 
-export interface DeleteCensus { recursive: RecursiveDelete[]; forcedSingle: number }
+export interface DeleteCensus {
+  recursive: RecursiveDelete[];
+  forcedSingle: number;
+  /** eval(...) and Function / new Function(...) occurrences: refused in product sources (CoS ruling 3). */
+  dynamicCode: number;
+}
 
 const FS_DELETES = new Set(["rmSync", "rm", "rmdirSync", "rmdir"]);
 const TREE_DELETES = /^(rimraf|rimrafSync|trash|trashSync)$/;
 const SPAWNS = new Set(["spawn", "spawnSync", "exec", "execSync", "execFile", "execFileSync"]);
+/** Modules whose delete functions the census reads, and the delete modules whose every export is a tree delete. */
+const FS_MODULES = /^(node:)?fs(\/promises)?$/;
+const CHILD_PROCESS = /^(node:)?child_process$/;
+const DELETE_MODULES = /^(rimraf|trash|del)$/;
+const CP_FUNCTIONS = new Set([...SPAWNS, "fork"]);
 const MKDTEMP = new Set(["mkdtempSync", "mkdtemp"]);
 const JOINS = new Set(["join", "resolve"]);
 
@@ -189,12 +199,13 @@ const TREE_COMMANDS = /(^|[^\w-])(rimraf|trash|gio)([^\w-]|$)/;
  * word a literal), or null (no delete command in it). FAIL CLOSED (verify-sec F2): `rm --recursive`, `/bin/rm -rf`, an rm whose
  * options are computed, and rimraf / trash / gio trash all count as tree deletes.
  */
-function shellDelete(call: ts.CallExpression, source: ts.SourceFile): "tree" | "single" | null {
-  const text = call.arguments.map((a) => a.getText(source)).join(" ");
+function shellDelete(call: ts.CallExpression, source: ts.SourceFile, firstWord?: string): "tree" | "single" | null {
+  const text = [firstWord ?? "", ...call.arguments.map((a) => a.getText(source))].join(" ");
   if (TREE_COMMANDS.test(text)) return "tree";
   // The words of the command: string literals in an args array, or a command string split on spaces.
   const words: Array<string | null> = []; // null: a word that is not a literal
-  for (const a of call.arguments) {
+  for (const [i, a] of call.arguments.entries()) {
+    if (i === 0 && firstWord !== undefined) { words.push(...firstWord.split(/\s+/).filter(Boolean)); continue; } // the resolved command word
     const x = bare(a);
     if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)) words.push(...x.text.split(/\s+/).filter(Boolean));
     else if (ts.isArrayLiteralExpression(x)) for (const el of x.elements) {
@@ -214,35 +225,159 @@ function shellDelete(call: ts.CallExpression, source: ts.SourceFile): "tree" | "
   return "single";
 }
 
-/** The recursive deletes in one source, and how many non-recursive forced deletes (single entries) it has. */
+/**
+ * The recursive deletes in one source, and how many non-recursive forced deletes (single entries) it has.
+ *
+ * FAIL CLOSED on how a delete is reached (verify-sec, second re-review; CoS rulings 1-2). A delete primitive (fs rm / rmSync / rmdir /
+ * rmdirSync, from fs or fs/promises, and every export of rimraf, trash or del) is read as a delete only in a recognised direct call:
+ * `rmSync(...)` under its own name, or `<x>.rmSync(...)`. Every other reach counts as an unprovable tree delete: an import alias, a
+ * destructured binding, a computed member (`fs["rmSync"]`, `fs[k]` on an fs binding), `.call` / `.apply` / `.bind`, or the function
+ * handed on as a value. A child_process function (resolved through its import, aliased or not, or a namespace / default / require
+ * binding) whose command word is not a string literal is an unprovable tree delete too; one used as a value is as well.
+ */
 export function scanDeletes(fileName: string, text: string): DeleteCensus {
   const source = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true);
   const recursive: RecursiveDelete[] = [];
   let forcedSingle = 0;
-  const add = (call: ts.CallExpression, target: ts.Expression | undefined, provable: boolean): void => {
-    const t = target ? target.getText(source).replace(/\s+/g, " ") : "";
+  let dynamicCode = 0;
+  const add = (site: ts.Node, target: ts.Expression | undefined, provable: boolean, callee?: string): void => {
+    const t = target ? target.getText(source).replace(/\s+/g, " ") : site.getText(source).replace(/\s+/g, " ").slice(0, 120);
     recursive.push({
-      key: `${fileName}|${enclosingName(call, source)}|${t}`,
-      line: source.getLineAndCharacterOfPosition(call.getStart(source)).line + 1,
-      callee: calleeName(call), target: t, provable,
+      key: `${fileName}|${enclosingName(site, source)}|${t}`,
+      line: source.getLineAndCharacterOfPosition(site.getStart(source)).line + 1,
+      callee: callee ?? (ts.isCallExpression(site) ? calleeName(site) : site.getText(source).slice(0, 40)), target: t, provable,
     });
   };
+
+  // Bindings that name a module of interest: fs namespaces, child_process namespaces, and imported functions (local -> imported name).
+  const fsNs = new Set<string>(); const cpNs = new Set<string>();
+  const destructured = new Set<ts.Node>(); // each destructured delete or spawn binding is one listed site
+  const deleteFns = new Map<string, string>(); // local name -> the delete function it is (from fs, or any export of a delete module)
+  const cpFns = new Map<string, string>(); // local name -> the child_process function it is
+  const moduleOf = (e: ts.Expression | undefined): string | null => {
+    const x = e ? bare(e) : undefined;
+    if (x && ts.isCallExpression(x) && (ts.isIdentifier(x.expression) && x.expression.text === "require" || x.expression.kind === ts.SyntaxKind.ImportKeyword)
+      && x.arguments[0] && ts.isStringLiteral(x.arguments[0])) return x.arguments[0].text;
+    if (x && ts.isIdentifier(x)) return fsNs.has(x.text) ? "fs" : cpNs.has(x.text) ? "child_process" : null;
+    if (x && ts.isPropertyAccessExpression(x) && x.name.text === "promises" && moduleOf(x.expression) !== null && FS_MODULES.test(moduleOf(x.expression)!)) return "fs/promises";
+    return null;
+  };
+  const bindModule = (local: string, mod: string, imported: string | null): void => {
+    if (FS_MODULES.test(mod)) { if (imported === null) fsNs.add(local); else if (FS_DELETES.has(imported)) deleteFns.set(local, imported); }
+    else if (CHILD_PROCESS.test(mod)) { if (imported === null) cpNs.add(local); else if (CP_FUNCTIONS.has(imported)) cpFns.set(local, imported); }
+    else if (DELETE_MODULES.test(mod)) deleteFns.set(local, imported ?? "default");
+  };
+  const collect = (n: ts.Node): void => {
+    if (ts.isImportDeclaration(n) && ts.isStringLiteral(n.moduleSpecifier) && n.importClause) {
+      const mod = n.moduleSpecifier.text; const c = n.importClause;
+      if (c.name) bindModule(c.name.text, mod, DELETE_MODULES.test(mod) ? "default" : null);
+      if (c.namedBindings && ts.isNamespaceImport(c.namedBindings)) bindModule(c.namedBindings.name.text, mod, null);
+      if (c.namedBindings && ts.isNamedImports(c.namedBindings)) for (const el of c.namedBindings.elements) bindModule(el.name.text, mod, (el.propertyName ?? el.name).text);
+    }
+    if (ts.isVariableDeclaration(n) && n.initializer) {
+      const mod = moduleOf(n.initializer);
+      if (mod !== null && ts.isIdentifier(n.name)) bindModule(n.name.text, mod, null);
+      if (mod !== null && ts.isObjectBindingPattern(n.name)) for (const el of n.name.elements) {
+        const imported = el.propertyName ? el.propertyName.getText(source) : ts.isIdentifier(el.name) ? el.name.text : "";
+        if (ts.isIdentifier(el.name)) bindModule(el.name.text, mod, imported);
+        if ((FS_MODULES.test(mod) && FS_DELETES.has(imported) || CHILD_PROCESS.test(mod) && CP_FUNCTIONS.has(imported)) && !destructured.has(el)) {
+          destructured.add(el);
+          add(el, undefined, false, `destructured ${imported}`);
+        }
+      }
+    }
+    ts.forEachChild(n, collect);
+  };
+  collect(source);
+  collect(source); // a second pass sees bindings made from bindings declared later in the file
+
+  const isImportName = (id: ts.Identifier): boolean => ts.isImportSpecifier(id.parent) || ts.isImportClause(id.parent) || ts.isNamespaceImport(id.parent)
+    || (ts.isBindingElement(id.parent) && (id.parent.name === id || id.parent.propertyName === id)) || (ts.isVariableDeclaration(id.parent) && id.parent.name === id)
+    // a property or member NAME is not a reference (`{ spawn: ... }`, `spawn() {}`, `spawn: SpawnFn`); a shorthand `{ spawn }` is, and counts
+    || ((ts.isPropertyAssignment(id.parent) || ts.isMethodDeclaration(id.parent) || ts.isPropertyDeclaration(id.parent) || ts.isPropertySignature(id.parent)
+      || ts.isMethodSignature(id.parent) || ts.isGetAccessorDeclaration(id.parent) || ts.isSetAccessorDeclaration(id.parent)) && id.parent.name === id)
+    || (ts.isParameter(id.parent) && id.parent.name === id) || (ts.isFunctionDeclaration(id.parent) && id.parent.name === id);
+  const directCallee = (n: ts.Node): ts.CallExpression | null => ts.isCallExpression(n.parent) && n.parent.expression === n ? n.parent : null;
+
+  const classify = (call: ts.CallExpression, fn: string): void => {
+    if (FS_DELETES.has(fn)) {
+      if (recursiveOption(call.arguments[1]) === "yes") add(call, call.arguments[0], call.arguments[0] ? provableTarget(call.arguments[0]) : false);
+      else if (call.arguments[1]) forcedSingle++;
+    } else add(call, call.arguments[0], call.arguments[0] ? provableTarget(call.arguments[0]) : false); // rimraf / trash / del
+  };
+  /** The command word as a literal (CoS ruling 2, narrowed 17:46Z): a string literal; process.execPath (node, never a delete); or a name
+   *  whose only value anywhere is one string literal (traced fail closed by valuesOf). Null for anything else. */
+  const commandWord = (e: ts.Expression | undefined): string | null => {
+    const x = e ? bare(e) : undefined;
+    if (!x) return null;
+    if (ts.isStringLiteral(x) || ts.isNoSubstitutionTemplateLiteral(x)) return x.text;
+    if (ts.isPropertyAccessExpression(x) && ts.isIdentifier(x.expression) && x.expression.text === "process" && x.name.text === "execPath") return "node";
+    if (ts.isIdentifier(x)) {
+      const scope = declaringScope(x, x.text);
+      const values = scope ? valuesOf(scope, x.text) : null;
+      const only = values && values.length === 1 ? bare(values[0]!) : undefined;
+      if (only && (ts.isStringLiteral(only) || ts.isNoSubstitutionTemplateLiteral(only))) return only.text;
+    }
+    return null;
+  };
+  const spawned = (call: ts.CallExpression): void => {
+    const word = commandWord(call.arguments[0]);
+    if (word === null) { add(call, call.arguments[0], false); return; } // ruling 2: a command word it cannot read is listed
+    const how = shellDelete(call, source, word);
+    if (how === "tree") add(call, call.arguments[1] ?? call.arguments[0], false);
+    else if (how === "single") forcedSingle++;
+  };
+
   const visit = (n: ts.Node): void => {
-    if (ts.isCallExpression(n)) {
-      const name = calleeName(n);
-      if (FS_DELETES.has(name) && n.arguments.length >= 1 && !(ts.isPropertyAccessExpression(n.expression) && /^(db|database|client|map|set)$/i.test(n.expression.expression.getText(source)))) {
-        if (recursiveOption(n.arguments[1]) === "yes") add(n, n.arguments[0], provableTarget(n.arguments[0]!));
-        else if (n.arguments[1]) forcedSingle++;
-      } else if (TREE_DELETES.test(name) && n.arguments.length >= 1) {
-        add(n, n.arguments[0], provableTarget(n.arguments[0]!));
-      } else if (SPAWNS.has(name)) {
-        const how = shellDelete(n, source);
-        if (how === "tree") add(n, n.arguments[1] ?? n.arguments[0], false); // a shell delete's target is never traced
+    if (ts.isTypeNode(n)) return;
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && (n.expression.text === "eval" || n.expression.text === "Function")) dynamicCode++;
+    if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "Function") dynamicCode++;
+    if (ts.isIdentifier(n) && !isImportName(n)) {
+      const del = deleteFns.get(n.text); const cp = cpFns.get(n.text);
+      const asMember = ts.isPropertyAccessExpression(n.parent) && n.parent.name === n;
+      if (!asMember && del !== undefined) {
+        const call = directCallee(n);
+        if (call && n.text === del && FS_DELETES.has(del)) classify(call, del); // rmSync(...) under its own name
+        else if (call && TREE_DELETES.test(n.text) && n.text === del) classify(call, n.text); // rimraf(...) imported as itself
+        else add(call ?? n, undefined, false, `${n.text} (${del})`); // an alias, another name for a delete module's export, or a value
+      } else if (!asMember && cp !== undefined) {
+        const call = directCallee(n);
+        if (call) spawned(call); else add(n, undefined, false, `${n.text} (child_process ${cp}) as a value`);
+      } else if (!asMember) {
+        // Not bound by an import this file shows: a delete or spawn name called directly still counts (fail closed).
+        const call = directCallee(n);
+        if (call && FS_DELETES.has(n.text) && call.arguments.length >= 1) classify(call, n.text);
+        else if (call && TREE_DELETES.test(n.text) && call.arguments.length >= 1) classify(call, n.text);
+        else if (call && CP_FUNCTIONS.has(n.text)) spawned(call);
+      }
+    }
+    if (ts.isPropertyAccessExpression(n)) {
+      const name = n.name.text; const call = directCallee(n);
+      const onCp = ts.isIdentifier(n.expression) && cpNs.has(n.expression.text) || moduleOf(n.expression) !== null && CHILD_PROCESS.test(moduleOf(n.expression)!);
+      if (FS_DELETES.has(name) && !(/^(db|database|client|map|set)$/i.test(n.expression.getText(source)))) {
+        if (call) { if (call.arguments.length >= 1) classify(call, name); }
+        else add(n, undefined, false, `${name} not called directly`); // .call / .apply / .bind, or handed on
+      } else if (onCp && CP_FUNCTIONS.has(name)) {
+        if (call) spawned(call); else add(n, undefined, false, `child_process ${name} as a value`);
+      } else if (call && SPAWNS.has(name) && !onCp) {
+        // an exec / spawn name on something not known to be child_process: only an rm it can see counts
+        const how = shellDelete(call, source);
+        if (how === "tree") add(call, call.arguments[1] ?? call.arguments[0], false);
         else if (how === "single") forcedSingle++;
       }
     }
+    if (ts.isElementAccessExpression(n)) {
+      const k = n.argumentExpression;
+      const literal = ts.isStringLiteral(k) || ts.isNoSubstitutionTemplateLiteral(k) ? k.text : null;
+      const onFs = ts.isIdentifier(n.expression) && fsNs.has(n.expression.text) || (moduleOf(n.expression) ?? "").match(FS_MODULES) !== null;
+      const onCp = ts.isIdentifier(n.expression) && cpNs.has(n.expression.text);
+      if ((literal !== null && (FS_DELETES.has(literal) || CP_FUNCTIONS.has(literal) && onCp)) || (literal === null && (onFs || onCp))) {
+        add(directCallee(n) ?? n, undefined, false, `computed member ${n.getText(source).slice(0, 40)}`);
+      }
+    }
+    if (ts.isCallExpression(n) && !ts.isPropertyAccessExpression(n.expression) && !ts.isIdentifier(n.expression)) { /* e.g. (0, fs.rmSync)(...): its member is seen above */ }
     ts.forEachChild(n, visit);
   };
   visit(source);
-  return { recursive, forcedSingle };
+  return { recursive, forcedSingle, dynamicCode };
 }
