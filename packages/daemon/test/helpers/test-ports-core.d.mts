@@ -16,6 +16,11 @@ export interface ClaimOptions {
   /** How many offers to try before giving up. */
   attempts?: number;
 }
+/** How many entries one claimTestPort call sweeps at most (workspaces-bd1). */
+export declare const SWEEP_MAX_PER_CALL: number;
+/** Removes up to `limit` leftovers from the claims folder: claims proved dead by claimPort's rule, and temp files older than the grace.
+ *  Single regular files only, never recursive. Returns how many it removed. */
+export declare function sweepDeadClaims(limit?: number): number;
 /** A loopback port for something that binds it later, or that must stay refused: claimed for this process until it exits or releases it. */
 export declare function claimTestPort(opts?: ClaimOptions): Promise<number>;
 /** The same, for a caller that cannot await: runs the probe in a child process. */

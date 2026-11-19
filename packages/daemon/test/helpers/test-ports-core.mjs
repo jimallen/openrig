@@ -14,7 +14,7 @@
 // What it cannot stop: a process that does not use this helper (an in-process server's own listen(0), anything outside the suites)
 // taking the number in the window. It closes the case that was measured: one test process against another.
 import { spawnSync } from "node:child_process";
-import { linkSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { linkSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -93,15 +93,61 @@ export function claimPort(port) {
   if (seen.state === "absent") return false;   // released meanwhile: the next offer will do
   if (seen.state === "held" && (seen.owner === process.pid || alive(seen.owner))) return false;
   if (seen.state === "unreadable" && seen.ageMs < CLAIM_WRITE_GRACE_MS) return false;
-  // A dead claimant's file: move it aside first. Only one reclaimer's rename succeeds; a claim made live meanwhile is put back.
+  if (!takeAsideIfDead(file)) return false;
+  if (create(file)) { remember(port); return true; }
+  return false;
+}
+
+/** Removes a dead claimant's file (a pid that is gone, or empty or not a pid past CLAIM_WRITE_GRACE_MS): moved aside first, so only one
+ *  remover's rename succeeds, then judged again; a claim made live meanwhile is put back. True when the file was removed. claimPort and
+ *  sweepDeadClaims share it, so the two cannot disagree on what is dead. */
+function takeAsideIfDead(file) {
   const aside = `${file}.stale-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try { renameSync(file, aside); } catch { return false; }
   const moved = claimState(aside);
-  const stillHeld = (moved.state === "held" && alive(moved.owner)) || (moved.state === "unreadable" && moved.ageMs < CLAIM_WRITE_GRACE_MS);
-  if (stillHeld) { try { linkSync(aside, file); } catch { /* a newer claim is already there */ } unlinkSync(aside); return false; }
-  unlinkSync(aside);
-  if (create(file)) { remember(port); return true; }
-  return false;
+  const stillHeld = moved.state === "absent" || (moved.state === "held" && (moved.owner === process.pid || alive(moved.owner)))
+    || (moved.state === "unreadable" && moved.ageMs < CLAIM_WRITE_GRACE_MS);
+  if (stillHeld) { try { linkSync(aside, file); } catch { /* a newer claim is already there */ } try { unlinkSync(aside); } catch { /* gone */ } return false; }
+  try { unlinkSync(aside); } catch { /* gone */ }
+  return true;
+}
+
+/** How many entries of the claims folder one claimTestPort call sweeps at most (workspaces-bd1): the folder drains over calls, and no
+ *  call pays for all of it. */
+export const SWEEP_MAX_PER_CALL = 64;
+
+const PORT_NAME = /^[1-9][0-9]*$/;
+const TEMP_NAME = /^[1-9][0-9]*\.(writing|stale)-[0-9]+-[0-9a-z]+$/;
+
+/**
+ * workspaces-bd1: removes up to `limit` leftovers from the claims folder, each a single regular file it judged, never a folder and never
+ * recursively. A test process killed before its exit hook leaves its claims (measured on Sparky 2026-11-19: 6,249 of 6,298 claims were a
+ * dead pid's, plus 118 temp files), and claimPort reclaims one only when an offer lands on it. Removed:
+ *  - a claim the claimPort rule proves dead (takeAsideIfDead: a pid that is gone, or empty or not a pid past CLAIM_WRITE_GRACE_MS);
+ *  - a `<port>.writing-<pid>-<id>` or `<port>.stale-<pid>-<id>` temp file older than CLAIM_WRITE_GRACE_MS (a writer or a remover that died).
+ * Kept: a live or own claim, a fresh unreadable claim, a fresh temp file, and anything else (a folder, a link, a name it does not know).
+ * Returns how many files it removed.
+ */
+export function sweepDeadClaims(limit = SWEEP_MAX_PER_CALL) {
+  let names;
+  try { names = readdirSync(TEST_PORT_CLAIMS_DIR); } catch { return 0; }
+  let removed = 0;
+  for (const name of names) {
+    if (removed >= limit) break;
+    const file = join(TEST_PORT_CLAIMS_DIR, name);
+    let st;
+    try { st = lstatSync(file); } catch { continue; }
+    if (!st.isFile()) continue;
+    if (PORT_NAME.test(name)) {
+      const seen = claimState(file);
+      const dead = (seen.state === "held" && seen.owner !== process.pid && !alive(seen.owner))
+        || (seen.state === "unreadable" && seen.ageMs >= CLAIM_WRITE_GRACE_MS);
+      if (dead && takeAsideIfDead(file)) removed += 1;
+    } else if (TEMP_NAME.test(name) && Date.now() - st.mtimeMs >= CLAIM_WRITE_GRACE_MS) {
+      try { unlinkSync(file); removed += 1; } catch { /* gone */ }
+    }
+  }
+  return removed;
 }
 
 function remember(port) {
@@ -124,6 +170,7 @@ export function releasePort(port) {
  * process so no other test process using this helper is handed it until this process exits (or releases it).
  */
 export async function claimTestPort(opts = {}) {
+  sweepDeadClaims();
   const probe = opts.probe ?? probeFreePort;
   const attempts = opts.attempts ?? 50;
   for (let i = 0; i < attempts; i += 1) {
@@ -135,6 +182,7 @@ export async function claimTestPort(opts = {}) {
 
 /** The same, for a caller that cannot await: runs the probe in a child process. */
 export function claimTestPortSync() {
+  sweepDeadClaims();
   for (let i = 0; i < 50; i += 1) {
     const port = Number(spawnSync(process.execPath, ["-e", "const s=require('node:net').createServer();s.listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})"], { encoding: "utf8" }).stdout.trim());
     if (!Number.isInteger(port) || port <= 0) continue;
