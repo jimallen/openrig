@@ -78,6 +78,11 @@ describe("workspaces-c2q: a wait's test must outlast the wait at the load ceilin
     expect(waitBound(7_000 / MAX_LOAD_SCALE).baseMs).toBe(1_750);
   }, 7_000);
 
+  it("a test with no timeout (0: vitest never ends it, measured on 4.1.12) holds any bound", () => {
+    expect(TestRunner.getCurrentTest()?.timeout).toBe(0);
+    expect(waitBound(60_000).baseMs).toBe(60_000);
+  }, 0);
+
   it("a bound with an injected clock is a test of the bound, not a wait, and is not checked", () => {
     expect(waitBound(60_000, reading(0), () => 0).ms).toBe(60_000);
   }, 7_000);
