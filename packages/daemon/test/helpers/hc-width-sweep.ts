@@ -28,7 +28,7 @@ function ask(items) {
 (async () => {
   if (seqs) {
     await ask(seqs);
-    fs.writeFileSync(out, JSON.stringify(got.map((c) => c - 2)));
+    fs.writeFileSync(out + ".part", JSON.stringify(got.map((c) => c - 2))); fs.renameSync(out + ".part", out);
   } else {
     const widths = Buffer.alloc(0x110000, 255);
     let items = [], cps = [];
@@ -39,11 +39,29 @@ function ask(items) {
       if (items.length >= 400) await flush();
     }
     await flush();
-    fs.writeFileSync(out, widths);
+    fs.writeFileSync(out + ".part", widths); fs.renameSync(out + ".part", out);
   }
   setInterval(() => undefined, 1000);
 })();
 `;
+
+/** workspaces-7ra: wait until `out` holds a COMPLETE result, then return it. A file that exists is not a result: the probe once
+ *  wrote it in place (writeFileSync creates the file, then writes 1.1 MB), so under full-suite load the reader could take the
+ *  file while it was still being written. The probe now renames a finished file into place; this check also refuses a partial
+ *  one, whoever wrote it. */
+export async function waitForProbeResult(out: string, complete: (bytes: Buffer) => boolean, what: string, timeoutMs: number): Promise<Buffer> {
+  return until(async () => {
+    try { const bytes = fs.readFileSync(out); return complete(bytes) ? bytes : null; } catch { return null; }
+  }, (v) => v !== null, what, timeoutMs) as Promise<Buffer>;
+}
+
+/** The sweep's result is one byte per code point, U+0000..U+10FFFF. */
+export const isCompleteSweep = (bytes: Buffer): boolean => bytes.length === 0x110000;
+
+/** A sequence probe's result is a JSON array with one width per sequence asked. */
+export const isCompleteSequences = (count: number) => (bytes: Buffer): boolean => {
+  try { const v: unknown = JSON.parse(bytes.toString("utf8")); return Array.isArray(v) && v.length === count; } catch { return false; }
+};
 
 let probes = 0;
 async function runProbe(scratch: HcScratch, name: string, seqs: string[] | null, timeoutMs: number): Promise<Buffer> {
@@ -56,8 +74,8 @@ async function runProbe(scratch: HcScratch, name: string, seqs: string[] | null,
     env: { PATH: path.dirname(process.execPath), PROBE_OUT: out, ...(seqs ? { PROBE_SEQS: JSON.stringify(seqs) } : {}) },
     no_parent: true, no_notify: true, outlive_parent: true,
   });
-  await until(async () => fs.existsSync(out), (v) => v, `the width probe ${name} to finish`, timeoutMs);
-  return fs.readFileSync(out);
+  const complete = seqs ? isCompleteSequences(seqs.length) : isCompleteSweep;
+  return waitForProbeResult(out, complete, `the width probe ${name} to finish`, timeoutMs);
 }
 
 /** The core's width of every code point: index = code point, value 0, 1 or 2; 255 for a code point not asked (below U+0020, DEL, C1, surrogates). */
