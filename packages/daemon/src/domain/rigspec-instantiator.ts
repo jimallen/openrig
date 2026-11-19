@@ -9,7 +9,7 @@ import {
   type ResolvedPolicyAttachment,
 } from "./permission-policy/policy-ref.js";
 import { describePdaHolder, type RigRepository } from "./rig-repository.js";
-import type { PdaBinding } from "../adapters/pda-runner-protocol.js";
+import type { PdaBinding } from "./runner-vocabulary.js";
 import { checkRunningNameGuard, confirmStoppedGenerations, goneGenerationRefusal, lifecycleHeldOf, makeRunningSessionCounter, setOff } from "./running-name-guard.js";
 import { shellWord } from "./active-occupant.js";
 import type { SessionRegistry } from "./session-registry.js";

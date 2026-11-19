@@ -4,7 +4,7 @@ import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivity, PersistedEvent } from "./types.js";
 import { describeModelErrorLoop } from "./seat-model-error-loop.js";
-import { PDA_RUNTIME, isPdaHeldCode } from "../adapters/pda-runner-protocol.js";
+import { PDA_RUNTIME, isPdaHeldCode } from "./runner-vocabulary.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
 

@@ -4,7 +4,6 @@
 # except that the sync command adds violations in code ported from upstream (tagged upstream). Never add a line by hand.
 src/domain/active-lens-store.ts node:fs value upstream
 src/domain/agent-activity-store.ts better-sqlite3 type upstream
-src/domain/agent-activity-store.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/agent-images/agent-image-library-service.ts node:fs type upstream
 src/domain/agent-images/agent-image-library-service.ts node:fs value upstream
 src/domain/agent-images/evidence-guard.ts node:fs type upstream
@@ -220,7 +219,6 @@ src/domain/restore-orchestrator.ts src/adapters/codex-resume.js type upstream
 src/domain/restore-orchestrator.ts src/adapters/non-interruptive.js value upstream
 src/domain/restore-orchestrator.ts src/adapters/omp-resume.js type upstream
 src/domain/restore-orchestrator.ts src/adapters/pda-resume.js type fork
-src/domain/restore-orchestrator.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/restore-orchestrator.ts src/adapters/pi-resume.js type upstream
 src/domain/restore-orchestrator.ts src/adapters/tmux.js type upstream
 src/domain/restore-plan-preview.ts better-sqlite3 type upstream
@@ -230,7 +228,6 @@ src/domain/resume-metadata-refresher.ts node:os value upstream
 src/domain/resume-metadata-refresher.ts src/adapters/tmux.js type upstream
 src/domain/resume-settle.ts src/adapters/runner-terminal-ended.js value fork
 src/domain/resume-settle.ts src/adapters/tmux.js type fork
-src/domain/resume-token-validation.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/review/freeze.ts node:fs value upstream
 src/domain/review/gather.ts better-sqlite3 type upstream
 src/domain/review/gather.ts node:child_process value upstream
@@ -245,23 +242,18 @@ src/domain/rig-mode/operating-posture.ts node:fs value upstream
 src/domain/rig-mode/rig-mode-store.ts better-sqlite3 type upstream
 src/domain/rig-ref.ts better-sqlite3 type fork
 src/domain/rig-repository.ts better-sqlite3 type upstream
-src/domain/rig-repository.ts src/adapters/pda-runner-protocol.js value fork
-src/domain/rig-repository.ts src/adapters/pi-runner-protocol.js value fork
 src/domain/rig-teardown.ts better-sqlite3 type upstream
 src/domain/rig-teardown.ts node:fs value upstream
 src/domain/rig-teardown.ts src/adapters/tmux.js type upstream
 src/domain/rigspec-exporter.ts better-sqlite3 type upstream
 src/domain/rigspec-instantiator.ts better-sqlite3 type upstream
 src/domain/rigspec-instantiator.ts node:fs value fork
-src/domain/rigspec-instantiator.ts src/adapters/pda-runner-protocol.js type fork
 src/domain/rigspec-instantiator.ts src/adapters/tmux.js type upstream
 src/domain/rigspec-preflight.ts better-sqlite3 type upstream
 src/domain/rigspec-preflight.ts node:fs value upstream
 src/domain/rigspec-preflight.ts src/adapters/pi-readiness.js value upstream
 src/domain/rigspec-preflight.ts src/adapters/preflight-exec.js value upstream
 src/domain/rigspec-preflight.ts src/adapters/tmux.js type upstream
-src/domain/rigspec-schema.ts src/adapters/pda-runner-protocol.js value fork
-src/domain/rigspec-schema.ts src/adapters/pi-runner-protocol.js value fork
 src/domain/rsi/event-class-source.ts better-sqlite3 type fork
 src/domain/rsi/event-sources.ts better-sqlite3 type fork
 src/domain/rsi/finding-builder.ts better-sqlite3 type fork
@@ -272,8 +264,6 @@ src/domain/rsi/orphaned-job-source.ts better-sqlite3 type fork
 src/domain/rsi/slow-op-file-source.ts node:fs value fork
 src/domain/rsi/telemetry-source.ts better-sqlite3 value fork
 src/domain/running-name-guard.ts better-sqlite3 type upstream
-src/domain/runtime-adapter.ts src/adapters/pda-runner-protocol.js type fork
-src/domain/runtime-adapter.ts src/adapters/pda-runner-protocol.js value fork
 src/domain/runtime-verifier.ts better-sqlite3 type upstream
 src/domain/runtime-verifier.ts src/adapters/bounded-probe-exec.js value upstream
 src/domain/runtime-verifier.ts src/adapters/hc-client.js value fork
@@ -389,7 +379,6 @@ src/domain/topology/topology-manifest.ts node:fs value upstream
 src/domain/transcript-capture.ts better-sqlite3 type upstream
 src/domain/transcript-capture.ts src/adapters/tmux.js type upstream
 src/domain/transcript-rotation.ts src/adapters/tmux.js value upstream
-src/domain/types.ts src/adapters/pda-runner-protocol.js type fork
 src/domain/usage-samples-store.ts better-sqlite3 type upstream
 src/domain/usage-series.ts better-sqlite3 type upstream
 src/domain/user-settings/settings-browser.ts node:fs value upstream

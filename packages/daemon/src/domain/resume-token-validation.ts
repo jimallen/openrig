@@ -9,7 +9,7 @@
 // actually resume" probe is intentionally out of scope (heavy + must not
 // mutate live state); format validation is the safe, side-effect-free floor.
 
-import { PDA_RESUME_TYPE, PDA_RUNTIME, parsePdaResumeToken } from "../adapters/pda-runner-protocol.js";
+import { PDA_RESUME_TYPE, PDA_RUNTIME, parsePdaResumeToken } from "./runner-vocabulary.js";
 
 export type ResumeType = "claude_id" | "codex_id" | "pi_session_file" | "omp_session_file" | typeof PDA_RESUME_TYPE;
 

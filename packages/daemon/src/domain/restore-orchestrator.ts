@@ -24,7 +24,7 @@ import type { CodexResumeAdapter } from "../adapters/codex-resume.js";
 import type { PiResumeAdapter } from "../adapters/pi-resume.js";
 import type { OmpResumeAdapter } from "../adapters/omp-resume.js";
 import type { PdaResumeAdapter } from "../adapters/pda-resume.js";
-import { PDA_RESUME_TYPE, parsePdaResumeToken, pdaRestoreBindingWarning } from "../adapters/pda-runner-protocol.js";
+import { PDA_RESUME_TYPE, parsePdaResumeToken, pdaRestoreBindingWarning } from "./runner-vocabulary.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess } from "./native-process-lineage.js";

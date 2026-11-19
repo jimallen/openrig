@@ -1,5 +1,5 @@
 import type { AgentActivity, Binding, StartupFile } from "./types.js";
-import { PDA_RUNTIME } from "../adapters/pda-runner-protocol.js";
+import { PDA_RUNTIME } from "./runner-vocabulary.js";
 import type { ProjectionPlan } from "./projection-planner.js";
 
 // -- Bridge type: NodeBinding extends Binding with cwd --
@@ -38,7 +38,7 @@ export interface NodeBinding extends Binding {
   /** #25: the rig's `managed_blocks.claude-code` file. Absent = CLAUDE.md. Only the Claude adapter reads it. */
   claudeManagedBlockFile?: import("./managed-blocks.js").ClaudeManagedBlockFile;
   /** pda L0: the pda agent a `runtime: pda` seat drives (`nodes.pda_binding`, L2b). Only the pda adapter reads it. */
-  pda?: import("../adapters/pda-runner-protocol.js").PdaBinding;
+  pda?: import("./runner-vocabulary.js").PdaBinding;
 }
 
 // -- Resolved startup file with source-root provenance --
