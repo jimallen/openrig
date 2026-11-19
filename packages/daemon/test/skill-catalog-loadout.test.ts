@@ -1179,6 +1179,18 @@ describe("writeGitIgnoreWith replaces only a regular file, keeping its mode (wor
     expect((lstatSync(file).mode & 0o777).toString(8)).toBe("644");
     expect(readdirSync(join(d, "sub"))).toEqual([".gitignore"]);
   });
+  // verify-sec2 (ct2 F2): through writeGitIgnoreWith, a second name hard-linked to the temp file fails the write; the alias is kept.
+  it("a second name hard-linked to the temp file fails the write, and the alias is never deleted", () => {
+    const d = dir();
+    const file = join(d, ".gitignore");
+    writeFileSync(file, "old\n");
+    chmodSync(file, 0o644);
+    const alias = join(d, "alias");
+    const real = ops();
+    const linking = { ...real, createExclusive: (p: string, mode: number) => { const fd = real.createExclusive(p, mode); nodeFs.linkSync(p, alias); return fd; } };
+    expect(() => writeGitIgnoreWith(linking, file, "new\n")).toThrow(/the managed Git ignore file .*\.gitignore was replaced while it was written/);
+    expect(lstatSync(alias).isFile()).toBe(true);
+  });
   it("a link swapped in at the temp name after it is created: its target keeps its mode and bytes, and the write fails", () => {
     const d = dir();
     const file = join(d, ".gitignore");

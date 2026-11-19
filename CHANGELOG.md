@@ -26,6 +26,8 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Symptom: the guarded rewrite (workspaces-o9o.182) creates its temp file exclusively and sets its mode on the file itself, then renames it into place. The rename moves whatever is at the temp name, so an entry swapped in there after the create (a link to another file, or another file) landed at the target, and the write still reported success. Affected: the Claude settings and MCP config, the Codex config and profile copies, the host bindings, the Codex seat registry, the Slack connector config and the managed skill `.gitignore` (workspaces-727, whose own after-write link check this replaces).
 - Now the temp file stays open across the rename, and the entry at the target afterwards must be that same file (device and inode, without following a link). Anything else is refused, naming the file: the write reports `swapped_during_write` (or fails, where the caller treats a failed write as an error), and the swapped-in entry is left as it is, never written through and never deleted.
+- The new file must also have exactly one name after the rename: a second name hard-linked to the temp file is refused the same way (the extra name is left as it is).
+- A swap at a Codex seat home's profile copy now stops the seat's launch or handover (`seat_credential_refused`) like any credential refusal, instead of falling back to launching on the shared Codex home.
 - Swapping the temp name needs write access to the folder the file is in.
 
 ### Internal changes with no change in behaviour (workspaces-yx6)

@@ -217,6 +217,39 @@ describe("a temp name swapped after the exclusive create is never reported as wr
     expect(fs.lstatSync(victim).mode & 0o777).toBe(0o600);
   });
 
+  // verify-sec2 (ct2 F2): a hard link made to the temp file's inode passes the dev/ino check; the file would then have two names.
+  it("a second name hard-linked to the temp file is refused as swapped_during_write after the rename; the alias is never deleted", () => {
+    const file = path.join(tmp, "settings.json");
+    fs.writeFileSync(file, "{}\n", { mode: 0o600 });
+    const alias = path.join(tmp, "alias.json");
+    const real = guardedFileOpsFrom(fs, uid, () => "ct2", () => 2);
+    const ops = { ...real, createExclusive: (p: string, mode: number) => { const fd = real.createExclusive(p, mode); fs.linkSync(p, alias); return fd; } };
+    expect(rewriteGuardedFileWith(ops, file, CLAUDE_SETTINGS_POLICY, append("x"))).toMatchObject({ ok: false, problem: "swapped_during_write" });
+    expect(fs.lstatSync(alias).isFile()).toBe(true); // the alias stays: OpenRig did not make it
+    expect(fs.lstatSync(file).nlink).toBe(2);
+  });
+
+  // Found by the ct2 FAIL-fix battery: with the link-count check in, every plain swap leaves the written file with no name (nlink 0), so
+  // only this sequence needs the device/inode compare: an alias keeps the written file at exactly one name while the temp name is swapped.
+  it("an alias made to the temp file, then the temp name swapped for a link: refused (the identity compare), the alias and the link left", () => {
+    const file = path.join(tmp, "settings.json");
+    fs.writeFileSync(file, "{}\n", { mode: 0o600 });
+    const victim = victimFile();
+    const alias = path.join(tmp, "alias.json");
+    const real = guardedFileOpsFrom(fs, uid, () => "ct2", () => 2);
+    const ops = { ...real, createExclusive: (p: string, mode: number) => {
+      const fd = real.createExclusive(p, mode);
+      fs.linkSync(p, alias); // the written file keeps one name: the alias
+      fs.unlinkSync(p);
+      fs.symlinkSync(victim, p);
+      return fd;
+    } };
+    expect(rewriteGuardedFileWith(ops, file, CLAUDE_SETTINGS_POLICY, append("x"))).toMatchObject({ ok: false, problem: "swapped_during_write" });
+    expect(fs.lstatSync(alias).nlink).toBe(1);
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(victim, "utf-8")).toBe("keep me\n");
+  });
+
   it("positive control: with no swap the same ops write the file in place, a regular file with the new content and the kept mode", () => {
     const file = path.join(tmp, "settings.json");
     fs.writeFileSync(file, "{}\n");

@@ -104,7 +104,7 @@ export function credentialFileRefusal(path: string, policy: CredentialFilePolicy
     case "too_large":
       return `${it} is over the ${policy.maxBytes}-byte limit for ${policy.label}; it is not a credential file`;
     case "swapped_during_write":
-      return `${it} was replaced while it was written (another entry was swapped in at OpenRig's temp name); OpenRig did not write through it and left it as it is, so check who else writes in that folder, then retry`;
+      return `${it} was replaced while it was written (another entry was swapped in at OpenRig's temp name, or a second name was linked to the new file); OpenRig did not write through it and left it as it is, so check who else writes in that folder, then retry`;
     case "unreadable":
       return `${it} could not be read (check its permissions)`;
   }
@@ -438,17 +438,18 @@ export interface GuardedFileOps extends CredentialFileOps {
   randomSuffix(): string;
   /** This process's id, for the temp name. */
   pid(): number;
-  /** fstat(fd): the open file's device and inode (workspaces-ct2). */
-  fdIdentity(fd: number): FileIdentity;
+  /** fstat(fd): the open file's device, inode and hard-link count (workspaces-ct2). */
+  fdIdentity(fd: number): FileIdentity & { nlink: number };
   /** lstat(path), never following a link: its device and inode and whether it is a link, or null when absent (ENOENT). */
   pathEntry(path: string): (FileIdentity & { isSymbolicLink: boolean }) | null;
 }
 
-/** Thrown by writeReplacingWith when the entry renamed into place is not the file it wrote (workspaces-ct2); rewriteGuardedFileWith returns
- *  it as the "swapped_during_write" refusal. */
-export class GuardedWriteSwappedError extends Error {
+/** Thrown by writeReplacingWith when the entry renamed into place is not the file it wrote, or that file has a second name (workspaces-ct2);
+ *  rewriteGuardedFileWith returns it as the "swapped_during_write" refusal. It IS a credential refusal (verify-sec2, ct2 F1): a launcher
+ *  that seeds a seat home through writeReplacingWith stops on it, as on any refusal, instead of launching on the shared home. */
+export class GuardedWriteSwappedError extends CredentialFileRefusedError {
   constructor(readonly target: string) {
-    super(`${target} was replaced while it was written (another entry was swapped in at OpenRig's temp name); OpenRig did not write through it and left it as it is`);
+    super(target, "swapped_during_write", `${target} was replaced while it was written (another entry was swapped in at OpenRig's temp name, or a second name was linked to the new file); OpenRig did not write through it and left it as it is`);
     this.name = "GuardedWriteSwappedError";
   }
 }
@@ -533,6 +534,9 @@ export function writeReplacingWith(ops: GuardedFileOps, target: string, content:
     renamed = true;
     const now = ops.pathEntry(target);
     if (now === null || now.isSymbolicLink || now.dev !== written.dev || now.ino !== written.ino) throw new GuardedWriteSwappedError(target);
+    // verify-sec2 (ct2 F2): a hard link made to the temp file's inode passes the identity check, and the file would then have a second
+    // name, against the one-name rule. Its descriptor is asked again after the rename; the alias is never deleted.
+    if (ops.fdIdentity(fd).nlink !== 1) throw new GuardedWriteSwappedError(target);
   } catch (err) {
     // Before the rename the temp name may still be ours to remove; after it, whatever is at the target is not removed.
     if (!renamed) ops.removeQuiet(temp);
@@ -591,7 +595,7 @@ export function guardedFileOpsFrom(fs: NodeFsWriteLike, currentUid: () => number
     pid,
     fdIdentity: (fd) => {
       const st = fs.fstatSync(fd);
-      return { dev: st.dev, ino: st.ino };
+      return { dev: st.dev, ino: st.ino, nlink: st.nlink };
     },
     pathEntry: (path) => {
       try {
