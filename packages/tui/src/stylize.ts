@@ -19,7 +19,10 @@ const LINK_RE = /(Open terminals ▸|run ▸|term ▸|open ▸|\(open: [^)]+\)|\
 
 function paintInline(text: string, s: Style): string {
   let out = text;
-  for (const [re, token] of STATUS_TOKENS) out = out.replace(re, (m) => s.paint(token, m));
+  // workspaces-f4v: on a line carrying the ✕ mark (a seat row or header whose launch is blocked), "blocked" is that launch
+  // state and paints as an error, like its ✕; everywhere else "blocked" (queue counts, ⚑ rows) stays a warning.
+  const launchLine = text.includes("✕ ");
+  for (const [re, token] of STATUS_TOKENS) out = out.replace(re, (m) => s.paint(launchLine && m === "blocked" ? "error" : token, m));
   out = out.replace(LINK_RE, (m) => s.paint("accent", m, { bold: true }));
   return out;
 }

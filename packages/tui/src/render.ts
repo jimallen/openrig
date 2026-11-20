@@ -314,7 +314,8 @@ function agentDetailLines(
       : [fieldLine({ label: "state", value: "none on the served projections" })];
 
   return [
-    ...detailPage({ text: `agent ${agent.name} · ${agent.status}` }, [
+    // workspaces-f4v review: the header names a blocked launch as the tables do ("✕ blocked"), not by its raw token.
+    ...detailPage({ text: `agent ${agent.name} · ${agent.status === "launch_blocked" ? "✕ blocked" : agent.status}` }, [
       // workspaces-f4v: first, because it is why the seat is not working: the daemon's latestError, verbatim and in full.
       ...(agent.status === "launch_blocked" ? [{
         title: "LAUNCH · blocked",

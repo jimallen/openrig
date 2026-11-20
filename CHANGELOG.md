@@ -13,7 +13,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 ### The TUI shows a seat whose launch did not complete as blocked, with the daemon's reason and fix (workspaces-f4v)
 
 - Symptom: a seat whose launch failed (its runner exited) or never reported ready read "◐ needs you" in `rig tui`. That is the same as a seat asking a question, and the reason appeared nowhere in the TUI, though the daemon serves it as `latestError` together with the command that resumes the seat.
-- Now such a seat reads "✕ blocked" in the rig tables, and ✕ in the Explorer and the graph. Its detail page opens with a LAUNCH section that shows the daemon's `latestError` in full, for example "... runner said: not logged in; After resolving it in <seat>, run: rig seat continue '<seat>'". A seat waiting on input still reads "◐ needs you", and a launch the daemon marks failed still reads "✕ failed".
+- Now such a seat reads "✕ blocked" in the rig tables, and ✕ in the Explorer and the graph. "blocked" is painted in the error colour. Its detail page is headed "✕ blocked" and opens with a LAUNCH section that shows the daemon's `latestError` in full, for example "... runner said: not logged in; After resolving it in <seat>, run: rig seat continue '<seat>'". A seat waiting on input still reads "◐ needs you", and a launch the daemon marks failed still reads "✕ failed".
 
 ### TUI: a command error is shown under the command bar, in full, at every width (workspaces-eay)
 

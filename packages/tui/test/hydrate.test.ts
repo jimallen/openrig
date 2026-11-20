@@ -745,6 +745,30 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
     expect(flat).toContain("rig seat continue 'dev-launch@myrig'");
   });
 
+  it("review nits: \"blocked\" paints in the error colour on the seat's row and header, a queue's \"blocked\" stays a warning, and the header shows no raw token", async () => {
+    const { stylizeLines } = await import("../src/stylize.js");
+    const { createStyle } = await import("../src/theme.js");
+    const style = createStyle("truecolor");
+    const snap = await launchSnap();
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
+    const table = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
+    const tableStyled = stylizeLines(table, style);
+    const row = tableStyled[table.lines.findIndex((line) => /\blaunch\s/.test(line))]!;
+    expect(row).toContain(style.paint("error", "blocked"));
+    expect(row).not.toContain(style.paint("warn", "blocked"));
+    view.dispatch({ type: "drill", resource: "agent", name: "dev.launch", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    const detail = renderScreen(view.get(), snap, { cols: 120, rows: 60 });
+    const detailStyled = stylizeLines(detail, style);
+    const header = detail.lines.findIndex((line) => /agent dev\.launch/.test(line));
+    expect(detail.lines[header]).toContain("agent dev.launch · ✕ blocked");
+    expect(detail.lines.join("\n")).not.toContain("launch_blocked");
+    expect(detailStyled[header]).toContain(style.paint("error", "blocked"));
+    const queue = detail.lines.findIndex((line) => /depth:.*\bblocked\b/.test(line));
+    expect(queue).toBeGreaterThan(-1);
+    expect(detailStyled[queue]).toContain(style.paint("warn", "blocked"));
+  });
+
   it("the graph and the Explorer mark it ✕ in the error role, not the ◐ attention role", async () => {
     const { statusGlyph, rowStatusGlyph } = await import("../src/topology/glyphs.js");
     const base = { logicalId: "x", podNamespace: "p", runtime: "codex", model: null, nodeKind: "agent" as const, contextUsedPercentage: null };
