@@ -779,6 +779,9 @@ function tamperingOf(ctx: Ctx): FileTampering {
       if (mockCall && !(arg0 && ts.isStringLiteralLike(arg0) && method !== "<computed>")) {
         // FAIL CLOSED (workspaces-kj5): a mock whose module it cannot read may replace any of them
         for (const mod of ["fs", "path", "vitest"] as const) taint(mod, "*", `${method} with a module it cannot read`);
+      } else if (mockCall && arg0 && ts.isStringLiteralLike(arg0) && /^vitest(\/|$)/.test(arg0.text)) {
+        // workspaces-auz (Jim: one blunt rule): a file that mocks vitest itself (or a vitest subpath) trusts no provenance binding
+        for (const mod of ["fs", "path", "vitest"] as const) taint(mod, "*", `${method}("${arg0.text}") mocks vitest itself`);
       } else if (mockCall && arg0 && ts.isStringLiteralLike(arg0)) {
         const mod = provenanceModule(arg0.text);
         if (mod !== null) {
