@@ -24,8 +24,9 @@ type Mode = "up" | "stopped" | "hung" | "erroring" | "partial";
 /** A fixture daemon with two rigs. `mode` is read on every request. */
 function fixture() {
   const state = { mode: "up" as Mode };
-  const fetchImpl = (async (input: string | URL | Request) => {
-    const u = new URL(String(input));
+  /** What the daemon does with one request: answers (a Response) or fails to answer (throws, as a refused or timed-out fetch rejects). */
+  const answer = (input: string | URL | Request): Response => {
+    const u = new URL(input instanceof Request ? input.url : input);
     if (state.mode === "stopped") throw new TypeError("fetch failed");
     if (state.mode === "hung") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (state.mode === "erroring") return Response.json({ error: "boom" }, { status: 500 });
@@ -36,6 +37,9 @@ function fixture() {
       { id: "r-beta", name: "beta", lifecycleState: "running" },
     ]);
     return Response.json([]);
+  };
+  const fetchImpl = ((input: string | URL | Request) => {
+    try { return Promise.resolve(answer(input)); } catch (error) { return Promise.reject(error instanceof Error ? error : new Error(String(error))); }
   }) as typeof fetch;
   return { state, client: new DaemonClient({ baseUrl: TARGET, fetchImpl }) };
 }
