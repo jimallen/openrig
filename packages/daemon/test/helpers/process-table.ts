@@ -16,7 +16,9 @@ export const PROCESS_TABLE_MAX_BYTES = 256 * 1024 * 1024;
 /** `ps <args>`'s whole output; throws when ps did not run to a clean exit (a cut, a signal, a failure), never returns part of it. */
 export function processTable(args: readonly string[], command = "ps"): string {
   const r = spawnSync(command, args, { encoding: "utf8", maxBuffer: PROCESS_TABLE_MAX_BYTES });
-  if (r.error || r.signal !== null || r.status !== 0) {
+  // status is a number only when ps ran and exited: a spawn that failed (ENOENT), or a child killed by a signal, by the buffer
+  // limit (ENOBUFS) or by a timeout, leaves it null. So this one test covers every way the table can be partial.
+  if (r.status !== 0) {
     const why = r.error ? `${(r.error as NodeJS.ErrnoException).code ?? ""} ${r.error.message}` : r.signal ? `signal ${r.signal}` : `exit ${r.status}`;
     throw new Error(`${command} ${args.join(" ")} did not complete (${why.trim()}); a partial process table is never read`);
   }
