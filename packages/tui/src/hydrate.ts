@@ -21,7 +21,7 @@ import type { ConnectionsRead, ControlPlaneRead, SlackManifestRead } from "./con
 import type { UsageRead } from "./usage/usage-model.js";
 import { DaemonClient } from "./daemon-client.js";
 import { parse as parseYaml } from "yaml";
-import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, ViewState } from "./types.js";
+import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, TerminalSeat, ViewState } from "./types.js";
 import { isHumanSeatSession } from "./pulse/pulse-model.js";
 
 // Narrow read-shapes: just the served fields this module consumes (names match
@@ -323,6 +323,14 @@ function groupPods(nodes: NodeInventoryRead[]): PodNode[] {
   return [...pods.entries()].map(([name, agents]) => ({ name, agents }));
 }
 
+/** workspaces-rxk: the seats groupPods leaves out (nodeKind other than agent), served verbatim so the rig page can list them. */
+function terminalSeats(nodes: NodeInventoryRead[]): TerminalSeat[] {
+  return nodes.filter((node) => node.nodeKind !== "agent").map((node) => ({
+    name: node.logicalId, pod: node.podNamespace ?? "(no pod)", runtime: node.runtime ?? "unknown",
+    sessionStatus: node.sessionStatus ?? null, session: node.canonicalSessionName ?? null, attach: node.tmuxAttachCommand ?? null,
+  }));
+}
+
 function toNeedsItem(item: NeedsYouItemRead): NeedsItem {
   // verbatim carry: served kind + summary/evidence; the target is the
   // session/where the daemon already names (identity prefix for derived rows)
@@ -615,6 +623,7 @@ export async function hydrateSnapshot(
       id: rig.id,
       name: rig.name,
       pods: nodes ? groupPods(nodes) : [],
+      ...(nodes ? { terminals: terminalSeats(nodes) } : {}),
       ...(!readInventory ? { inventoryNotLoaded: true } : nodes === null ? { inventoryUnavailable: true } : {}),
       ...(graph ? { graph } : {}),
       ...(rig.lifecycleState ? { lifecycleState: rig.lifecycleState } : {}),

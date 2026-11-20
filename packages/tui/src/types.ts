@@ -66,6 +66,17 @@ export interface PodNode {
   agents: AgentRow[];
 }
 
+/** workspaces-rxk: a seat whose node is not an agent (runtime terminal: a shell). The daemon serves it as nodeKind "infrastructure";
+ *  it has a session and an attach command but no activity, context or queue, so it is listed apart from the agent table. */
+export interface TerminalSeat {
+  name: string;
+  pod: string;
+  runtime: string;
+  sessionStatus: string | null;
+  session: string | null;
+  attach: string | null;
+}
+
 export interface RigNode {
   /** Observed running/idle agent presence from summary; null/absent means unknown. */
   hasLiveAgents?: boolean | null;
@@ -76,6 +87,8 @@ export interface RigNode {
   id?: string;
   name: string;
   pods: PodNode[];
+  /** workspaces-rxk: the rig's terminal (non-agent) seats; absent when the rig's inventory was not read. */
+  terminals?: TerminalSeat[];
   /** the rig's served graph projection (§4.A topology row 1 — a DECLARED
    * existing read via daemon-client.rigGraph; slice-17 view consumes it, R7-clean) */
   graph?: import("./topology/graph-types.js").RigGraph;

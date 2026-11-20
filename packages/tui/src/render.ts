@@ -37,7 +37,7 @@ import type { ColorMode, Token } from "./theme.js";
 import { terminalLines } from "./terminals/terminal-model.js";
 import { detailPage, fieldLine, sectionRule, listItem, alignedRow, LABEL_W, wrapDetailLines } from "./detail.js";
 import { healthAgentLines, healthDetailLines, healthListLines, healthSummaryLine } from "./health/health-model.js";
-import type { Action, AgentRow, FleetSnapshot, LoadState, NeedsItem, RecentTransitionSnap, RowFlash, Screen, ViewState } from "./types.js";
+import type { Action, AgentRow, FleetSnapshot, LoadState, NeedsItem, RecentTransitionSnap, RigNode, RowFlash, Screen, ViewState } from "./types.js";
 
 interface ContentLine {
   text: string;
@@ -188,6 +188,12 @@ function contextCompact(value: number | null, narrow: boolean): string {
 function seatName(pod: string, name: string): string {
   for (const prefix of [`${pod}.`, `${pod}-`]) if (name.startsWith(prefix)) return name.slice(prefix.length);
   return name;
+}
+
+/** workspaces-rxk: " · N terminal seat(s)" for rigs that have terminal (non-agent) seats, so no seat count leaves them out in silence. */
+function terminalCount(rigs: readonly RigNode[]): string {
+  const n = rigs.reduce((count, rig) => count + (rig.terminals?.length ?? 0), 0);
+  return n ? ` · ${n} terminal ${n === 1 ? "seat" : "seats"}` : "";
 }
 
 function operationalState(status: string, motion: MotionCtx): { mark: string; word: string } {
@@ -745,14 +751,14 @@ function instanceContentLines(
           fields: [
             { label: "identity", value: host.name },
             { label: "transport", value: host.id ?? "local" },
-            { label: "shape", value: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · seat inventory incomplete` : `${host.rigs.length} rigs · ${host.rigs.reduce((n, rig) => n + rig.pods.reduce((m, pod) => m + pod.agents.length, 0), 0)} seats` },
+            { label: "shape", value: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · seat inventory incomplete` : `${host.rigs.length} rigs · ${host.rigs.reduce((n, rig) => n + rig.pods.reduce((m, pod) => m + pod.agents.length, 0), 0)} seats${terminalCount(host.rigs)}` },
           ],
         },
         {
           title: "rigs",
           lines: host.rigs.length > 0
             ? host.rigs.map((rig) => listItem(
-                alignedRow([[rig.name, 20], [rig.lifecycleState ?? "unknown", 20], [rig.inventoryUnavailable ? "inventory unavailable" : `${rig.pods.length} pods · ${rig.pods.reduce((n, pod) => n + pod.agents.length, 0)} seats`, 24]]),
+                alignedRow([[rig.name, 20], [rig.lifecycleState ?? "unknown", 20], [rig.inventoryUnavailable ? "inventory unavailable" : `${rig.pods.length} pods · ${rig.pods.reduce((n, pod) => n + pod.agents.length, 0)} seats${terminalCount([rig])}`, 24]]),
                 { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } },
               ))
             : [{ text: "  (no local rigs served — proven empty)" }],
@@ -810,7 +816,7 @@ function instanceContentLines(
     const rigAction: Action = { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } };
     if (agents.length === 0) {
       lines.push({
-        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : "(no seats)", status: rig.lifecycleState ?? "unknown" }),
+        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : rig.terminals?.length ? `(${rig.terminals.length} ${rig.terminals.length === 1 ? "terminal" : "terminals"})` : "(no seats)", status: rig.lifecycleState ?? "unknown" }),
         action: rigAction,
       });
       continue;
@@ -843,7 +849,7 @@ function instanceContentLines(
       });
     }
   }
-  lines.push({ text: "" }, { text: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · inventory incomplete · ${seatCount} seats read` : `${host.rigs.length} rigs · ${seatCount} seats · ${workingCount} working · ${attentionCount} need attention · ${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
+  lines.push({ text: "" }, { text: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · inventory incomplete · ${seatCount} seats read` : `${host.rigs.length} rigs · ${seatCount} seats${terminalCount(host.rigs)} · ${workingCount} working · ${attentionCount} need attention · ${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
   lines.push(...recentLines(snap, scope, contentWidth, false, state.timeZone));
   return lines;
 }
@@ -998,7 +1004,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
             title: "rig",
             fields: [
               { label: "host", value: host.name },
-              { label: "shape", value: `${rig.pods.length} pods · ${all.length} agents` },
+              { label: "shape", value: `${rig.pods.length} pods · ${all.length} agents${terminalCount([rig])}` },
               ...(rig.lifecycleState ? [{ label: "state", value: rig.lifecycleState }] : []),
             ],
           },
@@ -1077,7 +1083,18 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     lines.push({ text: "" });
     const working = rows.filter((agent) => ["active", "working", "running"].includes(agent.status)).length;
     const attention = rows.filter((agent) => /attention|needs|blocked|unknown|failed/.test(agent.status)).length;
-    lines.push({ text: `${rows.length} seats · ${working} working · ${attention} need attention · ${rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0)}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
+    // workspaces-rxk: terminal (non-agent) seats are counted apart and listed below the table, never dropped in silence.
+    const terminals = (rig.terminals ?? [])
+      .filter((t) => !podFilter || t.pod === podFilter)
+      .filter((t) => !state.filter || t.name.includes(state.filter) || t.pod.includes(state.filter));
+    lines.push({ text: `${rows.length} seats${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attention} need attention · ${rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0)}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
+    if (terminals.length) {
+      lines.push({ text: "" }, { text: `TERMINAL SEATS · ${terminals.length} · shells, not agents: no activity, context or queue is read` });
+      for (const t of terminals) {
+        lines.push({ text: `  ${seatName(t.pod, t.name)}  ${t.sessionStatus ?? "unknown"}  ${t.runtime}` });
+        lines.push(...wrapDetailValue("attach", t.attach ?? "not served", contentWidth));
+      }
+    }
     if (!podFilter) lines.push(...recentLines(snap, { kind: "rig", rig: rig.name }, contentWidth, false, state.timeZone));
     return lines;
   }
