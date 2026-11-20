@@ -52,7 +52,10 @@ describe("GET /api/attention: seats waiting on input", () => {
       await next();
     });
     a.route("/api/attention", attentionRoutes());
-    return async (item) => (await a.request(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`)).json();
+    return async (item) => {
+      const res = await a.request(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`);
+      return (await res.json()) as AttentionRead;
+    };
   }
 
   function seat(rig: string, logicalId: string, status = "running", runtime = "stub"): { rigId: string; nodeId: string; session: string } {

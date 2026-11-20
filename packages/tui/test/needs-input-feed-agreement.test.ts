@@ -29,7 +29,7 @@ describe("seat detail NEEDS YOU agrees with the seat's needs-you status", () => 
   it("a seat whose runtime hook says it waits on a permission prompt shows NEEDS YOU · 1 and the reason, not 'none'", () => {
     const out = needsYouSection(agentDetail((a) => {
       a.status = "needs_input";
-      a.activity = { activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null, signalReason: "permission_prompt", signalSource: "runtime_hook", eventAt: "2026-11-20T14:11:31.000Z" } as AgentRow["activity"];
+      a.activity = { activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null, signalReason: "permission_prompt", signalSource: "runtime_hook", eventAt: "2026-11-20T14:11:31.000Z" };
     }));
     expect(out).toMatch(/NEEDS YOU · 1/);
     expect(out).toMatch(/reason:\s+permission_prompt/);
@@ -39,7 +39,7 @@ describe("seat detail NEEDS YOU agrees with the seat's needs-you status", () => 
   it("a seat that is not waiting keeps NEEDS YOU · 0 and 'none on the served projections'", () => {
     const out = needsYouSection(agentDetail((a) => {
       a.status = "idle";
-      a.activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", signalReason: "Stop", signalSource: "runtime_hook", eventAt: "2026-11-20T14:11:31.000Z" } as AgentRow["activity"];
+      a.activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", signalReason: "Stop", signalSource: "runtime_hook", eventAt: "2026-11-20T14:11:31.000Z" };
     }));
     expect(out).toMatch(/NEEDS YOU · 0/);
     expect(out).toContain("none on the served projections");
