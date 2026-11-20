@@ -410,7 +410,7 @@ type DwellKind = "observation window" | "busy-loop" | "clock alignment" | "grace
  * a dwell converted without leaving this list, fails the daemon census row.
  */
 const DAEMON_DWELLS: Record<string, { count: number; kind: DwellKind | DwellKind[]; why: string }> = {
-  "claude-native-wiring.test.ts": { count: 2, kind: ["busy-loop", "observation window"], why: "spin (busy-loop): a real-time pause while setTimeout is faked (time passes through setImmediate); probeFor (observation window): 400 ms of writes inside the writer's grace must all succeed" },
+  "claude-native-wiring.test.ts": { count: 1, kind: "observation window", why: "probeFor: 400 ms of writes inside the writer's grace must all succeed" },
   "daemon-entrypoint-hermetic-env.test.ts": { count: 1, kind: "observation window", why: "observeFor: watches 20 s for a connection to a core the daemon may not reach; the caller asserts none happened" },
   "event-loop-monitor.test.ts": { count: 1, kind: "busy-loop", why: "blocks the event loop for 200 ms on purpose, so the monitor's histogram has a delay to record" },
   "events-route.test.ts": { count: 1, kind: "observation window", why: "collectSSEEvents: every event within the window, so a test can assert exactly what arrived (no duplicate across the replay boundary)" },

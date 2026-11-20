@@ -6,6 +6,7 @@ import { describe, it, expect, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import { createServer, type Server } from "node:net";
 import { createServer as createHttpServer } from "node:http";
+import { setTimeout as realSleep } from "node:timers/promises";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -335,12 +336,9 @@ describe("OS adapters", () => {
 
   // The three timing rows below fake only setTimeout and clearTimeout (the writer's own timers) and leave the socket I/O
   // real, so they assert on the timer values themselves and not on elapsed wall-clock time, which a loaded host stretches.
-  // `spin` waits on real time through setImmediate, which the fake does not touch.
-  // A real-time pause (workspaces-ktm DWELLS): setTimeout is faked in these rows, so time passes through setImmediate.
-  const spin = async (ms: number) => {
-    const end = Date.now() + ms;
-    while (Date.now() < end) await new Promise<void>((r) => setImmediate(r));
-  };
+  // `spin` is a real-time pause: the global setTimeout is faked in these rows, node:timers/promises' is not (measured under this
+  // fake, workspaces-ktm review 1), so it waits on real time without a clock loop.
+  const spin = (ms: number): Promise<void> => realSleep(ms);
   const fakeWriterTimers = () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     cleanups.push(() => vi.useRealTimers());
@@ -354,12 +352,19 @@ describe("OS adapters", () => {
     cleanups.push(() => { for (const c of held) c.destroy(); server.close(); rmSync(dir, { recursive: true, force: true }); });
     await new Promise<void>((r) => server.listen(path, () => r()));
     fakeWriterTimers(); // the clock never advances: an answer here did not wait for the write timeout
-    const result = await Promise.race([
-      writeSocketLines(path, [{ type: "user", message: { role: "user", content: "hi" } }]),
-      spin(5_000).then(() => "waited for a timer" as const),
-    ]);
+    // workspaces-ktm (verify-qa2): a bounded wait for the answer, which gives up with its evidence instead of a race whose
+    // sentinel only fails the assertion below
+    let result: string | undefined;
+    let failure: unknown;
+    void writeSocketLines(path, [{ type: "user", message: { role: "user", content: "hi" } }]).then((r) => { result = r; }, (e: unknown) => { failure = e; });
+    const answered = waitBound(5_000);
+    while (result === undefined && failure === undefined) {
+      if (answered.expired()) throw waitTimedOut("writeSocketLines never answered a peer that accepts but never reads (the faked clock never advanced: the answer must not wait for the write timeout)", answered);
+      await spin(20);
+    }
+    if (failure !== undefined) throw failure instanceof Error ? failure : new Error("writeSocketLines rejected", { cause: failure });
     expect(result).toBe("all");
-  });
+  }, 5_000 * MAX_LOAD_SCALE + 10_000);
 
   // OF-181 N1: a hung receiver whose socket buffer the message fills never flushes: the answer is `partial` at the
   // default timeout, which is under the CLI's 5 s request timeout (packages/cli/src/client.ts, default 5_000).
