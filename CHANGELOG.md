@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI's seat detail no longer says "activity: unknown" for a seat whose hook says it waits on input (workspaces-2dr)
+
+- Symptom: for a seat waiting on a permission prompt, the detail header read needs_input and the posture read "needs input: permission_prompt", but the activity line read "unknown". The daemon arbitrates activity from runtime hooks only for claude-code and codex (workspaces-adn), so a pi or stub seat stays unknown there.
+- Now, when the arbitrated activity is unknown and the seat's runtime hook knows its state, the activity line shows the hook's state and names it as the source. A served arbitrated state is shown unchanged.
+
 ### The TUI no longer offers run ▸ on a seat whose launch is blocked (workspaces-daw)
 
 - Symptom: a seat whose launch did not complete offered run ▸ (a relaunch) in `rig tui`, while the daemon's fix is `rig seat continue`. On a private daemon that relaunch was refused (`no_usable_snapshot`) and changed nothing.

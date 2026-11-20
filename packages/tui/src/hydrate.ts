@@ -254,6 +254,7 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
       decidedBy: node.activityState?.decidedBy ?? null,
       signalReason: node.agentActivity?.reason ?? null,
       signalSource: node.agentActivity?.evidenceSource ?? null,
+      signalState: node.agentActivity?.state ?? null,
       eventAt: node.agentActivity?.eventAt ?? null,
     },
     // workspaces-o9o.4: the open tool call the daemon's posture names, served verbatim; the renderer ages it on its own clock.

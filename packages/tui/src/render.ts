@@ -351,6 +351,13 @@ function agentDetailLines(
   ];
   const runtimeLine: ContentLine = { text: rtSegs.map((segment) => segment.text).join(""), segs: rtSegs };
   const activityReason = agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? null;
+  // workspaces-2dr: the daemon arbitrates activity only from evidence its rung inventory names (hooks for claude-code and codex; tmux
+  // sampling otherwise), so a seat whose runtime hook says it needs input can arbitrate to unknown. The header and NEEDS YOU read the
+  // hook (workspaces-neg); the activity line says what the hook says too, and names it as the source.
+  const hookState = agent.activity?.signalState ?? null;
+  const activityValue = agent.activity?.activity === "unknown" && hookState != null && hookState !== "unknown"
+    ? `${hookState} (runtime hook; the activity oracle has no evidence)`
+    : agent.activity?.activity ?? agent.status;
   // workspaces-neg: the same fact the rig table's "needs you" reads (the served display needs-input, or the seat's own
   // runtime hook when the arbitrated count is not authoritative for its runtime), so the two never disagree.
   // The Feed also lists a seat whose table state ranks above needs-input (blocked, failed, attention), and never one stopped on purpose
@@ -400,7 +407,7 @@ function agentDetailLines(
       {
         title: "CURRENT ACTIVITY",
         fields: [
-          { label: "activity", value: agent.activity?.activity ?? agent.status },
+          { label: "activity", value: activityValue },
           ...(toolValue ? [{ label: "tool", value: toolValue }] : []),
           ...(agent.postureLine ? [{ label: "posture", value: agent.postureLine }] : []),
           ...(activityReason ? [{ label: "reason", value: activityReason }] : []),

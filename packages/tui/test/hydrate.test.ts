@@ -966,3 +966,33 @@ describe("a blocked launch offers no run ▸, and its detail says where the daem
     expect(held).not.toContain("the TUI has no action for it");
   });
 });
+
+describe("the seat detail's activity line says what the seat's runtime hook says when the arbitrated state has nothing (workspaces-2dr)", () => {
+  // As served on a private daemon (2dr probe, release-7 e7d9e7394) for a stub seat after a permission_prompt hook carrying its
+  // generation: the hook projection says needs_input, the arbitrated state stays unknown (seq 0); live pi seats read the same.
+  const hook = { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook", evidence: "permission_prompt", eventAt: "2026-11-20T20:50:05.704Z",
+    rawEvent: "Notification", rawSubtype: "permission_prompt", runtime: "stub", fallback: false, stale: false, generationProvenance: "resolved" };
+  const unarbitrated = { activity: "unknown", display: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null };
+  async function detail(nodes: Array<Record<string, unknown>>, name: string) {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const snap = await hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes.map((node) => ({ ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", terminalActive: null, ...node })) }));
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "agent", name, target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    const lines = renderScreen(view.get(), snap, { cols: 140, rows: 80 }).lines.map((line) => line.split("┃").at(-1) ?? "");
+    return { header: lines.find((line) => line.includes(`agent ${name} ·`)) ?? "", activity: lines.find((line) => /^\s+activity:/.test(line)) ?? "" };
+  }
+
+  it("a seat waiting on a permission prompt reads needs_input in its header and activity line, with the hook named as the source", async () => {
+    const out = await detail([{ logicalId: "dev.ask", canonicalSessionName: "dev-ask@myrig", agentActivity: hook, activityState: unarbitrated }], "dev.ask");
+    expect(out.header).toContain("needs_input");
+    expect(out.activity).toMatch(/activity:\s+needs_input \(runtime hook; the activity oracle has no evidence\)/);
+  });
+
+  it("an arbitrated state is shown as served; a hook that knows nothing either leaves unknown as unknown", async () => {
+    const arbitrated = await detail([{ logicalId: "dev.busy", canonicalSessionName: "dev-busy@myrig", agentActivity: { ...hook, state: "idle", reason: "stop" },
+      activityState: { activity: "working", display: "working", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" } }], "dev.busy");
+    expect(arbitrated.activity).toMatch(/activity:\s+working\s*$/);
+    const blind = await detail([{ logicalId: "dev.blind", canonicalSessionName: "dev-blind@myrig", agentActivity: { ...hook, state: "unknown", reason: "stale_runtime_hook" }, activityState: unarbitrated }], "dev.blind");
+    expect(blind.activity).toMatch(/activity:\s+unknown\s*$/);
+  });
+});

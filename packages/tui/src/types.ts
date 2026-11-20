@@ -34,6 +34,8 @@ export interface AgentRow {
     decidedBy: string | null;
     signalReason: string | null;
     signalSource: string | null;
+    /** The runtime-hook projection's own state (agentActivity.state), kept apart from the arbitrated `activity` (workspaces-2dr). */
+    signalState?: string | null;
     eventAt: string | null;
   };
   /** The oldest open tool call the daemon's seat posture names (workspaces-o9o.4): its tool and start. `confirmed` is false once the call's
