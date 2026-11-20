@@ -25,8 +25,7 @@ const agent = {
 };
 
 async function rigPage(nodes: unknown[], cols: number, pod = false, where: "rig" | "host" | "overview" = "rig"): Promise<string[]> {
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (input) => {
-    const u = new URL(String(input));
+  const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "running" }]);
     if (u.pathname === `/api/rigs/${RIG}-id/nodes`) return Response.json(nodes);
@@ -34,7 +33,11 @@ async function rigPage(nodes: unknown[], cols: number, pod = false, where: "rig"
     if (u.pathname === "/api/queue/human-updates") return Response.json({ items: [], limit: 20, truncated: false });
     if (u.pathname === "/api/health") return Response.json({ schema: "openrig.health-list/v0alpha1", total: 0, limit: 200, records: [], truncated: false, evaluatedAt: null });
     throw Error(`Unexpected fixture route ${u.pathname}`);
-  }) as typeof fetch });
+  };
+  const fetchImpl: typeof fetch = (input) => {
+    try { return Promise.resolve(route(new URL(input instanceof Request ? input.url : input.toString()))); } catch (err) { return Promise.reject(err instanceof Error ? err : new Error(String(err))); }
+  };
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
   const context = { section: "topology", viewTab: where === "overview" ? "overview" : "table",
     drill: [{ kind: "host", name: "fixture" }, ...(where === "host" ? [] : [{ kind: "rig", name: RIG }]), ...(pod ? [{ kind: "pod", name: "ops" }] : [])] } as ViewState;
   const snap = await hydrateSnapshot(client, undefined, null, null, RIG, context);
