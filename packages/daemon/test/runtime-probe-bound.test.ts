@@ -136,14 +136,25 @@ function stopEveryFixture(dirs: string[], stop: (dir: string) => unknown = stopF
   for (const dir of dirs) { try { stop(dir); } catch (error) { failures.push(error); } }
   if (failures.length > 0) throw new AggregateError(failures, `the after-row cleanup failed for ${failures.length} of ${dirs.length} fixture directories`);
 }
-afterEach(() => {
-  const dirs = fixtureDirs.splice(0);
+/**
+ * workspaces-2l5: stops every directory's processes and then disarms the guard of each directory whose stop SUCCEEDED (verify-sec2 F2).
+ * A directory whose stop threw (a failed ps listing) may still have processes, so its guard stays armed: when the worker exits it
+ * sweeps them, the fallback that directory still needs. The failures are thrown after, as stopEveryFixture does.
+ */
+function stopAndRelease(dirs: string[], guards: Map<string, FixtureDirGuard>, stop: (dir: string) => unknown = stopFixtureProcesses): void {
+  const failed = new Set<string>();
   try {
-    stopEveryFixture(dirs);
+    stopEveryFixture(dirs, (dir) => { try { return stop(dir); } catch (error) { failed.add(dir); throw error; } });
   } finally {
-    // Disarmed only once the row's own cleanup has run: the owner lives, so until now the guard has signalled nothing.
-    for (const dir of dirs) { fixtureGuards.get(dir)?.disarm(); fixtureGuards.delete(dir); }
+    for (const dir of dirs) {
+      if (failed.has(dir)) continue;
+      guards.get(dir)?.disarm();
+      guards.delete(dir);
+    }
   }
+}
+afterEach(() => {
+  stopAndRelease(fixtureDirs.splice(0), fixtureGuards);
 });
 
 // A fake runtime: logs each start's pid and process group, then per mode for --version and --help.
@@ -339,6 +350,30 @@ describe("every fixture directory is guarded against its worker's death (workspa
     expect(argsOf(guard!.pid), "positive control: ps shows the guard's arguments").not.toBe("");
     expect(namesDir(argsOf(guard!.pid), dir), "the guard is not selected by the directory's own cleanup").toBe(false);
   });
+});
+
+describe("a directory whose cleanup failed keeps its guard armed (workspaces-2l5, verify-sec2 F2)", () => {
+  it("the guard of a directory whose stop threw stays armed; the next directory's is disarmed; the failure is still thrown", async () => {
+    const failing = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-keep-"));
+    const passing = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-drop-"));
+    const guards = new Map<string, FixtureDirGuard>([[failing, armFixtureDirGuard(failing)], [passing, armFixtureDirGuard(passing)]]);
+    const kept = { pid: guards.get(failing)!.pid, token: realToken(guards.get(failing)!.pid) };
+    const dropped = { pid: guards.get(passing)!.pid, token: realToken(guards.get(passing)!.pid) };
+    try {
+      expect(kept.token !== "" && dropped.token !== "", "positive control: both guards run").toBe(true);
+      const failFirst = (dir: string) => { if (dir === failing) throw new Error("ps failed"); return stopFixtureProcesses(dir); };
+      expect(() => stopAndRelease([failing, passing], guards, failFirst)).toThrow(AggregateError);
+      const bound = waitBound(5_000);
+      while (realToken(dropped.pid) === dropped.token) {
+        if (bound.expired()) throw waitTimedOut("the disarmed guard is still running", bound);
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(realToken(kept.pid), "the failed directory's guard is still armed").toBe(kept.token);
+      expect([...guards.keys()], "only the failed directory keeps its guard").toEqual([failing]);
+    } finally {
+      for (const g of guards.values()) g.disarm();
+    }
+  }, 30_000 * MAX_LOAD_SCALE);
 });
 
 describe("a row that fails before its own last lines still leaves nothing behind (workspaces-cvt)", () => {

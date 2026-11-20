@@ -23,9 +23,31 @@ interface Id { pid: number; token: string }
 const idOf = (pid: number | undefined): Id => ({ pid: pid ?? -1, token: pid === undefined ? "" : startToken(pid, source) });
 const same = (id: Id): boolean => id.token !== "" && startToken(id.pid, source) === id.token;
 const argsOf = (pid: number): string => spawnSync("ps", ["-o", "args=", "-p", String(pid)], { encoding: "utf8" }).stdout?.trim() ?? "";
+/** Whether a process's arguments name `dir` (a unique mkdtemp path) as a whole argument or a path under it. */
+const namesDir = (args: string, dir: string): boolean => ` ${args} `.includes(` ${dir} `) || ` ${args}`.includes(` ${dir}/`);
 const namingDir = (dir: string): number[] => spawnSync("ps", ["-A", "-o", "pid=,args="], { encoding: "utf8", maxBuffer: 256 << 20 }).stdout
   .split("\n").map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
-  .filter((m) => ` ${m[2]} `.includes(` ${dir} `) || ` ${m[2]}`.includes(` ${dir}/`)).map((m) => Number(m[1]));
+  .filter((m) => namesDir(m[2]!, dir)).map((m) => Number(m[1]));
+type TokenReader = (pid: number) => string;
+const realToken: TokenReader = (pid) => startToken(pid, source);
+
+/**
+ * verify-sec2 F1: the row cleanup's fallback for a process it never identified (a row that failed early). A pid from a listing is no
+ * proof on its own (it can be reused by the time of the signal), so each is selected with its start token and, right before its SIGKILL,
+ * must still have that token and still name the directory, as the guard and runtime-probe-bound's signalIfProven require. Never this
+ * process. Returns the pids signalled.
+ */
+function stopNamingDir(dir: string, readToken: TokenReader = realToken, list: (d: string) => number[] = namingDir): number[] {
+  const signalled: number[] = [];
+  for (const pid of list(dir)) {
+    if (pid === process.pid || pid <= 1) continue;
+    const token = readToken(pid);
+    if (!token) continue;
+    if (readToken(pid) !== token || !namesDir(argsOf(pid), dir)) continue;
+    try { process.kill(pid, "SIGKILL"); signalled.push(pid); } catch { /* gone */ }
+  }
+  return signalled;
+}
 
 /** Every process a row started, by identity: the cleanup signals a pid only while it is still that process. */
 const owned: Id[] = [];
@@ -37,7 +59,7 @@ afterEach(() => {
   for (const g of guards.splice(0)) g.disarm();
   for (const id of owned.splice(0)) if (same(id)) { try { process.kill(id.pid, "SIGKILL"); } catch { /* gone */ } }
   // A row that failed before it identified every fixture process: what still names one of its own directories (a unique mkdtemp path).
-  for (const d of dirs) for (const pid of namingDir(d)) if (pid !== process.pid) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
+  for (const d of dirs) stopNamingDir(d);
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true });
 });
 const own = (pid: number | undefined): Id => { const id = idOf(pid); owned.push(id); return id; };
@@ -176,5 +198,25 @@ describe("a fixture directory's owner-death guard (workspaces-2l5)", () => {
     guard.disarm();
     await untilGone([guardId], 5_000, "the guard, after disarm():");
     expect(same(fixture), "disarming signals nothing of the directory's").toBe(true);
+  }, 30_000 * MAX_LOAD_SCALE);
+
+  it("the row cleanup's fallback signals a listed pid only while it keeps its start token and still names the directory (verify-sec2 F1)", async () => {
+    const dir = mkDir();
+    const named = own(spawn(process.execPath, ["-e", TERM_PROOF, dir], { stdio: "ignore" }).pid);
+    await startedReady([named]);
+    // Reused between selection and signal: the second read of its token differs, so it is not signalled.
+    let reads = 0;
+    const flips: TokenReader = (pid) => (pid === named.pid && ++reads > 1 ? "reused" : realToken(pid));
+    expect(stopNamingDir(dir, flips), "a token that changed before the signal").toEqual([]);
+    expect(same(named), "it is left running").toBe(true);
+    expect(stopNamingDir(dir), "control: with an unchanged token it is signalled").toEqual([named.pid]);
+  }, 30_000 * MAX_LOAD_SCALE);
+
+  it("the fallback refuses a listed pid whose arguments do not name the directory", async () => {
+    const dir = mkDir();
+    const other = own(spawn(process.execPath, ["-e", TERM_PROOF, "fixture-dir-guard-other"], { stdio: "ignore" }).pid);
+    await startedReady([other]);
+    expect(stopNamingDir(dir, realToken, () => [other.pid])).toEqual([]);
+    expect(same(other)).toBe(true);
   }, 30_000 * MAX_LOAD_SCALE);
 });
