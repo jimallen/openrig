@@ -31,9 +31,11 @@ export interface StatusGlyph {
 
 export function statusGlyph(data: GraphNodeData): StatusGlyph {
   const activity = data.agentActivity?.state;
-  if (data.startupStatus === "failed" || data.status === "failed" || data.status === "stopped")
+  // workspaces-f4v: a launch that did not complete (startupStatus attention_required) is ✕ like a failed one, not ◐: it is
+  // blocked on a fix the daemon names, not a seat asking a question.
+  if (data.startupStatus === "failed" || data.startupStatus === "attention_required" || data.status === "failed" || data.status === "stopped")
     return { glyph: "✕", token: "error", overlay: null };
-  if (data.startupStatus === "attention_required" || data.heldReason != null || activity === "needs_input")
+  if (data.heldReason != null || activity === "needs_input")
     return {
       glyph: "◐",
       token: "actAttention",
@@ -52,14 +54,14 @@ export function statusGlyph(data: GraphNodeData): StatusGlyph {
 
 /** S19 round-4 (guard finding 4): the EXPLORER row's status glyph+role,
  * folded from the SERVED AgentRow status vocabulary (hydrate.toAgentRow
- * derives it verbatim from the projection: failed / attention_required /
- * needs_input / active / idle / sessionStatus-or-"unknown"; the demo fixture
+ * derives it verbatim from the projection: failed / launch_blocked (workspaces-f4v) /
+ * attention_required / needs_input / active / idle / sessionStatus-or-"unknown"; the demo fixture
  * additionally uses the legacy "needs-attention" spelling). Same honest
  * 4-glyph vocabulary + activity roles as the topology statusGlyph — anything
  * not positively known renders ○, never a fabricated ●. */
 export function rowStatusGlyph(agent: { status: string }): Pick<StatusGlyph, "glyph" | "token"> {
   const s = agent.status;
-  if (s === "failed") return { glyph: "✕", token: "error" };
+  if (s === "failed" || s === "launch_blocked") return { glyph: "✕", token: "error" };
   if (s === "attention_required" || s === "needs_input" || s === "needs-attention")
     return { glyph: "◐", token: "actAttention" };
   if (s === "active") return { glyph: "●", token: "actActive" };

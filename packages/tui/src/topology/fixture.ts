@@ -41,9 +41,10 @@ export function spikeFixtureGraph(): RigGraph {
         type: "rigNode",
         parentId: "pod-01SPIKEDEV0000000000000000",
         data: {
-          // ◐ partial/% — the EXISTING amber-attention state with a served ctx%
+          // ◐ partial/% — the EXISTING amber-attention state with a served ctx%: a seat waiting on input. Its launch completed
+          // (workspaces-f4v: startupStatus attention_required now means a blocked launch and renders ✕, not ◐).
           logicalId: "dev.qa", podNamespace: "dev", runtime: "codex", model: "gpt",
-          status: "running", nodeKind: "agent", startupStatus: "attention_required", contextUsedPercentage: 63,
+          status: "running", nodeKind: "agent", startupStatus: "ready", contextUsedPercentage: 63,
           agentActivity: { state: "needs_input" }, terminalActive: false, canonicalSessionName: "dev-qa@openrig-build",
         },
       },

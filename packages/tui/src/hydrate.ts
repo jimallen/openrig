@@ -59,6 +59,8 @@ interface NodeInventoryRead {
   lifecycleState: string;
   sessionStatus?: string | null;
   startupStatus?: string | null;
+  /** The daemon's latest launch or lifecycle error, verbatim: what stopped the seat and the command that resumes it. */
+  latestError?: string | null;
   terminalActive?: boolean | null;
   /** arch 3a947fb1: raw window_activity ISO (owner idle-age is derived at the
    * renderer). Absent/null when the seat has no observation. */
@@ -258,13 +260,18 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
       ? { name: node.seatPosture.tool, since: node.seatPosture.toolStartedAt, confirmed: node.seatPosture.toolConfirmed === true, more: node.seatPosture.otherOpenCalls ?? 0 }
       : null,
     postureLine: node.seatPosture?.line ?? null,
+    latestError: typeof node.latestError === "string" && node.latestError.trim() !== "" ? node.latestError : null,
     // Mirror the maintained web projection: lifecycle truth drives actions,
     // while session/terminal activity drives the visible status label.
     status: node.identityVerdict?.reason === "session_missing" && node.sessionStatus === "detached" && node.lifecycleState !== "attention_required"
       ? "detached"
       : node.startupStatus === "failed"
         ? "failed"
-      : node.lifecycleState === "attention_required" || identityDownranked || node.startupStatus === "attention_required"
+      // workspaces-f4v: a launch that did not complete (the runner exited, or never reported ready) is BLOCKED, not a seat
+      // asking a question: the daemon's latestError names the cause and the fix (carried on the row below).
+      : node.startupStatus === "attention_required"
+        ? "launch_blocked"
+      : node.lifecycleState === "attention_required" || identityDownranked
         ? "attention_required"
         // S19: the SERVED taxonomy display decides first (the daemon's one bridge);
         // the inline mixing below survives only as the pre-taxonomy fallback.

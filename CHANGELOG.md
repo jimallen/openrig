@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI shows a seat whose launch did not complete as blocked, with the daemon's reason and fix (workspaces-f4v)
+
+- Symptom: a seat whose launch failed (its runner exited) or never reported ready read "◐ needs you" in `rig tui`. That is the same as a seat asking a question, and the reason appeared nowhere in the TUI, though the daemon serves it as `latestError` together with the command that resumes the seat.
+- Now such a seat reads "✕ blocked" in the rig tables, and ✕ in the Explorer and the graph. Its detail page opens with a LAUNCH section that shows the daemon's `latestError` in full, for example "... runner said: not logged in; After resolving it in <seat>, run: rig seat continue '<seat>'". A seat waiting on input still reads "◐ needs you", and a launch the daemon marks failed still reads "✕ failed".
+
 ### TUI: a command error is shown under the command bar, in full, at every width (workspaces-eay)
 
 - Symptom: a command error (no such agent, no such rig) appeared only at the end of the bottom status line, after the breadcrumb, so a long rig name cut it off at 120 columns, an 80-column screen did not show it at all, and a second TUI's status line (which starts with its control-socket path) pushed even a short error out. The operator pressed Enter and saw nothing happen.

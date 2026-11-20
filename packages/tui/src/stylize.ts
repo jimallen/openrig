@@ -11,7 +11,7 @@ import { reducedMotion } from "./motion.js";
 const STATUS_TOKENS: Array<[RegExp, "ok" | "warn" | "error" | "dim"]> = [
   [/\b(running|active|ready|verified|working)\b/g, "ok"],
   [/\b(needs-attention|attention_required|needs you|recoverable|detached|blocked|parked|degraded|stalled|stalled-after-claim|INDETERMINATE|undetermined)\b/g, "warn"],
-  [/\b(failed|down|unreachable|crashed|rejected)\b/g, "error"],
+  [/\b(failed|launch_blocked|down|unreachable|crashed|rejected)\b/g, "error"],
   [/\b(unknown|idle|stopped|pending)\b/g, "dim"],
 ];
 

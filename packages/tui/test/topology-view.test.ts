@@ -478,7 +478,9 @@ describe("S19 MR3 — activity design language (role-level, palette-value-agnost
     const active = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "running" } });
     const idle = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "idle" } });
     const detached = statusGlyph({ ...base, status: "detached", startupStatus: null, agentActivity: null });
-    const attention = statusGlyph({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null });
+    // workspaces-f4v: the attention example is a seat waiting on input; a blocked launch (startupStatus attention_required) is ✕.
+    const attention = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "needs_input" } });
+    expect(statusGlyph({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null })).toMatchObject({ glyph: "✕", token: "error" });
     // glyphs stay the honest 4-vocab
     expect(active.glyph).toBe("●");
     expect(idle.glyph).toBe("●");

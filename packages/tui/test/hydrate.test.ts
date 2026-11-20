@@ -431,7 +431,8 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
     expect(statuses).toEqual({
       "dev.failed": "failed",
-      "dev.attention": "attention_required",
+      // workspaces-f4v: a launch that did not complete is launch_blocked (was attention_required).
+      "dev.attention": "launch_blocked",
       "dev.input": "needs_input",
       "dev.active": "active",
       "dev.mismatch": "attention_required",
@@ -472,7 +473,8 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
     const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
     expect(statuses).toEqual({
       "dev.missing-session": "detached",
-      "dev.missing-attention": "attention_required",
+      // workspaces-f4v: its launch did not complete (startupStatus attention_required), so launch_blocked (was attention_required).
+      "dev.missing-attention": "launch_blocked",
     });
   });
 
@@ -696,5 +698,61 @@ describe("S05 authored source and observed consumers", () => {
     expect(body).not.toContain("0 pods");
     expect(body).toContain("Observed consumers");
     expect(screen.lines.every((line) => line.length <= 90)).toBe(true);
+  });
+});
+
+describe("a seat whose launch did not complete reads as blocked, with the daemon's reason and fix (workspaces-f4v)", () => {
+  const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR f4v-refused no seat login; After resolving it in dev-launch@myrig, run: rig seat continue 'dev-launch@myrig'";
+  async function launchSnap() {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const nodes = [
+      // as served for a refused stub launch on a private daemon (zc4 survey, release-7 58ab4538b)
+      { ...base, logicalId: "dev.launch", canonicalSessionName: "dev-launch@myrig", sessionStatus: "detached", startupStatus: "attention_required", lifecycleState: "attention_required",
+        terminalActive: null, agentActivity: { state: "unknown" }, identityVerdict: { verdict: "pane_missing", reason: "session_missing" }, latestError: REFUSED },
+      { ...base, logicalId: "dev.input", canonicalSessionName: "dev-input@myrig", startupStatus: "ready", agentActivity: { state: "needs_input" }, terminalActive: true, latestError: null },
+      // a launch held at a prompt: the runtime reports needs_input, but the launch itself has not completed, so it is blocked
+      { ...base, logicalId: "dev.held", canonicalSessionName: "dev-held@myrig", sessionStatus: "running", startupStatus: "attention_required", lifecycleState: "attention_required",
+        terminalActive: true, agentActivity: { state: "needs_input" }, latestError: "Harness launch requires attention: timed out waiting for the runner to report ready" },
+    ];
+    return hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
+  }
+
+  it("the rig table reads ✕ blocked for it, and still ◐ needs you for a seat waiting on input", async () => {
+    const snap = await launchSnap();
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
+    for (const cols of [140, 100, 84]) {
+      const lines = renderScreen(view.get(), snap, { cols, rows: 34 }).lines;
+      const launch = lines.find((line) => /\blaunch\s/.test(line)) ?? "";
+      const input = lines.find((line) => /\binput\s/.test(line)) ?? "";
+      expect(launch, `${cols} cols`).toMatch(/\bblocked\b/);
+      expect(launch, `${cols} cols`).not.toContain("needs you");
+      expect(input, `${cols} cols`).toContain("needs you");
+      const held = lines.find((line) => /\bheld\s/.test(line)) ?? "";
+      expect(held, `${cols} cols`).toMatch(/\bblocked\b/);
+      expect(held, `${cols} cols`).not.toContain("needs you");
+    }
+  });
+
+  it("the seat detail shows the daemon's latestError in full, fix command included", async () => {
+    const snap = await launchSnap();
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "agent", name: "dev.launch", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    const out = renderScreen(view.get(), snap, { cols: 120, rows: 60 }).lines.map((line) => line.split("┃").at(-1) ?? "").join("\n");
+    const flat = out.replace(/\s+/g, " ");
+    expect(out).toContain("LAUNCH");
+    expect(flat).toContain("runner said: [stub-runner] ERROR f4v-refused no seat login");
+    expect(flat).toContain("rig seat continue 'dev-launch@myrig'");
+  });
+
+  it("the graph and the Explorer mark it ✕ in the error role, not the ◐ attention role", async () => {
+    const { statusGlyph, rowStatusGlyph } = await import("../src/topology/glyphs.js");
+    const base = { logicalId: "x", podNamespace: "p", runtime: "codex", model: null, nodeKind: "agent" as const, contextUsedPercentage: null };
+    expect(statusGlyph({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null })).toMatchObject({ glyph: "✕", token: "error" });
+    const snap = await launchSnap();
+    const launch = snap.hosts[0]!.rigs[0]!.pods[0]!.agents.find((agent) => agent.name === "dev.launch")!;
+    expect(rowStatusGlyph(launch)).toEqual({ glyph: "✕", token: "error" });
+    const input = snap.hosts[0]!.rigs[0]!.pods[0]!.agents.find((agent) => agent.name === "dev.input")!;
+    expect(rowStatusGlyph(input)).toEqual({ glyph: "◐", token: "actAttention" });
   });
 });

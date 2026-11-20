@@ -158,6 +158,9 @@ function operationalState(status: string, motion: MotionCtx): { mark: string; wo
   if (key === "attention-required" || key === "needs-attention" || key === "needs-input")
     return { mark: "◐", word: "needs you" };
   if (key === "blocked") return { mark: "⚑", word: "blocked" };
+  // workspaces-f4v: a launch that did not complete. ✕ (the launch stopped), never ◐ (a seat asking a question); the seat
+  // detail's LAUNCH section carries the daemon's reason and fix.
+  if (key === "launch-blocked") return { mark: "✕", word: "blocked" };
   if (key === "failed" || key === "down") return { mark: "✕", word: "failed" };
   if (key === "idle") return { mark: "·", word: "idle" };
   if (key === "detached" || key === "stopped") return { mark: "○", word: "detached" };
@@ -312,6 +315,13 @@ function agentDetailLines(
 
   return [
     ...detailPage({ text: `agent ${agent.name} · ${agent.status}` }, [
+      // workspaces-f4v: first, because it is why the seat is not working: the daemon's latestError, verbatim and in full.
+      ...(agent.status === "launch_blocked" ? [{
+        title: "LAUNCH · blocked",
+        lines: agent.latestError
+          ? wrapDetailValue("reason", agent.latestError, contentWidth)
+          : [fieldLine({ label: "reason", value: "the daemon served no launch error for this seat" })],
+      }] : []),
       {
         title: `CONTEXT · ${context == null ? "unknown" : `${context}%`}`,
         lines: [

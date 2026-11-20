@@ -42,6 +42,8 @@ export interface AgentRow {
   runningTool?: { name: string; since: string; confirmed: boolean; more?: number } | null;
   /** The daemon's one posture line, verbatim. */
   postureLine?: string | null;
+  /** workspaces-f4v: the daemon's latestError, verbatim (what stopped a launch, and the command that resumes it). */
+  latestError?: string | null;
   status: string;
   /** lifecycle truth, separate from the displayed activity status */
   live: boolean;
