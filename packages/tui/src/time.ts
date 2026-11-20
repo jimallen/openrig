@@ -59,28 +59,39 @@ export function localClock(value: unknown, timeZone: string, nowMs = 0): string 
   return nowMs > 0 && at.day === parts(nowMs).day && Math.abs(nowMs - ms) < 86_400_000 ? at.time : `${at.day} ${at.time}`;
 }
 
-/** The daemon's UTC token for an instant, in its two forms (formatPostureTime): with its date, and alone. */
-function postureTokens(value: string): [string, string] | null {
-  const ms = Date.parse(value);
-  if (!Number.isFinite(ms)) return null;
-  const iso = new Date(ms).toISOString();
-  return [`${iso.slice(5, 10)} ${iso.slice(11, 16)}Z`, `${iso.slice(11, 16)}Z`];
+/** workspaces-9z6: a piece of the daemon's posture line (seat-posture.ts PostureLinePart): literal text, or the slot of one of the
+ *  posture's own instants. */
+export type PostureLinePart = { text: string } | { instant: "at" | "toolStartedAt" };
+
+/** The served parts when every one is well formed, else null (an older daemon serves none). */
+export function postureLineParts(value: unknown): PostureLinePart[] | null {
+  if (!Array.isArray(value)) return null;
+  const parts: PostureLinePart[] = [];
+  for (const part of value as unknown[]) {
+    if (part === null || typeof part !== "object") return null;
+    const fields = part as Record<string, unknown>;
+    if (typeof fields["text"] === "string") parts.push({ text: fields["text"] });
+    else if (fields["instant"] === "at" || fields["instant"] === "toolStartedAt") parts.push({ instant: fields["instant"] });
+    else return null;
+  }
+  return parts;
 }
 
 /**
- * workspaces-9z6: the daemon's posture line, verbatim except its times: each UTC token the daemon wrote for one of the posture's own
- * instants (`instants`: its `at` and its tool's start) is shown in `timeZone` (localClock). A token for any other instant stays as served.
+ * workspaces-9z6: the daemon's posture line with each of its times built from its OWN instant in `timeZone` (localClock), from the
+ * structured parts the daemon serves; never by matching text, where two instants can print the same UTC token (verify-qa: a tool
+ * start and a later hook both "08:11Z" across the LA fall-back). With no parts, or a slot whose instant is not a time, the daemon's
+ * line is shown as served.
  */
-export function localPostureLine(line: string, instants: ReadonlyArray<string | null | undefined>, timeZone: string, nowMs = 0): string {
-  let out = line;
-  for (const instant of instants) {
-    const tokens = instant ? postureTokens(instant) : null;
-    const local = instant ? localClock(instant, timeZone, nowMs) : null;
-    if (!tokens || !local) continue;
-    const [dated, alone] = tokens;
-    out = out.split(dated).join(local);
-    // alone ("16:05Z") is digits, a colon and Z: nothing in it is special to a pattern
-    out = out.replace(new RegExp(`(?<![\\d:-])${alone}(?!\\d)`, "g"), local);
+export function localPostureLine(line: string, parts: PostureLinePart[] | null, instants: { at?: string | null; toolStartedAt?: string | null },
+  timeZone: string, nowMs = 0): string {
+  if (!parts) return line;
+  let out = "";
+  for (const part of parts) {
+    if ("text" in part) { out += part.text; continue; }
+    const local = localClock(instants[part.instant], timeZone, nowMs);
+    if (local === null) return line;
+    out += local;
   }
   return out;
 }

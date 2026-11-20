@@ -15,7 +15,8 @@ import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";
-import { localClock } from "../src/time.js";
+import { localClock, localPostureLine, type PostureLinePart } from "../src/time.js";
+import { deriveSeatPosture, formatPostureTime, withTerminalStatus } from "../../daemon/src/domain/seat-posture.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
@@ -26,7 +27,11 @@ const SEAT = "verify.sec";
 const START = Date.parse("2031-03-04T16:05:41.008Z");
 const MIN = 60_000;
 
-type Posture = { kind: string; source: string | null; at: string | null; tool: string | null; toolStartedAt: string | null; toolConfirmed: boolean; otherOpenCalls: number; line: string };
+type Posture = { kind: string; source: string | null; at: string | null; tool: string | null; toolStartedAt: string | null; toolConfirmed: boolean; otherOpenCalls: number; line: string; lineParts?: PostureLinePart[] };
+// workspaces-9z6: the parts a current daemon serves with its line (seat-posture.ts); the guard row below holds each to its line.
+const t = (text: string): PostureLinePart => ({ text });
+const SLOT_AT: PostureLinePart = { instant: "at" };
+const SLOT_START: PostureLinePart = { instant: "toolStartedAt" };
 
 function fixture(seatPosture: Posture | undefined) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
@@ -64,13 +69,18 @@ function fixture(seatPosture: Posture | undefined) {
 }
 
 const S = new Date(START).toISOString();
-const busy: Posture = { kind: "busy", source: "runtime_hook", at: S, tool: "Bash", toolStartedAt: S, toolConfirmed: true, otherOpenCalls: 0, line: "busy: running Bash for 3 min (since 16:05Z)" };
-const open: Posture = { kind: "unknown-open-turn", source: "runtime_hook", at: S, tool: "Bash", toolStartedAt: S, toolConfirmed: false, otherOpenCalls: 0, line: "unknown: Bash started 16:05Z, 20 min ago, no end recorded" };
-const turn: Posture = { kind: "busy", source: "runtime_hook", at: S, tool: null, toolStartedAt: null, toolConfirmed: false, otherOpenCalls: 0, line: "busy: turn running, last hook PostToolUse 16:05Z" };
+const busy: Posture = { kind: "busy", source: "runtime_hook", at: S, tool: "Bash", toolStartedAt: S, toolConfirmed: true, otherOpenCalls: 0, line: "busy: running Bash for 3 min (since 16:05Z)",
+  lineParts: [t("busy: running Bash for 3 min (since "), SLOT_START, t(")")] };
+const open: Posture = { kind: "unknown-open-turn", source: "runtime_hook", at: S, tool: "Bash", toolStartedAt: S, toolConfirmed: false, otherOpenCalls: 0, line: "unknown: Bash started 16:05Z, 20 min ago, no end recorded",
+  lineParts: [t("unknown: Bash started "), SLOT_START, t(", 20 min ago, no end recorded")] };
+const turn: Posture = { kind: "busy", source: "runtime_hook", at: S, tool: null, toolStartedAt: null, toolConfirmed: false, otherOpenCalls: 0, line: "busy: turn running, last hook PostToolUse 16:05Z",
+  lineParts: [t("busy: turn running, last hook PostToolUse "), SLOT_AT] };
 // verify-qa F1: busy from hc status (run-level) with an open call no hook confirms; the daemon serves toolConfirmed false.
 const hcBusy: Posture = { kind: "busy", source: "hc_status", at: new Date(START - 1_000).toISOString(), tool: "Bash", toolStartedAt: S, toolConfirmed: false, otherOpenCalls: 0,
-  line: "busy: working since 16:05Z (hc status); Bash started 16:05Z, 66 min ago, no end recorded" };
-const twoOpen: Posture = { ...busy, otherOpenCalls: 1, line: "busy: running Bash for 3 min (since 16:05Z) +1 more" };
+  line: "busy: working since 16:05Z (hc status); Bash started 16:05Z, 66 min ago, no end recorded",
+  lineParts: [t("busy: working since "), SLOT_AT, t(" (hc status); Bash started "), SLOT_START, t(", 66 min ago, no end recorded")] };
+const twoOpen: Posture = { ...busy, otherOpenCalls: 1, line: "busy: running Bash for 3 min (since 16:05Z) +1 more",
+  lineParts: [t("busy: running Bash for 3 min (since "), SLOT_START, t(") +1 more")] };
 
 const seatRow = (lines: string[]) => lines.filter((l) => l.includes("sec") && l.includes("working"));
 /** The seat's table row by its name alone: at a width with no NOW column, the STATE cell carries the tool in place of "working". */
@@ -129,7 +139,8 @@ describe("the seat table names the running tool and how long it has run (workspa
 // workspaces-o9o.32, Jim's choice (both options, one rule): the tool stays in the table at every width, and when its cell is short the NAME
 // shortens, never the age, the "?" or the "+N". With NOW in the table (120 columns) it is there; without (84, 100), STATE carries it.
 describe("the running tool at every width: the name shortens, never the age or the \"?\" (workspaces-o9o.32)", () => {
-  const longOpen: Posture = { ...open, tool: "WebSearch", line: "unknown: WebSearch started 16:05Z, 18 min ago, no end recorded" };
+  const longOpen: Posture = { ...open, tool: "WebSearch", line: "unknown: WebSearch started 16:05Z, 18 min ago, no end recorded",
+    lineParts: [t("unknown: WebSearch started "), SLOT_START, t(", 18 min ago, no end recorded")] };
 
   it("at 120 columns a long name in the NOW cell keeps its age and its \"?\"", async () => {
     const f = fixture(longOpen);
@@ -196,6 +207,53 @@ describe("the agent detail says it in words (workspaces-o9o.4)", () => {
     expect(text).toContain("posture: busy: running Bash for 3 min (since 17:05 GMT+1)");
   });
 
+  it("guard: every fixture's parts, in the daemon's own UTC form, are its line (the contract the daemon serves)", () => {
+    const utc = (p: Posture, nowMs: number) => (p.lineParts ?? []).map((x) => ("text" in x ? x.text : formatPostureTime(x.instant === "at" ? p.at : p.toolStartedAt, nowMs))).join("");
+    for (const p of [busy, open, turn, hcBusy, twoOpen]) expect(utc(p, START + 3 * MIN), p.line).toBe(p.line);
+  });
+
+  // workspaces-9z6 (verify-qa FAIL at 8a91a5ec9): two instants can print the same UTC token; each time is built from its own instant.
+  const FALL_START = "2026-11-01T08:11:00.000Z"; // 01:11 PDT, before the LA fall-back
+  const FALL_LATER = "2026-11-02T08:11:00.000Z"; // 00:11 PST, after it: the same "08:11Z"
+  const FALL_NOW = Date.parse("2026-11-03T12:00:00.000Z");
+
+  it("DST: a tool start before the fall-back reads in its own offset, though a later instant prints the same UTC token", () => {
+    const p = deriveSeatPosture({ state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: FALL_LATER, eventAt: FALL_LATER,
+      rawEvent: "PreToolUse", rawSubtype: "Read", stale: true }, "claude-code", new Date(FALL_NOW), [{ tool: "Bash", startedAt: FALL_START }]);
+    expect(p.line).toBe("unknown: Bash started 11-01 08:11Z, 51 h 49 min ago, no end recorded");
+    expect(localPostureLine(p.line, p.lineParts, p, "America/Los_Angeles", FALL_NOW)).toBe("unknown: Bash started 11-01 01:11 PDT, 51 h 49 min ago, no end recorded");
+  });
+
+  it("shared token: a line naming BOTH instants, each the same UTC token, gives each its own local time", () => {
+    const open: Parameters<typeof withTerminalStatus>[0] = { kind: "unknown-open-turn", source: "runtime_hook", at: FALL_START, tool: "bash", toolStartedAt: FALL_START,
+      toolConfirmed: false, otherOpenCalls: 0, line: "", lineParts: [] };
+    const p = withTerminalStatus(open, { live: true, status: "working", sinceMs: Date.parse(FALL_LATER) }, new Date(FALL_NOW));
+    expect(p.line).toBe("busy: working since 11-02 08:11Z (hc status); bash started 11-01 08:11Z, 51 h 49 min ago, no end recorded");
+    expect(localPostureLine(p.line, p.lineParts, p, "America/Los_Angeles", FALL_NOW))
+      .toBe("busy: working since 11-02 00:11 PST (hc status); bash started 11-01 01:11 PDT, 51 h 49 min ago, no end recorded");
+  });
+
+  it("DST, in the seat detail: verify-qa's case renders the tool start in its own offset, not the later instant's", async () => {
+    const f = fixture({ kind: "unknown-open-turn", source: "runtime_hook", at: FALL_LATER, tool: "Bash", toolStartedAt: FALL_START, toolConfirmed: false,
+      otherOpenCalls: 0, line: "unknown: Bash started 11-01 08:11Z, 51 h 49 min ago, no end recorded",
+      lineParts: [t("unknown: Bash started "), SLOT_START, t(", 51 h 49 min ago, no end recorded")] });
+    const text = f.render(await f.read("agent"), "agent", FALL_NOW).join("\n").replace(/\s+/g, " ");
+    expect(text).toContain("posture: unknown: Bash started 11-01 01:11 PDT, 51 h 49 min ago, no end recorded");
+    expect(text).not.toContain("11-01 11-02");
+  });
+
+  it("a slot whose instant is not a time: the line is shown as served, never with a hole", () => {
+    expect(localPostureLine("idle: last hook Stop 16:05Z", [t("idle: last hook Stop "), SLOT_AT], { at: "pending" }, "America/Los_Angeles", START))
+      .toBe("idle: last hook Stop 16:05Z");
+  });
+
+  it("a daemon that serves no parts: its line is shown as served, never rewritten", async () => {
+    const { lineParts: _omitted, ...older } = busy;
+    const f = fixture(older);
+    const text = f.render(await f.read("agent"), "agent", START + 3 * MIN).join("\n").replace(/\s+/g, " ");
+    expect(text).toContain("posture: busy: running Bash for 3 min (since 16:05Z)");
+  });
+
   it("the local form: the time alone on the clock's local day, the date otherwise or with no clock, nothing for a value that is not a time", () => {
     expect(localClock(S, "America/Los_Angeles", START + 3 * MIN)).toBe("08:05 PST");
     expect(localClock(S, "America/Los_Angeles", START + 9 * 60 * MIN), "17:05 PST is still the start's local day").toBe("08:05 PST");
@@ -206,7 +264,8 @@ describe("the agent detail says it in words (workspaces-o9o.4)", () => {
   });
 
   it("past the start's day the daemon's line carries a date; the local form does too", async () => {
-    const f = fixture({ ...open, line: "unknown: Bash started 03-04 16:05Z, 20 h ago, no end recorded" });
+    const f = fixture({ ...open, line: "unknown: Bash started 03-04 16:05Z, 20 h ago, no end recorded",
+      lineParts: [t("unknown: Bash started "), SLOT_START, t(", 20 h ago, no end recorded")] });
     const text = f.render(await f.read("agent"), "agent", START + 20 * 60 * MIN).join("\n").replace(/\s+/g, " ");
     expect(text).toMatch(/tool: Bash · started 2031-03-04 08:05:41 PST, 20h ago · no end recorded/);
     expect(text).toContain("posture: unknown: Bash started 03-04 08:05 PST, 20 h ago, no end recorded");

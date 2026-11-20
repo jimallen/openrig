@@ -42,6 +42,22 @@ export interface SeatPosture {
   otherOpenCalls: number;
   /** One human line, already worded for `rig send` and `rig ps`. */
   line: string;
+  /** workspaces-9z6: `line` as parts: its literal text, and a slot wherever it names one of this posture's own instants (`at`,
+   *  `toolStartedAt`). `line` is these parts with each slot in formatPostureTime's UTC form. A client that shows times in another
+   *  zone builds each slot from its own instant, never by matching the text (two instants can print the same UTC token). */
+  lineParts: PostureLinePart[];
+}
+
+/** A piece of a posture line: literal text, or the slot of one of the posture's own instants. */
+export type PostureLinePart = { text: string } | { instant: "at" | "toolStartedAt" };
+type Parts = PostureLinePart[];
+const text = (value: string): PostureLinePart => ({ text: value });
+const slot = (instant: "at" | "toolStartedAt"): PostureLinePart => ({ instant });
+
+/** The line and its parts for a posture whose instants are `at` and `toolStartedAt`. */
+function worded(parts: Parts, at: string | null, toolStartedAt: string | null, nowMs: number): { line: string; lineParts: Parts } {
+  const line = parts.map((part) => ("text" in part ? part.text : formatPostureTime(part.instant === "at" ? at : toolStartedAt, nowMs) ?? "")).join("");
+  return { line, lineParts: parts };
 }
 
 /** `HH:MMZ` (UTC), with `MM-DD ` first when `iso` is not on the same UTC day as `nowMs`. Null for an unparseable time. */
@@ -85,17 +101,19 @@ function toolFacts(activity: AgentActivity, openCalls: readonly OpenToolCall[], 
 const moreClause = (facts: ToolFacts): string => (facts.otherOpenCalls > 0 ? ` +${facts.otherOpenCalls} more` : "");
 
 /** "running Bash for 3 min (since 16:05Z)": only for a confirmed call. */
-function runningClause(facts: ToolFacts, nowMs: number): string {
+function runningClause(facts: ToolFacts, nowMs: number): Parts {
   const startMs = facts.toolStartedAt ? Date.parse(facts.toolStartedAt) : Number.NaN;
-  const since = formatPostureTime(facts.toolStartedAt, nowMs);
-  return `running ${facts.tool}${Number.isFinite(startMs) ? ` for ${formatToolAge(nowMs - startMs)}` : ""}${since ? ` (since ${since})` : ""}${moreClause(facts)}`;
+  const since = formatPostureTime(facts.toolStartedAt, nowMs) !== null;
+  return [text(`running ${facts.tool}${Number.isFinite(startMs) ? ` for ${formatToolAge(nowMs - startMs)}` : ""}`),
+    ...(since ? [text(" (since "), slot("toolStartedAt"), text(")")] : []), text(moreClause(facts))];
 }
 
 /** "Bash started 16:05Z, 20 min ago, no end recorded": an open call no hook confirms is still running. */
-function unendedClause(facts: ToolFacts, nowMs: number): string {
+function unendedClause(facts: ToolFacts, nowMs: number): Parts {
   const startMs = facts.toolStartedAt ? Date.parse(facts.toolStartedAt) : Number.NaN;
   const ago = Number.isFinite(startMs) ? `, ${formatToolAge(nowMs - startMs)} ago` : "";
-  return `${facts.tool} started ${formatPostureTime(facts.toolStartedAt, nowMs) ?? "at an unknown time"}${ago}, no end recorded${moreClause(facts)}`;
+  return [text(`${facts.tool} started `), formatPostureTime(facts.toolStartedAt, nowMs) !== null ? slot("toolStartedAt") : text("at an unknown time"),
+    text(`${ago}, no end recorded${moreClause(facts)}`)];
 }
 
 function hookLabel(activity: AgentActivity): string {
@@ -106,17 +124,20 @@ function hookLabel(activity: AgentActivity): string {
 export function deriveSeatPosture(
   activity: AgentActivity | null | undefined, seatRuntime: string | null, now: Date, openCalls: readonly OpenToolCall[] = [],
 ): SeatPosture {
-  if (!activity || activity.evidenceSource !== "runtime_hook" || !activity.rawEvent) {
-    return { kind: "unknown", source: null, at: null, ...NO_TOOL, line: "unknown: no runtime hook recorded" };
-  }
   const nowMs = now.getTime();
+  if (!activity || activity.evidenceSource !== "runtime_hook" || !activity.rawEvent) {
+    return { kind: "unknown", source: null, at: null, ...NO_TOOL, ...worded([text("unknown: no runtime hook recorded")], null, null, nowMs) };
+  }
   const at = activity.eventAt ?? null;
-  const when = formatPostureTime(at, nowMs);
+  const when = formatPostureTime(at, nowMs) !== null;
+  /** The posture's own time, in the line, after `lead` (nothing when the hook's time is not a time). */
+  const atSlot = (lead: string): Parts => (when ? [text(lead), slot("at")] : []);
   // The store reads a hook dated ahead of its clock as fresh (a negative age is never past the window), which would make a skewed hook busy
   // for hours. For the posture only, such a hook is not trusted at all (OF-275 tracks the store's own rule).
   const atMs = at ? Date.parse(at) : Number.NaN;
   if (Number.isFinite(atMs) && atMs > nowMs + FUTURE_SLACK_MS) {
-    return { source: "runtime_hook", at, ...NO_TOOL, kind: "unknown", line: `unknown: last hook ${hookLabel(activity)} is dated ${when ?? "in the future"}, ahead of the clock` };
+    return { source: "runtime_hook", at, ...NO_TOOL, kind: "unknown",
+      ...worded([text(`unknown: last hook ${hookLabel(activity)} is dated `), when ? slot("at") : text("in the future"), text(", ahead of the clock")], at, null, nowMs) };
   }
   const state = latestHookState(activity, seatRuntime);
   const fresh = activity.stale !== true;
@@ -124,27 +145,29 @@ export function deriveSeatPosture(
   if (state === "needs_input") {
     // OF-278: an AskUserQuestion dialog is a question to the human, not a permission prompt (Claude reports both as permission_prompt).
     const what = activity.dialog === "question" ? "waiting on a question to the human" : `needs input: ${activity.rawSubtype ?? activity.rawEvent}`;
-    return { ...base, kind: "needs_input", line: `${what}${when ? ` since ${when}` : ""}` };
+    return { ...base, kind: "needs_input", ...worded([text(what), ...atSlot(" since ")], at, null, nowMs) };
   }
   if (state === "idle") {
-    return { ...base, kind: "idle", line: `idle: last hook ${hookLabel(activity)}${when ? ` ${when}` : ""}` };
+    return { ...base, kind: "idle", ...worded([text(`idle: last hook ${hookLabel(activity)}`), ...atSlot(" ")], at, null, nowMs) };
   }
   if (state === "running") {
     const facts = toolFacts(activity, openCalls, nowMs);
     const withTool = { ...base, ...facts };
     if (fresh) {
-      if (facts.tool && facts.toolConfirmed) return { ...withTool, kind: "busy", line: `busy: ${runningClause(facts, nowMs)}` };
-      if (facts.tool) return { ...withTool, kind: "busy", line: `busy: turn running; ${unendedClause(facts, nowMs)}` };
-      return { ...withTool, kind: "busy", line: `busy: turn running, last hook ${hookLabel(activity)}${when ? ` ${when}` : ""}` };
+      const wordedTool = (parts: Parts) => worded(parts, at, facts.toolStartedAt, nowMs);
+      if (facts.tool && facts.toolConfirmed) return { ...withTool, kind: "busy", ...wordedTool([text("busy: "), ...runningClause(facts, nowMs)]) };
+      if (facts.tool) return { ...withTool, kind: "busy", ...wordedTool([text("busy: turn running; "), ...unendedClause(facts, nowMs)]) };
+      return { ...withTool, kind: "busy", ...wordedTool([text(`busy: turn running, last hook ${hookLabel(activity)}`), ...atSlot(" ")]) };
     }
     const atMs = at ? Date.parse(at) : NaN;
     // Past the freshness window the call may have hung, or the agent may have been interrupted with no hook: the line gives the tool
     // and its age and claims no more.
-    if (facts.tool) return { ...withTool, kind: "unknown-open-turn", line: `unknown: ${unendedClause(facts, nowMs)}` };
+    if (facts.tool) return { ...withTool, kind: "unknown-open-turn", ...worded([text("unknown: "), ...unendedClause(facts, nowMs)], at, facts.toolStartedAt, nowMs) };
     const age = Number.isFinite(atMs) ? ` (${formatPostureAge(nowMs - atMs)} ago)` : "";
-    return { ...base, kind: "unknown-open-turn", line: `unknown: last hook ${hookLabel(activity)}${when ? ` ${when}` : ""}${age}, no Stop since` };
+    return { ...base, kind: "unknown-open-turn",
+      ...worded([text(`unknown: last hook ${hookLabel(activity)}`), ...atSlot(" "), text(`${age}, no Stop since`)], at, null, nowMs) };
   }
-  return { ...base, kind: "unknown", line: `unknown: ${activity.reason || "no usable runtime hook"}` };
+  return { ...base, kind: "unknown", ...worded([text(`unknown: ${activity.reason || "no usable runtime hook"}`)], at, null, nowMs) };
 }
 
 // OF-267 (B) — a Pi seat's runner tells herdr-core what it is doing (OSC 7501: `working` at agent_start / tool start, `idle` at
@@ -173,10 +196,11 @@ export function withTerminalStatus(posture: SeatPosture, status: SeatTerminalSta
   const since = status.sinceMs;
   if (since === null || !Number.isFinite(since) || since > now.getTime() + FUTURE_SLACK_MS) return posture;
   const at = new Date(since).toISOString();
-  const runLine = `busy: working since ${formatPostureTime(at, now.getTime())} (hc status)`;
+  const runLine: Parts = [text("busy: working since "), slot("at"), text(" (hc status)")];
   // hc says a RUN is open, not which call (status_ms is the run's start). An open call is named as unended, never as running (verify-qa F1).
   const facts: ToolFacts = { tool: posture.tool, toolStartedAt: posture.toolStartedAt, toolConfirmed: posture.toolConfirmed, otherOpenCalls: posture.otherOpenCalls };
-  return { kind: "busy", source: "hc_status", at, ...facts, line: facts.tool ? `${runLine}; ${unendedClause(facts, now.getTime())}` : runLine };
+  return { kind: "busy", source: "hc_status", at, ...facts,
+    ...worded(facts.tool ? [...runLine, text("; "), ...unendedClause(facts, now.getTime())] : runLine, at, facts.toolStartedAt, now.getTime()) };
 }
 
 /** `posture`, refined by the seat's terminal status when the hooks left an open turn and the runtime's status is OpenRig's own.

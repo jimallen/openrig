@@ -23,6 +23,7 @@ import { DaemonClient } from "./daemon-client.js";
 import { parse as parseYaml } from "yaml";
 import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, TerminalSeat, ViewState } from "./types.js";
 import { isHumanSeatSession } from "./pulse/pulse-model.js";
+import { postureLineParts } from "./time.js";
 
 // Narrow read-shapes: just the served fields this module consumes (names match
 // the daemon's serialized output — see the Phase-2 endpoint-shape survey).
@@ -82,7 +83,7 @@ interface NodeInventoryRead {
   } | null;
   /** The daemon's seat posture (daemon domain/seat-posture.ts): `tool` names the oldest open tool call, `toolStartedAt` its start,
    *  `toolConfirmed` whether its own start is inside the hook freshness window, `otherOpenCalls` the rest of the turn's open calls. */
-  seatPosture?: { kind?: string; at?: string | null; tool?: string | null; toolStartedAt?: string | null; toolConfirmed?: boolean; otherOpenCalls?: number; line?: string } | null;
+  seatPosture?: { kind?: string; at?: string | null; tool?: string | null; toolStartedAt?: string | null; toolConfirmed?: boolean; otherOpenCalls?: number; line?: string; lineParts?: unknown } | null;
   identityVerdict?: { verdict?: string; reason?: string | null } | null;
   canonicalSessionName: string | null;
   tmuxAttachCommand?: string | null;
@@ -264,6 +265,8 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
       : null,
     postureLine: node.seatPosture?.line ?? null,
     postureAt: node.seatPosture?.at ?? null,
+    postureToolStartedAt: node.seatPosture?.toolStartedAt ?? null,
+    postureLineParts: postureLineParts(node.seatPosture?.lineParts),
     latestError: typeof node.latestError === "string" && node.latestError.trim() !== "" ? node.latestError : null,
     // Mirror the maintained web projection: lifecycle truth drives actions,
     // while session/terminal activity drives the visible status label.

@@ -46,6 +46,11 @@ export interface AgentRow {
   postureLine?: string | null;
   /** When the posture's evidence was observed (the daemon's seatPosture.at): one of the instants its line names (workspaces-9z6). */
   postureAt?: string | null;
+  /** The posture's open call start (seatPosture.toolStartedAt), the other instant its line can name (workspaces-9z6). */
+  postureToolStartedAt?: string | null;
+  /** The daemon's posture line as parts, so each time is built from its own instant (workspaces-9z6). Null from a daemon that
+   *  serves none: the line is then shown as served. */
+  postureLineParts?: import("./time.js").PostureLinePart[] | null;
   /** workspaces-f4v: the daemon's latestError, verbatim (what stopped a launch, and the command that resumes it). */
   latestError?: string | null;
   status: string;

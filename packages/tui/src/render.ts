@@ -409,8 +409,8 @@ function agentDetailLines(
         fields: [
           { label: "activity", value: activityValue },
           ...(toolValue ? [{ label: "tool", value: toolValue }] : []),
-          // workspaces-9z6: the daemon's line, its UTC times for the posture's own instants shown in the TUI's zone
-          ...(agent.postureLine ? [{ label: "posture", value: localPostureLine(agent.postureLine, [agent.postureAt, agent.runningTool?.since], timeZone, nowMs) }] : []),
+          // workspaces-9z6: the daemon's line, each of its times built from its own instant in the TUI's zone
+          ...(agent.postureLine ? [{ label: "posture", value: localPostureLine(agent.postureLine, agent.postureLineParts ?? null, { at: agent.postureAt, toolStartedAt: agent.postureToolStartedAt }, timeZone, nowMs) }] : []),
           ...(activityReason ? [{ label: "reason", value: activityReason }] : []),
           ...(agent.activity?.decidedBy ? [{ label: "decided by", value: agent.activity.decidedBy }] : []),
           ...(agent.activity?.signalSource || agent.activity?.signalReason ? [{ label: "signal", value: `${agent.activity.signalSource ?? "unknown"} · ${agent.activity.signalReason ?? "no reason"}` }] : []),

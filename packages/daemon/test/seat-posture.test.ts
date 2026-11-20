@@ -145,7 +145,8 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
 
   it("working, with no open tool call: busy since the status began, sourced to hc status, not to the hook", async () => {
     const p = await refineSeatPosture(openNoTool(), "pi", "build-arch@eztrack", async () => working, at(66));
-    expect(p).toEqual({ kind: "busy", source: "hc_status", at: "2031-03-04T16:04:40.008Z", tool: null, toolStartedAt: null, toolConfirmed: false, otherOpenCalls: 0, line: "busy: working since 16:04Z (hc status)" });
+    expect(p).toEqual({ kind: "busy", source: "hc_status", at: "2031-03-04T16:04:40.008Z", tool: null, toolStartedAt: null, toolConfirmed: false, otherOpenCalls: 0, line: "busy: working since 16:04Z (hc status)",
+      lineParts: [{ text: "busy: working since " }, { instant: "at" }, { text: " (hc status)" }] });
   });
 
   // workspaces-o9o.4, verify-qa F1: hc status is run-level (status_ms is the run's start), so it confirms the run, never that this call is
@@ -153,7 +154,10 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
   it("working, with an open tool call: busy for the run, the call named as started and unended, never as running", async () => {
     const p = await refineSeatPosture(open(), "pi", "build-arch@eztrack", async () => working, at(66));
     expect(p).toEqual({ kind: "busy", source: "hc_status", at: "2031-03-04T16:04:40.008Z", tool: "bash", toolStartedAt: "2031-03-04T16:04:41.008Z", toolConfirmed: false, otherOpenCalls: 0,
-      line: "busy: working since 16:04Z (hc status); bash started 16:04Z, 66 min ago, no end recorded" });
+      line: "busy: working since 16:04Z (hc status); bash started 16:04Z, 66 min ago, no end recorded",
+      // workspaces-9z6: the two 16:04Z are two instants (the run's start, the call's start), each its own slot
+      lineParts: [{ text: "busy: working since " }, { instant: "at" }, { text: " (hc status)" }, { text: "; " }, { text: "bash started " },
+        { instant: "toolStartedAt" }, { text: ", 66 min ago, no end recorded" }] });
   });
 
   it("names a date when the run began on an earlier UTC day", async () => {
