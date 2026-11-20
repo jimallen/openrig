@@ -248,6 +248,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/restore-check-plan-seat-cwd.test.ts|downedWith|path.join(project, \".workspaces\")": { count: 1, why: "inside <h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
   "daemon/test/restore-check-plan-seat-cwd.test.ts|it(callback)|project": { count: 1, why: "<h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
   "daemon/test/replace-file.test.ts|afterEach(callback)|root": { count: 1, why: "root = fs.mkdtempSync(...) in beforeEach; it is listed because this file spies on fs.mkdtempSync (the spy only throws, so it never yields a path), and a mock, spy or write of a provenance function makes it unprovable in that file (verify-sec, part 2 second review F1)" },
+  "daemon/test/runtime-probe-bound.test.ts|it(callback)|script": { count: 1, why: "spawns the spawner script the row wrote into its own fixtureDir (mkTemp); it only starts self-ending shell loops that sleep and name that directory: it deletes nothing. Its command word is not a literal, so it is listed (CoS ruling 2)" },
   "daemon/test/runtime-probe-bound.test.ts|it(callback)|path.join(fake.dir, \"hangy\")": { count: 1, why: "spawns the fake runtime fakeRuntime wrote into its own fixtureDir (mkTemp); the script only records its pid, starts a sleeping child and appends to its log: it deletes nothing. Its command word is not a literal, so it is listed (CoS ruling 2)" },
   "daemon/test/rig-spec-source-cli.integration.test.ts|afterAll(callback)|ctx.base": { count: 1, why: "makeTrustedBase (helpers/trusted-scaffold.ts) returns a mkdtemp dir" },
   "daemon/test/rsi-health-finding-wake.test.ts|it(callback)|path": { count: 1, why: "cleanup holds knownFixesPath(OPENRIG_HOME), a folder under the fixture home; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
@@ -412,7 +413,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // The totals, pinned (verify-sec, part 2 #4): a new recursive delete in a test, provable or not, moves them.
     // workspaces-rbn: +2, both provable: skill-catalog-projection-port and skill-catalog-exclusive-writes remove only their own mkdtemp roots.
     // workspaces-1lk: +7, 6 provable: the private hc core roots and its new rows; its stand-in hc spawn is listed.
-    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1557, provable: 1333 });
+    // workspaces-n4p: +1, listed: the runtime-probe-bound spawner spawn (a non-literal command word).
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1558, provable: 1333 });
   }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second
