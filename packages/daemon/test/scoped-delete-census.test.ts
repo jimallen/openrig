@@ -13,6 +13,7 @@
 // remove one file or an empty directory and fail on anything else. They are pinned by file below, so a new one is a decision too.
 // The classifier fails closed (verify-sec F1, F2): a target written any way it does not fully read, options with a spread or a
 // computed key, and an rm or delete command it cannot read all count as unprovable recursive deletes.
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -142,6 +143,118 @@ const LISTED_EXTRA: Record<string, { count: number; why: string }> = {
   [`${HOOKS}/refocus.cjs|renderTrace|process.env.PYTHON || "python3"`]: { count: 1, why: "runs Python ($PYTHON or python3) on the shipped trace-to-root.py, which deletes nothing (read by hand above); its command word is not a literal, so it is listed (CoS ruling 2)" },
 };
 const SINGLE_EXTRA: Record<string, number> = { [`${HOOKS}/activity-relay.cjs`]: 2 };
+
+/**
+ * workspaces-ny5: the rest of the repository. Every file git tracks outside the package src/test trees and the two extra roots
+ * is accounted for: code (read by the census), a declaration, non-code, or other-language code read by hand. Nothing is out of
+ * scope by default: scripts/, the twin tooling and the daemon's scripts run on the owner's machine, and specs/ and skills/
+ * ship (skills/_canonical is mirrored into packages/daemon/specs by scripts/mirror-skills.mjs; both copies are read).
+ */
+const REST_NON_CODE = /\.(png|gif|toml|env|list|gitignore)$|^docker\/testbed\/base-image$/;
+const OTHER_LANGUAGE_REST: Record<string, string> = {
+  "demo/run-proof.sh": "deletes nothing", "demo/run.sh": "deletes nothing",
+  "docker/testbed/Dockerfile": "its rm -rf / rm -f lines run inside the image build, on paths of that image (apt lists, the files it copied into /tmp)",
+  "docker/testbed/Dockerfile.scenarios": "deletes nothing: COPY and CMD only",
+  "docker/testbed/entrypoint.sh": "deletes nothing",
+  "docker/testbed/install-pinned-hc.sh": "rm -rf only its own tmp=$(mktemp -d), on exit",
+  "local/bin/claude": "deletes nothing: execs claude or ollama", "local/bin/rig": "deletes nothing: execs rig",
+  "local/bin/rig-claude": "deletes nothing: execs claude", "local/bin/rig-codex": "deletes nothing: execs codex",
+  "local/bin/rig-herdr": "deletes nothing; its subprocesses run rig and tmux (literal command words)",
+  "local/bin/rig-here": "deletes nothing; copies the spec into its own tempfile.mkdtemp, runs rig and tmux, then execs rig-herdr",
+  "packages/daemon/context-packs-src/world-public/verify-world.sh": "rm -rf only its own probe <context root>/world-public-verify-$$, installed by this run (the root must be non-empty and the probe absent before it)",
+  "packages/daemon/specs/agents/shared/skills/process/systematic-debugging/find-polluter.sh": "deletes nothing",
+  "skills/_canonical/process/systematic-debugging/find-polluter.sh": "deletes nothing",
+  "packages/ui/index.html": "its one inline script sets the theme class; deletes nothing",
+  "packages/ui/twin/index.html": "a module script reference only",
+  "scripts/bootstrap-product-factory-vps.sh": "deletes nothing",
+  "scripts/build-package.sh": "rm -rf only the CLI package's own vendored daemon/ui/tui copies and node_modules/@openrig/daemon, under $REPO_ROOT found from the script's own location",
+  "scripts/build-testbed-image.sh": "rm -rf only its own CONTEXT=$(mktemp -d) and rm -f its own INPUTS=$(mktemp); docker rm -f of its own container",
+  "scripts/install.sh": "deletes nothing",
+  "scripts/run-pr-scenarios.sh": "rm -rf only its own CONTEXT=$(mktemp -d); docker rm -f of its own container",
+  "scripts/smoke-fresh-install.sh": "rm -rf only its own WORK=$(mktemp -d) and the CLI package's own *.tgz",
+  "scripts/vm-bootstrap/two-daemon-start.sh": "deletes nothing: its rm -rf is text in the printed reset instructions (a heredoc), never run",
+};
+
+/** The rest-of-repository census: git's tracked files outside every other root, read and accounted for as the others are. */
+function censusRest(): { unprovable: Record<string, number>; provable: string[]; single: Record<string, number>; recursive: number; tampering: Record<string, string[]>; files: number } {
+  const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: REPO, encoding: "utf8" }).split("\0").filter(Boolean);
+  const inOtherRoot = (f: string): boolean => /^packages\/[^/]+\/(src|test)\//.test(f) || EXTRA_ROOTS.some((r) => f.startsWith(`${r}/`));
+  const rest = tracked.filter((f) => !inOtherRoot(f));
+  const code = rest.filter((f) => /\.[cm]?[jt]sx?$/.test(f) && !DECLARATION.test(f));
+  const unaccounted = rest.filter((f) => !code.includes(f) && !DECLARATION.test(f) && !NON_CODE.test(f) && !REST_NON_CODE.test(f) && !(f in OTHER_LANGUAGE_REST));
+  expect(unaccounted, "tracked files outside every root that the census neither reads nor accounts for").toEqual([]);
+  expect(Object.keys(OTHER_LANGUAGE_REST).filter((f) => !rest.includes(f)), "hand-read pins that name no tracked file").toEqual([]);
+  const scans = code.map((file) => ({ file, scan: scanDeletes(file, readFileSync(join(REPO, file), "utf8"), join(REPO, file)) }));
+  const found = scans.flatMap((x) => x.scan.recursive);
+  const unprovable: Record<string, number> = {};
+  for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
+  return {
+    unprovable, provable: found.filter((x) => x.provable).map((x) => x.key), recursive: found.length, files: code.length,
+    single: Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle])),
+    tampering: Object.fromEntries(scans.filter((x) => x.scan.tampering.length > 0).map((x) => [x.file, x.scan.tampering])),
+  };
+}
+
+const RULE1 = "used as a value or destructured, so its later calls are not traced; listed (CoS ruling 1, fail closed)";
+const RULE2 = "its command word is not a literal, so it is listed (CoS ruling 2)";
+const UPGRADE = ["skills/_canonical/core/openrig-upgrade/scripts", "packages/daemon/specs/agents/shared/skills/core/openrig-upgrade/scripts"];
+/** Recursive deletes the parser cannot prove in the rest of the repository, keyed from the repository root. */
+const LISTED_REST: Record<string, { count: number; why: string }> = {
+  "demo/scripts/common.ts|runCommand|command": { count: 1, why: `the demo's command runner: runs the commands the demo scripts name; ${RULE2}` },
+  "packages/cli/scripts/check-abi.mjs|<module>|spawnSync": { count: 1, why: `child_process spawnSync from a dynamic import; ${RULE1}` },
+  "packages/cli/scripts/check-abi.mjs|openNativeDatabase|spawnSync": { count: 1, why: `spawnSync handed to openInChildProcess, which runs node on better-sqlite3; ${RULE1}` },
+  "packages/daemon/scripts/copy-workflow-specs.mjs|<module>|targetDir": { count: 1, why: "<this package>/dist/builtins/workflow-specs, found from the script's own location (workspaces-ny5: it was relative to the working directory), and rebuilt from src/ each build" },
+  "packages/daemon/scripts/probe-health-calibration.mjs|cli|execFile": { count: 1, why: `execFile promisified; it runs node on the CLI; ${RULE1}` },
+  "packages/daemon/scripts/probe-health-diagnosis.mjs|run|execFile": { count: 1, why: `execFile promisified; it runs node on the CLI; ${RULE1}` },
+  "packages/daemon/scripts/probe-passive-ceremony.mjs|cli|execFile": { count: 1, why: `execFile promisified; it runs node on the CLI; ${RULE1}` },
+  ...Object.fromEntries(UPGRADE.flatMap((d) => [
+    [`${d}/backup-sqlite.mjs|<module>|sqlite`, { count: 2, why: `runs sqlite3 ($OPENRIG_SQLITE_BIN) for .backup and an integrity check; ${RULE2}` }],
+    [`${d}/inspect-upgrade.mjs|probe|rig`, { count: 1, why: `runs rig ($OPENRIG_RIG_BIN) read-only probes; ${RULE2}` }],
+    [`${d}/migrate-telemetry-state-0.5.9.mjs|inventoryClaudeSeats|rig`, { count: 1, why: `runs rig ps; ${RULE2}` }],
+    [`${d}/migrate-telemetry-state-0.5.9.mjs|rollback|destination`, { count: 1, why: "rollback of this migration: removes only the copies this run made (copiedRoots) under the library's target root, newest first, without force" }],
+  ])),
+  "packages/test-system/evals/generate-eval-fixtures.mjs|<module>|ROOT": { count: 1, why: "<this script's folder>/fixtures, found from its own location and regenerated whole" },
+  "packages/ui/twin/capture/a11y-scan.ts|launch|chrome": { count: 1, why: `launches the Chrome binary it located; ${RULE2}` },
+  "packages/ui/twin/capture/asciicast.ts|captureCommandCast|input.command": { count: 1, why: `records the command its caller names; ${RULE2}` },
+  "packages/ui/twin/capture/owned-chrome.ts|reap|input.profile": { count: 1, why: "removed only after profileProblem passes: a real directory directly in the run's temp folder, named twin-a11y-XXXXXX, owned by this user" },
+  "packages/ui/twin/capture/twin-capture.ts|captureScreenshot|chrome": { count: 1, why: `runs the Chrome binary it located; ${RULE2}` },
+  "scripts/build-testbed-cli-pack.test.mjs|test(callback)|rigBin": { count: 1, why: `runs the rig binary this test installed under its own mkdtemp prefix; ${RULE2}` },
+  "scripts/check-docs-guard.mjs|listTrackedDocsPaths|execFileSync": { count: 1, why: `the default exec of git ls-files; ${RULE1}` },
+  "scripts/check-docs-guard.test.mjs|listTrackedDocsPaths(callback)|command": { count: 1, why: `the injected exec; its one call runs git; ${RULE2}` },
+  "scripts/check-docs-guard.test.mjs|test(callback)|rmSync": { count: 1, why: `rmSync destructured from a dynamic import; it removes the test's own mkdtemp repo; ${RULE1}` },
+  "scripts/ci-macos-process-probe.mjs|observe|file": { count: 1, why: `runs the ps binary under test; ${RULE2}` },
+  "scripts/gate-lane.mjs|realExec|cmd": { count: 1, why: `runs the gate's own ledger commands; ${RULE2}` },
+  "scripts/gate-lane-run.mjs|cleanStaleVendoredBundle|rmSync": { count: 1, why: `the injectable remover's default; ${RULE1}` },
+  "scripts/gate-lane-run.mjs|cleanStaleVendoredBundle|vendored": { count: 1, why: "<repo root>/packages/cli/daemon, the CLI package's vendored daemon copy that package-time assembly makes; its callers pass the repository root" },
+  "scripts/gate-lane-run.mjs|runLegs|s.cmd": { count: 1, why: `runs the gate's own legs; ${RULE2}` },
+  "scripts/gate-tiers.mjs|<anonymous>|command": { count: 1, why: `the tier runner's exec; ${RULE2}` },
+  "scripts/gate-tiers.mjs|runTier|homes.root": { count: 1, why: "the scratch homes root scratchHomes() makes with mkdtemp for this tier (the parser does not trace it through the conditional)" },
+  "scripts/gate-tiers.mjs|spawnSyncStatus|command": { count: 1, why: `runs git and the tier commands; ${RULE2}` },
+  "scripts/generate-context-packs.mjs|main|OUT": { count: 1, why: "the repository's own packages/daemon/context-packs, or, for the OPENRIG_PACKS_OUT test seam, only a folder that is absent, empty or holds this generator's marker (workspaces-ny5: refuseToReplace)" },
+  "scripts/generate-context-packs.test.mjs|test(callback)|a.base": { count: 1, why: "scratch()'s mkdtemp base" },
+  "scripts/generate-context-packs.test.mjs|test(callback)|b.base": { count: 1, why: "scratch()'s mkdtemp base" },
+  "scripts/install.test.mjs|<anonymous>|f.pkg": { count: 1, why: "the fixture package folder inside this test's own mkdtemp root, replaced by a file for the case under test" },
+  "scripts/lint-eslint.mjs|prepareCache|join(parent, entry)": { count: 1, why: "stale entries of its own cache folder <git dir>/openrig-lint-eslint-cache, every one but the current key" },
+  "scripts/mirror-skills.mjs|applyMode|execFileSync": { count: 1, why: `the default exec (rsync); ${RULE1}` },
+  "scripts/mirror-skills.mjs|checkModeAbsolute|execFileSync": { count: 1, why: `the default exec (rsync); ${RULE1}` },
+  "scripts/mirror-skills.mjs|checkMode|execFileSync": { count: 1, why: `the default exec (rsync); ${RULE1}` },
+  "scripts/mirror-skills.mjs|regeneratePublicSkills|execFileSync": { count: 1, why: `the default exec; ${RULE1}` },
+  "scripts/mirror-skills.mjs|runRsync|execFileSync": { count: 1, why: `the default exec (rsync); ${RULE1}` },
+  "scripts/mirror-skills.mjs|stagePublicSkills|stagingRoot": { count: 1, why: "<temporaryRoot>/staging: its one caller, regeneratePublicSkills, passes a folder under its own mkdtemp root" },
+  "scripts/mirror-skills.test.mjs|test(callback)|execFileSync": { count: 1, why: `execFileSync handed to checkMode (rsync --dry-run); ${RULE1}` },
+  "scripts/portability-report.test.mjs|test(callback)|execFileSync": { count: 1, why: `destructured from a dynamic import; it runs git; ${RULE1}` },
+  "scripts/portability-report.test.mjs|test(callback)|rmSync": { count: 3, why: `destructured from a dynamic import; each removes the test's own mkdtemp folder; ${RULE1}` },
+  "scripts/portability-report.test.mjs|test(callback)|spawnSync": { count: 2, why: `destructured from a dynamic import; it runs node on the CLI; ${RULE1}` },
+  "scripts/rewrite-daemon-imports.test.mjs|test(callback)|f.root": { count: 7, why: "the fixture's mkdtemp root" },
+  "scripts/scenario-executor.mjs|<anonymous>|argv[0]": { count: 1, why: `runs the command it is given (timeout wrapper); ${RULE2}` },
+  'scripts/testbed-hc-pin.test.mjs|withRoot(callback)|join(dest, "hc")': { count: 1, why: `runs the hc binary this test installed under its own root; ${RULE2}` },
+  'scripts/testbed-hc-pin.test.mjs|withRoot(callback)|join(dest, "herdr-core")': { count: 1, why: `runs the herdr-core binary this test installed under its own root; ${RULE2}` },
+};
+const SINGLE_REST: Record<string, number> = {
+  ...Object.fromEntries(UPGRADE.flatMap((d) => [[`${d}/backup-sqlite.mjs`, 1], [`${d}/migrate-telemetry-state-0.5.9.mjs`, 1], [`${d}/refresh-managed-plugin.mjs`, 1]])),
+  "packages/ui/twin/capture/twin-capture.ts": 2, "scripts/build-testbed-cli-pack.test.mjs": 3, "scripts/gate-lane-hermeticity.test.mjs": 2,
+  "scripts/gate-tiers.mjs": 1, "scripts/lint-eslint.mjs": 1, "scripts/rewrite-daemon-imports.test.mjs": 1,
+};
 
 const counts = (list: Record<string, { count: number }>): Record<string, number> => Object.fromEntries(Object.entries(list).map(([k, { count }]) => [k, count]));
 
@@ -457,6 +570,15 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect({ recursive, provable: provable.length }, "recursive deletes under the extra roots, and how many are provable").toEqual({ recursive: 8, provable: 1 });
   });
 
+  it("the rest of the repository: every tracked file is accounted for, and every recursive delete is provable or listed (workspaces-ny5)", () => {
+    const { unprovable, provable, single, recursive, tampering, files } = censusRest();
+    expect(unprovable).toEqual(counts(LISTED_REST));
+    expect(single, "non-recursive forced deletes in the rest of the repository, by file").toEqual(SINGLE_REST);
+    expect(tampering, "code in the rest of the repository that may replace a provenance function").toEqual({});
+    expect(files, "positive control: the rest of the repository holds code").toBeGreaterThan(100);
+    expect({ recursive, provable: provable.length }, "recursive deletes in the rest of the repository, and how many are provable").toEqual({ recursive: 174, provable: 112 });
+  }, 20_000 * MAX_LOAD_SCALE);
+
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
     const { unprovable, files, provable, single, recursive, tampering } = census("src");
     expect(unprovable).toEqual(counts(LISTED_SRC));
@@ -479,7 +601,9 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // workspaces-rbn: +2, both provable: skill-catalog-projection-port and skill-catalog-exclusive-writes remove only their own mkdtemp roots.
     // workspaces-1lk: +7, 6 provable: the private hc core roots and its new rows; its stand-in hc spawn is listed.
     // workspaces-n4p: +1, listed: the runtime-probe-bound spawner spawn (a non-literal command word).
-    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1561, provable: 1334 });   // workspaces-90r: +1 provable rmSync (process-table.test.ts's own mkdtemp), +2 listed spawns
+    // workspaces-90r: +3 (process-table.test.ts's own mkdtemp, provable; two listed spawns).
+    // workspaces-ny5: +1, provable: copy-workflow-specs-script.test.ts removes its own mkdtemp root.
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1562, provable: 1335 });
   }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second

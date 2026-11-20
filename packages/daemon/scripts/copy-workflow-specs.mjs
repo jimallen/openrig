@@ -1,8 +1,12 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { extname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const sourceDir = join(process.cwd(), "src", "builtins", "workflow-specs");
-const targetDir = join(process.cwd(), "dist", "builtins", "workflow-specs");
+// workspaces-ny5: the package is found from this script's own location, never from the working directory, because the target
+// below is replaced (a recursive delete): run from anywhere, it touches only <this package>/dist/builtins/workflow-specs.
+const packageDir = fileURLToPath(new URL("..", import.meta.url));
+const sourceDir = join(packageDir, "src", "builtins", "workflow-specs");
+const targetDir = join(packageDir, "dist", "builtins", "workflow-specs");
 const workflowSpecExtensions = new Set([".yaml", ".yml"]);
 
 rmSync(targetDir, { recursive: true, force: true });

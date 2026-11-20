@@ -678,3 +678,50 @@ test("HELP FALLBACK PATHS: source links resolve, and the installed path matches 
     assert.ok(!text.includes("open `docs/reference/help.md` in the installed package"));
   }
 });
+
+// workspaces-ny5: OPENRIG_PACKS_OUT is a test seam, and write mode replaces the folder it names. A folder the generator did not
+// make is refused, whole; a fresh, empty or earlier-generated folder is replaced as before.
+test("OUTPUT GUARD: an OPENRIG_PACKS_OUT folder the generator did not make is refused and left whole", () => {
+  const { source, base } = scratch();
+  const foreign = join(base, "someone-elses");
+  try {
+    skill(source, "core/attention-queue", { name: "attention-queue", description: "Coordinate work.", files: {} });
+    mkdirSync(join(foreign, "keep"), { recursive: true });
+    writeFileSync(join(foreign, "keep", "data.txt"), "not the generator's");
+    assert.throws(() => run(source, foreign), /refusing to replace/);
+    assert.equal(readFileSync(join(foreign, "keep", "data.txt"), "utf8"), "not the generator's");
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("OUTPUT GUARD: an empty folder, and the generator's own earlier output, are replaced (control)", () => {
+  const { source, out, base } = scratch();
+  try {
+    skill(source, "core/attention-queue", { name: "attention-queue", description: "Coordinate work.", files: {} });
+    mkdirSync(out, { recursive: true });
+    run(source, out); // empty: allowed
+    writeFileSync(join(out, "stale.txt"), "left by an earlier run");
+    run(source, out); // the generator's own output (it holds the marker): replaced whole
+    assert.equal(existsSync(join(out, "stale.txt")), false);
+    assert.ok(readdirSync(out).some((e) => e !== ".openrig-generated-context-packs"));
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test("OUTPUT GUARD: an OPENRIG_PACKS_OUT that is a link is refused, even to an empty folder, and nothing behind it changes", () => {
+  const { source, base } = scratch();
+  const target = join(base, "behind-the-link");
+  const link = join(base, "out-link");
+  try {
+    skill(source, "core/attention-queue", { name: "attention-queue", description: "Coordinate work.", files: {} });
+    mkdirSync(target, { recursive: true });
+    symlinkSync(target, link);
+    assert.throws(() => run(source, link), /refusing to replace .*not a real folder/);
+    assert.ok(lstatSync(link).isSymbolicLink());
+    assert.deepEqual(readdirSync(target), []);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});

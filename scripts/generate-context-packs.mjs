@@ -41,6 +41,25 @@ const SOURCE = process.env.OPENRIG_SKILLS_SOURCE
 const OUT = process.env.OPENRIG_PACKS_OUT
   ? path.resolve(process.env.OPENRIG_PACKS_OUT)
   : path.join(REPO, "packages/daemon/context-packs");
+/** The repository's own output, when OPENRIG_PACKS_OUT does not override it (an override naming the same path is checked too). */
+const DEFAULT_OUT = process.env.OPENRIG_PACKS_OUT ? null : OUT;
+/** workspaces-ny5: written into an overridden output folder, so a later run knows the folder is its own to replace. */
+const OUT_MARKER = ".openrig-generated-context-packs";
+
+/**
+ * Why write mode may not replace `out` (it is deleted whole, recursively), or null when it may: the repository's own output
+ * folder; or, for the OPENRIG_PACKS_OUT test seam, a folder that does not exist, is empty, or holds this generator's marker.
+ * Anything else (a link, a file, a folder with other contents) is someone else's and is refused.
+ */
+function refuseToReplace(out) {
+  if (out === DEFAULT_OUT) return null;
+  let st;
+  try { st = fs.lstatSync(out); } catch (error) { return error.code === "ENOENT" ? null : `cannot inspect ${out}: ${error.message}`; }
+  if (st.isSymbolicLink() || !st.isDirectory()) return `${out} is not a real folder`;
+  const entries = fs.readdirSync(out);
+  if (entries.length === 0 || entries.includes(OUT_MARKER)) return null;
+  return `it is not empty and holds no ${OUT_MARKER} (OPENRIG_PACKS_OUT must name a fresh folder or one this generator made)`;
+}
 
 // STATIC packs (Test-A preflight repair, row 0ac358a9): committed pack sources —
 // manifest.yaml + content files, e.g. the world/install atom graph — projected
@@ -408,7 +427,13 @@ async function main() {
 
   // Write mode: clean the output root and regenerate from scratch (the
   // projection is never edited in place; a stale entry cannot survive).
+  const refused = refuseToReplace(OUT);
+  if (refused !== null) {
+    console.error(`[generate-context-packs] refusing to replace ${OUT}: ${refused}`);
+    process.exit(1);
+  }
   fs.rmSync(OUT, { recursive: true, force: true });
+  if (OUT !== DEFAULT_OUT) { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, OUT_MARKER), ""); }
   for (const pack of packs) {
     const packDir = path.join(OUT, pack.ref);
     fs.mkdirSync(packDir, { recursive: true });
