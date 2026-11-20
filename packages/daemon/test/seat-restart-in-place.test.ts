@@ -62,6 +62,9 @@ interface WorldOptions {
   terminalLingers?: number;
   /** The pane disappears when its process is signalled, and tmux doesn't report it dead (review-r2's case). */
   paneVanishes?: boolean;
+  /** workspaces-jx8: after the resume is sent, the replacement Codex shows in the process table only from this read of it on
+   *  (`Infinity`: it never does). The default, 0: it is there at once. */
+  replacementOnRead?: number;
   /** What the (fake) folder check says about the cwd the relaunch would be handed; default: a usable directory. */
   cwdFault?: (cwd: string) => SeatCwdFault | null;
   /** An hc seat: the binding registers the terminal's address (`t1`) and `tmux_pane` is NULL. A respawn mints a new address (`t2`),
@@ -132,6 +135,7 @@ function world(options: WorldOptions = {}) {
   const respawnCwds: string[] = [];
   const paneLines: string[] = (options.screenBefore ?? "").split("\n").filter(Boolean);
   let relaunched = false;
+  let replacementReadsLeft = 0;   // workspaces-jx8: process-table reads until the replacement shows
   let thrown = false;
   const maybeThrow = (at: WorldOptions["throwAt"]) => {
     if (options.throwAt === at && !thrown) { thrown = true; throw new Error(`injected failure at ${at}`); }
@@ -219,7 +223,9 @@ function world(options: WorldOptions = {}) {
       launches.push({ command, resumeToken });
       maybeThrow("sendResumeCommand");
       const result = options.launch ?? { ok: true, resumeToken, resumeType: "codex_id" };
-      if (result.ok && !options.identityFails) relaunch();
+      if (result.ok && !options.identityFails) {
+        if (options.replacementOnRead) replacementReadsLeft = options.replacementOnRead; else relaunch();
+      }
       return result;
     },
     async verifyResumeInPane(): Promise<HarnessLaunchResult> {
@@ -247,6 +253,7 @@ function world(options: WorldOptions = {}) {
     runtimeAdapters: { codex: codex as never },
     ...(options.productionLister ? {} : { listProcesses: () => {
       if (tableUnavailable) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));
+      if (replacementReadsLeft > 0 && --replacementReadsLeft === 0) relaunch();
       return options.identityFails && rows.some((row) => row.pid === 300) ? [] : rows;
     } }),
     activityOracle: { declareOccupantSwap: () => {}, getSeatState: () => options.activity ?? null },
@@ -491,6 +498,20 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
     expect(w.launches[0]).toEqual({ resumeToken: TOKEN, command: `env CODEX_HOME='${HOME}' codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'` });
     expect(w.events().map((event) => [event.type, event.outcome])).toEqual([
       ["seat.restart_in_place_started", undefined], ["seat.restart_in_place_finished", "restarted_account_unverified"]]);
+  });
+
+  it("workspaces-jx8: shell-backed, a replacement that takes a moment to show is waited for, not reported unknown", async () => {
+    // The resume is proven from the pane, but the stopped original's screen can still be there, so the identity check may run before
+    // the shell has started the replacement. It is waited for within the restart's own stop timing (no new bound).
+    const w = world({ replacementOnRead: 3 });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(result).toMatchObject({ ok: true, outcome: "restarted_account_unverified", paneShape: "shell_backed", newProcess: { pid: 300 } });
+  });
+
+  it("workspaces-jx8: shell-backed, a replacement that never shows is still reported unknown, after the same wait", async () => {
+    const w = world({ replacementOnRead: Infinity });
+    const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
+    expect(result).toMatchObject({ ok: true, outcome: "native_unknown" });
   });
 
   it("not_started when Codex survives TERM and KILL: no resume is attempted", async () => {
