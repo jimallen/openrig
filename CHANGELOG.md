@@ -21,6 +21,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: in the GRAPH tab a pod stacks its seats in one column. An edge between two seats of a pod with another seat stacked between them (arch delegates to impl, ux between) was drawn as one vertical line through the middle card, so it read as arch -> ux -> impl.
 - Now such an edge leaves the source card's right side, runs beside the column in its own lane, and enters the target card's right side with ◂. The pod widens by two columns for each lane. An edge between neighbouring cards keeps its straight ▾ connector. The optional braille style box-draws edges within a pod column the same way; its diagonal crossed the column.
 
+### The TUI graph and Explorer mark an idle seat ·, not the working seat's ● (workspaces-5ny)
+
+- Symptom: the GRAPH tab's cards and the Explorer tree drew a working seat and an idle seat with the same ●, told apart by colour only, so with `--no-color` or for a colour-blind operator they looked the same. The rig table already marked them apart.
+- Now graph cards and Explorer rows use the rig table's marks, without its motion: working ●, idle ·. The colours are unchanged. Jim's decision, 2026-11-20.
+
 ### The TUI shows a seat stopped on purpose as stopped (workspaces-7nh)
 
 - Symptom: after `rig down`, the rig's seats read "? unknown" in `rig tui`, though the daemon serves `intentionallyStopped` for them and the Explorer labelled the rig "(stopped)".

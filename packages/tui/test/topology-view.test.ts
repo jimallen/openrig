@@ -472,7 +472,7 @@ describe("S19 MR1 — kill the triple name (§A1)", () => {
 });
 
 describe("S19 MR3 — activity design language (role-level, palette-value-agnostic)", () => {
-  it("active / idle / detached / attention map to FOUR DISTINCT color roles; glyph honesty unchanged", async () => {
+  it("active / idle / detached / attention map to FOUR DISTINCT color roles; working and idle have distinct glyphs", async () => {
     const { statusGlyph } = await import("../src/topology/glyphs.js");
     const base = { logicalId: "x", podNamespace: "p", runtime: "codex", model: null, nodeKind: "agent" as const, contextUsedPercentage: null };
     const active = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "running" } });
@@ -481,9 +481,11 @@ describe("S19 MR3 — activity design language (role-level, palette-value-agnost
     // workspaces-f4v: the attention example is a seat waiting on input; a blocked launch (startupStatus attention_required) is ✕.
     const attention = statusGlyph({ ...base, status: "running", startupStatus: "ready", agentActivity: { state: "needs_input" } });
     expect(statusGlyph({ ...base, status: "running", startupStatus: "attention_required", agentActivity: null })).toMatchObject({ glyph: "✕", token: "error" });
-    // glyphs stay the honest 4-vocab
+    // workspaces-5ny (Jim, 2026-11-20, option A): working and idle have distinct glyphs, the rig table's marks without
+    // motion (working ●, idle ·), so they differ without colour. Before, both were ● and only the colour role differed.
     expect(active.glyph).toBe("●");
-    expect(idle.glyph).toBe("●");
+    expect(idle.glyph).toBe("·");
+    expect(idle.glyph).not.toBe(active.glyph);
     expect(detached.glyph).toBe("○");
     expect(attention.glyph).toBe("◐");
     // roles are DISTINCT (values = founder pick later; roles are the contract)

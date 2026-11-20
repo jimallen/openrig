@@ -819,13 +819,13 @@ describe("a running seat whose activity is unknown reads unknown, never idle (wo
     }
   });
 
-  it("the graph marks it ○ (not known), and keeps ● idle for a seat known to be idle", async () => {
+  it("the graph marks it ○ (not known), and keeps · idle for a seat known to be idle (workspaces-5ny: idle is ·)", async () => {
     const { statusGlyph } = await import("../src/topology/glyphs.js");
     const base = { logicalId: "x", podNamespace: "p", runtime: "claude-code", model: null, nodeKind: "agent" as const, contextUsedPercentage: null, status: "running", startupStatus: "ready" as const };
     expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: null })).toMatchObject({ glyph: "○", token: "actDetached" });
     expect(statusGlyph({ ...base, agentActivity: null })).toMatchObject({ glyph: "○", token: "actDetached" });
-    expect(statusGlyph({ ...base, agentActivity: { state: "idle" }, terminalActive: null })).toMatchObject({ glyph: "●", token: "actIdle" });
-    expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: false })).toMatchObject({ glyph: "●", token: "actIdle" });
+    expect(statusGlyph({ ...base, agentActivity: { state: "idle" }, terminalActive: null })).toMatchObject({ glyph: "·", token: "actIdle" });
+    expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: false })).toMatchObject({ glyph: "·", token: "actIdle" });
   });
 });
 

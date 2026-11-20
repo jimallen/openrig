@@ -1,12 +1,17 @@
-// SPIKE — the founder's 4-glyph status vocabulary as a RENDER MAPPING over
-// the EXISTING projection states (arch binding 2, R7-clean, grounded
-// @12862302). The 4 buckets COLLAPSE the richer existing states; nothing here
+// SPIKE — the founder's 4-glyph status vocabulary, with idle split off as ·
+// (workspaces-5ny), as a RENDER MAPPING over the EXISTING projection states
+// (arch binding 2, R7-clean, grounded @12862302). The buckets COLLAPSE the
+// richer existing states; nothing here
 // invents state, and a projection with no value renders honest-unknown ○
 // (PIN-2 as a glyph — NEVER a fabricated ●).
 //
-//   ● active/done   = startupStatus ready + session running; S19 MR3 splits
-//                     the COLOR by activity (actActive vs actIdle roles) —
-//                     the glyph stays one honest ●
+//   ● working       = startupStatus ready + session running, activity running
+//                     (role actActive)
+//   · idle          = startupStatus ready + session running, idle on evidence
+//                     (role actIdle). workspaces-5ny, Jim 2026-11-20 (option A):
+//                     the rig table's marks without motion, so working and idle
+//                     differ without colour; before, both were ● and only the
+//                     S19 MR3 colour roles told them apart
 //   ◐ partial/%     = the existing amber-attention family: startupStatus/
 //                     lifecycle attention_required, needs_input, heldReason
 //                     (ps-projection.ts seatNeedsAttention minus `failed`,
@@ -23,7 +28,7 @@ import type { Token } from "../theme.js";
 import type { GraphNodeData } from "./graph-types.js";
 
 export interface StatusGlyph {
-  glyph: "●" | "◐" | "○" | "✕";
+  glyph: "●" | "·" | "◐" | "○" | "✕";
   token: Token;
   /** ctx% overlay text ("63%") when the ◐ bucket has a served percentage */
   overlay: string | null;
@@ -42,13 +47,13 @@ export function statusGlyph(data: GraphNodeData): StatusGlyph {
       overlay: data.contextUsedPercentage != null ? `${Math.round(data.contextUsedPercentage)}%` : null,
     };
   if (data.startupStatus === "ready" && data.status === "running") {
-    // S19 MR3: ACTIVITY splits the ● bucket by color ROLE (glyph honesty
-    // unchanged) — actively-working vs idle are visibly distinct
+    // S19 MR3: activity picks the colour role; workspaces-5ny (Jim, 2026-11-20): and the glyph, working ● and idle ·, the
+    // rig table's marks without motion
     const working = activity === "running" || data.terminalActive === true;
     if (working) return { glyph: "●", token: "actActive", overlay: null };
     // workspaces-6j1: ● idle only on evidence (a hook that says idle, or a pane observed quiet); activity the daemon does not
     // know falls through to the honest ○ below, never a fabricated idle.
-    if (activity === "idle" || data.terminalActive === false) return { glyph: "●", token: "actIdle", overlay: null };
+    if (activity === "idle" || data.terminalActive === false) return { glyph: "·", token: "actIdle", overlay: null };
   }
   // everything else — pending, queued, detached, no session — is the honest
   // ○ bucket, rendered wherever the projection has no value (role: detached)
@@ -60,7 +65,7 @@ export function statusGlyph(data: GraphNodeData): StatusGlyph {
  * derives it verbatim from the projection: failed / launch_blocked (workspaces-f4v) /
  * attention_required / needs_input / active / idle / sessionStatus-or-"unknown"; the demo fixture
  * additionally uses the legacy "needs-attention" spelling). Same honest
- * 4-glyph vocabulary + activity roles as the topology statusGlyph — anything
+ * glyph vocabulary + activity roles as the topology statusGlyph (workspaces-5ny: idle ·) — anything
  * not positively known renders ○, never a fabricated ●. */
 export function rowStatusGlyph(agent: { status: string }): Pick<StatusGlyph, "glyph" | "token"> {
   const s = agent.status;
@@ -68,7 +73,7 @@ export function rowStatusGlyph(agent: { status: string }): Pick<StatusGlyph, "gl
   if (s === "attention_required" || s === "needs_input" || s === "needs-attention")
     return { glyph: "◐", token: "actAttention" };
   if (s === "active") return { glyph: "●", token: "actActive" };
-  if (s === "idle") return { glyph: "●", token: "actIdle" };
+  if (s === "idle") return { glyph: "·", token: "actIdle" };
   return { glyph: "○", token: "actDetached" };
 }
 

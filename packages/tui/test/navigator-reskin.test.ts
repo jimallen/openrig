@@ -261,7 +261,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     // …AND the line shows the agent's VISIBLE identity (pod-relative "guard")
     // plus its own locked meta at the edge (guard: visible-identity restore)
     const selectedLine = screen.lines.find((l) => l.startsWith("▶"))!;
-    expect(selectedLine.slice(0, 30)).toMatch(/● guard/);
+    expect(selectedLine.slice(0, 30)).toMatch(/· guard/); // workspaces-5ny: an idle seat reads ·
     expect(selectedLine.slice(0, 30).trimEnd()).toMatch(/31%$/); // demo: guard ctx 31 (round-3 bare meta)
   });
 
@@ -273,7 +273,7 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const i = screen.lines.findIndex((l) => l.startsWith("▶"));
     expect(i).toBeGreaterThan(0);
     const line = styled[i]!;
-    expect(line).toMatch(/\x1b\[1;38;2;111;168;255;48;2;34;52;82m▶[^\x1b]*┣━[^\x1b]*● guard/);
+    expect(line).toMatch(/\x1b\[1;38;2;111;168;255;48;2;34;52;82m▶[^\x1b]*┣━[^\x1b]*· guard/); // workspaces-5ny: an idle seat reads ·
     styled.forEach((l, j) => expect(stripAnsi(l), `line ${j}`).toBe(screen.lines[j]));
   });
 
@@ -290,12 +290,12 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     // honest glyphs first: unknown/offline qa is ○ (never a fabricated ●),
     // needs-attention lead is ◐ — served truth, not a hardcoded ●
     expect(plainRow("driver").slice(0, 30)).toMatch(/● driver/);
-    expect(plainRow("guard").slice(0, 30)).toMatch(/● guard/);
+    expect(plainRow("guard").slice(0, 30)).toMatch(/· guard/); // workspaces-5ny: idle is ·, apart from active ● without colour
     expect(plainRow("qa").slice(0, 30)).toMatch(/○ qa/);
     expect(plainRow("lead").slice(0, 30)).toMatch(/◐ lead/);
     // the four activity ROLES paint distinctly (Substrate values, truecolor)
     expect(styledRow("driver"), "active → actActive").toMatch(/38;2;152;195;121m●/);
-    expect(styledRow("guard"), "idle → actIdle").toMatch(/38;2;110;142;170m●/);
+    expect(styledRow("guard"), "idle → actIdle").toMatch(/38;2;110;142;170m·/);
     expect(styledRow("qa"), "unknown → actDetached (honest)").toMatch(/38;2;109;116;128m○/);
     expect(styledRow("lead"), "needs-attention → actAttention").toMatch(/38;2;230;181;110m◐/);
     styled.forEach((l, i) => expect(stripAnsi(l), `line ${i}`).toBe(screen.lines[i]));
