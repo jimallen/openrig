@@ -333,7 +333,7 @@ export class CodexInPlaceRestart {
       progress.stage = "identity check";
       // workspaces-jx8: the resume above is proven from the pane, and this terminal still shows the stopped original's screen, so that
       // proof can come before the shell has started the replacement. Wait for it to show, as the stop waited for the original to go.
-      await this.awaitReplacement(pane, report.conversationId, codexPid, codexStartedAt);
+      await this.awaitReplacement(pane, report.conversationId);
       return this.verifyReplacement(target, report, oldExe);
     }
 
@@ -603,13 +603,14 @@ export class CodexInPlaceRestart {
     return observation && observation.panePid === panePid ? { process: observation.process, panePid, rows } : null;
   }
 
-  /** Shell-backed, after the resume is typed: until a Codex on this conversation that is not the stopped original shows in the pane,
-   *  within the stop's own timing. Returns either way: the identity check that follows decides, and reports what it could not see. */
-  private async awaitReplacement(pane: string, token: string | null, oldPid: number, oldStartedAt: string | null): Promise<void> {
+  /** Shell-backed, after the resume is typed: until a Codex on this conversation shows in the pane, within the stop's own timing (the
+   *  stop already proved the original gone, so any such Codex is the replacement). Returns either way: the identity check that
+   *  follows decides, and reports what it could not see. */
+  private async awaitReplacement(pane: string, token: string | null): Promise<void> {
     const polls = Math.max(1, Math.ceil(this.timing.timeoutMs / this.timing.pollMs));
     for (let i = 0; i <= polls; i++) {
       const seen = await this.observeCodex(pane, token);
-      if (seen && seen !== "unavailable" && !(seen.process.pid === oldPid && (seen.process.startedAt ?? null) === oldStartedAt)) return;
+      if (seen && seen !== "unavailable") return;
       if (i < polls) await this.timing.sleep(this.timing.pollMs);
     }
   }
