@@ -817,6 +817,7 @@ function instanceContentLines(
   let seatCount = 0;
   let workingCount = 0;
   let attentionCount = 0;
+  let unknownCount = 0;
   let openCount = 0;
   for (const rig of host.rigs) {
     const agents = rig.pods.flatMap((pod) => pod.agents.map((agent) => ({ pod: pod.name, agent })))
@@ -839,7 +840,10 @@ function instanceContentLines(
       const queue = queueFacts(snap, agent.session);
       seatCount += 1;
       if (["active", "working", "running"].includes(agent.status)) workingCount += 1;
-      if (/attention|needs|blocked|unknown|failed/.test(agent.status)) attentionCount += 1;
+      // workspaces-fr2: "need attention" is a person must act (needs you, blocked, failed); a seat the daemon cannot read is
+      // counted apart, as unknown.
+      if (/attention|needs|blocked|failed/.test(agent.status)) attentionCount += 1;
+      else if (agent.status === "unknown") unknownCount += 1;
       openCount += queue.count;
       lines.push({
         text: tableRow(columns, {
@@ -858,7 +862,8 @@ function instanceContentLines(
       });
     }
   }
-  lines.push({ text: "" }, { text: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · inventory incomplete · ${seatCount} seats read` : `${host.rigs.length} rigs · ${seatCount} seats${terminalCount(host.rigs)} · ${workingCount} working · ${attentionCount} need attention · ${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
+  // workspaces-fr2: wrapped, not clipped, so every count stays readable on a narrow pane.
+  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · inventory incomplete · ${seatCount} seats read` : `${host.rigs.length} rigs · ${seatCount} seats${terminalCount(host.rigs)} · ${workingCount} working · ${attentionCount} need attention · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` }], contentWidth));
   lines.push(...recentLines(snap, scope, contentWidth, false, state.timeZone));
   return lines;
 }
@@ -1091,12 +1096,14 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     }
     lines.push({ text: "" });
     const working = rows.filter((agent) => ["active", "working", "running"].includes(agent.status)).length;
-    const attention = rows.filter((agent) => /attention|needs|blocked|unknown|failed/.test(agent.status)).length;
+    // workspaces-fr2: unknown is counted apart from need attention (see the host summary).
+    const attention = rows.filter((agent) => /attention|needs|blocked|failed/.test(agent.status)).length;
+    const unknown = rows.filter((agent) => agent.status === "unknown").length;
     // workspaces-rxk: terminal (non-agent) seats are counted apart and listed below the table, never dropped in silence.
     const terminals = (rig.terminals ?? [])
       .filter((t) => !podFilter || t.pod === podFilter)
       .filter((t) => !state.filter || t.name.includes(state.filter) || t.pod.includes(state.filter));
-    lines.push({ text: `${rows.length} seats${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attention} need attention · ${rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0)}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
+    lines.push({ text: `${rows.length} seats${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attention} need attention · ${unknown > 0 ? `${unknown} unknown · ` : ""}${rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0)}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
     if (terminals.length) {
       lines.push({ text: "" }, { text: `TERMINAL SEATS · ${terminals.length} · shells, not agents: no activity, context or queue is read` });
       for (const t of terminals) {

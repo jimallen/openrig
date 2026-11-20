@@ -94,3 +94,16 @@ describe("a rig's terminal seats are shown on its page, not dropped (workspaces-
     expect(text).toMatch(/1 seats · 1 working · 0 need attention/);
   });
 });
+
+describe("the summaries keep the terminal-seat count and the unknown count side by side (workspaces-fr2 rebased on rxk)", () => {
+  const unread = { ...agent, logicalId: "ops.quiet", canonicalSessionName: `ops-quiet@${RIG}`,
+    activityState: { activity: "unknown", display: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null }, terminalActive: null, agentActivity: { state: "unknown" } };
+  const nodes = [shell("shell1", "running", "05e363bd4b7f2436f3815d20"), agent, unread];
+  it("the rig page and the host page each say 1 terminal seat and 1 unknown, and the unknown seat is not counted as needing attention", async () => {
+    const summary = (lines: string[]) => lines.find((l) => /\d+ seats/.test(l)) ?? "";
+    const rig = summary(await rigPage(nodes, 160));
+    const host = summary(await rigPage(nodes, 160, false, "host"));
+    expect(rig).toMatch(/2 seats · 1 terminal seat · 1 working · 0 need attention · 1 unknown · 0 open rows/);
+    expect(host).toMatch(/1 rigs · 2 seats · 1 terminal seat · 1 working · 0 need attention · 1 unknown · 0 open rows/);
+  });
+});

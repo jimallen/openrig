@@ -864,3 +864,51 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
     expect(renderScreen(view.get(), snap, { cols: 120, rows: 40 }).lines.join("\n")).toContain("agent dev.halted · stopped");
   });
 });
+
+describe("the summaries count seats of unknown activity apart from those needing attention (workspaces-fr2)", () => {
+  async function mixSnap(withUnknown: boolean) {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running", activityState: null, latestError: null };
+    const nodes = [
+      { ...running, logicalId: "dev.ask", canonicalSessionName: "dev-ask@myrig", agentActivity: { state: "needs_input" }, terminalActive: null },
+      { ...running, logicalId: "dev.busy", canonicalSessionName: "dev-busy@myrig", agentActivity: { state: "running" }, terminalActive: null },
+      { ...running, logicalId: "dev.rest", canonicalSessionName: "dev-rest@myrig", agentActivity: { state: "idle" }, terminalActive: null },
+      ...(withUnknown ? [{ ...running, logicalId: "dev.nohook", canonicalSessionName: "dev-nohook@myrig", agentActivity: { state: "unknown" }, terminalActive: null }] : []),
+    ];
+    return hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
+  }
+  function summaries(snap: Awaited<ReturnType<typeof hydrateSnapshot>>, cols: number): { rig: string; host: string } {
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
+    // the summary as read: its rows in the content pane, joined (a narrow pane wraps it)
+    const read = (lines: string[], start: RegExp): string => {
+      const pane = lines.map((line) => (line.split("┃").at(-1) ?? "").trim());
+      const i = pane.findIndex((line) => start.test(line));
+      if (i < 0) return "";
+      const rows: string[] = [];
+      for (let k = i; k < pane.length && pane[k] !== ""; k += 1) rows.push(pane[k]!);
+      return rows.join(" ");
+    };
+    const rig = read(renderScreen(view.get(), snap, { cols, rows: 34 }).lines, /^\d+ seats · \d+ working/);
+    view.dispatch({ type: "drill", resource: "host", name: snap.hosts[0]!.name });
+    const host = read(renderScreen(view.get(), snap, { cols, rows: 34 }).lines, /^\d+ rigs · \d+ seats/);
+    return { rig, host };
+  }
+
+  it("one seat asking and one unreadable seat read 1 need attention · 1 unknown, in the rig and host summaries", async () => {
+    const snap = await mixSnap(true);
+    for (const cols of [140, 100, 84]) {
+      const { rig, host } = summaries(snap, cols);
+      expect(rig, `rig at ${cols}`).toContain("4 seats · 1 working · 1 need attention · 1 unknown · ");
+      expect(host, `host at ${cols}`).toContain("4 seats · 1 working · 1 need attention · 1 unknown · ");
+    }
+  });
+
+  it("with no unreadable seat the summary has no unknown count", async () => {
+    const { rig, host } = summaries(await mixSnap(false), 140);
+    expect(rig).toContain("3 seats · 1 working · 1 need attention · ");
+    expect(rig).not.toContain("unknown");
+    expect(host).toContain("3 seats · 1 working · 1 need attention · ");
+    expect(host).not.toContain("unknown");
+  });
+});

@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI's rig and host summaries count unreadable seats apart from those needing attention (workspaces-fr2)
+
+- Symptom: a seat whose activity the daemon could not read ("? unknown") was counted under "need attention" in the rig and host summaries. One seat asking a question and one unreadable seat read "2 need attention", and a rig whose hooks could not be read at all read "N need attention" with nobody asking anything.
+- Now "need attention" counts needs you, blocked and failed seats, and unreadable seats get their own count, for example "4 seats · 1 working · 1 need attention · 1 unknown · 0 open rows". With no unreadable seat the summary is unchanged. On a narrow pane the host summary wraps rather than being clipped.
+
 ### The TUI shows a stopped seat, a question, queue items and seat changes within a second (workspaces-di2, 9ll, azi, w90)
 
 - Symptom: `rig tui` learned of a seat stopping, a question to you and its answer, a queue item, or a seat added or removed only on its 30-second re-read, while it said the view was current: up to 30 s late. A seat's active/idle from its hooks could be missed for a whole turn.

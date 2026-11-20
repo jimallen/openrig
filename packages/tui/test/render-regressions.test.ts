@@ -249,7 +249,8 @@ describe("live visual regressions", () => {
 
     const output = renderScreen(view.get(), snap, { cols: 140, rows: 34 }).lines.join("\n");
     expect(output).toContain("/ filter agents…");
-    expect(output).toMatch(/\d+ seats · \d+ working · \d+ need attention · \d+ open rows/);
+    // workspaces-fr2: an "N unknown" segment follows need attention when any seat's activity is unknown (the demo's qa is).
+    expect(output).toMatch(/\d+ seats · \d+ working · \d+ need attention · (?:\d+ unknown · )?\d+ open rows/);
   });
 
   it("renders agent runtime/resources and makes each used-by rig a real reverse link", () => {
