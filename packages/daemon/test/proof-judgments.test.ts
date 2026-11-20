@@ -267,8 +267,9 @@ describe("retained authority negative controls", () => {
       // same tick can precede the stream and is never reported (the product's quiet refresh repairs
       // that; this test asserts the push path). Rewrite the unchanged draft bytes until the watcher
       // reports: the semantic basis changes once, so this still yields exactly one event.
-      const deadline = Date.now() + 5000;
-      while (events.length === 0 && Date.now() < deadline) {
+      const reported = waitBound(5_000);
+      while (events.length === 0) {
+        if (reported.expired()) throw waitTimedOut("the proof source watcher never reported the mission status change", reported);
         await new Promise(resolve => setTimeout(resolve, 250));
         if (events.length === 0) fs.writeFileSync(manifest, fs.readFileSync(manifest));
       }
@@ -282,7 +283,7 @@ describe("retained authority negative controls", () => {
       expect(events).toHaveLength(1);
       expect(watch.observation().revision).toBe(changed);
     } finally { watch.close(); }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
   it("pushes changed source truth, keeps sibling basis, and ignores unchanged source bytes", async () => {
     const f = fixture(); f.judge(); const sibling = readSliceReadiness(f.beta).revision;
     const events: Array<{ type: string; revision: string }> = []; let invalidated = 0;

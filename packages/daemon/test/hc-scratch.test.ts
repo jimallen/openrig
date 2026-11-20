@@ -11,6 +11,7 @@ import {
 } from "./helpers/hc-scratch.js";
 import { resolveHcSocket } from "../src/adapters/hc-client.js";
 import { canSweepEnviron, hasProcFs, identityOf, pidsWithEnv, sameProcess, waitGone } from "./helpers/orphan-reaper.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const HC = findHc();
 const PATH = process.env.PATH ?? "";
@@ -285,13 +286,18 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     process.kill(ownerPid, "SIGKILL");
     await waitGone(ownerPid, 5_000);
     // The watchdog polls once a second, TERMs, waits 3 s, then KILLs.
-    const until = Date.now() + 15_000;
-    while (targets.some((t) => t !== null && sameProcess(t)) && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
-    expect(targets.map((t) => t !== null && sameProcess(t))).toEqual(targets.map(() => false));
+    const reaped = waitBound(15_000);
+    while (targets.some((t) => t !== null && sameProcess(t))) {
+      if (reaped.expired()) {
+        throw waitTimedOut("the core and its terminal programs outlived their killed owner", reaped,
+          targets.filter((t) => t !== null && sameProcess(t)).map((t) => t!.pid).join(","));
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
     s.cleanup();  // a dead core: no hc call may restart it, and the root still goes
     expect(existsSync(s.root)).toBe(false);
     scratches.pop();
-  }, 40_000);
+  }, 40_000 * MAX_LOAD_SCALE);
 });
 
 describe("pidsWithEnv finds a session's processes", () => {

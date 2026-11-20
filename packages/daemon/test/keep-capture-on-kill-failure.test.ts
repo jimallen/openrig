@@ -18,6 +18,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 /** The real client to the private core, except that the core cannot be reached for a kill while `failKill` is set. */
 class KillFailingClient extends HcClient {
@@ -54,8 +55,11 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       const orchestrator = new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: hc });
       const outputPath = path.join(temp, "transcript.log");
       startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 });
-      const deadline = Date.now() + 5000;
-      while (getLastCaptureAt(sessionName) === undefined && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+      const firstCapture = waitBound(5_000);
+      while (getLastCaptureAt(sessionName) === undefined) {
+        if (firstCapture.expired()) throw waitTimedOut("timed out waiting for the first transcript capture", firstCapture);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       expect(fs.existsSync(outputPath)).toBe(true);
       const before = getLastCaptureAt(sessionName)!;
       client.failKill = failure;
@@ -66,9 +70,13 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       expect(getActiveRotationCount()).toBe(failure ? 1 : 0);
       if (failure) {
         expect(result.errors.join("\n")).toContain("hc core unavailable");
-        const captureDeadline = Date.now() + 5000;
-        while ((getLastCaptureAt(sessionName) ?? 0) <= before && Date.now() < captureDeadline) await new Promise((resolve) => setTimeout(resolve, 10));
-        expect(getLastCaptureAt(sessionName)).toBeGreaterThan(before);
+        const laterCapture = waitBound(5_000);
+        while ((getLastCaptureAt(sessionName) ?? 0) <= before) {
+          if (laterCapture.expired()) {
+            throw waitTimedOut("the surviving seat was not captured again after the failed kill", laterCapture, `last capture at ${getLastCaptureAt(sessionName)}, before ${before}`);
+          }
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
       } else {
         expect(result.errors).toEqual([]);
         expect(getLastCaptureAt(sessionName)).toBeUndefined();
@@ -79,5 +87,5 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       await hc.killSession(sessionName).catch(() => undefined);
       db.close(); fs.rmSync(temp, { recursive: true, force: true });
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

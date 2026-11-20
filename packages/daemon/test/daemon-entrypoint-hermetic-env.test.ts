@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { killIfRunning, spawnDaemonEntrypoint, testDaemonEnv, testDaemonUserHome, type EntrypointDaemon } from "./helpers/daemon-entrypoint.js";
-import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 // workspaces-o9o.61. spawnDaemonEntrypoint spread process.env into the test daemon. Inside vitest that env has already been
 // scrubbed (test/hermetic-env.setup.ts), but a standalone tsx caller (incident 2026-11-16 ~20:50Z, build-impl4) handed the
@@ -67,13 +67,18 @@ function envDumpPreload(dir: string): string {
   return file;
 }
 
-async function waitFor(predicate: () => boolean, ms: number): Promise<boolean> {
-  const deadline = Date.now() + ms;
-  while (Date.now() < deadline) {
-    if (predicate()) return true;
+/**
+ * An observation window (workspaces-ktm): watches for `ms` for something that must NOT happen (a connection to a core the daemon
+ * may not reach), returning early only if it does. The window is the behaviour under test, so it is a fixed time box, not a wait
+ * that gives up: its caller asserts what was (not) seen.
+ */
+async function observeFor(seen: () => boolean, ms: number): Promise<boolean> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (seen()) return true;
     await new Promise((r) => setTimeout(r, 100));
   }
-  return predicate();
+  return seen();
 }
 
 /** The seat's names that reach live state, each pointing at a fake under `root` (the folders exist, as a seat's do). */
@@ -125,13 +130,18 @@ describe("o9o.61: a test daemon started outside vitest gets none of the caller's
     // core it was not told about stays untouched only because the helper withheld it.
     const told = await spawnDaemonEntrypoint({ home: toldHome, privateHcSocket: path.join(toldHome, "own.sock"), readyTimeoutMs: READY_MS });
     daemons.push(told);
-    expect(await waitFor(() => explicit.connections() > 0, 20_000), "control: a privateHcSocket core is used").toBe(true);
+    // control: a privateHcSocket core is used
+    const used = waitBound(20_000);
+    while (explicit.connections() === 0) {
+      if (used.expired()) throw waitTimedOut("control: the daemon never connected to its privateHcSocket core", used);
+      await new Promise((r) => setTimeout(r, 100));
+    }
     killIfRunning(told.child);
     const before = ambient.connections();
 
     const daemon = await spawnDaemonEntrypoint({ home: tempDir("o9o61-home-"), readyTimeoutMs: READY_MS });
     daemons.push(daemon);
-    await waitFor(() => ambient.connections() > before, 20_000);
+    await observeFor(() => ambient.connections() > before, 20_000);
     expect(ambient.connections()).toBe(0);
   }, 240_000 * MAX_LOAD_SCALE);
 
@@ -176,7 +186,7 @@ describe("o9o.61: opts.env cannot route a test daemon to live state", () => {
     try {
       const d = await spawnDaemonEntrypoint(opts);
       daemons.push(d);
-      await waitFor(() => core.connections() > 0, 20_000);
+      await observeFor(() => core.connections() > 0, 20_000);
       return core.connections();
     } catch (error) {
       if (/may not name/.test(String(error))) return "refused";
@@ -278,7 +288,7 @@ describe("o9o.61: opts.env cannot route a test daemon to live state", () => {
     try {
       const d = await spawnDaemonEntrypoint({ home, privateHcSocket: place(home, outside), readyTimeoutMs: READY_MS });
       daemons.push(d);
-      await waitFor(() => sentinel.connections() > 0, 20_000);
+      await observeFor(() => sentinel.connections() > 0, 20_000);
     } catch (error) {
       expect(String(error)).toMatch(/not under the test home/);
       refused = true;

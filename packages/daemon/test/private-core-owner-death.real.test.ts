@@ -111,8 +111,10 @@ describe.skipIf(!HC || !hasProcFs())("a private core does not outlive the test w
     // The watchdog checks its owner once a second, TERMs, waits 3 s, then KILLs. workspaces-cvt: its sweep is fork-bound, so under load the
     // bound scales like every test wait.
     const bound = waitBound(15_000);
-    while (before.some(sameProc) && !bound.expired()) await sleep(100);
-    expect(before.filter(sameProc).map((p) => `${p.pid}:${p.comm}`)).toEqual([]);
+    while (before.some(sameProc)) {
+      if (bound.expired()) throw waitTimedOut("the core and its terminal programs outlived their killed owner", bound, before.filter(sameProc).map((p) => `${p.pid}:${p.comm}`).join(","));
+      await sleep(100);
+    }
     expect(existsSync(meta.root)).toBe(true); // the owner died before stop(): the root is the row's sweep to remove
   }, 60_000 * MAX_LOAD_SCALE);
 

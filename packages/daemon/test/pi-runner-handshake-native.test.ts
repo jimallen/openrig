@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { piSeatPaths, PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER } from "../src/adapters/pi-runner-protocol.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 // Real runner + real offline JSONL child, never a provider API or installed Pi.
 describe.skipIf(process.platform === "win32")("Pi startup RPC handshake", () => {
@@ -120,8 +121,9 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
     child.stdout.on("data", d => { output += d.toString(); });
     child.stderr.on("data", d => { output += d.toString(); });
     try {
-      const deadline = Date.now() + 15000;
-      while (!output.includes(PI_RUNNER_READY_MARKER) && !output.includes(PI_RUNNER_ERROR_MARKER) && Date.now() < deadline) {
+      const answered = waitBound(15_000);
+      while (!output.includes(PI_RUNNER_READY_MARKER) && !output.includes(PI_RUNNER_ERROR_MARKER)) {
+        if (answered.expired()) throw waitTimedOut("the runner printed neither its ready nor its error marker", answered, output);
         await new Promise(resolve => setTimeout(resolve, 20));
       }
       expect(fs.existsSync(pidPath), output).toBe(true);
@@ -136,11 +138,11 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
       if (success) {
         expect(state.sessionFile).toBe(sessionFile);
         child.stdin.write("emit a runtime warning\n");
-        const warningDeadline = Date.now() + 5000;
-        while (!output.includes("AFTER_RUNNING_WARNING") && Date.now() < warningDeadline) {
+        const warned = waitBound(5_000);
+        while (!output.includes("AFTER_RUNNING_WARNING")) {
+          if (warned.expired()) throw waitTimedOut("the running runner never printed the runtime warning", warned, output);
           await new Promise(resolve => setTimeout(resolve, 20));
         }
-        expect(output).toContain("AFTER_RUNNING_WARNING");
         expect(output).not.toContain("rejects the managed");
       }
       else {
@@ -155,5 +157,5 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
       await new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once("exit", () => resolve()); });
       fs.rmSync(temp, { recursive: true, force: true });
     }
-  }, 20000);
+  }, 20_000 * MAX_LOAD_SCALE);
 });

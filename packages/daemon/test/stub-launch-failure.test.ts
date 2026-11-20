@@ -8,6 +8,7 @@ import { parseStubScript, StubScriptError } from "../src/adapters/stub-script.js
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { stubSeatScriptPath, stubSeatSidecarPath } from "../src/adapters/stub-runner-protocol.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 // workspaces-o9o.29: a stub seat can be held short of ready, so the launch-failure paths o9o.3 reports (a readiness
 // timeout, a runner that exits before ready) can be exercised end to end. The runner used to write its ready sidecar
@@ -132,13 +133,17 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
   }
 
   const sidecar = () => (existsSync(stubSeatSidecarPath(dir!)) ? JSON.parse(readFileSync(stubSeatSidecarPath(dir!), "utf8")) : null);
-  const until = async (cond: () => boolean, ms: number) => {
-    for (const end = Date.now() + ms; Date.now() < end && !cond();) await new Promise((r) => setTimeout(r, 50));
+  const until = async (cond: () => boolean, ms: number, what: string, out: () => string) => {
+    const bound = waitBound(ms);
+    while (!cond()) {
+      if (bound.expired()) throw waitTimedOut(`timed out waiting for ${what}`, bound, out());
+      await new Promise((r) => setTimeout(r, 50));
+    }
   };
 
   it("hold: prints its lines, never reports ready, and stays running until a signal, which it records", async () => {
     const run = spawnWith({ readiness: "hold", steps: [{ kind: "say", text: "o9o29 held seat line" }] });
-    await until(() => run.out().includes("o9o29 held seat line"), 15_000);
+    await until(() => run.out().includes("o9o29 held seat line"), 15_000, "the held seat's line", run.out);
     expect(run.out()).toContain("o9o29 held seat line");
     await new Promise((r) => setTimeout(r, 1500));
     expect(sidecar()?.ready ?? false).toBe(false);
@@ -147,16 +152,16 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
     child!.kill("SIGTERM");
     expect(await run.exit).toBe(0);
     expect(sidecar()).toMatchObject({ ready: false, launchId: "launch-9", exited: { code: 0 } });
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   // A held relaunch must not leave the previous launch's ready record readable: checkReady reads the sidecar without the
   // launch scoping the launch wait has, so the held launch replaces it with its own not-ready record.
   it("hold: replaces a previous launch's ready record with its own, not ready", async () => {
     const run = spawnWith({ readiness: "hold", steps: [{ kind: "say", text: "o9o29 held again" }] },
       { ready: true, launchId: "launch-before", updatedAt: "t" });
-    await until(() => run.out().includes("o9o29 held again") && sidecar()?.launchId === "launch-9", 15_000);
+    await until(() => run.out().includes("o9o29 held again") && sidecar()?.launchId === "launch-9", 15_000, "the held seat's line and its own sidecar record", run.out);
     expect(sidecar()).toMatchObject({ ready: false, launchId: "launch-9" });
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it("exit: prints its lines and its ERROR line, records the exit for this launch, and exits 1 without ever being ready", async () => {
     const run = spawnWith({ readiness: "exit", error: "o9o29 refused: no seat login", steps: [{ kind: "say", text: "o9o29 checking login" }] });

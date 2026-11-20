@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import type { Hono } from "hono";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { createDaemon } from "../src/startup.js";
@@ -11,45 +12,73 @@ import type { ExecFn } from "../src/adapters/tmux.js";
  * Read SSE lines from a streaming response until we have enough or timeout.
  * Returns parsed SSE events as { id, data } objects.
  */
-async function readSSEEvents(
-  res: Response,
-  count: number,
-  timeoutMs = 500
-): Promise<{ id: string; data: string }[]> {
-  const events: { id: string; data: string }[] = [];
+type SSEEvent = { id: string; data: string };
+
+/** Appends the complete SSE blocks in `buffer` (separated by a blank line) to `events`; returns the incomplete tail. */
+function takeSSEBlocks(buffer: string, events: SSEEvent[]): string {
+  const blocks = buffer.split("\n\n");
+  const tail = blocks.pop()!; // keep incomplete block
+  for (const block of blocks) {
+    if (!block.trim()) continue;
+    let id = "";
+    let data = "";
+    for (const line of block.split("\n")) {
+      if (line.startsWith("id:")) id = line.slice(3).trim();
+      if (line.startsWith("data:")) data = line.slice(5).trim();
+    }
+    if (data) events.push({ id, data });
+  }
+  return tail;
+}
+
+/** One read from the stream, or `done` with no value once the clock reaches `untilMs`. */
+function readOrTimeout(reader: ReadableStreamDefaultReader<Uint8Array>, untilMs: number): Promise<Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>> {
+  return Promise.race([
+    reader.read(),
+    new Promise<{ value: undefined; done: true }>((resolve) =>
+      setTimeout(() => resolve({ value: undefined, done: true }), Math.max(1, untilMs - Date.now()))
+    ),
+  ]);
+}
+
+/** Reads until `count` events arrived, or the stream ends; a wait that runs out gives up through waitTimedOut (workspaces-ktm). */
+async function readSSEEvents(res: Response, count: number, timeoutMs = 500): Promise<SSEEvent[]> {
+  const events: SSEEvent[] = [];
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
-
-  const deadline = Date.now() + timeoutMs;
-
-  while (events.length < count && Date.now() < deadline) {
-    const { value, done } = await Promise.race([
-      reader.read(),
-      new Promise<{ value: undefined; done: true }>((resolve) =>
-        setTimeout(() => resolve({ value: undefined, done: true }), Math.max(1, deadline - Date.now()))
-      ),
-    ]);
-
-    if (done && !value) break;
-    if (value) buffer += decoder.decode(value, { stream: true });
-
-    // Parse complete SSE blocks (separated by \n\n)
-    const blocks = buffer.split("\n\n");
-    buffer = blocks.pop()!; // keep incomplete block
-
-    for (const block of blocks) {
-      if (!block.trim()) continue;
-      let id = "";
-      let data = "";
-      for (const line of block.split("\n")) {
-        if (line.startsWith("id:")) id = line.slice(3).trim();
-        if (line.startsWith("data:")) data = line.slice(5).trim();
+  const bound = waitBound(timeoutMs);
+  try {
+    while (events.length < count) {
+      if (bound.expired()) throw waitTimedOut(`timed out waiting for ${count} SSE events (${events.length} so far)`, bound, JSON.stringify(events));
+      const { value, done } = await readOrTimeout(reader, bound.deadline);
+      if (done && !value) {
+        if (bound.expired()) continue; // the read timed out: give up above
+        break; // the stream ended
       }
-      if (data) events.push({ id, data });
+      if (value) buffer = takeSSEBlocks(buffer + decoder.decode(value, { stream: true }), events);
     }
+  } finally {
+    reader.cancel().catch(() => {});
   }
+  return events;
+}
 
+/**
+ * An observation window (workspaces-ktm): every event the stream sends within `ms`. The window is the behaviour under test (what
+ * arrives, and what does NOT, in that time), so it is a fixed time box, not a wait that gives up.
+ */
+async function collectSSEEvents(res: Response, ms: number): Promise<SSEEvent[]> {
+  const events: SSEEvent[] = [];
+  const reader = res.body!.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    const { value, done } = await readOrTimeout(reader, end);
+    if (done && !value) break;
+    if (value) buffer = takeSSEBlocks(buffer + decoder.decode(value, { stream: true }), events);
+  }
   reader.cancel().catch(() => {});
   return events;
 }
@@ -135,7 +164,7 @@ describe("SSE events route", () => {
       eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n2", logicalId: "b" });
     }, 10);
 
-    const events = await readSSEEvents(res, 3, 1000);
+    const events = await collectSSEEvents(res, 1000);
 
     // Should have exactly 2: the replayed e2 + the live e3
     // e2 should appear exactly once (dedup by seq)

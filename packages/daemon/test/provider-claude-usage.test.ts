@@ -16,6 +16,7 @@ import type { UsageReadOutcome } from "../src/domain/provider/usage-windows.js";
 import { CLAUDE_AUTH, CLAUDE_LOGGED_OUT, makeFakeClaude } from "./helpers/fake-claude-usage.js";
 import { ACCOUNT_ANSWER, rateLimitsAnswer } from "./helpers/fake-codex-usage.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const NOW = "2026-10-12T12:00:00.000Z";
 const at = (minutes: number) => new Date(Date.parse(NOW) + minutes * 60_000).toISOString();
@@ -241,8 +242,14 @@ describe("claudeAuthStatusReader against a fake claude", () => {
     const psRows = () => execFileSync("ps", ["-A", "-o", "pid=,pgid=,stat="]).toString().trim().split("\n")
       .map((l) => l.trim().split(/\s+/)).map(([pid, pgid, stat]) => ({ pid: Number(pid), pgid: Number(pgid), stat: stat ?? "" }));
     const leftAfterReapBound = async (p: { pids: number[]; pgid: number }) => {
-      const until = Date.now() + REAP_BOUND_MS;
-      while (Date.now() < until && (p.pids.some(exists) || psRows().some((r) => r.pgid === p.pgid))) await new Promise((r) => setTimeout(r, 50));
+      const reaped = waitBound(REAP_BOUND_MS);
+      while (p.pids.some(exists) || psRows().some((r) => r.pgid === p.pgid)) {
+        if (reaped.expired()) {
+          throw waitTimedOut(`pids ${p.pids.join(",")} group ${p.pgid} outlived the reap bound`, reaped,
+            JSON.stringify(psRows().filter((r) => p.pids.includes(r.pid) || r.pgid === p.pgid)));
+        }
+        await new Promise((r) => setTimeout(r, 50));
+      }
       return psRows().filter((r) => p.pids.includes(r.pid) || r.pgid === p.pgid);
     };
     for (const [name, auth, outcome] of [["answer", CLAUDE_AUTH, "ok"], ["logged out", CLAUDE_LOGGED_OUT, "not_logged_in"], ["hang", "hang", "auth_status_failed"]] as const) {

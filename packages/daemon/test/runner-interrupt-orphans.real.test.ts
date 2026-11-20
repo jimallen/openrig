@@ -155,9 +155,11 @@ describe.skipIf(!HC || !hasProcFs())("an interrupted vitest run leaves none of i
       || await Promise.race([new Promise<boolean>((r) => runner.once("exit", () => r(true))), sleep(60_000).then(() => false)]);
     expect(ended, "the vitest process ends").toBe(true);
     // A reaper notices its owner within 1 s, TERMs, and KILLs 3 s later; 20 s is that bound with room for a loaded host.
-    const deadline = Date.now() + 20_000;
-    while (recorded.some(sameProc) && Date.now() < deadline) await sleep(100);
-    expect(show(recorded.filter(sameProc))).toEqual([]);
+    const reaped = waitBound(20_000);
+    while (recorded.some(sameProc)) {
+      if (reaped.expired()) throw waitTimedOut("the run's processes outlived their ended owner", reaped, JSON.stringify(show(recorded.filter(sameProc))));
+      await sleep(100);
+    }
   }, 150_000 * MAX_LOAD_SCALE);
 
   // workspaces-21r review (verify-qa): when the readiness wait gives up with the inner run still alive, afterEach must stop
@@ -175,9 +177,12 @@ describe.skipIf(!HC || !hasProcFs())("an interrupted vitest run leaves none of i
     expect(run.filter((p) => p.comm === "sleep").length, JSON.stringify(show(run))).toBe(2);
     // Checked after afterEach has run (vitest runs onTestFinished after the afterEach hooks, and a throw there fails this test).
     onTestFinished(async () => {
-      const deadline = Date.now() + 10_000;
-      while (run.some(sameProc) && Date.now() < deadline) await sleep(100);
-      expect(show(run.filter(sameProc))).toEqual([]);
-    }, 30_000);
+      // The hook's own timeout outlasts the bound at the load ceiling (c2q), so the wait gives up with its evidence first.
+      const stopped = waitBound(10_000);
+      while (run.some(sameProc)) {
+        if (stopped.expired()) throw waitTimedOut("afterEach left the given-up run's processes running", stopped, JSON.stringify(show(run.filter(sameProc))));
+        await sleep(100);
+      }
+    }, 10_000 * MAX_LOAD_SCALE + 5_000);
   }, 150_000);
 });

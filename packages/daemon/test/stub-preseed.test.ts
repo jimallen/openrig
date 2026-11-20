@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { StubRuntimeAdapter, type StubRuntimeAdapterDeps } from "../src/adapters/stub-runtime-adapter.js";
 import { stubSeatSidecarPath } from "../src/adapters/stub-runner-protocol.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNNER = resolve(HERE, "../src/adapters/stub-runner.ts");
@@ -33,7 +34,11 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
     child = execFile("node", ["--import", "tsx", RUNNER, "--session-name", "dev@rig", "--cwd", cwd, "--launch-id", launchId, "--posture", "floor"], { env });
     child.stdout?.on("data", (d) => { out += String(d); });
     child.stderr?.on("data", (d) => { out += String(d); });
-    for (const end = Date.now() + 10_000; Date.now() < end && !/preseed/.test(out) && child.exitCode === null;) await new Promise((r) => setTimeout(r, 50));
+    const reported = waitBound(10_000);
+    while (!/preseed/.test(out) && child.exitCode === null) {
+      if (reported.expired()) throw waitTimedOut("the runner reported no preseed line and did not exit", reported, out);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     return out;
   }
 
@@ -42,7 +47,7 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
     mkdirSync(dirname(preseedPath(home, "dev@rig")), { recursive: true });
     writeFileSync(preseedPath(home, "dev@rig"), JSON.stringify({ launchId: "launch-136" }));
     expect(await runnerOutput(home, "launch-136")).toContain("[stub-runner] preseed: trust reached|");
-  });
+  }, 10_000 * MAX_LOAD_SCALE + 10_000);
 
   it("no record under its HOME: the miss is visible, naming the HOME it ran with", async () => {
     const home = temp();
@@ -50,7 +55,7 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
     expect(out).toContain("[stub-runner] preseed NOT reached");
     expect(out).toContain(`HOME=${home}|`);
     expect(out).not.toContain("trust reached");
-  });
+  }, 10_000 * MAX_LOAD_SCALE + 10_000);
 
   // verify-qa review (CoS ruling): the runner CONSUMES the record, so nothing accumulates under the daemon's HOME.
   it("the runner deletes this launch's record once it has read it", async () => {
@@ -59,7 +64,7 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
     writeFileSync(preseedPath(home, "dev@rig"), JSON.stringify({ launchId: "launch-136" }));
     expect(await runnerOutput(home, "launch-136")).toContain("trust reached");
     expect(existsSync(preseedPath(home, "dev@rig"))).toBe(false);
-  });
+  }, 10_000 * MAX_LOAD_SCALE + 10_000);
 
   it("a stale record (another launch's) is deleted too, and is not this launch's preseed", async () => {
     const home = temp();
@@ -67,7 +72,7 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
     writeFileSync(preseedPath(home, "dev@rig"), JSON.stringify({ launchId: "launch-earlier" }));
     expect(await runnerOutput(home, "launch-136")).toContain("preseed NOT reached");
     expect(existsSync(preseedPath(home, "dev@rig"))).toBe(false);
-  });
+  }, 10_000 * MAX_LOAD_SCALE + 10_000);
 
   it("a record left by ANOTHER launch is not this launch's preseed", async () => {
     const home = temp();
@@ -76,7 +81,7 @@ describe("the stub runner reports whether the daemon's preseed reached its HOME"
     const out = await runnerOutput(home, "launch-136");
     expect(out).toContain("[stub-runner] preseed NOT reached");
     expect(out).not.toContain("trust reached");
-  });
+  }, 10_000 * MAX_LOAD_SCALE + 10_000);
 });
 
 describe("the stub adapter preseeds under the daemon's HOME before the runner starts", () => {

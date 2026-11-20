@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { spawn } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { piSeatPaths, PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER } from "../src/adapters/pi-runner-protocol.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 describe.skipIf(process.platform === "win32")("OF-119: the real runner main() keeps its sidecar alive and replaces it atomically", () => {
   it("an idle ready runner rewrites the sidecar with a newer aliveAt, every write going through a temp file and a rename", async () => {
@@ -44,21 +45,22 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
     child.stderr.on("data", d => { output += d.toString(); });
     const read = () => { try { return JSON.parse(fs.readFileSync(runnerStatePath, "utf8")); } catch { return null; } };
     try {
-      const readyBy = Date.now() + 15000;
-      while (!output.includes(PI_RUNNER_READY_MARKER) && !output.includes(PI_RUNNER_ERROR_MARKER) && Date.now() < readyBy) {
+      const readyBy = waitBound(15_000);
+      while (!output.includes(PI_RUNNER_READY_MARKER) && !output.includes(PI_RUNNER_ERROR_MARKER)) {
+        if (readyBy.expired()) throw waitTimedOut("the runner printed neither its ready nor its error marker", readyBy, output);
         await new Promise(resolve => setTimeout(resolve, 20));
       }
       const first = read();
       expect(first?.ready, output).toBe(true);
       expect(typeof first.aliveAt, "every ready write carries aliveAt").toBe("string");
       // Idle: nothing but the tick can rewrite the sidecar now.
-      const tickBy = Date.now() + 15000;
+      const tickBy = waitBound(15_000);
       let later = first;
-      while ((later?.aliveAt ?? first.aliveAt) === first.aliveAt && Date.now() < tickBy) {
+      while ((later?.aliveAt ?? first.aliveAt) === first.aliveAt) {
+        if (tickBy.expired()) throw waitTimedOut("the tick never rewrote the idle sidecar", tickBy, JSON.stringify(later));
         await new Promise(resolve => setTimeout(resolve, 50));
         later = read();
       }
-      expect(later?.aliveAt, "the tick rewrote the idle sidecar").not.toBe(first.aliveAt);
       expect(Date.parse(later.aliveAt)).toBeGreaterThan(Date.parse(first.aliveAt));
       const renames = fs.readFileSync(renameLog, "utf8").trim().split("\n");
       expect(renames.length).toBeGreaterThanOrEqual(2); // the ready write and the tick
@@ -68,5 +70,5 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
       await new Promise<void>(resolve => { if (child.exitCode !== null || child.signalCode !== null) resolve(); else child.once("exit", () => resolve()); });
       fs.rmSync(temp, { recursive: true, force: true });
     }
-  }, 40000);
+  }, 40_000 * MAX_LOAD_SCALE);
 });

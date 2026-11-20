@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const RUNNER = nodePath.join(__dirname, "..", "src", "adapters", "pi-runner.ts");
 
@@ -100,7 +101,11 @@ describe("OMP exit record with a child holding OMP's stderr", () => {
     runner.stderr.on("data", (chunk) => { output += String(chunk); });
     try {
       const started = Date.now();
-      while (Date.now() - started < 8_000 && !errorLine(output)) await new Promise((resolve) => setTimeout(resolve, 100));
+      const written = waitBound(8_000);
+      while (!errorLine(output)) {
+        if (written.expired()) throw waitTimedOut("the runner never wrote its error line", written, output);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
       expect(errorLine(output)).toContain("exit code 1).");
       expect(errorLine(output)).toContain("Its last output: fatal: startup failed");
       expect(Date.now() - started).toBeLessThan(8_000);
@@ -108,7 +113,7 @@ describe("OMP exit record with a child holding OMP's stderr", () => {
       runner.kill("SIGKILL");
       try { process.kill(Number(fs.readFileSync(pidFile, "utf8").trim()), "SIGKILL"); } catch { /* already gone */ }
     }
-  }, 20_000);
+  }, 20_000 * MAX_LOAD_SCALE);
 });
 
 describe("Pi is unchanged", () => {

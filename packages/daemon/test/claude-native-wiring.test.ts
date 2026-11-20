@@ -32,6 +32,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { GUARD_GROUP } from "./helpers/claude-guard.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -335,9 +336,10 @@ describe("OS adapters", () => {
   // The three timing rows below fake only setTimeout and clearTimeout (the writer's own timers) and leave the socket I/O
   // real, so they assert on the timer values themselves and not on elapsed wall-clock time, which a loaded host stretches.
   // `spin` waits on real time through setImmediate, which the fake does not touch.
-  const spin = async (ms: number, until: () => boolean = () => false) => {
+  // A real-time pause (workspaces-ktm DWELLS): setTimeout is faked in these rows, so time passes through setImmediate.
+  const spin = async (ms: number) => {
     const end = Date.now() + ms;
-    while (Date.now() < end && !until()) await new Promise<void>((r) => setImmediate(r));
+    while (Date.now() < end) await new Promise<void>((r) => setImmediate(r));
   };
   const fakeWriterTimers = () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -371,14 +373,18 @@ describe("OS adapters", () => {
     fakeWriterTimers();
     let answer: string | null = null;
     const pending = writeSocketLines(path, [{ type: "user", message: { role: "user", content: "x".repeat(32 * 1024 * 1024) } }]).then((r) => { answer = r; return r; });
-    await spin(5_000, () => held.length > 0); // the server has accepted
+    const accepted = waitBound(5_000);
+    while (held.length === 0) {   // the server has accepted
+      if (accepted.expired()) throw waitTimedOut("the server never accepted the writer's connection", accepted);
+      await spin(5);
+    }
     await spin(300); // and the client has connected and filled the socket buffer
     vi.advanceTimersByTime(2_999);
     await spin(100);
     expect(answer).toBeNull();
     vi.advanceTimersByTime(1);
     expect(await pending).toBe("partial"); // "none" here would mean the client had not connected yet: a failure, not a pass
-  }, 15_000);
+  }, 15_000 * MAX_LOAD_SCALE);
 
   // OF-181 N3: after the half-close the writer drops the socket on a timer, so a peer that never closes does not
   // leave one open descriptor per send.
@@ -399,21 +405,24 @@ describe("OS adapters", () => {
     await new Promise<void>((r) => server.listen(path, () => r()));
     fakeWriterTimers();
     expect(await writeSocketLines(path, [{ type: "user", message: { role: "user", content: "hi" } }])).toBe("all");
-    const probe = async (ms: number) => {
+    const write = () => { peer!.write("probe\n", (err) => { if (err) writeFailed = true; }); };
+    // An observation window (workspaces-ktm): 400 ms of writes inside the grace must all succeed; the window is the behaviour.
+    const probeFor = async (ms: number) => {
       const end = Date.now() + ms;
-      while (Date.now() < end && !writeFailed) {
-        peer!.write("probe\n", (err) => { if (err) writeFailed = true; });
-        await spin(20);
-      }
+      while (Date.now() < end && !writeFailed) { write(); await spin(20); }
     };
     vi.advanceTimersByTime(1_999);
-    await probe(400);
+    await probeFor(400);
     expect(writeFailed).toBe(false); // the writer's end is still open inside the grace
     vi.advanceTimersByTime(1);
-    await probe(5_000);
-    expect(writeFailed).toBe(true); // and gone once it has passed
+    const closed = waitBound(5_000);
+    while (!writeFailed) {   // and gone once it has passed
+      if (closed.expired()) throw waitTimedOut("the writer's end stayed open after the grace passed", closed);
+      write();
+      await spin(20);
+    }
     expect(JSON.parse(got.trim())).toEqual({ type: "user", message: { role: "user", content: "hi" } }); // the flushed bytes arrived
-  }, 15_000);
+  }, 15_000 * MAX_LOAD_SCALE);
 
   it("writeSocketLines reports none when no socket answers", async () => {
     const dir = mkdtempSync(join(tmpdir(), "nc3-nosock-"));

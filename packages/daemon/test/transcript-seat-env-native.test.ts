@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const keys = ["OPENRIG_TRANSCRIPTS_LINES", "OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS"];
 
@@ -18,8 +19,11 @@ describe.skipIf(!findHc())("hc transcript seat environment", () => {
     const captured = path.join(dir, `${name}.env`);
     expect(await adapter.sendText(name, `/usr/bin/env > '${captured}.tmp' && mv '${captured}.tmp' '${captured}'`)).toEqual({ ok: true });
     expect(await adapter.sendKeys(name, ["Enter"])).toEqual({ ok: true });
-    const deadline = Date.now() + 10_000;
-    while (!fs.existsSync(captured) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+    const printed = waitBound(10_000);
+    while (!fs.existsSync(captured)) {
+      if (printed.expired()) throw waitTimedOut(`timed out waiting for seat ${name}'s shell to print its environment`, printed);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
     return Object.fromEntries(fs.readFileSync(captured, "utf8").split("\n").filter((line) => line.includes("=")).map((line) => {
       const split = line.indexOf("="); return [line.slice(0, split), line.slice(split + 1)];
     }));
@@ -50,5 +54,5 @@ describe.skipIf(!findHc())("hc transcript seat environment", () => {
       await adapter.killSession("fixture"); await adapter.killSession("explicit");
       fs.rmSync(temp, { recursive: true, force: true });
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

@@ -15,6 +15,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const open: ProofSourceWatch[] = [];
 const made: string[] = [];
@@ -83,14 +84,21 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
   // atomic replace or a `git checkout` does. The new directory (or the link's new target) must be watched, and an edit in it
   // seen, after every replacement.
   const settle = async (adapter: ReturnType<typeof nodeSourceTreeWatcher>, tree: string): Promise<string[]> => {
-    const until = Date.now() + 2000;
+    const armed = waitBound(2_000);
     let gaps = adapter.unwatched(tree, true) ?? [];
-    while (gaps.length > 0 && Date.now() < until) { await new Promise((r) => setTimeout(r, 20)); gaps = adapter.unwatched(tree, true) ?? []; }
+    while (gaps.length > 0) {
+      if (armed.expired()) throw waitTimedOut("the watcher left paths unarmed", armed, JSON.stringify(gaps));
+      await new Promise((r) => setTimeout(r, 20));
+      gaps = adapter.unwatched(tree, true) ?? [];
+    }
     return gaps;
   };
   const seen = async (events: string[], mark: number): Promise<boolean> => {
-    const until = Date.now() + 1000;
-    while (events.length <= mark && Date.now() < until) await new Promise((r) => setTimeout(r, 10));
+    const reported = waitBound(1_000);
+    while (events.length <= mark) {
+      if (reported.expired()) throw waitTimedOut("the watcher never reported the edit", reported, `${events.length} events, mark ${mark}`);
+      await new Promise((r) => setTimeout(r, 10));
+    }
     return events.length > mark;
   };
 
@@ -114,7 +122,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
       }
       expect(rounds).toEqual(Array.from({ length: 10 }, () => ({ gaps: [], editSeen: true })));
     } finally { w.close(); }
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("a symlink replaced with no pause, 10 times: every new target is armed and an edit to it is seen", async () => {
     const h = host();
@@ -138,7 +146,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
       }
       expect(rounds).toEqual(Array.from({ length: 10 }, () => ({ gaps: [], editSeen: true })));
     } finally { w.close(); }
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   // A watch kept for a path that is gone is a handle the daemon holds until the claim closes: one per directory ever removed
   // under a long-lived missions root. fs.watch is wrapped for this row (through the builtin module, so the adapter's own

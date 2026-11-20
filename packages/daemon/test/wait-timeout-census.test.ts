@@ -402,41 +402,27 @@ export function swallowedWaits(files: Record<string, string>, given?: { program:
 const at = (rows: WaitGiveUp[], kind: WaitGiveUp["kind"]): string[] => rows.filter((r) => r.kind === kind).map((r) => r.at);
 const fileCounts = (sites: string[]): Record<string, number> =>
   sites.reduce<Record<string, number>>((acc, site) => { const f = site.replace(/:\d+$/, ""); acc[f] = (acc[f] ?? 0) + 1; return acc; }, {});
-/** workspaces-0w6: the daemon's fall-through waits at release-7 e49450fdf, per file. Shrink-only (see the daemon census row). */
-const DAEMON_FALLTHROUGH: Record<string, number> = {
-  "claude-native-wiring.test.ts": 2,
-  "daemon-entrypoint-hermetic-env.test.ts": 1,
-  "event-loop-monitor.test.ts": 1,
-  "events-route.test.ts": 1,
-  "execution-view-responsive.test.ts": 1,
-  "harness/tmux-exec-load.ts": 1,
-  "hc-scratch.test.ts": 1,
-  "helpers/orphan-reaper.ts": 2,
-  "keep-capture-on-kill-failure.test.ts": 2,
-  "of119-pi-runner-main-wiring.test.ts": 2,
-  "omp-runner-early-exit.test.ts": 1,
-  "orphan-reaper.test.ts": 2,
-  "packages-routes.test.ts": 2,
-  "pi-runner-handshake-native.test.ts": 2,
-  "private-core-owner-death.real.test.ts": 1,
-  "proof-judgments.test.ts": 1,
-  "proof-source-watcher-evidence.test.ts": 2,
-  "provider-claude-usage.test.ts": 1,
-  "runner-hc-title.test.ts": 1,
-  "runner-interrupt-orphans.real.test.ts": 2,
-  "runner-pane-guard.real.test.ts": 1,
-  "runtime-probe-bound.test.ts": 4,
-  "seat-attention-reconciler.test.ts": 1,
-  "seat-hc-status.real.test.ts": 1,
-  "session-transport.test.ts": 2,
-  "shell-paste-race.real.test.ts": 1,
-  "stub-launch-failure.test.ts": 1,
-  "stub-preseed.test.ts": 1,
-  "tmux-parent-env-hook-native.test.ts": 1,
-  "transcript-boundary-dedup.test.ts": 2,
-  "transcript-capture-native.test.ts": 3,
-  "transcript-seat-env-native.test.ts": 1,
-  "views-routes.test.ts": 2,
+type DwellKind = "observation window" | "busy-loop" | "clock alignment" | "grace period";
+/**
+ * workspaces-ktm (CoS ruling, option A): the daemon's loops that read the clock and do not throw are DWELLS, deliberate time boxes
+ * whose duration IS the behaviour under test, never a wait that gives up (a loop that waits for a condition and then asserts it is a
+ * give-up, whatever its duration, and throws waitTimedOut). Per file, with its kind and why. Exact: a new fall-through anywhere, or
+ * a dwell converted without leaving this list, fails the daemon census row.
+ */
+const DAEMON_DWELLS: Record<string, { count: number; kind: DwellKind | DwellKind[]; why: string }> = {
+  "claude-native-wiring.test.ts": { count: 2, kind: ["busy-loop", "observation window"], why: "spin (busy-loop): a real-time pause while setTimeout is faked (time passes through setImmediate); probeFor (observation window): 400 ms of writes inside the writer's grace must all succeed" },
+  "daemon-entrypoint-hermetic-env.test.ts": { count: 1, kind: "observation window", why: "observeFor: watches 20 s for a connection to a core the daemon may not reach; the caller asserts none happened" },
+  "event-loop-monitor.test.ts": { count: 1, kind: "busy-loop", why: "blocks the event loop for 200 ms on purpose, so the monitor's histogram has a delay to record" },
+  "events-route.test.ts": { count: 1, kind: "observation window", why: "collectSSEEvents: every event within the window, so a test can assert exactly what arrived (no duplicate across the replay boundary)" },
+  "harness/tmux-exec-load.ts": { count: 1, kind: "observation window", why: "the load harness's latency probe: records null when activity is not reported within 15 s; a measurement, not an assertion" },
+  "helpers/orphan-reaper.ts": { count: 2, kind: "grace period", why: "waitNotSame and waitNotSameSync: after TERM (then KILL) wait up to the grace for the process to go; survivors are returned and escalated" },
+  "orphan-reaper.test.ts": { count: 2, kind: "clock alignment", why: "starts inside one second (Date.now() % 1000 <= 150), so only the ancestor rule can protect the process" },
+  "packages-routes.test.ts": { count: 1, kind: "observation window", why: "a 500 ms SSE window in which rig.created must arrive and package.validated must NOT" },
+  "runner-pane-guard.real.test.ts": { count: 1, kind: "observation window", why: "observe: the set of pane states seen over a window; callers assert what was and was not seen" },
+  "seat-attention-reconciler.test.ts": { count: 1, kind: "clock alignment", why: "waits until the clock has passed the registration's own millisecond, which the inventory ignores" },
+  "seat-hc-status.real.test.ts": { count: 1, kind: "observation window", why: "samples the seat's status through a fixed window to assert it stays working with an unmoving status_ms" },
+  "session-transport.test.ts": { count: 2, kind: "busy-loop", why: "a controlled CPU cost inside the fake capture, so the idle wait's own timeout is what is under test" },
+  "transcript-capture-native.test.ts": { count: 1, kind: "observation window", why: "asserts health stays live and fresh on every poll across a 25 s window of variable 4.2 s captures" },
 };
 
 describe("workspaces-o9o.179: no daemon test wait gives up without its evidence", () => {
@@ -657,11 +643,9 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     expect(at(rows, "evidenced").length).toBeGreaterThanOrEqual(40);   // the give-ups found, so a clean result is not a blind scanner
     // Rethrows hand back the failure the wait last saw (an assertion's diff; the CLI's own error after its retries), kept as it is.
     expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:285", "pi-usage-cost.test.ts:168"]);
-    // workspaces-0w6 (CoS ruling): the fall-through waits o9o.174 left, by file and count. Shrink-only: no file may gain one and no
-    // other file may have one. Their conversion is its own bead, after workspaces-cvt. Counted per file, not per line, so an edit that
-    // only moves lines in these files (cvt touches several) does not break the pin.
-    const fallthrough = fileCounts(at(rows, "fallthrough"));
-    expect(Object.entries(fallthrough).filter(([f, n]) => n > (DAEMON_FALLTHROUGH[f] ?? 0))).toEqual([]);
+    // workspaces-ktm: every wait that gives up throws waitTimedOut; what still falls through is exactly the named dwells, by file and
+    // count (per file, so an edit that only moves lines does not break the pin).
+    expect(fileCounts(at(rows, "fallthrough"))).toEqual(Object.fromEntries(Object.entries(DAEMON_DWELLS).map(([f, d]) => [f, d.count])));
   }, 300_000);   // type-checks the whole test project once
 
   // workspaces-0w6: the tui, ui and cli tests flake under load too (tui refresh-activity, ui twin-a11y-scan-cleanup). Their waits share

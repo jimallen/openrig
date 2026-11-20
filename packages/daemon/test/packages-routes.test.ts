@@ -8,6 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { createTestApp } from "./helpers/test-app.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 
 const VALID_MANIFEST_YAML = `
@@ -935,17 +936,21 @@ requirements:
     const reader = sseRes.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    const deadline = Date.now() + 1000;
+    const bound = waitBound(1_000);
     const sseEvents: Array<{ id: string; data: string }> = [];
 
-    while (sseEvents.length < 1 && Date.now() < deadline) {
+    while (sseEvents.length < 1) {
+      if (bound.expired()) throw waitTimedOut("no SSE event reached the global stream after the install", bound);
       const { value, done } = await Promise.race([
         reader.read(),
         new Promise<{ value: undefined; done: true }>((resolve) =>
-          setTimeout(() => resolve({ value: undefined, done: true }), Math.max(1, deadline - Date.now()))
+          setTimeout(() => resolve({ value: undefined, done: true }), Math.max(1, bound.deadline - Date.now()))
         ),
       ]);
-      if (done && !value) break;
+      if (done && !value) {
+        if (bound.expired()) continue; // the read timed out: give up above
+        break; // the stream ended
+      }
       if (value) buffer += decoder.decode(value, { stream: true });
 
       const blocks = buffer.split("\n\n");

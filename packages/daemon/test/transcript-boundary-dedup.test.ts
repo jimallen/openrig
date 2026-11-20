@@ -8,6 +8,7 @@ import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 /** The real client to the private core, counting the reads a capture makes. */
 class CountingClient extends HcClient {
@@ -36,17 +37,20 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
         argv: ["sh", "-c", `printf '%s\\n' '${echoedBoundary}' 'stable terminal output'; sleep 60`], name: hcTerminalName(sessionName),
         labels: { [SEAT_LABEL]: sessionName }, cwd: temp, no_parent: true, no_notify: true, outlive_parent: true,
       });
-      const readyDeadline = Date.now() + 5000;
-      while (!(await adapter.capturePaneContent(sessionName, 20))?.includes("stable terminal output") && Date.now() < readyDeadline) {
+      const ready = waitBound(5_000);
+      while (!(await adapter.capturePaneContent(sessionName, 20))?.includes("stable terminal output")) {
+        if (ready.expired()) throw waitTimedOut("timed out waiting for the terminal to print its output", ready, await adapter.capturePaneContent(sessionName, 20) ?? "no pane");
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       expect(await adapter.capturePaneContent(sessionName, 20)).toContain(echoedBoundary);
       fs.writeFileSync(outputPath, `${oldBoundary}\n${echoedBoundary}\n`);
       client.reads = 0;
       startTranscriptRotation(nodeTranscriptFiles(), adapter, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 });
-      const captureDeadline = Date.now() + 5000;
-      while (client.reads < 4 && Date.now() < captureDeadline) await new Promise((resolve) => setTimeout(resolve, 10));
-      expect(client.reads).toBeGreaterThanOrEqual(4);
+      const captured = waitBound(5_000);
+      while (client.reads < 4) {
+        if (captured.expired()) throw waitTimedOut(`timed out waiting for 4 transcript reads (${client.reads} so far)`, captured);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       stopTranscriptRotation(sessionName);
       const lines = fs.readFileSync(outputPath, "utf8").split("\n");
       expect(lines.filter((line) => line === oldBoundary)).toHaveLength(1);
@@ -58,5 +62,5 @@ describe.skipIf(!findHc())("hc transcript boundary replay", () => {
       await adapter.killSession(sessionName);
       fs.rmSync(temp, { recursive: true, force: true });
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

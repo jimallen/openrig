@@ -185,8 +185,14 @@ const exists = (pid: number) => { try { process.kill(pid, 0); return true; } cat
 const psRows = () => execFileSync("ps", ["-A", "-o", "pid=,pgid=,stat="]).toString().trim().split("\n")
   .map((l) => l.trim().split(/\s+/)).map(([pid, pgid, stat]) => ({ pid: Number(pid), pgid: Number(pgid), stat: stat ?? "" }));
 async function leftAfterReapBound(s: { pids: number[]; pgid: number }) {
-  const until = Date.now() + REAP_BOUND_MS;
-  while (Date.now() < until && (s.pids.some(exists) || psRows().some((r) => r.pgid === s.pgid))) await new Promise((r) => setTimeout(r, 50));
+  const reaped = waitBound(REAP_BOUND_MS);
+  while (s.pids.some(exists) || psRows().some((r) => r.pgid === s.pgid)) {
+    if (reaped.expired()) {
+      throw waitTimedOut(`pids ${s.pids.join(",")} group ${s.pgid} outlived the reap bound`, reaped,
+        JSON.stringify(psRows().filter((r) => s.pids.includes(r.pid) || r.pgid === s.pgid)));
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
   return psRows().filter((r) => s.pids.includes(r.pid) || r.pgid === s.pgid);
 }
 
@@ -261,8 +267,11 @@ process.stdout.write("holder 4.5.6\\n", () => process.exit(0));
     expect(await boundedProbeExec(5_000, 300)(`${script} --version`)).toBe("holder 4.5.6\n");
     expect(performance.now() - started).toBeLessThan(3_000);
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
-    const until = Date.now() + REAP_BOUND_MS;
-    while (Date.now() < until && exists(child)) await new Promise((r) => setTimeout(r, 50));
+    const childReaped = waitBound(REAP_BOUND_MS);
+    while (exists(child)) {
+      if (childReaped.expired()) throw waitTimedOut(`descendant ${child} outlived the reap bound`, childReaped);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     expect(exists(child), `descendant ${child}`).toBe(false);
   });
 });
@@ -285,8 +294,11 @@ process.stdout.write("late 1.0.0 " + "x".repeat(${SIZE}) + "\\n", () => process.
     expect(out.length).toBe("late 1.0.0 ".length + SIZE + 1);
     expect(out.startsWith("late 1.0.0 ")).toBe(true);
     const { child } = JSON.parse(fs.readFileSync(log, "utf8")) as { child: number };
-    const until = Date.now() + REAP_BOUND_MS;
-    while (Date.now() < until && exists(child)) await new Promise((r) => setTimeout(r, 50));
+    const childReaped = waitBound(REAP_BOUND_MS);
+    while (exists(child)) {
+      if (childReaped.expired()) throw waitTimedOut(`descendant ${child} outlived the reap bound`, childReaped);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     expect(exists(child), `descendant ${child}`).toBe(false);
   });
 
@@ -389,8 +401,11 @@ process.stdout.write("updater 7.8.9\\n", () => process.exit(0));
     await new Promise((r) => setTimeout(r, 500));
     expect(exists(child), `background descendant ${child}`).toBe(true);
     expect(signalIfProven(dir, child), "the background descendant, by its recorded identity").toBe(true);
-    const until = Date.now() + REAP_BOUND_MS;
-    while (Date.now() < until && exists(child)) await new Promise((r) => setTimeout(r, 50));
+    const childReaped = waitBound(REAP_BOUND_MS);
+    while (exists(child)) {
+      if (childReaped.expired()) throw waitTimedOut(`descendant ${child} outlived the reap bound`, childReaped);
+      await new Promise((r) => setTimeout(r, 50));
+    }
     expect(exists(child)).toBe(false);
   });
 });

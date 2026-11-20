@@ -145,13 +145,14 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       startTranscriptRotation(nodeTranscriptFiles(), adapter, "seat", file, { lines: 1000, pollIntervalMs: 2000 }, () => ({ lines: 1000, pollIntervalMs: 2000 }));
       // The first capture runs a read and a write before the transcript exists (until then health reads capture_missing). Wait for that
       // condition, not a fixed time: a loaded runner can take well over 200 ms.
-      const firstBy = Date.now() + 10_000;
+      const firstBy = waitBound(10_000);
       let first = store.getIngestHealth("rig", "seat");
-      while (first.reason !== "capture_fresh" && Date.now() < firstBy) {
+      while (first.reason !== "capture_fresh") {
+        if (firstBy.expired()) throw waitTimedOut("timed out waiting for the first capture to land", firstBy, JSON.stringify(first));
         await wait(50);
         first = store.getIngestHealth("rig", "seat");
       }
-      expect(first, "the first capture landed within 10 s").toMatchObject({ state: "live", reason: "capture_fresh" });
+      expect(first, "the first capture landed").toMatchObject({ state: "live", reason: "capture_fresh" });
       const until = Date.now() + 25_000;
       while (Date.now() < until) {
         expect(store.getIngestHealth("rig", "seat")).toMatchObject({ state: "live", reason: "capture_fresh" });
@@ -165,5 +166,5 @@ describe.skipIf(!findHc())("hc transcript capture against a private core", () =>
       await adapter.killSession("seat");
       rmSync(root, { recursive: true, force: true });
     }
-  }, 45_000);
+  }, 10_000 * MAX_LOAD_SCALE + 35_000);   // the first capture's bound at the load ceiling, then the fixed 25 s observation window
 });

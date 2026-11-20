@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 describe.skipIf(!findHc())("seat launch beside another terminal (hc)", () => {
   let scratch: HcScratch;
@@ -38,8 +39,11 @@ describe.skipIf(!findHc())("seat launch beside another terminal (hc)", () => {
       const seen = path.join(temp, "seat.env");
       expect(await adapter.sendText("seat", `/usr/bin/env > '${seen}.tmp' && mv '${seen}.tmp' '${seen}'`)).toEqual({ ok: true });
       expect(await adapter.sendKeys("seat", ["Enter"])).toEqual({ ok: true });
-      const deadline = Date.now() + 10_000;
-      while (!fs.existsSync(seen) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10));
+      const printed = waitBound(10_000);
+      while (!fs.existsSync(seen)) {
+        if (printed.expired()) throw waitTimedOut("timed out waiting for the seat's shell to print its environment", printed);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
       const environ = fs.readFileSync(seen, "utf8").split("\n");
       expect(environ.filter((entry) => entry.startsWith("CLAUDECODE="))).toEqual([]);
       expect(environ).toContain("OPENRIG_NODE_ID=n1");
@@ -47,5 +51,5 @@ describe.skipIf(!findHc())("seat launch beside another terminal (hc)", () => {
       await adapter.killSession("seat"); await adapter.killSession("owner");
       fs.rmSync(temp, { recursive: true, force: true });
     }
-  });
+  }, 20_000 * MAX_LOAD_SCALE);
 });

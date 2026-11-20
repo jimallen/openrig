@@ -14,6 +14,7 @@ import { ViewProjector } from "../src/domain/view-projector.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import { viewsRoutes } from "../src/routes/views.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
+import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -213,10 +214,11 @@ describe("views routes (PL-004 Phase B)", () => {
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    const deadline = Date.now() + 1500;
+    const bound = waitBound(1_500);
     let observed = false;
     try {
-      while (Date.now() < deadline && !observed) {
+      while (!observed) {
+        if (bound.expired()) throw waitTimedOut("no view.changed event reached the SSE consumer", bound, buffer);
         const readP = reader.read();
         const tickP = new Promise<{ done: true; value: undefined }>((resolve) =>
           setTimeout(() => resolve({ done: true, value: undefined }), 200),
@@ -229,7 +231,7 @@ describe("views routes (PL-004 Phase B)", () => {
         }
         // Push another mutation if we haven't seen the event yet — the
         // first one may have raced past the SSE handler's subscription.
-        if (Date.now() < deadline && !observed) {
+        if (!observed) {
           await queueRepo.create({
             sourceSession: "alice@rig",
             destinationSession: "bob@rig",
@@ -281,10 +283,11 @@ describe("views routes (PL-004 Phase B)", () => {
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
-    const deadline = Date.now() + 1500;
+    const bound = waitBound(1_500);
     let observed = false;
     try {
-      while (Date.now() < deadline && !observed) {
+      while (!observed) {
+        if (bound.expired()) throw waitTimedOut("no view.changed event reached the SSE consumer", bound, buffer);
         const readP = reader.read();
         const tickP = new Promise<{ done: true; value: undefined }>((resolve) =>
           setTimeout(() => resolve({ done: true, value: undefined }), 200),
@@ -299,7 +302,7 @@ describe("views routes (PL-004 Phase B)", () => {
           observed = true;
           break;
         }
-        if (Date.now() < deadline && !observed) {
+        if (!observed) {
           const item2 = await queueRepo.create({
             sourceSession: "alice@rig",
             destinationSession: "bob@rig",

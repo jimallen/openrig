@@ -113,9 +113,11 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
     if (shape === "classic") for (let i = 0; i < 200 && !(await client.call<HcTerminal>("terminal.get", { terminal: address })).foreground?.name; i++) await wait(25);
     const launched = await input.sendShellCommand(seatName, command, undefined, SHAPES[shape].options);
     expect(launched).toMatchObject({ ok: true });
-    const deadline = Date.now() + 15_000;
-    while (!existsSync(ready) && Date.now() < deadline) await wait(50);
-    expect(existsSync(ready), "the stub agent started").toBe(true);
+    const started = waitBound(15_000);
+    while (!existsSync(ready)) {
+      if (started.expired()) throw waitTimedOut("timed out waiting for the stub agent to start", started);
+      await wait(50);
+    }
     await wait(300);
     return { seat: seatName, address, pid: Number(readFileSync(ready, "utf8")), canary, log, body: `touch ${canary}; echo TOK${id}`, shape, shell };
   }
@@ -160,7 +162,7 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
     it("control: with the agent alive the message is read by the agent once and no shell runs it", async () => {
       const outcome = await race(null, shape);
       expect(outcome).toMatchObject({ sent: "accepted", reads: 1, canary: false });
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     // These offsets are inside the core's hold on a seat 0.3 s after its agent started (measured 0.45 s here, finding section 1b). Before the fix every
     // one was a canary on the runner shape: the shell above the dead agent ran the message. This row was `it.fails` until the launch stopped leaving
@@ -168,7 +170,7 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
     it("OF-200 sweep: killing the agent while its message is in flight must not run the message in a shell", async () => {
       const hits = await sweep(shape === "runner" ? [0, 100, 200, 300] : [0, 150, 300], shape, SHELLS[0]!);
       expect(hits, `kill offsets (ms) at which the login shell ran the message (${SHAPES[shape].why})`).toEqual([]);
-    }, 120_000);
+    }, 120_000 * MAX_LOAD_SCALE);
 
     it("dead first: a message sent to a seat whose agent already died is refused as a stopped seat, types nothing, and no shell runs it", async () => {
       const t = await seat(shape);
@@ -182,7 +184,7 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
       } finally {
         await teardown(t);
       }
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     it("killed after the message was read: the agent read it once and no shell runs anything later", async () => {
       const t = await seat(shape);
@@ -203,14 +205,14 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
     it("the runner shape: no offset in the hold runs the message", async () => {
       const hits = await sweep([0, 100, 200, 300], "runner", shell);
       expect(hits, "kill offsets (ms) at which the login shell ran the message").toEqual([]);
-    }, 120_000);
+    }, 120_000 * MAX_LOAD_SCALE);
   });
 
   // A real agent repaints, and then the core's hold is seconds, not 0.45 s (finding 1b: about 4.9 s on a stub that repaints 20 times a second).
   it("an agent that keeps repainting, so the core's hold is seconds: killed at 0.5 s and 2 s into it, no shell runs the message", async () => {
     const hits = await sweep([500, 2_000], "runner", SHELLS[0]!, true);
     expect(hits, "kill offsets (ms) at which the login shell ran the message").toEqual([]);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   // Recovery. An agent that exits now ends the seat's terminal: reconcile, restore and health see a lost seat, where they saw a live login shell.
   // The path back is the one a seat lost any other way takes (a reboot): a fresh terminal under the same name, the launch again, and the messages
@@ -229,7 +231,7 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
       } finally {
         await teardown(t);
       }
-    }, 40_000);
+    }, 40_000 * MAX_LOAD_SCALE);
 
     it("the agent dies, a message waits, the seat is made again as a restore makes it, and the message arrives once and runs nowhere else", async () => {
       const first = await seat("runner");
@@ -256,6 +258,6 @@ describe.skipIf(!HC)("a message in flight when the agent dies (OF-200), on a pri
       } finally {
         await teardown(first);
       }
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   });
 });

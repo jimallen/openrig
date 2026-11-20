@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { migrate } from "../src/db/migrate.js";
@@ -60,9 +61,14 @@ process.exit(result.status ?? 2);
     process.env.PATH = bin + path.delimiter + originalPath;
     let settled = false;
     pending = Promise.resolve(app.request("/api/views/execution?mission=trial")).finally(() => { settled = true; });
-    const deadline = Date.now() + 10000;
-    while (!fs.existsSync(started) && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 10));
-    expect(fs.existsSync(started), settled ? await (await pending).clone().text() : "no child marker").toBe(true);
+    const childBound = waitBound(10_000);
+    while (!fs.existsSync(started)) {
+      if (childBound.expired()) {
+        throw waitTimedOut("timed out waiting for the execution route's Git child to start", childBound,
+          settled ? await (await pending).clone().text() : "no child marker");
+      }
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
     const health = await app.request("/healthz");
     expect(health.status).toBe(200);
     expect(await health.json()).toMatchObject({ status: "ok" });
@@ -83,4 +89,4 @@ process.exit(result.status ?? 2);
     db.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
-});
+}, 20_000 * MAX_LOAD_SCALE);
