@@ -181,7 +181,9 @@ export function resolveKeyAction(
   // the founder's action path), ↑↓ move the focused pane, Enter drills. No pulse
   // special-case — the lane cells are the content pane's selection targets.
   if (event.key === "left") return screen.explorerWidth === 0 ? { type: "back" } : { type: "focus", pane: "explorer" };
-  if (event.key === "right") return screen.contentTargets.length > 0 ? { type: "focus", pane: "content" } : null;
+  // workspaces-i2k: a pane that scrolls is focusable even while its shown rows hold no target. The scroll indicator was its only
+  // keyboard target before (now mouse-only), and ↑↓ on a focused pane with no target scroll it toward the rows that have one.
+  if (event.key === "right") return screen.contentTargets.length > 0 || screen.contentMaxOffset > 0 ? { type: "focus", pane: "content" } : null;
   if (event.key === "up" || event.key === "down") {
     const delta = event.key === "down" ? 1 : -1;
     // Founder fix: on a scrollable spec detail the body is the meaningful

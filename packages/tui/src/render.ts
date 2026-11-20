@@ -46,6 +46,9 @@ interface ContentLine {
   /** sub-line click zones (content-relative indices); matched before `action`.
    * BR-9: zone actions are drive-structure only (lifecycle + navigation). */
   zones?: Array<{ start: number; end: number; action: Action }>;
+  /** workspaces-i2k: clickable by mouse only, never a keyboard selection target (the scroll indicator): the selection stays on a
+   *  shown content row, the marker is never drawn into this line, and Enter never acts on it. */
+  mouseOnly?: boolean;
   /** slice-17: token segments for canvas-rendered rows (graph view) */
   segs?: Array<{ text: string; token?: import("./theme.js").Token; bold?: boolean; bg?: import("./theme.js").Token }>;
 }
@@ -1853,6 +1856,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     const down = scrollText.indexOf("↓");
     visibleContent.push({
       text: scrollText,
+      mouseOnly: true,
       zones: [
         { start: up, end: up + 1, action: { type: "content-scroll", delta: -10 } },
         { start: down, end: down + 1, action: { type: "content-scroll", delta: 10 } },
@@ -1882,7 +1886,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     const item = visibleContent[i];
     const targetIndex = contentTargets.length;
     const zones = item?.zones ?? [];
-    const selectedOnLine = state.focusedPane === "content" ? state.contentSelection - targetIndex : -1;
+    const selectedOnLine = state.focusedPane === "content" && !item?.mouseOnly ? state.contentSelection - targetIndex : -1;
     const selectedZone = selectedOnLine >= 0 && selectedOnLine < zones.length ? zones[selectedOnLine] : undefined;
     const selectedAction = !!item?.action && selectedOnLine === zones.length;
     let contentText = item?.text ?? "";
@@ -1908,7 +1912,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     for (const z of zones) {
       const target = { y, x1: (fullReading ? 2 : explW + 3) + z.start, x2: (fullReading ? 1 : explW + 2) + z.end, action: z.action };
       hitMap.push(target);
-      contentTargets.push(target);
+      if (!item?.mouseOnly) contentTargets.push(target);
     }
     if (item?.action) {
       const target = { y, x1: fullReading ? 2 : explW + 3, x2: cols, action: item.action };

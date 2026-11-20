@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### TUI: the keyboard selection in a long content list stays on a shown row (workspaces-i2k)
+
+- Symptom: in a content pane longer than the screen (a rig with many seats), Down ran the selection onto the "scroll ↑/↓" line (the marker was drawn into it as "scroll ↑›↓") and then off screen, while each further Down scrolled the view; Enter acted on that hidden target (the indicator's ↑ zone), so it opened nothing and jumped the view back to the top.
+- Now the scroll indicator is mouse-only: its ↑/↓ still scroll on a click, but it is never a keyboard selection target. At the last shown row Down scrolls the view with the selection, the marker stays on a shown row, and Enter opens the row shown as selected. A content pane that scrolls but shows no target yet can still be focused with →, and ↑/↓ scroll it to the rows that have one.
+
 ### A skill catalog root set outside the OpenRig home is judged before anything is read from it (workspaces-n31)
 
 - Symptom: the managed skill catalog was read from whatever `skills.root` (or `OPENRIG_SKILLS_ROOT`) named, checking only that the root was a real folder. The default root sits under the OpenRig home, which is kept private; a root configured anywhere else could be writable by other users, who could then change the skills every seat loads.
