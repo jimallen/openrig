@@ -292,6 +292,13 @@ export function cacheArgs(dir, group) {
   return ["--cache", "--cache-strategy", "content", "--cache-location", join(dir, `${group}.json`)];
 }
 
+/** How a run uses the cache and the cap: --prune rewrites the record from every group, so it runs one group at a time
+ *  (cap 0) with no cache; --no-cache lints afresh; otherwise the cache and the cap from the environment. */
+export function runPlan(argv, env) {
+  const prune = argv.includes("--prune");
+  return { prune, useCache: !prune && !argv.includes("--no-cache"), capGb: prune ? 0 : memoryCapGb(env) };
+}
+
 /** A child's exit: its status, or 1 when it was killed or could not start (never read as a pass). */
 export function exitOf(result) {
   if (result.error || result.signal || typeof result.status !== "number") return 1;
@@ -300,7 +307,7 @@ export function exitOf(result) {
 
 async function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-  const prune = argv.includes("--prune");
+  const { prune, useCache, capGb } = runPlan(argv, process.env);
   const recordPath = join(root, SUPPRESSIONS_FILE);
   let record = JSON.parse(readFileSync(recordPath, "utf8"));
   const checked = checkRecord(root, record, argv, process.env);
@@ -325,9 +332,6 @@ async function main(argv) {
   const files = lintableFiles(root);
   console.log(`lint:eslint: ${files.length} files git sees`);
   let worst = files.length === 0 ? 1 : 0;   // nothing to lint is a broken instrument, never a pass
-  // A --prune run rewrites the record from every group: one at a time, and no cache.
-  const useCache = !prune && !argv.includes("--no-cache");
-  const capGb = prune ? 0 : memoryCapGb(process.env);
   let cacheDir;
   if (useCache) {
     const key = cacheKey(root, [...files, ...extraInputs(root)], process.env, process.version);

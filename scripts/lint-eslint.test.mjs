@@ -15,7 +15,7 @@ import config from "../eslint.config.mjs";
 import {
   BASE_ENV, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV, REST_PEAK_GB, SUPPRESSIONS_FILE, baseRef, cacheKey, checkRecord, eslintExtraArgs,
   exitOf, extraInputs, groupRuns, integrationBranch, lintableFiles, memoryCapGb, nextToStart, prepareCache, recordRaises,
-  ruleTotals, runWithinCap, staleEntries,
+  ruleTotals, runPlan, runWithinCap, staleEntries,
 } from "./lint-eslint.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -346,6 +346,14 @@ test("the cache input also holds every tsconfig, the lockfile, the record and th
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+test("--prune runs one group at a time with no cache; --no-cache lints afresh; a check uses the cache and the cap", () => {
+  assert.deepEqual(runPlan([], {}), { prune: false, useCache: true, capGb: DEFAULT_MEMORY_GB });
+  assert.deepEqual(runPlan([], { [MEMORY_ENV]: "20" }), { prune: false, useCache: true, capGb: 20 });
+  assert.deepEqual(runPlan(["--no-cache"], {}), { prune: false, useCache: false, capGb: DEFAULT_MEMORY_GB });
+  assert.deepEqual(runPlan(["--prune"], { [MEMORY_ENV]: "20" }), { prune: true, useCache: false, capGb: 0 });
+  assert.deepEqual(runPlan(["--base", "x", "--prune"], {}), { prune: true, useCache: false, capGb: 0 });
 });
 
 test("a run that was killed, could not start or exited non-zero is never read as a pass", () => {
