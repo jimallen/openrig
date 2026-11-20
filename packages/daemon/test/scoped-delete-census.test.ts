@@ -294,6 +294,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/orphan-reaper.test.ts|push(callback)|root": { count: 2, why: "the scenario pipeline's own mkdtemp scaffold root, or the root the test's child printed" },
   "daemon/test/pi-transport-recovery.test.ts|afterEach(callback)|running.temp": { count: 1, why: "the mkdtemp dir this file's start() made for the running child" },
   "daemon/test/private-core-owner-death.real.test.ts|sweep|meta.root": { count: 1, why: "the private core root the test's worker made and wrote to its meta file" },
+  "daemon/test/process-table.test.ts|it(callback)|big": { count: 1, why: "a stand-in ps script this file wrote into its own mkdtemp directory, run through spawnSync's default buffer as the control; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/progress-review-done-coherence.test.ts|it(callback)|join(sliceDir(), \"proof\")": { count: 2, why: "inside slicesRoot = <cleanupRoot>/slices, cleanupRoot a mkdtemp root of this file" },
   "daemon/test/proof-project-scope.test.ts|breakIt|f.alpha.missions": { count: 1, why: "inside the fixture() workspace, a mkdtemp root of this file (deliberately broken)" },
   "daemon/test/proof-project-scope.test.ts|breakIt|join(f.workspace, \"alpha\")": { count: 1, why: "inside the fixture() workspace, a mkdtemp root of this file (deliberately broken)" },
@@ -409,6 +410,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/helpers/hc-scratch.ts|hcServerUntilUpResult(callback)|hc": { count: 1, why: "the hc binary passed to hcServerUntilUp; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/hc-scratch.ts|hcServerUntilUpResult|args": { count: 1, why: "hcServerUntilUpResult's injected spawn (a callback named spawn that runs hc), not child_process; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/hc-scratch.ts|run|hcBin": { count: 1, why: "the scratch core's hc binary; the command word is a variable, so it is listed (CoS ruling 2)" },
+  "daemon/test/helpers/process-table.ts|processTable|command": { count: 1, why: "ps (the command parameter, default \"ps\"; process-table.test.ts passes stand-in ps scripts); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/staging-docker-invoker.ts|<anonymous>|command": { count: 1, why: "docker (opts.command, default \"docker\"); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/staging-docker-invoker.ts|<anonymous>|tarCommand": { count: 1, why: "tar (opts.tarCommand, default \"tar\"); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/hermetic-tmux.test.ts|it(callback)|execFile": { count: 2, why: "execFile destructured from a dynamic import of node:child_process and promisified; listed (CoS ruling 1)" },
@@ -477,7 +479,7 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // workspaces-rbn: +2, both provable: skill-catalog-projection-port and skill-catalog-exclusive-writes remove only their own mkdtemp roots.
     // workspaces-1lk: +7, 6 provable: the private hc core roots and its new rows; its stand-in hc spawn is listed.
     // workspaces-n4p: +1, listed: the runtime-probe-bound spawner spawn (a non-literal command word).
-    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1558, provable: 1333 });
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1561, provable: 1334 });   // workspaces-90r: +1 provable rmSync (process-table.test.ts's own mkdtemp), +2 listed spawns
   }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second
