@@ -70,6 +70,8 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
         OPENRIG_URL: `http://127.0.0.1:${port}`,
         OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN,
         OPENRIG_NODE_ID: "node-xyz",
+        // workspaces-mai: the launcher hands every seat its occupant generation; a hook without it resolves to unknown.
+        OPENRIG_OCCUPANT_GENERATION: "gen-mai-7",
         OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO,
       } as NodeJS.ProcessEnv });
 
@@ -83,6 +85,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
       expect(c.body.runtime).toBe("stub");
       expect(c.body.sessionName).toBe(SEAT);
       expect(c.body.nodeId).toBe("node-xyz");
+      expect(c.body.generation, "every hook carries the seat's occupant generation (workspaces-mai)").toBe("gen-mai-7");
       expect(c.body.occurredAt).toBe(INJECTED_ISO);
     }
     // Turn ordering: SessionStart precedes the turn's UserPromptSubmit, which precedes Stop.

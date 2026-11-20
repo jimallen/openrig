@@ -97,10 +97,13 @@ export const STUB_MID_TURN_DEATH_EXIT_CODE = 137;
 export interface StubActivityIdentity {
   sessionName: string;
   nodeId?: string;
+  /** The occupant generation the launcher gives the seat (OPENRIG_OCCUPANT_GENERATION). The activity store resolves a hook without
+   *  it to unknown (generation_unverifiable), so a stub seat sends it as pi-runner and pda-runner do (workspaces-mai). */
+  generation?: string;
 }
 
 /** Build a canonical /api/activity/hooks payload — the SAME field shape the real
- *  runtimes POST ({runtime, sessionName, nodeId, hookEvent, subtype?, occurredAt}),
+ *  runtimes POST ({runtime, sessionName, nodeId, generation, hookEvent, subtype?, occurredAt}),
  *  so the stub's events drive agent-activity-store state identically. */
 export function stubActivityPayload(
   identity: StubActivityIdentity,
@@ -111,6 +114,7 @@ export function stubActivityPayload(
   return {
     sessionName: identity.sessionName,
     nodeId: identity.nodeId ?? null,
+    generation: identity.generation ?? null,
     runtime: "stub",
     hookEvent,
     subtype,
@@ -367,7 +371,8 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
   // The stub compacts its OWN authored transcript (never a foreign one discovered
   // under ~/.claude/projects) — authored below from the resolved script.
   const transcriptPath = nodePath.join(args.cwd, ".openrig", "stub", "transcript.jsonl");
-  const identity: StubActivityIdentity = { sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID };
+  const identity: StubActivityIdentity = { sessionName: args.sessionName, nodeId: process.env.OPENRIG_NODE_ID,
+    generation: process.env.OPENRIG_OCCUPANT_GENERATION };
   const endpoint = resolveStubActivityEndpoint(process.env);
   const io: StubRunnerIO = {
     mirrorLine: (line) => console.log(line),
