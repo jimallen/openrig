@@ -99,7 +99,9 @@ your working copy.
   them: the record may only fall, and the lint fails on any count above the record at the merge base with the
   integration branch (the highest `release-<N>` branch, else `origin/main`; name another with
   `npm run lint:eslint -- --base <ref>` or `LINT_ESLINT_BASE`). No rule is turned off and inline disable comments
-  have no effect. When you fix recorded findings, lower the record with `npm run lint:eslint -- --prune`.
+  have no effect. When you fix recorded findings, lower the record with `npm run lint:eslint -- --prune`. ESLint's groups
+  run in parallel within `LINT_ESLINT_MEMORY_GB` (default 12 GB); a re-run on a byte-identical input reuses this
+  worktree's cache, and `npm run lint:eslint -- --no-cache` lints everything afresh.
 - Write commit messages in the form the log already uses: `fix(cli): …`, `feat(daemon): …`,
   `docs(reference): …`, `test: …`.
 
