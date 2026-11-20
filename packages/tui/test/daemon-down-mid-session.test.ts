@@ -82,7 +82,7 @@ describe("workspaces-2d1: the daemon stops answering while the TUI is open", () 
       expect(h.hostNames(), "the host keeps its name").toEqual(["host-66bc0b44"]);
       expect(h.live.load().stale, "the kept tree is marked stale").toBe(true);
       expect(h.header(), "still named, since the FIRST missed answer").toContain(`Daemon not answering at ${TARGET} since ${since}`);
-      expect(computeExplorerRows(h.view.get(), h.live.snapshot()).some((row) => row.key.includes("beta")), "the opened rig is in the Explorer").toBe(true);
+      expect(computeExplorerRows(h.view.get(), h.live.snapshot()).some((row) => row.key?.includes("beta") === true), "the opened rig is in the Explorer").toBe(true);
       const page = h.screen().lines.join("\n");
       expect(page, "the page says why it is empty, plainly").toContain("✕ beta not read: the daemon is not answering (named above) · S recovery");
       expect(page).not.toContain("Reading beta…");
