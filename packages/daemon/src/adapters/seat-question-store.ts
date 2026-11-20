@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { questionKeyOf, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
+import { questionKeyOf, turnEndAbandons, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
 
 // OF-278 — the SQLite side of the record of questions seats put to the human (migration 128). Every move is a compare-and-set on `state`.
 
@@ -49,10 +49,11 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
    *  earlier question never settles a newer one (workspaces-o9o.56); without one (a relay copy from before), every open question.
    *  When more than one open question has that digest (the same question asked again while the first is open), the ends can land in either
    *  order and the digest cannot say whose this is: it settles none of them, and the waiting ones are held as ambiguous, so none is
-   *  auto-answered or confirmed by a guess (review of 00eb2e90d). Any other end of the turn abandons what waited. SELECT then CAS per row. */
+   *  auto-answered or confirmed by a guess (review of 00eb2e90d). Any other end of the turn abandons what waited, as `turnEndAbandons` decides
+   *  (a seat that asks from code keeps its questions across a turn's end, workspaces-0k8). SELECT then CAS per row. */
   settleFromActivity(nodeId: string, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey: string | null = null): number {
     const answered = (rawEvent === "PostToolUse" || rawEvent === "PostToolUseFailure") && rawSubtype === "AskUserQuestion";
-    const ended = rawEvent === "Stop" || rawEvent === "SessionEnd" || rawEvent === "SessionStart" || rawEvent === "UserPromptSubmit";
+    const ended = turnEndAbandons(rawEvent, () => this.asksFromCode(nodeId));
     if (!answered && !ended) return 0;
     const open = this.db.prepare("SELECT id, state, tool_input FROM seat_questions WHERE node_id = ? AND state IN ('waiting', 'held', 'answered_auto') ORDER BY asked_at, rowid")
       .all(nodeId) as Array<{ id: string; state: SeatQuestionState; tool_input: string }>;
@@ -92,6 +93,13 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
   autoAnsweredSince(sinceIso: string): Array<{ id: string; sessionName: string; state: SeatQuestionState; logged: boolean; noted: boolean }> {
     return (this.db.prepare("SELECT id, session_name, state, logged_at IS NOT NULL AS logged, noted_at IS NOT NULL AS noted FROM seat_questions WHERE state IN ('answered_auto', 'confirmed_auto') AND settled_at >= ? ORDER BY settled_at").all(sinceIso) as Array<{ id: string; session_name: string; state: string; logged: number; noted: number }>)
       .map((r) => ({ id: r.id, sessionName: r.session_name, state: r.state as SeatQuestionState, logged: r.logged === 1, noted: r.noted === 1 }));
+  }
+
+  /** workspaces-0k8: the seat's newest session runs in Code Mode (sessions.code_mode = 1, migration 133; the same newest row the node
+   *  inventory reads). No session, or one not launched in Code Mode, is false: questions settle as they did before Code Mode. */
+  asksFromCode(nodeId: string): boolean {
+    const row = this.db.prepare("SELECT code_mode AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(nodeId) as { v: number | null } | undefined;
+    return row?.v === 1;
   }
 
   /** The rig's stored wait: null is the default, 0 is off. */

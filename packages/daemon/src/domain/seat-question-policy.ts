@@ -80,6 +80,18 @@ function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
+/** workspaces-0k8: whether this activity ends the seat's open questions that no answer settled. The process that held the dialog ending or
+ *  starting anew (SessionEnd, SessionStart) always does. The end of a turn (Stop) or a typed prompt (UserPromptSubmit) does only when the
+ *  conversation does not ask from code: in Claude Code's Code Mode the model's only tools are REPL, Poll and advisor, so AskUserQuestion runs
+ *  from code, and a question asked while other code runs stays open after the turn that asked it stops (measured, o9o.122 report P7: the
+ *  dialog stayed on screen and its PermissionRequest hook kept polling). There the dialog, not the turn, owns the question: its own end
+ *  (PostToolUse) settles it, and its hook takes the rig's wait. `asksFromCode` is read only for a turn end. */
+export function turnEndAbandons(rawEvent: string | null, asksFromCode: () => boolean): boolean {
+  if (rawEvent === "SessionEnd" || rawEvent === "SessionStart") return true;
+  if (rawEvent === "Stop" || rawEvent === "UserPromptSubmit") return !asksFromCode();
+  return false;
+}
+
 /** What a questionKey looks like on the wire; anything else is taken as no key. */
 export const QUESTION_KEY_PATTERN = /^[0-9a-f]{32}$/;
 
@@ -116,6 +128,9 @@ export interface SeatQuestionRepository {
    *  daemon sent one) to its own question: with a `questionKey`, the oldest open question with those questions, and no other (workspaces-o9o.56);
    *  without one (a relay copy from before), every open question. The end of the turn abandons what waited. Returns how many moved. */
   settleFromActivity(nodeId: string, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey?: string | null): number;
+  /** workspaces-0k8: whether the seat's conversation asks its questions from code (its newest session runs in Claude Code's Code Mode,
+   *  sessions.code_mode), so a question can outlive the turn that asked it. False when nothing says so. */
+  asksFromCode(nodeId: string): boolean;
   /** Open questions with no answer from anyone: held ones, and waiting ones. */
   openUnanswered(): SeatQuestionRow[];
   /** Records that an auto-answer's event and note are written. */
@@ -257,8 +272,10 @@ export class SeatQuestionService {
       return { action: "none", why: reason };
     }
     // The dialog must still be the seat's newest word. If the seat moved on while the daemon could not hear it (it was down), the
-    // question was answered or is gone: nothing is sent and nothing is claimed.
-    if (!this.deps.stillAsking(row.nodeId, row.generation)) {
+    // question was answered or is gone: nothing is sent and nothing is claimed. A seat that asks from code (workspaces-0k8) keeps working
+    // while its dialog is open, so its newest word is often not the dialog: there the hook asking now is the dialog's own PermissionRequest
+    // hook, which runs only while that dialog is open, and the question's own end (PostToolUse) is what settles it otherwise.
+    if (!store.asksFromCode(row.nodeId) && !this.deps.stillAsking(row.nodeId, row.generation)) {
       store.settle(row.id, ["waiting"], "abandoned", atIso, "the seat moved on before the wait ended");
       return { action: "none", why: "the seat moved on" };
     }
