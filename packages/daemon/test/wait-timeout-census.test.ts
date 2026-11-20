@@ -754,6 +754,7 @@ describe("workspaces-c2q: no test throws a wait's evidence away", () => {
       "stored-assigned.ts": wait + "async function t() { let r: unknown; r = await until(() => true).catch((e) => e); expect(r).toBeUndefined(); }",
       "result-in-condition.ts": wait + "async function t() { if (await until(() => true).catch((e) => e)) { expect(1).toBe(1); } }",
       "result-copied.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); const s = r; expect(s).toBeUndefined(); }",
+      "result-passed-to-call.ts": wait + "async function t() { expect(String(await until(() => true).catch((e) => e))).toBe(''); }",
       "catch-shorthand-write.ts": wait + "async function t() { await until(() => true).catch((e) => { ({ e } = { e: 1 }); throw e; }); }",
       "try-shorthand-write.ts": wait + "async function t() { try { await until(() => true); } catch (e) { ({ e } = { e: 1 }); throw e; } }",
       "catch-property-write.ts": wait + "async function t() { await until(() => true).catch((e) => { ({ a: e } = { a: 1 }); throw e; }); }",
@@ -773,11 +774,11 @@ describe("workspaces-c2q: no test throws a wait's evidence away", () => {
     expect(r.swallowed).toEqual([
       "qa-discarded-stored.ts:3", "qa-destructuring-write.ts:3", "stored-unread.ts:3", "stored-stringified.ts:3",
       "stored-overwritten.ts:3", "stored-nested-sink.ts:3", "stored-destructured.ts:3", "stored-assigned.ts:3",
-      "result-in-condition.ts:3", "result-copied.ts:3", "catch-shorthand-write.ts:3", "try-shorthand-write.ts:3",
+      "result-in-condition.ts:3", "result-copied.ts:3", "result-passed-to-call.ts:3", "catch-shorthand-write.ts:3", "try-shorthand-write.ts:3",
       "catch-property-write.ts:3", "catch-default-write.ts:3", "catch-nested-write.ts:3", "catch-rest-write.ts:3",
       "catch-for-of-write.ts:3", "try-for-in-write.ts:3",
     ]);
-    expect(r.waitCalls).toBe(24);   // one until() call in each row
+    expect(r.waitCalls).toBe(25);   // one until() call in each row
   });
 
   it.each([
