@@ -14,6 +14,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
+import type { RigEvent } from "../src/domain/types.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -41,13 +42,13 @@ describe("GET /api/attention: seats waiting on input", () => {
 
   function app(): (item?: string) => Promise<AttentionRead> {
     const queue = new QueueRepository(db, eventBus);
-    const a = new Hono();
+    const a = new Hono<{ Variables: Record<string, unknown> }>();
     a.use("*", async (c, next) => {
-      c.set("queueRepo" as never, queue as never);
-      if (wire.seatActivity) c.set("seatActivityService" as never, seatActivity as never);
-      if (wire.agentActivity) c.set("agentActivityStore" as never, store as never);
+      c.set("queueRepo", queue);
+      if (wire.seatActivity) c.set("seatActivityService", seatActivity);
+      if (wire.agentActivity) c.set("agentActivityStore", store);
       // No workspace configured: the project sources report themselves unavailable, which these rows do not read.
-      c.set("settingsStore" as never, { resolveOne: () => ({ value: "/nonexistent-neg-workspace/workspace.yaml" }) } as never);
+      c.set("settingsStore", { resolveOne: () => ({ value: "/nonexistent-neg-workspace/workspace.yaml" }) });
       await next();
     });
     a.route("/api/attention", attentionRoutes());
@@ -66,10 +67,11 @@ describe("GET /api/attention: seats waiting on input", () => {
   }
 
   function hook(s: { rigId: string; nodeId: string; session: string }, state: "needs_input" | "running" | "idle", reason: string, eventAt = new Date().toISOString(), runtime = "stub"): void {
-    eventBus.emit({
+    const event: RigEvent = {
       type: "agent.activity", rigId: s.rigId, nodeId: s.nodeId, sessionName: s.session, runtime,
       activity: { state, reason, evidenceSource: "runtime_hook", sampledAt: eventAt, eventAt, evidence: reason, fallback: false, stale: false },
-    } as never);
+    };
+    eventBus.emit(event);
   }
 
   const seatItems = (read: AttentionRead) => read.items.filter((i) => i.id.startsWith("seat:"));
@@ -135,7 +137,8 @@ describe("GET /api/attention: seats waiting on input", () => {
     hook(b, "needs_input", "PermissionRequest", new Date().toISOString(), "codex");
     hook(c, "idle", "Stop");
     const feed = seatItems(await app()()).length;
-    const ps = new PsProjectionService({ db, agentActivity: store, seatActivity: seatActivity as never }).getEntries();
+    // No arbitrated state is set in this row, so the rig count reads the same hook store the Feed does.
+    const ps = new PsProjectionService({ db, agentActivity: store }).getEntries();
     expect(feed).toBe(2);
     expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
   });
