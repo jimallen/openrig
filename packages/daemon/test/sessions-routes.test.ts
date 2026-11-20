@@ -214,7 +214,7 @@ describe("Session routes", () => {
       method: "POST",
     });
 
-    const body = await res.json();
+    const body = await res.json() as { ok: boolean; code: string; message: string };
     // It reaches the restore path (launchNodeSubset). With no usable snapshot the route now takes one of the rig as it is now
     // (workspaces-sue), and a seat that was never launched has nothing to capture: refused with the eligibility blockers.
     expect(res.status).toBe(409);

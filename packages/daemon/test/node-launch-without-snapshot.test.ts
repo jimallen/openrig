@@ -17,20 +17,27 @@ const RIG = "stopped-review";
 function fixture() {
   const db = createFullTestDb(); databases.push(db);
   const live = new Set<string>();
+  // The terminal effects the rows assert on, kept as plain mocks (not read back off the adapter).
+  const effects = {
+    createSession: vi.fn((name: string) => { live.add(name); return Promise.resolve({ ok: true as const }); }),
+    killSession: vi.fn((name: string) => { live.delete(name); return Promise.resolve({ ok: true as const }); }),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  };
   const tmux = tmuxStub({
-    hasSession: vi.fn(async (name: string) => live.has(name)),
-    probeSession: vi.fn(async (name: string) => ({ state: live.has(name) ? "present" as const : "absent" as const })),
-    createSession: vi.fn(async (name: string) => { live.add(name); return { ok: true as const }; }),
-    killSession: vi.fn(async (name: string) => { live.delete(name); return { ok: true as const }; }),
-    listSessions: vi.fn(async () => [...live].map((name) => ({ name, windows: 1, attached: false, created: "" }))),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => [{ id: "%fixture", index: 0, cwd: "/tmp", width: 80, height: 24, active: true }]),
-    getPanePid: vi.fn(async () => 100),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => "Claude Code\n❯"),
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    setSessionOption: vi.fn(async () => ({ ok: true as const })),
+    hasSession: vi.fn((name: string) => Promise.resolve(live.has(name))),
+    probeSession: vi.fn((name: string) => Promise.resolve(({ state: live.has(name) ? "present" as const : "absent" as const }))),
+    createSession: effects.createSession,
+    killSession: effects.killSession,
+    listSessions: vi.fn(() => Promise.resolve([...live].map((name) => ({ name, windows: 1, attached: false, created: "" })))),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([{ id: "%fixture", index: 0, cwd: "/tmp", width: 80, height: 24, active: true }])),
+    getPanePid: vi.fn(() => Promise.resolve(100)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n❯")),
+    sendText: effects.sendText,
+    sendKeys: effects.sendKeys,
+    setSessionOption: vi.fn(() => Promise.resolve(({ ok: true as const }))),
   });
   const setup = createTestApp(db, { tmux, wireRuntimeAdapters: true });
   const { rigRepo, sessionRegistry } = setup;
@@ -53,7 +60,7 @@ function fixture() {
     method: "POST", headers: { "content-type": "application/json" }, body: "{}",
   });
   const post = (path: string, body: unknown = {}) => setup.app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { ...setup, db, tmux, rig, worker, other, live, launch, post };
+  return { ...setup, db, tmux, effects, rig, worker, other, live, launch, post };
 }
 
 describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken down (workspaces-sue)", () => {
@@ -65,7 +72,7 @@ describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken do
     const otherBefore = h.db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(h.other.node.id);
     const sessionsBefore = h.db.prepare("SELECT * FROM sessions ORDER BY id").all();
     const eventsBefore = (h.db.prepare("SELECT MAX(seq) AS seq FROM events").get() as { seq: number }).seq;
-    vi.mocked(h.tmux.killSession).mockClear(); vi.mocked(h.tmux.sendText).mockClear(); vi.mocked(h.tmux.sendKeys).mockClear();
+    h.effects.killSession.mockClear(); h.effects.sendText.mockClear(); h.effects.sendKeys.mockClear();
 
     const res = await h.launch();
     const body = await res.json() as { ok: boolean; code?: string; error?: string };
@@ -74,9 +81,9 @@ describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken do
     expect(body).toMatchObject({ ok: false, code: "awaiting-decision" });
     expect(body.error).toContain(`rig seat launch '${"dev.worker"}@${RIG}' --fresh --reason`);
     // No conversation is replaced, and the other running seat is exactly as it was.
-    expect(h.tmux.createSession).not.toHaveBeenCalledWith(h.worker.name, expect.anything());
-    expect(h.tmux.killSession).not.toHaveBeenCalled();
-    expect(JSON.stringify([vi.mocked(h.tmux.sendText).mock.calls, vi.mocked(h.tmux.sendKeys).mock.calls])).not.toContain("dev-other");
+    expect(JSON.stringify(h.effects.createSession.mock.calls)).not.toContain(h.worker.name);
+    expect(h.effects.killSession).not.toHaveBeenCalled();
+    expect(JSON.stringify([h.effects.sendText.mock.calls, h.effects.sendKeys.mock.calls])).not.toContain("dev-other");
     expect(h.live.has(h.other.name)).toBe(true);
     expect(h.db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(h.other.node.id)).toEqual(otherBefore);
     // What the capture and the refused restore wrote: no session row changed; new events are the snapshot's and restore's own.
