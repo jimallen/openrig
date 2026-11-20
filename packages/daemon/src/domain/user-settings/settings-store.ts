@@ -585,7 +585,9 @@ const HOME_DERIVED_KEYS: ReadonlySet<SettingsValidKey> = new Set<SettingsValidKe
   "policies.claude_compaction.message_file_path", ...WORKSPACE_DERIVED_KEYS,
 ]);
 
-function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, home: string): string | number | boolean {
+/** `hostZone` (workspaces-9z6): what an unset ui.timezone means, the host's zone as the store's adapter reports it; UTC where nothing
+ *  is read (the null-object reader, a type-only lookup). */
+function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, home: string, hostZone = "UTC"): string | number | boolean {
   if (WORKSPACE_DERIVED_KEYS.has(key)) {
     return deriveWorkspaceDefault(key, workspaceRoot);
   }
@@ -618,7 +620,7 @@ function getDefaultValue(key: SettingsValidKey, workspaceRoot: string, home: str
     case "ui.preview.refresh_interval_seconds": return 3;
     case "ui.preview.max_pins": return 4;
     case "ui.preview.default_lines": return 50;
-    case "ui.timezone": return "America/Los_Angeles";
+    case "ui.timezone": return hostZone;
     case "ui.enabled": return false;
     case "recovery.auto_drive_provider_prompts": return false;
     case "recovery.provider_auth_env_allowlist": return "";
@@ -998,8 +1000,9 @@ export class SettingsStore implements SettingsReader {
   readonly configPath: string;
 
   /** `file` is config.json (adapters/node-settings-file.ts in the daemon); `home` is the instance home the path defaults derive
-   *  from (OPENRIG_HOME, else ~/.openrig), whatever folder `file` lives in. */
-  constructor(private readonly file: SettingsFile, readonly home: string) {
+   *  from (OPENRIG_HOME, else ~/.openrig), whatever folder `file` lives in. `hostTimeZone` (workspaces-9z6) reports the host's zone,
+   *  the default of an unset ui.timezone, asked on every resolve; with none given that default is UTC. */
+  constructor(private readonly file: SettingsFile, readonly home: string, private readonly hostTimeZone: () => string = () => "UTC") {
     this.configPath = file.path;
   }
 
@@ -1034,7 +1037,7 @@ export class SettingsStore implements SettingsReader {
   }
 
   private resolveOneUnpaired(key: SettingsValidKey, fc: Record<string, unknown>, wr: string): ResolvedSetting {
-    const defaultValue = getDefaultValue(key, wr, this.home);
+    const defaultValue = getDefaultValue(key, wr, this.home, key === "ui.timezone" ? this.hostTimeZone() : undefined);
     // Slice 27 BLOCKING-FIX-2 — env override is validated; on invalid
     // env, drop the override + warn so the operator sees the
     // misconfiguration on daemon stderr (which captures-pane / log

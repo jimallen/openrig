@@ -3,7 +3,7 @@ import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
 import { fileLines, externalLines, fileTargetForPath, referenceLines, referenceAction } from "./reading.js";
-import { DEFAULT_TIME_ZONE, displayTime, postureClock } from "./time.js";
+import { displayTime, hostTimeZone, localPostureLine } from "./time.js";
 import { startupLines, type StartupState } from "./startup.js";
 import { configLines } from "./config/config-model.js";
 import { connectionsLines } from "./connections/connections-model.js";
@@ -312,7 +312,7 @@ function agentDetailLines(
   snap: FleetSnapshot,
   found: NonNullable<ReturnType<typeof findAgent>>,
   contentWidth: number,
-  timeZone = DEFAULT_TIME_ZONE,
+  timeZone = hostTimeZone(),
   nowMs = 0,
 ): ContentLine[] {
   const { agent, rig, pod } = found;
@@ -320,9 +320,9 @@ function agentDetailLines(
   // workspaces-o9o.4: the open tool call, aged on the render clock; unconfirmed past the hook freshness window.
   const tool = agent.runningTool ?? null;
   const toolAgeText = tool ? toolAge(tool.since, nowMs) : null;
-  // workspaces-o9o.32: the start in the TUI's zone, and in the UTC form the daemon's posture line beside it uses, so the two read as one instant.
-  const toolClock = tool ? postureClock(tool.since, nowMs) : null;
-  const toolStart = tool ? `${displayTime(tool.since, timeZone)}${toolClock ? ` (${toolClock})` : ""}` : "";
+  // workspaces-9z6 (supersedes o9o.32's paired UTC clock): the posture line beside this one now reads in the same zone, so the start is
+  // given once, in the TUI's zone.
+  const toolStart = tool ? displayTime(tool.since, timeZone) : "";
   const toolValue = tool
     ? tool.confirmed
       ? `${tool.name} · running${toolAgeText ? ` ${toolAgeText}` : ""} · since ${toolStart}${tool.more ? ` · +${tool.more} more` : ""}`
@@ -409,7 +409,8 @@ function agentDetailLines(
         fields: [
           { label: "activity", value: activityValue },
           ...(toolValue ? [{ label: "tool", value: toolValue }] : []),
-          ...(agent.postureLine ? [{ label: "posture", value: agent.postureLine }] : []),
+          // workspaces-9z6: the daemon's line, its UTC times for the posture's own instants shown in the TUI's zone
+          ...(agent.postureLine ? [{ label: "posture", value: localPostureLine(agent.postureLine, [agent.postureAt, agent.runningTool?.since], timeZone, nowMs) }] : []),
           ...(activityReason ? [{ label: "reason", value: activityReason }] : []),
           ...(agent.activity?.decidedBy ? [{ label: "decided by", value: agent.activity.decidedBy }] : []),
           ...(agent.activity?.signalSource || agent.activity?.signalReason ? [{ label: "signal", value: `${agent.activity.signalSource ?? "unknown"} · ${agent.activity.signalReason ?? "no reason"}` }] : []),
@@ -587,7 +588,7 @@ function timeZoneLines(state: ViewState, width: number): ContentLine[] {
     { text: "  rig config set ui.timezone Europe/London" },
     { text: "  rig config reset ui.timezone" },
     { text: "  rig config get ui.timezone --show-source" },
-    { text: "  Default: America/Los_Angeles. OPENRIG_UI_TIMEZONE overrides the file setting on this TUI's instance." },
+    { text: `  Default: this machine's timezone (${hostTimeZone()}). OPENRIG_UI_TIMEZONE overrides the file setting on this TUI's instance.` },
     listItem("Back · Esc", { type: "back" }),
   ], width);
 }
@@ -1896,7 +1897,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   const explW = fullReading ? 0 : explorerWidth(cols, navigatorNaturalWidth(explorer, snap) + 1);
   if (options.startup?.open) {
     const startup = options.startup;
-    const content = wrapContentLines(startupLines(startup).map((line) => ({ ...line,
+    const content = wrapContentLines(startupLines(startup, state.timeZone).map((line) => ({ ...line,
       text: line.text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/[\x00-\x1f\x7f]/g, " ")
         .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/Bearer\s+[^\s]+/gi, "Bearer [redacted]"),
     })), Math.max(1, cols - explW - 2));

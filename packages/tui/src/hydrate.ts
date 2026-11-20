@@ -82,7 +82,7 @@ interface NodeInventoryRead {
   } | null;
   /** The daemon's seat posture (daemon domain/seat-posture.ts): `tool` names the oldest open tool call, `toolStartedAt` its start,
    *  `toolConfirmed` whether its own start is inside the hook freshness window, `otherOpenCalls` the rest of the turn's open calls. */
-  seatPosture?: { kind?: string; tool?: string | null; toolStartedAt?: string | null; toolConfirmed?: boolean; otherOpenCalls?: number; line?: string } | null;
+  seatPosture?: { kind?: string; at?: string | null; tool?: string | null; toolStartedAt?: string | null; toolConfirmed?: boolean; otherOpenCalls?: number; line?: string } | null;
   identityVerdict?: { verdict?: string; reason?: string | null } | null;
   canonicalSessionName: string | null;
   tmuxAttachCommand?: string | null;
@@ -263,6 +263,7 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
       ? { name: node.seatPosture.tool, since: node.seatPosture.toolStartedAt, confirmed: node.seatPosture.toolConfirmed === true, more: node.seatPosture.otherOpenCalls ?? 0 }
       : null,
     postureLine: node.seatPosture?.line ?? null,
+    postureAt: node.seatPosture?.at ?? null,
     latestError: typeof node.latestError === "string" && node.latestError.trim() !== "" ? node.latestError : null,
     // Mirror the maintained web projection: lifecycle truth drives actions,
     // while session/terminal activity drives the visible status label.

@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, displayTime } from "../time.js";
+import { displayTime, hostTimeZone } from "../time.js";
 import { sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { Action, FleetSnapshot, HealthEvidenceReference, HealthRecord } from "../types.js";
 import type { Token } from "../theme.js";
@@ -309,7 +309,7 @@ function wrap(label: string, text: string, width: number, token: Token = "bright
   }));
 }
 
-export function healthDetailLines(snap: FleetSnapshot, findingId: string, width: number, timeZone = DEFAULT_TIME_ZONE): ContentLine[] {
+export function healthDetailLines(snap: FleetSnapshot, findingId: string, width: number, timeZone = hostTimeZone()): ContentLine[] {
   const record = snap.health?.records.find((candidate) => candidate.id === findingId);
   if (!record) return [fitLine([{ text: `HEALTH finding ${findingId} is no longer in the bounded canonical read`, token: "warn" }], width)];
   const lines: ContentLine[] = [

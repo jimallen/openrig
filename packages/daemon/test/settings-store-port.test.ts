@@ -32,6 +32,27 @@ function memoryFile(content: string | null = null, refusal?: CredentialFileRead 
 const ENV = "OPENRIG_QUEUE_WAKE_RETRY_CAP";
 afterEach(() => { delete process.env[ENV]; });
 
+describe("workspaces-9z6: the ui.timezone default is the host zone the adapter supplies", () => {
+  it("an unset key resolves to the zone the store was given, asked afresh on every resolve", () => {
+    const { port } = memoryFile();
+    let host = "Asia/Kolkata";
+    const store = new SettingsStore(port, "/h", () => host);
+    expect(store.resolveOne("ui.timezone")).toMatchObject({ value: "Asia/Kolkata", source: "default", defaultValue: "Asia/Kolkata" });
+    host = "Europe/Berlin";
+    expect(store.resolveOne("ui.timezone").value).toBe("Europe/Berlin");
+  });
+
+  it("a set zone wins over the host zone", () => {
+    const { port } = memoryFile(JSON.stringify({ ui: { timezone: "America/Los_Angeles" } }));
+    expect(new SettingsStore(port, "/h", () => "Asia/Kolkata").resolveOne("ui.timezone")).toMatchObject({ value: "America/Los_Angeles", source: "file" });
+  });
+
+  it("with no host zone given, and in the null-object reader that reads nothing, the default is UTC", () => {
+    expect(new SettingsStore(memoryFile().port, "/h").resolveOne("ui.timezone").value).toBe("UTC");
+    expect(DEFAULT_SETTINGS.resolveOne("ui.timezone").value).toBe("UTC");
+  });
+});
+
 describe("workspaces-6ul: SettingsStore reaches config.json only through its SettingsFile port", () => {
   it("settings-store imports no node:fs, node:os or node:crypto", () => {
     const text = readFileSync(SRC + "domain/user-settings/settings-store.ts", "utf8");

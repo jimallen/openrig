@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, displayTime } from "../time.js";
+import { displayTime, hostTimeZone } from "../time.js";
 import { fieldLine, listItem, sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { Action } from "../types.js";
 import type { ExecutionViewSnap } from "./execution-model.js";
@@ -31,7 +31,7 @@ export function workflowOverview(execution: ExecutionViewSnap, width: number): C
 }
 
 /** All claims are served state or attributed records. No receipt is adjudicated here. */
-export function workflowDetail(execution: ExecutionViewSnap, key: string, width: number, timeZone = DEFAULT_TIME_ZONE): ContentLine[] | null {
+export function workflowDetail(execution: ExecutionViewSnap, key: string, width: number, timeZone = hostTimeZone()): ContentLine[] | null {
   const instances = execution.lifecycle_instances ?? [];
   const packetId = key.startsWith("packet:") ? key.slice(7) : null;
   const instance = packetId ? instances.find((i) => packets(i).some((p) => p.packet_id === packetId)) : instances.find((i) => `workflow:${i.instance_id}` === key);

@@ -127,15 +127,18 @@ describe("Recent play-by-play", () => {
 });
 
 describe("named local time", () => {
-  it("uses Pacific winter and summer offsets, not the machine timezone", () => {
-    expect(displayTime("2026-01-15T20:00:00Z")).toBe("2026-01-15 12:00:00 PST");
-    expect(displayTime("2026-07-15T20:00:00Z")).toBe("2026-07-15 13:00:00 PDT");
-    expect(displayTime("2026-01-15 20:00:00")).toBe("2026-01-15 12:00:00 PST");
+  // workspaces-9z6: an unset zone is now the host's (one-local-time.test.ts); a named zone keeps its own winter and summer offsets.
+  it("uses a named zone's winter and summer offsets", () => {
+    expect(displayTime("2026-01-15T20:00:00Z", "America/Los_Angeles")).toBe("2026-01-15 12:00:00 PST");
+    expect(displayTime("2026-07-15T20:00:00Z", "America/Los_Angeles")).toBe("2026-07-15 13:00:00 PDT");
+    expect(displayTime("2026-01-15 20:00:00", "America/Los_Angeles")).toBe("2026-01-15 12:00:00 PST");
     expect(displayTime("2026-07-15T20:00:00Z", "Europe/London")).toBe("2026-07-15 21:00:00 GMT+1");
   });
   it("does not invent an instant or hide invalid timezone configuration", () => {
     for (const bad of [null, "", "nonsense", "2026-01-15T20:00:00", "2026-13-15T20:00:00Z", "2026-02-30T20:00:00Z", "2026-01-15T24:00:00Z"]) expect(displayTime(bad)).toBe("time unknown");
-    expect(resolveTimeZone("Mars/Olympus")).toMatchObject({ timeZone: "America/Los_Angeles", warning: expect.stringContaining("invalid") });
+    const previousTz = process.env["TZ"]; process.env["TZ"] = "Asia/Tokyo";
+    try { expect(resolveTimeZone("Mars/Olympus")).toMatchObject({ timeZone: "Asia/Tokyo", warning: expect.stringContaining("invalid") }); }
+    finally { if (previousTz === undefined) delete process.env["TZ"]; else process.env["TZ"] = previousTz; }
     expect(displayTime("2026-07-15T20:00:00Z", "Mars/Olympus")).toContain("fallback");
   });
   it("uses the chosen zone in workflow, health and Recent", () => {

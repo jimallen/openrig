@@ -2,6 +2,7 @@ import type { AttentionRead, AttentionItem } from "@openrig/daemon/attention";
 import type { FleetSnapshot, ViewState } from "../types.js";
 import { damagedColumns, damagedPhrase } from "../damaged.js";
 import { listItem, wrapDetailLines, type ContentLine } from "../detail.js";
+import { localTime } from "../time.js";
 
 /** The bounded, confirmed-delivery projection served by S02; no client classification. */
 export interface DeliveredHumanUpdates {
@@ -60,8 +61,10 @@ export function attentionLines(state: ViewState, snap: FleetSnapshot, width: num
       if (d.item.recipient) lines.push({ text: `To: ${d.item.recipient}` });
       if (d.item.id.startsWith("human-update:")) lines.push({ text: "No action needed" });
       if (d.item.unblocks) lines.push({ text: `Unblocks: ${d.item.unblocks}` });
-      lines.push({ text: `Scope: ${d.item.scope}` }, { text: `Observed: ${d.item.at ?? "unknown"}` });
-      lines.push(...d.lines.map(text => ({ text })));
+      lines.push({ text: `Scope: ${d.item.scope}` }, { text: `Observed: ${d.item.at ? localTime(d.item.at, state.timeZone) : "unknown"}` });
+      // workspaces-9z6: a delivered update's "Delivered:" line is its item's own time (composeHumanUpdates), shown in the local form
+      const delivered = d.item.at ? `Delivered: ${d.item.at}` : null;
+      lines.push(...d.lines.map(text => ({ text: text === delivered ? `Delivered: ${localTime(d.item.at!, state.timeZone)}` : text })));
       for (const f of d.files) lines.push(listItem(f.label, { type: "attention-source", path: f.path }));
       lines.push({ text: `Source: ${d.item.source}` });
     }
@@ -78,10 +81,10 @@ export function attentionLines(state: ViewState, snap: FleetSnapshot, width: num
         if (i.recipient) lines.push({ text: `    To: ${i.recipient}` });
         if (i.id.startsWith("human-update:")) lines.push({ text: "    No action needed" });
         if (i.unblocks) lines.push({ text: `    Unblocks: ${i.unblocks}` });
-        lines.push({ text: `    ${i.scope} · ${i.at ?? "time unknown"}` });
+        lines.push({ text: `    ${i.scope} · ${i.at ? localTime(i.at, state.timeZone) : "time unknown"}` });
       }
     }
-    lines.push({ text: "" }, { text: `Read at ${read.readAt}` }, ...read.sources.map(s => ({ text: `${s.source}: ${s.state} · ${s.detail}` })));
+    lines.push({ text: "" }, { text: `Read at ${localTime(read.readAt, state.timeZone)}` }, ...read.sources.map(s => ({ text: `${s.source}: ${s.state} · ${s.detail}` })));
   }
   lines.push({ text: "" }, { text: "Viewing is not approval. Required Slack decisions still apply." });
   return wrapDetailLines(lines, width);

@@ -323,7 +323,7 @@ describe("founder live-QA correction — rig-wide RECENT rail", () => {
   it("renders a bounded chronological rail below the factory at every supported width", () => {
     const snap = recentSnapshot();
     for (const cols of [160, 120, 84]) {
-      const view = createViewState({ instanceId: "recent", getSnapshot: () => snap });
+      const view = createViewState({ instanceId: "recent", getSnapshot: () => snap, timeZone: "America/Los_Angeles" /* workspaces-9z6: the rail's clock times are Pacific */ });
       view.dispatch({ type: "drill", resource: "rig", name: "openrig-build", target: { host: "vm-host" } });
       const screen = renderScreen(view.get(), snap, { cols, rows: 80 });
       const body = screen.lines.join("\n");

@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, displayTime } from "../time.js";
+import { displayTime, hostTimeZone } from "../time.js";
 import { workflowOverview, workflowDetail } from "./workflow-model.js";
 // MISSION EXECUTION STORY — a pure presentation model over two shipped projections:
 // the scopes store (declared slice state, proof pairing) and the daemon's derived
@@ -414,7 +414,7 @@ function collectIndeterminate(execution: ExecutionViewSnap, slices: SliceFacts[]
   return [...groups.values()].sort((a, b) => b.members.length - a.members.length);
 }
 
-function evidenceDetail(execution: ExecutionViewSnap, slices: SliceFacts[], width: number, timeZone = DEFAULT_TIME_ZONE): ContentLine[] {
+function evidenceDetail(execution: ExecutionViewSnap, slices: SliceFacts[], width: number, timeZone = hostTimeZone()): ContentLine[] {
   const attributed = slices.filter(slice => slice.readiness?.configured);
   const gitBasis = str(record(execution.sources?.["git"])["basis"], "(no git source cell)");
   const lines: ContentLine[] = [
@@ -444,7 +444,7 @@ function evidenceDetail(execution: ExecutionViewSnap, slices: SliceFacts[], widt
 
 // ---- overview ----------------------------------------------------------------------
 
-function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionScopesSnap[] | undefined, width: number, timeZone = DEFAULT_TIME_ZONE): ContentLine[] {
+function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionScopesSnap[] | undefined, width: number, timeZone = hostTimeZone()): ContentLine[] {
   const slices = sliceFacts(execution, scopes);
   const live = slices.filter(slice => stateWord(slice) === "working").length;
   const problems = slices.filter(slice => problemText(slice)).length;
@@ -593,7 +593,7 @@ function wrappedCardField(label: string, value: string, width: number): ContentL
   return chunks.map((chunk, index) => ({ text: `${index === 0 ? prefix : continuation}${chunk}` }));
 }
 
-function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = DEFAULT_TIME_ZONE): ContentLine[] {
+function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = hostTimeZone()): ContentLine[] {
   if (!detail) return [cardField("served data", "slice detail not loaded for this selection")];
   const latest = new Map<string, SliceDetailSnap["story"]["events"][number]>();
   for (const event of detail.story.events) if (event.actorSession) latest.set(event.actorSession, event);
@@ -609,7 +609,7 @@ function touchedRows(detail: SliceDetailSnap | null, width: number, timeZone = D
   ];
 }
 
-function rulingRows(detail: SliceDetailSnap | null, width: number, timeZone = DEFAULT_TIME_ZONE): ContentLine[] {
+function rulingRows(detail: SliceDetailSnap | null, width: number, timeZone = hostTimeZone()): ContentLine[] {
   if (!detail) return [cardField("served data", "slice detail not loaded for this selection")];
   const latest = [...detail.decisions.rows].sort((a, b) => b.ts.localeCompare(a.ts))[0];
   if (!latest) return [cardField("decision", "none in the served slice decision history")];
@@ -628,7 +628,7 @@ function sliceDetail(
   width: number,
   richDetail?: SliceDetailSnap | null,
   scopeOpts: { collapseReqs: boolean; narrative: boolean } = { collapseReqs: false, narrative: false },
-  timeZone = DEFAULT_TIME_ZONE,
+  timeZone = hostTimeZone(),
 ): ContentLine[] | null {
   const slice = slices.find((item) => item.id === id || item.dir === id);
   if (!slice) return null;
@@ -763,7 +763,7 @@ function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | 
   return [...detailPage({ text: heading }, sections), { text: "" }, back()];
 }
 
-function sourcesDetail(execution: ExecutionViewSnap, timeZone = DEFAULT_TIME_ZONE, width = 96): ContentLine[] {
+function sourcesDetail(execution: ExecutionViewSnap, timeZone = hostTimeZone(), width = 96): ContentLine[] {
   const lines: ContentLine[] = [{ text: `sources behind ${execution.mission} · derived ${displayTime(execution.derived_at, timeZone) || "?"}` }];
   for (const [name, raw] of Object.entries(execution.sources ?? {})) {
     const cell = record(raw);
@@ -787,7 +787,7 @@ export function executionContentLines(
   pending = false,
   sliceDetailRead?: SliceDetailSnap | null,
   scopeOpts: { collapseReqs: boolean; narrative: boolean } = { collapseReqs: false, narrative: false },
-  timeZone = DEFAULT_TIME_ZONE,
+  timeZone = hostTimeZone(),
 ): ContentLine[] {
   if (!execution) {
     const failure = readErrors.find((entry) => entry.startsWith("execution:"));

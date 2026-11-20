@@ -1,6 +1,7 @@
 import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import type { Action } from "./types.js";
+import { hostTimeZone, localTime } from "./time.js";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
 interface LocalEntry { label: string; root: string; path: string; source: string; kind: string; error?: string }
@@ -70,7 +71,7 @@ export class LocalReadingController {
   }
 }
 
-export function localLines(s: LocalReadingState): Array<{ text: string; action?: Action }> {
+export function localLines(s: LocalReadingState, timeZone = hostTimeZone()): Array<{ text: string; action?: Action }> {
   const r = s.result;
   const lines: Array<{ text: string; action?: Action }> = [
     { text: "LOCAL READING · this machine's configured sources" },
@@ -81,7 +82,7 @@ export function localLines(s: LocalReadingState): Array<{ text: string; action?:
   if (s.busy) return [...lines, { text: "Reading selected source… Help and Back remain available." }];
   if (r.error) return [...lines, { text: `UNAVAILABLE: ${r.error}` }, { text: r.message ?? "" }];
   if (r.entries) {
-    lines.push({ text: `Read at ${r.readAt}` }, { text: "" });
+    lines.push({ text: `Read at ${r.readAt ? localTime(r.readAt, timeZone) : "unknown"}` }, { text: "" });
     for (const [i, entry] of r.entries.entries()) lines.push({
       text: `${i === s.selected ? "▶" : " "} ${entry.label}${entry.kind === "directory" ? "/" : ""}${entry.error ? ` · ${entry.error}` : ""}`,
       action: { type: "startup", key: `select:${i}` },

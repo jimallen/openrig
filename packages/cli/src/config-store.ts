@@ -285,7 +285,8 @@ const DEFAULTS = {
   progress: { scanRoots: "" },
   ui: {
     enabled: false,
-    timezone: "America/Los_Angeles",
+    // workspaces-9z6: an unset ui.timezone is the host's zone, read when it is resolved (getDefaultValue); this entry only types it.
+    timezone: "UTC",
     preview: {
       refreshIntervalSeconds: 3,
       maxPins: 4,
@@ -854,7 +855,16 @@ const WORKSPACE_DERIVED_KEYS: ReadonlySet<ValidKey> = new Set([
   "workspace.operator_seat_name",
 ]);
 
+/** workspaces-9z6: the host's zone (TZ, else the system zone) as Intl resolves it now; UTC when it names none Intl can use. */
+function hostTimeZone(): string {
+  let zone: string | undefined;
+  try { zone = new Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { zone = undefined; }
+  if (!zone) return "UTC";
+  try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return zone; } catch { return "UTC"; }
+}
+
 function getDefaultValue(key: ValidKey, workspaceRoot: string): string | number | boolean {
+  if (key === "ui.timezone") return hostTimeZone();
   if (WORKSPACE_DERIVED_KEYS.has(key)) {
     return deriveWorkspaceDefault(key, workspaceRoot);
   }

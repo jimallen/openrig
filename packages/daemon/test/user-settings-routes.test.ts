@@ -74,8 +74,11 @@ describe("config routes (User Settings v0)", () => {
   }
 
   it("GET /api/config returns all settings keys with source + default", async () => {
+    // workspaces-9z6: the ui.timezone default is the host's zone, read at each resolve; this row runs as a host in Asia/Tokyo.
+    const previousTz = process.env["TZ"]; process.env["TZ"] = "Asia/Tokyo";
     const app = buildApp();
     const res = await app.request("/api/config");
+    if (previousTz === undefined) delete process.env["TZ"]; else process.env["TZ"] = previousTz;
     expect(res.status).toBe(200);
     const body = await res.json() as { settings: Record<string, { value: unknown; source: string }> };
     // 18 v0 keys + 2 Phase 4 (advisor/operator) + 5 Phase 5 (feed.subscriptions.*)
@@ -133,7 +136,7 @@ describe("config routes (User Settings v0)", () => {
     expect(body.settings["launch.non_interruptive"]).toMatchObject({ value: false, source: "default" });
     expect(body.settings["runtime.readiness_timeout_seconds"]).toMatchObject({ value: 30, source: "default" });
     expect(body.settings["ui.enabled"]).toMatchObject({ value: false, source: "default" });
-    expect(body.settings["ui.timezone"]).toMatchObject({ value: "America/Los_Angeles", source: "default" });
+    expect(body.settings["ui.timezone"]).toMatchObject({ value: "Asia/Tokyo", source: "default" });
     expect(body.settings["daemon.port"]?.source).toBe("default");
     expect(body.settings["health.context_pressure.warning_percent"]).toMatchObject({
       value: 95,

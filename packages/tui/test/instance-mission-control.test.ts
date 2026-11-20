@@ -89,8 +89,11 @@ function multiRigSnapshot(): FleetSnapshot {
   };
 }
 
+// workspaces-9z6: an unset zone is the host's; these rows read the fixture's clock times ("16:01") and counts ("+N") in a named zone.
+const ZONE = "America/Los_Angeles";
+
 function openInstance(snap: FleetSnapshot) {
-  const view = createViewState({ instanceId: "tui-process-7", getSnapshot: () => snap });
+  const view = createViewState({ instanceId: "tui-process-7", getSnapshot: () => snap , timeZone: ZONE });
   const root = computeExplorerRows(view.get(), snap).find((row) => row.key === "host:mm2-openrig1");
   expect(root).toBeDefined();
   view.dispatch(root!.action);
@@ -172,7 +175,7 @@ describe("S12 instance mission control", () => {
 
   it("uses the same actions for root, tabs, rig rows, seats, and transition targets", () => {
     const snap = multiRigSnapshot();
-    const byCommand = createViewState({ instanceId: "cmd", getSnapshot: () => snap });
+    const byCommand = createViewState({ instanceId: "cmd", getSnapshot: () => snap , timeZone: ZONE });
     byCommand.dispatch(parseCommand("host mm2-openrig1"));
     expect(byCommand.get().drill).toEqual([{ kind: "host", name: "mm2-openrig1" }]);
 

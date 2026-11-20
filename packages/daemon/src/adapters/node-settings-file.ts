@@ -92,9 +92,18 @@ export class NodeSettingsFile implements SettingsFile {
   }
 }
 
-/** The daemon's settings store: config.json at `configPath` (the instance's own by default), path defaults under the instance home. */
+/** workspaces-9z6: the host's zone (TZ, else the system zone) as Intl resolves it now; UTC when it names none Intl can use. */
+export function hostTimeZone(): string {
+  let zone: string | undefined;
+  try { zone = new Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { zone = undefined; }
+  if (!zone) return "UTC";
+  try { new Intl.DateTimeFormat("en-US", { timeZone: zone }); return zone; } catch { return "UTC"; }
+}
+
+/** The daemon's settings store: config.json at `configPath` (the instance's own by default), path defaults under the instance home,
+ *  and an unset ui.timezone meaning the host's zone. */
 export function openSettingsStore(configPath: string = DEFAULT_CONFIG_PATH): SettingsStore {
-  return new SettingsStore(new NodeSettingsFile(configPath), DEFAULT_OPENRIG_HOME);
+  return new SettingsStore(new NodeSettingsFile(configPath), DEFAULT_OPENRIG_HOME, hostTimeZone);
 }
 
 /** Seed the default Claude compaction extra-instruction file under `openrigHome` when it is absent; returns its path. */

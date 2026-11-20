@@ -15,7 +15,7 @@ import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";
-import { postureClock } from "../src/time.js";
+import { localClock } from "../src/time.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
@@ -55,8 +55,9 @@ function fixture(seatPosture: Posture | undefined) {
     ...(scope === "agent" ? [{ kind: "agent", name: SEAT }] : []),
   ] }) as ViewState;
   const read = (scope: "rig" | "agent" | "instance") => hydrateSnapshot(client, undefined, null, null, RIG, context(scope));
-  const render = (snap: FleetSnapshot, scope: "rig" | "agent" | "instance", nowMs: number, cols = 160) => {
-    const state = { ...createViewState({ instanceId: "fixture", getSnapshot: () => snap }).get(), ...context(scope) };
+  // workspaces-9z6: an unset zone follows the host, so these rows name the zone they read in.
+  const render = (snap: FleetSnapshot, scope: "rig" | "agent" | "instance", nowMs: number, cols = 160, timeZone = "America/Los_Angeles") => {
+    const state = { ...createViewState({ instanceId: "fixture", getSnapshot: () => snap, timeZone }).get(), ...context(scope) };
     return renderScreen(state, snap, { cols, rows: 100, nowMs }).lines.map(stripAnsi);
   };
   return { read, render };
@@ -168,44 +169,54 @@ describe("the running tool at every width: the name shortens, never the age or t
 });
 
 describe("the agent detail says it in words (workspaces-o9o.4)", () => {
-  it("a confirmed call: tool, running time and start; the daemon's posture line verbatim", async () => {
+  it("a confirmed call: tool, running time and start; the daemon's posture line with its times in the TUI's zone", async () => {
     const f = fixture(busy);
     const text = f.render(await f.read("agent"), "agent", START + 3 * MIN).join("\n").replace(/\s+/g, " ");
     expect(text).toMatch(/tool: Bash · running 3m · since \S/);
-    expect(text).toContain("posture: busy: running Bash for 3 min (since 16:05Z)");
+    expect(text).toContain("posture: busy: running Bash for 3 min (since 08:05 PST)");
   });
 
-  // workspaces-o9o.32: the tool line is in the TUI's zone and the posture line beside it is the daemon's UTC text; the tool line also names the
-  // instant in the posture line's own form, so the two read as one start.
-  it("the tool line names its start in the TUI's zone and in the posture line's UTC form", async () => {
+  // workspaces-9z6 (supersedes o9o.32's paired UTC clock): the posture line's times are shown in the TUI's zone, so the tool line and the
+  // posture line beside it read as one start without a second, UTC form of the same instant.
+  it("the tool line and the posture line name the start in the TUI's zone, with no UTC form left", async () => {
     const confirmed = fixture(busy);
     const text = confirmed.render(await confirmed.read("agent"), "agent", START + 3 * MIN).join("\n").replace(/\s+/g, " ");
-    expect(text).toMatch(/tool: Bash · running 3m · since 2031-03-04 08:05:41 PST \(16:05Z\)/);
-    expect(text).toContain("posture: busy: running Bash for 3 min (since 16:05Z)");
+    expect(text).toMatch(/tool: Bash · running 3m · since 2031-03-04 08:05:41 PST/);
+    expect(text).toContain("posture: busy: running Bash for 3 min (since 08:05 PST)");
+    expect(text).not.toMatch(/\d\d:\d\dZ/);
     const unconfirmed = fixture(open);
     const later = unconfirmed.render(await unconfirmed.read("agent"), "agent", START + 20 * MIN).join("\n").replace(/\s+/g, " ");
-    expect(later).toMatch(/tool: Bash · started 2031-03-04 08:05:41 PST \(16:05Z\), 20m ago · no end recorded/);
+    expect(later).toMatch(/tool: Bash · started 2031-03-04 08:05:41 PST, 20m ago · no end recorded/);
+    expect(later).not.toMatch(/\d\d:\d\dZ/);
   });
 
-  it("the UTC form: the time alone on the clock's UTC day, the date otherwise or with no clock, nothing for a value that is not a time", () => {
-    expect(postureClock(S, START + 3 * MIN)).toBe("16:05Z");
-    expect(postureClock(S, START + 9 * 60 * MIN)).toBe("03-04 16:05Z");
-    expect(postureClock(S, 0)).toBe("03-04 16:05Z");
-    expect(postureClock("not a time", START)).toBeNull();
-    expect(postureClock(null, START)).toBeNull();
+  it("another zone: the same instant reads in it", async () => {
+    const f = fixture(busy);
+    const text = f.render(await f.read("agent"), "agent", START + 3 * MIN, 160, "Europe/Berlin").join("\n").replace(/\s+/g, " ");
+    expect(text).toContain("posture: busy: running Bash for 3 min (since 17:05 GMT+1)");
   });
 
-  it("past the start's UTC day, the UTC form carries its date, as the posture line's does", async () => {
-    const f = fixture(open);
-    const text = f.render(await f.read("agent"), "agent", START + 9 * 60 * MIN).join("\n").replace(/\s+/g, " ");
-    expect(text).toMatch(/tool: Bash · started 2031-03-04 08:05:41 PST \(03-04 16:05Z\), 9h ago · no end recorded/);
+  it("the local form: the time alone on the clock's local day, the date otherwise or with no clock, nothing for a value that is not a time", () => {
+    expect(localClock(S, "America/Los_Angeles", START + 3 * MIN)).toBe("08:05 PST");
+    expect(localClock(S, "America/Los_Angeles", START + 9 * 60 * MIN), "17:05 PST is still the start's local day").toBe("08:05 PST");
+    expect(localClock(S, "America/Los_Angeles", START + 20 * 60 * MIN)).toBe("03-04 08:05 PST");
+    expect(localClock(S, "America/Los_Angeles", 0)).toBe("03-04 08:05 PST");
+    expect(localClock("not a time", "America/Los_Angeles", START)).toBeNull();
+    expect(localClock(null, "America/Los_Angeles", START)).toBeNull();
+  });
+
+  it("past the start's day the daemon's line carries a date; the local form does too", async () => {
+    const f = fixture({ ...open, line: "unknown: Bash started 03-04 16:05Z, 20 h ago, no end recorded" });
+    const text = f.render(await f.read("agent"), "agent", START + 20 * 60 * MIN).join("\n").replace(/\s+/g, " ");
+    expect(text).toMatch(/tool: Bash · started 2031-03-04 08:05:41 PST, 20h ago · no end recorded/);
+    expect(text).toContain("posture: unknown: Bash started 03-04 08:05 PST, 20 h ago, no end recorded");
   });
 
   it("an unconfirmed call: started, how long ago, and no end recorded", async () => {
     const f = fixture(open);
     const text = f.render(await f.read("agent"), "agent", START + 20 * MIN).join("\n").replace(/\s+/g, " ");
     expect(text).toMatch(/tool: Bash · started \S.*, 20m ago · no end recorded/);
-    expect(text).toContain("posture: unknown: Bash started 16:05Z, 20 min ago, no end recorded");
+    expect(text).toContain("posture: unknown: Bash started 08:05 PST, 20 min ago, no end recorded");
   });
 
   it("verify-qa F1: hc busy with an unconfirmed call reads started and no end recorded, not running", async () => {
@@ -213,6 +224,7 @@ describe("the agent detail says it in words (workspaces-o9o.4)", () => {
     const text = f.render(await f.read("agent"), "agent", START + 66 * MIN).join("\n").replace(/\s+/g, " ");
     expect(text).toMatch(/tool: Bash · started \S.*, 66m ago · no end recorded/);
     expect(text).not.toMatch(/tool: Bash · running/);
+    expect(text, "the hc start (a second earlier) and the call's start both read locally").toContain("posture: busy: working since 08:05 PST (hc status); Bash started 08:05 PST, 66 min ago");
   });
 
   it("two calls open: the detail says +1 more", async () => {
@@ -225,6 +237,6 @@ describe("the agent detail says it in words (workspaces-o9o.4)", () => {
     const f = fixture(turn);
     const text = f.render(await f.read("agent"), "agent", START + 3 * MIN).join("\n").replace(/\s+/g, " ");
     expect(text).not.toContain("tool:");
-    expect(text).toContain("posture: busy: turn running, last hook PostToolUse 16:05Z");
+    expect(text).toContain("posture: busy: turn running, last hook PostToolUse 08:05 PST");
   });
 });

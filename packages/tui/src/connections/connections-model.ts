@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, displayTime } from "../time.js";
+import { displayTime, hostTimeZone } from "../time.js";
 import { fieldLine, listItem, sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { FleetSnapshot } from "../types.js";
 import { damagedPhrase } from "../damaged.js";
@@ -57,7 +57,7 @@ export interface ControlPlaneRead {
   status?: string; semver?: string; commit?: string; dirty?: boolean; builtAt?: string;
   selfHostId?: string | null; selfHostIdSource?: string;
 }
-export function connectionsLines(snap: FleetSnapshot, width: number, timeZone = DEFAULT_TIME_ZONE, expanded: readonly string[] = []): ContentLine[] {
+export function connectionsLines(snap: FleetSnapshot, width: number, timeZone = hostTimeZone(), expanded: readonly string[] = []): ContentLine[] {
   const c = snap.connections;
   const h = snap.controlPlane;
   const lines: ContentLine[] = [{ text: "Connections · this daemon's instance" },

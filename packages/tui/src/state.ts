@@ -2,7 +2,7 @@ import { fileTargetForPath } from "./reading.js";
 import { terminalExplorerRows } from "./terminals/terminal-model.js";
 import { CONFIG_CATEGORIES } from "./config/config-model.js";
 import { availableTabs } from "./commands/registry.js";
-import { DEFAULT_TIME_ZONE, resolveTimeZone } from "./time.js";
+import { hostTimeZone, resolveTimeZone } from "./time.js";
 import { assertInstanceId } from "./instance-id.js";
 // ONE instance-scoped view-state with ONE mutation path (dispatch) — PIN 1.
 // No module-level state anywhere in this file (FR-13). The section set is a
@@ -52,8 +52,8 @@ export function createViewState(options: CreateViewStateOptions): ViewStateStore
     instanceId,
     file: null,
     externalUrl: null,
-    timeZone: resolveTimeZone(options.timeZone ?? DEFAULT_TIME_ZONE).timeZone,
-    timeZoneWarning: options.timeZoneWarning ?? resolveTimeZone(options.timeZone ?? DEFAULT_TIME_ZONE).warning,
+    timeZone: resolveTimeZone(options.timeZone ?? hostTimeZone()).timeZone,
+    timeZoneWarning: options.timeZoneWarning ?? resolveTimeZone(options.timeZone ?? hostTimeZone()).warning,
     timeZoneHelp: false,
     recentOpen: null,
     sections,

@@ -10,6 +10,14 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### Times show in this machine's timezone by default, in one local form (workspaces-9z6)
+
+- Symptom: with `ui.timezone` unset, the TUI showed every time in America/Los_Angeles (on a Europe/Berlin host the header read `last 2026-11-20 06:06:35 PST` at 15:06 local time), and views mixed three forms: the seat detail's posture line in UTC (`since 14:11Z`) beside `changed: 2026-11-20 06:11:31 PST`, and the Feed's raw ISO stamps (`2026-11-20T14:14:31.234Z`, `Read at 2026-11-20T14:14:36.145Z`).
+- Now an unset (or invalid) `ui.timezone` means this machine's timezone (`TZ`, else the system zone; UTC when it names none), in `rig config get ui.timezone`, the daemon's settings (`/api/config`, the TUI's CONFIG page) and the TUI. A zone set in `config.json` or `OPENRIG_UI_TIMEZONE` is kept as set, Los Angeles included: nothing is migrated, since no command ever wrote the old default into the file.
+- The seat detail's posture line shows its times in the TUI's zone, at the daemon's minute precision (`since 08:05 PST`, with the date when it is not today), so the tool line no longer repeats its start in UTC. `rig ps` and `rig send` keep the daemon's UTC line.
+- The Feed's item times, Observed, Delivered and Read at, and the local reading's Read at, show in the same local form as the header. A served value that is not a time is shown as served.
+- Unchanged: System > Usage, Usage across hosts and Cost keep their times as the daemon serves them, matching `rig provider status --json` (follow-up workspaces-9fa); the Recent detail's labelled `raw time` stays raw.
+
 ### The TUI's seat detail no longer says "activity: unknown" for a seat whose hook says it waits on input (workspaces-2dr)
 
 - Symptom: for a seat waiting on a permission prompt, the detail header read needs_input and the posture read "needs input: permission_prompt", but the activity line read "unknown". The daemon arbitrates activity from runtime hooks only for claude-code and codex (workspaces-adn), so a pi or stub seat stays unknown there.
