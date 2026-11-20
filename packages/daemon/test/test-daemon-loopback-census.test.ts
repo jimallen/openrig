@@ -13,7 +13,7 @@
 //     plan then appends 100.64.0.1). A pinned daemon reports only loopback listeners; a control that is not pinned fails
 //     naming 100.64.0.1, which proves the instrument sees the tailnet attempt. The scenario-daemon route (`rig daemon start`
 //     under the hermetic scaffold) is checked the same way where the CLI and an hc binary exist.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import fs from "node:fs";
 import os from "node:os";
@@ -216,5 +216,84 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
       expect(health.bind?.mode).toBe("explicit");
       expect(health.bind?.hosts.filter((h) => !LOOPBACK(h))).toEqual([]);
     }, CEILING_MS);
+  });
+});
+
+// ---- C. hand recipes in the repo pin the bind (workspaces-4bm) --------------------------------------------------------------
+//
+// A daemon a seat started BY HAND for a survey (a worktree build, a temp OPENRIG_HOME, its own port) listened on 100.76.25.39 too,
+// without a token, and one was still doing so while this was written. Halves A and B cover test code; the hand path is the repo's
+// runnable recipes. The instrument: every tracked file under docs/, scripts/, packages/*/scripts/ and the two developing-openrig skill
+// trees, ending .sh .bash .mjs .js or .md; in Markdown only lines inside a fenced block; comment lines skipped; a line that starts a
+// daemon (`rig daemon start`, `"$RIG_BIN" daemon start`, `daemon/dist/index.js`, or `"daemon", "start"`). A site is pinned when
+// OPENRIG_BIND_HOST is set on it or on an earlier line of the same file. An unpinned site's file must be listed with its reason; a
+// listed file that has no unpinned site fails too, so the list cannot go stale.
+
+const RECIPE_ROOTS = ["docs", "scripts", ".claude/skills", ".agents/skills"];
+const RECIPE_FILE = /\.(sh|bash|mjs|js|md)$/;
+const STARTS_A_DAEMON = /(\brig daemon start\b|\$RIG_BIN"? daemon start|daemon\/dist\/index\.js|["']daemon["'],\s*["']start["'])/;
+
+/** Why each file whose daemon start is not pinned is right not to pin it. Release notes (docs/releases/) are history. */
+const UNPINNED_BY_DESIGN: Record<string, string> = {
+  "docs/reference/getting-started.md": "the user's own daemon: the product default applies (put to Jim through the CoS, workspaces-4bm)",
+  "docs/reference/instance-layout.md": "a user's second real instance: the product default applies (as above)",
+  "scripts/bootstrap-product-factory-vps.sh": "installs the product on a VPS for its operator: the product default applies",
+  "scripts/build-testbed-image.sh": "runs inside the testbed container, whose own loopback and interfaces are not the host's",
+  "scripts/build-testbed-image.test.mjs": "asserts the testbed script's text; starts nothing",
+  "scripts/install.sh": "prints advice that names the command; starts nothing",
+  "scripts/install.test.mjs": "asserts the installer's text; starts nothing",
+  "scripts/vm-bootstrap/two-daemon-start.sh": "a VM preview whose daemons are reached on the VM's address on purpose",
+};
+
+interface RecipeSite { file: string; line: number; pinned: boolean }
+
+function recipeSites(): RecipeSite[] {
+  const tracked = (paths: string[]): string[] => {
+    const r = spawnSyncGit(["ls-files", "-z", "--", ...paths]);
+    return r.split("\0").filter(Boolean);
+  };
+  const files = [...tracked(RECIPE_ROOTS), ...tracked(["packages"]).filter((f) => /^packages\/[^/]+\/scripts\//.test(f))]
+    .filter((f) => RECIPE_FILE.test(f));
+  return files.flatMap((file) => scanRecipe(file, fs.readFileSync(path.join(REPO_ROOT, file), "utf8")));
+}
+
+/** The daemon starts in one recipe's text, each with whether OPENRIG_BIND_HOST was set on it or an earlier line. */
+function scanRecipe(file: string, text: string): RecipeSite[] {
+  const markdown = file.endsWith(".md");
+  let fenced = false;
+  let pinned = false;
+  const sites: RecipeSite[] = [];
+  text.split("\n").forEach((line, i) => {
+    if (markdown && line.trimStart().startsWith("```")) { fenced = !fenced; return; }
+    if (line.includes("OPENRIG_BIND_HOST")) pinned = true;
+    if ((markdown && !fenced) || /^\s*(#|\/\/)/.test(line) || !STARTS_A_DAEMON.test(line)) return;
+    sites.push({ file, line: i + 1, pinned });
+  });
+  return sites;
+}
+
+function spawnSyncGit(args: string[]): string {
+  const r = spawnSync("git", ["-C", REPO_ROOT, ...args], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${r.stderr}`);
+  return r.stdout;
+}
+
+describe("C. a daemon started by hand from a repo recipe binds loopback, or its file says why not (workspaces-4bm)", () => {
+  it("every recipe site is pinned to loopback or its file is listed with its reason, and the list is exact", () => {
+    const sites = recipeSites();
+    // Positive controls: the instrument finds the population, and the two recipes pinned by this unit read as pinned.
+    expect(sites.length).toBeGreaterThanOrEqual(10);
+    for (const file of ["packages/tui/scripts/crash-cart-e2e-runbook.md", "scripts/smoke-fresh-install.sh"]) {
+      expect(sites.filter((s) => s.file === file).map((s) => s.pinned), file).toEqual([true]);
+    }
+    const unpinned = [...new Set(sites.filter((s) => !s.pinned && !s.file.startsWith("docs/releases/")).map((s) => s.file))].sort();
+    expect(unpinned).toEqual(Object.keys(UNPINNED_BY_DESIGN).sort());
+  });
+
+  it("the instrument: a fenced start in Markdown counts, prose and comments do not, and a pin on an earlier line covers it", () => {
+    expect(scanRecipe("a.md", "Run rig daemon start in prose.\n```bash\nrig daemon start\n```\n")).toEqual([{ file: "a.md", line: 3, pinned: false }]);
+    expect(scanRecipe("b.sh", "# rig daemon start\nexport OPENRIG_BIND_HOST=127.0.0.1\nrig daemon start --port 1\n")).toEqual([{ file: "b.sh", line: 3, pinned: true }]);
+    expect(scanRecipe("c.mjs", "spawn(node, [bin, \"daemon\", \"start\"])\n")).toEqual([{ file: "c.mjs", line: 1, pinned: false }]);
+    expect(scanRecipe("d.sh", "rig daemon start\nexport OPENRIG_BIND_HOST=127.0.0.1\n"), "a pin AFTER the start does not cover it").toEqual([{ file: "d.sh", line: 1, pinned: false }]);
   });
 });

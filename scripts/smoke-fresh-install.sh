@@ -68,6 +68,9 @@ echo "[4/5] Starting the daemon from the fresh install (isolated home/db/port :$
 export OPENRIG_HOME="$WORK/home"
 export RIG_BIN="$CLI_INSTALL/dist/bin-wrapper.js"
 mkdir -p "$OPENRIG_HOME"
+# Loopback only (workspaces-4bm): this checks that a fresh install's daemon STARTS, not where it binds. Left to its default
+# bind plan it would also listen on the host's Tailscale address, without a token, wherever the script is run.
+export OPENRIG_BIND_HOST=127.0.0.1
 node "$RIG_BIN" daemon start --port "$PORT" --db "$WORK/state.db" >"$WORK/daemon.log" 2>&1 &
 DAEMON_PID=$!
 

@@ -15,6 +15,9 @@ npm run build -w packages/tui        # openrig-tui bin
 Stand a stub rig up, then STOP the daemon (down = daemon.json present, pid dead, DB on disk):
 ```bash
 export OPENRIG_HOME="$(mktemp -d)/.openrig"; mkdir -p "$OPENRIG_HOME"
+# Loopback only (workspaces-4bm): with no bind intent the daemon also listens on the host's Tailscale address, where it
+# serves its whole API without a token (the tailnet is its only auth boundary). A probe's daemon never does.
+export OPENRIG_BIND_HOST=127.0.0.1
 rig daemon start --db "$OPENRIG_HOME/openrig.sqlite" --no-kernel   # then bring a stub rig up (rig up in a stub workspace)
 rig daemon stop                                                     # daemon DOWN; daemon.json + DB remain
 rig crash-cart --json | tee cc-down.json
@@ -38,10 +41,13 @@ Fresh `OPENRIG_HOME` (no daemon.json, no DB): `rig crash-cart --json`.
 first-run framing (below), never a crash header.
 
 ## L4 — TUI render + the LOOK-gate capture drop
-Launch bare `rig` (daemon down) in a FIXED-viewport tmux (120x32), let it probe, capture the pane:
+Launch bare `rig` (daemon down) in a FIXED-viewport tmux (120x32), let it probe, capture the pane. The tmux server is
+private (incident workspaces-ve1: a probe's tmux that loaded the account's ~/.tmux.conf had tmux-continuum restore the
+owner's real sessions into it): no config (`-f /dev/null`), its own socket, a private HOME, `env -i`, and exact targets.
 ```bash
-tmux new-session -d -x 120 -y 32 -s cc 'OPENRIG_HOME='"$OPENRIG_HOME"' rig'   # bare rig → TUI → probes crash-cart
-sleep 2; tmux capture-pane -t cc -e -p > cc-live-cockpit.ans; tmux kill-session -t cc
+PRIV="$(mktemp -d)"; T="env -i HOME=$PRIV PATH=$PATH TERM=xterm-256color tmux -f /dev/null -S $PRIV/tmux.sock"
+$T new-session -d -x 120 -y 32 -s cc "OPENRIG_HOME=$OPENRIG_HOME OPENRIG_BIND_HOST=127.0.0.1 rig"   # bare rig → TUI → probes crash-cart
+sleep 2; $T capture-pane -t '=cc:' -e -p > cc-live-cockpit.ans; $T kill-server
 ```
 **PASS:** the pane shows the cockpit — header (incl. the honest-null uptime/reason slots) → FOUND ON THIS HOST →
 WHERE WORK STOPPED → the `⏎ RESTORE EVERYTHING` + `s/i/n` actions row — matching Mock 2's structure/ordering/emphasis.
