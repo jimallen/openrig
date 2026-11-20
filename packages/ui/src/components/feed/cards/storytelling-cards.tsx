@@ -450,7 +450,7 @@ export function ConceptCard({ source }: { source: ConceptCardSource }) {
           <table className="w-full border-collapse text-[11px]">
             <thead>
               <tr className="bg-background">
-                <th className="border border-outline-variant px-2 py-1 text-left font-mono text-[8px] uppercase tracking-[0.12em] text-on-surface-variant"></th>
+                <th className="border border-outline-variant px-2 py-1 text-left font-mono text-[8px] uppercase tracking-[0.12em] text-on-surface-variant"><span className="sr-only">Aspect</span></th>
                 <th className="border border-outline-variant px-2 py-1 text-left font-mono text-[8px] uppercase tracking-[0.12em] text-on-surface-variant">Old</th>
                 <th className="border border-outline-variant px-2 py-1 text-left font-mono text-[8px] uppercase tracking-[0.12em] text-on-surface-variant">New</th>
               </tr>
@@ -458,7 +458,7 @@ export function ConceptCard({ source }: { source: ConceptCardSource }) {
             <tbody>
               {source.comparePreview.slice(0, 3).map((row, i) => (
                 <tr key={i}>
-                  <td className="border border-outline-variant px-2 py-1 font-mono text-[10px] font-semibold text-on-surface">{row.label}</td>
+                  <th scope="row" className="border border-outline-variant px-2 py-1 text-left font-mono text-[10px] font-semibold text-on-surface">{row.label}</th>
                   <td className="border border-outline-variant px-2 py-1 text-on-surface">{row.valueOld}</td>
                   <td className="border border-outline-variant px-2 py-1 text-on-surface">{row.valueNew}</td>
                 </tr>

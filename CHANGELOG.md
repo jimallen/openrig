@@ -17,6 +17,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - `rig doctor` reports the configured root in a new `skill_catalog_root` row, after `spec_source_folders`.
 - On Sparky no instance configures a root outside the home (a read-only census of every config.json, the running daemon and the user units before this landed).
 
+### The concept card's compare table names its headers (workspaces-zv9)
+
+- Symptom: the concept card's compare table (Old / New) had an empty first column header, and each row's label was an ordinary cell, so a screen reader announced an unnamed column and read the Old and New values without the row they belong to (axe `empty-table-header`, 2 elements in the a11y baseline).
+- Now the first column header is named "Aspect" for assistive technology only, and each row's label is that row's header. Nothing changes on screen: the table renders pixel-identical in light and dark. The a11y baseline is empty.
+
 ### The detail drawer's title is a level-two heading (workspaces-9sg)
 
 - Symptom: the drawer opened from a rig spec's member row titled the referenced spec with an h3 while the page's last heading was its h1, so a screen reader's heading list skipped a level (axe `heading-order`, 2 elements in the a11y baseline).

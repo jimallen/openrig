@@ -6,7 +6,7 @@
 // behavior, drill-in href shape, touch-target sizing).
 
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { render, cleanup, fireEvent } from "@testing-library/react";
+import { render, cleanup, fireEvent, within } from "@testing-library/react";
 import {
   ShippedCard,
   IncidentCard,
@@ -206,5 +206,34 @@ describe("StorytellingFeed — composition", () => {
     const { container } = render(<StorytellingFeed items={items} />);
     expect(container.querySelectorAll("[data-testid^='feed-card-']").length).toBeGreaterThanOrEqual(5);
     expect(container.querySelector("[data-testid='feed-card-concept-c1']")).toBeTruthy();
+  });
+});
+
+describe("ConceptCard compare table headers (workspaces-zv9)", () => {
+  function expandedTable() {
+    const { getByTestId } = render(
+      <ConceptCard source={{
+        sliceId: "zv9",
+        title: "Storytelling primitives",
+        oneLiner: "Markdown-first rich rendering",
+        comparePreview: [
+          { label: "Editability", valueOld: "HTML editor", valueNew: "Any text editor" },
+          { label: "Diffability", valueOld: "Hard", valueNew: "Trivial" },
+        ],
+      }} />
+    );
+    fireEvent.click(getByTestId("feed-card-concept-zv9-toggle"));
+    return within(getByTestId("feed-card-concept-zv9-expanded"));
+  }
+
+  it("every column header has a name, the label column's included", () => {
+    const table = expandedTable();
+    expect(table.getAllByRole("columnheader").map((h) => h.textContent)).toEqual(["Aspect", "Old", "New"]);
+  });
+
+  it("each row's label is the header of its row", () => {
+    const table = expandedTable();
+    expect(table.getAllByRole("rowheader").map((h) => h.textContent)).toEqual(["Editability", "Diffability"]);
+    expect(table.getAllByRole("cell").map((c) => c.textContent)).toEqual(["HTML editor", "Any text editor", "Hard", "Trivial"]);
   });
 });

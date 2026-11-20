@@ -1,10 +1,1 @@
-{
-  "empty-table-header": {
-    "state: storytelling cards with every kind open [dark]": [
-      "th:nth-child(1)"
-    ],
-    "state: storytelling cards with every kind open [light]": [
-      "th:nth-child(1)"
-    ]
-  }
-}
+{}
