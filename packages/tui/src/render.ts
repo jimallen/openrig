@@ -32,7 +32,7 @@ import type { CrashCartModel } from "./crash-cart/crash-cart-model.js";
 import type { DaemonState, DaemonUnverifiedEvidence } from "./crash-cart/contract.js";
 import { runtimeMarkSegs } from "./topology/runtime-marks.js";
 import { barCells, flashActive, reducedMotion, spinnerFrame } from "./motion.js";
-import { explorerWidth, MOTION_FRAME_MS } from "./visual-layout.js";
+import { explorerWidth, middleEllipsis, MOTION_FRAME_MS } from "./visual-layout.js";
 import type { ColorMode, Token } from "./theme.js";
 import { terminalLines } from "./terminals/terminal-model.js";
 import { detailPage, fieldLine, sectionRule, listItem, alignedRow, LABEL_W, wrapDetailLines } from "./detail.js";
@@ -65,8 +65,7 @@ function padMiddle(text: string | number | null | undefined, width: number): str
   const t = String(text ?? "");
   if (t.length <= width) return t + " ".repeat(width - t.length);
   if (width < 4) return pad(t, width);
-  const head = Math.floor((width - 1) / 2);
-  return t.slice(0, head) + "…" + t.slice(t.length - (width - 1 - head));
+  return middleEllipsis(t, width);
 }
 
 function padLeft(text: string | number | null | undefined, width: number): string {

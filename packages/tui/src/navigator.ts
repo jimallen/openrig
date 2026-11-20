@@ -16,6 +16,7 @@
 import type { AgentRow, ExplorerRow, FleetSnapshot } from "./types.js";
 import type { MarkSeg } from "./topology/runtime-marks.js";
 import { rowStatusGlyph } from "./topology/glyphs.js";
+import { middleEllipsis } from "./visual-layout.js";
 
 interface KeyParts {
   kind: string;
@@ -179,7 +180,7 @@ function navigatorLabelsInner(rows: ExplorerRow[], snap: FleetSnapshot, width: n
     const guides = Array.from({ length: depth - 1 }, (_, level) => (railOpen[level + 1] ? "┃ " : "  ")).join("");
     const branch = isLast[i] ? "┗━ " : "┣━ ";
     const parsed = parseKey(row.key)!;
-    const content = contentOf(row, parsed, snap);
+    let content = contentOf(row, parsed, snap);
     const meta = metaOf(row, snap);
     const prefix = ` ${guides}${branch}`;
     // S19 round-4 (guard finding 4): agent rows carry a STATUS BADGE run so
@@ -197,10 +198,20 @@ function navigatorLabelsInner(rows: ExplorerRow[], snap: FleetSnapshot, width: n
         runs.push({ start: prefix.length, segs: [{ text: st.glyph, token: st.token }] });
       }
     }
+    // workspaces-r1r (Jim, 2026-11-21, through the CoS): a RIG row that does not fit keeps its state in full ("(stopped)", the
+    // decision-relevant word) and shortens the NAME with a middle ellipsis, as the rig table does; the full name stays in the header,
+    // breadcrumb and detail. An exception to the S19 rule below, for rig rows only. A state too long to fit beside a 4-character name
+    // keeps the previous behaviour (the pane edge clips it).
+    if (parsed.kind === "rig" && prefix.length + content.length > width) {
+      const fit = /^(\S) (.*) (\([^()]*\))$/.exec(content);
+      const room = fit ? width - prefix.length - 2 - (fit[3]!.length + 1) : 0;
+      if (fit && room >= 4) content = `${fit[1]} ${middleEllipsis(fit[2]!, room)} ${fit[3]}`;
+    }
     if (!meta) { metasOut.push(runs.length ? runs : null); return `${prefix}${content}`; }
     // S19 re-sealed width policy (guard NOT-CLEAR finding 1): the NAME renders
     // FIRST and UNTRUNCATED — when the full name leaves no room, the META
-    // yields entirely (never an ellipsised identity).
+    // yields entirely (never an ellipsised identity). Rig rows with a state are
+    // the one exception (workspaces-r1r, Jim 2026-11-21, above).
     const room = width - prefix.length - content.length - 1;
     if (room < meta.text.length) { metasOut.push(runs.length ? runs : null); return `${prefix}${content}`; }
     const gap = Math.max(width - prefix.length - content.length - meta.text.length, 1);

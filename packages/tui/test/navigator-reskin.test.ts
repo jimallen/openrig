@@ -138,7 +138,9 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     expect(row.trimEnd()).toMatch(/● ok\s+5%$/);
   });
 
-  it("an extreme name renders FULL — the meta yields entirely, the identity NEVER ellipsises (guard NOT-CLEAR finding 1)", () => {
+  // The S19 rule holds for agent (and pod/host) rows. Rig rows that carry a state are the one exception (workspaces-r1r, Jim
+  // 2026-11-21): there the name takes a middle ellipsis so the state stays whole; test/explorer-rig-state-shown.test.ts pins that.
+  it("an extreme AGENT name renders FULL — the meta yields entirely, the identity NEVER ellipsises (guard NOT-CLEAR finding 1; rig rows excepted, workspaces-r1r)", () => {
     const longSnap = {
       ...snap,
       hosts: [{ name: "h", reachable: true, rigs: [{ name: "r", pods: [{ name: "p", agents: [
