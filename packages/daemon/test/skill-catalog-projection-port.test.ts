@@ -194,6 +194,71 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
     expect(fs.existsSync(path.join(f.skillsDir, "managed"))).toBe(false); // rolled back
   });
 
+  it("F3 follow-up (verify-sec, 2nd review): after a refused manifest swap leaves a link at the manifest's name, the next reconcile refuses it, named, and reads nothing through it", () => {
+    const f = fixture(["managed"]);
+    const base = real();
+    const manifest = path.join(f.project, ".openrig", "skill-loadouts", "codex.json");
+    const victim = path.join(f.outside, "victim.json");
+    const victimText = JSON.stringify({ schema: "openrig.skill-loadout/v1", runtime: "codex", targetRoot: f.skillsDir, updatedAt: "", topologySelections: {}, projectSelection: [], skills: [] });
+    fs.writeFileSync(victim, victimText, { mode: 0o600 });
+    const ops: ProjectionFileOps = {
+      ...base,
+      createExclusive: (p: string, mode: number) => {
+        const fd = base.createExclusive(p, mode);
+        if (path.basename(p).startsWith(".codex.json.openrig-")) { fs.unlinkSync(p); fs.symlinkSync(victim, p); }
+        return fd;
+      },
+    };
+    expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops })).toMatchObject({ ok: false });
+    expect(fs.lstatSync(manifest).isSymbolicLink()).toBe(true); // what the refused swap left at the name
+    const next = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
+    expect(next).toMatchObject({ ok: false, applied: false, errors: [{ code: "ownership_manifest_invalid", path: manifest }] });
+    expect(next.errors[0]!.message).toContain(`${manifest} is a symbolic link`);
+    expect(fs.readFileSync(victim, "utf8")).toBe(victimText);
+  });
+
+  describe("the ownership manifest is read through the shared guarded reader: anything but one plain file of this user's is refused, named, never read as missing", () => {
+    const cases: Array<[string, (manifest: string, f: ReturnType<typeof fixture>) => void, string]> = [
+      ["a link to a valid manifest elsewhere", (m, f) => { const other = path.join(f.outside, "elsewhere.json"); fs.renameSync(m, other); fs.symlinkSync(other, m); }, "is a symbolic link"],
+      ["a dangling link", (m, f) => { fs.unlinkSync(m); fs.symlinkSync(path.join(f.outside, "nothing-here.json"), m); }, "is a symbolic link"],
+      ["a FIFO (the read must not block)", (m) => { fs.unlinkSync(m); execFileSync("mkfifo", [m]); }, "is not a regular file"],
+      ["a hard-linked file", (m, f) => { fs.linkSync(m, path.join(f.outside, "second-name.json")); }, "is a hard link"],
+      ["an oversize file", (m) => { fs.appendFileSync(m, " ".repeat(4 * 1024 * 1024)); }, "is over the"],
+      ["a file this user cannot read (mode 000)", (m) => { fs.chmodSync(m, 0o000); }, "could not be read"],
+    ];
+    for (const [name, arrange, says] of cases) {
+      it(`${name}: refused, named`, () => {
+        const f = fixture(["managed"]);
+        expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
+        const manifest = path.join(f.project, ".openrig", "skill-loadouts", "codex.json");
+        arrange(manifest, f);
+        const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
+        expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "ownership_manifest_invalid", path: manifest }] });
+        expect(result.errors[0]!.message).toContain(`the skill ownership manifest ${manifest} ${says}`);
+      });
+    }
+    it("positive control: no manifest at all is an empty one, and a plain manifest of this user's is read", () => {
+      const f = fixture(["managed"]);
+      expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false })).toMatchObject({ ok: true });
+      expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
+      expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false })).toMatchObject({ ok: true });
+    });
+  });
+
+  it("(e) the staged copy takes its mode from the source's own descriptor (fstat), not from the walk's lstat", () => {
+    const f = fixture(["managed"]);
+    const skillSource = path.join(f.catalog, "managed", "SKILL.md");
+    fs.chmodSync(skillSource, 0o640);
+    const base = real();
+    const ops: ProjectionFileOps = {
+      ...base,
+      // The walk's judgement reports another mode than the file has; only the descriptor's answer may reach the staged copy.
+      entryAt: (p: string) => { const e = base.entryAt(p); return e && p === skillSource ? { ...e, mode: 0o100755 } : e; },
+    };
+    expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops })).toMatchObject({ ok: true });
+    expect((fs.lstatSync(path.join(f.skillsDir, "managed", "SKILL.md")).mode & 0o777).toString(8)).toBe("640");
+  });
+
   it("positive control: the same wrapped-capable port, unarmed, projects the skill and writes the manifest", () => {
     const f = fixture(["managed"]);
     const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: real() });

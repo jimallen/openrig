@@ -16,7 +16,7 @@ import nodeFs, {
 } from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
-import { guardedFileOpsFrom, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "./credential-file.js";
+import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "./credential-file.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
@@ -569,13 +569,23 @@ function ownershipManifestPath(cwd: string, runtime: SkillRuntime): string {
   return nodePath.join(cwd, ".openrig", "skill-loadouts", `${runtime}.json`);
 }
 
-function readOwnershipManifest(path: string, runtime: SkillRuntime, targetRoot: string): OwnershipManifest {
-  if (!existsSync(path)) {
+/** The ownership manifest's read rule (workspaces-rbn, verify-sec): one plain file of this user's, read on a descriptor opened without
+ *  following a link. A link (a dangling one included), anything but a regular file, a hard-linked or an oversize file is refused, named;
+ *  only a name that is truly absent is an empty manifest. No mode rule: a manifest an older OpenRig wrote under umask 002 stays readable. */
+const OWNERSHIP_MANIFEST_POLICY: CredentialFilePolicy = { label: "the skill ownership manifest", kind: "user-config", maxBytes: 4 * 1024 * 1024 };
+
+function readOwnershipManifest(ops: ProjectionFileOps, path: string, runtime: SkillRuntime, targetRoot: string): OwnershipManifest {
+  const read = readCredentialFileWith(ops, path, OWNERSHIP_MANIFEST_POLICY);
+  // Absent: no entry at the name, or its folder is a plain file (ENOTDIR, which the shared reader calls unreadable): nothing can be there,
+  // and the projection then fails at its own write and rolls back. Anything else it could not read stays refused, named.
+  const parent = !read.ok && read.problem === "unreadable" ? ops.entryAt(nodePath.dirname(path)) : null;
+  if (!read.ok && (read.problem === "missing" || parent?.kind === "file")) {
     return { schema: MANIFEST_SCHEMA, runtime, targetRoot, updatedAt: "", topologySelections: {}, projectSelection: [], skills: [] };
   }
+  if (!read.ok) throw new Error(read.message);
   let value: unknown;
   try {
-    value = JSON.parse(readFileSync(path, "utf8"));
+    value = JSON.parse(read.content);
   } catch (err) {
     throw new Error(`skill ownership manifest is unreadable at ${path}: ${(err as Error).message}`);
   }
@@ -1021,7 +1031,7 @@ export function reconcileSkillLoadout(input: {
   const errors: SkillCatalogFailure[] = [];
   let manifest: OwnershipManifest;
   try {
-    manifest = readOwnershipManifest(manifestPath, input.runtime, targetRoot);
+    manifest = readOwnershipManifest(ops, manifestPath, input.runtime, targetRoot);
   } catch (err) {
     return { ok: false, applied: false, freshLaunchRequired: false, runtime: input.runtime, targetRoot, manifestPath, receipts, removed: [], errors: [{ code: "ownership_manifest_invalid", message: (err as Error).message, path: manifestPath }] };
   }

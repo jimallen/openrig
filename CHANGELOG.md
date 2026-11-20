@@ -47,6 +47,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Each staged folder is made by OpenRig, exclusively, inside the private staging folder (this user's, 0700), and a folder that is no longer the one it made (replaced, or a link) is refused before anything is written into it.
 - Each skill source file is opened without following a link and must be the very file just checked (device and inode); its bytes and mode come from that open file, so a file swapped in between the check and the read is refused, never staged.
 - A Git ignore file write that is refused after it was renamed into place is now rolled back with the rest of the projection.
+- The ownership manifest is read the same way: opened without following a link, as one plain file of this user's. A link at its name (a dangling one too, such as a refused swap leaves), anything but a regular file, a hard-linked or an oversize manifest is refused, named; only a manifest that is truly absent counts as empty.
 - Planting at those names needs write access to the project's own folders. A swap by the same user inside the private staging folder is an accepted residual.
 
 ### Internal changes with no change in behaviour (workspaces-yx6)
