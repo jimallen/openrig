@@ -28,7 +28,9 @@ install_step() {
 # folder is narrowed before it is listed and is entered with chdir, checked against its descriptor, so every name inside is opened
 # relative to the folder already checked. A link already in the package is left as it is, never followed or changed; an entry that
 # turns into a link or another file between the walk and the open, a hard-linked file, another user's entry, or anything else stops the
-# install, named. The package root must be a real folder (F3). It refuses to run as root. The same code (sha256 pinned in this repo's
+# install, named. The package root must be a real folder (F3). It refuses to run as root. After each fchmod it reads the same
+# descriptor again and stops, named, on any group or other write left (verify-sec2: a change that is accepted and does nothing must
+# never read as narrowed). The same code (sha256 pinned in this repo's
 # tests and in ~/.agents tests/test_openrig_deploy.py) narrows the deploys in ~/.agents scripts/openrig-deploy.
 install_narrow_js='const fs = require("fs"), path = require("path");
 const { O_RDONLY, O_NOFOLLOW, O_NONBLOCK, O_DIRECTORY } = fs.constants;
@@ -48,7 +50,12 @@ function open(name, at, judged, kind) {
   if (kind === "file" && st.nlink !== 1) stop(`${at} is hard-linked (another name reaches the same file); it is not changed`);
   if (st.uid !== uid) stop(`${at} belongs to another user`);
   checked += 1;
-  if (st.mode & 0o022) { fs.fchmodSync(fd, st.mode & 0o7777 & ~0o022); narrowed += 1; }
+  if (st.mode & 0o022) {
+    fs.fchmodSync(fd, st.mode & 0o7777 & ~0o022);
+    const now = fs.fstatSync(fd);
+    if (!same(now, st) || now.mode & 0o022) stop(`${at} is still writable by group or others after its mode was changed`);
+    narrowed += 1;
+  }
   return { fd, st };
 }
 function walk(at, here) {
@@ -73,7 +80,7 @@ const top = open(root, root, judged, "folder");
 process.chdir(root);
 if (!same(fs.statSync("."), top.st)) stop(`${root} was swapped after it was opened`);
 walk(root, top.st);
-console.log(`narrowed ${narrowed} of ${checked} files and folders in ${root}; none is writable by group or others`);
+console.log(`narrowed ${narrowed} of ${checked} files and folders in ${root}, each checked on its descriptor after the change; none is writable by group or others`);
 '
 
 install_narrow() {

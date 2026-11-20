@@ -362,6 +362,23 @@ test("a mode that cannot be changed stops the install, named (nothing is left ha
   assert.ok(!f.steps().includes("installed:setup"));
 });
 
+// verify-sec2 on the ocb half (finding 2): a change that is accepted and does nothing must never read as narrowed. After each fchmod
+// the code reads the SAME descriptor again and stops, named, on any group or other write left.
+test("a mode change that is accepted and does nothing stops the install, named, and nothing reads as narrowed", t => {
+  const f = fixture(t);
+  const open = path.join(f.pkg, "open.txt");
+  fs.writeFileSync(open, "x\n");
+  fs.chmodSync(open, 0o666);
+  hook(f, `fs.fchmodSync = () => {};`);
+  const r = f.run();
+  assert.equal(r.status, 1, r.stderr);
+  assert.match(r.stderr, /not narrowed: .* is still writable by group or others after its mode was changed/);
+  assert.match(r.stderr, /FAILED \[2\/4\] narrow the installed package/);
+  assert.doesNotMatch(r.stdout + r.stderr, /none is writable by group or others/);
+  assert.equal(fs.lstatSync(open).mode & 0o777, 0o666);
+  assert.ok(!f.steps().includes("installed:setup"));
+});
+
 test("anything in the package other than a folder, a regular file or a link stops the install, named", t => {
   const f = fixture(t);
   const fifo = path.join(f.pkg, "a-pipe");
@@ -393,5 +410,5 @@ test("the narrowing code itself refuses to run as root", t => {
 // One code in two repos: ~/.agents scripts/openrig-deploy embeds the same text and pins the same sha256 (workspaces-ocb).
 test("the narrowing code is the one pinned for both install.sh and openrig-deploy", () => {
   const js = /^install_narrow_js='([^']*)'$/m.exec(source)[1];
-  assert.equal(crypto.createHash("sha256").update(js).digest("hex"), "44809ff589078cf17e7d0d922966155c17d15286f234626265f41e28a96ec0e6");
+  assert.equal(crypto.createHash("sha256").update(js).digest("hex"), "14dc59b8b7190e0530b037cc79c42eac71dd4a9a4a79279cd9e352c41a3051a6");
 });
