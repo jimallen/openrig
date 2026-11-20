@@ -22,7 +22,7 @@
  * with the last screen. stop() ends only what it started, and checks that no process still carries its roots.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/helpers/hc-scratch.js";
@@ -157,7 +157,10 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   };
   try {
     if (opts.topology) {
-      const up = await runRig(["up", opts.topology, "--json", "--yes"], daemon.readEnv, RIG_BIN, 120_000);
+      // From a folder of the scaffold's own: a member's relative cwd resolves against it, and the seats' files land there.
+      const seats = join(scaffold.root, "seats");
+      mkdirSync(seats, { mode: 0o700 });
+      const up = await runRig(["up", opts.topology, "--json", "--yes"], daemon.readEnv, RIG_BIN, 120_000, seats);
       if (up.code !== 0) throw new Error(`tui harness: rig up ${opts.topology} failed (exit ${up.code}): ${(up.stderr || up.stdout).slice(0, 2000)}`);
     }
     core = startHcScratch();

@@ -90,6 +90,9 @@ export function runRig(
   env: Record<string, string | undefined>,
   rigBin: string,
   timeoutMs = 30_000,
+  /** The working directory (default: this process's). `rig up` resolves a member's relative cwd against it, and OpenRig writes
+   *  the seat's AGENTS.md and stub state there (workspaces-caj: the TUI harness's fixture rig wrote them into the repo). */
+  cwd?: string,
 ): Promise<RigResult> {
   // execFile replaces the environment wholesale — drop undefined values so a
   // scrubbed (deleted) var never leaks back in as the literal string "undefined".
@@ -99,7 +102,7 @@ export function runRig(
     execFile(
       "node",
       [rigBin, ...args],
-      { env: cleanEnv, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 },
+      { env: cleanEnv, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, ...(cwd === undefined ? {} : { cwd }) },
       (err, stdout, stderr) => {
         const code =
           err && typeof (err as NodeJS.ErrnoException & { code?: number }).code === "number"

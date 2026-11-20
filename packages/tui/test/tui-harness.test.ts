@@ -2,8 +2,8 @@
 // Every row runs the shipped CLI in a private hc core against a private daemon; nothing reaches the account's HOME, config, terminal
 // server or desktop (incident workspaces-ve1). Linux rows read /proc.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { existsSync, readFileSync, readlinkSync } from "node:fs";
-import { isAbsolute, relative } from "node:path";
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import { isAbsolute, join, relative } from "node:path";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 import { canRunTuiHarness, HARNESS_LABEL, processesCarrying, runInBackground, startTuiHarness, TuiHarnessRefused, type TuiHarness } from "./helpers/tui-harness.js";
 
@@ -23,7 +23,10 @@ const environOf = (pid: number): Record<string, string> => Object.fromEntries(
 
 describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fixture rig (workspaces-caj)", () => {
   let h: TuiHarness;
+  /** What the test's own working directory held before the harness started (row f). */
+  let cwdBefore: string[] = [];
   beforeAll(async () => {
+    cwdBefore = readdirSync(process.cwd()).sort();
     h = await startTuiHarness({ cols: 120, rows: 36, topology: TOPOLOGY });
     await h.waitForScreen(/EXPLORER/, SCREEN_WAIT_MS, "the TUI's first screen");
   }, ROW_MS);
@@ -61,6 +64,12 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
       h.core.run(["kill", labelled]);
     }
   }, ROW_MS);
+
+  it("(f) bringing the fixture rig up writes nothing where the test runs: its seats' files land in the scaffold", () => {
+    expect(readdirSync(process.cwd()).sort()).toEqual(cwdBefore);
+    expect(cwdBefore, "positive control: what OpenRig writes into a seat's folder was not there before").not.toContain("AGENTS.md");
+    expect(existsSync(join(h.scaffoldRoot, "seats", "AGENTS.md")), "positive control: the seat's AGENTS.md is in the scaffold").toBe(true);
+  });
 
   it("(e) a wait for a screen that never comes gives up through waitTimedOut, bounded, with the last screen as its evidence", async () => {
     const started = Date.now();
