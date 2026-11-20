@@ -152,7 +152,7 @@ describe("SSE events route", () => {
     const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
     const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "worker" });
     const res = await app.request("/api/events?since=latest", { headers: { "Last-Event-ID": String(e1.seq) } });
-    const events = await readSSEEvents(res, 2);
+    const events = await readSSEEvents(res, 1);   // a stream.ready would come first: the first frame is the replayed event
     expect(events.map((e) => [(JSON.parse(e.data) as { type: string }).type, e.id])).toEqual([["node.added", String(e2.seq)]]);
   });
 
