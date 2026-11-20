@@ -36,6 +36,9 @@ const MIN = 60_000;
 const TOKEN = "hook-token-" + "0k8";
 const REQUEST = "req-second-colour-01";
 
+/** The context the activity routes read, typed, so the test sets it with no cast. */
+type RouteEnv = { Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string; seatQuestions: SeatQuestionService } };
+
 type Questions = Array<{ question: string; header: string; options: Array<{ label: string; description: string }>; multiSelect: boolean }>;
 /** The trial's second question, as the seat's code asked it. */
 const SECOND_COLOUR: Questions = [{
@@ -47,7 +50,7 @@ for (const mode of ["code", "plain"] as const) {
   describe(`workspaces-0k8: a question to the human on a ${mode === "code" ? "Code Mode" : "plain (control)"} seat, across the end of the turn`, () => {
     let db: Database.Database;
     let clock: number;
-    let app: Hono;
+    let app: Hono<RouteEnv>;
     let questions: SqliteSeatQuestionStore;
     let env: Record<string, string>;
     let nodeId: string;
@@ -116,11 +119,12 @@ for (const mode of ["code", "plain"] as const) {
         resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
         emit: () => {}, tell: async () => {}, howToOverride: (seat) => `rig send ${seat}`,
       });
-      app = new Hono();
+      // The context the routes read, typed, so the test sets it with no cast.
+      app = new Hono<RouteEnv>();
       app.use("*", async (c, next) => {
-        c.set("agentActivityStore" as never, activity as never);
-        c.set("activityHookToken" as never, TOKEN as never);
-        c.set("seatQuestions" as never, service as never);
+        c.set("agentActivityStore", activity);
+        c.set("activityHookToken", TOKEN);
+        c.set("seatQuestions", service);
         await next();
       });
       app.route("/api/activity", activityRoutes);
