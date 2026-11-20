@@ -104,9 +104,14 @@ describe("a topology address typed on a page that reads no rigs", () => {
     expect(view.get().lastError).toMatch(/^could not confirm rig "workshop": rigs-summary: daemon read failed: GET \/api\/rigs\/summary → 503/);
   });
 
-  it("control: on Topology with rigs read, an unknown rig still errors at once", async () => {
-    const { view } = await viewOn("topology");
+  // workspaces-6v0 reverses this row's first form ("errors at once", #984): the rig list it held can be a quiet refresh old, so a name it
+  // lacks waits where it was typed for a fresh read, and the error names the absence only after that read answers.
+  it("control: on Topology with rigs read, an unknown rig errors once a fresh read answers", async () => {
+    const { view, read } = await viewOn("topology");
     view.dispatch(parseCommand("rig ghost", view.get().sections));
+    expect(view.get()).toMatchObject({ section: "topology", drill: [], lastError: null, pendingDrill: { resource: "rig", name: "ghost" } });
+    await read();
+    view.dispatch({ type: "resolve-pending" });
     expect(view.get().lastError).toBe('no such rig "ghost"');
     expect(view.get().pendingDrill).toBeFalsy();
   });

@@ -39,7 +39,10 @@ describe("one instance-scoped view-state (PIN 1, FR-12/13)", () => {
     expect(s.get().drill.at(-1)).toEqual({ kind: "agent", name: "dev50.driver" });
     expect(s.get().lastError).toBeNull();
 
+    // workspaces-6v0: a name the held snapshot lacks is read again (the Topology landing's pending address) before it is called absent.
     s.dispatch({ type: "drill", resource: "agent", name: "nobody.here" });
+    expect(s.get().pendingDrill).toMatchObject({ resource: "agent", name: "nobody.here" });
+    s.dispatch({ type: "resolve-pending" });
     expect(s.get().lastError).toMatch(/no such agent "nobody\.here"/);
   });
 

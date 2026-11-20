@@ -470,6 +470,9 @@ export interface PendingDrill {
   name: string;
   target?: ResourceTarget;
   seq: number;
+  /** workspaces-6v0: set when the drill waits where it was typed (the held list lacked the name) rather than on the Topology landing;
+   *  the location it waits at. Leaving that location cancels it. */
+  origin?: string;
 }
 
 export type ViewTab = "table" | "recent" | "overview" | "graph" | "health" | "topology" | "configuration" | "yaml" | "pulse";

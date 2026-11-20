@@ -25,6 +25,9 @@ function erred(command: string): { store: ViewStateStore; snap: FleetSnapshot } 
   store.dispatch(parseCommand(`rig ${LONG_RIG}`));
   expect(store.get().lastError, "the rig opened").toBeNull();
   store.dispatch(parseCommand(command));
+  // workspaces-6v0: a name the held list lacks waits for a fresh read; the TUI resolves it when that read lands (main.ts). These rows
+  // run no read, so resolve as the TUI does once it has: the error then stands where the command was typed.
+  if (store.get().pendingDrill) store.dispatch({ type: "resolve-pending" });
   expect(store.get().lastError, "the command failed").not.toBeNull();
   return { store, snap };
 }
@@ -71,6 +74,7 @@ describe("a command error is shown where the operator is looking, in full, at ev
     store.dispatch({ type: "tab", tab: "pulse" });
     expect(store.get().viewTab, "Pulse is open").toBe("pulse");
     store.dispatch(parseCommand("agent nosuch")); // the error from the command just run, with Pulse showing
+    if (store.get().pendingDrill) store.dispatch({ type: "resolve-pending" }); // workspaces-6v0, as in erred()
     const screen = renderScreen(store.get(), snap, { cols: 80, rows: 24 });
     expect(screen.lines.some((l) => l.includes("PULSE")), "the Pulse screen rendered").toBe(true);
     expect(underCommandBar(screen)).toBe('✗ no such agent "nosuch"');

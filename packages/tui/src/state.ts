@@ -94,14 +94,15 @@ export function createViewState(options: CreateViewStateOptions): ViewStateStore
     const previous = state;
     if (["attention-category", "attention-open", "terminal-preview", "project-select", "jump", "drill", "cross", "tab", "scopes-mission-open", "scopes-open", "health-open", "execution-open", "recent-open", "timezone", "config-category", "config-setting"].includes(action.type)) state = { ...state, file: null, externalUrl: null, recentOpen: null, timeZoneHelp: false, attentionOpen: null, specLaunch: null, ...(state.pendingDrill ? { pendingDrill: null } : {}) };
     state = reduce(state, action, getSnapshot());
-    // A pending address belongs to the Topology landing it opened; leaving it cancels the address.
-    if (state.pendingDrill && (state.section !== "topology" || state.drill.length > 0)) state = { ...state, pendingDrill: null };
+    // A pending address belongs to the Topology landing it opened, or (workspaces-6v0) to the place it was typed; leaving it cancels the address.
+    if (state.pendingDrill && (state.pendingDrill.origin !== undefined ? location(state) !== state.pendingDrill.origin : (state.section !== "topology" || state.drill.length > 0))) state = { ...state, pendingDrill: null };
     // Connections is a side trip from work, including explorer/palette entry.
     if (action.type === "jump" && ![...SYSTEM_SECTIONS, "needs"].includes(action.section) && ![...SYSTEM_SECTIONS, "needs"].includes(previous.section)) state.history = [];
     // A filter changes the current view; clearing it must not add the detail
     // being left back onto history (Escape would then cycle forever). A resolved
-    // address replaces its interim landing, so Back returns where it was typed.
-    else if (!["back", "execution-close", "filter", "resolve-pending"].includes(action.type) && !state.lastError && location(previous) !== location(state)) {
+    // address replaces its interim landing, so Back returns where it was typed; one that waited where it was typed (workspaces-6v0)
+    // had no landing, so its resolution is a move like any other.
+    else if (!["back", "execution-close", "filter"].includes(action.type) && !(action.type === "resolve-pending" && previous.pendingDrill?.origin === undefined) && !state.lastError && location(previous) !== location(state)) {
       state.history = [...(previous.history ?? []), navigationFrame(previous)].slice(-50);
     }
     for (const fn of listeners) fn(state);
@@ -332,7 +333,16 @@ function reduce(state: ViewState, action: Action, snap: FleetSnapshot): ViewStat
         const landing = clearScopeCoordinatesOnSectionChange(state, { ...next, section: "topology", drill: [], runningOf: null });
         return syncSelection({ ...resetContent({ ...landing, filter: state.section === "topology" ? next.filter : "", viewTab: "table" }), healthOpen: null, pendingDrill, pendingSeq: seq }, snap);
       }
-      return applyDrill(state, next, action, snap);
+      const drilled = applyDrill(state, next, action, snap);
+      // workspaces-6v0: the held list can be a quiet refresh old, so a name it lacks may have come up since. Read again before calling
+      // it absent: the drill waits where it was typed (the waiting drill is part of the page key, so it starts a fresh read), and
+      // resolve-pending answers from that read, which never proves absence from an incomplete one.
+      if (resource !== "spec" && drilled.lastError?.startsWith("no such ")) {
+        const seq = (state.pendingSeq ?? 0) + 1;
+        const pendingDrill: PendingDrill = { resource, name: action.name, ...(action.target ? { target: action.target } : {}), seq, origin: location(next) };
+        return { ...next, pendingDrill, pendingSeq: seq };
+      }
+      return drilled;
     }
     case "resolve-pending": {
       const pending = state.pendingDrill;
