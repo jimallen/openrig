@@ -269,11 +269,11 @@ describe("a resumed conversation that changed its id, with the hook's evidence (
   it("workspaces-sl1: resume-stale-generation: the stale generation's id is refused, the seat keeps its own, and delivery says so", async () => {
     // Before sl1 the stale generation's rotated id was written, so delivery found an unverified conversation; now the id is refused
     // and the seat's own conversation is the one in the bound foreground (measured 2026-11-20).
-    const { result, calls, observed } = await sendAfterHook("resume-stale-generation");
-    expect(observed.state).toBe("verified");
-    expect(result.ok).toBe(true);
-    expect(result.warning ?? "").not.toContain("unverified");
-    expect(calls).toEqual(["text", "enter"]);
+    const delivered = await sendAfterHook("resume-stale-generation");
+    expect(delivered.observed.state).toBe("verified");
+    expect(delivered.result).toMatchObject({ ok: true });
+    expect(JSON.stringify(delivered.result)).not.toContain("unverified");
+    expect(delivered.calls).toEqual(["text", "enter"]);
   });
 
   it.each(["clear-sourced", "resume-then-clear", "startup-sourced", "compact-sourced", "resume-no-source",
