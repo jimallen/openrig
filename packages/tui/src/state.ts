@@ -308,7 +308,8 @@ function reduce(state: ViewState, action: Action, snap: FleetSnapshot): ViewStat
     case "filter":
       return state.section === "config"
         ? syncSelection({ ...resetContent({ ...next, filter: action.text, configKey: null, configCategory: "all" }), focusedPane: "content" }, snap)
-        : resetContent({ ...next, filter: action.text, selection: 0 });
+        // workspaces-2si: the cursor stays on the open item when its row is still listed (the first row only when the filter hides it).
+        : syncSelection(resetContent({ ...next, filter: action.text, selection: 0 }), snap);
     case "select": {
       const count = Math.max(action.rowCount ?? Number.MAX_SAFE_INTEGER, 1);
       const target = action.index ?? state.selection + (action.delta ?? 0);
@@ -438,6 +439,26 @@ export function locationKey(state: ViewState): string {
 
 /** ROUND-4 items 2-4: after navigation the explorer highlight lands ON the
  * opened item and STAYS there — auto-expanding whatever level hides it. */
+/** The Explorer row to select after a refresh: the row with the key that was selected (`oldKey`); when that row is gone
+ *  (workspaces-2si: a removed seat), its nearest listed parent (agent → pod → rig → host); else the same index, clamped. */
+export function refreshedSelection(rows: ExplorerRow[], oldKey: string | undefined, selection: number): number {
+  for (const key of oldKey ? [oldKey, ...explorerAncestorKeys(oldKey)] : []) {
+    const index = rows.findIndex(row => row.key === key);
+    if (index >= 0) return index;
+  }
+  return Math.min(selection, Math.max(0, rows.length - 1));
+}
+
+/** The keys of a topology row's parents, nearest first: `agent:H/R/P/A` → `pod:H/R/P`, `rig:H/R`, `host:H`. */
+function explorerAncestorKeys(key: string): string[] {
+  const kinds = ["host", "rig", "pod", "agent"];
+  const colon = key.indexOf(":");
+  const depth = kinds.indexOf(key.slice(0, colon));
+  const parts = key.slice(colon + 1).split("/");
+  if (depth <= 0 || parts.length !== depth + 1) return [];
+  return Array.from({ length: depth }, (_, i) => `${kinds[depth - 1 - i]}:${parts.slice(0, depth - i).join("/")}`);
+}
+
 function syncSelection(state: ViewState, snap: FleetSnapshot): ViewState {
   const expanded = new Set(state.expanded);
   const names = new Map(state.drill.map((seg) => [seg.kind, seg.name]));

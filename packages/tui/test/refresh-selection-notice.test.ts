@@ -3,7 +3,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { launchNodeNotice } from "../src/daemon-client.js";
-import { computeExplorerRows, createViewState, emptySnapshot } from "../src/state.js";
+import { computeExplorerRows, createViewState, emptySnapshot, refreshedSelection } from "../src/state.js";
 import type { FleetSnapshot, ViewStateStore } from "../src/types.js";
 
 // Run the actual background re-anchor block from draw, not a copied select action.
@@ -26,7 +26,7 @@ function redraw(view: ViewStateStore, before: FleetSnapshot, after: FleetSnapsho
   vm.runInNewContext(native, {
     view, snapshot: before, drawnSnapshot: before, drawnScope: "topology", drawnSettled: true,
     live: { snapshot: () => after, load: () => ({ settled: true }) },
-    pageReadKey: () => "topology", computeExplorerRows,
+    pageReadKey: () => "topology", computeExplorerRows, refreshedSelection,
   });
 }
 
@@ -55,14 +55,15 @@ describe("startup guidance through background selection refresh", () => {
     expect(view.get().notice).toContain(warning);
   });
 
-  it("keeps the warning when the selected row disappears and refresh clamps the index", () => {
+  // workspaces-2si: a vanished row's cursor goes to its nearest listed parent (here the host), no longer to the clamped index.
+  it("keeps the warning when the selected row disappears and refresh moves the cursor to its parent", () => {
     const after = snapshot([]);
     const remainingRows = computeExplorerRows(createViewState({ instanceId: "empty" }).get(), after).length;
     const before = snapshot([...Array.from({ length: remainingRows }, (_, i) => `other-${i}`), "target"]);
     const view = selected(before), previousIndex = view.get().selection;
     redraw(view, before, after);
     expect(view.get().selection).toBeLessThan(previousIndex);
-    expect(view.get().selection).toBe(Math.max(0, computeExplorerRows(view.get(), after).length - 1));
+    expect(computeExplorerRows(view.get(), after)[view.get().selection]?.key).toBe("host:fixture");
     expect(view.get().notice).toContain(warning);
   });
 

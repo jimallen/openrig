@@ -8,7 +8,7 @@ import { resolveTimeZone } from "./time.js";
 // keystrokes ARE the keyboard adapter.
 //
 //   openrig-tui [--instance <id>] [--socket <path>] [--url <daemon>] [--demo]
-import { createViewState, computeExplorerRows, emptySnapshot, locationKey } from "./state.js";
+import { createViewState, computeExplorerRows, emptySnapshot, locationKey, refreshedSelection } from "./state.js";
 import { parseCommand } from "./grammar.js";
 import { filterPalette, paletteExecuteLine } from "./commands/palette.js";
 import { COMMAND_REGISTRY, currentCommandContext } from "./commands/registry.js";
@@ -164,8 +164,7 @@ async function run(): Promise<void> {
           ? computeExplorerRows(view.get(), snapshot)[view.get().selection]?.key
           : locationKey(view.get());
         const rows = computeExplorerRows(view.get(), next);
-        const index = oldKey ? rows.findIndex(row => row.key === oldKey) : -1;
-        const selection = index >= 0 ? index : Math.min(view.get().selection, Math.max(0, rows.length - 1));
+        const selection = refreshedSelection(rows, oldKey, view.get().selection);
         if (selection !== view.get().selection) view.dispatch({ type: "select", index: selection, rowCount: rows.length, origin: "refresh" });
       }
       drawnScope = scope; drawnSnapshot = next; drawnSettled = live.load().settled;
