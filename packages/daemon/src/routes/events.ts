@@ -12,9 +12,14 @@ function getEventBus(c: { get: (key: string) => unknown }): EventBus {
 eventsRoute.get("/", (c) => {
   const rigId = c.req.query("rigId"); // Optional — omit for global stream
 
-  const lastEventIdRaw = c.req.header("Last-Event-ID") ?? "0";
-  const lastEventId = parseInt(lastEventIdRaw, 10);
-  const lastSeq = isNaN(lastEventId) ? 0 : lastEventId;
+  const lastEventIdHeader = c.req.header("Last-Event-ID");
+  const lastEventId = parseInt(lastEventIdHeader ?? "0", 10);
+  let lastSeq = isNaN(lastEventId) ? 0 : lastEventId;
+  // workspaces-di2: `since=latest` asks for no history. A client that applies no event as state (the TUI re-reads its routes
+  // on every signal) gains nothing from the whole log on its first connect. The stream starts at the log's newest seq, taken
+  // AFTER subscribing so nothing falls between, and its first frame (`stream.ready`, id = that seq) says the subscription is
+  // live and where a reconnect resumes. A Last-Event-ID (a reconnect) wins: its gap is replayed as usual.
+  const fromLatest = c.req.query("since") === "latest" && lastEventIdHeader === undefined;
 
   const eventBus = getEventBus(c);
 
@@ -45,8 +50,13 @@ eventsRoute.get("/", (c) => {
     });
 
     try {
+      if (fromLatest) {
+        lastSeq = eventBus.latestSeq();
+        maxReplayedSeq = lastSeq;
+        await stream.writeSSE({ id: String(lastSeq), data: JSON.stringify({ type: "stream.ready", seq: lastSeq }) });
+      }
       // 2. Replay missed events from DB
-      const missed = rigId
+      const missed = fromLatest ? [] : rigId
         ? eventBus.replaySince(lastSeq, rigId)
         : eventBus.replayAll(lastSeq);
       for (const event of missed) {

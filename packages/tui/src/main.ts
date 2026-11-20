@@ -22,7 +22,8 @@ import { DaemonClient, launchNodeNotice } from "./daemon-client.js";
 import { hydrateSnapshot } from "./hydrate.js";
 import { createLiveRefresh } from "./live.js";
 import { resolvePendingAddress } from "./pending-address.js";
-import { subscribeActivityEvents } from "./live-events.js";
+import { subscribeEventStream } from "./live-events.js";
+import { fleetSignalOf } from "./daemon-events.js";
 import { execFile } from "node:child_process";
 import { probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit.js";
 import { resolveCrashCartKey, type CrashCartKeyAction } from "./crash-cart/keys.js";
@@ -140,11 +141,13 @@ async function run(): Promise<void> {
   let drawnSnapshot = snapshot;
   let drawnSettled = false;
   let previousPage: { state: ReturnType<typeof view.get>; snapshot: FleetSnapshot } | undefined;
-  let activityEvents: ReturnType<typeof subscribeActivityEvents> | null = null;
+  let changeEvents: ReturnType<typeof subscribeEventStream> | null = null;
   function enableLive(): boolean {
     if (!live || !client || startup?.state.connection !== "up") return false;
     liveEnabled = true;
-    activityEvents ??= subscribeActivityEvents({ open: () => client.openActivityEvents(), onEvent: (event) => { if (event.type.startsWith("proof.")) reviewCache.clear(); void live.invalidate(); }, onStatus: (status) => live.connectionStatus(status) });
+    // workspaces-di2: the daemon's durable change stream (every rig, replay on reconnect), translated by the adapter into the
+    // view's own signals; each one re-reads the routes, none carries state.
+    changeEvents ??= subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf, onEvent: (signal) => { if (signal.kind === "proof") reviewCache.clear(); live.signal(); }, onStatus: (status) => live.connectionStatus(status) });
     return true;
   }
   function commandContext() {
@@ -479,7 +482,7 @@ async function run(): Promise<void> {
     unsubscribeCopyMode();
     process.stdout.write(PASTE_DISABLE + MOUSE_DISABLE + ALT_SCREEN_OFF);
     await socket.close();
-    activityEvents?.close();
+    changeEvents?.close();
     process.exit(0);
   }
   process.stdout.on("resize", draw);

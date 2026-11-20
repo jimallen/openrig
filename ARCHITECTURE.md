@@ -86,7 +86,7 @@ and fails the build on a specifier with no `exports` entry. To share new daemon 
 - **`middleware/auth-bearer-token.ts`.** The bearer-token check for operator write routes, plus
   the loopback and Tailscale bind detection used at startup.
 - **Live updates** go out as server-sent events: `routes/events.ts` uses Hono's `streamSSE`, and
-  the TUI subscribes to `/api/activity/events`.
+  the TUI and the web UI both subscribe to its `/api/events` stream (the TUI with `?since=latest` on a first connect).
 - **State** lives in `$OPENRIG_HOME` (default `~/.openrig`). The database is `openrig.sqlite`
   there (`daemon-db-path.ts`).
 
@@ -100,8 +100,8 @@ and fails the build on a specifier with no `exports` entry. To share new daemon 
 - **MCP.** `createMcpServer(client)` in `packages/cli/src/mcp-server.ts` registers the tools over
   the same `DaemonClient`. `rig mcp serve` (`packages/cli/src/commands/mcp.ts`) runs it on stdio.
 - **TUI.** `packages/tui/src/daemon-client.ts` is its only HTTP module. It reads existing daemon
-  projections, for example `/api/ps`, `/api/rigs/summary` and `/api/queue/list`, and the
-  `/api/activity/events` stream when the daemon offers it. The daemon URL comes from `--url`,
+  projections, for example `/api/ps`, `/api/rigs/summary` and `/api/queue/list`, and listens to the
+  daemon's `/api/events` change stream (`daemon-events.ts` translates each event into a re-read signal). The daemon URL comes from `--url`,
   `OPENRIG_URL`, or `http://127.0.0.1:7433`. Agents can drive a running TUI through its control
   socket (`packages/tui/src/socket-server.ts`).
 - **Web UI.** Served by the daemon from the bundled `ui/dist`.

@@ -116,6 +116,29 @@ export class DaemonClient {
     }
   }
 
+  /** workspaces-di2: open the daemon's durable change stream, `/api/events` (global, every rig). With no `lastEventId`
+   *  (a first connect) it asks for no history (`since=latest`): the stream starts at the log's newest event and says so in its
+   *  first frame. A reconnect sends `Last-Event-ID`, and the daemon replays what the TUI missed while it was gone. Feature-
+   *  detected like openActivityEvents: null for a non-OK or non-event-stream answer; opening failures reject. */
+  async openFleetEvents(lastEventId: string | null): Promise<Response | null> {
+    const controller = new AbortController();
+    const deadline = setTimeout(() => controller.abort(), 5_000);
+    deadline.unref?.();
+    try {
+      const res = await this.fetchImpl(`${this.baseUrl}/api/events${lastEventId === null ? "?since=latest" : ""}`, {
+        headers: { ...this.headers, accept: "text/event-stream", ...(lastEventId === null ? {} : { "last-event-id": lastEventId }) },
+        signal: controller.signal,
+      });
+      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
+        void res.body?.cancel().catch(() => {});
+        return null;
+      }
+      return res;
+    } finally {
+      clearTimeout(deadline);
+    }
+  }
+
   private async get(route: string, fetchImpl = this.fetchImpl): Promise<unknown> {
     const res = await fetchImpl(`${this.baseUrl}${route}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     if (!res.ok) {

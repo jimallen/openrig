@@ -1,0 +1,244 @@
+import { readFileSync } from "node:fs";
+import { createServer, type IncomingHttpHeaders, type Server, type ServerResponse } from "node:http";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DaemonClient } from "../src/daemon-client.js";
+import { fleetSignalKind, fleetSignalOf } from "../src/daemon-events.js";
+import { subscribeEventStream } from "../src/live-events.js";
+import { createLiveRefresh, SIGNAL_COALESCE_MS, STALE_AFTER_MS, QUIET_REFRESH_MS } from "../src/live.js";
+import { emptySnapshot } from "../src/state.js";
+import type { FleetSignal, FleetSnapshot } from "../src/types.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
+
+// workspaces-di2 (+ 9ll, azi): the TUI learned of a stopped seat, a question and its answer, queue items and seat additions
+// only on its 30 s re-read, because its push came from a relay that forwards activity alone. It now listens to the daemon's
+// durable change stream (/api/events), translated into its own signals, and re-reads on each.
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+
+afterEach(() => { vi.useRealTimers(); });
+
+/** Every `type` literal of the daemon's RigEvent union (packages/daemon/src/domain/types.ts), read from source. */
+function rigEventTypes(): string[] {
+  const source = readFileSync(join(repoRoot, "packages/daemon/src/domain/types.ts"), "utf8");
+  const start = source.indexOf("export type RigEvent =");
+  const end = source.indexOf("export type PersistedEvent", start);
+  const body = source.slice(start, end).split("\n").filter((line) => !/^\s*(\/\/|\/\*|\*)/.test(line)).join("\n");
+  const types = new Set<string>();
+  for (const match of body.matchAll(/\btype:\s*((?:"[^"]+"\s*\|?\s*)+)/g))
+    for (const literal of match[1]!.matchAll(/"([^"]+)"/g)) types.add(literal[1]!);
+  return [...types].sort();
+}
+
+describe("the daemon-event adapter (anti-corruption: daemon names in, fleet signals out)", () => {
+  it("names the changes the three beads measured", () => {
+    expect(Object.fromEntries([
+      "session.stopped", "session.status_changed", "seat.fresh_launched",             // di2: a seat's lifecycle
+      "seat.question_held", "seat.question_auto_answered", "seat.attention_cleared",  // 9ll: a question and its answer
+      "queue.created", "queue.updated", "qitem.fallback_routed",                      // azi: queue items
+      "node.added", "node.removed", "rig.expanded", "pod.deleted",                    // azi: seats added and removed
+      "seat.activity_changed", "seat.rung_health", "proof.judged", "proof.sources_changed", // what the old relay carried
+      "stream.ready",
+    ].map((type) => [type, fleetSignalKind(type)]))).toEqual({
+      "session.stopped": "seat-lifecycle", "session.status_changed": "seat-lifecycle", "seat.fresh_launched": "seat-lifecycle",
+      "seat.question_held": "attention", "seat.question_auto_answered": "attention", "seat.attention_cleared": "attention",
+      "queue.created": "queue", "queue.updated": "queue", "qitem.fallback_routed": "queue",
+      "node.added": "membership", "node.removed": "membership", "rig.expanded": "membership", "pod.deleted": "membership",
+      "seat.activity_changed": "activity", "seat.rung_health": "activity", "proof.judged": "proof", "proof.sources_changed": "proof",
+      "stream.ready": "resync",
+    });
+  });
+
+  it("drops no daemon event: every RigEvent type is a signal, and exactly these have no closer name than `other`", () => {
+    const types = rigEventTypes();
+    expect(types.length).toBeGreaterThanOrEqual(100);   // the union was read, not an empty match
+    expect(types).toContain("session.stopped");
+    expect(types.filter((type) => fleetSignalOf({ type }) === null)).toEqual([]);
+    // A new daemon type lands here as a diff: name it (or accept `other`) on purpose.
+    expect(types.filter((type) => fleetSignalKind(type) === "other")).toEqual([
+      "agent.session_identity", "binding.updated", "bundle.created", "chat.message", "classifier.dead", "classifier.lease_acquired",
+      "classifier.lease_expired", "classifier.reclaimed", "continuity.degraded", "continuity.sync", "event.delivery_poisoned",
+      "kernel.agent.degraded", "mission_control.action_executed", "mission_control.cli_drift_detected",
+      "mission_control.notification_failed", "mission_control.notification_sent", "package.install_failed", "package.installed",
+      "package.planned", "package.rolledback", "package.validated", "project.classified", "simulator.erased", "snapshot.created",
+      "stream.emitted", "transport.prompt_override", "view.changed", "watchdog.evaluation_fired", "watchdog.evaluation_skipped",
+      "watchdog.evaluation_terminal", "watchdog.job_registered", "watchdog.job_stopped", "workflow.completed", "workflow.failed",
+      "workflow.instantiated", "workflow.next_qitem_projected", "workflow.resumed", "workflow.revised",
+      "workflow.routing_table_changed", "workflow.step_closed", "workflow_spec.removed",
+    ]);
+  });
+
+  it("a type it does not know is still a change (`other`); a frame that is not an event is nothing", () => {
+    expect(fleetSignalOf({ type: "a.type_from_a_newer_daemon", rigId: "r" })).toEqual({ kind: "other" });
+    expect([fleetSignalOf(null), fleetSignalOf("session.stopped"), fleetSignalOf({}), fleetSignalOf({ type: "" }), fleetSignalOf({ type: 3 })])
+      .toEqual([null, null, null, null, null]);
+  });
+
+  it("carries nothing but the kind: no daemon field reaches the view", () => {
+    expect(fleetSignalOf({ type: "session.stopped", rigId: "r", nodeId: "n", sessionName: "dev-qa@r", seq: 9 })).toEqual({ kind: "seat-lifecycle" });
+  });
+});
+
+describe("the daemon client opens the durable stream", () => {
+  function recording(): { fetchImpl: typeof fetch; calls: Array<{ url: string; headers: Record<string, string> }> } {
+    const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+    const fetchImpl: typeof fetch = (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      calls.push({ url, headers: Object.fromEntries(new Headers(init?.headers).entries()) });
+      return Promise.resolve(new Response("", { headers: { "content-type": "text/event-stream" } }));
+    };
+    return { fetchImpl, calls };
+  }
+
+  it("a first connect asks for no history; a reconnect sends Last-Event-ID and no since", async () => {
+    const { fetchImpl, calls } = recording();
+    const client = new DaemonClient({ baseUrl: "http://daemon.test", fetchImpl });
+    await client.openFleetEvents(null);
+    await client.openFleetEvents("41");
+    expect(calls.map((c) => [c.url, c.headers["last-event-id"] ?? null, c.headers["accept"]])).toEqual([
+      ["http://daemon.test/api/events?since=latest", null, "text/event-stream"],
+      ["http://daemon.test/api/events", "41", "text/event-stream"],
+    ]);
+  });
+
+  it("an answer that is not an event stream disables the leg (null)", async () => {
+    const client = new DaemonClient({ baseUrl: "http://daemon.test", fetchImpl: () => Promise.resolve(new Response("{}", { status: 404 })) });
+    expect(await client.openFleetEvents(null)).toBeNull();
+  });
+});
+
+describe("the change stream resumes where it left off", () => {
+  interface Stream { server: Server; url: string; opens: IncomingHttpHeaders[]; write: (frame: string) => void; drop: () => void }
+  function sse(): Promise<Stream> {
+    return new Promise((resolve) => {
+      const open = new Set<ServerResponse>();
+      const opens: IncomingHttpHeaders[] = [];
+      const server = createServer((req, res) => {
+        opens.push(req.headers);
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        res.write(": open\n\n");
+        open.add(res);
+        req.on("close", () => open.delete(res));
+      });
+      server.listen(0, "127.0.0.1", () => resolve({
+        server, url: `http://127.0.0.1:${(server.address() as { port: number }).port}`, opens,
+        write: (frame) => { for (const res of open) res.write(frame); },
+        drop: () => { for (const res of open) res.destroy(); open.clear(); },
+      }));
+    });
+  }
+  async function until(what: string, cond: () => boolean): Promise<void> {
+    const bound = waitBound(3_000);
+    while (!cond()) {
+      if (bound.expired()) throw waitTimedOut(what, bound);
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+
+  it("a reconnect opens with the id of the last whole frame, never one cut off before its end", async () => {
+    const s = await sse();
+    const seen: FleetSignal[] = [];
+    const sub = subscribeEventStream({ open: (lastEventId) => fetch(`${s.url}/api/events`, { headers: lastEventId === null ? {} : { "last-event-id": lastEventId } }),
+      translate: fleetSignalOf, onEvent: (signal) => seen.push(signal), reconnectDelayMs: 10 });
+    try {
+      await until("the stream opened", () => s.opens.length === 1);
+      expect(s.opens[0]!["last-event-id"]).toBeUndefined();
+      s.write(`id: 7\ndata: ${JSON.stringify({ type: "stream.ready", seq: 7 })}\n\n`);
+      s.write(`id: 8\ndata: ${JSON.stringify({ type: "session.stopped", rigId: "r" })}\n\n`);
+      await until("two signals", () => seen.length === 2);
+      s.write(`id: 9\ndata: ${JSON.stringify({ type: "queue.created" })}`);   // no blank line: the frame never ends
+      await new Promise((r) => setTimeout(r, 50));
+      s.drop();
+      await until("the reconnect", () => s.opens.length === 2);
+      expect(s.opens[1]!["last-event-id"]).toBe("8");
+      expect(seen).toEqual([{ kind: "resync" }, { kind: "seat-lifecycle" }]);
+    } finally { sub.close(); s.server.closeAllConnections(); s.server.close(); }
+  }, 3_000 * MAX_LOAD_SCALE + 5_000);
+
+  it("a frame the adapter does not translate reaches no consumer, and still moves the resume point", async () => {
+    const s = await sse();
+    const seen: FleetSignal[] = [];
+    const sub = subscribeEventStream({ open: (lastEventId) => fetch(`${s.url}/api/events`, { headers: lastEventId === null ? {} : { "last-event-id": lastEventId } }),
+      translate: fleetSignalOf, onEvent: (signal) => seen.push(signal), reconnectDelayMs: 10 });
+    try {
+      await until("the stream opened", () => s.opens.length === 1);
+      s.write(`id: 12\ndata: ${JSON.stringify({ notAnEvent: true })}\n\n`);
+      s.write(`id: 13\ndata: ${JSON.stringify({ type: "node.added" })}\n\n`);
+      await until("one signal", () => seen.length === 1);
+      s.drop();
+      await until("the reconnect", () => s.opens.length === 2);
+      expect(s.opens[1]!["last-event-id"]).toBe("13");
+      expect(seen).toEqual([{ kind: "membership" }]);
+    } finally { sub.close(); s.server.closeAllConnections(); s.server.close(); }
+  }, 3_000 * MAX_LOAD_SCALE + 5_000);
+});
+
+describe("signals re-read the view, coalesced, and staleness is honest", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => { resolve = done; });
+    return { promise, resolve };
+  }
+
+  it("a signal marks the view stale at once; a burst of them is one re-read after the coalescing window", async () => {
+    vi.useFakeTimers();
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
+    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    live.connectionStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    const before = hydrate.mock.calls.length;
+    expect(live.load().stale).toBe(false);
+    for (let i = 0; i < 5; i++) live.signal();
+    expect(live.load().stale).toBe(true);
+    await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS - 1);
+    expect(hydrate.mock.calls.length).toBe(before);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hydrate.mock.calls.length).toBe(before + 1);
+    expect(live.load().stale).toBe(false);
+    live.close();
+  });
+
+  it("a read that began before the stream connected does not clear stale; the read after it does", async () => {
+    const first = deferred<FleetSnapshot>();
+    const second = deferred<FleetSnapshot>();
+    let calls = 0;
+    const hydrate = vi.fn(() => { calls += 1; return calls === 1 ? first.promise : second.promise; });
+    const frames: boolean[] = [];
+    const live = createLiveRefresh({ hydrate, onFrame: () => { if (!live.load().inFlight) frames.push(live.load().stale ?? false); }, now: () => Date.now() });
+    live.connectionStatus("reconnecting");
+    const early = live.refresh();
+    live.connectionStatus("connected");          // the stream is live only from here
+    frames.length = 0;
+    first.resolve(emptySnapshot());
+    await vi.waitFor(() => expect(hydrate).toHaveBeenCalledTimes(2));   // the trailing read, started after the connect
+    expect(frames).toEqual([true]);              // the early read settled, and did not clear stale
+    second.resolve(emptySnapshot());
+    await early;
+    expect(frames).toEqual([true, false]);       // the read after the connect did
+    live.close();
+  });
+
+  it("while the stream is down, even a successful read is stale", async () => {
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
+    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    live.connectionStatus("dropped");
+    await live.refresh();
+    expect(hydrate).toHaveBeenCalled();
+    expect(live.load().stale).toBe(true);
+    live.close();
+  });
+
+  it("an unconfirmed read is stale after one quiet window plus margin, not after a minute", async () => {
+    let now = 1_000_000;
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
+    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => now, setTimeout: () => ({}), clearTimeout: () => {} });
+    await live.refresh();
+    expect(STALE_AFTER_MS).toBe(QUIET_REFRESH_MS + 5_000);
+    now += STALE_AFTER_MS;
+    expect(live.load().stale).toBe(false);
+    now += 1;
+    expect(live.load().stale).toBe(true);
+    live.close();
+  });
+});

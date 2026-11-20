@@ -149,10 +149,21 @@ describe("S19 AM-R18 — the subscription path", () => {
 
   it("NO SECOND ACTIVITY MECHANISM (trace): main wires pushes to live.refresh, and the subscription module derives no activity", () => {
     const main = readFileSync(join(repoRoot, "packages", "tui", "src", "main.ts"), "utf8");
-    expect(main).toContain("subscribeActivityEvents");
+    // workspaces-di2: the push is the daemon's durable change stream, translated by the adapter (was subscribeActivityEvents
+    // on the activity relay); each signal re-reads the routes through the refresh owner
+    expect(main).toContain("subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf");
+    expect(main).toContain("live.signal()");
+    expect(main).toContain('if (signal.kind === "proof") reviewCache.clear();');   // a proof change still drops the review cache
     const mod = readFileSync(join(repoRoot, "packages", "tui", "src", "live-events.ts"), "utf8");
     expect(mod).not.toMatch(/working|idle-at-prompt|terminalActive/); // notification-only: no vocabulary
     expect(mod).not.toMatch(/setInterval/); // no idle timers on the data path
+  });
+
+  it("workspaces-di2: the view's core names no daemon event; only the adapter does", () => {
+    const eventName = /["'`](?:session|queue|qitem|node|seat|proof|rig|pod|inbox|restore|bootstrap|stream)\.[a-z_]*["'`]/;
+    const read = (file: string) => readFileSync(join(repoRoot, "packages", "tui", "src", file), "utf8");
+    expect(read("daemon-events.ts")).toMatch(eventName);   // positive control: the adapter, which owns the names
+    for (const core of ["live-events.ts", "live.ts"]) expect(read(core), core).not.toMatch(eventName);
   });
 });
 

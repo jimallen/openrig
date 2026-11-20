@@ -20,6 +20,11 @@ import type { FleetSnapshot, LoadState, RowFlash } from "./types.js";
 export const FLASH_WINDOW_MS = 600;
 /** One passive whole-snapshot read per quiet daemon sample window. */
 export const QUIET_REFRESH_MS = 30_000;
+/** workspaces-di2: a read is shown as current for at most one quiet window plus this margin; past that, unconfirmed, it is
+ *  stale (was a fixed 60 s, two windows, so one missed confirmation read as fresh for a whole minute). */
+export const STALE_AFTER_MS = QUIET_REFRESH_MS + 5_000;
+/** workspaces-di2: change signals within this window coalesce into one re-read (one daemon transaction emits several). */
+export const SIGNAL_COALESCE_MS = 150;
 
 export interface QuietTimerHandle {
   unref?: () => void;
@@ -44,6 +49,9 @@ export interface LiveRefresh {
    * releases in-flight, keeps the prior snapshot, and the next call retries */
   refresh: () => Promise<void>;
   invalidate: () => Promise<void>;
+  /** workspaces-di2: the daemon reports a change. The view is stale at once; one re-read follows the burst
+   *  (SIGNAL_COALESCE_MS). */
+  signal: () => void;
   connectionStatus: (status: NonNullable<LoadState["connection"]>) => void;
   snapshot: () => FleetSnapshot;
   load: () => LoadState;
@@ -105,6 +113,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     runRefresh = singleFlight(() => expected === generation ? readPage() : Promise.resolve());
   }
   let quietTimer: QuietTimerHandle | null = null;
+  let signalTimer: QuietTimerHandle | null = null;
   let closed = false;
   let refresh: () => Promise<void>;
   const scheduleTimeout = deps.setTimeout ?? ((callback, delayMs) => setTimeout(callback, delayMs));
@@ -162,7 +171,10 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
           if (active === true && prev.get(key) === false) flashes.push({ key, at: now });
       }
       snapshot = next;
-      load.stale = startedAtInvalidation !== invalidation || next.readErrors.length > 0;
+      // workspaces-di2: a view claims to be current only while the change stream that would tell it otherwise is connected
+      // (no stream wired yet, before live starts, is the old behaviour).
+      load.stale = startedAtInvalidation !== invalidation || next.readErrors.length > 0
+        || (load.connection !== undefined && load.connection !== "connected");
       if (!load.stale) lastConfirmedAt = deps.now();
       load.lastSuccessAt = lastConfirmedAt ?? undefined;
     } catch {
@@ -190,19 +202,33 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   return {
     refresh,
     invalidate: () => { invalidation += 1; load.stale = true; return refresh(); },
+    signal: () => {
+      if (closed) return;
+      invalidation += 1;
+      load.stale = true;
+      if (signalTimer !== null) return;   // already coalescing: the pending re-read covers this change too
+      signalTimer = scheduleTimeout(() => { signalTimer = null; void refresh(); }, SIGNAL_COALESCE_MS);
+      signalTimer.unref?.();
+    },
     connectionStatus: (status) => {
       load.connection = status;
       if (status !== "connected") load.stale = true;
-      else void refresh();
+      else {
+        // workspaces-di2: the stream is live from here; a read that began before it may have missed a change, so only a read
+        // that starts now may clear stale.
+        invalidation += 1;
+        void refresh();
+      }
       deps.onFrame();
     },
     snapshot: () => { syncScope(); return snapshot; },
-    load: () => { syncScope(); return { ...load, ...(lastConfirmedAt !== null && deps.now() - lastConfirmedAt > 60_000 ? { stale: true } : {}), ...(unreachable ? { unreachable, stale: true } : {}) }; },
+    load: () => { syncScope(); return { ...load, ...(lastConfirmedAt !== null && deps.now() - lastConfirmedAt > STALE_AFTER_MS ? { stale: true } : {}), ...(unreachable ? { unreachable, stale: true } : {}) }; },
     flashes: () => [...flashes],
     close: () => {
       closed = true;
       controller.abort();
       clearQuietTimer();
+      if (signalTimer !== null) { cancelTimeout(signalTimer); signalTimer = null; }
     },
   };
 }

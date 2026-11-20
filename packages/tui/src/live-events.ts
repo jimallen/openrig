@@ -12,6 +12,17 @@ export interface ActivityEventsSubscription {
   close: () => void;
 }
 
+/** workspaces-di2: the generic change stream. The opener receives the last SSE `id` this subscription has seen (null before
+ *  any), so a reconnect resumes where the stream left off; `translate` is the adapter's anti-corruption step from one parsed
+ *  frame to the consumer's own vocabulary (null: nothing for the consumer), so this module never names a producer's events. */
+export interface SubscribeEventStreamOpts<T> {
+  open: (lastEventId: string | null) => Promise<Response | null>;
+  translate: (data: unknown) => T | null;
+  onEvent: (event: T) => void;
+  onStatus?: (status: "connected" | "dropped" | "reconnecting" | "unavailable") => void;
+  reconnectDelayMs?: number;
+}
+
 export interface SubscribeActivityEventsOpts {
   /** Opens the SSE stream (daemon-client.openActivityEvents). null = leg unavailable —
    *  disable permanently, never retry. Rejection means a temporary open failure. */
@@ -31,17 +42,29 @@ const RECONNECT_CAP_MS = 30_000;
 const MAX_FRAME_CHARS = 1_048_576;
 
 export function subscribeActivityEvents(opts: SubscribeActivityEventsOpts): ActivityEventsSubscription {
+  return subscribeEventStream({
+    open: () => opts.open(),
+    translate: (data) => data as { type: string; seatNodeId?: string; seq?: number },
+    onEvent: opts.onEvent,
+    ...(opts.onStatus ? { onStatus: opts.onStatus } : {}),
+    ...(opts.reconnectDelayMs !== undefined ? { reconnectDelayMs: opts.reconnectDelayMs } : {}),
+  });
+}
+
+export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): ActivityEventsSubscription {
   const baseDelayMs = opts.reconnectDelayMs ?? 1_000;
   let delayMs = baseDelayMs;
   let closed = false;
   let reconnectTimer: NodeJS.Timeout | null = null;
   let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  // The id of the last frame fully received (committed when the frame is dispatched, never from a frame cut off mid-way).
+  let lastEventId: string | null = null;
 
   const connect = async (): Promise<void> => {
     if (closed) return;
     let retry = false;
     try {
-      const res = await opts.open();
+      const res = await opts.open(lastEventId);
       if (closed) {
         await res?.body?.cancel();
         return;
@@ -59,6 +82,7 @@ export function subscribeActivityEvents(opts: SubscribeActivityEventsOpts): Acti
       let skipLF = false;
       let data: string[] = [];
       let dataChars = 0;
+      let frameId: string | null = null;
       const lineReceived = (line: string): void => {
         if (line !== "") {
           // Each data field contributes one line; other SSE fields are framing.
@@ -67,19 +91,25 @@ export function subscribeActivityEvents(opts: SubscribeActivityEventsOpts): Acti
             dataChars += value.length + 1;
             if (dataChars > MAX_FRAME_CHARS) throw new Error("SSE frame too long");
             data.push(value);
+          } else if (line.startsWith("id:") || line === "id") {
+            // SSE: an id holding NULL is ignored; the space after the colon is not part of it.
+            const value = line === "id" ? "" : line.slice(3).replace(/^ /, "");
+            if (!value.includes("\0")) frameId = value;
           }
           return;
         }
         const raw = data.join("\n");
         data = [];
         dataChars = 0;
+        if (frameId !== null) { lastEventId = frameId; frameId = null; }
         if (!raw.trim()) return;
         try {
-          const event = JSON.parse(raw) as { type: string; seatNodeId?: string; seq?: number };
+          const parsed: unknown = JSON.parse(raw);
           // Headers and keepalives can precede another immediate disconnect.
           // Reset only when the stream resumes delivering notifications.
           delayMs = baseDelayMs;
-          opts.onEvent(event);
+          const event = opts.translate(parsed);
+          if (event !== null) opts.onEvent(event);
         } catch {
           // a non-JSON keepalive is framing, not an event
         }

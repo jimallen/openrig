@@ -127,6 +127,35 @@ describe("SSE events route", () => {
     expect(parsed.type).toBe("rig.created");
   });
 
+  // workspaces-di2: a client that wants changes, not history (the TUI re-reads its routes on every signal).
+  it("since=latest: no history; the first frame is stream.ready with the log's newest seq as its id, then live events", async () => {
+    const rig = rigRepo.createRig("r01");
+    eventBus.emit({ type: "rig.created", rigId: rig.id });
+    const newest = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "worker" });
+    const res = await app.request("/api/events?since=latest");
+    setTimeout(() => { eventBus.emit({ type: "node.removed", rigId: rig.id, nodeId: "n1" }); }, 10);
+    const events = await readSSEEvents(res, 2);
+    expect(events.map((e) => (JSON.parse(e.data) as { type: string }).type)).toEqual(["stream.ready", "node.removed"]);
+    expect(events[0]!.id).toBe(String(newest.seq));
+    expect(JSON.parse(events[0]!.data)).toEqual({ type: "stream.ready", seq: newest.seq });
+    expect(Number(events[1]!.id)).toBeGreaterThan(newest.seq);
+  });
+
+  it("since=latest on an empty log starts at 0", async () => {
+    const res = await app.request("/api/events?since=latest");
+    const events = await readSSEEvents(res, 1);
+    expect(events).toEqual([{ id: "0", data: JSON.stringify({ type: "stream.ready", seq: 0 }) }]);
+  });
+
+  it("a Last-Event-ID wins over since=latest: the reconnect's gap is replayed and no stream.ready is sent", async () => {
+    const rig = rigRepo.createRig("r01");
+    const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
+    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "worker" });
+    const res = await app.request("/api/events?since=latest", { headers: { "Last-Event-ID": String(e1.seq) } });
+    const events = await readSSEEvents(res, 2);
+    expect(events.map((e) => [(JSON.parse(e.data) as { type: string }).type, e.id])).toEqual([["node.added", String(e2.seq)]]);
+  });
+
   it("Last-Event-ID replay: connect with header, get missed events from DB", async () => {
     const rig = rigRepo.createRig("r01");
 

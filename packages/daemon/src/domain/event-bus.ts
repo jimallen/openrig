@@ -262,6 +262,12 @@ export class EventBus {
     }
   }
 
+  /** The newest seq in the log (0 when empty): where a subscriber that wants no history starts (`/api/events?since=latest`,
+   *  workspaces-di2). */
+  latestSeq(): number {
+    return this.maxSeq();
+  }
+
   private maxSeq(): number {
     const row = this.db.prepare("SELECT MAX(seq) AS seq FROM events").get() as {
       seq: number | null;

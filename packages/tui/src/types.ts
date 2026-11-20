@@ -653,6 +653,14 @@ export interface HitTarget {
 
 /** S19 round-5 (guard): the refresh owner's honest load lifecycle — the ONLY
  * state the loading spinner may ride (data absence is not a lifecycle fact) */
+/** workspaces-di2: what the fleet view learns from the daemon's change stream, in its own words. A signal carries no state:
+ *  the view re-reads its routes. `resync` is the stream saying it is live (nothing changed yet); `other` is a change the view
+ *  has no closer name for, still re-read. */
+export type FleetSignalKind = "seat-lifecycle" | "membership" | "queue" | "attention" | "activity" | "proof" | "resync" | "other";
+export interface FleetSignal {
+  kind: FleetSignalKind;
+}
+
 export interface LoadState {
   lastSuccessAt?: number;
   /** Oldest successful source retained because its latest read failed. */
