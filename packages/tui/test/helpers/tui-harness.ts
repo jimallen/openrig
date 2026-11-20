@@ -42,6 +42,9 @@ const NEVER_PASSED = /^(DISPLAY|WAYLAND_DISPLAY|DBUS_SESSION_BUS_ADDRESS|XAUTHOR
 
 export class TuiHarnessRefused extends Error {}
 
+/** How long stop() waits for the last of its processes to exit (load-scaled; a caller's test timeout covers it x MAX_LOAD_SCALE). */
+export const STOP_MS = 10_000;
+
 interface TerminalInfo { address: string; argv: string[]; labels: Record<string, string>; created_ms: number; pid?: number | null }
 
 export interface StartTuiHarnessOptions {
@@ -153,6 +156,15 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     if (attachment) await attachment.detach().catch((e: unknown) => errors.push(e));
     if (core) { try { core.cleanup(); } catch (e) { errors.push(e); } }
     await daemon.stop().catch((e: unknown) => errors.push(e));
+    // Nothing of it may outlive it: no process may still carry any of its private roots (a core restarted under the seats' core's
+    // identity outlived its watchdog in a mutant run, workspaces-caj battery C11). Waited for, bounded, and named if it stays.
+    const roots = [scaffold.root, ...(scaffold.hcCore ? [scaffold.hcCore.root] : []), ...(core ? [core.root] : [])];
+    const left = (): number[] => roots.flatMap(processesCarrying);
+    const bound = waitBound(STOP_MS);
+    while (left().length > 0) {
+      if (bound.expired()) { errors.push(waitTimedOut("tui harness: processes still carry its private roots", bound, `pids ${left().join(",")}`)); break; }
+      await new Promise((r) => setTimeout(r, 100));
+    }
     if (errors.length > 0) throw new AggregateError(errors, "tui harness: teardown failed");
   };
   try {
