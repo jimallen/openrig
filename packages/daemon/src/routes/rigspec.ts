@@ -270,6 +270,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       cwdOverride,
       fsOps,
       skillsRoot: podInstantiator.resolveSkillsRoot?.(),
+      ...podInstantiator.catalogJudge?.(),
       exec,
       probeSeatRuntime: podInstantiator["deps"]?.probeSeatRuntime,
     });

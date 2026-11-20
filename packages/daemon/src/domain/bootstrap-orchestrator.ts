@@ -819,6 +819,7 @@ export class BootstrapOrchestrator {
           ...(projectRig.kind === "project_rig" ? { cwdsCreatedByLaunch: projectRig.workspaceDirs } : {}),
           fsOps: podInstantiator["deps"].fsOps,
           skillsRoot: podInstantiator.resolveSkillsRoot?.(),
+          ...podInstantiator.catalogJudge?.(),
           exec: execFn,
           probeSeatRuntime: podInstantiator["deps"].probeSeatRuntime,
         });

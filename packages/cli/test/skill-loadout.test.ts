@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { skillCommand } from "../src/commands/skill.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 describe("rig skill loadout", () => {
   let root: string;
@@ -47,10 +48,18 @@ describe("rig skill loadout", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
+  it("workspaces-n31: as shipped (no path judge given), the command judges the catalog root and refuses one under /tmp, named", async () => {
+    await skillCommand().parseAsync(["node", "rig", "loadout", "--runtime", "codex", "--cwd", project]);
+    expect(process.exitCode).toBe(1);
+    expect(errors.join("\n")).toMatch(/^catalog_root_unprotected: the managed skill catalog root .* is not protected: .* is writable by group or others/m);
+    expect(errors.join("\n")).toContain(catalog);
+    expect(existsSync(join(project, ".agents", "skills"))).toBe(false); // nothing projected
+  });
+
   it("inspects and applies one deterministic three-selector loadout", async () => {
     const run = async (apply: boolean) => {
       logs.length = 0;
-      const cmd = skillCommand();
+      const cmd = skillCommand(undefined, { catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT });
       await cmd.parseAsync([
         "node", "rig", "loadout", "--runtime", "codex", "--cwd", project,
         "--topology", "topology-skill", "--json", ...(apply ? ["--apply"] : []),
@@ -82,7 +91,7 @@ describe("rig skill loadout", () => {
     const run = async (...topology: string[]) => {
       errors.length = 0;
       process.exitCode = undefined;
-      await skillCommand().parseAsync(["node", "rig", "loadout", "--runtime", "codex", "--cwd", project, ...topology, "--apply"]);
+      await skillCommand(undefined, { catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT }).parseAsync(["node", "rig", "loadout", "--runtime", "codex", "--cwd", project, ...topology, "--apply"]);
     };
 
     await run();
@@ -99,7 +108,7 @@ describe("rig skill loadout", () => {
   });
 
   it("rejects an incompatible runtime before touching the target", async () => {
-    const cmd = skillCommand();
+    const cmd = skillCommand(undefined, { catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT });
     await cmd.parseAsync(["node", "rig", "loadout", "--runtime", "terminal", "--cwd", project]);
     expect(process.exitCode).toBe(1);
     expect(errors).toEqual(["invalid_runtime: --runtime must be claude-code or codex"]);

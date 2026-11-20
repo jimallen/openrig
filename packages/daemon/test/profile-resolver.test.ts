@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -8,6 +8,14 @@ import { parseAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest
 import type { AgentSpec, RigSpec, RigSpecPod, RigSpecPodMember, StartupBlock } from "../src/domain/types.js";
 import type { ResolvedAgentSpec, ResourceCollision } from "../src/domain/agent-resolver.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
+
+// workspaces-n31: skill discovery, passed through unchanged and counted, so a row can show the catalog root is judged before discovery
+// reads anything in it (the root is also discovery's shared library).
+const discovery = vi.hoisted(() => ({ calls: 0 }));
+vi.mock("../src/domain/skill-discovery.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/domain/skill-discovery.js")>();
+  return { ...real, discoverSkillsForRuntime: (...args: Parameters<typeof real.discoverSkillsForRuntime>) => { discovery.calls += 1; return real.discoverSkillsForRuntime(...args); } };
+});
 
 function makeSpec(overrides?: Partial<AgentSpec>): AgentSpec {
   return {
@@ -832,17 +840,17 @@ describe("managed catalog selection composition", () => {
         resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
         profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
       });
-      const result = resolveNodeConfig(makeCtx({
-        baseSpec: makeResolved(spec, root),
-        member: makeMember({ cwd: root, runtime: "codex" }),
-        skillsRoot: catalog,
-        systemSkills: ["system-skill"],
-        homedir: join(root, "home"),
-      }));
+      const ctx = { baseSpec: makeResolved(spec, root), member: makeMember({ cwd: root, runtime: "codex" }), skillsRoot: catalog, systemSkills: ["system-skill"], homedir: join(root, "home") };
+      discovery.calls = 0;
+      const result = resolveNodeConfig(makeCtx(ctx));
       expect(result.ok).toBe(false);
       if (result.ok) return;
       expect(result.errors.join("\n")).toMatch(/^catalog_root_unprotected: the managed skill catalog root .* is not protected: .* is writable by group or others/m);
       expect(result.errors.join("\n")).toContain(catalog);
+      expect(discovery.calls, "discovery never ran: nothing in the refused root was read").toBe(0);
+      // Control: the same member with the root left unjudged reaches discovery, so the zero above is the judge's doing.
+      resolveNodeConfig(makeCtx({ ...ctx, catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT }));
+      expect(discovery.calls).toBeGreaterThan(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

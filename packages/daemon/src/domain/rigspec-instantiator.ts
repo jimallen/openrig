@@ -538,7 +538,7 @@ export class PodRigInstantiator {
   }
 
   /** The catalog root's path judge, for every context that resolves a skill loadout (workspaces-n31). */
-  private catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo } {
+  catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo } {
     return this.deps.catalogPathJudgeIo ? { catalogPathJudgeIo: this.deps.catalogPathJudgeIo } : {};
   }
 

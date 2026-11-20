@@ -10,6 +10,7 @@ import {
   resolveSkillLoadout,
   type SkillRuntime,
 } from "@openrig/daemon/skill-loadout";
+import type { PathJudgeIo } from "@openrig/daemon/skill-loadout";
 
 interface AuditFinding {
   class: string;
@@ -42,7 +43,8 @@ interface AuditResponse {
   error?: string;
 }
 
-export function skillCommand(depsOverride?: StatusDeps): Command {
+/** `options.catalogPathJudgeIo` (workspaces-n31): the catalog root's path judge; the real one (node:fs) unless a test passes another. */
+export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJudgeIo?: PathJudgeIo }): Command {
   const cmd = new Command("skill").description("Skill management and audit");
   const getDeps = () => depsOverride ?? { lifecycleDeps: realDeps(), clientFactory: (url: string) => new DaemonClient(url) };
 
@@ -76,7 +78,7 @@ export function skillCommand(depsOverride?: StatusDeps): Command {
         .map((id) => id.trim())
         .filter(Boolean);
       const catalogRoot = String(new ConfigStore().resolveWithSource("skills.root").value);
-      const resolved = resolveSkillLoadout({ catalogRoot, topologySkills, projectRoot });
+      const resolved = resolveSkillLoadout({ catalogRoot, topologySkills, projectRoot, ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}) });
       if (!resolved.ok) {
         if (opts.json) console.log(JSON.stringify(resolved, null, 2));
         else for (const error of resolved.errors) console.error(`${error.code}: ${error.message}`);

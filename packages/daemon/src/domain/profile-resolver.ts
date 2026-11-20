@@ -12,7 +12,7 @@ import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
-import { inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "./skill-catalog.js";
+import { CATALOG_ROOT_FIX, catalogRootProblem, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "./skill-catalog.js";
 import { resolvePluginPath } from "./projection-planner.js";
 
 // -- Types --
@@ -160,6 +160,12 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     ? nodePath.resolve(ctx.cwdOverride)
     : resolveAuthoredCwd(member.cwd, ctx.specRoot || null);
 
+  // workspaces-n31: the managed catalog root is also discovery's shared library (below), so it is judged before anything in it is read,
+  // a SKILL.md by discovery included: a root another user could change is refused, named, and nothing from it reaches the pool.
+  const catalogRoot = ctx.skillsRoot ?? nodePath.join(ctx.homedir ?? osHomedir(), ".openrig", "skills");
+  const unprotectedCatalog = catalogRootProblem(catalogRoot, ctx.catalogPathJudgeIo);
+  if (unprotectedCatalog) return { ok: false, errors: [`catalog_root_unprotected: ${unprotectedCatalog}. ${CATALOG_ROOT_FIX}`] };
+
   // 2b. Augment the pool with filesystem-discovered skills. Rig-local
   // resources.skills (already in the pool from buildResourcePool) win
   // over discovered same-id entries. Most-specific-wins precedence:
@@ -200,7 +206,6 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // topology selector (profile.uses.skills). System comes from catalog.yaml;
   // project comes from project.yaml install.skills. Topology resources that
   // are not catalog-managed retain the established AgentSpec/local behavior.
-  const catalogRoot = ctx.skillsRoot ?? nodePath.join(ctx.homedir ?? osHomedir(), ".openrig", "skills");
   const catalogResult = resolveSkillLoadout({
     catalogRoot,
     ...(ctx.systemSkills !== undefined ? { systemSkills: ctx.systemSkills } : {}),

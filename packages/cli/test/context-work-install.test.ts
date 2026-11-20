@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
 import { applyExitOverride } from "../src/cli-error.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
   return new Promise(async (resolve) => {
@@ -29,7 +30,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs
 function makeCommand(): Command {
   const command = new Command();
   command.exitOverride();
-  command.addCommand(contextCommand());
+  command.addCommand(contextCommand(undefined, { catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT }));
   applyExitOverride(command);
   return command;
 }

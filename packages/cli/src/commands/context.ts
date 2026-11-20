@@ -38,6 +38,7 @@ import {
   type ReconcileSkillLoadoutResult,
   type SkillLoadout,
 } from "@openrig/daemon/skill-loadout";
+import type { PathJudgeIo } from "@openrig/daemon/skill-loadout";
 import { realDeps } from "./daemon.js";
 import { prepareDaemonAutoStart } from "../daemon-auto-start.js";
 import { readOpenRigEnv } from "../openrig-compat.js";
@@ -238,7 +239,8 @@ async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<Con
   return matches[0]!;
 }
 
-export function contextCommand(depsOverride?: StatusDeps & { preflightExec?: (cmd: string) => Promise<string> }): Command {
+/** `options.catalogPathJudgeIo` (workspaces-n31): the catalog root's path judge; the real one (node:fs) unless a test passes another. */
+export function contextCommand(depsOverride?: StatusDeps & { preflightExec?: (cmd: string) => Promise<string> }, options?: { catalogPathJudgeIo?: PathJudgeIo }): Command {
   const cmd = new Command("context")
     .description("Browse, preview, compose, and manage operator-authored context packs")
     .addHelpText("after", `
@@ -314,6 +316,7 @@ Examples:
       if (opts.runtime) {
         const topologySkills = (opts.topology ?? "").split(",").map((id) => id.trim()).filter(Boolean);
         const resolvedSkills = resolveSkillLoadout({
+          ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}),
           catalogRoot: String(store.resolveWithSource("skills.root").value),
           systemSkills: result.systemWorld.skills,
           topologySkills,
