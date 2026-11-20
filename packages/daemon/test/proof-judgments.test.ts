@@ -13,6 +13,7 @@ import type { EventBus } from "../src/domain/event-bus.js";
 import { Hono } from "hono";
 import { proofRoutes } from "../src/routes/proof.js";
 import { readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, type JudgeInput } from "../src/domain/proof/judgments.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const fixtures: string[] = [];
 afterEach(() => { for (const p of fixtures.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
@@ -297,6 +298,27 @@ describe("retained authority negative controls", () => {
   });
 });
 
+/**
+ * workspaces-9iy: the slow step of the real-process tests is a worker's boot (node --import tsx), not the publication: measured at
+ * 1.3 s at load 16 on 20 cores, and with 24 copies of the concurrent-correction test running at once (load 25 to 40) its four boots, one
+ * after another, took 15.6 to 20 s, and 3 of the 24 hit vitest's 20 s. Each boot is now a load-scaled wait that gives up with its evidence,
+ * the two workers of a pair boot together, and the tests' timeout covers two boots in sequence plus their requests at the load ceiling.
+ */
+const WORKER_READY_MS = 10_000;
+const REAL_PROCESS_TEST_MS = (2 * WORKER_READY_MS + 10_000) * MAX_LOAD_SCALE;
+async function ready(child: ChildProcess, what: string): Promise<void> {
+  const bound = waitBound(WORKER_READY_MS);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(waitTimedOut(`${what} did not report ready`, bound)), bound.ms); });
+  try { await Promise.race([once(child, "message"), late]); } finally { clearTimeout(timer); }
+}
+/** Boots two workers together; if either fails to come up, the other is stopped before the error is thrown. */
+async function workerPair(f: ReturnType<typeof fixture>, x: JudgeInput, y: JudgeInput): Promise<[ChildProcess, ChildProcess]> {
+  const [p, q] = await Promise.allSettled([worker(f, x), worker(f, y)]);
+  if (p.status === "fulfilled" && q.status === "fulfilled") return [p.value, q.value];
+  for (const b of [p, q]) if (b.status === "fulfilled") await kill(b.value);
+  throw p.status === "rejected" ? p.reason : q.status === "rejected" ? q.reason : new Error("unreachable");
+}
 async function worker(f: ReturnType<typeof fixture>, input: JudgeInput, crash: "before" | "after" | "stale-read" | "write-error" | "fsync-error" | null = null) {
   const module = new URL("../src/domain/proof/judgments.ts", import.meta.url).href;
   const script = `
@@ -335,7 +357,8 @@ async function worker(f: ReturnType<typeof fixture>, input: JudgeInput, crash: "
     }); process.send({ ready: true });
   `;
   const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], { stdio: ["ignore", "ignore", "pipe", "ipc"] });
-  await once(child, "message"); return child;
+  try { await ready(child, "a proof worker (node --import tsx)"); } catch (error) { child.kill("SIGKILL"); throw error; }
+  return child;
 }
 async function request(child: ChildProcess) {
   const reply = once(child, "message"); child.send!("go"); return (await reply)[0];
@@ -344,7 +367,7 @@ async function kill(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
   const exited = once(child, "exit"); child.kill("SIGKILL"); await exited;
 }
-describe("real process publication and recovery", () => {
+describe("real process publication and recovery", { timeout: REAL_PROCESS_TEST_MS }, () => {
   for (const phase of ["write-error", "fsync-error"] as const) it(`cleans owned temporary receipts after repeated ${phase} failures`, async () => {
     const f = fixture(), input = f.input(), child = await worker(f, input, phase);
     const home = join(f.alpha, "proof", "judgments");
@@ -369,13 +392,13 @@ describe("real process publication and recovery", () => {
     expect(fs.readdirSync(home)).toEqual(["00000001.md", "00000002.md"]);
   });
   it("publishes one concurrent correction and replays duplicate acceptance safely", async () => {
-    const f = fixture(), first = f.judge(), a = await worker(f, f.input(undefined, "reject")), b = await worker(f, f.input(undefined, "withdraw"));
+    const f = fixture(), first = f.judge(), [a, b] = await workerPair(f, f.input(undefined, "reject"), f.input(undefined, "withdraw"));
     try {
       const replies = await Promise.all([request(a), request(b)]), winner = replies.find(r => r.result)!.result;
       expect(replies.find(r => r.error)!.error).toBe("revision_conflict");
       expect(winner.judgment.previous).toBe(first.judgment.id);
       expect(readSliceReadiness(f.alpha).items[0]!.judgment!.id).toBe(winner.judgment.id);
-      const input = { ...f.input(), replace: true }, c = await worker(f, input), d = await worker(f, input);
+      const input = { ...f.input(), replace: true }, [c, d] = await workerPair(f, input, input);
       try {
         const duplicates = await Promise.all([request(c), request(d)]), receipt = duplicates.find(r => r.result)!.result.judgment;
         expect(f.judge(input).judgment.id).toBe(receipt.id);
