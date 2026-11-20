@@ -215,9 +215,13 @@ describe("Session routes", () => {
     });
 
     const body = await res.json();
-    // Without a usable snapshot, launchNodeSubset returns no_usable_snapshot
+    // It reaches the restore path (launchNodeSubset). With no usable snapshot the route now takes one of the rig as it is now
+    // (workspaces-sue), and a seat that was never launched has nothing to capture: refused with the eligibility blockers.
+    expect(res.status).toBe(409);
     expect(body.ok).toBe(false);
-    expect(body.code).toBe("no_usable_snapshot");
+    expect(body.code).toBe("startup_source_unavailable");
+    expect(body.message).toContain("no persisted sessions to rehydrate");
+    expect(body.message).toContain("node dev.impl is pod-aware but has no persisted startup context");
   });
 
   // OPR.0.4.3.28 correction — INVERT fail-closed-on-unknown. A failed tmux liveness probe is

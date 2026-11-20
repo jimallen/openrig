@@ -1,4 +1,6 @@
 import { inventoryCaptureOptions, type ShadowCapture } from "../domain/shadow-capture.js";
+import type { SnapshotCapture } from "../domain/snapshot-capture.js";
+import { captureCurrentStateForSeat } from "../domain/rehydrate-eligibility.js";
 import { Hono } from "hono";
 import { observeInventoryHandler } from "../domain/request-phase-observer.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
@@ -279,7 +281,18 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     if (!restoreOrchestrator) {
       return c.json({ ok: false, code: "internal_error", error: "Restore orchestrator not available" }, 500);
     }
-    const result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: body.snapshotId, ...(await resumeLaunchOpts(c)) });
+    let result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: body.snapshotId, ...(await resumeLaunchOpts(c)) });
+    // workspaces-sue: a seat stopped with rig seat stop in a rig never taken down has no rig snapshot (only rig down takes one).
+    // With none named and none usable, take the rig as it is now (the startup route's auto-rehydrate) and restore this one seat
+    // from it: a seat that can resume resumes; one that cannot gets the decision rig down's snapshot would give it.
+    if (!result.ok && result.code === "no_usable_snapshot" && !body.snapshotId) {
+      const snapshotCapture = c.get("snapshotCapture" as never) as SnapshotCapture | undefined;
+      if (!snapshotCapture) return c.json({ ok: false, code: "internal_error", error: "Snapshot capture not available" }, 500);
+      const captured = captureCurrentStateForSeat(rigRepo.db, snapshotCapture, rig, node);
+      if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
+      for (const warning of captured.warnings) console.warn(`[launch] ${warning}`);
+      result = await restoreOrchestrator.launchSingleNode(rigId, node.logicalId, { snapshotId: captured.snapshot.id, ...(await resumeLaunchOpts(c)) });
+    }
     if (!result.ok) {
       return c.json(result, narrowLaunchErrorStatus(result.code));
     }

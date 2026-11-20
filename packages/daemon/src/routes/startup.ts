@@ -20,7 +20,7 @@ import type { Node, RigWithRelations } from "../domain/types.js";
 import { defaultProbeRuntimes } from "../domain/kernel-boot.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, readPreviewContinuity } from "../domain/restore-plan-preview.js";
-import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
+import { captureCurrentStateForSeat, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "../domain/session-name.js";
 import { observeSolePane } from "../domain/pane-binding-observation.js";
 import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
@@ -207,9 +207,10 @@ startupRoutes.post("/:rigId/:logicalId", async (c) => {
     const selectedRig = { ...rig, nodes: [node] };
     let snapshot = currentSnapshot(c, selectedRig);
     if (!snapshot) {
-      const eligibility = assessCurrentStateRehydrateEligibility(repo(c).db, selectedRig);
-      if (!eligibility.ok) return c.json({ ok: false, code: "startup_source_unavailable", message: eligibility.blockers.join("; ") }, 409);
-      snapshot = captureRehydrate(c, rig.rig.id);
+      const captured = captureCurrentStateForSeat(repo(c).db, dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
+      if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
+      for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
+      snapshot = captured.snapshot;
     }
     const forecast = buildRestorePlanPreview(selectedRig, snapshot, collectPreviewSessionRows(repo(c).db, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(repo(c).db, selectedRig), rigAdviceHandleIn(repo(c).db, selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
     if (history.length > 0 && forecast.intendedAction !== "resume-original") return c.json({ ok: false, code: "resume_unavailable", freshAllowed: forecast.freshRequired,

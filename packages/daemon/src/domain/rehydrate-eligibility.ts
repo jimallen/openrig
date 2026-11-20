@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "./active-occupant.js";
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import type { RigWithRelations, Snapshot } from "./types.js";
+import { captureSkippingUnreadable, type SnapshotCapture } from "./snapshot-capture.js";
 
 export interface CurrentStateRehydrateEligibility {
   ok: boolean;
@@ -85,6 +86,9 @@ export function snapshotMatchesCurrentOccupants(
   return true;
 }
 
+/** The blocker for a rig none of whose judged seats has a session that is not exited or superseded. */
+export const NO_PERSISTED_SESSIONS = "rig has no persisted sessions to rehydrate";
+
 /**
  * Determines whether current persisted DB state is sufficient to synthesize a
  * restore snapshot after volatile runtime state (tmux) disappeared.
@@ -112,7 +116,7 @@ export function assessCurrentStateRehydrateEligibility(
   ).all(...rig.nodes.map((node) => node.id)) as Array<{ node_id: string; resume_token: string | null }>;
 
   if (rig.nodes.length > 0 && sessions.length === 0) {
-    blockers.push("rig has no persisted sessions to rehydrate");
+    blockers.push(NO_PERSISTED_SESSIONS);
   }
 
   const sessionByNode = new Map<string, Array<{ resume_token: string | null }>>();
@@ -159,4 +163,27 @@ export function assessCurrentStateRehydrateEligibility(
   }
 
   return { ok: blockers.length === 0, blockers };
+}
+
+/**
+ * workspaces-sue — the snapshot a single-seat relaunch takes when the rig has no usable one (a seat stopped with `rig seat stop` in a
+ * rig never taken down: only rig down snapshots). The rig as it is now, as the startup route has done since it was written
+ * (auto-rehydrate): judged eligible for this one seat first, then captured. The capture reads the rig's rows and writes one
+ * snapshot row and its event; it sends nothing to any seat and changes no session. Refused, with the eligibility blockers, when the
+ * seat's current state cannot be captured faithfully.
+ */
+export function captureCurrentStateForSeat(
+  db: Database.Database,
+  capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
+  rig: RigWithRelations,
+  node: RigWithRelations["nodes"][number],
+): { ok: true; snapshot: Snapshot; warnings: string[] } | { ok: false; code: "startup_source_unavailable"; message: string } {
+  const eligibility = assessCurrentStateRehydrateEligibility(db, { ...rig, nodes: [node] });
+  // A seat whose sessions have all ended (rig seat stop, a runner that exited) has nothing live to rehydrate, yet it is exactly the
+  // seat a relaunch is for: its history is captured, and restore decides from it (resume, or ask for --fresh), starting nothing
+  // otherwise. Only a seat with no session history at all is refused for having none.
+  const hasHistory = !!db.prepare("SELECT 1 FROM sessions WHERE node_id = ? LIMIT 1").get(node.id);
+  const blockers = eligibility.blockers.filter((blocker) => !(hasHistory && blocker === NO_PERSISTED_SESSIONS));
+  if (blockers.length > 0) return { ok: false, code: "startup_source_unavailable", message: blockers.join("; ") };
+  return { ok: true, ...captureSkippingUnreadable(capture, rig.rig.id, "auto-rehydrate") };
 }
