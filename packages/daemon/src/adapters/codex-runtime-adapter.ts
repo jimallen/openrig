@@ -28,6 +28,7 @@ import {
   readCodexThreadIdFromCandidateHomes,
   type ResolveHomeDirByPid,
 } from "../domain/codex-thread-id.js";
+import { isShellForeground } from "../domain/shell-classifier.js";
 import { assessNativeResumeProbe, buildCodexResumeCore, hasCodexUpdateHeader, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
 import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/codex-daemon-support.js";
 import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
@@ -570,7 +571,9 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.settleSeatGate(tmuxSession, resumeToken);
     const textResult = await this.tmux.sendShellCommand(tmuxSession, command, undefined, { asTerminalProgram: true });
     if (!textResult.ok) return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
-    return this.verifyResumeInPane(tmuxSession, resumeToken);
+    // workspaces-jx8: typed into the seat's interactive shell, the resumed Codex takes the foreground as a job, so until it does a
+    // Codex screen is the stopped original's and proves nothing.
+    return this.verifyResumeInPane(tmuxSession, resumeToken, { requireRuntimeForeground: true });
   }
 
   /** A store that cannot be settled must not stop the resume: its records stay, and the next restart settles them. */
@@ -584,11 +587,11 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
   /** launchHarness's resume verification for a resume the caller started itself: dismiss a skippable update
    *  prompt, then require a proven resumed conversation (never process-alive alone). */
-  async verifyResumeInPane(tmuxSession: string, resumeToken: string): Promise<HarnessLaunchResult> {
+  async verifyResumeInPane(tmuxSession: string, resumeToken: string, opts?: { requireRuntimeForeground?: boolean }): Promise<HarnessLaunchResult> {
     const updatePrompt: UpdatePromptAttempt = { handled: false };
     await this.dismissSkippableCodexUpdatePrompt(tmuxSession, updatePrompt);
     if (updatePrompt.failure) return updatePrompt.failure;
-    return this.verifyResumeLaunch(tmuxSession, updatePrompt, { resumeToken });
+    return this.verifyResumeLaunch(tmuxSession, updatePrompt, { resumeToken, requireRuntimeForeground: opts?.requireRuntimeForeground === true });
   }
 
   /** Launch flags shared by fresh, fork and resume, decided once per launch. With `running`, the probed and
@@ -1066,7 +1069,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return undefined;
   }
 
-  private async verifyResumeLaunch(tmuxSession: string, updatePrompt: UpdatePromptAttempt, opts?: { resumeToken?: string }): Promise<HarnessLaunchResult> {
+  private async verifyResumeLaunch(tmuxSession: string, updatePrompt: UpdatePromptAttempt, opts?: { resumeToken?: string; requireRuntimeForeground?: boolean }): Promise<HarnessLaunchResult> {
     const quickAttempts = 6;
     const extendedAttempts = 24;
     const quickSleepMs = 200;
@@ -1120,6 +1123,15 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         probe = {
           status: "inconclusive", code: "awaiting_runtime",
           detail: "Codex resume has not yet reached an interactive conversation in the launch pane.",
+        };
+      }
+
+      // workspaces-jx8: where the resumed Codex must hold the foreground (a resume typed into the seat's shell), a Codex screen under
+      // the shell is the stopped original's, still in the terminal: not proof. Keep waiting, within the same boot wait.
+      if (opts?.requireRuntimeForeground && probe.status === "resumed" && paneCommand !== null && isShellForeground(paneCommand)) {
+        probe = {
+          status: "inconclusive", code: "awaiting_runtime",
+          detail: "The pane's shell is still in the foreground: the resumed Codex has not started, and the Codex screen there is the stopped original's.",
         };
       }
 
