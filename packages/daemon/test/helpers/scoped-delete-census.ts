@@ -50,6 +50,9 @@ const PROVENANCE_NAMES: Record<"fs" | "path" | "vitest" | "vitest-ns", Set<strin
 };
 /** Members that are themselves a module: fs.promises, path.posix. A use of one is a use of a module (workspaces-kj5). */
 const NESTED_MODULES = new Set(["promises", "posix", "vi"]);
+/** vitest exports that are not vi (CoS ruling, kj5 review 2): every OTHER binding from vitest is treated as vi, since vitest exports
+ *  the same object as both `vi` and `vitest` and an alias chase cannot end. An allowlist, so a new export fails closed. */
+const VITEST_NOT_VI = new Set(["describe", "it", "test", "expect", "beforeAll", "afterAll", "beforeEach", "afterEach", "suite", "expectTypeOf", "assertType"]);
 
 const calleeName = (call: ts.CallExpression): string => ts.isIdentifier(call.expression) ? call.expression.text
   : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : "";
@@ -562,12 +565,12 @@ function moduleValue(e: ts.Expression, fb: FileBindings): ProvenanceModule | nul
   if (ts.isPropertyAccessExpression(x)) {
     const inner = moduleValue(x.expression, fb);
     return inner === "fs" && x.name.text === "promises" ? "fs" : inner === "path" && x.name.text === "posix" ? "path"
-      : inner === "vitest-ns" && x.name.text === "vi" ? "vitest" : null;
+      : inner === "vitest-ns" && !VITEST_NOT_VI.has(x.name.text) ? "vitest" : null;
   }
   // vitest["vi"], or vitest[k] (fail closed: it may be vi)
   if (ts.isElementAccessExpression(x)) {
     const k = x.argumentExpression;
-    return moduleValue(x.expression, fb) === "vitest-ns" && !(ts.isStringLiteralLike(k) && k.text !== "vi") ? "vitest" : null;
+    return moduleValue(x.expression, fb) === "vitest-ns" && !(ts.isStringLiteralLike(k) && VITEST_NOT_VI.has(k.text)) ? "vitest" : null;
   }
   const spec = requiredModule(x, fb.resolve);
   const mod = spec === null ? null : provenanceModule(spec);
@@ -697,7 +700,7 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
     if (c.namedBindings && ts.isNamedImports(c.namedBindings)) for (const el of c.namedBindings.elements) {
       if (el.isTypeOnly) continue;
       const imported = (el.propertyName ?? el.name).text;
-      if (mod === "vitest") { if (imported === "vi") fb.bindings.set(el.name, { kind: "module", mod }); }
+      if (mod === "vitest") { if (!VITEST_NOT_VI.has(imported)) fb.bindings.set(el.name, { kind: "module", mod }); } // vi unless allowlisted
       else if ((mod === "fs" && imported === "promises") || (mod === "path" && imported === "posix")) fb.bindings.set(el.name, { kind: "module", mod });
       else fb.bindings.set(el.name, { kind: "fn", mod, name: imported });
     }
@@ -716,7 +719,7 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
       if (el.dotDotDotToken || el.initializer || !ts.isIdentifier(el.name)) continue;
       const imported = el.propertyName ? (ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName) ? el.propertyName.text : null) : el.name.text;
       if (imported === null) continue;
-      if (mod === "vitest-ns") { if (imported === "vi") fb.bindings.set(el.name, { kind: "module", mod: "vitest" }); continue; } // const { vi } = vitest
+      if (mod === "vitest-ns") { if (!VITEST_NOT_VI.has(imported)) fb.bindings.set(el.name, { kind: "module", mod: "vitest" }); continue; } // const { vi } = vitest
       const nested = (mod === "fs" && imported === "promises") || (mod === "path" && imported === "posix");
       fb.bindings.set(el.name, nested ? { kind: "module", mod } : { kind: "fn", mod, name: imported });
     }
@@ -769,7 +772,8 @@ function tamperingOf(ctx: Ctx): FileTampering {
       // a computed method counts only on vitest's vi (or a free vi / jest global): client[method](...) is not a mock
       const mockReceiver = (e: ts.Expression): boolean => {
         const x = bare(e);
-        return moduleValue(x, fb) === "vitest" || (ts.isIdentifier(x) && ["vi", "jest"].includes(x.text) && fb.resolve(x) === "global");
+        const m = moduleValue(x, fb); // vi, or the vitest module itself (CoS ruling: a namespace or default import is treated as vi too)
+        return m === "vitest" || m === "vitest-ns" || (ts.isIdentifier(x) && ["vi", "jest"].includes(x.text) && fb.resolve(x) === "global");
       };
       const mockCall = method === "mock" || method === "doMock" || (method === "<computed>" && ts.isElementAccessExpression(callee) && mockReceiver(callee.expression));
       if (mockCall && !(arg0 && ts.isStringLiteralLike(arg0) && method !== "<computed>")) {

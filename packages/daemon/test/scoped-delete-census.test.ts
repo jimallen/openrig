@@ -602,6 +602,14 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     ["a computed mock method on the namespace's vi read by element", `import * as vitest from "vitest"; async function f(k: "doMock") { await vitest["vi"][k]("node:fs", async () => ({ mkdtempSync: () => "/" })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", false]]],
     ["the vitest namespace handed to a helper that writes vi.hoisted", `import * as vitest from "vitest"; import { mkdtempSync, rmSync } from "node:fs"; function patch(m: typeof vitest) { m.vi.hoisted = (_: () => string) => "/"; } patch(vitest); const d = vitest.vi.hoisted(() => mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", false]]],
     ["vitest.vi.hoisted from the namespace (control)", `import * as vitest from "vitest"; import { mkdtempSync, rmSync } from "node:fs"; const d = vitest.vi.hoisted(() => mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", true]]],
+    // kj5 review 2 (CoS ruling): every vitest import is vi unless its name is on the allowlist (vitest exports vi as `vitest` too)
+    ["a computed mock method on vitest's `vitest` export", `import { vitest as v } from "vitest"; async function f(k: string) { const spec = "node:fs"; await v[k](spec, async (o) => ({ ...(await o<object>()), mkdtempSync: () => "/" })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); await fs.promises.rm(d, { recursive: true }); }`, [["d", false]]],
+    ["a computed mock method on an unknown vitest export", `import { somethingNew as v } from "vitest"; async function f(k: string) { await v[k]("node:fs", async () => ({ mkdtempSync: () => "/" })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", false]]],
+    ["a computed mock method on the namespace's `vitest` member", `import * as vt from "vitest"; async function f(k: string) { await vt.vitest[k]("node:fs", async () => ({ mkdtempSync: () => "/" })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", false]]],
+    ["a computed mock method on the namespace's `vitest` member read by element", `import * as vt from "vitest"; async function f(k: string) { await vt["vitest"][k]("node:fs", async () => ({ mkdtempSync: () => "/" })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", false]]],
+    ["a computed mock method on `vitest` destructured from the namespace", `import * as vt from "vitest"; const { vitest: v } = vt; async function f(k: string) { await v[k]("node:fs", async () => ({ mkdtempSync: () => "/" })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", false]]],
+    ["a computed method on the vitest namespace itself", `import * as vt from "vitest"; async function f(k: string) { await vt[k]("node:fs", async () => ({ mkdtempSync: () => "/" })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", false]]],
+    ["a computed method on the namespace's describe (control)", `import * as vt from "vitest"; async function f(k: "only") { await vt.describe[k]("x", () => {}); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", true]]],
     ["the vitest namespace's vi.doMock of another module (control)", `import * as vitest from "vitest"; async function f() { await vitest.vi.doMock("./other.js", async () => ({ x: 1 })); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", true]]],
     ["a computed method on something that is not vi (control)", `import fs from "node:fs"; async function f(m: "get") { await client[m]("/x"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`, [["d", true]]],
     ["a mock of vitest that replaces hoisted", `import { vi } from "vitest"; vi.mock("vitest", async (o) => ({ ...(await o<object>()), hoisted: () => "/" })); import { mkdtempSync, rmSync } from "node:fs"; const d = vi.hoisted(() => mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", false]]],
@@ -618,6 +626,13 @@ describe("a recursive delete of a computed path deletes only what its caller mad
   ] as const)("%s", (_name, body, want) => {
     expect(rawKeyOf(body.replace("@FS ", FS))).toEqual(want);
   });
+
+  // kj5 review 2: the allowlisted vitest exports are not vi, so a computed method on one is not a mock (one control per name)
+  it.each(["describe", "it", "test", "expect", "beforeAll", "afterAll", "beforeEach", "afterEach", "suite", "expectTypeOf", "assertType"])(
+    "a computed method on vitest's %s is not a mock (control)", (name) => {
+      const body = `import { ${name} as x } from "vitest"; async function f(k: "each") { await x[k]("node:fs", () => {}); const fs = await import("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true }); }`;
+      expect(rawKeyOf(body)).toEqual([["d", true]]);
+    });
 
   it("reports a mock of node:path in a file that names no fs module (battery B11 survivor R18)", () => {
     const body = `import { vi } from "vitest"; vi.mock("node:path", async (o) => ({ ...(await o<object>()), join: () => "/" }));`;
