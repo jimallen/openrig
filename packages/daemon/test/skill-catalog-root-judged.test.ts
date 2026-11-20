@@ -134,7 +134,9 @@ describe("the managed skill catalog root is judged before anything is read from 
 
   it("an OpenRig home that does not resolve holds nothing: every root is judged (fail closed)", () => {
     const { root, catalog } = fixture();
-    expect(catalogRootVerdict(catalog, DEFAULT_PATH_JUDGE_IO, join(root, "no-such-home"))).toMatchObject({ kind: "refused", why: expect.stringContaining(`the managed skill catalog root ${catalog} is not protected`) });
+    const verdict = catalogRootVerdict(catalog, DEFAULT_PATH_JUDGE_IO, join(root, "no-such-home"));
+    expect(verdict.kind).toBe("refused");
+    expect(verdict.kind === "refused" ? verdict.why : "").toContain(`the managed skill catalog root ${catalog} is not protected`);
   });
 
   /** verify-sec2's race: the catalog root does not exist when it is judged, and a catalog appears there right after the judgement. */
