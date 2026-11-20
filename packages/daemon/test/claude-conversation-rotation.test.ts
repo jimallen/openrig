@@ -81,14 +81,14 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     });
     app.route("/api/activity", activityRoutes);
     const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
-    const hook = async (token: string, occurredAt?: string, evidence: { source?: string; generation?: string; resumeLaunch?: string; hookPid?: number; resumeLaunchFirst?: boolean } = {}) => {
+    const hook = async (token: string, occurredAt?: string, evidence: { source?: string; generation?: string; resumeLaunch?: string; hookPid?: number; resumeLaunchFirst?: boolean } = {}, persisted = true) => {
       const response = await app.request("/api/activity/hooks", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openrig-activity-token": "fixture" },
         body: JSON.stringify({ eventFamily: "session_identity", sessionName: name, runtime: "claude-code", sessionId: token, occurredAt, hookPid: 111, ...evidence }),
       });
       expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ tokenPersisted: true });
+      expect(await response.json()).toMatchObject({ tokenPersisted: persisted });
     };
     await hook(original);
     // These mismatched fixtures never rotate: even an initial hook is not proof
@@ -112,7 +112,10 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       // case, a parent whose relay never ran, so the child claims first and only process binding
       // refuses it.
       const resumeLaunchFirst = !(mode === "resume-after-launch-hook" || mode === "resume-in-process-missed-first");
-      await hook(rotated, undefined, { source, generation: mode === "resume-stale-generation" ? "an-earlier-generation" : generation, resumeLaunch, hookPid, resumeLaunchFirst });
+      // workspaces-sl1: a generation this node never registered, while it has a current tenure, is not this occupant's: its id is
+      // refused (resume-identity attribution), so the seat keeps the conversation it has.
+      const stale = mode === "resume-stale-generation";
+      await hook(rotated, undefined, { source, generation: stale ? "an-earlier-generation" : generation, resumeLaunch, hookPid, resumeLaunchFirst }, !stale);
       if (mode === "resume-then-clear" || mode === "resume-clear-resume") await hook(third, undefined, { source: "clear", generation });
       if (mode === "resume-clear-resume") await hook(rotated, undefined, { source: "resume", generation, resumeLaunch });
     } else if (mode !== "unchanged" && !tokenOnly) {
@@ -263,7 +266,17 @@ describe("a resumed conversation that changed its id, with the hook's evidence (
     expect(calls).toEqual(["text", "enter"]);
   });
 
-  it.each(["clear-sourced", "resume-then-clear", "startup-sourced", "compact-sourced", "resume-stale-generation", "resume-no-source",
+  it("workspaces-sl1: resume-stale-generation: the stale generation's id is refused, the seat keeps its own, and delivery says so", async () => {
+    // Before sl1 the stale generation's rotated id was written, so delivery found an unverified conversation; now the id is refused
+    // and the seat's own conversation is the one in the bound foreground (measured 2026-11-20).
+    const { result, calls, observed } = await sendAfterHook("resume-stale-generation");
+    expect(observed.state).toBe("verified");
+    expect(result.ok).toBe(true);
+    expect(result.warning ?? "").not.toContain("unverified");
+    expect(calls).toEqual(["text", "enter"]);
+  });
+
+  it.each(["clear-sourced", "resume-then-clear", "startup-sourced", "compact-sourced", "resume-no-source",
     "resume-no-marker", "resume-other-marker", "resume-after-launch-hook", "resume-clear-resume", "resume-child-missed-parent",
     "resume-in-process-missed-first"] as const)(
     "%s keeps today's warning: the conversation is unverified", async mode => {

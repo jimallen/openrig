@@ -14,9 +14,10 @@ describe("S20 P5 current-occupant observer contract", () => {
     const successor = source("../src/domain/successor-session-launcher.ts");
     const relay = source("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
 
-    expect(registry.match(/reserveOccupantGeneration\(\):/g)).toHaveLength(1);
-    expect(launcher.match(/reserveOccupantGeneration\(\)/g)).toHaveLength(1);
-    expect(handover.match(/reserveOccupantGeneration\(\)/g)).toHaveLength(1);
+    // workspaces-sl1: the reservation is the node's in-flight launch, so it names the node
+    expect(registry.match(/reserveOccupantGeneration\(nodeId: string\):/g)).toHaveLength(1);
+    expect(launcher.match(/reserveOccupantGeneration\(node\.id\)/g)).toHaveLength(1);
+    expect(handover.match(/reserveOccupantGeneration\(node\.id\)/g)).toHaveLength(1);
     expect(launcher).toMatch(/OPENRIG_OCCUPANT_GENERATION:\s*occupantGeneration/);
     expect(successor).toMatch(/OPENRIG_OCCUPANT_GENERATION:\s*input\.occupantGeneration/);
     expect(relay).toMatch(/const generation = firstString\(env\.OPENRIG_OCCUPANT_GENERATION/);

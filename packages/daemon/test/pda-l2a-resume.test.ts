@@ -41,10 +41,12 @@ describe("pda_agent resume tokens", () => {
 
 describe("the activity hook route never sets a pda seat's resume token", () => {
   function app(seatRuntime: string) {
-    const updateResumeToken = vi.fn(() => true);
+    const updateResumeToken = vi.fn((_sessionId: string, _type: string, _token: string, _provenance: string) => true);
     const sessionRegistry = {
       updateResumeToken, resumeTokenMatches: vi.fn(() => false), currentOccupantTenure: vi.fn(() => null),
       armedResumeLaunch: vi.fn(() => null), recordHookSessionIdentity: vi.fn(() => true), db: {},
+      // workspaces-sl1: the route's one write decision; this fake writes as a current-generation hook would
+      recordHookResumeIdentity: vi.fn((input: { sessionId: string; type: string; token: string }) => updateResumeToken(input.sessionId, input.type, input.token, "hook")),
     };
     const store = { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "n", sessionName: "seat@rig", runtime: seatRuntime }) };
     const hono = new Hono();

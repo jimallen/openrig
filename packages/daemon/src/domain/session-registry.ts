@@ -626,30 +626,21 @@ export class SessionRegistry {
     return true;
   }
 
-  /** Record a Claude SessionStart hook's session id, with the evidence of how it began (#1077).
-   *
-   * The write itself follows `updateResumeToken`'s hook rank. The first hook carrying the node's
-   * current occupant generation after OpenRig launched this row with `--resume <T1>` consumes that
-   * launch, whatever its source: only that hook can name T1 as the token it replaced, and only when
-   * it reports `source: "resume"`, a different id, and the launch marker OpenRig put on that
-   * process's command (`OPENRIG_RESUME_LAUNCH=T1`), which a Claude started by hand in the pane does
-   * not carry, and when the caller observed that the hook came from the launched process itself
-   * (`claudeHookFromLaunchedProcess`): a child `claude -p --resume` inherits the marker but is a
-   * different process. The rotation keeps that process (pid and start time), and only it may later
-   * name T1. Any later hook (an in-process `/resume`, a child `claude -p --resume` sharing the
-   * seat's environment, a replacement process) has no launch to name, which leaves today's refusal
-   * in place. */
   /**
    * workspaces-sl1: RESUME-IDENTITY ATTRIBUTION, the invariant this aggregate owns. A session row's resume token is only ever a
-   * conversation id its own occupant reported, and a forked occupant never records an id another row holds. This is the one place
-   * a Claude or Codex hook's id is decided (the hook route is a thin adapter over it):
-   * - a hook naming a SUPERSEDED generation (registered on the node, no longer its current tenure) writes nothing: a retiree's late
-   *   hook never lands on the seat it handed over;
-   * - a forked seat never takes an id another row holds (isForkClaimingHeldToken), whatever the hook names;
-   * - otherwise the write follows its runtime's rules (Claude: recordHookSessionIdentity; others: updateResumeToken at hook rank).
-   * A hook naming the current generation, one not registered yet (a launch's first hook can race its registration, and the relay
-   * never re-sends) or none (a seat OpenRig did not launch) keeps today's write. An unreadable ledger is no evidence of
-   * supersession, so it refuses nothing by itself. Pi and OMP keep their stricter route gates. */
+   * conversation id its own occupant reported, and a forked occupant never records an id another row holds. This is the one place a
+   * Claude or Codex hook's id is decided (the hook route is a thin adapter over it), by where the hook's generation stands
+   * (generationStanding):
+   * - current, or none named (a seat OpenRig did not launch): written by its runtime's rules (Claude: recordHookSessionIdentity;
+   *   others: updateResumeToken at hook rank);
+   * - superseded (a retiree's late hook): written nowhere;
+   * - launching (the node's in-flight launch, not registered yet): held for the registration that consumes it
+   *   (applyHeldLaunchIdentity), written nowhere now;
+   * - foreign (not registered, not in flight, while the node has a current tenure: a launch the daemon forgot or abandoned):
+   *   written nowhere, so a restart mid-launch fails closed;
+   * - unknown (the node has no tenure, or the ledger cannot be read): no evidence either way, written as today.
+   * And whatever the standing, a forked seat never takes an id another row holds. A fork state that cannot be read refuses nothing
+   * by itself. Pi and OMP keep their stricter route gates (workspaces-kpp). */
   recordHookResumeIdentity(input: HookResumeIdentity & { sessionId: string; nodeId: string; generation: string | null }): boolean {
     const standing = input.generation ? this.generationStanding(input.nodeId, input.generation) : "unknown";
     if (standing === "launching") {
@@ -658,10 +649,20 @@ export class SessionRegistry {
       return false;
     }
     if (standing === "superseded" || standing === "foreign") return false;
-    if (this.isForkClaimingHeldToken(input.sessionId, input.type, input.token)) return false;
+    if (this.forkClaimsHeldToken(input.sessionId, input.type, input.token)) return false;
     return input.runtime === "claude-code" && input.claude
       ? this.recordHookSessionIdentity(input.sessionId, input.type, input.token, input.claude)
       : this.updateResumeToken(input.sessionId, input.type, input.token, "hook");
+  }
+
+  /** isForkClaimingHeldToken for the write decision: a fork state that cannot be read (an older schema) is no evidence, so it refuses
+   *  nothing by itself, like an unreadable ledger. */
+  private forkClaimsHeldToken(sessionId: string, type: string, token: string): boolean {
+    try {
+      return this.isForkClaimingHeldToken(sessionId, type, token);
+    } catch {
+      return false;
+    }
   }
 
   /** Where a hook's generation stands on its node:
@@ -682,6 +683,19 @@ export class SessionRegistry {
     }
   }
 
+  /** Record a Claude SessionStart hook's session id, with the evidence of how it began (#1077).
+   *
+   * The write itself follows `updateResumeToken`'s hook rank. The first hook carrying the node's
+   * current occupant generation after OpenRig launched this row with `--resume <T1>` consumes that
+   * launch, whatever its source: only that hook can name T1 as the token it replaced, and only when
+   * it reports `source: "resume"`, a different id, and the launch marker OpenRig put on that
+   * process's command (`OPENRIG_RESUME_LAUNCH=T1`), which a Claude started by hand in the pane does
+   * not carry, and when the caller observed that the hook came from the launched process itself
+   * (`claudeHookFromLaunchedProcess`): a child `claude -p --resume` inherits the marker but is a
+   * different process. The rotation keeps that process (pid and start time), and only it may later
+   * name T1. Any later hook (an in-process `/resume`, a child `claude -p --resume` sharing the
+   * seat's environment, a replacement process) has no launch to name, which leaves today's refusal
+   * in place. */
   recordHookSessionIdentity(
     sessionId: string,
     type: string,
