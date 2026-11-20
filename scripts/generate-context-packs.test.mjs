@@ -725,3 +725,72 @@ test("OUTPUT GUARD: an OPENRIG_PACKS_OUT that is a link is refused, even to an e
     rmSync(base, { recursive: true, force: true });
   }
 });
+
+// workspaces-ny5 (verify-sec review 1): the DEFAULT output is judged exactly like an override. A copy of the generator runs in
+// a temporary repository layout, so its default packages/daemon/context-packs is that layout's, never this checkout's.
+function layoutRepo() {
+  const root = mkdtempSync(join(tmpdir(), "ny5-default-out-"));
+  mkdirSync(join(root, "scripts"));
+  for (const f of ["generate-context-packs.mjs", "mirror-skills.mjs", "internal-leak-scanner.mjs", "internal-tokens.generated.json",
+    "product-public-skills.generated.json", "skill-edge-layout.generated.json"]) writeFileSync(join(root, "scripts", f), readFileSync(join(HERE, f)));
+  symlinkSync(join(REPO, "node_modules"), join(root, "node_modules"));
+  symlinkSync(join(REPO, "docs"), join(root, "docs"));
+  mkdirSync(join(root, "packages", "daemon"), { recursive: true });
+  symlinkSync(join(REPO, "packages", "daemon", "dist"), join(root, "packages", "daemon", "dist"));
+  skill(join(root, "src-skills"), "core/a", { name: "a", description: "A skill.", files: {} });
+  mkdirSync(join(root, "src-static"));
+  const env = { ...process.env, OPENRIG_SKILLS_SOURCE: join(root, "src-skills"), OPENRIG_STATIC_PACKS_SOURCE: join(root, "src-static"), OPENRIG_PACKAGE_VERSION: "0.5.3" };
+  delete env.OPENRIG_PACKS_OUT;
+  const out = join(root, "packages", "daemon", "context-packs");
+  return { root, out, run: () => execFileSync("node", [join(root, "scripts", "generate-context-packs.mjs")], { env, encoding: "utf8", stdio: "pipe" }) };
+}
+
+test("DEFAULT OUTPUT: a regular file at packages/daemon/context-packs is refused and left as it is", () => {
+  const { root, out, run } = layoutRepo();
+  try {
+    writeFileSync(out, "not a folder\n");
+    assert.throws(() => run(), /refusing to replace .*not a real folder/);
+    assert.equal(readFileSync(out, "utf8"), "not a folder\n");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("DEFAULT OUTPUT: a link at packages/daemon/context-packs is refused, and nothing behind it changes", () => {
+  const { root, out, run } = layoutRepo();
+  try {
+    const behind = join(root, "behind");
+    mkdirSync(behind);
+    writeFileSync(join(behind, "keep.txt"), "someone else's\n");
+    symlinkSync(behind, out);
+    assert.throws(() => run(), /refusing to replace .*not a real folder/);
+    assert.ok(lstatSync(out).isSymbolicLink());
+    assert.deepEqual(readdirSync(behind), ["keep.txt"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("DEFAULT OUTPUT: a folder with other contents and no marker is refused, named", () => {
+  const { root, out, run } = layoutRepo();
+  try {
+    mkdirSync(join(out, "old"), { recursive: true });
+    assert.throws(() => run(), /refusing to replace .*holds no \.openrig-generated-context-packs/);
+    assert.deepEqual(readdirSync(out), ["old"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("DEFAULT OUTPUT: written with the marker when absent, then replaced as its own earlier output", () => {
+  const { root, out, run } = layoutRepo();
+  try {
+    run();
+    assert.ok(readdirSync(out).includes(".openrig-generated-context-packs"));
+    writeFileSync(join(out, "stale.txt"), "left by an earlier run");
+    run();
+    assert.equal(existsSync(join(out, "stale.txt")), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

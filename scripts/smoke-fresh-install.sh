@@ -19,6 +19,7 @@ DAEMON_PKG="$REPO_ROOT/packages/daemon/package.json"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/openrig-fresh-install.XXXXXX")"
 PORT="${OPENRIG_SMOKE_PORT:-17555}"
 DAEMON_PID=""
+TARBALL=""  # the file name npm pack printed for THIS run; cleanup removes that file only
 
 cleanup() {
   # Stop the isolated daemon (best-effort) and remove the scratch dir. Never touches a host daemon —
@@ -26,7 +27,13 @@ cleanup() {
   if [ -n "${DAEMON_PID}" ] && kill -0 "${DAEMON_PID}" 2>/dev/null; then
     "${RIG_BIN:-}" daemon stop >/dev/null 2>&1 || kill "${DAEMON_PID}" 2>/dev/null || true
   fi
-  rm -rf "${WORK}" "${CLI_DIR}"/*.tgz 2>/dev/null || true
+  rm -rf "${WORK}" 2>/dev/null || true
+  # workspaces-ny5: only the tarball this run packed, by the exact name npm pack printed (never every *.tgz in the package
+  # folder): a plain file name, a regular file, not a link.
+  case "${TARBALL}" in
+    ""|*/*) ;;
+    *) if [ -f "${CLI_DIR}/${TARBALL}" ] && [ ! -L "${CLI_DIR}/${TARBALL}" ]; then rm -f -- "${CLI_DIR}/${TARBALL}" 2>/dev/null || true; fi ;;
+  esac
 }
 trap cleanup EXIT
 

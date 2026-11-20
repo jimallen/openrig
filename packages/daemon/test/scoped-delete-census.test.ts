@@ -171,7 +171,7 @@ const OTHER_LANGUAGE_REST: Record<string, string> = {
   "scripts/build-testbed-image.sh": "rm -rf only its own CONTEXT=$(mktemp -d) and rm -f its own INPUTS=$(mktemp); docker rm -f of its own container",
   "scripts/install.sh": "deletes nothing",
   "scripts/run-pr-scenarios.sh": "rm -rf only its own CONTEXT=$(mktemp -d); docker rm -f of its own container",
-  "scripts/smoke-fresh-install.sh": "rm -rf only its own WORK=$(mktemp -d) and the CLI package's own *.tgz",
+  "scripts/smoke-fresh-install.sh": "rm -rf only its own WORK=$(mktemp -d), and rm -f only the one tarball this run packed, by the exact name npm pack printed (a plain name, a regular file, not a link)",
   "scripts/vm-bootstrap/two-daemon-start.sh": "deletes nothing: its rm -rf is text in the printed reset instructions (a heredoc), never run",
 };
 
@@ -230,7 +230,7 @@ const LISTED_REST: Record<string, { count: number; why: string }> = {
   "scripts/gate-tiers.mjs|<anonymous>|command": { count: 1, why: `the tier runner's exec; ${RULE2}` },
   "scripts/gate-tiers.mjs|runTier|homes.root": { count: 1, why: "the scratch homes root scratchHomes() makes with mkdtemp for this tier (the parser does not trace it through the conditional)" },
   "scripts/gate-tiers.mjs|spawnSyncStatus|command": { count: 1, why: `runs git and the tier commands; ${RULE2}` },
-  "scripts/generate-context-packs.mjs|main|OUT": { count: 1, why: "the repository's own packages/daemon/context-packs, or, for the OPENRIG_PACKS_OUT test seam, only a folder that is absent, empty or holds this generator's marker (workspaces-ny5: refuseToReplace)" },
+  "scripts/generate-context-packs.mjs|main|OUT": { count: 1, why: "the default packages/daemon/context-packs or the OPENRIG_PACKS_OUT test seam, judged alike: only a folder that is absent, an empty real folder, or a real folder holding this generator's marker (workspaces-ny5: refuseToReplace)" },
   "scripts/generate-context-packs.test.mjs|test(callback)|a.base": { count: 1, why: "scratch()'s mkdtemp base" },
   "scripts/generate-context-packs.test.mjs|test(callback)|b.base": { count: 1, why: "scratch()'s mkdtemp base" },
   "scripts/install.test.mjs|<anonymous>|f.pkg": { count: 1, why: "the fixture package folder inside this test's own mkdtemp root, replaced by a file for the case under test" },
@@ -576,7 +576,7 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(single, "non-recursive forced deletes in the rest of the repository, by file").toEqual(SINGLE_REST);
     expect(tampering, "code in the rest of the repository that may replace a provenance function").toEqual({});
     expect(files, "positive control: the rest of the repository holds code").toBeGreaterThan(100);
-    expect({ recursive, provable: provable.length }, "recursive deletes in the rest of the repository, and how many are provable").toEqual({ recursive: 174, provable: 112 });
+    expect({ recursive, provable: provable.length }, "recursive deletes in the rest of the repository, and how many are provable").toEqual({ recursive: 181, provable: 119 });
   }, 20_000 * MAX_LOAD_SCALE);
 
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
