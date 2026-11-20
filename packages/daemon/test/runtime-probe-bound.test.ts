@@ -151,7 +151,7 @@ function stopAndRelease(dirs: string[], guards: Map<string, FixtureDirGuard>, st
     // removed at afterAll (temp-roots would delete it, and with it the only proof); the error names each one kept.
     const kept = [...failed].filter((dir) => keep(dir));
     if (error instanceof AggregateError && kept.length > 0) {
-      throw new AggregateError(error.errors, `${error.message}; kept on disk for their armed owner-death guards: ${kept.join(", ")}`);
+      throw new AggregateError(error.errors, `${error.message}; kept on disk for their armed owner-death guards: ${kept.join(", ")}`, { cause: error });
     }
     throw error;
   } finally {
