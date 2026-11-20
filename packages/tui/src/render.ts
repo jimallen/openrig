@@ -1432,6 +1432,14 @@ function paneRule(cols: number, explW: number, joint: "top" | "bottom", leftTitl
   return `${leftPart}╋${rightPart}`;
 }
 
+/** workspaces-bw8: the hint bar at a width: whole hints only, and "q quit" (the last) always shown; hints just before it go first. */
+function fitHints(hints: string, cols: number): string {
+  const parts = hints.split(" · ");
+  const quit = parts.pop()!;
+  while (parts.length > 0 && [...parts, quit].join(" · ").length > cols) parts.pop();
+  return [...parts, quit].join(" · ");
+}
+
 function keybindHints(state: ViewState): string {
   if (state.copyMode) return "drag to select/copy · v resume mouse · q quit";
   // Affordance surfaces on REAL scrollability (contentMaxOffset), never gated
@@ -1633,7 +1641,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
   }
 
   lines.push(paneRule(cols, explW, "bottom"));
-  lines.push(pad(keybindHints(state), cols));
+  lines.push(pad(fitHints(keybindHints(state), cols), cols));
   const drillPath = state.drill.map((d) => d.name).join(" → ");
   const readWarn = snap.readErrors.length > 0 ? `  ⚠ ${snap.readErrors.length} read(s) failed: ${snap.readErrors[0]}` : "";
   // Honest first-load lifecycle: while the refresh owner's FIRST hydrate is in
@@ -2023,7 +2031,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   const drillPath = state.drill.map((d) => d.name).join(" → ");
   const readWarn = snap.readErrors.length > 0 ? `  ⚠ ${snap.readErrors.length} read(s) failed: ${snap.readErrors[0]}` : "";
   lines.push(fullReading ? "━".repeat(cols) : paneRule(cols, explW, "bottom"));
-  lines.push(pad(fullReading ? "↑↓ scroll / links · → links · Enter open · Esc Back · refresh · v copy" : keybindHints(state), cols));
+  lines.push(pad(fullReading ? "↑↓ scroll / links · → links · Enter open · Esc Back · refresh · v copy" : fitHints(keybindHints(state), cols), cols));
   lines.push(
     pad(
       `[${state.instanceId}] ${state.section}${drillPath ? " · " + drillPath : ""}${state.lastError ? "  ✗ " + state.lastError : ""}${noticeDetail ? "  ▸ action result above" : state.notice ? "  ▸ " + state.notice : ""}${pendingTag(state)}${readWarn}${state.timeZoneWarning ? " · ⚠ timezone; run timezone" : ""}`,

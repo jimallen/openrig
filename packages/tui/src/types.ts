@@ -696,5 +696,5 @@ export type InputEvent =
   | { type: "char"; ch: string }
   | { type: "key"; key: "up" | "down" | "left" | "right" | "pageup" | "pagedown"; action: Action }
   | { type: "key"; key: "enter"; action: Action }
-  | { type: "key"; key: "backspace" | "escape" | "tab" }
+  | { type: "key"; key: "backspace" | "escape" | "tab" | "ctrl-c" }
   | { type: "mouse"; button: number; x: number; y: number };

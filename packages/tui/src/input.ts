@@ -87,6 +87,8 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
       continue;
     }
     if (ch === "\t") { events.push({ type: "key", key: "tab" }); i += 1; continue; }
+    // workspaces-bw8: stdin is raw, so Ctrl-C arrives as this byte, not as SIGINT; it is the quit key, never a character.
+    if (ch === "\x03") { events.push({ type: "key", key: "ctrl-c" }); i += 1; continue; }
     if (ch === "\r" || ch === "\n") {
       skipLF = ch === "\r";
       events.push({ type: "key", key: "enter", action: { type: "activate" } });

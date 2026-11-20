@@ -493,6 +493,8 @@ async function run(): Promise<void> {
     if (nativeAttached) return;
     for (const ev of events) {
       inputRevision += 1; startup?.interacted();
+      // workspaces-bw8: Ctrl-C quits from anywhere, as q does on an empty line (raw stdin sends it as a byte, not SIGINT).
+      if (ev.type === "key" && ev.key === "ctrl-c") { void shutdown(); return; }
       // The bound endpoint's copy label remains usable in startup/palette/restore
       // contexts, whose input handlers otherwise consume the status-row click.
       if (ev.type === "mouse" && ev.button === 0 && lastScreen) {
