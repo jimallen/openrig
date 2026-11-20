@@ -9,7 +9,7 @@
 import nodePath from "node:path";
 import { untrustedPathProblem, type PathJudgeIo, type UntrustedRule } from "./codex-mcp-servers.js";
 import type { SpecSourceTrust } from "./recorded-spec-source-judge.js";
-import { CATALOG_ROOT_FIX, catalogRootVerdict } from "./skill-catalog.js";
+import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, catalogRootVerdict } from "./skill-catalog.js";
 
 /** The part of a SpecSourceTrust the readiness check judges: the roots only. It never reads a spec, so it takes no SpecSourceFiles
  *  (workspaces-c2w). */
@@ -286,6 +286,31 @@ export function judgeCatalogRoot(root: string, io: PathJudgeIo, openrigHome?: st
   }
 }
 
+/**
+ * The managed skill catalog's git directory, judged as a skill loadout judges it before reading anything (workspaces-g9q): the git
+ * directory, its common directory, every object store it borrows, and the folders above each, owned by you or root and not writable by
+ * group or others, with no link inside. A root that does not exist, or is not in a repository, has no git directory to judge.
+ */
+export function judgeCatalogGit(root: string, io: PathJudgeIo, openrigHome?: string): HostReadinessRow {
+  const name = "skill_catalog_git";
+  let exists = true;
+  try { io.realpath(root); } catch { exists = false; }
+  if (!exists) return { name, status: "pass", message: `The managed skill catalog root ${root} does not exist yet, so it has no git directory to judge.` };
+  const dirs = catalogGitDirs(root);
+  if (!dirs) return { name, status: "pass", message: `The managed skill catalog root ${root} is not in a git repository, so it has no git directory to judge (a skill loadout refuses it on that ground).` };
+  const problem = catalogGitProblem(root, io, openrigHome, dirs);
+  if (problem) {
+    return {
+      name,
+      status: "fail",
+      message: "The managed skill catalog's git directory is not protected, so a skill loadout reads nothing from the catalog (catalog_git_unprotected).",
+      reason: problem,
+      fix: `${CATALOG_GIT_FIX} Then run \`rig doctor\` again.`,
+    };
+  }
+  return { name, status: "pass", message: `The managed skill catalog's git directory ${dirs.gitDir} (common directory ${dirs.commonDir}), every object store it borrows and the folders above them are yours or root's, none is writable by group or others, and none holds a link.` };
+}
+
 /** The remedy for each kind of finding. A location finding (a git work tree, a seat workspaces folder, temp) is never answered
  *  with chmod or chown: modes are not the problem, and the folder may be another tool's (Homebrew's prefix, say). */
 const SPEC_FOLDER_FIX: Record<UntrustedRule, string> = {
@@ -363,7 +388,10 @@ export class HostReadinessService {
       rows.push({ name: "seat_shell", status: "skipped", message: "Skipped (--no-seat-shell): a seat's login shell and its runtime paths were not checked." });
     }
     rows.push(judgeSpecRoots(this.deps.specSourceTrust, this.deps.pathJudgeIo));
-    if (this.deps.catalogRoot) rows.push(judgeCatalogRoot(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.openrigHome));
+    if (this.deps.catalogRoot) {
+      rows.push(judgeCatalogRoot(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.openrigHome));
+      rows.push(judgeCatalogGit(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.openrigHome));
+    }
     return { rows };
   }
 

@@ -254,7 +254,7 @@ describe("the skill catalog root (workspaces-n31): judged by the rule a skill lo
     const service = new HostReadinessService({ terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h",
       ...probes(), pathJudgeIo: judgeIo({ "/srv/skills": { mode: 0o777 } }), catalogRoot: () => "/srv/skills" });
     const { rows } = await service.report({ seatShell: false, runtimes: null });
-    expect(rows.map((r) => [r.name, r.status])).toEqual([["seat_shell", "skipped"], ["spec_source_folders", "pass"], ["skill_catalog_root", "fail"]]);
+    expect(rows.map((r) => [r.name, r.status])).toEqual([["seat_shell", "skipped"], ["spec_source_folders", "pass"], ["skill_catalog_root", "fail"], ["skill_catalog_git", "pass"]]);
   });
 });
 

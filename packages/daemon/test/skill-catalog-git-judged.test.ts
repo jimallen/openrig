@@ -1,0 +1,199 @@
+// workspaces-g9q: a skill loadout judges the catalog's git directory, not only the catalog root (workspaces-n31), before it reads
+// anything. The reader asks git for HEAD, `git status` and committed SKILL.md text, so a git directory another user can write could
+// take a commit the catalog then reads as clean, and a writable .git/config (core.fsmonitor, core.hooksPath) runs that user's
+// command when the reader calls `git status`. Judged by the same owner and mode rule as the root, over the whole git directory and
+// its common directory (a linked worktree keeps objects and refs there), every object store it borrows (objects/info/alternates),
+// and the folders above each. Real git fixtures; the judge reads the real filesystem's Stats, presented as protected except where a
+// row says otherwise (the n31 pattern), so every row holds on any host.
+import { execFileSync } from "node:child_process";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { judgeCatalogGit } from "../src/domain/host-readiness.js";
+import { CATALOG_GIT_FIX, catalogGitProblem, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
+
+const ME = process.getuid?.() ?? 0;
+const OTHER = ME + 4242;
+const roots: string[] = [];
+afterEach(() => {
+  for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args], { encoding: "utf8" }).trim();
+
+/** A committed catalog with one skill, `s1`, at <repo>/skills; the repository at <root>/repo. */
+function fixture(): { root: string; repo: string; catalog: string; gitDir: string } {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "openrig-g9q-")));
+  roots.push(root);
+  const repo = join(root, "repo");
+  const catalog = join(repo, "skills");
+  mkdirSync(join(catalog, "s1"), { recursive: true });
+  writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: []\n");
+  writeFileSync(join(catalog, "s1", "SKILL.md"), "---\nname: s1\ndescription: Use when testing s1.\n---\n\n# s1\n");
+  git(root, "init", "-q", repo);
+  git(repo, "add", ".");
+  git(repo, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture");
+  return { root, repo, catalog, gitDir: join(repo, ".git") };
+}
+
+/** The real filesystem, presented as protected (each entry yours, with no group or other write) except `over`. */
+function presented(over: Record<string, { mode?: number; uid?: number }> = {}): PathJudgeIo {
+  const shown = (read: (p: string) => Stats) => (p: string): Stats => {
+    const st = read(p);
+    const o = over[p];
+    st.uid = o?.uid ?? ME;
+    st.mode = (st.mode & ~0o7777) | (o?.mode ?? (st.mode & 0o7777 & ~0o022));
+    return st;
+  };
+  return { ...DEFAULT_PATH_JUDGE_IO, lstat: shown(lstatSync), stat: shown(statSync), uid: () => ME };
+}
+
+const refusedFor = (result: ReturnType<typeof resolveSkillLoadout>, text: string): void => {
+  expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_git_unprotected" }] });
+  expect(JSON.stringify(result)).toContain(text);
+};
+
+describe("the managed skill catalog's git directory is judged before anything is read from it (workspaces-g9q)", () => {
+  it("control: a catalog whose git directory and every folder above it are protected is read and resolved", () => {
+    const { catalog } = fixture();
+    const result = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.loadout.entries.map((e) => e.id)).toEqual(["s1"]);
+  });
+
+  it("the git directory itself writable by its group is refused, naming it", () => {
+    const { catalog, gitDir } = fixture();
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [gitDir]: { mode: 0o775 } }) }),
+      `${gitDir} is writable by group or others`);
+  });
+
+  it("a folder deep in its object store writable by others is refused (a commit can be written there)", () => {
+    const { catalog, gitDir } = fixture();
+    const head = git(gitDir, "rev-parse", "HEAD");
+    const loose = join(gitDir, "objects", head.slice(0, 2));
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [loose]: { mode: 0o757 } }) }),
+      `${loose} is writable by group or others`);
+  });
+
+  it("its config file writable by its group is refused (core.fsmonitor or core.hooksPath would run another user's command)", () => {
+    const { catalog, gitDir } = fixture();
+    const config = join(gitDir, "config");
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [config]: { mode: 0o664 } }) }),
+      `${config} is writable by group or others`);
+  });
+
+  it("its refs owned by another user are refused, naming the owner", () => {
+    const { catalog, gitDir } = fixture();
+    const heads = join(gitDir, "refs", "heads");
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [heads]: { uid: OTHER } }) }),
+      `${heads} is owned by uid ${OTHER}, not by you or root`);
+  });
+
+  it("a file in it owned by another user is refused (HEAD names the commit the catalog reads)", () => {
+    const { catalog, gitDir } = fixture();
+    const head = join(gitDir, "HEAD");
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [head]: { uid: OTHER } }) }),
+      `${head} is owned by uid ${OTHER}`);
+  });
+
+  it("a link inside it is refused: git would follow it out of the judged folder", () => {
+    const { root, catalog, gitDir } = fixture();
+    const outside = join(root, "elsewhere");
+    mkdirSync(outside);
+    const link = join(gitDir, "info", "exclude-link");
+    symlinkSync(outside, link);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), `${link} is a link`);
+  });
+
+  it("a linked worktree is judged through its common directory too: the main repository's refs writable by its group are refused", () => {
+    const { root, repo, gitDir } = fixture();
+    const tree = join(root, "tree");
+    git(repo, "worktree", "add", "-q", tree);
+    const catalog = join(tree, "skills");
+    const control = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
+    expect(control.ok, "control: the worktree catalog reads when all is protected").toBe(true);
+    const refs = join(gitDir, "refs");
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [refs]: { mode: 0o775 } }) }),
+      `${refs} is writable by group or others`);
+  });
+
+  it("an object store the repository borrows (objects/info/alternates) is judged: writable by its group, it is refused", () => {
+    const { root, catalog, gitDir } = fixture();
+    const lender = join(root, "lender");
+    git(root, "init", "-q", lender);
+    const lent = join(lender, ".git", "objects");
+    writeFileSync(join(gitDir, "objects", "info", "alternates"), `${lent}\n`);
+    const control = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
+    expect(control.ok, "control: a protected lender is fine").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [lent]: { mode: 0o775 } }) }),
+      `${lent} is writable by group or others`);
+  });
+
+  it("a git directory kept apart from the work tree is judged with every folder above it", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "openrig-g9q-")));
+    roots.push(root);
+    const repo = join(root, "repo");
+    const store = join(root, "stores");
+    mkdirSync(store);
+    const gitDir = join(store, "catalog.git");
+    const catalog = join(repo, "skills");
+    mkdirSync(join(catalog, "s1"), { recursive: true });
+    writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: []\n");
+    writeFileSync(join(catalog, "s1", "SKILL.md"), "---\nname: s1\ndescription: Use when testing s1.\n---\n\n# s1\n");
+    git(root, "init", "-q", `--separate-git-dir=${gitDir}`, repo);
+    git(repo, "add", ".");
+    git(repo, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture");
+    expect(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }).ok, "control").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [store]: { mode: 0o777 } }) }),
+      `${store} is writable by group or others`);
+  });
+
+  it("CoS ruling (A) carried over: a git directory that resolves inside the OpenRig home is not judged", () => {
+    const { root, catalog, gitDir } = fixture();
+    const result = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root,
+      pathJudgeIo: presented({ [gitDir]: { mode: 0o777 } }) });
+    expect(result.ok).toBe(true);
+  });
+
+  it("but a worktree inside the OpenRig home whose common directory lies outside it is judged there", () => {
+    const { root, repo, gitDir } = fixture();
+    const home = join(root, "home");
+    mkdirSync(home);
+    const tree = join(home, "tree");
+    git(repo, "worktree", "add", "-q", tree);
+    refusedFor(resolveSkillLoadout({ catalogRoot: join(tree, "skills"), projectSkills: ["s1"], openrigHome: home,
+      pathJudgeIo: presented({ [join(gitDir, "objects")]: { mode: 0o775 } }) }), `${join(gitDir, "objects")} is writable by group or others`);
+  });
+});
+
+describe("rig doctor's skill_catalog_git row judges the same git directory (workspaces-g9q)", () => {
+  it("fails an unprotected git directory, names it, and gives the fix", () => {
+    const { catalog, gitDir } = fixture();
+    const config = join(gitDir, "config");
+    const row = judgeCatalogGit(catalog, presented({ [config]: { mode: 0o666 } }));
+    expect(row).toMatchObject({ name: "skill_catalog_git", status: "fail" });
+    expect(row.message).toContain("catalog_git_unprotected");
+    expect(row.reason).toContain(`${config} is writable by group or others`);
+    expect(row.fix).toContain(CATALOG_GIT_FIX);
+    expect(row.fix).toContain("rig doctor");
+  });
+
+  it("passes a protected git directory, naming it and its common directory", () => {
+    const { catalog, gitDir } = fixture();
+    const row = judgeCatalogGit(catalog, presented());
+    expect(row).toMatchObject({ name: "skill_catalog_git", status: "pass" });
+    expect(row.message).toContain(gitDir);
+  });
+
+  it("passes, and says why, a root that does not exist or is not in a repository (there is no git directory to judge)", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "openrig-g9q-")));
+    roots.push(root);
+    expect(judgeCatalogGit(join(root, "missing"), presented())).toMatchObject({ status: "pass" });
+    expect(judgeCatalogGit(join(root, "missing"), presented()).message).toContain("does not exist yet");
+    mkdirSync(join(root, "plain"));
+    expect(catalogGitProblem(join(root, "plain"), presented())).toBeNull();
+    expect(judgeCatalogGit(join(root, "plain"), presented()).message).toContain("is not in a git repository");
+  });
+});

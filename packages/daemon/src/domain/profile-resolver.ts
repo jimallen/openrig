@@ -12,7 +12,7 @@ import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
-import { catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "./skill-catalog.js";
+import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "./skill-catalog.js";
 import { resolvePluginPath } from "./projection-planner.js";
 
 // -- Types --
@@ -171,6 +171,9 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     const refusal = catalogRootRefusal(rootVerdict, catalogRoot);
     return { ok: false, errors: [`${refusal.code}: ${refusal.message}`] };
   }
+  // workspaces-g9q: and its git directory, which the catalog's reads run git in (an absent root is read by nothing, so has none to judge).
+  const unprotectedCatalogGit = rootVerdict.kind === "absent" ? null : catalogGitProblem(catalogRoot, ctx.catalogPathJudgeIo, ctx.openrigHome);
+  if (unprotectedCatalogGit) return { ok: false, errors: [`catalog_git_unprotected: ${unprotectedCatalogGit}. ${CATALOG_GIT_FIX}`] };
 
   // 2b. Augment the pool with filesystem-discovered skills. Rig-local
   // resources.skills (already in the pool from buildResourcePool) win
@@ -220,6 +223,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     projectRoot: cwd,
     allowMissingTopology: true,
     rootVerdict,
+    gitProblem: unprotectedCatalogGit,   // workspaces-g9q: decided once above, with the same judge and home
   });
   // Discovery reads only the working tree, so it can't find a catalog skill whose folder or SKILL.md was deleted or
   // whose name was edited. A profile skill the catalog skipped for uncommitted content is named below, not missing.

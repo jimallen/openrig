@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
+import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
@@ -881,6 +882,46 @@ describe("managed catalog selection composition", () => {
       }));
       expect(raced).toBe(true); // the skill really is at the root's path now
       expect(result.ok && result.config.selectedResources.skills.some((skill) => skill.effectiveId === "s1")).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("workspaces-g9q: a launch refuses a catalog whose git directory another user could write, before discovery reads it", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "openrig-profile-skill-git-judged-")));
+    try {
+      const catalog = join(root, "skills");
+      mkdirSync(join(catalog, "system-skill"), { recursive: true });
+      execFileSync("git", ["-C", root, "init", "-q"]);
+      writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [system-skill]\n");
+      writeFileSync(join(catalog, "system-skill", "SKILL.md"), "---\nname: system-skill\ndescription: Use when testing.\n---\n\n# s\n");
+      execFileSync("git", ["-C", root, "add", "."]);
+      execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"]);
+      // The real filesystem, shown as protected (yours, no group or other write) except the git directory, writable by its group.
+      const me = process.getuid?.() ?? 0;
+      const gitDir = join(root, ".git");
+      const shown = (read: (p: string) => Stats, open: boolean) => (p: string): Stats => {
+        const st = read(p);
+        st.uid = me;
+        st.mode = (st.mode & ~0o7777) | (open && p === gitDir ? 0o775 : st.mode & 0o7777 & ~0o022);
+        return st;
+      };
+      const judge = (open: boolean): PathJudgeIo => ({ ...DEFAULT_PATH_JUDGE_IO, lstat: shown(lstatSync, open), stat: shown(statSync, open), uid: () => me });
+      const spec = makeSpec({
+        resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
+        profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
+      });
+      const ctx = { baseSpec: makeResolved(spec, root), member: makeMember({ cwd: root, runtime: "codex" }), skillsRoot: catalog, systemSkills: ["system-skill"], homedir: join(root, "home") };
+      discovery.calls = 0;
+      const result = resolveNodeConfig(makeCtx({ ...ctx, catalogPathJudgeIo: judge(true) }));
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.errors.join("\n")).toMatch(/^catalog_git_unprotected: the managed skill catalog's git directory .* is not protected: .* is writable by group or others/m);
+      expect(result.errors.join("\n")).toContain(gitDir);
+      expect(discovery.calls, "discovery never ran: nothing in the refused catalog was read").toBe(0);
+      // Control: the same catalog with its git directory protected reaches discovery.
+      resolveNodeConfig(makeCtx({ ...ctx, catalogPathJudgeIo: judge(false) }));
+      expect(discovery.calls).toBeGreaterThan(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

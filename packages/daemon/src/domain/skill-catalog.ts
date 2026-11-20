@@ -397,6 +397,98 @@ function insideRealHome(real: string, openrigHome: string, io: PathJudgeIo): boo
   return rel === "" || (!rel.startsWith("..") && !nodePath.isAbsolute(rel));
 }
 
+export const CATALOG_GIT_FIX = "Remove group and other write access in the catalog's git directory and every folder above it (chmod -R go-w <git directory>),"
+  + " keep them owned by you or root, and remove any link inside it; the same for an object store it borrows (objects/info/alternates).";
+
+/** A path judge that can also list a folder and read a file: what judging a whole git directory needs (workspaces-g9q). */
+export interface TreeJudgeIo extends PathJudgeIo {
+  readdir(p: string): string[];
+  readFile(p: string): string;
+}
+export const DEFAULT_TREE_JUDGE_IO: TreeJudgeIo = {
+  ...DEFAULT_PATH_JUDGE_IO,
+  readdir: (p) => readdirSync(p),
+  readFile: (p) => readFileSync(p, "utf8"),
+};
+
+/** The git directory and common directory the catalog's reads use, as git itself resolves them (a linked worktree's `gitdir:` file,
+ *  GIT_DIR and the like included); null when the root is not in a repository (the reader refuses that on its own). `rev-parse` runs
+ *  no hook and no fsmonitor, so asking git where its directory is reads nothing another user could have planted. */
+export function catalogGitDirs(catalogRoot: string): { gitDir: string; commonDir: string } | null {
+  try {
+    const [gitDir, commonDir] = execFileSync("git", ["-C", catalogRoot, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n");
+    return gitDir && commonDir ? { gitDir, commonDir } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Every entry under `top`, `top` included: owned by this user or root, nothing writable by group or others, no link. */
+function unprotectedTreeProblem(top: string, what: string, io: TreeJudgeIo): string | null {
+  const uid = io.uid();
+  if (uid === undefined) return null;
+  const pending = [top];
+  while (pending.length > 0) {
+    const p = pending.pop()!;
+    let st: Stats;
+    try { st = io.lstat(p); } catch { return `${what} ${top}: ${p} cannot be inspected`; }
+    if (st.isSymbolicLink()) return `${what} ${top} is not protected: ${p} is a link, which git would follow out of the folder judged`;
+    if (st.uid !== uid && st.uid !== 0) return `${what} ${top} is not protected: ${p} is owned by uid ${st.uid}, not by you or root`;
+    if ((st.mode & 0o022) !== 0) return `${what} ${top} is not protected: ${p} is writable by group or others`;
+    if (st.isDirectory()) {
+      let names: string[];
+      try { names = io.readdir(p); } catch { return `${what} ${top}: ${p} cannot be listed`; }
+      for (const name of names) pending.push(nodePath.join(p, name));
+    }
+  }
+  return null;
+}
+
+/** The object stores an object folder borrows: its info/alternates lines (absolute, or relative to the object folder). */
+function alternatesOf(objects: string, io: TreeJudgeIo): string[] {
+  let text: string;
+  try { text = io.readFile(nodePath.join(objects, "info", "alternates")); } catch { return []; }
+  return text.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"))
+    .map((l) => nodePath.resolve(objects, l.replace(/^"(.*)"$/, "$1")));
+}
+
+/**
+ * Whether the catalog's git directory could be changed by another user (workspaces-g9q). The reader runs git in it: a commit written
+ * there reads as clean, and a writable config can name a command (core.fsmonitor, core.hooksPath) that `git status` runs. Judged by
+ * the owner and mode rule the root has (n31), over the git directory, its common directory (a linked worktree's objects and refs), every
+ * object store borrowed through objects/info/alternates (followed transitively), and the folders above each. Each is judged only when it
+ * resolves outside the OpenRig home (CoS ruling (A)); a worktree inside the home whose common directory lies outside is judged there.
+ * Null when protected, or when the root is not in a repository; the reason otherwise.
+ */
+export function catalogGitProblem(
+  catalogRoot: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string,
+  dirs: { gitDir: string; commonDir: string } | null = catalogGitDirs(catalogRoot),
+): string | null {
+  if (!dirs) return null;
+  const tree: TreeJudgeIo = { ...DEFAULT_TREE_JUDGE_IO, ...io };
+  // Each entry: a folder, what it is, and its object folder (a git directory's objects/, or the borrowed store itself).
+  const queue: Array<[string, string, string]> = [
+    [dirs.gitDir, "the managed skill catalog's git directory", nodePath.join(dirs.gitDir, "objects")],
+    [dirs.commonDir, "the managed skill catalog's git common directory", nodePath.join(dirs.commonDir, "objects")],
+  ];
+  const seen = new Set<string>();
+  while (queue.length > 0) {
+    const [dir, what, objects] = queue.shift()!;
+    let real: string;
+    try { real = tree.realpath(dir); } catch { return `${what} ${dir} cannot be resolved`; }
+    if (seen.has(real)) continue;
+    seen.add(real);
+    if (openrigHome !== undefined && insideRealHome(real, openrigHome, tree)) continue;
+    const chain = unprotectedChainProblem(dir, what, nodePath.resolve(dir), real, tree);
+    if (chain) return chain.why;
+    const inside = unprotectedTreeProblem(dir, what, tree);
+    if (inside) return inside;
+    for (const lent of alternatesOf(objects, tree)) queue.push([lent, "an object store the managed skill catalog's repository borrows (objects/info/alternates)", lent]);
+  }
+  return null;
+}
+
 export function resolveSkillLoadout(input: {
   catalogRoot: string;
   systemSkills?: string[];
@@ -410,12 +502,21 @@ export function resolveSkillLoadout(input: {
   openrigHome?: string;
   /** The verdict a caller already decided for this run (workspaces-n31, verify-sec2 F1): honoured, never decided again. */
   rootVerdict?: CatalogRootVerdict;
+  /** The git directory judgement a caller already decided for this run (workspaces-g9q; null: protected): honoured, never decided again. */
+  gitProblem?: string | null;
 }): ResolveSkillLoadoutResult {
   // workspaces-n31: nothing is read from a catalog root another user could change, not even catalog.yaml; and a root decided absent is
   // never read in this run, even if one appears there afterwards.
   const verdict = input.rootVerdict ?? catalogRootVerdict(input.catalogRoot, input.pathJudgeIo, input.openrigHome);
   if (verdict.kind === "refused") return { ok: false, errors: [catalogRootRefusal(verdict, input.catalogRoot)] };
   const absent = verdict.kind === "absent";
+  // workspaces-g9q: nor from a catalog whose git directory another user could change: the reader runs git there. A root decided absent
+  // is never read in this run (n31), so it has no git directory to judge.
+  const gitUnprotected = absent ? null
+    : input.gitProblem !== undefined ? input.gitProblem : catalogGitProblem(input.catalogRoot, input.pathJudgeIo, input.openrigHome);
+  if (gitUnprotected) {
+    return { ok: false, errors: [{ code: "catalog_git_unprotected", message: `${gitUnprotected}. ${CATALOG_GIT_FIX}`, path: input.catalogRoot }] };
+  }
   const errors: SkillCatalogFailure[] = [];
   let system: string[] = [];
   let project: string[] = [];
