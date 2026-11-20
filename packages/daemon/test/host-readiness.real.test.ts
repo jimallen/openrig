@@ -24,7 +24,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
   let tmuxAdapter: TmuxAdapter;
   const tmux = (...args: string[]) => {
     if (!env) throw new Error("no private tmux environment: refusing to run tmux against an inherited server");
-    return execFileSync("tmux", args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("tmux", ["-f", "/dev/null", ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   };
 
   beforeAll(() => {
@@ -119,7 +119,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
   let zsh = "";
   const tmux = (...args: string[]) => {
     if (!env) throw new Error("no private tmux environment: refusing to run tmux against an inherited server");
-    return execFileSync("tmux", args, { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return execFileSync("tmux", ["-f", "/dev/null", ...args], { env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   };
   beforeAll(() => {
     zsh = execFileSync("sh", ["-c", "command -v zsh"], { encoding: "utf8" }).trim();

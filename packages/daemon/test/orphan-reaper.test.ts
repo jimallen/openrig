@@ -47,16 +47,16 @@ function tmuxFixture() {
   const dir = tempDir(), socket = path.join(dir, "tmux");
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, TMPDIR: dir };
   delete env.TMUX;
-  cleanups.push(() => { try { execFileSync("tmux", ["-S", socket, "kill-server"], { env, stdio: "ignore", timeout: 5000 }); } catch { /* gone */ } });
+  cleanups.push(() => { try { execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "kill-server"], { env, stdio: "ignore", timeout: 5000 }); } catch { /* gone */ } });
   execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "new-session", "-d", "-s", "a", "sleep 600"], { env });
-  const serverPid = Number(execFileSync("tmux", ["-S", socket, "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim());
+  const serverPid = Number(execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim());
   const server = identity(serverPid);
   cleanups.push(() => { if (sameProcess(server)) { try { process.kill(serverPid, "SIGKILL"); } catch { /* gone */ } } });
   return { dir, socket, env, serverPid, server };
 }
 /** A `tmux -D` server started through the scaffold's wrapper, detached, as the daemon's startServer does at boot. */
 async function startScaffoldTmuxServer(scaffold: HermeticScaffold): Promise<ProcessIdentity> {
-  spawn("/bin/sh", ["-c", "tmux -D </dev/null >/dev/null 2>&1 &"], { env: scaffold.env, stdio: "ignore" });
+  spawn("/bin/sh", ["-c", "tmux -f /dev/null -D </dev/null >/dev/null 2>&1 &"], { env: scaffold.env, stdio: "ignore" });
   const bound = waitBound(400 * 25);
   for (let i = 0; i < bound.attempts(400); i++) {
     const server = fs.existsSync(scaffold.tmuxSocketPath) ? await ownedTmuxServer(scaffold.tmuxSocketPath, scaffold.tmuxEnv) : null;
@@ -168,8 +168,8 @@ describe("owned tmux sockets", () => {
     const env: NodeJS.ProcessEnv = { ...process.env, HOME: dir, TMUX_TMPDIR: dir };
     delete env.TMUX;
     execFileSync("tmux", ["-f", "/dev/null", "new-session", "-d", "-s", "a", "sleep 600"], { env });
-    const reported = execFileSync("tmux", ["display-message", "-p", "#{socket_path}"], { env, encoding: "utf8" }).trim();
-    const server = identity(Number(execFileSync("tmux", ["display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim()));
+    const reported = execFileSync("tmux", ["-f", "/dev/null", "display-message", "-p", "#{socket_path}"], { env, encoding: "utf8" }).trim();
+    const server = identity(Number(execFileSync("tmux", ["-f", "/dev/null", "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim()));
     cleanups.push(() => { if (sameProcess(server)) { try { process.kill(server.pid, "SIGKILL"); } catch { /* gone */ } } });
     expect(ownedDefaultSocket(dir)).toBe(reported);
     await stopOwnedTmuxServer(ownedDefaultSocket(dir), env);
@@ -288,10 +288,10 @@ describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
 
       it("is done only when tmux says no server answers: a server started on the socket after the recorded one is stopped too", async () => {
         const { socket, env, serverPid, server } = tmuxFixture();
-        execFileSync("tmux", ["-S", socket, "kill-server"], { env });
+        execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "kill-server"], { env });
         expect(await waitGone(serverPid, 10_000)).toBe(true);
         execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "new-session", "-d", "-s", "b", "sleep 600"], { env });
-        const second = identity(Number(execFileSync("tmux", ["-S", socket, "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim()));
+        const second = identity(Number(execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim()));
         cleanups.push(() => { if (sameProcess(second)) { try { process.kill(second.pid, "SIGKILL"); } catch { /* gone */ } } });
         await stop(socket, env, { server });
         expect(sameProcess(second), "the server that answers on the socket now is stopped too").toBe(false);
@@ -457,7 +457,7 @@ if (a === "daemon" && b === "start") {
   ${mode.foreignListener ? `const foreign = spawn(process.execPath, ["-e", "require('net').createServer().listen(Number(process.env.A6_PORT), '127.0.0.1'); setInterval(() => {}, 1000)"], { detached: true, stdio: "ignore", env: { ...withoutHome, A6_PORT: port } });
   foreign.unref();
   fs.writeFileSync(${JSON.stringify(pidFile + ".foreign")}, String(foreign.pid));` : ""}
-  ${mode.tmuxServer ? `spawn("/bin/sh", ["-c", "tmux -D </dev/null >/dev/null 2>&1 &"], { stdio: "ignore", env: withoutHome });` : ""}
+  ${mode.tmuxServer ? `spawn("/bin/sh", ["-c", "tmux -f /dev/null -D </dev/null >/dev/null 2>&1 &"], { stdio: "ignore", env: withoutHome });` : ""}
   const finish = () => {
     const pid = ${mode.zombie ? `Number(fs.readFileSync(${JSON.stringify(pidFile + ".z")}, "utf8"))` : mode.statePid ? String(mode.statePid) : "child.pid"};
     ${mode.writeState === false ? "" : `fs.writeFileSync(path.join(process.env.OPENRIG_HOME, "daemon.json"), JSON.stringify({ pid, port: 1 }));`}

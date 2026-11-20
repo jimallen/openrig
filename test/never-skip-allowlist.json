@@ -1314,6 +1314,12 @@
   "when": "findHc() !== null"
  },
  {
+  "file": "packages/daemon/test/test-tmux-no-user-config.test.ts",
+  "kind": "skipIf",
+  "task": "C. a server the scaffold's wrapper starts loads no config planted in its HOME (workspaces-4bm)",
+  "when": "!TMUX_BIN"
+ },
+ {
   "file": "packages/daemon/test/tmux-argv-legacy-equivalence.test.ts",
   "kind": "skipIf",
   "task": "tmux argv and legacy shell strings",

@@ -1,0 +1,140 @@
+// workspaces-4bm (incident workspaces-ve1): no tmux the test tree starts loads a user's config.
+//
+// Two seats started private tmux servers that still loaded the owner's ~/.tmux.conf; tmux-continuum restored his saved sessions
+// into them and one keystroke ran in a restored real shell. A private socket is not enough: with no `-f`, tmux loads
+// $HOME/.tmux.conf and the XDG config, and the test tree runs with the owner's real HOME in one opt-in mode
+// (OPENRIG_E2E_REAL_CODEX=1 keeps it, test/hermetic-env.setup.ts). Measured at f080364d4: hermetic-tmux.test.ts's sentinel server
+// (`{ ...process.env }`, no -f) would have loaded the owner's config in that mode. The rule: every real tmux the test tree starts
+// passes `-f /dev/null`.
+//  A. Structural (TypeScript AST over every test file): each call to an exec function whose program is the literal `tmux` passes an
+//     argv array literal holding "-f", "/dev/null" (a `-V` probe, which starts no server and reads no config, is the one exemption).
+//  B. Text: each `/bin/sh -c "tmux …"` string (generated fixture code included, which the AST sees only as text) carries
+//     `-f /dev/null`, and so does the hermetic scaffold's tmux wrapper, which every tmux the daemon starts under a scaffold goes
+//     through.
+//  C. Behavioural: a .tmux.conf planted in the scaffold's HOME (and its XDG config dir) is not loaded by a server started through
+//     the wrapper; the same plant IS loaded by a server started without -f in the same private dirs (positive control). Both
+//     servers are started through the binary's path held in a variable, on private sockets, and stopped.
+import { execFileSync, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { afterEach, describe, expect, it } from "vitest";
+import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
+import { EXEC_CALLEES } from "./helpers/tmux-exec-scanner.js";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(HERE, "../../..");
+
+function testFiles(): string[] {
+  const r = spawnSync("git", ["-C", REPO_ROOT, "ls-files", "-z", "--", "packages", "test"], { encoding: "utf8" });
+  if (r.status !== 0) throw new Error(`git ls-files failed: ${r.stderr}`);
+  return r.stdout.split("\0").filter((f) => /\.(ts|mjs|js)$/.test(f) && !f.endsWith(".d.ts") && /(^test\/|^packages\/[^/]+\/test\/)/.test(f));
+}
+
+const staticText = (node: ts.Node): string | null =>
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) ? node.text : null;
+
+interface TmuxCall { file: string; line: number; noConfig: boolean; versionProbe: boolean }
+
+/** Every exec call whose program is the literal `tmux` (or a path ending /tmux), with whether its argv carries -f /dev/null. */
+export function tmuxExecCalls(file: string, source: string): TmuxCall[] {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.(js|mjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+  const out: TmuxCall[] = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && node.arguments.length > 0) {
+      const callee = node.expression;
+      const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : null;
+      const program = staticText(node.arguments[0]!);
+      if (name !== null && EXEC_CALLEES.has(name) && program !== null && (program.trim() === "tmux" || program.trim().endsWith("/tmux"))) {
+        const argv = node.arguments[1];
+        const items = argv && ts.isArrayLiteralExpression(argv) ? argv.elements.map(staticText) : [];
+        const noConfig = items.some((v, i) => v === "-f" && items[i + 1] === "/dev/null");
+        out.push({ file, line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, noConfig, versionProbe: items.length === 1 && items[0] === "-V" });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+/** Every `"-c", "tmux …"` shell string in a text (code or generated code), with whether it carries -f /dev/null. */
+export function shellTmuxStrings(file: string, source: string): Array<{ file: string; line: number; noConfig: boolean }> {
+  const out: Array<{ file: string; line: number; noConfig: boolean }> = [];
+  source.split("\n").forEach((line, i) => {
+    for (const m of line.matchAll(/["'`]-c["'`],\s*["'`](tmux\s[^"'`]*)/g)) out.push({ file, line: i + 1, noConfig: /(^|\s)-f \/dev\/null(\s|$)/.test(m[1]!) });
+  });
+  return out;
+}
+
+/** Files whose `sh -c tmux …` strings are data a test compares, never run; each with why. The list is exact. */
+const NOT_RUN: Record<string, string> = {
+  "packages/daemon/test/terminal-provider-ride.test.ts": "expected values in a layout plan (toEqual); the test runs no command, and `tmux attach` starts no server",
+};
+
+describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4bm)", () => {
+  const files = testFiles();
+  const read = (f: string): string => fs.readFileSync(path.join(REPO_ROOT, f), "utf8");
+
+  it("A. every exec of tmux (other than a -V probe) passes an argv holding -f /dev/null", () => {
+    const calls = files.flatMap((f) => tmuxExecCalls(f, read(f)));
+    // Positive control: the population, across the helpers and the real-tmux suites.
+    expect(calls.filter((c) => !c.versionProbe).length).toBeGreaterThanOrEqual(15);
+    expect(calls.some((c) => c.file === "packages/daemon/test/hermetic-tmux.test.ts" && c.noConfig)).toBe(true);
+    expect(calls.filter((c) => !c.versionProbe && !c.noConfig).map((c) => `${c.file}:${c.line}`)).toEqual([]);
+  });
+
+  it("B. every sh -c tmux string carries -f /dev/null, and so does the scaffold's tmux wrapper", () => {
+    const strings = files.flatMap((f) => shellTmuxStrings(f, read(f)));
+    expect(strings.length, "positive control: the scaffold servers' `tmux -D` strings").toBeGreaterThanOrEqual(3);
+    expect(strings.filter((s) => !s.noConfig && !(s.file in NOT_RUN)).map((s) => `${s.file}:${s.line}`)).toEqual([]);
+    expect([...new Set(strings.filter((s) => !s.noConfig && s.file in NOT_RUN).map((s) => s.file))].sort(), "the list is exact").toEqual(Object.keys(NOT_RUN).sort());
+    expect(read("packages/daemon/test/helpers/hermetic-env.ts")).toContain('spawnSync("tmux", ["-S", socketPath, "-f", "/dev/null", ...process.argv.slice(2)]');
+  });
+
+  it("the instruments: a call or a string without -f is found, a -V probe is exempt, a string inside test data is not a call", () => {
+    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["new-session"]);')).toEqual([{ file: "x.ts", line: 1, noConfig: false, versionProbe: false }]);
+    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-S", s, "-f", "/dev/null", "kill-server"]);')[0]!.noConfig).toBe(true);
+    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-f", "/home/u/.tmux.conf", "new-session"]);')[0]!.noConfig, "-f naming a real config is not -f /dev/null").toBe(false);
+    expect(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -f ~/.tmux.conf -D &"])')[0]!.noConfig).toBe(false);
+    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", ["-V"]);')[0]!.versionProbe).toBe(true);
+    expect(tmuxExecCalls("x.ts", 'execFileSync("tmux", args);')[0]!.noConfig, "an argv the census cannot read is not proof").toBe(false);
+    expect(tmuxExecCalls("x.ts", 'const t = `spawnSync("tmux", args)`;')).toEqual([]);
+    expect(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -D &"])')).toEqual([{ file: "x.ts", line: 1, noConfig: false }]);
+    expect(shellTmuxStrings("x.ts", 'spawn("/bin/sh", ["-c", "tmux -f /dev/null -D &"])')[0]!.noConfig).toBe(true);
+  });
+});
+
+const TMUX_BIN = spawnSync("sh", ["-c", "command -v tmux"], { encoding: "utf8" }).stdout.trim();
+
+describe.skipIf(!TMUX_BIN)("C. a server the scaffold's wrapper starts loads no config planted in its HOME (workspaces-4bm)", () => {
+  const scaffolds: HermeticScaffold[] = [];
+  const stops: Array<() => void> = [];
+  afterEach(() => {
+    for (const stop of stops.splice(0)) { try { stop(); } catch { /* gone */ } }
+    for (const s of scaffolds.splice(0)) s.cleanup();
+  });
+
+  it("the plant is read by a server started without -f (control), and not by one started through the wrapper", () => {
+    const s = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH } });
+    scaffolds.push(s);
+    const marker = "set -g @openrig_tmux_census loaded\n";
+    fs.writeFileSync(path.join(s.home, ".tmux.conf"), marker);
+    fs.mkdirSync(path.join(s.home, ".config", "tmux"), { recursive: true });
+    fs.writeFileSync(path.join(s.home, ".config", "tmux", "tmux.conf"), marker);
+    const env = { ...s.tmuxEnv };
+    // Control: the real binary, no -f, the scaffold's HOME, its own socket under the scaffold root.
+    const controlSocket = path.join(s.root, "control.sock");
+    const bin = TMUX_BIN;
+    execFileSync(bin, ["-S", controlSocket, "new-session", "-d", "-s", "c", "sleep 60"], { env });
+    stops.push(() => execFileSync(bin, ["-S", controlSocket, "kill-server"], { env, stdio: "ignore" }));
+    expect(execFileSync(bin, ["-S", controlSocket, "show", "-gqv", "@openrig_tmux_census"], { env, encoding: "utf8" }).trim(),
+      "positive control: a server started without -f in these dirs reads the plant").toBe("loaded");
+    // Through the wrapper, as every tmux the daemon starts under a scaffold: no config.
+    const wrapper = path.join(s.root, "bin", "tmux");
+    execFileSync(wrapper, ["new-session", "-d", "-s", "w", "sleep 60"], { env: s.env });
+    stops.push(() => execFileSync(wrapper, ["kill-server"], { env: s.env, stdio: "ignore" }));
+    expect(execFileSync(wrapper, ["show", "-gqv", "@openrig_tmux_census"], { env: s.env, encoding: "utf8" }).trim()).toBe("");
+  });
+});

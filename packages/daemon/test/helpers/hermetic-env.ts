@@ -384,7 +384,7 @@ const { spawnSync } = require("node:child_process");
 const socketPath = ${JSON.stringify(tmuxSocketPath)};
 const originalPath = ${JSON.stringify(originalPath)};
 const env = { ...process.env, PATH: originalPath };
-const result = spawnSync("tmux", ["-S", socketPath, ...process.argv.slice(2)], { env, stdio: "inherit" });
+const result = spawnSync("tmux", ["-S", socketPath, "-f", "/dev/null", ...process.argv.slice(2)], { env, stdio: "inherit" });
 if (result.error) {
   console.error(result.error.message);
   process.exit(127);

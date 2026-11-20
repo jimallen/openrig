@@ -8,7 +8,7 @@ import { prepareHermeticEnv } from "../helpers/hermetic-env.js";
 import { hasProcFs, tmuxServerPid } from "../helpers/orphan-reaper.js";
 
 const scaffold = prepareHermeticEnv();
-spawn("/bin/sh", ["-c", "tmux -D </dev/null >/dev/null 2>&1 &"], { env: scaffold.env, stdio: "ignore" });
+spawn("/bin/sh", ["-c", "tmux -f /dev/null -D </dev/null >/dev/null 2>&1 &"], { env: scaffold.env, stdio: "ignore" });
 let server: number | null = null;
 for (let i = 0; i < 400 && server === null; i++) {
   if (existsSync(scaffold.tmuxSocketPath)) server = await tmuxServerPid(scaffold.tmuxSocketPath, scaffold.tmuxEnv);

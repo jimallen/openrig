@@ -14,7 +14,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a respawned pane and
   let base: string;
   let env: NodeJS.ProcessEnv;
   let adapter: TmuxAdapter;
-  const tmux = (...args: string[]) => execFileSync("tmux", args, { env, encoding: "utf8" });
+  const tmux = (...args: string[]) => execFileSync("tmux", ["-f", "/dev/null", ...args], { env, encoding: "utf8" });
 
   beforeAll(() => {
     // tmux's socket is <TMUX_TMPDIR>/tmux-<uid>/default and a unix socket path is bounded (macOS: 103 bytes usable), so the

@@ -509,7 +509,7 @@ export function tmuxCall(args: string[], env: NodeJS.ProcessEnv, timeoutMs: numb
       client.stderr?.destroy();
       resolve({ code, signal, stdout, stderr, timedOut });
     };
-    client = spawn("tmux", args, { env, stdio: ["ignore", "pipe", "pipe"] });
+    client = spawn("tmux", ["-f", "/dev/null", ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => { timedOut = true; try { client.kill("SIGKILL"); } catch { /* gone */ } }, timeoutMs);
     client.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
     client.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });
@@ -528,7 +528,7 @@ export function tmuxCallSync(args: string[], env: NodeJS.ProcessEnv, timeoutMs: 
   const outPath = join(dir, "out"), errPath = join(dir, "err");
   const out = openSync(outPath, "w"), err = openSync(errPath, "w");
   try {
-    const r = spawnSync("tmux", args, { env, stdio: ["ignore", out, err], timeout: timeoutMs, killSignal: "SIGKILL" });
+    const r = spawnSync("tmux", ["-f", "/dev/null", ...args], { env, stdio: ["ignore", out, err], timeout: timeoutMs, killSignal: "SIGKILL" });
     const failure: NodeJS.ErrnoException | undefined = r.error;
     const timedOut = failure?.code === "ETIMEDOUT";
     const stderr = readFileSync(errPath, "utf8") + (failure && !timedOut ? failure.message : "");

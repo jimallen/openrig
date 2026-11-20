@@ -39,7 +39,7 @@ exec ${bin} "$@"
 writeFileSync(join(shim, "tmux"), record(join(scaffold.root, "bin", "tmux")), { mode: 0o755 });
 writeFileSync(join(shim, "ps"), record("/bin/ps"), { mode: 0o755 });
 scaffold.env.PATH = `${shim}:${scaffold.env.PATH}`;
-const tmux = (...a: string[]) => execFileSync("tmux", ["-S", scaffold.tmuxSocketPath, ...a], { env: scaffold.tmuxEnv, encoding: "utf8" });
+const tmux = (...a: string[]) => execFileSync("tmux", ["-S", scaffold.tmuxSocketPath, "-f", "/dev/null", ...a], { env: scaffold.tmuxEnv, encoding: "utf8" });
 
 const rigBin = resolve(HERE, "../../../cli/dist/bin-wrapper.js");
 const daemon = await spawnScenarioDaemon(scaffold, { rigBin, timeoutMs: 120_000 });

@@ -30,7 +30,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
   let adapter: TmuxAdapter;
   const tmux = (...args: string[]) => {
     if (!env) throw new Error("no private tmux environment: refusing to run tmux against an inherited server");
-    return execFileSync("tmux", args, { env, encoding: "utf8" });
+    return execFileSync("tmux", ["-f", "/dev/null", ...args], { env, encoding: "utf8" });
   };
 
   beforeAll(async () => {

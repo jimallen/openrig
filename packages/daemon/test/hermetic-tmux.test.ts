@@ -121,7 +121,7 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
       return env;
     };
     const at = (socketPath: string, args: string[]) =>
-      run("tmux", ["-S", socketPath, ...args], { env: directEnv() });
+      run("tmux", ["-S", socketPath, "-f", "/dev/null", ...args], { env: directEnv() });
     const alive = (pid: number) => {
       try {
         process.kill(pid, 0);
@@ -142,10 +142,10 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
         });
         scaffolds.push(s);
         const session = `scenario-${runNumber}`;
-        await run("tmux", ["new-session", "-d", "-s", session, "sleep 600"], {
+        await run("tmux", ["-f", "/dev/null", "new-session", "-d", "-s", session, "sleep 600"], {
           env: s.env as NodeJS.ProcessEnv,
         });
-        const server = await run("tmux", ["display-message", "-p", "-t", session, "#{pid}"], {
+        const server = await run("tmux", ["-f", "/dev/null", "display-message", "-p", "-t", session, "#{pid}"], {
           env: s.env as NodeJS.ProcessEnv,
         });
         const serverPid = Number(server.stdout.trim());
