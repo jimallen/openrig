@@ -1555,13 +1555,17 @@ function readStatus(load: import("./types.js").LoadState, zone: string): string 
   if (down) return `Daemon not answering${down.target ? ` at ${down.target}` : ""} since ${displayTime(new Date(down.since).toISOString(), zone)}${load.inFlight ? " · checking…" : ""} · S recovery`;
   const at = load.retainedAt ?? load.lastSuccessAt;
   const basis = at === undefined ? "" : ` · last ${displayTime(new Date(at).toISOString(), zone)}`;
+  // workspaces-di2 (verify-qa, reviews 1 and 2): a stale view says why, in words true for that cause (LoadState.staleCause).
+  if (load.staleCause === "change") return `Change reported · refreshing…${basis} · ? Help`;
   if (load.inFlight) return `${load.settled ? "Refreshing" : "Loading"}…${basis} · ? Help`;
-  // workspaces-di2 (verify-qa): a stale view says why. A change the daemon reported is about to be re-read; a change stream that
-  // is down means changes may be missing until it reconnects; only a failed read is "Could not refresh".
-  if (load.stale && load.staleCause === "change") return `Change reported · refreshing…${basis} · ? Help`;
-  if (load.stale && load.staleCause === "stream") return `Live updates down · reconnecting${basis} · refresh to Retry`;
-  if (load.stale) return `${at === undefined ? "Read failed" : "Could not refresh"}${basis} · refresh to Retry`;
-  return `Tab complete · ? help${basis}`;
+  if (!load.stale) return `Tab complete · ? help${basis}`;
+  switch (load.staleCause) {
+    case "stream-unavailable": return `Live updates unavailable${basis} · refresh to update`;
+    case "stream-down": return `Live updates down · reconnecting${basis} · refresh to Retry`;
+    case "aged": return at === undefined ? "Not refreshed yet · refresh to update" : `Last refreshed ${displayTime(new Date(at).toISOString(), zone)} · refresh to update`;
+    case "pending": return `Refreshing…${basis} · ? Help`;
+    default: return `${at === undefined ? "Read failed" : "Could not refresh"}${basis} · refresh to Retry`;
+  }
 }
 
 function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: RenderOptions, inputLine: string): Screen {

@@ -281,6 +281,11 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
 });
 
 describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8283)", () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((done) => { resolve = done; });
+    return { promise, resolve };
+  }
   /** What main.ts draws: the screen's command line, rendered from the refresh owner's current state on every frame. */
   function screenLine(live: ReturnType<typeof createLiveRefresh>): string {
     const view = createViewState({ instanceId: "di2", getSnapshot: () => live.snapshot() });
@@ -309,27 +314,101 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     } finally { delete process.env["OPENRIG_REDUCED_MOTION"]; }
   });
 
-  it("each cause has its own words: a stream that is down, a failed read, a pending change; a failed read says so first", async () => {
+  // workspaces-di2 (verify-qa review 2): one row per cause, each in words true for it.
+  function liveWith(hydrate: () => Promise<FleetSnapshot>, now: () => number = () => Date.now()) {
+    return createLiveRefresh({ hydrate, onFrame: () => {}, now, setTimeout: () => ({}), clearTimeout: () => {} });
+  }
+
+  it("read-failed: a read that fails says Could not refresh", async () => {
     let fail = false;
-    const live = createLiveRefresh({ hydrate: () => (fail ? Promise.reject(new Error("no answer")) : Promise.resolve(emptySnapshot())),
-      onFrame: () => {}, now: () => Date.now(), setTimeout: () => ({}), clearTimeout: () => {} });
+    const live = liveWith(() => (fail ? Promise.reject(new Error("no answer")) : Promise.resolve(emptySnapshot())));
     live.connectionStatus("connected");
     await live.refresh();
-    expect(live.load().stale).toBeFalsy();
-    live.connectionStatus("dropped");
-    expect(live.load().staleCause).toBe("stream");
-    expect(screenLine(live)).toContain("Live updates down · reconnecting");
     fail = true;
     await live.refresh();
-    expect(live.load().staleCause).toBe("read");
+    expect(live.load().staleCause).toBe("read-failed");
     expect(screenLine(live)).toContain("Could not refresh");
-    fail = false;
+    live.close();
+  });
+
+  it("stream-unavailable: a daemon with no change stream (disabled for good, never retried) says Live updates unavailable", async () => {
+    const live = liveWith(() => Promise.resolve(emptySnapshot()));
+    let opens = 0;
+    const sub = subscribeEventStream({ open: () => { opens += 1; return Promise.resolve(null); }, translate: fleetSignalOf,
+      onEvent: () => {}, onStatus: (status) => live.connectionStatus(status), reconnectDelayMs: 5 });
+    await vi.waitFor(() => expect(live.load().connection).toBe("unavailable"));
+    await live.refresh();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(opens).toBe(1);
+    expect(live.load().staleCause).toBe("stream-unavailable");
+    expect(screenLine(live)).toContain("Live updates unavailable");
+    expect(screenLine(live)).not.toContain("reconnecting");
+    sub.close(); live.close();
+  });
+
+  it("stream-down: a dropped stream that is reconnecting says so", async () => {
+    const live = liveWith(() => Promise.resolve(emptySnapshot()));
     live.connectionStatus("connected");
     await live.refresh();
-    live.signal("seat-lifecycle");
-    expect(live.load().staleCause).toBe("change");
-    expect(screenLine(live)).toContain("Change reported · refreshing…");
+    for (const status of ["dropped", "reconnecting"] as const) {
+      live.connectionStatus(status);
+      expect(live.load().staleCause, status).toBe("stream-down");
+      expect(screenLine(live), status).toContain("Live updates down · reconnecting");
+    }
+    live.close();
+  });
+
+  it("change: a reported change says Change reported until a read that started after it confirms, the read in flight included", async () => {
+    vi.useFakeTimers();
+    let release: ((s: FleetSnapshot) => void) | null = null;
+    const live = createLiveRefresh({ hydrate: () => release === null ? Promise.resolve(emptySnapshot()) : new Promise((r) => { release = r; }),
+      onFrame: () => {}, now: () => Date.now() });
+    live.connectionStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    release = () => {};                                   // from here a read waits until released
+    live.signal("queue");
+    expect(screenLine(live)).toContain("Change reported · refreshing…");   // scheduled
+    await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS);
+    expect(live.load().inFlight).toBe(true);
+    expect(screenLine(live)).toContain("Change reported · refreshing…");   // in flight
+    release(emptySnapshot());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(live.load().stale).toBeFalsy();
+    expect(screenLine(live)).toContain("Tab complete");
+    live.close();
+  });
+
+  it("aged: a good read not confirmed within the bound says Last refreshed <time>, not Could not refresh", async () => {
+    let now = Date.parse("2026-11-20T12:00:00Z");
+    const live = liveWith(() => Promise.resolve(emptySnapshot()), () => now);
+    live.connectionStatus("connected");
+    live.signal("queue");          // a change, then a read that started after it: the change is confirmed, not outstanding
+    await live.refresh();
+    now += STALE_AFTER_MS + 1;
+    expect(live.load().staleCause).toBe("aged");
+    expect(screenLine(live)).toContain("Last refreshed ");
     expect(screenLine(live)).not.toContain("Could not refresh");
+    live.close();
+  });
+
+  it("pending: a read begun before a reconnect settles stale, and the frame says Refreshing, not a failure", async () => {
+    const first = deferred<FleetSnapshot>();
+    const second = deferred<FleetSnapshot>();
+    let calls = 0;
+    const lines: string[] = [];
+    const live: ReturnType<typeof createLiveRefresh> = createLiveRefresh({ hydrate: () => { calls += 1; return calls === 1 ? first.promise : second.promise; },
+      onFrame: () => { const l = live.load(); if (!l.inFlight && l.stale) lines.push(`${l.staleCause} ${screenLine(live)}`); }, now: () => Date.now() });
+    live.connectionStatus("reconnecting");
+    const early = live.refresh();
+    live.connectionStatus("connected");
+    lines.length = 0;
+    first.resolve(emptySnapshot());
+    await vi.waitFor(() => expect(calls).toBe(2));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^pending .*Refreshing…/);
+    expect(lines[0]).not.toContain("Could not refresh");
+    second.resolve(emptySnapshot());
+    await early;
     live.close();
   });
 });

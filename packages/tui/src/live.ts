@@ -121,6 +121,10 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   // workspaces-di2 (verify-qa): whether the latest read failed (an error, or a page read with read errors), so a stale view can
   // say why it is stale.
   let readFailed = false;
+  // workspaces-di2 (verify-qa review 2): the invalidation count at the latest change signal, and the one the latest confirmed
+  // read started at. A change is outstanding until a read that started after it confirms: through the read in flight too.
+  let changeAt = 0;
+  let confirmedThrough = 0;
   let signalDue = 0;
   let closed = false;
   let refresh: () => Promise<void>;
@@ -184,7 +188,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       // (no stream wired yet, before live starts, is the old behaviour).
       load.stale = startedAtInvalidation !== invalidation || next.readErrors.length > 0
         || (load.connection !== undefined && load.connection !== "connected");
-      if (!load.stale) lastConfirmedAt = deps.now();
+      if (!load.stale) { lastConfirmedAt = deps.now(); confirmedThrough = startedAtInvalidation; }
       load.lastSuccessAt = lastConfirmedAt ?? undefined;
     } catch {
       if (startedGeneration !== generation || closed) return;
@@ -215,6 +219,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     signal: (kind) => {
       if (closed) return;
       invalidation += 1;
+      changeAt = invalidation;
       load.stale = true;
       const due = deps.now() + (kind === "activity" ? ACTIVITY_COALESCE_MS : SIGNAL_COALESCE_MS);
       // A pending re-read covers this change too; it only ever moves EARLIER (a stop during a busy turn is not held to the
@@ -247,10 +252,12 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       const aged = lastConfirmedAt !== null && deps.now() - lastConfirmedAt > STALE_AFTER_MS;
       const stale = load.stale === true || aged || unreachable !== undefined;
       const staleCause: LoadState["staleCause"] = !stale ? undefined
-        : readFailed || aged ? "read"
-        : load.connection !== undefined && load.connection !== "connected" ? "stream"
-        : signalTimer !== null ? "change"
-        : "read";
+        : readFailed ? "read-failed"
+        : load.connection === "unavailable" ? "stream-unavailable"
+        : load.connection === "dropped" || load.connection === "reconnecting" ? "stream-down"
+        : changeAt > confirmedThrough ? "change"
+        : aged ? "aged"
+        : "pending";
       return { ...load, ...(stale ? { stale: true, staleCause } : {}), ...(unreachable ? { unreachable } : {}) };
     },
     flashes: () => [...flashes],

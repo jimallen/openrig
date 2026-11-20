@@ -56,7 +56,7 @@ describe("refresh owner — load lifecycle (guard round-5 finding 1)", () => {
     });
     await live.refresh(); // must resolve — never an unhandled rejection
     // workspaces-di2 (verify-qa): a stale view says why; a rejected read is a failed read
-    expect(live.load()).toEqual({ inFlight: false, settled: true, stale: true, staleCause: "read" });
+    expect(live.load()).toEqual({ inFlight: false, settled: true, stale: true, staleCause: "read-failed" });
     expect(live.snapshot().hosts).toEqual([]); // prior (empty) retained, nothing fabricated
     fail = false;
     await live.refresh(); // retry path works
