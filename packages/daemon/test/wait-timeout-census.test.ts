@@ -261,12 +261,17 @@ export function waitGiveUps(files: Record<string, string>, given?: { program: ts
  *  This is a SYNTACTIC GUARD against ordinary test code, not a data-flow proof. Every `.catch()` on a wait and every `catch` of a
  *  `try` that calls one is a finding unless all of these hold for its error binding:
  *   - it is a plain name (not destructured, not missing; a handler passed by name is not followed);
- *   - the name itself, not an expression built from it, is a direct operand of a sink: `throw e`, `return e` (in a `.catch()`
- *     handler only when the `.catch()` result is not discarded), or an argument of an assertion (`expect(...)`, `assert...`) or of
- *     a log or report call (`console.*`, `process.std*.write`, a function or method named log* or report*). `String(e)`,
- *     `` `${e}` ``, `new Error(.., { cause: e })` and any other call or expression around it do not count;
+ *   - the name itself, not an expression built from it, is a direct operand of a sink: `throw e`, `return e`, or an argument of an
+ *     assertion (`expect(...)`, `assert...`) or of a log or report call (`console.*`, `process.std*.write`, a function or method
+ *     named log* or report*). `String(e)`, `` `${e}` ``, `new Error(.., { cause: e })` and any other call or expression around it
+ *     do not count;
+ *   - in a `.catch()` handler, `return e` counts only when the `.catch()` result (awaited or not) is itself reported: thrown,
+ *     returned, a direct argument of an assertion or log call, or stored in a plain-named `const`/`let` that meets these same rules
+ *     in its own scope. Discarded, voided, copied, destructured, assigned to an existing name or tested in a condition, it does
+ *     not count (workspaces-axq);
  *   - the sink is in the catch's own function body: the handler's body or the catch block, not a nested function or closure;
- *   - the binding is never written anywhere in that body.
+ *   - the binding is never written anywhere in that body: by an assignment, `++`/`--`, a destructuring assignment pattern at any
+ *     depth (`[e] = ..`, `({ e } = ..)`, `({ a: e } = ..)`, `[...e] = ..`) or a for-in/for-of head (workspaces-axq).
  *  "A wait" is a call that resolves, through the checker, to a function whose own body calls the helper's waitTimedOut; a wait
  *  reached through a further call is not seen. Returns the sites and, as the positive control, how many wait calls were seen. */
 export function swallowedWaits(files: Record<string, string>, given?: { program: ts.Program; fileNames: string[]; root: string }):
@@ -305,27 +310,59 @@ export function swallowedWaits(files: Record<string, string>, given?: { program:
     const last = names[0] ?? root;
     return ["expect", "assert", "console"].includes(root) || (root === "process" && last === "write") || /^(log|report)/i.test(last);
   };
-  const isWrite = (x: ts.Identifier): boolean =>
-    (ts.isBinaryExpression(x.parent) && x.parent.left === x && x.parent.operatorToken.kind >= ts.SyntaxKind.FirstAssignment
-      && x.parent.operatorToken.kind <= ts.SyntaxKind.LastAssignment)
-    || ((ts.isPrefixUnaryExpression(x.parent) || ts.isPostfixUnaryExpression(x.parent))
-      && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(x.parent.operator));
+  const isAssignment = (p: ts.Node): p is ts.BinaryExpression => ts.isBinaryExpression(p)
+    && p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment && p.operatorToken.kind <= ts.SyntaxKind.LastAssignment;
+  /** `x` is written: the operand of `++`/`--`, or an assignment target, however deep in a destructuring pattern (`x = ..`,
+   *  `x += ..`, `[x] = ..`, `[[x]] = ..`, `[x = 1] = ..`, `[...x] = ..`, `({ x } = ..)`, `({ a: x } = ..)`, `({ ...x } = ..)`) or in a
+   *  for-in/for-of head (`for (x of ..)`, `for ([x] of ..)`). Climbs only through the positions a target can hold, so `[y] = [x]`,
+   *  `({ a: y } = { a: x })` and `a[x] = ..` read `x` and do not write it (workspaces-axq). */
+  const isWrite = (x: ts.Identifier): boolean => {
+    if ((ts.isPrefixUnaryExpression(x.parent) || ts.isPostfixUnaryExpression(x.parent))
+      && [ts.SyntaxKind.PlusPlusToken, ts.SyntaxKind.MinusMinusToken].includes(x.parent.operator)) return true;
+    for (let n: ts.Node = x; ;) {
+      const p = n.parent;
+      if (isAssignment(p) && p.left === n) return true;
+      if ((ts.isForOfStatement(p) || ts.isForInStatement(p)) && p.initializer === n) return true;
+      const climbs = ts.isParenthesizedExpression(p) || ts.isArrayLiteralExpression(p) || ts.isObjectLiteralExpression(p)
+        || ts.isSpreadElement(p) || ts.isSpreadAssignment(p)
+        || (ts.isShorthandPropertyAssignment(p) && p.name === n) || (ts.isPropertyAssignment(p) && p.initializer === n);
+      if (!climbs) return false;
+      n = p;
+    }
+  };
+  /** The innermost function body (or the file) that holds `n`: where a binding declared at `n` is read. */
+  const scopeOf = (n: ts.Node): ts.Node => {
+    for (let s = n.parent; ; s = s.parent) {
+      if (ts.isSourceFile(s)) return s;
+      if (ts.isFunctionLike(s) && "body" in s && s.body !== undefined) return s.body;
+    }
+  };
+  /** The value of `.catch()` call `c` (awaited or not) is itself reported: thrown, returned, a direct argument of an assertion or of
+   *  a log or report call, or stored in a plain-named `const`/`let` that `handled` passes in its own scope (workspaces-axq). Any other
+   *  use, a discarded or voided one included, is not. */
+  const resultReported = (c: ts.CallExpression): boolean => {
+    let e: ts.Node = c;
+    while (ts.isParenthesizedExpression(e.parent) || ts.isAwaitExpression(e.parent)) e = e.parent;
+    const p = e.parent;
+    if (ts.isThrowStatement(p) || ts.isReturnStatement(p) || (ts.isArrowFunction(p) && p.body === e)) return true;
+    if (ts.isCallExpression(p) && p.arguments.some((a) => a === e)) return isSinkCall(p);
+    if (ts.isVariableDeclaration(p) && p.initializer === e) return handled(p.name, scopeOf(p));
+    return false;
+  };
   /** `x`, a read of the error binding, is itself the operand of a sink. `handlerOf` is the `.catch()` call whose handler holds it. */
   const isSink = (x: ts.Identifier, handlerOf: ts.CallExpression | undefined): boolean => {
     const p = x.parent;
     if (ts.isThrowStatement(p)) return true;
-    if (ts.isReturnStatement(p) || (ts.isArrowFunction(p) && p.body === x)) {
-      if (!handlerOf) return true;
-      const holder = ts.isAwaitExpression(handlerOf.parent) ? handlerOf.parent.parent : handlerOf.parent;
-      return !(ts.isExpressionStatement(holder) || ts.isVoidExpression(holder));
-    }
+    if (ts.isReturnStatement(p) || (ts.isArrowFunction(p) && p.body === x)) return !handlerOf || resultReported(handlerOf);
     return ts.isCallExpression(p) && p.arguments.some((a) => a === x) && isSinkCall(p);
   };
   /** The caught error, bound to `name` (a handler parameter or a catch variable), is reported in `body` (see swallowedWaits). */
   const handled = (name: ts.BindingName | undefined, body: ts.Node, handlerOf?: ts.CallExpression): boolean => {
     if (name === undefined || !ts.isIdentifier(name)) return false;
     const symbol = checker.getSymbolAtLocation(name);
-    const refs = (x: ts.Node): boolean => ts.isIdentifier(x) && x !== name && checker.getSymbolAtLocation(x) === symbol;
+    // A shorthand property (`{ e }`) names the property's symbol; its value symbol is the binding's (workspaces-axq).
+    const refs = (x: ts.Node): boolean => ts.isIdentifier(x) && x !== name && (checker.getSymbolAtLocation(x) === symbol
+      || (ts.isShorthandPropertyAssignment(x.parent) && x.parent.name === x && checker.getShorthandAssignmentValueSymbol(x.parent) === symbol));
     if (contains(body, (x) => refs(x) && isWrite(x as ts.Identifier))) return false;   // any write, nested functions included
     let sunk = false;
     const visit = (x: ts.Node): void => {
@@ -701,6 +738,46 @@ describe("workspaces-c2q: no test throws a wait's evidence away", () => {
       "qa-opaque-call.ts:4", "qa-overwrite-before-sink.ts:3", "qa-uncalled-nested-log.ts:3",
     ]);
     expect(r.waitCalls).toBe(31);   // one until() call in each of the 31 files that define it (nested's is inside a callback, still a call)
+  });
+
+  it("workspaces-axq: a stored .catch() result counts only where that binding itself reaches a sink, and a write to the error binding through a destructuring pattern or a for-in/of head is a write (its own controls)", () => {
+    const wait = "export {};\nasync function until(ok: () => boolean) { const bound = waitBound(9); while (!ok()) { if (bound.expired()) throw waitTimedOut('x', bound); await nap(); } }\n";
+    const r = swallowedWaits({
+      // verify-qa's two attempt-3 probes (ruling-probes.ts at 56217bda1), then the shapes around them: findings.
+      "qa-discarded-stored.ts": wait + "async function t() { const unused = await until(() => true).catch((error: unknown) => error); void unused; }",
+      "qa-destructuring-write.ts": wait + "async function t() { await until(() => true).catch((error: unknown) => { ([error] = [new Error('replacement')]); throw error; }); }",
+      "stored-unread.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); }",
+      "stored-stringified.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); expect(String(r)).toBe(''); }",
+      "stored-overwritten.ts": wait + "async function t() { let r = await until(() => true).catch((e) => e); r = undefined; expect(r).toBeUndefined(); }",
+      "stored-nested-sink.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); const later = () => expect(r).toBeUndefined(); void later; }",
+      "stored-destructured.ts": wait + "async function t() { const [r] = [await until(() => true).catch((e) => e)]; expect(r).toBeUndefined(); }",
+      "stored-assigned.ts": wait + "async function t() { let r: unknown; r = await until(() => true).catch((e) => e); expect(r).toBeUndefined(); }",
+      "result-in-condition.ts": wait + "async function t() { if (await until(() => true).catch((e) => e)) { expect(1).toBe(1); } }",
+      "result-copied.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); const s = r; expect(s).toBeUndefined(); }",
+      "catch-shorthand-write.ts": wait + "async function t() { await until(() => true).catch((e) => { ({ e } = { e: 1 }); throw e; }); }",
+      "try-shorthand-write.ts": wait + "async function t() { try { await until(() => true); } catch (e) { ({ e } = { e: 1 }); throw e; } }",
+      "catch-property-write.ts": wait + "async function t() { await until(() => true).catch((e) => { ({ a: e } = { a: 1 }); throw e; }); }",
+      "catch-default-write.ts": wait + "async function t() { await until(() => true).catch((e) => { [e = 1] = []; throw e; }); }",
+      "catch-nested-write.ts": wait + "async function t() { await until(() => true).catch((e) => { [[e]] = [[1]]; throw e; }); }",
+      "catch-rest-write.ts": wait + "async function t() { await until(() => true).catch((e) => { [...e] = [1]; throw e; }); }",
+      "catch-for-of-write.ts": wait + "async function t() { await until(() => true).catch((e) => { for (e of [1]) { } throw e; }); }",
+      "try-for-in-write.ts": wait + "async function t() { try { await until(() => true); } catch (e) { for (e in { a: 1 }) { } throw e; } }",
+      // Handled: the stored result itself thrown, logged, returned or asserted; the error binding only read inside a pattern.
+      "stored-thrown.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); if (r !== undefined) throw r; }",
+      "stored-let-logged.ts": wait + "async function t() { let r = await until(() => true).catch((e) => e); console.error(r); }",
+      "stored-returned.ts": wait + "async function t() { const r = await until(() => true).catch((e) => e); return r; }",
+      "result-asserted-inline.ts": wait + "async function t() { expect(await until(() => true).catch((e) => e)).toBeUndefined(); }",
+      "catch-pattern-reads-error.ts": wait + "async function t() { await until(() => true).catch((e) => { let x: unknown; [x] = [e]; ({ a: x } = { a: e }); void x; throw e; }); }",
+      "try-pattern-reads-error.ts": wait + "async function t() { try { await until(() => true); } catch (e) { let x: unknown; [x] = [e]; throw e; } }",
+    });
+    expect(r.swallowed).toEqual([
+      "qa-discarded-stored.ts:3", "qa-destructuring-write.ts:3", "stored-unread.ts:3", "stored-stringified.ts:3",
+      "stored-overwritten.ts:3", "stored-nested-sink.ts:3", "stored-destructured.ts:3", "stored-assigned.ts:3",
+      "result-in-condition.ts:3", "result-copied.ts:3", "catch-shorthand-write.ts:3", "try-shorthand-write.ts:3",
+      "catch-property-write.ts:3", "catch-default-write.ts:3", "catch-nested-write.ts:3", "catch-rest-write.ts:3",
+      "catch-for-of-write.ts:3", "try-for-in-write.ts:3",
+    ]);
+    expect(r.waitCalls).toBe(24);   // one until() call in each row
   });
 
   it.each([
