@@ -54,6 +54,20 @@ describe("seat detail NEEDS YOU agrees with the seat's needs-you status", () => 
     expect(out).toMatch(/NEEDS YOU · 0/);
   });
 
+  it.each([
+    ["detached", 0],
+    ["failed", 1],
+    ["attention_required", 1],
+  ] as const)("verify-screen N3: a seat whose table state is %s shows NEEDS YOU · %i, as the Feed lists it", (status, count) => {
+    const out = needsYouSection(agentDetail((a) => {
+      a.status = status;
+      a.latestError = status === "detached" ? null : "launch exited 1";
+      a.activity = { activity: "unknown", needsInput: { count: 1, reason: "permission_prompt" }, decidedBy: null, signalReason: "permission_prompt", signalSource: "runtime_hook", eventAt: null };
+    }));
+    expect(out).toMatch(new RegExp(`NEEDS YOU · ${count}`));
+    if (count === 1) expect(out).toMatch(/reason:\s+launch exited 1/);
+  });
+
   it("a seat that is not waiting keeps NEEDS YOU · 0 and 'none on the served projections'", () => {
     const out = needsYouSection(agentDetail((a) => {
       a.status = "idle";

@@ -80,6 +80,12 @@ describe("GET /api/attention: seats waiting on input", () => {
   }
 
   const seatItems = (read: AttentionRead) => read.items.filter((i) => i.id.startsWith("seat:"));
+  // verify-screen N1: the route pushes its "seats" source as available before its loop, so a failure inside the loop adds a second,
+  // unavailable entry; every entry is read, never only the first.
+  const seatsSourceAvailable = (read: AttentionRead) => {
+    const entries = read.sources.filter((s) => s.source === "seats");
+    return entries.length > 0 && entries.every((s) => s.state === "available");
+  };
 
   it("a seat whose fresh hook says it waits on a permission prompt is one action item, with its seat, reason and how to answer", async () => {
     const qa = seat("acme-team", "verify.qa");
@@ -160,14 +166,31 @@ describe("GET /api/attention: seats waiting on input", () => {
     db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE node_id = ?").run(stopped.nodeId);
     hook(stopped, "needs_input", "permission_prompt");
     expect(getNodeInventory(db, stopped.rigId).find((n) => n.nodeId === stopped.nodeId)?.intentionallyStopped, "premise: the daemon serves the stop mark").toBe(true);
-    expect(seatItems(await app()())).toEqual([]);
+    const read = await app()();
+    expect(seatItems(read)).toEqual([]);
+    expect(seatsSourceAvailable(read), "not listed because it ranks first, not because the source failed").toBe(true);
+  });
+
+  it("verify-screen N2: a seat stopped on purpose ranks above a launch held short of ready (the table's order): not listed, even with a fresh hook", async () => {
+    const stopped = seat("acme-team", "verify.qa", "exited", "stub", "attention_required");
+    db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE node_id = ?").run(stopped.nodeId);
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'node.startup_failed', ?, datetime('now'))")
+      .run(stopped.rigId, stopped.nodeId, JSON.stringify({ error: "the runner never reported ready" }));
+    hook(stopped, "needs_input", "permission_prompt");
+    const node = getNodeInventory(db, stopped.rigId).find((n) => n.nodeId === stopped.nodeId);
+    expect([node?.intentionallyStopped, node?.startupStatus], "premise: stopped and held at once").toEqual([true, "attention_required"]);
+    const read = await app()();
+    expect(seatItems(read)).toEqual([]);
+    expect(seatsSourceAvailable(read)).toBe(true);
   });
 
   it("a seat the table reads detached (its session confirmed missing) is not listed, whatever its last hook said", async () => {
     const gone = seat("acme-team", "verify.qa");
     verdict(gone, "pane_missing", "session_missing");
     hook(gone, "needs_input", "permission_prompt");
-    expect(seatItems(await app()())).toEqual([]);
+    const read = await app()();
+    expect(seatItems(read)).toEqual([]);
+    expect(seatsSourceAvailable(read), "not listed because it ranks first, not because the source failed").toBe(true);
   });
 
   it("the arbitrated answer counts on its own: a hook-silent seat the oracle holds at a prompt is an item", async () => {
