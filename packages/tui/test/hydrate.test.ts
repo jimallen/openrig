@@ -828,3 +828,39 @@ describe("a running seat whose activity is unknown reads unknown, never idle (wo
     expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: false })).toMatchObject({ glyph: "●", token: "actIdle" });
   });
 });
+
+describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)", () => {
+  async function stoppedSnap() {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    // as served after `rig down` (zc4 survey, rig-alpha): exited, unbound, intentionallyStopped true, startup still ready
+    const exited = { ...base, sessionStatus: "exited", storedSessionStatus: "exited", startupStatus: "ready", lifecycleState: "detached",
+      terminalActive: null, agentActivity: null, activityState: null, latestError: null };
+    const nodes = [
+      { ...exited, logicalId: "dev.halted", canonicalSessionName: "dev-halted@myrig", intentionallyStopped: true },
+      // control: an exited session nobody stopped keeps its current reading
+      { ...exited, logicalId: "dev.gone", canonicalSessionName: "dev-gone@myrig", intentionallyStopped: false },
+    ];
+    return hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
+  }
+
+  it("hydrate gives the stopped seat status stopped, and leaves an unstopped exited seat as it was", async () => {
+    const snap = await stoppedSnap();
+    const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
+    expect(statuses).toEqual({ "dev.halted": "stopped", "dev.gone": "exited" });
+  });
+
+  it("the rig table reads ○ stopped for it at every width, and the detail header says stopped", async () => {
+    const snap = await stoppedSnap();
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
+    for (const cols of [140, 100, 84]) {
+      const lines = renderScreen(view.get(), snap, { cols, rows: 34 }).lines;
+      const halted = lines.find((line) => /\bhalted\s/.test(line)) ?? "";
+      expect(halted, `${cols} cols`).toMatch(/○ halted\b.*\bstopped\b/);
+      expect(halted, `${cols} cols`).not.toMatch(/\bunknown\b|\bdetached\b/);
+      expect(lines.find((line) => /\bgone\s/.test(line)) ?? "", `${cols} cols`).toMatch(/\? gone\b.*\bunknown\b/);
+    }
+    view.dispatch({ type: "drill", resource: "agent", name: "dev.halted", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+    expect(renderScreen(view.get(), snap, { cols: 120, rows: 40 }).lines.join("\n")).toContain("agent dev.halted · stopped");
+  });
+});

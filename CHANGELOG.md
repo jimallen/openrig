@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI shows a seat stopped on purpose as stopped (workspaces-7nh)
+
+- Symptom: after `rig down`, the rig's seats read "? unknown" in `rig tui`, though the daemon serves `intentionallyStopped` for them and the Explorer labelled the rig "(stopped)".
+- Now such a seat reads "○ stopped" in the rig tables and in its detail header. A session that exited without a deliberate stop reads as before.
+
 ### The TUI says unknown, not idle, when the daemon does not know what a seat is doing (workspaces-6j1)
 
 - Symptom: a running seat with no activity evidence (no hook the daemon could tie to its launch, no observed pane) read "· idle" in `rig tui`, the same as a seat confirmed idle. The graph also drew it ● in the idle colour.

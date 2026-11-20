@@ -58,6 +58,8 @@ interface NodeInventoryRead {
   model?: string | null;
   lifecycleState: string;
   sessionStatus?: string | null;
+  /** workspaces-7nh: the daemon's mark that this exited, unbound session was stopped on purpose (rig down). */
+  intentionallyStopped?: boolean;
   startupStatus?: string | null;
   /** The daemon's latest launch or lifecycle error, verbatim: what stopped the seat and the command that resumes it. */
   latestError?: string | null;
@@ -263,7 +265,10 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
     latestError: typeof node.latestError === "string" && node.latestError.trim() !== "" ? node.latestError : null,
     // Mirror the maintained web projection: lifecycle truth drives actions,
     // while session/terminal activity drives the visible status label.
-    status: node.identityVerdict?.reason === "session_missing" && node.sessionStatus === "detached" && node.lifecycleState !== "attention_required"
+    // workspaces-7nh: a seat stopped on purpose is stopped; the daemon serves the mark only for an exited, unbound session.
+    status: node.intentionallyStopped === true
+      ? "stopped"
+      : node.identityVerdict?.reason === "session_missing" && node.sessionStatus === "detached" && node.lifecycleState !== "attention_required"
       ? "detached"
       : node.startupStatus === "failed"
         ? "failed"

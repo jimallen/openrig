@@ -204,7 +204,9 @@ function operationalState(status: string, motion: MotionCtx): { mark: string; wo
   if (key === "launch-blocked") return { mark: "✕", word: "blocked" };
   if (key === "failed" || key === "down") return { mark: "✕", word: "failed" };
   if (key === "idle") return { mark: "·", word: "idle" };
-  if (key === "detached" || key === "stopped") return { mark: "○", word: "detached" };
+  if (key === "detached") return { mark: "○", word: "detached" };
+  // workspaces-7nh: stopped on purpose (rig down); neutral ○, named for what it is.
+  if (key === "stopped") return { mark: "○", word: "stopped" };
   return { mark: "?", word: "unknown" };
 }
 
