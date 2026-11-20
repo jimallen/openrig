@@ -18,6 +18,7 @@ import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { assertPrivateHcTarget, liveHcInstall, mkPrivateHcRoot, type LiveHcInstall } from "./helpers/private-hc-target.js";
 import { PrivateCore } from "./hc-private-core.js";
+import { hcSessionOfSocketFileName, hcSocketFileName, resolveHcSocket } from "../src/adapters/hc-client.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => { for (const c of cleanups.splice(0).reverse()) c(); });
@@ -176,13 +177,23 @@ describe("assertPrivateHcTarget: only a test's own private core (workspaces-1lk,
     const state = path.join(t.liveDir, "state");
     fs.mkdirSync(path.join(runtime, "herdr-core"), { recursive: true });
     fs.mkdirSync(path.join(state, "herdr-core", "o39p"), { recursive: true });
-    for (const n of ["seatx.sock", "seaty.holder.93e7090b.sock"]) fs.writeFileSync(path.join(runtime, "herdr-core", n), "");
+    for (const n of ["seatx.sock", "seaty.holder.93e7090b.sock", "unit.live.sock", "w.v.holder.0c6e450e.sock", "notes.txt"]) fs.writeFileSync(path.join(runtime, "herdr-core", n), "");
     const live = liveHcInstall([runtime], [state]);
-    expect([...live.sessions].sort()).toEqual(["default", "o39p", "seatx", "seaty"]);
+    // A dotted session keeps its dots (verify-sec2: `unit.live.sock` had become `unit`, and `unit.live` was accepted); a file that is no socket names none.
+    expect([...live.sessions].sort()).toEqual(["default", "o39p", "seatx", "seaty", "seaty.holder.93e7090b", "unit.live", "w.v", "w.v.holder.0c6e450e"]);
     expect(live.runtimeDirs).toEqual([runtime]);
-    for (const session of ["seatx", "seaty", "o39p"]) {
+    for (const session of ["seatx", "seaty", "o39p", "unit.live", "w.v"]) {
       expect(() => assertPrivateHcTarget({ hc: t.hc, runtimeDir: t.runtimeDir, session }, live), session).toThrow(/live hc install uses/);
     }
+  });
+
+  it("a socket file name gives back exactly the session resolveHcSocket named it for, dots and all", () => {
+    for (const session of ["default", "unit.live", "a.b.c", "s.sock", "x-1_2"]) {
+      const file = path.basename(resolveHcSocket({ XDG_RUNTIME_DIR: "/r", HC_SESSION: session }));
+      expect(file, session).toBe(hcSocketFileName(session));
+      expect(hcSessionOfSocketFileName(file), session).toBe(session);
+    }
+    for (const name of ["notes.txt", ".sock", "sock", "a.sockx"]) expect(hcSessionOfSocketFileName(name), name).toBeNull();
   });
 
   it("the runtime dir must resolve inside a temp root this process made, never by its text alone", () => {

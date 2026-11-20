@@ -71,17 +71,30 @@ export interface HcTerminal {
   foreground?: { pid: number; name: string; argv: string[]; cwd: string } | null;
 }
 
+const HC_SOCKET_SUFFIX = ".sock";
+
+/** The file name of a session's core socket, `<session>.sock`: the name resolveHcSocket joins in both of its locations. */
+export function hcSocketFileName(session: string): string {
+  return `${session}${HC_SOCKET_SUFFIX}`;
+}
+
+/** The exact inverse of hcSocketFileName: the session whose socket file is `name` (only the trailing `.sock` is removed, so a
+ *  session with dots in its name keeps them), or null when `name` is not a socket file name. */
+export function hcSessionOfSocketFileName(name: string): string | null {
+  return name.endsWith(HC_SOCKET_SUFFIX) && name.length > HC_SOCKET_SUFFIX.length ? name.slice(0, -HC_SOCKET_SUFFIX.length) : null;
+}
+
 /** The core's socket, as hc itself finds it: HC_SOCKET, else the runtime dir (Linux), else the state dir (macOS, read
  *  from the live core's open files; `<state>/herdr-core/<session>/<session>.sock`). */
 export function resolveHcSocket(env: NodeJS.ProcessEnv = process.env, home?: string): string {
   if (env.HC_SOCKET) return env.HC_SOCKET;
   const session = env.HC_SESSION || "default";
-  if (env.XDG_RUNTIME_DIR) return join(env.XDG_RUNTIME_DIR, "herdr-core", `${session}.sock`);
+  if (env.XDG_RUNTIME_DIR) return join(env.XDG_RUNTIME_DIR, "herdr-core", hcSocketFileName(session));
   // The env names the location or there is none (OF-199): os.homedir() reads the passwd entry when HOME is unset, which is the
   // account's real home, so a daemon started without a HOME joined the account's real core. An empty value is no value.
   const base = env.XDG_STATE_HOME || (home || env.HOME ? join(home || env.HOME!, ".local", "state") : "");
   if (!base) throw new HcUnavailableError("refusing to resolve an hc socket: none of HC_SOCKET, XDG_RUNTIME_DIR, XDG_STATE_HOME or HOME is set, so there is no named location (the account's home is not assumed)");
-  return join(base, "herdr-core", session, `${session}.sock`);
+  return join(base, "herdr-core", session, hcSocketFileName(session));
 }
 
 /** Where hc keeps the identity of the core of this env's state dir: `<state dir>/herdr-core/<session>/core.json`, the state dir being

@@ -16,6 +16,7 @@
  */
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
+import { hcSessionOfSocketFileName } from "../../src/adapters/hc-client.js";
 
 export interface HcCoreTarget { hc: string; runtimeDir: string; session: string }
 
@@ -69,8 +70,18 @@ const accountStateHomes = (): string[] => absolute([STATE_AT_LOAD, HOME_AT_LOAD 
  */
 export function liveHcInstall(runtimeDirs: string[] = accountRuntimeDirs(), stateHomes: string[] = accountStateHomes()): LiveHcInstall {
   const sessions = new Set<string>(["default"]);
-  // `<runtime>/herdr-core/<session>.sock` and `<session>.holder.<id>.sock`: the session is the name up to the first dot.
-  for (const dir of runtimeDirs) for (const n of names(join(dir, "herdr-core"))) { const s = n.split(".")[0]; if (s) sessions.add(s); }
+  // `<runtime>/herdr-core/<session>.sock`: the session is the name less its trailing `.sock`, by hcSocketFileName's exact inverse (a
+  // session may have dots in its name, so nothing else is cut). A holder's `<session>.holder.<id>.sock` (hc's own naming, seen on
+  // Sparky) also names its session, which is refused too; the inverse alone refuses `<session>.holder.<id>` as well.
+  for (const dir of runtimeDirs) {
+    for (const n of names(join(dir, "herdr-core"))) {
+      const s = hcSessionOfSocketFileName(n);
+      if (!s) continue;
+      sessions.add(s);
+      const holder = /^(.+)\.holder\.[^./]+$/.exec(s);
+      if (holder) sessions.add(holder[1]!);
+    }
+  }
   // `<state home>/herdr-core/<session>/`.
   for (const dir of stateHomes) for (const n of names(join(dir, "herdr-core"))) sessions.add(n);
   return { runtimeDirs: [...new Set(runtimeDirs)], sessions };
