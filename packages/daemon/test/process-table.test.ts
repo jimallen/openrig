@@ -29,7 +29,7 @@ describe("workspaces-90r: a process table is read whole or not at all", () => {
     expect(out.split("\n").filter((l) => l.includes("reaper:newest"))).toHaveLength(1);
     // Control, the defect itself: the same table through spawnSync's default buffer loses its end and only says so in .error.
     const cut = spawnSync(big, ["-eo", "args="], { encoding: "utf8" });
-    expect((cut.error as NodeJS.ErrnoException | undefined)?.code).toBe("ENOBUFS");
+    expect(cut.error && "code" in cut.error ? cut.error.code : undefined).toBe("ENOBUFS");
     expect(cut.stdout.length).toBeLessThan(THREE_MIB);
     expect(cut.stdout.includes("reaper:newest")).toBe(false);
   });
