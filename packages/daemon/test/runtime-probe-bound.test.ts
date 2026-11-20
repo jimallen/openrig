@@ -79,33 +79,60 @@ function signalIfProven(dir: string, pid: number, signal: NodeJS.Signals = "SIGK
 }
 
 /**
+ * workspaces-n4p: every process's pid and arguments. ps shows up to 128 KiB of one process's arguments and a watchdog's script alone is
+ * 5.5 KiB, so on a busy host the listing passes execFileSync's 1 MiB default buffer; the cleanup then threw ENOBUFS before it signalled
+ * anything, and a TERM-proof fixture child outlived its run. The buffer is sized for the listing, not the default.
+ */
+const PS_LISTING_MAX_BYTES = 256 * 1024 * 1024;
+const processArgs = (): Array<{ pid: number; args: string }> =>
+  execFileSync("ps", ["-A", "-o", "pid=,args="], { maxBuffer: PS_LISTING_MAX_BYTES }).toString().split("\n")
+    .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
+    .map((m) => ({ pid: Number(m[1]), args: m[2]! }));
+
+/** workspaces-n4p: the most passes the cleanup makes over one directory (each finds only what a killed fixture started before it died). */
+const STOP_PASSES = 20;
+
+/**
  * Stop what a fixture directory's processes left, each only with proof that it is one of them (verify-qa2, cvt review: a bare pid or
  * group number is no proof, since a reused one would be signalled):
  *  - a recorded identity: the pid's start token now equals the token the fixture recorded when it started it;
  *  - or the process's own arguments name the directory (a unique mkTemp path; the fake, its shell, and every child, which is passed the
  *    directory: these exist even when a fake was ended before it recorded anything).
  * Right before each SIGKILL the token is read again and must be unchanged, and a process selected by its arguments must still name the
- * directory. Never this process. Returns the pids signalled.
+ * directory. Never this process. workspaces-n4p: a fixture can start a child between the listing and its own SIGKILL, so the cleanup
+ * passes again, with the same proof, until a pass selects no pid an earlier pass did not (at most STOP_PASSES). A pid an earlier pass
+ * selected is never selected again, signalled or refused: a refusal stands. Returns the pids signalled, each once.
  */
 function stopFixtureProcesses(dir: string, readToken: TokenReader = realToken): number[] {
-  const selected = new Map<number, { token: string; recorded: boolean }>();
-  for (const { pid, token } of recordedIdentities(dir)) {
-    if (pid !== process.pid && readToken(pid) === token) selected.set(pid, { token, recorded: true });
+  const signalled = new Set<number>();
+  const seen = new Set<number>();
+  for (let pass = 0; pass < STOP_PASSES; pass++) {
+    const selected = new Map<number, { token: string; recorded: boolean }>();
+    for (const { pid, token } of recordedIdentities(dir)) {
+      if (pid !== process.pid && !seen.has(pid) && readToken(pid) === token) selected.set(pid, { token, recorded: true });
+    }
+    for (const { pid, args } of processArgs()) {
+      if (pid === process.pid || seen.has(pid) || selected.has(pid) || !namesDir(args, dir)) continue;
+      const token = readToken(pid);
+      if (token) selected.set(pid, { token, recorded: false });
+    }
+    if (selected.size === 0) break;
+    for (const [pid, { token }] of selected) {
+      seen.add(pid);
+      if (signalIfProven(dir, pid, "SIGKILL", readToken, token)) signalled.add(pid);
+    }
   }
-  const rows = execFileSync("ps", ["-A", "-o", "pid=,args="]).toString().split("\n")
-    .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
-    .map((m) => ({ pid: Number(m[1]), args: m[2]! }));
-  for (const { pid, args } of rows) {
-    if (pid === process.pid || selected.has(pid) || !namesDir(args, dir)) continue;
-    const token = readToken(pid);
-    if (token) selected.set(pid, { token, recorded: false });
-  }
-  const signalled: number[] = [];
-  for (const [pid, { token }] of selected) if (signalIfProven(dir, pid, "SIGKILL", readToken, token)) signalled.push(pid);
-  return signalled;
+  return [...signalled];
+}
+
+/** workspaces-n4p: stops every directory's processes; one directory's failure no longer leaves the rest running. Throws after, naming each. */
+function stopEveryFixture(dirs: string[], stop: (dir: string) => unknown = stopFixtureProcesses): void {
+  const failures: unknown[] = [];
+  for (const dir of dirs) { try { stop(dir); } catch (error) { failures.push(error); } }
+  if (failures.length > 0) throw new AggregateError(failures, `the after-row cleanup failed for ${failures.length} of ${dirs.length} fixture directories`);
 }
 afterEach(() => {
-  for (const dir of fixtureDirs.splice(0)) stopFixtureProcesses(dir);
+  stopEveryFixture(fixtureDirs.splice(0));
 });
 
 // A fake runtime: logs each start's pid and process group, then per mode for --version and --help.
@@ -437,4 +464,69 @@ describe("RuntimeVerifier with a bounded probe", () => {
     expect(await new RuntimeVerifier({ exec, db }).verifyCodex()).toMatchObject({ status: "verified", version: "0.9.1" });
     expect(exec).toHaveBeenCalledWith("codex --version");
   });
+});
+
+// workspaces-n4p: a TERM-proof fixture child outlived its run (seen once, 84 min old, its directory already removed by the file's
+// afterAll), so the after-row cleanup had run and missed it. Two ways it misses, each reproduced here with private, self-ending
+// fixtures (a shell loop that ignores TERM and HUP and ends by itself within 60 s, so even a missed one cannot outlive a minute):
+//  - the process listing it reads (`ps -A -o pid=,args=`) passes execFileSync's 1 MiB default on a busy host (ps shows up to 128 KiB of
+//    one process's arguments; a watchdog's script alone is 5.5 KiB), so the cleanup threw before it signalled anything;
+//  - a fixture starts a child between the listing and its own SIGKILL, so one pass misses that child.
+describe("the after-row cleanup stops every fixture process whatever the host's load (workspaces-n4p)", () => {
+  const LOOP = 'trap "" TERM HUP; i=0; while [ $i -lt 300 ]; do sleep 0.2; i=$((i+1)); done';
+  const namedPids = (dir: string): number[] => execFileSync("ps", ["-A", "-o", "pid=,args="], { maxBuffer: 256 << 20 }).toString().split("\n")
+    .map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => m !== null)
+    .filter((m) => Number(m[1]) !== process.pid && namesDir(m[2]!, dir)).map((m) => Number(m[1]));
+  /** Waits until `left()` is empty; gives up through waitTimedOut, naming what is left. */
+  const untilNone = async (left: () => number[], what: string): Promise<void> => {
+    const bound = waitBound(REAP_BOUND_MS);
+    while (left().length > 0) {
+      if (bound.expired()) throw waitTimedOut(`${what} still running: ${left().join(",")}`, bound);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+
+  it("a process listing over 1 MiB (processes with long arguments) does not stop the cleanup", async () => {
+    const dir = fixtureDir("runtime-probe-bound-wide-");
+    // Nine processes that each show ps's full 128 KiB of arguments: the listing is over 1 MiB from these alone.
+    const pad = "x".repeat(130_000);
+    const loops = Array.from({ length: 9 }, () => spawn("/bin/sh", ["-c", LOOP, "n4p", dir, pad], { stdio: "ignore" }));
+    const listing = execFileSync("ps", ["-A", "-o", "pid=,args="], { maxBuffer: 256 << 20 }).length;
+    expect(listing, "positive control: the listing is over execFileSync's 1 MiB default").toBeGreaterThan(1 << 20);
+    expect(namedPids(dir).sort(), "positive control: all nine name the directory").toEqual(loops.map((p) => p.pid!).sort());
+    expect(stopFixtureProcesses(dir).sort()).toEqual(loops.map((p) => p.pid!).sort());
+    await untilNone(() => loops.map((p) => p.pid!).filter(exists), "the long-argument fixtures");
+  }, 20_000 * MAX_LOAD_SCALE);
+
+  it("one directory's cleanup failing does not leave the next directory's processes running, and the failure is still thrown", async () => {
+    const dirs = [fixtureDir("runtime-probe-bound-fail-"), fixtureDir("runtime-probe-bound-next-")];
+    const loop = spawn("/bin/sh", ["-c", LOOP, "n4p", dirs[1]!], { stdio: "ignore" });
+    expect(namedPids(dirs[1]!), "positive control: the second directory's fixture runs").toEqual([loop.pid]);
+    const failFirst = (dir: string) => { if (dir === dirs[0]) throw new Error("the first directory's cleanup failed"); return stopFixtureProcesses(dir); };
+    expect(() => stopEveryFixture(dirs, failFirst)).toThrow(/failed for 1 of 2 fixture directories/);
+    await untilNone(() => namedPids(dirs[1]!), "the second directory's fixture");
+  });
+
+  it("a fixture that keeps starting TERM-proof children leaves none behind: the cleanup passes again until a pass finds nothing new", async () => {
+    const dir = fixtureDir("runtime-probe-bound-spawner-");
+    const script = path.join(dir, "spawner");
+    // Starts a TERM-proof child every 20 ms for 2 s (each child names the directory), and ignores TERM itself.
+    fs.writeFileSync(script, `#!${process.execPath}
+process.on("SIGTERM", () => {}); process.on("SIGHUP", () => {});
+const { spawn } = require("node:child_process");
+const until = Date.now() + 2000;
+const t = setInterval(() => { if (Date.now() > until) return clearInterval(t); spawn("/bin/sh", ["-c", ${JSON.stringify(LOOP)}, "n4p", ${JSON.stringify(dir)}], { stdio: "ignore" }).unref(); }, 20);
+setTimeout(() => process.exit(0), 60000);
+`, { mode: 0o755 });
+    const spawner = spawn(script, [], { stdio: "ignore" });
+    const ready = waitBound(10_000);
+    while (namedPids(dir).length < 6) {
+      if (ready.expired()) throw waitTimedOut("timed out waiting for the spawner's children", ready);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(exists(spawner.pid!), "positive control: the spawner is still starting children").toBe(true);
+    stopFixtureProcesses(dir);
+    // Nothing that names the directory may remain: a child started during the cleanup's pass is found by the next.
+    await untilNone(() => namedPids(dir), "processes naming the spawner's directory");
+  }, 20_000 * MAX_LOAD_SCALE);
 });
