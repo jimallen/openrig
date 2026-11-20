@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
 import { fleetSignalKind, fleetSignalOf } from "../src/daemon-events.js";
 import { subscribeEventStream } from "../src/live-events.js";
-import { createLiveRefresh, SIGNAL_COALESCE_MS, STALE_AFTER_MS, QUIET_REFRESH_MS } from "../src/live.js";
+import { ACTIVITY_COALESCE_MS, createLiveRefresh, SIGNAL_COALESCE_MS, STALE_AFTER_MS, QUIET_REFRESH_MS } from "../src/live.js";
 import { emptySnapshot } from "../src/state.js";
 import type { FleetSignal, FleetSnapshot } from "../src/types.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
@@ -189,13 +189,49 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
     await vi.advanceTimersByTimeAsync(0);
     const before = hydrate.mock.calls.length;
     expect(live.load().stale).toBe(false);
-    for (let i = 0; i < 5; i++) live.signal();
+    for (let i = 0; i < 5; i++) live.signal("queue");
     expect(live.load().stale).toBe(true);
     await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS - 1);
     expect(hydrate.mock.calls.length).toBe(before);
     await vi.advanceTimersByTimeAsync(1);
     expect(hydrate.mock.calls.length).toBe(before + 1);
     expect(live.load().stale).toBe(false);
+    live.close();
+  });
+
+  // workspaces-di2 + w90 (the CoS's choice A): a working seat's hooks arrive as a steady stream of activity signals.
+  it("busy ceiling: activity signals every 100 ms for 10 s re-read the view about once a second, never more", async () => {
+    vi.useFakeTimers();
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
+    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    live.connectionStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    const before = hydrate.mock.calls.length;
+    for (let i = 0; i < 100; i++) { live.signal("activity"); await vi.advanceTimersByTimeAsync(100); }
+    const reads = hydrate.mock.calls.length - before;
+    expect(ACTIVITY_COALESCE_MS).toBe(1_000);
+    expect(reads).toBeGreaterThanOrEqual(9);    // still followed: each second's activity is shown within the second
+    expect(reads).toBeLessThanOrEqual(10);      // the ceiling: one re-read per second, whatever the hook rate
+    live.close();
+  });
+
+  it("while activity is busy, a stop, a question or a queue change still re-reads within the short window", async () => {
+    vi.useFakeTimers();
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
+    const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
+    live.connectionStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    for (const kind of ["seat-lifecycle", "attention", "queue", "membership"] as const) {
+      live.signal("activity");                        // a busy seat: a re-read is pending a second out
+      await vi.advanceTimersByTimeAsync(100);
+      const before = hydrate.mock.calls.length;
+      live.signal(kind);
+      await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS);
+      expect(hydrate.mock.calls.length - before, kind).toBe(1);
+      expect(live.load().stale, kind).toBe(false);
+      await vi.advanceTimersByTimeAsync(ACTIVITY_COALESCE_MS);   // nothing left pending: the earlier read covered the activity
+      expect(hydrate.mock.calls.length - before, kind).toBe(1);
+    }
     live.close();
   });
 

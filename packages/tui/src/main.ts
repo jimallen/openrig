@@ -147,7 +147,7 @@ async function run(): Promise<void> {
     liveEnabled = true;
     // workspaces-di2: the daemon's durable change stream (every rig, replay on reconnect), translated by the adapter into the
     // view's own signals; each one re-reads the routes, none carries state.
-    changeEvents ??= subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf, onEvent: (signal) => { if (signal.kind === "proof") reviewCache.clear(); live.signal(); }, onStatus: (status) => live.connectionStatus(status) });
+    changeEvents ??= subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf, onEvent: (signal) => { if (signal.kind === "proof") reviewCache.clear(); live.signal(signal.kind); }, onStatus: (status) => live.connectionStatus(status) });
     return true;
   }
   function commandContext() {

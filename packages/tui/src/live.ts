@@ -14,7 +14,7 @@ import { PageRead } from "./page-read.js";
 // after the silence window are the observable events.
 import { singleFlight } from "./refresh.js";
 import { emptySnapshot } from "./state.js";
-import type { FleetSnapshot, LoadState, RowFlash } from "./types.js";
+import type { FleetSignalKind, FleetSnapshot, LoadState, RowFlash } from "./types.js";
 
 /** one-shot flash window (ms) — matches renderScreen's flashActive window */
 export const FLASH_WINDOW_MS = 600;
@@ -25,6 +25,10 @@ export const QUIET_REFRESH_MS = 30_000;
 export const STALE_AFTER_MS = QUIET_REFRESH_MS + 5_000;
 /** workspaces-di2: change signals within this window coalesce into one re-read (one daemon transaction emits several). */
 export const SIGNAL_COALESCE_MS = 150;
+/** workspaces-di2 + w90 (the CoS's choice A): activity signals come with every hook a working seat posts (each tool's start and
+ *  end), so they coalesce over a longer window. Measured at 150 ms, hooks at 10/s kept the view re-reading every 0.2 s (40
+ *  requests/s); over 1 s the view re-reads about once a second while any seat works. Other kinds keep the short window. */
+export const ACTIVITY_COALESCE_MS = 1_000;
 
 export interface QuietTimerHandle {
   unref?: () => void;
@@ -49,9 +53,9 @@ export interface LiveRefresh {
    * releases in-flight, keeps the prior snapshot, and the next call retries */
   refresh: () => Promise<void>;
   invalidate: () => Promise<void>;
-  /** workspaces-di2: the daemon reports a change. The view is stale at once; one re-read follows the burst
-   *  (SIGNAL_COALESCE_MS). */
-  signal: () => void;
+  /** workspaces-di2: the daemon reports a change. The view is stale at once; one re-read follows within the kind's window
+   *  (ACTIVITY_COALESCE_MS for activity, SIGNAL_COALESCE_MS otherwise), covering every signal before it. */
+  signal: (kind: FleetSignalKind) => void;
   connectionStatus: (status: NonNullable<LoadState["connection"]>) => void;
   snapshot: () => FleetSnapshot;
   load: () => LoadState;
@@ -114,6 +118,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   }
   let quietTimer: QuietTimerHandle | null = null;
   let signalTimer: QuietTimerHandle | null = null;
+  let signalDue = 0;
   let closed = false;
   let refresh: () => Promise<void>;
   const scheduleTimeout = deps.setTimeout ?? ((callback, delayMs) => setTimeout(callback, delayMs));
@@ -202,12 +207,19 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   return {
     refresh,
     invalidate: () => { invalidation += 1; load.stale = true; return refresh(); },
-    signal: () => {
+    signal: (kind) => {
       if (closed) return;
       invalidation += 1;
       load.stale = true;
-      if (signalTimer !== null) return;   // already coalescing: the pending re-read covers this change too
-      signalTimer = scheduleTimeout(() => { signalTimer = null; void refresh(); }, SIGNAL_COALESCE_MS);
+      const due = deps.now() + (kind === "activity" ? ACTIVITY_COALESCE_MS : SIGNAL_COALESCE_MS);
+      // A pending re-read covers this change too; it only ever moves EARLIER (a stop during a busy turn is not held to the
+      // activity window), never later (a steady stream of hooks cannot postpone it).
+      if (signalTimer !== null) {
+        if (due >= signalDue) return;
+        cancelTimeout(signalTimer);
+      }
+      signalDue = due;
+      signalTimer = scheduleTimeout(() => { signalTimer = null; void refresh(); }, due - deps.now());
       signalTimer.unref?.();
     },
     connectionStatus: (status) => {

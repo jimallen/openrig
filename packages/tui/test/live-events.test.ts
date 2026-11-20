@@ -152,7 +152,7 @@ describe("S19 AM-R18 — the subscription path", () => {
     // workspaces-di2: the push is the daemon's durable change stream, translated by the adapter (was subscribeActivityEvents
     // on the activity relay); each signal re-reads the routes through the refresh owner
     expect(main).toContain("subscribeEventStream({ open: (lastEventId) => client.openFleetEvents(lastEventId), translate: fleetSignalOf");
-    expect(main).toContain("live.signal()");
+    expect(main).toContain("live.signal(signal.kind)");
     expect(main).toContain('if (signal.kind === "proof") reviewCache.clear();');   // a proof change still drops the review cache
     const mod = readFileSync(join(repoRoot, "packages", "tui", "src", "live-events.ts"), "utf8");
     expect(mod).not.toMatch(/working|idle-at-prompt|terminalActive/); // notification-only: no vocabulary
