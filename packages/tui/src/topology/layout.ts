@@ -101,6 +101,26 @@ function rankNodes(agents: GraphNode[], edges: GraphEdge[]): Map<string, number>
 
 const POD_GAP = 4;
 const MARGIN_X = 1;
+/** workspaces-vzb: the columns one detour lane takes beside a pod column (the corridor and the gap before the next) */
+export const DETOUR_LANE_W = 2;
+
+/** workspaces-vzb: the cards stacked strictly between two cards of one column. A straight vertical connector between
+ * them would run through each of these, so the picture would read as a chain through them. */
+export function cardsBetween(placed: readonly PlacedNode[], from: PlacedNode, to: PlacedNode): PlacedNode[] {
+  if (from.x !== to.x) return [];
+  const top = Math.min(from.y, to.y);
+  const bottom = Math.max(from.y, to.y);
+  return placed.filter((p) => p !== from && p !== to && p.x === from.x && p.y > top && p.y < bottom);
+}
+
+/** workspaces-vzb: the edges that must detour beside their column instead of running straight down (or up) it */
+export function detourEdges(layout: Pick<GraphLayout, "placed" | "byId" | "edges">): GraphEdge[] {
+  return layout.edges.filter((e) => {
+    const from = layout.byId.get(e.source);
+    const to = layout.byId.get(e.target);
+    return from != null && to != null && cardsBetween(layout.placed, from, to).length > 0;
+  });
+}
 
 /** R2 HIGH-1 layout: pods are the clustering unit — each pod is a container
  * column holding its member agent boxes stacked vertically; pods order by the
@@ -138,16 +158,20 @@ export function layoutGraph(graph: RigGraph, maxWidth: number, rigName = ""): Gr
     const podTop = rigY + 1;
     let y = podTop + 1;
     let podInnerW = Math.max(`▾ ${podName}`.length + 2, 8);
+    const podPlaced: PlacedNode[] = [];
     for (const node of sorted) {
       const { glyph, title, nameLine, metaLine } = nodeLines(node);
       const w = Math.max(nameLine.length, metaLine.length) + 4;
       const p: PlacedNode = { node, glyph, title, nameLine, metaLine, x: podX + 2, y, w, h: 4 };
       placed.push(p);
+      podPlaced.push(p);
       byId.set(node.id, p);
       y += p.h + 1;
       podInnerW = Math.max(podInnerW, w);
     }
-    const podW = podInnerW + 4;
+    // workspaces-vzb: one lane beside the column for each edge that skips a card in it, inside the pod border
+    const lanes = detourEdges({ placed: podPlaced, byId, edges: graph.edges }).length;
+    const podW = podInnerW + 4 + lanes * DETOUR_LANE_W;
     const podH = y - podTop + 1;
     containers.push({ kind: "pod", name: podName, x: podX, y: podTop, w: podW, h: podH });
     maxPodBottom = Math.max(maxPodBottom, podTop + podH);

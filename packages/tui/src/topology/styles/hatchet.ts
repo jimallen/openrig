@@ -7,7 +7,8 @@
 import { GraphCanvas } from "../canvas.js";
 import { edgeToken } from "../glyphs.js";
 import { markText, runtimeMarkSegs } from "../runtime-marks.js";
-import type { GraphContainer, GraphLayout, PlacedNode } from "../layout.js";
+import { DETOUR_LANE_W, detourEdges, type GraphContainer, type GraphLayout, type PlacedNode } from "../layout.js";
+import type { GraphEdge } from "../graph-types.js";
 import type { Action, ResourceTarget } from "../../types.js";
 
 export interface StyleContext {
@@ -113,6 +114,59 @@ export function drawEdge(canvas: GraphCanvas, from: PlacedNode, to: PlacedNode, 
   return { x, y: to.y + to.h, ch: "▴", token };
 }
 
+// workspaces-vzb: box-drawing characters by the sides they connect (up, down, left, right), so two detour runs that meet
+// draw one joined character (a shared trunk is ┬, a crossing ┼) instead of the later run overwriting the earlier one.
+const SIDES: Record<string, string> = {
+  "─": "lr", "│": "ud", "┌": "dr", "┐": "dl", "└": "ur", "┘": "ul", "├": "udr", "┤": "udl", "┬": "dlr", "┴": "ulr", "┼": "udlr",
+};
+const BY_SIDES = new Map(Object.entries(SIDES).map(([ch, sides]) => [sides, ch]));
+
+function joinAt(canvas: GraphCanvas, x: number, y: number, sides: string, token: ReturnType<typeof edgeToken>): void {
+  const existing = SIDES[canvas.charAt(x, y)] ?? "";
+  const merged = [..."udlr"].filter((s) => existing.includes(s) || sides.includes(s)).join("");
+  canvas.set(x, y, BY_SIDES.get(merged) ?? "┼", token);
+}
+
+/** workspaces-vzb: a detour leaves its source on the name row and enters its target on the meta row */
+function detourRows(from: PlacedNode, to: PlacedNode): { sy: number; ty: number } {
+  return { sy: from.y + 1, ty: to.y + 2 };
+}
+
+/** workspaces-vzb: an edge between two cards of one column with cards stacked between them. A straight vertical would
+ * run through those cards and read as a chain through them, so the edge leaves the source's right side on its name row,
+ * runs beside the column in its own lane, and enters the target's right side on its meta row. Leaving and entering on
+ * different rows keeps an up edge and a down edge between the same two cards apart. */
+export function drawDetour(canvas: GraphCanvas, from: PlacedNode, to: PlacedNode, kind: string, lane: number, columnRight: number): Arrow {
+  const token = edgeToken(kind);
+  const { sy, ty } = detourRows(from, to);
+  const cx = columnRight + 1 + lane * DETOUR_LANE_W;
+  for (let x = from.x + from.w; x < cx; x++) joinAt(canvas, x, sy, "lr", token);
+  joinAt(canvas, cx, sy, sy < ty ? "ld" : "lu", token);
+  for (let y = Math.min(sy, ty) + 1; y < Math.max(sy, ty); y++) joinAt(canvas, cx, y, "ud", token);
+  joinAt(canvas, cx, ty, sy < ty ? "lu" : "ld", token);
+  for (let x = to.x + to.w + 1; x < cx; x++) joinAt(canvas, x, ty, "lr", token);
+  return { x: to.x + to.w, y: ty, ch: "◂", token };
+}
+
+/** workspaces-vzb: the lane of each detour edge within its column. The shortest vertical run (from the exit row to the
+ * entry row, as drawDetour draws it) takes the innermost lane, so nested runs (one edge's span inside another's, the
+ * same span in both directions included) draw without a crossing. Runs that only overlap may still cross, as ┼. */
+export function detourLanes(layout: GraphLayout): Map<string, number> {
+  const byColumn = new Map<number, GraphEdge[]>();
+  for (const e of detourEdges(layout)) {
+    const x = layout.byId.get(e.source)!.x;
+    byColumn.set(x, [...(byColumn.get(x) ?? []), e]);
+  }
+  const span = (e: GraphEdge) => {
+    const { sy, ty } = detourRows(layout.byId.get(e.source)!, layout.byId.get(e.target)!);
+    return Math.abs(ty - sy);
+  };
+  const lanes = new Map<string, number>();
+  for (const edges of byColumn.values())
+    [...edges].sort((a, b) => span(a) - span(b)).forEach((e, lane) => lanes.set(e.id, lane));
+  return lanes;
+}
+
 /** R2 HIGH-1: the LOCKED containment hierarchy drawn as real container boxes
  * — the rig (double border, name tab) wraps pod containers (light border,
  * ▾-name tab, header hit zone → drill pod) which wrap their agent boxes.
@@ -140,10 +194,17 @@ export function renderHatchet(layout: GraphLayout, ctx: StyleContext, width: num
   // then edges, agent boxes (borders clean up line ends), arrowheads LAST
   const lanes = new Map<string, number>();
   const arrows: Arrow[] = [];
+  const detours = detourLanes(layout);
   for (const edge of layout.edges) {
     const from = layout.byId.get(edge.source);
     const to = layout.byId.get(edge.target);
     if (!from || !to) continue; // honest: an edge to an unknown node is not drawn as guesswork
+    const detourLane = detours.get(edge.id);
+    if (detourLane != null) {
+      const columnRight = Math.max(...layout.placed.filter((p) => p.x === from.x).map((p) => p.x + p.w));
+      arrows.push(drawDetour(canvas, from, to, edge.label, detourLane, columnRight));
+      continue;
+    }
     const laneKey = `${to.x}:${to.x + to.w < from.x ? "back" : "fwd"}`;
     const lane = lanes.get(laneKey) ?? 0;
     lanes.set(laneKey, lane + 1);

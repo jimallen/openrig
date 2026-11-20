@@ -16,6 +16,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now the TUI listens to the daemon's change stream (`GET /api/events`, with replay after a reconnect) and re-reads on each change: about 0.1-0.25 s for those changes, about 1 s for a working seat's activity (coalesced, so a busy seat costs about 7 requests a second). A view that is not current says why: `Change reported · refreshing…`, `Live updates down · reconnecting`, `Live updates unavailable`, `Last refreshed <time>`, or `Could not refresh` when a read failed.
 - Daemon: `GET /api/events?since=latest` starts at the newest event with no history; its first frame is `stream.ready`.
 
+### The TUI graph draws an edge past the seats between its ends, not through them (workspaces-vzb)
+
+- Symptom: in the GRAPH tab a pod stacks its seats in one column. An edge between two seats of a pod with another seat stacked between them (arch delegates to impl, ux between) was drawn as one vertical line through the middle card, so it read as arch -> ux -> impl.
+- Now such an edge leaves the source card's right side, runs beside the column in its own lane, and enters the target card's right side with ◂. The pod widens by two columns for each lane. An edge between neighbouring cards keeps its straight ▾ connector. The optional braille style box-draws edges within a pod column the same way; its diagonal crossed the column.
+
 ### The TUI shows a seat stopped on purpose as stopped (workspaces-7nh)
 
 - Symptom: after `rig down`, the rig's seats read "? unknown" in `rig tui`, though the daemon serves `intentionallyStopped` for them and the Explorer labelled the rig "(stopped)".

@@ -7,7 +7,7 @@ import { GraphCanvas } from "../canvas.js";
 import { edgeToken } from "../glyphs.js";
 import type { GraphLayout } from "../layout.js";
 import type { StyleContext } from "./hatchet.js";
-import { drawClipIndicator, drawContainers, drawNodeBox, renderHatchet } from "./hatchet.js";
+import { detourLanes, drawClipIndicator, drawContainers, drawDetour, drawEdge, drawNodeBox, renderHatchet } from "./hatchet.js";
 import type { Token } from "../../theme.js";
 
 // braille dot bits by (subCol 0-1, subRow 0-3)
@@ -54,10 +54,20 @@ export function renderBraille(layout: GraphLayout, ctx: StyleContext, width: num
   drawContainers(canvas, layout, ctx);
   const field = new BrailleField();
   const arrows: Array<{ x: number; y: number; ch: string; token: ReturnType<typeof edgeToken> }> = [];
+  const detours = detourLanes(layout);
   for (const edge of layout.edges) {
     const from = layout.byId.get(edge.source);
     const to = layout.byId.get(edge.target);
     if (!from || !to) continue;
+    if (from.x === to.x) {
+      // workspaces-vzb: two cards of one pod column. Like a straight horizontal, a straight vertical is box-drawn (the
+      // braille diagonal ran from the source's left side across the column, through any card between, to the target's
+      // right side); an edge with cards stacked between its ends takes the hatchet detour beside the column.
+      const detourLane = detours.get(edge.id);
+      const columnRight = Math.max(...layout.placed.filter((p) => p.x === from.x).map((p) => p.x + p.w));
+      arrows.push(detourLane != null ? drawDetour(canvas, from, to, edge.label, detourLane, columnRight) : drawEdge(canvas, from, to, edge.label));
+      continue;
+    }
     const token = edgeToken(edge.label);
     const rightward = to.x > from.x;
     const txCell = rightward ? to.x - 1 : to.x + to.w;
