@@ -91,11 +91,51 @@ function scopeName(record: HealthRecord, snap: FleetSnapshot): string {
         const agent = pod.agents.find((candidate) => candidate.nodeId === recordScope.seatId);
         if (agent) return agent.name;
       }
-      return recordScope.seatId;
+      return seatNameFromEvidence(record, recordScope.seatId) ?? recordScope.seatId;
     }
     case "mission": return recordScope.missionId;
     case "slice": return recordScope.sliceId;
   }
+}
+
+/** workspaces-lc4: the seat's session name as the finding's own evidence records it (topology-activity carries it), if it does. */
+function seatNameFromEvidence(record: HealthRecord, seatId: string): string | undefined {
+  const named = record.evidence.find((item) => item.nodeId === seatId && typeof item.sessionName === "string" && item.sessionName !== "");
+  return named ? String(named.sessionName) : undefined;
+}
+
+/** workspaces-lc4: SCOPE in the table: a name when one is known (the read fleet, or the finding's evidence), else what kind of scope it
+ *  is. Never a clipped id: the System page reads no rigs or seats, and the detail (Enter) shows the full id. */
+function tableScopeLabel(record: HealthRecord, snap: FleetSnapshot): string {
+  const scope = record.scope;
+  if (scope.type === "seat") {
+    for (const host of snap.hosts) for (const rig of host.rigs) for (const pod of rig.pods) {
+      const agent = pod.agents.find((candidate) => candidate.nodeId === scope.seatId);
+      if (agent) return agent.name;
+    }
+    return seatNameFromEvidence(record, scope.seatId) ?? "seat";
+  }
+  if (scope.type === "rig") return snap.hosts.flatMap((host) => host.rigs).find((rig) => rig.id === scope.rigId)?.name ?? "rig";
+  return scopeName(record, snap);
+}
+
+/** workspaces-lc4: words of `text` in lines of at most `width` (a word longer than that is split). */
+function wrapWords(text: string, width: number): string[] {
+  const out: string[] = [];
+  let line = "";
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    let rest = word;
+    while (rest.length > width) {
+      if (line) { out.push(line); line = ""; }
+      out.push(rest.slice(0, width)); rest = rest.slice(width);
+    }
+    if (!rest) continue;
+    if (!line) line = rest;
+    else if (line.length + 1 + rest.length <= width) line += ` ${rest}`;
+    else { out.push(line); line = rest; }
+  }
+  if (line || out.length === 0) out.push(line);
+  return out;
 }
 
 function age(record: HealthRecord): string {
@@ -181,7 +221,7 @@ export function healthSummaryLine(snap: FleetSnapshot, scope: HealthDisplayScope
 
 function healthColumnWidths(width: number) {
   const wide = width >= 100;
-  const sevWidth = 13;
+  const sevWidth = 8; // workspaces-lc4: "CRITICAL", the longest severity word
   const scopeWidth = wide ? 18 : 12;
   const ageWidth = wide ? 7 : 5;
   const confWidth = 6;
@@ -191,21 +231,25 @@ function healthColumnWidths(width: number) {
   return { wide, sevWidth, signalWidth, scopeWidth, ageWidth, confWidth, evidenceWidth };
 }
 
-function healthTableRow(record: HealthRecord, snap: FleetSnapshot, width: number): ContentLine {
+/** One finding: its row, then (workspaces-lc4) the rest of its signal wrapped under the SIGNAL column, so the finding is read in full at
+ *  every width. Only the row is an Enter target. */
+function healthTableRow(record: HealthRecord, snap: FleetSnapshot, width: number): ContentLine[] {
   const { wide, sevWidth, signalWidth, scopeWidth, ageWidth, confWidth, evidenceWidth } = healthColumnWidths(width);
+  const [first = "", ...rest] = wrapWords(signalLabel(record), signalWidth);
   const values = [
     cell(record.severity.toUpperCase(), sevWidth),
-    cell(signalLabel(record), signalWidth),
-    cell(scopeName(record, snap), scopeWidth),
+    cell(first, signalWidth),
+    cell(tableScopeLabel(record, snap), scopeWidth),
     cell(age(record), ageWidth),
     ...(wide ? [cell(record.confidence, confWidth), cell(evidenceSummary(record), evidenceWidth)] : []),
   ];
   const text = values.join(" ").trimEnd();
-  return {
+  const indent = " ".repeat(sevWidth + 1);
+  return [{
     text,
     segs: [{ text: values[0]!, token: tokenFor(record), bold: record.status === "active" }, { text: text.slice(values[0]!.length), token: "bright" }],
     action: { type: "health-open", findingId: record.id },
-  };
+  }, ...rest.map((part): ContentLine => ({ text: `${indent}${part}`, segs: [{ text: `${indent}${part}`, token: "bright" }] }))];
 }
 
 export function healthListLines(snap: FleetSnapshot, scope: HealthDisplayScope, width: number): ContentLine[] {
@@ -229,7 +273,7 @@ export function healthListLines(snap: FleetSnapshot, scope: HealthDisplayScope, 
   ].join(" ").trimEnd();
   const heading = fitLine([{ text: columns, token: "dim", bold: true }], width);
   const lines: ContentLine[] = [sectionRule(`HEALTH · ${scope.kind} · canonical findings`, width), heading, { text: "─".repeat(Math.min(width, Math.max(1, heading.text.length))) }];
-  lines.push(...records.map((record) => healthTableRow(record, snap, width)));
+  lines.push(...records.flatMap((record) => healthTableRow(record, snap, width)));
   if (snap.health?.truncated) lines.push(fitLine([{ text: "PARTIAL · daemon result limit reached", token: "warn", bold: true }], width));
   lines.push(...coverageLines);
   lines.push(fitLine([{ text: "Enter opens explanation and typed evidence · Escape returns", token: "dim" }], width));
