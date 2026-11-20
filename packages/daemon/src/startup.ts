@@ -90,6 +90,7 @@ import { PdaResumeAdapter } from "./adapters/pda-resume.js";
 import { PdaRuntimeAdapter, resolvePdaTokenFile } from "./adapters/pda-runtime-adapter.js";
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
 import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS } from "./adapters/pi-runner-protocol.js";
+import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import { PodRepository } from "./domain/pod-repository.js";
 import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
@@ -605,16 +606,23 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // window: 3s per slice 15 README. Per-seat silenceWindowSeconds from
   // AgentSpec.profile.activity is currently inert (the poller uses the
   // global default; per-seat windows are not wired to the live poll).
+  const seatRuntimeQuery = db.prepare<[string], { runtime: string | null }>("SELECT runtime FROM nodes WHERE id = ?");
   const seatActivityService = new SeatActivityService({
     tmux: tmuxAdapter,
     defaultWindowSeconds: 3,
     eventBus,
-    // S19 — the Claude self-report rung (pid.json), consulted per sweep for seats whose
-    // declared inventory staffs it; unreadable = null = the ladder falls, never errors.
-    selfReportReader: (sessionName, seatNodeId) => {
-      const sessionsDir = nodePath.join(seatClaudeHomes.homeOfRunningNode(seatNodeId), "sessions");
-      return readClaudeSelfReportEvidence({ sessionsDir, sessionName, seatNodeId });
-    },
+    // S19 — the self-report rung, consulted per sweep for seats whose declared inventory staffs
+    // it; unreadable = null = the ladder falls, never errors. Claude: its pid.json. workspaces-adn:
+    // pi and omp: their runner's sidecar (runner-state.json under the runtime's state root).
+    selfReportReader: createSeatSelfReportReader({
+      openrigHome: OPENRIG_HOME,
+      runtimeOf: (seatNodeId) => seatRuntimeQuery.get(seatNodeId)?.runtime ?? null,
+      readFile: (path) => fs.readFileSync(path, "utf-8"),
+      claude: (sessionName, seatNodeId) => {
+        const sessionsDir = nodePath.join(seatClaudeHomes.homeOfRunningNode(seatNodeId), "sessions");
+        return readClaudeSelfReportEvidence({ sessionsDir, sessionName, seatNodeId });
+      },
+    }),
   });
   // 5b82324b — the STRUCTURAL activity cache (sibling of SeatActivityService). Captures pane TEXT once
   // per running seat per tick + classifies motion STRUCTURALLY, so the `rig ps` ACTIVITY column reflects

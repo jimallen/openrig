@@ -104,7 +104,7 @@ export interface RungDeclaration {
  *  never inherits its predecessor's rung authority. */
 export interface AdapterRungInventory {
   adapterId: string;
-  runtime: "claude-code" | "codex" | "tmux-generic";
+  runtime: "claude-code" | "codex" | "openrig-runner" | "tmux-generic";
   rungs: RungDeclaration[];
 }
 
@@ -184,6 +184,36 @@ export const CODEX_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   ],
 };
 
+/** workspaces-adn: runtimes hosted by OpenRig's own runner (pi-runner for pi and omp, pda-runner, stub-runner). The
+ *  runner translates the runtime's own events into the turn lifecycle it posts as hooks: turn start, each tool call,
+ *  turn end (Stop), a needs-input Notification, and a Stop when the runtime exits. Its hook rung is AUTHORITATIVE, not
+ *  trial: a trial rung is promoted only by agreeing with another authoritative rung, and a seat in an hc terminal has
+ *  none (hc has no activity clock, so sampling never answers), which would leave these seats unknown forever. Hook
+ *  authority stays time-bounded (HOOK_AUTHORITY_WINDOW_MS): a runner can die inside a terminal that stays live, and
+ *  AM-1's contradiction guard applies wherever sampling answers. Sampling stays the floor.
+ *
+ *  pi and omp also publish live state in the runner's sidecar (busy, rewritten at every turn edge, and an alive tick):
+ *  that is their self-report rung (adapters/runner-self-report.ts), which holds working/idle between hooks and reads
+ *  unknown once the runner stops answering. pda and the stub have no self-report reader yet: hooks and sampling only. */
+export const PI_RUNNER_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
+  adapterId: "pi-runner",
+  runtime: "openrig-runner",
+  rungs: [
+    { rung: "self-report", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
+  ],
+};
+
+export const RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
+  adapterId: "openrig-runner-hooks",
+  runtime: "openrig-runner",
+  rungs: [
+    { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
+  ],
+};
+
 /** The generic tmux floor: sampling only — exactly what an undeclared seat gets. */
 export const TMUX_GENERIC_RUNG_INVENTORY: AdapterRungInventory = {
   adapterId: "tmux-generic",
@@ -196,5 +226,7 @@ export const TMUX_GENERIC_RUNG_INVENTORY: AdapterRungInventory = {
 export function runtimeRungInventory(runtime: string | null): AdapterRungInventory {
   if (runtime === "claude-code") return CLAUDE_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "codex") return CODEX_ACTIVITY_RUNG_INVENTORY;
+  if (runtime === "pi" || runtime === "omp") return PI_RUNNER_ACTIVITY_RUNG_INVENTORY;
+  if (runtime === "pda" || runtime === "stub") return RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY;
   return TMUX_GENERIC_RUNG_INVENTORY;
 }

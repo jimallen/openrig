@@ -3,6 +3,8 @@ import type Database from "better-sqlite3";
 import {
   CLAUDE_ACTIVITY_RUNG_INVENTORY,
   CODEX_ACTIVITY_RUNG_INVENTORY,
+  PI_RUNNER_ACTIVITY_RUNG_INVENTORY,
+  RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY,
   TMUX_GENERIC_RUNG_INVENTORY,
   runtimeRungInventory,
 } from "../src/domain/activity-taxonomy.js";
@@ -31,11 +33,20 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
     expect(rungs.has("self-report")).toBe(false); // absent rung — rendered honestly, never manufactured
   });
 
-  it("runtime resolution: claude/codex map to their inventories; anything else gets the generic floor", () => {
+  it("runtime resolution: claude/codex map to their inventories, OpenRig-runner runtimes to the runner's, anything else the generic floor", () => {
     expect(runtimeRungInventory("claude-code")).toBe(CLAUDE_ACTIVITY_RUNG_INVENTORY);
     expect(runtimeRungInventory("codex")).toBe(CODEX_ACTIVITY_RUNG_INVENTORY);
-    expect(runtimeRungInventory("pi")).toBe(TMUX_GENERIC_RUNG_INVENTORY);
+    for (const runtime of ["pi", "omp"]) expect(runtimeRungInventory(runtime), runtime).toBe(PI_RUNNER_ACTIVITY_RUNG_INVENTORY);
+    for (const runtime of ["pda", "stub"]) expect(runtimeRungInventory(runtime), runtime).toBe(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY);
+    expect(runtimeRungInventory("terminal")).toBe(TMUX_GENERIC_RUNG_INVENTORY);
     expect(runtimeRungInventory(null)).toBe(TMUX_GENERIC_RUNG_INVENTORY);
+  });
+
+  it("runner hooks enter AUTHORITATIVE (workspaces-adn: in an hc terminal no rung exists to promote a trial against); pi/omp add their sidecar self-report", () => {
+    const pi = new Map(PI_RUNNER_ACTIVITY_RUNG_INVENTORY.rungs.map((r) => [r.rung, r.initialTrust]));
+    expect(Object.fromEntries(pi)).toEqual({ "self-report": "authoritative", "lifecycle-hooks": "authoritative", "window-sampling": "authoritative" });
+    const hooks = new Map(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY.rungs.map((r) => [r.rung, r.initialTrust]));
+    expect(Object.fromEntries(hooks)).toEqual({ "lifecycle-hooks": "authoritative", "window-sampling": "authoritative" });
   });
 });
 

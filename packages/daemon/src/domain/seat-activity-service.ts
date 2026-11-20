@@ -102,7 +102,11 @@ export class SeatActivityService {
         lastActivityEpochSeconds = null;
       }
     }
-    if (lastActivityEpochSeconds === null) return null;
+    if (lastActivityEpochSeconds === null) {
+      // workspaces-adn: no sampling signal (an hc terminal has no activity clock) does not silence the rungs above it.
+      this.consultSelfReport(paneId);
+      return null;
+    }
 
     const observedAt = this.now();
     const ageSeconds = observedAt.getTime() / 1000 - lastActivityEpochSeconds;
@@ -140,13 +144,20 @@ export class SeatActivityService {
         observedAt: record.lastObservedAt,
         activity: isActiveWithinWindow ? "working" : "idle-at-prompt",
       });
-      const seat = this.ladder.get(seatNodeId);
-      if (this.selfReportReader && seat?.inventory?.rungs.some((r) => r.rung === "self-report")) {
-        const evd = this.selfReportReader(paneId, seatNodeId);
-        if (evd) this.reportEvidence(evd); // null = unreadable ⇒ the rung simply stales
-      }
     }
+    this.consultSelfReport(paneId);
     return record;
+  }
+
+  /** The self-report rung, for a bound seat whose declared inventory staffs it. Read on every observation of a live
+   *  seat, whether or not sampling answered (workspaces-adn: an hc seat's sampling never does). */
+  private consultSelfReport(paneId: string): void {
+    const seatNodeId = this.sessionToSeat.get(paneId);
+    if (!seatNodeId || !this.selfReportReader) return;
+    const seat = this.ladder.get(seatNodeId);
+    if (!seat?.inventory?.rungs.some((r) => r.rung === "self-report")) return;
+    const evd = this.selfReportReader(paneId, seatNodeId);
+    if (evd) this.reportEvidence(evd); // null = unreadable ⇒ the rung simply stales
   }
 
   /**
