@@ -22,6 +22,10 @@ a rig-mode setting.
   question is held and named.
 - A human's answer always wins. The wait is counted from when the dialog opened; a daemon restart in the wait does not restart it, and a dialog
   that was answered while the daemon was down is not answered again.
+- A seat in Claude Code's Code Mode (`code_mode`) asks from code, and its dialog can stay open after the turn that asked it ends (code it started
+  in the background finished and the model replied). Its question stays open through that turn end and a typed prompt, and takes its answer
+  when the wait ends as on any other seat. Only its own answer, or the seat's process ending or starting anew, settles it before then. On
+  every other seat, the end of the turn means the dialog is gone, and the question is closed unanswered.
 - The rule has no exception for irreversible or outward-facing questions (Jim, 2026-11-08: "No exception, log it"). A rig that wants a human for
   those sets `auto_answer_after: 0`.
 

@@ -27,6 +27,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: the concept card's compare table (Old / New) had an empty first column header, and each row's label was an ordinary cell, so a screen reader announced an unnamed column and read the Old and New values without the row they belong to (axe `empty-table-header`, 2 elements in the a11y baseline).
 - Now the first column header is named "Aspect" for assistive technology only, and each row's label is that row's header. Nothing changes on screen: the table renders pixel-identical in light and dark. The a11y baseline is empty.
 
+### A question a Code Mode seat asks from code takes its (Recommended) answer when the wait ends (workspaces-0k8)
+
+- Symptom (measured in o9o.122's private trial, Claude Code 2.1.328): a Code Mode seat started background code, then asked a question from code. When the background code finished, the model replied and the turn ended while the dialog stayed open. OpenRig closed the question as abandoned at that turn end, so the rig's wait never answered it (due 10:59:01, still open at 11:01:34). A plain seat with the same sequence was answered on time.
+- Now, on a seat whose conversation runs in Code Mode (`sessions.code_mode`), the end of a turn and a typed prompt leave an open question open. Its own answer settles it, the seat's process ending or starting anew closes it, and otherwise it takes its answer when the wait ends, through the dialog's own hook. Every other seat is unchanged.
+
 ### The detail drawer's title is a level-two heading (workspaces-9sg)
 
 - Symptom: the drawer opened from a rig spec's member row titled the referenced spec with an h3 while the page's last heading was its h1, so a screen reader's heading list skipped a level (axe `heading-order`, 2 elements in the a11y baseline).
