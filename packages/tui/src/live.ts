@@ -118,6 +118,9 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   }
   let quietTimer: QuietTimerHandle | null = null;
   let signalTimer: QuietTimerHandle | null = null;
+  // workspaces-di2 (verify-qa): whether the latest read failed (an error, or a page read with read errors), so a stale view can
+  // say why it is stale.
+  let readFailed = false;
   let signalDue = 0;
   let closed = false;
   let refresh: () => Promise<void>;
@@ -176,6 +179,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
           if (active === true && prev.get(key) === false) flashes.push({ key, at: now });
       }
       snapshot = next;
+      readFailed = next.readErrors.length > 0;
       // workspaces-di2: a view claims to be current only while the change stream that would tell it otherwise is connected
       // (no stream wired yet, before live starts, is the old behaviour).
       load.stale = startedAtInvalidation !== invalidation || next.readErrors.length > 0
@@ -185,6 +189,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     } catch {
       if (startedGeneration !== generation || closed) return;
       load.stale = true;
+      readFailed = true;
       // rejection-release: the prior snapshot stays (nothing fabricated),
       // in-flight clears below, and the next requested refresh retries
     } finally {
@@ -221,6 +226,9 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       signalDue = due;
       signalTimer = scheduleTimeout(() => { signalTimer = null; void refresh(); }, due - deps.now());
       signalTimer.unref?.();
+      // workspaces-di2 (verify-qa): draw now. Nothing else is sure to redraw while the re-read waits (reduced motion has no
+      // animation frame), so without this the screen says current for the whole coalescing window.
+      deps.onFrame();
     },
     connectionStatus: (status) => {
       load.connection = status;
@@ -234,7 +242,17 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       deps.onFrame();
     },
     snapshot: () => { syncScope(); return snapshot; },
-    load: () => { syncScope(); return { ...load, ...(lastConfirmedAt !== null && deps.now() - lastConfirmedAt > STALE_AFTER_MS ? { stale: true } : {}), ...(unreachable ? { unreachable, stale: true } : {}) }; },
+    load: () => {
+      syncScope();
+      const aged = lastConfirmedAt !== null && deps.now() - lastConfirmedAt > STALE_AFTER_MS;
+      const stale = load.stale === true || aged || unreachable !== undefined;
+      const staleCause: LoadState["staleCause"] = !stale ? undefined
+        : readFailed || aged ? "read"
+        : load.connection !== undefined && load.connection !== "connected" ? "stream"
+        : signalTimer !== null ? "change"
+        : "read";
+      return { ...load, ...(stale ? { stale: true, staleCause } : {}), ...(unreachable ? { unreachable } : {}) };
+    },
     flashes: () => [...flashes],
     close: () => {
       closed = true;

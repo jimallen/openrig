@@ -1556,6 +1556,10 @@ function readStatus(load: import("./types.js").LoadState, zone: string): string 
   const at = load.retainedAt ?? load.lastSuccessAt;
   const basis = at === undefined ? "" : ` · last ${displayTime(new Date(at).toISOString(), zone)}`;
   if (load.inFlight) return `${load.settled ? "Refreshing" : "Loading"}…${basis} · ? Help`;
+  // workspaces-di2 (verify-qa): a stale view says why. A change the daemon reported is about to be re-read; a change stream that
+  // is down means changes may be missing until it reconnects; only a failed read is "Could not refresh".
+  if (load.stale && load.staleCause === "change") return `Change reported · refreshing…${basis} · ? Help`;
+  if (load.stale && load.staleCause === "stream") return `Live updates down · reconnecting${basis} · refresh to Retry`;
   if (load.stale) return `${at === undefined ? "Read failed" : "Could not refresh"}${basis} · refresh to Retry`;
   return `Tab complete · ? help${basis}`;
 }

@@ -7,7 +7,8 @@ import { DaemonClient } from "../src/daemon-client.js";
 import { fleetSignalKind, fleetSignalOf } from "../src/daemon-events.js";
 import { subscribeEventStream } from "../src/live-events.js";
 import { ACTIVITY_COALESCE_MS, createLiveRefresh, SIGNAL_COALESCE_MS, STALE_AFTER_MS, QUIET_REFRESH_MS } from "../src/live.js";
-import { emptySnapshot } from "../src/state.js";
+import { createViewState, emptySnapshot } from "../src/state.js";
+import { renderScreen } from "../src/render.js";
 import type { FleetSignal, FleetSnapshot } from "../src/types.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
 
@@ -275,6 +276,60 @@ describe("signals re-read the view, coalesced, and staleness is honest", () => {
     expect(live.load().stale).toBe(false);
     now += 1;
     expect(live.load().stale).toBe(true);
+    live.close();
+  });
+});
+
+describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8283)", () => {
+  /** What main.ts draws: the screen's command line, rendered from the refresh owner's current state on every frame. */
+  function screenLine(live: ReturnType<typeof createLiveRefresh>): string {
+    const view = createViewState({ instanceId: "di2", getSnapshot: () => live.snapshot() });
+    const screen = renderScreen(view.get(), live.snapshot(), { cols: 160, rows: 34, nowMs: 0, colorMode: "16", load: live.load() });
+    return screen.lines.find((line) => line.includes("cmd ▸")) ?? "";
+  }
+
+  it("under reduced motion, a signal draws a frame at once that says a change is being re-read; the re-read clears it", async () => {
+    vi.useFakeTimers();
+    process.env["OPENRIG_REDUCED_MOTION"] = "1";
+    try {
+      const frames: string[] = [];
+      const live: ReturnType<typeof createLiveRefresh> = createLiveRefresh({
+        hydrate: () => Promise.resolve(emptySnapshot()), onFrame: () => { frames.push(screenLine(live)); }, now: () => Date.now() });
+      live.connectionStatus("connected");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(frames.at(-1)).toContain("Tab complete");
+      frames.length = 0;
+      live.signal("queue");
+      expect(frames).toHaveLength(1);                        // drawn now, not when the coalesced re-read starts
+      expect(frames[0]).toContain("Change reported · refreshing…");
+      expect(live.load().staleCause).toBe("change");
+      await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS);
+      expect(frames.at(-1)).toContain("Tab complete");
+      live.close();
+    } finally { delete process.env["OPENRIG_REDUCED_MOTION"]; }
+  });
+
+  it("each cause has its own words: a stream that is down, a failed read, a pending change; a failed read says so first", async () => {
+    let fail = false;
+    const live = createLiveRefresh({ hydrate: () => (fail ? Promise.reject(new Error("no answer")) : Promise.resolve(emptySnapshot())),
+      onFrame: () => {}, now: () => Date.now(), setTimeout: () => ({}), clearTimeout: () => {} });
+    live.connectionStatus("connected");
+    await live.refresh();
+    expect(live.load().stale).toBeFalsy();
+    live.connectionStatus("dropped");
+    expect(live.load().staleCause).toBe("stream");
+    expect(screenLine(live)).toContain("Live updates down · reconnecting");
+    fail = true;
+    await live.refresh();
+    expect(live.load().staleCause).toBe("read");
+    expect(screenLine(live)).toContain("Could not refresh");
+    fail = false;
+    live.connectionStatus("connected");
+    await live.refresh();
+    live.signal("seat-lifecycle");
+    expect(live.load().staleCause).toBe("change");
+    expect(screenLine(live)).toContain("Change reported · refreshing…");
+    expect(screenLine(live)).not.toContain("Could not refresh");
     live.close();
   });
 });

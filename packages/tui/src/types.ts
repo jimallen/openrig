@@ -668,6 +668,10 @@ export interface LoadState {
   /** Known change or lost authority contact; quiet elapsed time alone never sets this. */
   stale?: boolean;
   connection?: "connected" | "dropped" | "reconnecting" | "unavailable";
+  /** workspaces-di2 (verify-qa): why a stale view is stale, so the screen can say it. `read`: the latest read failed or none has
+   *  been confirmed within the bound; `stream`: the change stream is not connected; `change`: the daemon reported a change and
+   *  the re-read for it is pending. */
+  staleCause?: "read" | "stream" | "change";
   /** workspaces-2d1: the daemon gave no answer to any read of the latest page pass (a stopped daemon refuses the
    *  connection; a paused one times out). `since` is the first such pass, kept until a pass gets any answer. */
   unreachable?: { since: number; detail: string; target?: string };
