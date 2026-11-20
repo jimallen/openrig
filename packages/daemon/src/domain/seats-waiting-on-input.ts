@@ -75,7 +75,7 @@ function tableStateAboveNeedsInput(seat: NodeInventoryEntry):
   const downranked = verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing");
   if (seat.lifecycleState === "attention_required" || downranked) {
     return downranked
-      ? { kind: "attention-required", reason: `its identity check reads ${verdict!.verdict} (${verdict!.reason ?? "no reason recorded"})`, decidedBy: "the seat's identity verdict" }
+      ? { kind: "attention-required", reason: `its identity check reads ${verdict.verdict} (${verdict.reason ?? "no reason recorded"})`, decidedBy: "the seat's identity verdict" }
       : { kind: "attention-required", reason: "its lifecycle state is attention_required", decidedBy: "the seat's lifecycle state (attention_required)" };
   }
   return null;
