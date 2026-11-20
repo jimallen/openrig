@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import nodeFs, {
   existsSync,
@@ -10,7 +10,6 @@ import nodeFs, {
   realpathSync,
   renameSync,
   rmSync,
-  writeFileSync,
   type Dirent,
   type Stats,
 } from "node:fs";
@@ -745,7 +744,7 @@ function makeStagedDirectory(ops: ProjectionFileOps, parent: string, parentMade:
 function readSourceFile(ops: ProjectionFileOps, src: string, judged: EntryIdentity): { bytes: Uint8Array; mode: number } {
   let fd: number;
   try { fd = ops.openNoFollow(src); } catch (err) {
-    throw new Error(`refusing to read the managed skill file ${src}: it changed after it was checked (${(err as NodeJS.ErrnoException).code ?? "unreadable"})`);
+    throw new Error(`refusing to read the managed skill file ${src}: it changed after it was checked (${(err as NodeJS.ErrnoException).code ?? "unreadable"})`, { cause: err });
   }
   try {
     if (!sameEntry(ops.fdIdentity(fd), judged)) throw new Error(`refusing to read the managed skill file ${src}: another file was swapped in after it was checked`);

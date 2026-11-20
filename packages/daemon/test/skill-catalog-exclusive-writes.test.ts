@@ -7,7 +7,7 @@ import * as nodePath from "node:path";
 import * as os from "node:os";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const plant = vi.hoisted(() => ({ victim: "", site: "" as "" | "staged" | "manifest", fired: 0 }));
+const plant = vi.hoisted(() => ({ victim: "", site: "", fired: 0 }));
 vi.mock("node:fs", async (importOriginal) => {
   const real = await importOriginal<typeof import("node:fs")>();
   const isManifestTemp = (file: unknown): file is string =>
