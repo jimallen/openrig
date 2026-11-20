@@ -15,6 +15,7 @@ import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-veri
 import { mkTemp } from "./helpers/temp-roots.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
+import { armFixtureDirGuard, type FixtureDirGuard } from "./helpers/fixture-dir-guard.js";
 
 /**
  * workspaces-cvt: every fixture directory a row makes. After each row, whatever happened in it, the processes the row's fixtures started
@@ -22,9 +23,13 @@ import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
  * descendant running for good: two were found live on Sparky, hours after their rows.
  */
 const fixtureDirs: string[] = [];
+/** workspaces-2l5: each fixture directory's owner-death guard. A worker killed outright runs no afterEach; the guard then stops what the
+ *  directory's processes left, with the same proof as the after-row cleanup (test/helpers/fixture-dir-guard.ts). */
+const fixtureGuards = new Map<string, FixtureDirGuard>();
 function fixtureDir(prefix: string): string {
   const dir = mkTemp(path.join(os.tmpdir(), prefix));
   fixtureDirs.push(dir);
+  fixtureGuards.set(dir, armFixtureDirGuard(dir));
   return dir;
 }
 const TOKEN_SOURCE = hasProcFs() ? "proc" : "ps";
@@ -132,7 +137,13 @@ function stopEveryFixture(dirs: string[], stop: (dir: string) => unknown = stopF
   if (failures.length > 0) throw new AggregateError(failures, `the after-row cleanup failed for ${failures.length} of ${dirs.length} fixture directories`);
 }
 afterEach(() => {
-  stopEveryFixture(fixtureDirs.splice(0));
+  const dirs = fixtureDirs.splice(0);
+  try {
+    stopEveryFixture(dirs);
+  } finally {
+    // Disarmed only once the row's own cleanup has run: the owner lives, so until now the guard has signalled nothing.
+    for (const dir of dirs) { fixtureGuards.get(dir)?.disarm(); fixtureGuards.delete(dir); }
+  }
 });
 
 // A fake runtime: logs each start's pid and process group, then per mode for --version and --help.
@@ -316,6 +327,17 @@ process.stdout.write("tail 2.0.0\\n", () => process.exit(0));
     const out = await boundedProbeExec(5_000, 300)(`${script} --version`);
     expect(out.startsWith("tail 2.0.0\n")).toBe(true);
     expect(out.endsWith("y\n"), `got ${out.length} bytes`).toBe(true);
+  });
+});
+
+describe("every fixture directory is guarded against its worker's death (workspaces-2l5)", () => {
+  it("fixtureDir arms one owner-death guard for the directory, owned by this worker; its arguments never name the directory", () => {
+    const dir = fixtureDir("runtime-probe-bound-guarded-");
+    const guard = fixtureGuards.get(dir);
+    expect(guard, "fixtureDir armed a guard").toBeDefined();
+    expect(realToken(guard!.pid), "the guard runs").not.toBe("");
+    expect(argsOf(guard!.pid), "positive control: ps shows the guard's arguments").not.toBe("");
+    expect(namesDir(argsOf(guard!.pid), dir), "the guard is not selected by the directory's own cleanup").toBe(false);
   });
 });
 
