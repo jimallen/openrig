@@ -10,6 +10,7 @@ import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileS
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost } from "../src/domain/transcript-rotation.js";
 import { redactTranscriptContent } from "../src/domain/transcript-redaction.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
@@ -36,7 +37,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
   beforeAll(async () => {
     const root = realpathSync(mkdtempSync("/tmp/o9o28-"));
     base = root;
-    const privateEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: root, TMUX_TMPDIR: root, TERM: "xterm-256color", SHELL: "/bin/sh" };
+    const privateEnv = privateTmuxEnv(root);
     env = privateEnv;
     // The argv path, as the daemon wires it; the shell path is pinned against it by tmux-argv-legacy-equivalence.
     adapter = new TmuxAdapter(

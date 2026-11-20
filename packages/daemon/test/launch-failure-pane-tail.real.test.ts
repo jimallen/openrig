@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -38,7 +39,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     // no TMUX_PANE, HOME pointed at the scratch dir so no rc file of the operator's runs.
     const root = realpathSync(mkdtempSync("/tmp/o9o3-"));
     base = root;
-    const privateEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: root, TMUX_TMPDIR: root, TERM: "xterm-256color", SHELL: "/bin/sh" };
+    const privateEnv = privateTmuxEnv(root);
     env = privateEnv;
     tmuxAdapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
       execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));

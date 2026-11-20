@@ -9,6 +9,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 import { HostReadinessService, type HostReadinessIo } from "../src/domain/host-readiness.js";
 import { daemonRuntimeProbe, seatRuntimeProbe } from "../src/adapters/seat-runtime-probe.js";
 import { redactPaneText } from "../src/domain/launch-failure-report.js";
@@ -30,7 +31,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
   beforeAll(() => {
     const root = realpathSync(mkdtempSync("/tmp/o9o11-"));
     base = root;
-    const privateEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: root, TMUX_TMPDIR: root, TERM: "xterm-256color", SHELL: "/bin/sh" };
+    const privateEnv = privateTmuxEnv(root);
     env = privateEnv;
     tmuxAdapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
       execFile("/bin/sh", ["-c", cmd], { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
@@ -125,7 +126,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
     zsh = execFileSync("sh", ["-c", "command -v zsh"], { encoding: "utf8" }).trim();
     const root = realpathSync(mkdtempSync("/tmp/o9o11z-"));
     base = root;
-    env = { PATH: process.env.PATH, HOME: root, TMUX_TMPDIR: root, TERM: "xterm-256color", SHELL: zsh };
+    env = privateTmuxEnv(root, { shell: zsh });
   });
   afterAll(() => {
     if (env) { try { tmux("kill-server"); } catch { /* already gone */ } }

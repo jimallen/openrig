@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -22,7 +23,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a respawned pane and
     base = realpathSync(mkdtempSync(join(process.platform === "win32" ? tmpdir() : "/tmp", "ccd-")));
     const socket = join(base, `tmux-${process.getuid?.() ?? 0}`, "default");
     expect(Buffer.byteLength(socket), socket).toBeLessThanOrEqual(103);
-    env = { PATH: process.env.PATH, HOME: base, TMUX_TMPDIR: base, TERM: "xterm-256color", SHELL: "/bin/sh" };
+    env = privateTmuxEnv(base);
     adapter = new TmuxAdapter((cmd) => new Promise((resolve, reject) => {
       execFile("/bin/sh", ["-c", cmd], { env, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));
     }));
