@@ -115,7 +115,7 @@ for (const mode of ["code", "plain"] as const) {
       questions = new SqliteSeatQuestionStore(db);
       const activity = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
       const service = new SeatQuestionService({
-        store: questions, now: () => new Date(clock), sleep: async (ms) => { clock += ms; }, chunkMs: 1_000,
+        store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
         resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
         emit: () => {}, tell: async () => {}, howToOverride: (seat) => `rig send ${seat}`,
       });
