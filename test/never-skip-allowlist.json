@@ -1432,5 +1432,17 @@
   "kind": "skipIf",
   "task": "shellWord is a shell word for zsh and sh (OF-114) > run for real under zsh: a name starting with = reaches the command as itself, not as a path",
   "when": "!zsh"
+ },
+ {
+  "file": "packages/tui/test/tui-harness.test.ts",
+  "kind": "skipIf",
+  "task": "the TUI harness, against a fixture rig (workspaces-caj)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
+  "file": "packages/tui/test/tui-harness.test.ts",
+  "kind": "skipIf",
+  "task": "the TUI harness tears down only what it started (workspaces-caj)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
  }
 ]
