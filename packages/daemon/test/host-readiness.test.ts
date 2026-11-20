@@ -254,7 +254,9 @@ describe("the skill catalog root (workspaces-n31): judged by the rule a skill lo
     const service = new HostReadinessService({ terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h",
       ...probes(), pathJudgeIo: judgeIo({ "/srv/skills": { mode: 0o777 } }), catalogRoot: () => "/srv/skills" });
     const { rows } = await service.report({ seatShell: false, runtimes: null });
-    expect(rows.map((r) => [r.name, r.status])).toEqual([["seat_shell", "skipped"], ["spec_source_folders", "pass"], ["skill_catalog_root", "fail"], ["skill_catalog_git", "pass"]]);
+    // skill_catalog_git fails here: the judge is shown /srv/skills, but git cannot enter a folder that is not on disk, and a git error
+    // is refused, never taken for "no repository" (workspaces-g9q, verify-sec2 F2).
+    expect(rows.map((r) => [r.name, r.status])).toEqual([["seat_shell", "skipped"], ["spec_source_folders", "pass"], ["skill_catalog_root", "fail"], ["skill_catalog_git", "fail"]]);
   });
 });
 

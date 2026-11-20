@@ -426,7 +426,8 @@ export function catalogGitDirs(catalogRoot: string): CatalogGitDirs {
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } }).trim().split("\n");
     return gitDir && commonDir ? { kind: "repository", gitDir, commonDir } : { kind: "unresolved", why: "git named no git directory" };
   } catch (err) {
-    const stderr = String((err as { stderr?: unknown }).stderr ?? "").trim();
+    const raw = (err as { stderr?: unknown }).stderr;
+    const stderr = (typeof raw === "string" ? raw : "").trim();
     if (/^fatal: not a git repository\b/m.test(stderr) && !gitEntryAtOrAbove(catalogRoot)) return { kind: "none" };
     return { kind: "unresolved", why: stderr.split("\n")[0] || (err as Error).message };
   }

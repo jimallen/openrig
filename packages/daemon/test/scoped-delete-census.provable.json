@@ -470,7 +470,7 @@
     "daemon/test/process-table-unavailable-verdicts.test.ts": 1,
     "daemon/test/process-table.test.ts": 1,
     "daemon/test/profile-composer.test.ts": 2,
-    "daemon/test/profile-resolver.test.ts": 14,
+    "daemon/test/profile-resolver.test.ts": 15,
     "daemon/test/profile-source-read-errors.test.ts": 1,
     "daemon/test/profile-source-resolver.test.ts": 1,
     "daemon/test/progress-indexer.test.ts": 1,
