@@ -2,10 +2,11 @@
 // Every row runs the shipped CLI in a private hc core against a private daemon; nothing reaches the account's HOME, config, terminal
 // server or desktop (incident workspaces-ve1). Linux rows read /proc.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, HARNESS_LABEL, processesCarrying, runInBackground, startTuiHarness, TuiHarnessRefused, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, HARNESS_LABEL, processesCarrying, runInBackground, startTuiHarness, STOP_MS, TuiHarnessRefused, type TuiHarness } from "./helpers/tui-harness.js";
 
 const TOPOLOGY = new URL("../../daemon/test/fixtures/scenarios/topo-stub-baton.yaml", import.meta.url).pathname;
 const HAS_PROC = existsSync("/proc/self/environ");
@@ -92,6 +93,21 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
 });
 
 describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness tears down only what it started (workspaces-caj)", () => {
+  it("(g) stop() names a process that still carries one of its roots, and does not return as if it were clean", async () => {
+    const h = await startTuiHarness({ cols: 80, rows: 24 });
+    // A stray of this test's own, carrying the TUI core's root in its environment, as a core restarted outside the harness would.
+    const stray = spawn("sleep", ["60"], { stdio: "ignore", env: { PATH: "/usr/bin:/bin", XDG_RUNTIME_DIR: join(h.core.root, "r") } });
+    try {
+      expect(processesCarrying(h.core.root), "positive control: the stray carries the root").toContain(stray.pid);
+      const err = await h.stop().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AggregateError);
+      const causes = err instanceof AggregateError ? err.errors.map((e: unknown) => (e instanceof Error ? e.message : String(e))) : [];
+      expect(causes.join("\n")).toMatch(new RegExp(`processes still carry its private roots .*pids .*\\b${stray.pid}\\b`));
+    } finally {
+      stray.kill("SIGKILL");
+    }
+  }, (START_MS + STOP_MS) * MAX_LOAD_SCALE);
+
   it("(c) after stop no process carries either of its private roots, both roots are gone, and stop is idempotent", async () => {
     const h = await startTuiHarness({ cols: 80, rows: 24 });
     const roots = [...h.privateRoots];
