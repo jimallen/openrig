@@ -28,10 +28,9 @@ export class PageRead {
       // failures nor retains a former owner as if it were freshly resolved.
       if (optional) return fetchImpl(input, { ...init, signal: requestSignal });
       this.seen.add(key);
-      let responded = false;
       try {
         const response = await fetchImpl(input, { ...init, signal: requestSignal });
-        responded = true; this.answered = true;
+        this.answered = true;
         if (response.status >= 500) {
           // This response is discarded in favor of a failed read or cached value.
           void response.body?.cancel().catch(() => {});
@@ -70,7 +69,7 @@ export class PageRead {
         const detail = error instanceof Error ? error.message : String(error);
         const route = new URL(key).pathname;
         this.errors.push(`${route}: ${detail}`);
-        if (!responded) this.firstUnanswered ??= `${route}: ${detail}`;
+        this.firstUnanswered ??= `${route}: ${detail}`;
         const prior = this.values.get(key);
         if (!prior) throw error;
         this.retainedAt = Math.min(this.retainedAt ?? prior.at, prior.at);

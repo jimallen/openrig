@@ -19,7 +19,7 @@ import { displayTime } from "../src/time.js";
 
 const TARGET = "http://127.0.0.1:7499";
 const T0 = Date.parse("2031-07-08T09:00:00.000Z");
-type Mode = "up" | "stopped" | "hung" | "erroring";
+type Mode = "up" | "stopped" | "hung" | "erroring" | "partial";
 
 /** A fixture daemon with two rigs. `mode` is read on every request. */
 function fixture() {
@@ -29,6 +29,7 @@ function fixture() {
     if (state.mode === "stopped") throw new TypeError("fetch failed");
     if (state.mode === "hung") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (state.mode === "erroring") return Response.json({ error: "boom" }, { status: 500 });
+    if (state.mode === "partial" && u.pathname === "/api/rigs/summary") throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "host-66bc0b44" });
     if (u.pathname === "/api/rigs/summary") return Response.json([
       { id: "r-alpha", name: "alpha", lifecycleState: "running" },
@@ -114,6 +115,17 @@ describe("workspaces-2d1: the daemon stops answering while the TUI is open", () 
     expect(h.header()).not.toContain("Daemon not answering");
     expect(h.header()).toMatch(/Could not refresh|Read failed/);
     expect(h.screen().lines.join("\n")).not.toContain("the daemon is not answering");
+    h.live.close();
+  });
+
+  it("control: one read times out while the daemon answers the others: that is a failed read, not a daemon that stopped answering", async () => {
+    const h = harness();
+    await h.refresh();
+    h.daemon.state.mode = "partial";
+    await h.refresh();
+    expect(h.live.load().unreachable).toBeUndefined();
+    expect(h.header()).not.toContain("Daemon not answering");
+    expect(h.live.snapshot().readErrors.join()).toContain("timeout");
     h.live.close();
   });
 
