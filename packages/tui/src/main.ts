@@ -12,7 +12,7 @@ import { createViewState, computeExplorerRows, emptySnapshot, locationKey, refre
 import { parseCommand } from "./grammar.js";
 import { filterPalette, paletteExecuteLine } from "./commands/palette.js";
 import { COMMAND_REGISTRY, currentCommandContext } from "./commands/registry.js";
-import { createInputDecoder, resolveEscapeAction, resolveKeyAction, resolveMouseAction, MOUSE_ENABLE, MOUSE_DISABLE, ALT_SCREEN_ON, ALT_SCREEN_OFF, PASTE_ENABLE, PASTE_DISABLE } from "./input.js";
+import { commandBarEscape, createInputDecoder, resolveKeyAction, resolveMouseAction, MOUSE_ENABLE, MOUSE_DISABLE, ALT_SCREEN_ON, ALT_SCREEN_OFF, PASTE_ENABLE, PASTE_DISABLE } from "./input.js";
 import { renderScreen } from "./render.js";
 import { createStyle, detectColorMode } from "./theme.js";
 import { stylizeLines } from "./stylize.js";
@@ -529,6 +529,8 @@ async function run(): Promise<void> {
         }
         continue;
       }
+      // workspaces-94o: whether a Tab completion list was open when this key arrived (Esc then closes only the list).
+      const completionOpen = completion !== null;
       if (!(ev.type === "key" && ev.key === "tab")) completion = null;
       // REGISTRY I3 — palette mode captures input while open. Execution is BYTE-EQUAL to
       // direct typing: an argless selection runs perform(parseCommand(line)) — the exact
@@ -679,7 +681,7 @@ async function run(): Promise<void> {
           view.dispatch({ type: "notice", message: "restore cancelled" });
           draw();
         } else {
-          const action = resolveEscapeAction(ev, view.get(), inputLine !== "");
+          const action = commandBarEscape(ev, view.get(), { inputLine, completionOpen });
           if (action) perform(action);
         }
         inputLine = "";

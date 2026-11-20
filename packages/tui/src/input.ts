@@ -152,6 +152,15 @@ export function sgrClick(x: number, y: number): string {
 }
 
 /** Resolve the back control advertised by SCOPES detail pages. */
+/** The command bar's state when Esc arrives: the typed line, and whether a Tab completion list was open. */
+export interface CommandBarState { inputLine: string; completionOpen: boolean }
+
+/** What Esc does from the command bar: nothing while the bar is being edited, else the view's own Esc (resolveEscapeAction).
+ *  workspaces-94o: an open Tab completion list is part of editing, even on an empty line, so Esc then closes the list only. */
+export function commandBarEscape(event: Extract<InputEvent, { type: "key" }>, state: ViewState, bar: CommandBarState): Action | null {
+  return resolveEscapeAction(event, state, bar.inputLine !== "" || bar.completionOpen);
+}
+
 export function resolveEscapeAction(
   event: Extract<InputEvent, { type: "key" }>,
   state: ViewState,
