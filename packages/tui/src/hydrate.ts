@@ -284,7 +284,13 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
                   ? "active"
                   : node.activityState?.display === "idle"
                     ? "idle"
-                    : (node.terminalActive === true || (node.terminalActive == null && node.agentActivity?.state === "running") ? "active" : "idle"))
+                    : node.terminalActive === true || (node.terminalActive == null && node.agentActivity?.state === "running")
+                      ? "active"
+                      // workspaces-6j1: idle only on evidence (a pane observed quiet, or a hook that says idle); with neither,
+                      // the daemon does not know what the seat is doing, and the row says so.
+                      : node.terminalActive === false || node.agentActivity?.state === "idle"
+                        ? "idle"
+                        : "unknown")
               : (node.sessionStatus ?? "unknown"),
     live: node.lifecycleState === "running",
     canRun: node.lifecycleState !== "running"

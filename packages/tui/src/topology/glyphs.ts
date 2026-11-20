@@ -45,7 +45,10 @@ export function statusGlyph(data: GraphNodeData): StatusGlyph {
     // S19 MR3: ACTIVITY splits the ● bucket by color ROLE (glyph honesty
     // unchanged) — actively-working vs idle are visibly distinct
     const working = activity === "running" || data.terminalActive === true;
-    return { glyph: "●", token: working ? "actActive" : "actIdle", overlay: null };
+    if (working) return { glyph: "●", token: "actActive", overlay: null };
+    // workspaces-6j1: ● idle only on evidence (a hook that says idle, or a pane observed quiet); activity the daemon does not
+    // know falls through to the honest ○ below, never a fabricated idle.
+    if (activity === "idle" || data.terminalActive === false) return { glyph: "●", token: "actIdle", overlay: null };
   }
   // everything else — pending, queued, detached, no session — is the honest
   // ○ bucket, rendered wherever the projection has no value (role: detached)

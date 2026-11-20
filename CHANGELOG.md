@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI says unknown, not idle, when the daemon does not know what a seat is doing (workspaces-6j1)
+
+- Symptom: a running seat with no activity evidence (no hook the daemon could tie to its launch, no observed pane) read "· idle" in `rig tui`, the same as a seat confirmed idle. The graph also drew it ● in the idle colour.
+- Now it reads "? unknown" in the rig tables, and ○ in the graph and the Explorer. "idle" needs evidence: a hook that says idle, or a pane observed quiet.
+
 ### The TUI shows a seat whose launch did not complete as blocked, with the daemon's reason and fix (workspaces-f4v)
 
 - Symptom: a seat whose launch failed (its runner exited) or never reported ready read "◐ needs you" in `rig tui`. That is the same as a seat asking a question, and the reason appeared nowhere in the TUI, though the daemon serves it as `latestError` together with the command that resumes the seat.

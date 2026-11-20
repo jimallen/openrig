@@ -155,12 +155,15 @@ describe("OF-146 Pulse lists mark a damaged row", () => {
     const snap = await f.read("rig");
     const text = f.render(snap, "rig");
     const row = lineWith(text, "worker").join("\n");
-    expect(row).toContain("unknown");
+    // workspaces-6j1: the seat's STATE cell can itself read "unknown" (no activity evidence), so pin the WORK cell: the one
+    // right after the Q count.
+    const sliceUnknown = /\s\d+\s+unknown\b/;
+    expect(row).toMatch(sliceUnknown);
     expect(row).toContain(MARK);
     const readable = fixture(); readable.seed({ state: "in-progress", tags: '["a"]', body: "Stranded work" });
     const okRow = lineWith(readable.render(await readable.read("rig"), "rig"), "worker").join("\n");
     expect(okRow).not.toContain("DAMAGED");
-    expect(okRow).not.toContain("unknown");
+    expect(okRow).not.toMatch(sliceUnknown);
   });
 });
 

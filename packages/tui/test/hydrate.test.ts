@@ -780,3 +780,51 @@ describe("a seat whose launch did not complete reads as blocked, with the daemon
     expect(rowStatusGlyph(input)).toEqual({ glyph: "◐", token: "actAttention" });
   });
 });
+
+describe("a running seat whose activity is unknown reads unknown, never idle (workspaces-6j1)", () => {
+  async function activitySnap() {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const running = { ...base, sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" };
+    const nodes = [
+      // as served for a seat whose hooks cannot be tied to its launch (zc4 survey: generation_unverifiable)
+      { ...running, logicalId: "dev.nohook", canonicalSessionName: "dev-nohook@myrig", terminalActive: null,
+        agentActivity: { state: "unknown", reason: "generation_unverifiable" }, activityState: { activity: "unknown", display: "unknown" } },
+      { ...running, logicalId: "dev.unread", canonicalSessionName: "dev-unread@myrig", terminalActive: null, agentActivity: null, activityState: null },
+      // positive evidence of idle stays idle: a hook that says so, or a pane observed quiet
+      { ...running, logicalId: "dev.hookidle", canonicalSessionName: "dev-hookidle@myrig", terminalActive: null, agentActivity: { state: "idle" }, activityState: null },
+      { ...running, logicalId: "dev.quiet", canonicalSessionName: "dev-quiet@myrig", terminalActive: false, agentActivity: { state: "unknown" }, activityState: null },
+    ];
+    return hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
+  }
+
+  it("hydrate says unknown with no evidence, idle only on a hook or an observed quiet pane", async () => {
+    const snap = await activitySnap();
+    const statuses = Object.fromEntries(snap.hosts[0]!.rigs[0]!.pods[0]!.agents.map((agent) => [agent.name, agent.status]));
+    expect(statuses).toEqual({ "dev.nohook": "unknown", "dev.unread": "unknown", "dev.hookidle": "idle", "dev.quiet": "idle" });
+  });
+
+  it("the rig table reads ? unknown for it, at every width", async () => {
+    const snap = await activitySnap();
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
+    for (const cols of [140, 100, 84]) {
+      const lines = renderScreen(view.get(), snap, { cols, rows: 34 }).lines;
+      for (const name of ["nohook", "unread"]) {
+        const row = lines.find((line) => new RegExp(`\\b${name}\\s`).test(line)) ?? "";
+        expect(row, `${name} at ${cols} cols`).toMatch(/\bunknown\b/);
+        expect(row, `${name} at ${cols} cols`).not.toMatch(/\bidle\b/);
+      }
+      const quiet = lines.find((line) => /\bquiet\s/.test(line)) ?? "";
+      expect(quiet, `quiet at ${cols} cols`).toMatch(/\bidle\b/);
+    }
+  });
+
+  it("the graph marks it ○ (not known), and keeps ● idle for a seat known to be idle", async () => {
+    const { statusGlyph } = await import("../src/topology/glyphs.js");
+    const base = { logicalId: "x", podNamespace: "p", runtime: "claude-code", model: null, nodeKind: "agent" as const, contextUsedPercentage: null, status: "running", startupStatus: "ready" as const };
+    expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: null })).toMatchObject({ glyph: "○", token: "actDetached" });
+    expect(statusGlyph({ ...base, agentActivity: null })).toMatchObject({ glyph: "○", token: "actDetached" });
+    expect(statusGlyph({ ...base, agentActivity: { state: "idle" }, terminalActive: null })).toMatchObject({ glyph: "●", token: "actIdle" });
+    expect(statusGlyph({ ...base, agentActivity: { state: "unknown" }, terminalActive: false })).toMatchObject({ glyph: "●", token: "actIdle" });
+  });
+});
