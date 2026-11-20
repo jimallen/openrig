@@ -138,13 +138,25 @@ function wrapWords(text: string, width: number): string[] {
   return out;
 }
 
-function age(record: HealthRecord): string {
-  const seconds = record.freshness.ageSeconds;
-  if (seconds === null || !Number.isFinite(seconds)) return "—";
+/** A duration in its largest whole unit ("45s", "20m", "3h", "2d"); "—" when unknown. */
+function duration(seconds: number | null): string {
+  if (seconds === null || !Number.isFinite(seconds) || seconds < 0) return "—";
   if (seconds < 60) return `${Math.floor(seconds)}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86_400) return `${Math.floor(seconds / 3600)}h`;
   return `${Math.floor(seconds / 86_400)}d`;
+}
+
+/** workspaces-mx3: how long the finding has stood: from its startedAt to the projection's own evaluatedAt (never this TUI's clock). */
+function findingAge(record: HealthRecord): string {
+  const started = record.startedAt ? Date.parse(record.startedAt) : Number.NaN;
+  const evaluated = Date.parse(record.freshness.evaluatedAt);
+  return duration(Number.isFinite(started) && Number.isFinite(evaluated) ? (evaluated - started) / 1000 : null);
+}
+
+/** The age of the newest evidence (freshness.ageSeconds: evaluatedAt - newestSourceAt), shown in the detail as "source age". */
+function sourceAge(record: HealthRecord): string {
+  return duration(record.freshness.ageSeconds);
 }
 
 function evidenceSummary(record: HealthRecord): string {
@@ -240,7 +252,7 @@ function healthTableRow(record: HealthRecord, snap: FleetSnapshot, width: number
     cell(record.severity.toUpperCase(), sevWidth),
     cell(first, signalWidth),
     cell(tableScopeLabel(record, snap), scopeWidth),
-    cell(age(record), ageWidth),
+    cell(findingAge(record), ageWidth),
     ...(wide ? [cell(record.confidence, confWidth), cell(evidenceSummary(record), evidenceWidth)] : []),
   ];
   const text = values.join(" ").trimEnd();
@@ -326,7 +338,7 @@ export function healthDetailLines(snap: FleetSnapshot, findingId: string, width:
     ...wrap("status", record.status, width),
     ...(record.ceremony ? wrap("diagnosis stage", record.ceremony.stage, width) : []),
     ...wrap("confidence", record.confidence, width),
-    ...wrap("freshness", `${record.freshness.state} · source age ${age(record)}`, width),
+    ...wrap("freshness", `${record.freshness.state} · source age ${sourceAge(record)}`, width),
     ...wrap("started", displayTime(record.startedAt, timeZone), width),
     ...wrap("observed", displayTime(record.lastObservedAt, timeZone), width),
     { text: "" },
