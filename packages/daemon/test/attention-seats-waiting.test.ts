@@ -58,14 +58,14 @@ describe("GET /api/attention: seats waiting on input", () => {
     };
   }
 
-  function seat(rig: string, logicalId: string, status = "running", runtime = "stub"): { rigId: string; nodeId: string; session: string } {
+  function seat(rig: string, logicalId: string, status = "running", runtime = "stub", startup = "ready"): { rigId: string; nodeId: string; session: string } {
     const rigId = `rig-${rig}`;
     if (!db.prepare("SELECT 1 FROM rigs WHERE id = ?").get(rigId)) db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rigId, rig);
     const nodeId = `node-${rig}-${logicalId}`;
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(nodeId, rigId, logicalId, runtime);
     const session = `${logicalId.replace(".", "-")}@${rig}`;
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
-      .run(`s-${nodeId}`, nodeId, session, status, "ready");
+      .run(`s-${nodeId}`, nodeId, session, status, startup);
     return { rigId, nodeId, session };
   }
 
@@ -98,6 +98,28 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(lines).toContain("Seat: verify-qa@acme-team");
     expect(lines).toContain("Reason: permission_prompt");
     expect(lines).toContain("Inspect: rig capture verify-qa@acme-team");
+  });
+
+  it("verify-screen F1: a launch held short of ready is listed as blocked, with its error and fix, even when its runtime also reports needs_input", async () => {
+    const held = seat("acme-team", "verify.qa", "running", "stub", "attention_required");
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'node.startup_failed', ?, datetime('now'))")
+      .run(held.rigId, held.nodeId, JSON.stringify({ error: "the runner never reported ready. Fix: rig seat launch verify-qa@acme-team --fresh" }));
+    hook(held, "needs_input", "permission_prompt");
+    const read = app();
+    const items = seatItems(await read());
+    expect(items.map((i) => i.id)).toEqual([`seat:${held.nodeId}`]);
+    expect(items[0]).toMatchObject({ kind: "action", urgency: "blocked" });
+    expect(items[0]!.summary).toBe("verify-qa@acme-team launch is blocked: the runner never reported ready. Fix: rig seat launch verify-qa@acme-team --fresh");
+    expect(items[0]!.summary).not.toContain("needs input");
+    const lines = (await read(`seat:${held.nodeId}`)).detail?.lines.join("\n") ?? "";
+    expect(lines).toContain("Error: the runner never reported ready. Fix: rig seat launch verify-qa@acme-team --fresh");
+    expect(lines).not.toContain("Reason: permission_prompt");
+  });
+
+  it("a launch held short of ready with no recorded error is still blocked, saying no error was recorded", async () => {
+    const held = seat("acme-team", "verify.qa", "running", "stub", "attention_required");
+    const items = seatItems(await app()());
+    expect(items.map((i) => [i.id, i.urgency, i.summary])).toEqual([[`seat:${held.nodeId}`, "blocked", "verify-qa@acme-team launch is blocked: the launch did not complete; no error was recorded"]]);
   });
 
   it("the arbitrated answer counts on its own: a hook-silent seat the oracle holds at a prompt is an item", async () => {

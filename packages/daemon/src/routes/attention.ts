@@ -78,8 +78,15 @@ export function attentionRoutes(): Hono {
       }, now);
       const missing = [...(oracle ? [] : ["the arbitrated seat state"]), ...(hooks ? [] : ["the runtime hook record"])];
       result.sources.push({ source: "seats", state: missing.length ? "partial" : "available",
-        detail: `Seats of current rigs stopped waiting on input (a permission prompt, a question): the arbitrated seat state first, the seat's fresh runtime hook otherwise.${missing.length ? ` Not read: ${missing.join(", ")}.` : ""}` });
+        detail: `Seats of current rigs whose launch is held short of ready (blocked, which wins), and seats stopped waiting on input (a permission prompt, a question): the arbitrated seat state first, the seat's fresh runtime hook otherwise.${missing.length ? ` Not read: ${missing.join(", ")}.` : ""}` });
       for (const w of waiting) {
+        if (w.kind === "launch-blocked") {
+          const error = w.latestError?.trim() || null;
+          const item: AttentionItem = { id: `seat:${w.nodeId}`, kind: "action", recipient: null, summary: `${w.sessionName} launch is blocked: ${error?.split(/\r?\n/)[0] ?? "the launch did not complete; no error was recorded"}`,
+            urgency: "blocked", unblocks: `${w.sessionName}'s launch; the seat does not run until its cause is fixed.`, at: w.since, scope: `rig ${w.rigName}`, project: null, source: `/api/rigs/${encodeURIComponent(w.rigId)}/nodes` };
+          add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `Error: ${error ?? "none recorded"}`, `Decided by: ${w.decidedBy}`, `Inspect: rig capture ${w.sessionName}`]);
+          continue;
+        }
         const summary = w.question ? `${w.sessionName} is waiting on a question to the human` : `${w.sessionName} needs input: ${w.reason}`;
         const item: AttentionItem = { id: `seat:${w.nodeId}`, kind: "action", recipient: null, summary, urgency: "needs-input", unblocks: `${w.sessionName}'s current turn; the seat does nothing until it is answered.`, at: w.since, scope: `rig ${w.rigName}`, project: null, source: `/api/rigs/${encodeURIComponent(w.rigId)}/nodes` };
         add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `Reason: ${w.reason}`, `Since: ${w.since ?? "not dated by its source"}`, `Decided by: ${w.decidedBy}`,
