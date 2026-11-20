@@ -297,14 +297,15 @@ export function judgeCatalogGit(root: string, io: PathJudgeIo, openrigHome?: str
   try { io.realpath(root); } catch { exists = false; }
   if (!exists) return { name, status: "pass", message: `The managed skill catalog root ${root} does not exist yet, so it has no git directory to judge.` };
   const dirs = catalogGitDirs(root);
-  if (!dirs) return { name, status: "pass", message: `The managed skill catalog root ${root} is not in a git repository, so it has no git directory to judge (a skill loadout refuses it on that ground).` };
+  if (dirs.kind === "none") return { name, status: "pass", message: `The managed skill catalog root ${root} is not in a git repository, so it has no git directory to judge (a skill loadout refuses it on that ground).` };
+  // An unresolved repository is a problem too (verify-sec2 F2): catalogGitProblem names it, so only a judged repository passes.
   const problem = catalogGitProblem(root, io, openrigHome, dirs);
-  if (problem) {
+  if (problem || dirs.kind !== "repository") {
     return {
       name,
       status: "fail",
       message: "The managed skill catalog's git directory is not protected, so a skill loadout reads nothing from the catalog (catalog_git_unprotected).",
-      reason: problem,
+      reason: problem ?? `the managed skill catalog root ${root} has no git directory git could name`,
       fix: `${CATALOG_GIT_FIX} Then run \`rig doctor\` again.`,
     };
   }

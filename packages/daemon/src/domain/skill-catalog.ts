@@ -411,16 +411,36 @@ export const DEFAULT_TREE_JUDGE_IO: TreeJudgeIo = {
   readFile: (p) => readFileSync(p, "utf8"),
 };
 
-/** The git directory and common directory the catalog's reads use, as git itself resolves them (a linked worktree's `gitdir:` file,
- *  GIT_DIR and the like included); null when the root is not in a repository (the reader refuses that on its own). `rev-parse` runs
- *  no hook and no fsmonitor, so asking git where its directory is reads nothing another user could have planted. */
-export function catalogGitDirs(catalogRoot: string): { gitDir: string; commonDir: string } | null {
+/** Where the catalog's git directory is, as git itself resolves it (a linked worktree's `gitdir:` file, GIT_DIR and the like
+ *  included). `rev-parse` runs no hook and no fsmonitor, so asking git where its directory is reads nothing another user could
+ *  have planted. "none" only when git says the root is not in a repository and no folder from the root up holds a `.git` entry;
+ *  every other failure is "unresolved" (verify-sec2 F2: a malformed config another user wrote must not read as "no repository"). */
+export type CatalogGitDirs =
+  | { kind: "repository"; gitDir: string; commonDir: string }
+  | { kind: "none" }
+  | { kind: "unresolved"; why: string };
+
+export function catalogGitDirs(catalogRoot: string): CatalogGitDirs {
   try {
     const [gitDir, commonDir] = execFileSync("git", ["-C", catalogRoot, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n");
-    return gitDir && commonDir ? { gitDir, commonDir } : null;
-  } catch {
-    return null;
+      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } }).trim().split("\n");
+    return gitDir && commonDir ? { kind: "repository", gitDir, commonDir } : { kind: "unresolved", why: "git named no git directory" };
+  } catch (err) {
+    const stderr = String((err as { stderr?: unknown }).stderr ?? "").trim();
+    if (/^fatal: not a git repository\b/m.test(stderr) && !gitEntryAtOrAbove(catalogRoot)) return { kind: "none" };
+    return { kind: "unresolved", why: stderr.split("\n")[0] || (err as Error).message };
+  }
+}
+
+/** Whether the root or a folder above it holds a `.git` entry: then git's "not a git repository" means a repository it cannot read. */
+function gitEntryAtOrAbove(catalogRoot: string): boolean {
+  let dir: string;
+  try { dir = nodeFs.realpathSync(catalogRoot); } catch { return false; }
+  for (;;) {
+    try { nodeFs.lstatSync(nodePath.join(dir, ".git")); return true; } catch { /* none here */ }
+    const up = nodePath.dirname(dir);
+    if (up === dir) return false;
+    dir = up;
   }
 }
 
@@ -458,32 +478,40 @@ function alternatesOf(objects: string, io: TreeJudgeIo): string[] {
  * there reads as clean, and a writable config can name a command (core.fsmonitor, core.hooksPath) that `git status` runs. Judged by
  * the owner and mode rule the root has (n31), over the git directory, its common directory (a linked worktree's objects and refs), every
  * object store borrowed through objects/info/alternates (followed transitively), and the folders above each. Each is judged only when it
- * resolves outside the OpenRig home (CoS ruling (A)); a worktree inside the home whose common directory lies outside is judged there.
- * Null when protected, or when the root is not in a repository; the reason otherwise.
+ * resolves outside the OpenRig home (CoS ruling (A)); a worktree inside the home whose common directory lies outside is judged there, and
+ * so is every store outside the home that a folder inside it borrows. Null when protected, or when git confirms the root is not in a
+ * repository; the reason otherwise, including when git cannot resolve the repository at all.
  */
 export function catalogGitProblem(
   catalogRoot: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string,
-  dirs: { gitDir: string; commonDir: string } | null = catalogGitDirs(catalogRoot),
+  dirs: CatalogGitDirs = catalogGitDirs(catalogRoot),
 ): string | null {
-  if (!dirs) return null;
+  if (dirs.kind === "none") return null;
+  if (dirs.kind === "unresolved") return `the managed skill catalog root ${catalogRoot} is in a git repository git could not resolve (${dirs.why}), so it cannot be judged`;
   const tree: TreeJudgeIo = { ...DEFAULT_TREE_JUDGE_IO, ...io };
   // Each entry: a folder, what it is, and its object folder (a git directory's objects/, or the borrowed store itself).
   const queue: Array<[string, string, string]> = [
     [dirs.gitDir, "the managed skill catalog's git directory", nodePath.join(dirs.gitDir, "objects")],
     [dirs.commonDir, "the managed skill catalog's git common directory", nodePath.join(dirs.commonDir, "objects")],
   ];
-  const seen = new Set<string>();
+  const judged = new Set<string>();
   while (queue.length > 0) {
     const [dir, what, objects] = queue.shift()!;
     let real: string;
     try { real = tree.realpath(dir); } catch { return `${what} ${dir} cannot be resolved`; }
-    if (seen.has(real)) continue;
-    seen.add(real);
-    if (openrigHome !== undefined && insideRealHome(real, openrigHome, tree)) continue;
-    const chain = unprotectedChainProblem(dir, what, nodePath.resolve(dir), real, tree);
-    if (chain) return chain.why;
-    const inside = unprotectedTreeProblem(dir, what, tree);
-    if (inside) return inside;
+    const exempt = openrigHome !== undefined && insideRealHome(real, openrigHome, tree);
+    // verify-sec2 F1: every path as written is judged, before deduplicating by its real path: git keeps each spelling it was given.
+    if (!exempt) {
+      const chain = unprotectedChainProblem(dir, what, nodePath.resolve(dir), real, tree);
+      if (chain) return chain.why;
+    }
+    if (judged.has(real)) continue;
+    judged.add(real);
+    if (!exempt) {
+      const inside = unprotectedTreeProblem(dir, what, tree);
+      if (inside) return inside;
+    }
+    // verify-sec2 F3: the home exemption covers only folders inside the home; the stores an exempt folder borrows are each judged.
     for (const lent of alternatesOf(objects, tree)) queue.push([lent, "an object store the managed skill catalog's repository borrows (objects/info/alternates)", lent]);
   }
   return null;

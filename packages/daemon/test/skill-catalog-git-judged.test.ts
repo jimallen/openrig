@@ -187,6 +187,57 @@ describe("the managed skill catalog's git directory is judged before anything is
   });
 });
 
+describe("verify-sec2 review of e944f1a4e: every alias, every git error, every store outside the home (workspaces-g9q)", () => {
+  it("F1: an alternates entry that reaches a judged store through a link in a writable folder is refused, even listed after the store's real path", () => {
+    const { root, catalog, gitDir } = fixture();
+    const lender = join(root, "lender");
+    git(root, "init", "-q", lender);
+    const lent = join(lender, ".git", "objects");
+    const aliasParent = join(root, "alias-parent");
+    mkdirSync(aliasParent);
+    const alias = join(aliasParent, "lent-link");
+    symlinkSync(lent, alias);
+    const alternates = join(gitDir, "objects", "info", "alternates");
+    writeFileSync(alternates, `${alias}\n`);
+    const open = presented({ [aliasParent]: { mode: 0o777 } });
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: open }), aliasParent);
+    writeFileSync(alternates, `${lent}\n${alias}\n`);
+    expect(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }).ok, "control: the real path alone is protected").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: open }), aliasParent);
+  });
+
+  it("F2: a repository git cannot resolve (a malformed .git/config) is refused, never taken for no repository", () => {
+    const { catalog, gitDir } = fixture();
+    writeFileSync(join(gitDir, "config"), "[core\n\trepositoryformatversion = 0\n");
+    const problem = catalogGitProblem(catalog, presented());
+    expect(problem).toContain("could not resolve");
+    expect(problem).toContain(catalog);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), "could not resolve");
+    const row = judgeCatalogGit(catalog, presented());
+    expect(row).toMatchObject({ name: "skill_catalog_git", status: "fail" });
+    expect(row.reason).toContain("could not resolve");
+  });
+
+  it("F2: a .git git calls 'not a git repository' (a HEAD another user overwrote) is still refused, not taken for a plain folder", () => {
+    const { catalog, gitDir } = fixture();
+    writeFileSync(join(gitDir, "HEAD"), "garbage\n");
+    expect(() => git(catalog, "rev-parse", "--git-dir"), "premise: git reports no repository").toThrow(/not a git repository/);
+    expect(catalogGitProblem(catalog, presented())).toContain("could not resolve");
+  });
+
+  it("F3: a git directory inside the OpenRig home still has its borrowed stores outside the home judged", () => {
+    const { root, catalog, gitDir } = fixture();
+    const elsewhere = realpathSync(mkdtempSync(join(tmpdir(), "openrig-g9q-lender-")));
+    roots.push(elsewhere);
+    git(elsewhere, "init", "-q", "lender");
+    const lent = join(elsewhere, "lender", ".git", "objects");
+    writeFileSync(join(gitDir, "objects", "info", "alternates"), `${lent}\n`);
+    expect(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root, pathJudgeIo: presented() }).ok, "control").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root, pathJudgeIo: presented({ [lent]: { mode: 0o775 } }) }),
+      `${lent} is writable by group or others`);
+  });
+});
+
 describe("rig doctor's skill_catalog_git row judges the same git directory (workspaces-g9q)", () => {
   it("fails an unprotected git directory, names it, and gives the fix", () => {
     const { catalog, gitDir } = fixture();

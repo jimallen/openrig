@@ -927,6 +927,42 @@ describe("managed catalog selection composition", () => {
     }
   });
 
+  it("workspaces-g9q (verify-sec2 F2): a catalog repository git cannot resolve is refused before discovery reads it", () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "openrig-profile-skill-git-unresolved-")));
+    try {
+      const catalog = join(root, "skills");
+      mkdirSync(join(catalog, "injected-skill"), { recursive: true });
+      execFileSync("git", ["-C", root, "init", "-q"]);
+      writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: []\n");
+      writeFileSync(join(catalog, "injected-skill", "SKILL.md"), "---\nname: injected-skill\ndescription: Use when testing.\n---\n\n# s\n");
+      const me = process.getuid?.() ?? 0;
+      const shown = (read: (p: string) => Stats) => (p: string): Stats => {
+        const st = read(p);
+        st.uid = me;
+        st.mode = (st.mode & ~0o7777) | (st.mode & 0o7777 & ~0o022);
+        return st;
+      };
+      const judge: PathJudgeIo = { ...DEFAULT_PATH_JUDGE_IO, lstat: shown(lstatSync), stat: shown(statSync), uid: () => me };
+      const spec = makeSpec({
+        resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
+        profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
+      });
+      const ctx = { baseSpec: makeResolved(spec, root), member: makeMember({ cwd: root, runtime: "codex" }), skillsRoot: catalog, homedir: join(root, "home"), catalogPathJudgeIo: judge };
+      discovery.calls = 0;
+      resolveNodeConfig(makeCtx(ctx));
+      expect(discovery.calls, "control: a resolvable repository reaches discovery").toBeGreaterThan(0);
+      writeFileSync(join(root, ".git", "config"), "[core\n\trepositoryformatversion = 0\n");
+      discovery.calls = 0;
+      const result = resolveNodeConfig(makeCtx(ctx));
+      expect(discovery.calls, "discovery never ran: nothing in the unjudged catalog was read").toBe(0);
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.errors.join("\n")).toMatch(/^catalog_git_unprotected: .*could not resolve/m);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("keeps selected bundle provenance when its identity matches a differing catalog copy", () => {
     const root = mkdtempSync(join(tmpdir(), "openrig-profile-skill-conflict-"));
     try {
