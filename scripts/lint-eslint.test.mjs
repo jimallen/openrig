@@ -260,8 +260,15 @@ test("groups start largest first while their peaks fit the cap; a group over the
     [["daemon-test", 6], ["rest", REST_PEAK_GB]]);
 });
 
-// A schedule that never starts a group, or loses one, would leave this pending: the timeout makes that a failure.
-test("runWithinCap runs every group once, never above the cap, and returns each group's code", { timeout: 20_000 }, async () => {
+/** `promise`, or a rejection after `ms`: a schedule that never starts a group, or loses one, would otherwise leave the row
+ *  pending, and a test-level timeout cancels every later test in the file too. */
+const within = (ms, promise) => {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`still pending after ${ms} ms`)), ms); })])
+    .finally(() => clearTimeout(timer));
+};
+
+test("runWithinCap runs every group once, never above the cap, and returns each group's code", async () => {
   const runs = [6, 3, 3, 2.5, 1.5, 1].map((peakGb, i) => ({ name: `g${i}`, peakGb }));
   for (const cap of [0, 6, 10, 12, 100]) {
     let inUse = 0;
@@ -269,21 +276,21 @@ test("runWithinCap runs every group once, never above the cap, and returns each 
     let concurrent = 0;
     let mostConcurrent = 0;
     const started = [];
-    const codes = await runWithinCap(runs, cap, (run) => {
+    const codes = await within(10_000, runWithinCap(runs, cap, (run) => {
       started.push(run.name);
       inUse += run.peakGb;
       concurrent += 1;
       most = Math.max(most, inUse);
       mostConcurrent = Math.max(mostConcurrent, concurrent);
       return new Promise((resolve) => setTimeout(() => { inUse -= run.peakGb; concurrent -= 1; resolve(run.name === "g3" ? 1 : 0); }, 5 + run.peakGb));
-    });
+    }));
     assert.deepEqual([...started].sort(), runs.map((r) => r.name).sort(), `cap ${cap}: each group started once`);
     assert.ok(most <= Math.max(cap, 6), `cap ${cap}: ${most} GB at once`);
     if (cap === 0) assert.equal(mostConcurrent, 1, "cap 0 runs one at a time");
     if (cap === 100) assert.equal(mostConcurrent, runs.length, "control: a cap above the sum runs all at once");
     assert.deepEqual(codes, { g0: 0, g1: 0, g2: 0, g3: 1, g4: 0, g5: 0 });
   }
-  await assert.rejects(runWithinCap(runs, 12, () => Promise.reject(new Error("spawn failed"))), /spawn failed/);
+  await assert.rejects(within(10_000, runWithinCap(runs, 12, () => Promise.reject(new Error("spawn failed")))), /spawn failed/);
 });
 
 test("the memory cap is a positive number of GB from the environment, else the default", () => {
