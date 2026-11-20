@@ -523,7 +523,7 @@ export type Action =
   | { type: "resolve-pending" }
   | { type: "cross"; kind: "spec-of" | "running"; name: string; target?: ResourceTarget }
   | { type: "tab"; tab: ViewTab }
-  | { type: "content-scroll"; delta: number }
+  | { type: "content-scroll"; delta: number; /** workspaces-6ge: the content target to select once scrolled */ select?: number }
   | { type: "focus"; pane: "explorer" | "content" }
   | { type: "content-select"; delta?: number; index?: number }
   /** terminal-native text selection: mouse reporting off while active */
@@ -683,6 +683,9 @@ export interface Screen {
   hitMap: HitTarget[];
   contentTargets: HitTarget[];
   contentMaxOffset: number;
+  /** workspaces-6ge: the scroll that shows the next content target below the shown rows (or the previous one above), and that
+   *  target's index among the targets shown after it; absent when no target lies that way. */
+  contentReveal?: { down?: { delta: number; select: number }; up?: { delta: number; select: number } };
   explorerRows: Array<ExplorerRow & { y: number }>;
   /** slice-17: token segments for canvas-rendered content rows (keyed by
    * 1-based terminal row) — the paint layer renders them with its own Style;

@@ -208,8 +208,11 @@ export function resolveKeyAction(
       // (most keyboards lack them — the founder fix). Away from the edge it moves the selection.
       const atBottom = state.contentSelection >= screen.contentTargets.length - 1;
       const atTop = state.contentSelection <= 0;
-      if (delta === 1 && atBottom && state.contentOffset < state.contentMaxOffset) return { type: "content-scroll", delta: 1 };
-      if (delta === -1 && atTop && state.contentOffset > 0) return { type: "content-scroll", delta: -1 };
+      // workspaces-6ge: scroll just enough to show the next target and select it, so every press moves one target; with no target
+      // that way, a line at a time (the trailing lines still come into view).
+      const reveal = delta === 1 ? screen.contentReveal?.down : screen.contentReveal?.up;
+      if (delta === 1 && atBottom && state.contentOffset < state.contentMaxOffset) return reveal ? { type: "content-scroll", ...reveal } : { type: "content-scroll", delta: 1 };
+      if (delta === -1 && atTop && state.contentOffset > 0) return reveal ? { type: "content-scroll", ...reveal } : { type: "content-scroll", delta: -1 };
       return { type: "content-select", delta };
     }
     return { type: "select", delta, rowCount: explorerCount };

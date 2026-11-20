@@ -1457,6 +1457,29 @@ function fitHints(hints: string, cols: number): string {
   return [...parts, quit].join(" · ");
 }
 
+/** workspaces-6ge: keyboard targets a content line contributes, by the render loop's own rule (zones unless mouseOnly, then the row). */
+function lineTargets(item: ContentLine | undefined): number {
+  return (item?.mouseOnly ? 0 : (item?.zones?.length ?? 0)) + (item?.action ? 1 : 0);
+}
+
+/** workspaces-6ge: the scroll that brings the next target line below the shown window to its bottom row, selecting that line's first
+ *  target; and the one that brings the previous target line above it to its top row, selecting that line's last target. */
+function contentReveal(content: ContentLine[], start: number, rows: number): Screen["contentReveal"] {
+  const end = start + rows;
+  const below = content.findIndex((item, i) => i >= end && lineTargets(item) > 0);
+  let above = -1;
+  for (let i = Math.min(start, content.length) - 1; i >= 0; i--) if (lineTargets(content[i]) > 0) { above = i; break; }
+  const reveal: NonNullable<Screen["contentReveal"]> = {};
+  if (below >= 0) {
+    const newStart = below - rows + 1;
+    let select = 0;
+    for (let i = newStart; i < below; i++) select += lineTargets(content[i]);
+    reveal.down = { delta: newStart - start, select };
+  }
+  if (above >= 0) reveal.up = { delta: above - start, select: lineTargets(content[above]) - 1 };
+  return reveal;
+}
+
 function keybindHints(state: ViewState): string {
   if (state.copyMode) return "drag to select/copy · v resume mouse · q quit";
   // Affordance surfaces on REAL scrollability (contentMaxOffset), never gated
@@ -2062,6 +2085,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     hitMap,
     contentTargets,
     contentMaxOffset: maxContentOffset,
+    contentReveal: contentReveal(content, contentStart, contentRows),
     explorerRows,
     segRows,
     explorerMeta,

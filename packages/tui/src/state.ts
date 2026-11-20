@@ -273,7 +273,7 @@ function reduce(state: ViewState, action: Action, snap: FleetSnapshot): ViewStat
       return { ...resetContent({ ...next, viewTab: action.tab }), healthOpen: null };
     }
     case "content-scroll":
-      return { ...next, contentOffset: Math.min(Math.max(0, state.contentOffset + action.delta), state.contentMaxOffset) };
+      return { ...next, contentOffset: Math.min(Math.max(0, state.contentOffset + action.delta), state.contentMaxOffset), ...(action.select !== undefined ? { contentSelection: action.select } : {}) };
     case "focus":
       return { ...next, focusedPane: action.pane };
     case "content-select": {
