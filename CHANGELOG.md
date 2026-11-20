@@ -10,6 +10,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI shows a stopped seat, a question, queue items and seat changes within a second (workspaces-di2, 9ll, azi, w90)
+
+- Symptom: `rig tui` learned of a seat stopping, a question to you and its answer, a queue item, or a seat added or removed only on its 30-second re-read, while it said the view was current: up to 30 s late. A seat's active/idle from its hooks could be missed for a whole turn.
+- Now the TUI listens to the daemon's change stream (`GET /api/events`, with replay after a reconnect) and re-reads on each change: about 0.1-0.25 s for those changes, about 1 s for a working seat's activity (coalesced, so a busy seat costs about 7 requests a second). A view that is not current says why: `Change reported · refreshing…`, `Live updates down · reconnecting`, `Live updates unavailable`, `Last refreshed <time>`, or `Could not refresh` when a read failed.
+- Daemon: `GET /api/events?since=latest` starts at the newest event with no history; its first frame is `stream.ready`.
+
 ### The TUI shows a seat stopped on purpose as stopped (workspaces-7nh)
 
 - Symptom: after `rig down`, the rig's seats read "? unknown" in `rig tui`, though the daemon serves `intentionallyStopped` for them and the Explorer labelled the rig "(stopped)".
