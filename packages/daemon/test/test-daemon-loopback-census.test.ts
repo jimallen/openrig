@@ -226,7 +226,8 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
 // runnable recipes. The instrument: every tracked file under docs/, scripts/, packages/*/scripts/ and the two developing-openrig skill
 // trees, ending .sh .bash .mjs .js or .md; in Markdown only lines inside a fenced block; comment lines skipped; a line that starts a
 // daemon (`rig daemon start`, `"$RIG_BIN" daemon start`, `daemon/dist/index.js`, or `"daemon", "start"`). A site is pinned when
-// OPENRIG_BIND_HOST is set on it or on an earlier line of the same file. An unpinned site's file must be listed with its reason; a
+// the last assignment of OPENRIG_BIND_HOST in code, on it or an earlier line of the same file, is exactly 127.0.0.1 or ::1 (a
+// comment, prose, a reference or another value is no pin; see scanRecipe). An unpinned site's file must be listed with its reason; a
 // listed file that has no unpinned site fails too, so the list cannot go stale.
 
 const RECIPE_ROOTS = ["docs", "scripts", ".claude/skills", ".agents/skills"];
@@ -257,17 +258,33 @@ function recipeSites(): RecipeSite[] {
   return files.flatMap((file) => scanRecipe(file, fs.readFileSync(path.join(REPO_ROOT, file), "utf8")));
 }
 
-/** The daemon starts in one recipe's text, each with whether OPENRIG_BIND_HOST was set on it or an earlier line. */
+/**
+ * An assignment of OPENRIG_BIND_HOST in code: shell (`export X=v`, `X=v cmd`) or a JS env entry (`X: "v"`, `env.X = "v"`), with
+ * the value as written. A reference (`$X`) is not an assignment. The value must be exactly 127.0.0.1 or ::1 to pin.
+ */
+const BIND_HOST_ASSIGNMENT = /(?:^|[\s"'{,;(.])OPENRIG_BIND_HOST["']?\s*[:=]\s*(["']?)([^\s"'`;,})]*)\1/g;
+const BIND_HOST_UNSET = /\bunset\s+(?:-v\s+)?OPENRIG_BIND_HOST\b/;
+const LOOPBACK_VALUES = new Set(["127.0.0.1", "::1"]);
+
+/**
+ * The daemon starts in one recipe's text, each with whether OPENRIG_BIND_HOST was pinned to loopback on it or an earlier line.
+ * Only code counts toward a pin: Markdown outside a fenced block, comment lines and trailing comments are not code. The last
+ * assignment in code wins, so a later non-loopback value or an `unset` unpins.
+ */
 function scanRecipe(file: string, text: string): RecipeSite[] {
   const markdown = file.endsWith(".md");
+  const trailingComment = /\.(mjs|js)$/.test(file) ? /\s\/\/.*$/ : /\s#.*$/;
   let fenced = false;
   let pinned = false;
   const sites: RecipeSite[] = [];
   text.split("\n").forEach((line, i) => {
     if (markdown && line.trimStart().startsWith("```")) { fenced = !fenced; return; }
-    if (line.includes("OPENRIG_BIND_HOST")) pinned = true;
-    if ((markdown && !fenced) || /^\s*(#|\/\/)/.test(line) || !STARTS_A_DAEMON.test(line)) return;
-    sites.push({ file, line: i + 1, pinned });
+    if ((markdown && !fenced) || /^\s*(#|\/\/)/.test(line)) return;
+    const code = line.replace(trailingComment, "");
+    const assigned = [...code.matchAll(BIND_HOST_ASSIGNMENT)].at(-1);
+    if (assigned) pinned = LOOPBACK_VALUES.has(assigned[2]!);
+    if (BIND_HOST_UNSET.test(code)) pinned = false;
+    if (STARTS_A_DAEMON.test(line)) sites.push({ file, line: i + 1, pinned });
   });
   return sites;
 }
@@ -295,5 +312,29 @@ describe("C. a daemon started by hand from a repo recipe binds loopback, or its 
     expect(scanRecipe("b.sh", "# rig daemon start\nexport OPENRIG_BIND_HOST=127.0.0.1\nrig daemon start --port 1\n")).toEqual([{ file: "b.sh", line: 3, pinned: true }]);
     expect(scanRecipe("c.mjs", "spawn(node, [bin, \"daemon\", \"start\"])\n")).toEqual([{ file: "c.mjs", line: 1, pinned: false }]);
     expect(scanRecipe("d.sh", "rig daemon start\nexport OPENRIG_BIND_HOST=127.0.0.1\n"), "a pin AFTER the start does not cover it").toEqual([{ file: "d.sh", line: 1, pinned: false }]);
+  });
+
+  // workspaces-4bm, verify-sec FAIL at e3a59ed73: any earlier line MENTIONING the variable counted as a pin, before comments and
+  // prose were dropped, and the value was never read. A pin is a real assignment of 127.0.0.1 or ::1 in code; one row per form.
+  const pinnedAt = (file: string, text: string): boolean[] => scanRecipe(file, text).map((s) => s.pinned);
+  it.each<[string, string, string, boolean[]]>([
+    ["a comment naming the pin", "x.sh", "# OPENRIG_BIND_HOST=127.0.0.1\nrig daemon start --port 1\n", [false]],
+    ["a trailing comment naming the pin", "x.sh", "true # export OPENRIG_BIND_HOST=127.0.0.1\nrig daemon start --port 1\n", [false]],
+    ["a JS comment naming the pin", "x.mjs", "// OPENRIG_BIND_HOST: \"127.0.0.1\"\nspawn(node, [bin, \"daemon\", \"start\"])\n", [false]],
+    ["Markdown prose naming the pin", "x.md", "Set OPENRIG_BIND_HOST=127.0.0.1 for safety.\n```bash\nrig daemon start --port 1\n```\n", [false]],
+    ["a non-loopback value", "x.sh", "export OPENRIG_BIND_HOST=0.0.0.0\nrig daemon start --port 1\n", [false]],
+    ["a value that only starts like loopback", "x.sh", "export OPENRIG_BIND_HOST=127.0.0.10\nrig daemon start --port 1\n", [false]],
+    ["a value taken from elsewhere", "x.sh", "export OPENRIG_BIND_HOST=\"$HOST\"\nrig daemon start --port 1\n", [false]],
+    ["a reference, not an assignment", "x.sh", "echo \"$OPENRIG_BIND_HOST\"\nrig daemon start --port 1\n", [false]],
+    ["a loopback pin later reassigned", "x.sh", "export OPENRIG_BIND_HOST=127.0.0.1\nexport OPENRIG_BIND_HOST=100.76.25.39\nrig daemon start\n", [false]],
+    ["a loopback pin later unset", "x.sh", "export OPENRIG_BIND_HOST=127.0.0.1\nunset OPENRIG_BIND_HOST\nrig daemon start\n", [false]],
+    ["an exported loopback assignment", "x.sh", "export OPENRIG_BIND_HOST=127.0.0.1\nrig daemon start --port 1\n", [true]],
+    ["a quoted loopback assignment", "x.sh", "export OPENRIG_BIND_HOST=\"127.0.0.1\"\nrig daemon start --port 1\n", [true]],
+    ["an IPv6 loopback assignment", "x.sh", "export OPENRIG_BIND_HOST=::1\nrig daemon start --port 1\n", [true]],
+    ["an inline assignment on the start itself", "x.sh", "OPENRIG_BIND_HOST=127.0.0.1 rig daemon start --port 1\n", [true]],
+    ["a fenced assignment in Markdown", "x.md", "```bash\nexport OPENRIG_BIND_HOST=127.0.0.1\nrig daemon start\n```\n", [true]],
+    ["a JS env entry", "x.mjs", "const env = { OPENRIG_BIND_HOST: \"127.0.0.1\" };\nspawn(node, [bin, \"daemon\", \"start\"], { env })\n", [true]],
+  ])("the pin: %s", (_form, file, text, expected) => {
+    expect(pinnedAt(file, text)).toEqual(expected);
   });
 });

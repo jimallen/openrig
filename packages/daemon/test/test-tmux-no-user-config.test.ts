@@ -70,6 +70,56 @@ export function shellTmuxStrings(file: string, source: string): Array<{ file: st
   return out;
 }
 
+const literalText = (node: ts.Node): string | null =>
+  staticText(node) ?? (ts.isTemplateExpression(node) ? node.head.text + node.templateSpans.map((s) => "${}" + s.literal.text).join("") : null);
+
+/**
+ * Every tmux command inside a shell script a test hands to `-c` (workspaces-4bm, verify-sec FAIL at e3a59ed73: the watchdog's
+ * `tmux -S "$2" kill-server` lives in the WATCHDOG template, which `"-c", WATCHDOG` runs, and neither A nor B read it). The
+ * operand is read when it is a string or template literal, or an identifier bound to one in the same file; one built at run time
+ * is not read (a boundary, said in the hand-back). Each command runs from `tmux` to the next shell separator.
+ */
+export function dashCScriptTmux(file: string, source: string): Array<{ file: string; line: number; command: string; noConfig: boolean }> {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, /\.(js|mjs)$/.test(file) ? ts.ScriptKind.JS : ts.ScriptKind.TS);
+  const consts = new Map<string, ts.Node>();
+  const collect = (node: ts.Node): void => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && literalText(node.initializer) !== null) consts.set(node.name.text, node.initializer);
+    ts.forEachChild(node, collect);
+  };
+  collect(sf);
+  const out: Array<{ file: string; line: number; command: string; noConfig: boolean }> = [];
+  const visit = (node: ts.Node): void => {
+    if (ts.isArrayLiteralExpression(node)) {
+      node.elements.forEach((el, i) => {
+        const operand = node.elements[i + 1];
+        if (staticText(el) !== "-c" || !operand) return;
+        const script = ts.isIdentifier(operand) ? consts.get(operand.text) : operand;
+        const text = script ? literalText(script) : null;
+        if (!script || text === null) return;
+        const first = sf.getLineAndCharacterOfPosition(script.getStart(sf)).line + 1;
+        text.split("\n").forEach((l, j) => {
+          for (const m of l.matchAll(/(?:^|[\s;&|(])(tmux\s(?:>&|[^;&|\n])*)/g)) {
+            out.push({ file, line: first + j, command: m[1]!.trim(), noConfig: /(^|\s)-f \/dev\/null(\s|$)/.test(m[1]!) });
+          }
+        });
+      });
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return out;
+}
+
+/**
+ * tmux commands in a `-c` script that carry no -f and are right not to: each is a CLIENT command on a socket the test owns, which
+ * starts no server and so loads no config (a config is read by a server when it starts; C below measures that kill-server on a
+ * socket with no server creates none). Keyed by file and exact command; the list is exact.
+ */
+const CLIENT_ON_OWNED_SOCKET: Record<string, string> = {
+  'packages/daemon/test/helpers/orphan-reaper.ts: tmux -S "$2" kill-server >/dev/null 2>&1':
+    "the watchdog stops the tmux servers on the sockets it was armed with; reapWhenOwnerDies runs assertOwnedTmuxSocket on each before arming (an absolute -S path outside tmux's shared per-user directory), and kill-server is a client command that starts no server",
+};
+
 /** Files whose `sh -c tmux …` strings are data a test compares, never run; each with why. The list is exact. */
 const NOT_RUN: Record<string, string> = {
   "packages/daemon/test/terminal-provider-ride.test.ts": "expected values in a layout plan (toEqual); the test runs no command, and `tmux attach` starts no server",
@@ -93,6 +143,31 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
     expect(strings.filter((s) => !s.noConfig && !(s.file in NOT_RUN)).map((s) => `${s.file}:${s.line}`)).toEqual([]);
     expect([...new Set(strings.filter((s) => !s.noConfig && s.file in NOT_RUN).map((s) => s.file))].sort(), "the list is exact").toEqual(Object.keys(NOT_RUN).sort());
     expect(read("packages/daemon/test/helpers/hermetic-env.ts")).toContain('spawnSync("tmux", ["-S", socketPath, "-f", "/dev/null", ...process.argv.slice(2)]');
+  });
+
+  it("the census sees the watchdog's tmux in orphan-reaper.ts's WATCHDOG template (workspaces-4bm, verify-sec FAIL at e3a59ed73)", () => {
+    const f = "packages/daemon/test/helpers/orphan-reaper.ts";
+    const watchdogLine = read(f).split("\n").findIndex((l) => l.includes('tmux -S "$2" kill-server')) + 1;
+    expect(watchdogLine, "the WATCHDOG template's tmux line exists").toBeGreaterThan(0);
+    const seen = [...tmuxExecCalls(f, read(f)), ...shellTmuxStrings(f, read(f)), ...dashCScriptTmux(f, read(f))];
+    expect(seen.map((s) => `${s.file}:${s.line}`)).toContain(`${f}:${watchdogLine}`);
+  });
+
+  it("every tmux command in a -c script carries -f /dev/null or is a listed client command on an owned socket, and the list is exact", () => {
+    const commands = files.flatMap((f) => dashCScriptTmux(f, read(f)));
+    const key = (c: { file: string; command: string }): string => `${c.file}: ${c.command}`;
+    // Positive control: the scaffold-server fixtures (with -f), the watchdog (without) and the ride's layout data.
+    expect(commands.length, "positive control").toBeGreaterThanOrEqual(4);
+    expect(commands.some((c) => c.noConfig), "positive control: a -c script holding -f /dev/null").toBe(true);
+    expect(commands.filter((c) => !c.noConfig && !(c.file in NOT_RUN) && !(key(c) in CLIENT_ON_OWNED_SOCKET)).map((c) => `${c.file}:${c.line} ${c.command}`)).toEqual([]);
+    expect([...new Set(commands.filter((c) => key(c) in CLIENT_ON_OWNED_SOCKET).map(key))].sort(), "the list is exact").toEqual(Object.keys(CLIENT_ON_OWNED_SOCKET).sort());
+  });
+
+  it("the -c instrument: it reads a literal, a template and a same-file const, keeps 2>&1 inside a command, and reads no run-time operand", () => {
+    expect(dashCScriptTmux("x.ts", 'spawn("/bin/sh", ["-c", "tmux -S s kill-server >/dev/null 2>&1 & echo"]);')).toEqual([{ file: "x.ts", line: 1, command: "tmux -S s kill-server >/dev/null 2>&1", noConfig: false }]);
+    expect(dashCScriptTmux("x.ts", "spawn(sh, [\"-c\", `cd ${d}\ntmux -f /dev/null -D &`]);")).toEqual([{ file: "x.ts", line: 2, command: "tmux -f /dev/null -D", noConfig: true }]);
+    expect(dashCScriptTmux("x.ts", "const W = `a\ntmux) tmux -S \"$2\" kill-server ;;`;\nspawn(sh, [\"-c\", W]);"), "an identifier resolves to its const, at the const's lines").toEqual([{ file: "x.ts", line: 2, command: 'tmux -S "$2" kill-server', noConfig: false }]);
+    expect(dashCScriptTmux("x.ts", 'spawn(sh, ["-c", build()]); const t = "tmux new-session";'), "a run-time operand, and a string no -c runs").toEqual([]);
   });
 
   it("the instruments: a call or a string without -f is found, a -V probe is exempt, a string inside test data is not a call", () => {
@@ -138,5 +213,15 @@ describe.skipIf(!TMUX_BIN)("C. a server the scaffold's wrapper starts loads no c
     execFileSync(wrapper, ["new-session", "-d", "-s", "w", "sleep 60"], { env: s.env });
     stops.push(() => execFileSync(wrapper, ["kill-server"], { env: s.env, stdio: "ignore" }));
     expect(execFileSync(wrapper, ["show", "-gqv", "@openrig_tmux_census"], { env: s.env, encoding: "utf8" }).trim()).toBe("");
+  });
+
+  it("a client kill-server on an owned socket with no server starts none, so it loads no config (the CLIENT_ON_OWNED_SOCKET reason)", () => {
+    const s = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH } });
+    scaffolds.push(s);
+    fs.writeFileSync(path.join(s.home, ".tmux.conf"), "set -g @openrig_tmux_census loaded\n");
+    const socket = path.join(s.root, "client-only.sock");
+    const r = spawnSync(TMUX_BIN, ["-S", socket, "kill-server"], { env: { ...s.tmuxEnv }, encoding: "utf8" });
+    expect(r.status, "kill-server with no server fails").not.toBe(0);
+    expect(fs.existsSync(socket), "no server was started on the socket").toBe(false);
   });
 });
