@@ -409,7 +409,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(single, "non-recursive forced deletes in the test trees, by file").toEqual(SINGLE_TESTS);
     expect(files).toBeGreaterThan(2000);
     // The totals, pinned (verify-sec, part 2 #4): a new recursive delete in a test, provable or not, moves them.
-    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1548, provable: 1325 });
+    // workspaces-rbn: +2, both provable: skill-catalog-projection-port and skill-catalog-exclusive-writes remove only their own mkdtemp roots.
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1550, provable: 1327 });
   }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second

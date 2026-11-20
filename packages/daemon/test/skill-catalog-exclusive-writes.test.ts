@@ -39,8 +39,8 @@ vi.mock("node:fs", async (importOriginal) => {
     }
     return made;
   }) as typeof real.mkdirSync;
-  const fs = { ...real, writeFileSync, openSync, mkdirSync };
-  return { ...fs, default: fs };
+  // The overrides spelled out on the original module, so the scoped-delete census can read that none replaces a provenance function.
+  return { ...real, writeFileSync, openSync, mkdirSync, default: { ...real, writeFileSync, openSync, mkdirSync } };
 });
 
 import * as fs from "node:fs";
