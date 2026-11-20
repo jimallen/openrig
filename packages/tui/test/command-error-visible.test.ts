@@ -66,6 +66,27 @@ describe("a command error is shown where the operator is looking, in full, at ev
     expect(underCommandBar(screen)).toBe('✗ no such agent "nosuch"');
   });
 
+  it("the Pulse view shows the error under its command bar too", () => {
+    const { store, snap } = erred("agent nosuch");
+    store.dispatch({ type: "tab", tab: "pulse" });
+    expect(store.get().viewTab, "Pulse is open").toBe("pulse");
+    store.dispatch(parseCommand("agent nosuch")); // the error from the command just run, with Pulse showing
+    const screen = renderScreen(store.get(), snap, { cols: 80, rows: 24 });
+    expect(screen.lines.some((l) => l.includes("PULSE")), "the Pulse screen rendered").toBe(true);
+    expect(underCommandBar(screen)).toBe('✗ no such agent "nosuch"');
+  });
+
+  it("the crash-cart screen keeps its whole bottom chrome when an error takes a line under the command bar", () => {
+    const { store, snap } = erred("agent nosuch");
+    const options = { cols: 80, rows: 24, daemonState: "down" as const, crashCart: demoCrashCartModel() };
+    const withError = renderScreen(store.get(), snap, options);
+    const clean = createViewState({ instanceId: "tui-1", getSnapshot: () => snap });
+    clean.dispatch(parseCommand(`rig ${LONG_RIG}`));
+    const without = renderScreen(clean.get(), snap, options);
+    expect(withError.lines).toHaveLength(24);
+    expect(withError.lines.slice(-3)).toEqual(without.lines.slice(-3));
+  });
+
   it("an error carrying terminal control characters is shown with spaces in their place, never sent to the terminal", () => {
     const { store, snap } = erred("agent x\u001b[2Jy");
     const screen = renderScreen(store.get(), snap, { cols: 80, rows: 24 });
