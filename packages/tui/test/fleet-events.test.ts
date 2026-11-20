@@ -157,6 +157,37 @@ describe("the change stream resumes where it left off", () => {
     } finally { sub.close(); s.server.closeAllConnections(); s.server.close(); }
   }, 3_000 * MAX_LOAD_SCALE + 5_000);
 
+  // workspaces-zed (verify-qa, di2 third round): the daemon's first frame, stream.ready, says the stream is live and nothing has
+  // changed yet. Wired as main.ts wires it, it re-baselines the view without claiming a change; a real change still does.
+  it("the connect frame (stream.ready) re-reads without saying Change reported; a change after it still says so", async () => {
+    const s = await sse();
+    const lines: string[] = [];
+    const live: ReturnType<typeof createLiveRefresh> = createLiveRefresh({
+      hydrate: () => Promise.resolve(emptySnapshot()), now: () => Date.now(),
+      onFrame: () => {
+        const view = createViewState({ instanceId: "zed", getSnapshot: () => live.snapshot() });
+        const screen = renderScreen(view.get(), live.snapshot(), { cols: 160, rows: 34, nowMs: 0, colorMode: "16", load: live.load() });
+        lines.push(screen.lines.find((line) => line.includes("cmd ▸")) ?? "");
+      } });
+    const seen: FleetSignal[] = [];
+    const sub = subscribeEventStream({ open: (lastEventId) => fetch(`${s.url}/api/events`, { headers: lastEventId === null ? {} : { "last-event-id": lastEventId } }),
+      translate: fleetSignalOf, onEvent: (signal) => { seen.push(signal); live.signal(signal.kind); }, onStatus: (status) => live.connectionStatus(status),
+      reconnectDelayMs: 10 });
+    try {
+      await until("the stream opened", () => s.opens.length === 1);
+      s.write(`id: 7\ndata: ${JSON.stringify({ type: "stream.ready", seq: 7 })}\n\n`);
+      await until("the connect frame", () => seen.length === 1);
+      await until("the view re-baselined", () => !live.load().stale && !live.load().inFlight);
+      expect(seen).toEqual([{ kind: "resync" }]);
+      expect(lines.filter((l) => l.includes("Change reported")), lines.join("\n")).toEqual([]);
+      expect(live.load().staleCause).toBeUndefined();
+      // control: a real change on the same stream still says so
+      s.write(`id: 8\ndata: ${JSON.stringify({ type: "session.stopped", rigId: "r" })}\n\n`);
+      await until("the change", () => seen.length === 2);
+      expect(lines.some((l) => l.includes("Change reported · refreshing…")), lines.join("\n")).toBe(true);
+    } finally { sub.close(); live.close(); s.server.closeAllConnections(); s.server.close(); }
+  }, 3_000 * MAX_LOAD_SCALE + 5_000);
+
   it("a frame the adapter does not translate reaches no consumer, and still moves the resume point", async () => {
     const s = await sse();
     const seen: FleetSignal[] = [];
@@ -375,6 +406,27 @@ describe("a stale view is drawn at once and says why (verify-qa's FAIL at 9819d8
     await vi.advanceTimersByTimeAsync(0);
     expect(live.load().stale).toBeFalsy();
     expect(screenLine(live)).toContain("Tab complete");
+    live.close();
+  });
+
+  it("resync (workspaces-zed): re-reads the view saying Refreshing, not Change reported, and leaves an outstanding change outstanding", async () => {
+    vi.useFakeTimers();
+    let reads = 0;
+    const live = createLiveRefresh({ hydrate: () => { reads += 1; return Promise.resolve(emptySnapshot()); }, onFrame: () => {}, now: () => Date.now() });
+    live.connectionStatus("connected");
+    await vi.advanceTimersByTimeAsync(0);
+    const before = reads;
+    live.signal("resync");
+    expect(live.load()).toMatchObject({ stale: true, staleCause: "pending" });
+    expect(screenLine(live)).toContain("Refreshing…");
+    expect(screenLine(live)).not.toContain("Change reported");
+    await vi.advanceTimersByTimeAsync(SIGNAL_COALESCE_MS);
+    expect(reads).toBe(before + 1);                                       // it re-reads (re-baselines)
+    expect(live.load().stale).toBeFalsy();
+    // a change already reported is not cleared by a resync that follows it
+    live.signal("queue");
+    live.signal("resync");
+    expect(live.load().staleCause).toBe("change");
     live.close();
   });
 

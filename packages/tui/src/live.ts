@@ -219,7 +219,9 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     signal: (kind) => {
       if (closed) return;
       invalidation += 1;
-      changeAt = invalidation;
+      // workspaces-zed: a resync (the stream's connect frame, stream.ready) re-baselines the view: it re-reads without claiming a
+      // change, so the screen says Refreshing, not Change reported. A change it follows stays outstanding.
+      if (kind !== "resync") changeAt = invalidation;
       load.stale = true;
       const due = deps.now() + (kind === "activity" ? ACTIVITY_COALESCE_MS : SIGNAL_COALESCE_MS);
       // A pending re-read covers this change too; it only ever moves EARLIER (a stop during a busy turn is not held to the

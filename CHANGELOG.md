@@ -38,6 +38,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - The daemon no longer serves `GET /api/activity/events` (it answers 404). It streamed only `seat.activity_changed`, `seat.rung_health` and `proof.*`, with no replay after a reconnect.
 - Read changes from `GET /api/events` instead: every change, the same activity and proof notices included, with seq ids and `Last-Event-ID` replay; `?since=latest` starts at the newest event with no history. The TUI has used it since workspaces-di2. Nothing else in OpenRig read the relay.
 
+### The TUI no longer says a change was reported when its change stream connects (workspaces-zed)
+
+- Symptom: each time `rig tui` connected to the daemon's change stream, the command line showed "Change reported · refreshing…" once, though nothing had changed: the stream's first frame only says it is live.
+- Now that frame re-reads the view with "Refreshing…". A real change still reads "Change reported · refreshing…".
+
 ### The TUI shows a stopped seat, a question, queue items and seat changes within a second (workspaces-di2, 9ll, azi, w90)
 
 - Symptom: `rig tui` learned of a seat stopping, a question to you and its answer, a queue item, or a seat added or removed only on its 30-second re-read, while it said the view was current: up to 30 s late. A seat's active/idle from its hooks could be missed for a whole turn.
