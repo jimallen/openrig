@@ -353,7 +353,11 @@ function agentDetailLines(
   const activityReason = agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? null;
   // workspaces-neg: the same fact the rig table's "needs you" reads (the served display needs-input, or the seat's own
   // runtime hook when the arbitrated count is not authoritative for its runtime), so the two never disagree.
-  const waitingOnInput = (agent.activity?.needsInput?.count ?? 0) > 0 || agent.status === "needs_input";
+  // The Feed also lists a seat whose table state ranks above needs-input (blocked, failed, attention), and never one stopped on purpose
+  // or detached (verify-screen, 2nd review): the count here follows the same states.
+  const tableNeedsYou = agent.status === "launch_blocked" || agent.status === "failed" || agent.status === "attention_required";
+  const nothingToAnswer = agent.status === "stopped" || agent.status === "detached";
+  const waitingOnInput = !nothingToAnswer && !tableNeedsYou && ((agent.activity?.needsInput?.count ?? 0) > 0 || agent.status === "needs_input");
   const needsRows = needs.length > 0
     ? needs.flatMap((item) => [
       ...wrapDetailValue("qitem", item.qitemId ?? "no actionable qitem id served", contentWidth),
@@ -361,6 +365,8 @@ function agentDetailLines(
       ...(item.unblocks ? wrapDetailValue("action", `unblocks ${item.unblocks}`, contentWidth) : []),
       ...(item.evidenceRef ? wrapDetailValue("evidence", item.evidenceRef, contentWidth) : []),
     ])
+    : tableNeedsYou
+      ? wrapDetailValue("reason", agent.latestError ?? (agent.status === "attention_required" ? "the seat needs attention; no error served" : "the launch did not complete; no error served"), contentWidth)
     : waitingOnInput
       ? wrapDetailValue("reason", agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? "input required; no reason served", contentWidth)
       : [fieldLine({ label: "state", value: "none on the served projections" })];
@@ -417,7 +423,7 @@ function agentDetailLines(
         ],
       },
       { title: `UP NEXT · ${pending}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
-      { title: `NEEDS YOU · ${needs.length || agent.activity?.needsInput?.count || (waitingOnInput ? 1 : 0)}`, lines: needsRows },
+      { title: `NEEDS YOU · ${needs.length || (waitingOnInput ? agent.activity?.needsInput?.count || 1 : tableNeedsYou ? 1 : 0)}`, lines: needsRows },
       ...(recentRows.length ? [{ title: "RECENTLY FINISHED · bounded window", lines: workRows(recentRows, contentWidth) }] : []),
       {
         title: "SEAT",

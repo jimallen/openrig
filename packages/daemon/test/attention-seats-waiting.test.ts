@@ -16,6 +16,7 @@ import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import type { RigEvent } from "../src/domain/types.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { getNodeInventory } from "../src/domain/node-inventory.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -152,6 +153,14 @@ describe("GET /api/attention: seats waiting on input", () => {
     hook(restored, "needs_input", "permission_prompt");
     const items = seatItems(await app()());
     expect(items.map((i) => [i.urgency, i.summary])).toEqual([["attention-required", "verify-qa@acme-team needs attention: its lifecycle state is attention_required"]]);
+  });
+
+  it("verify-screen (2nd review): a seat stopped on purpose (rig down) is not listed, however fresh its last needs_input hook", async () => {
+    const stopped = seat("acme-team", "verify.qa", "exited");
+    db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE node_id = ?").run(stopped.nodeId);
+    hook(stopped, "needs_input", "permission_prompt");
+    expect(getNodeInventory(db, stopped.rigId).find((n) => n.nodeId === stopped.nodeId)?.intentionallyStopped, "premise: the daemon serves the stop mark").toBe(true);
+    expect(seatItems(await app()())).toEqual([]);
   });
 
   it("a seat the table reads detached (its session confirmed missing) is not listed, whatever its last hook said", async () => {

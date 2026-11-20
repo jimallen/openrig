@@ -36,6 +36,24 @@ describe("seat detail NEEDS YOU agrees with the seat's needs-you status", () => 
     expect(out).not.toContain("none on the served projections");
   });
 
+  it("verify-screen nit: a launch held short of ready (listed in the Feed as blocked) shows NEEDS YOU · 1 with the daemon's error", () => {
+    const out = needsYouSection(agentDetail((a) => {
+      a.status = "launch_blocked";
+      a.latestError = "the runner never reported ready. Fix: rig seat launch dev50-driver@openrig-build --fresh";
+      a.activity = { activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null, signalReason: null, signalSource: null, eventAt: null };
+    }));
+    expect(out).toMatch(/NEEDS YOU · 1/);
+    expect(out).toMatch(/reason:\s+the runner never reported ready/);
+  });
+
+  it("a seat stopped on purpose shows NEEDS YOU · 0, whatever its last needs-input count", () => {
+    const out = needsYouSection(agentDetail((a) => {
+      a.status = "stopped";
+      a.activity = { activity: "unknown", needsInput: { count: 1, reason: "permission_prompt" }, decidedBy: null, signalReason: "permission_prompt", signalSource: "runtime_hook", eventAt: null };
+    }));
+    expect(out).toMatch(/NEEDS YOU · 0/);
+  });
+
   it("a seat that is not waiting keeps NEEDS YOU · 0 and 'none on the served projections'", () => {
     const out = needsYouSection(agentDetail((a) => {
       a.status = "idle";

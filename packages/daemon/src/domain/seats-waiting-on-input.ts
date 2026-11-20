@@ -44,7 +44,7 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
     if (!session) continue;
     const base = { nodeId: seat.nodeId, rigId: seat.rigId, rigName: seat.rigName, logicalId: seat.logicalId, sessionName: session, runtime: seat.runtime, attach: seat.tmuxAttachCommand ?? null };
     const ranked = tableStateAboveNeedsInput(seat);
-    if (ranked === "detached") continue;
+    if (ranked === "not-listed") continue;
     if (ranked) {
       waiting.push({ ...base, kind: ranked.kind, latestError: seat.latestError, question: false, reason: ranked.reason, since: null, decidedBy: ranked.decidedBy });
       continue;
@@ -64,12 +64,14 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
   return waiting;
 }
 
-/** The rig table's states that rank above needs-input, in its order (tui hydrate toAgentRow's status): a seat whose session is
- *  confirmed missing and detached reads "detached" (nothing to answer, so not listed); then failed, launch-blocked, attention. */
+/** The rig table's states that rank above needs-input, in its order (tui hydrate toAgentRow's status): a seat stopped on purpose
+ *  (workspaces-7nh) reads "stopped", and one whose session is confirmed missing and detached reads "detached"; neither has anything
+ *  to answer, so neither is listed. Then failed, launch-blocked, attention. */
 function tableStateAboveNeedsInput(seat: NodeInventoryEntry):
-  | "detached" | { kind: "failed" | "launch-blocked" | "attention-required"; reason: string; decidedBy: string } | null {
+  | "not-listed" | { kind: "failed" | "launch-blocked" | "attention-required"; reason: string; decidedBy: string } | null {
+  if (seat.intentionallyStopped === true) return "not-listed";
   const verdict = seat.identityVerdict ?? null;
-  if (identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") return "detached";
+  if (identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") return "not-listed";
   if (seat.startupStatus === "failed") return { kind: "failed", reason: "the launch failed", decidedBy: "the seat's startup status (failed)" };
   if (seat.startupStatus === "attention_required") return { kind: "launch-blocked", reason: "the launch did not complete", decidedBy: "the seat's startup status (attention_required)" };
   const downranked = verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing");
