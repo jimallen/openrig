@@ -8,6 +8,24 @@
 import { existsSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 
+/**
+ * Every test file whose tmux server the product TmuxAdapter starts with a real exec, repo-relative, with how many tmux environments
+ * (one per describe that starts a server) it builds through privateTmuxEnv. Read by real-tmux-private-env.test.ts (each builds every
+ * env here, before any tmux call) and by the tmux census (test-tmux-no-user-config.test.ts), which cannot read the adapter's
+ * commands: they are built at run time and carry no -f. Both check the population against this list exactly.
+ */
+export const REAL_ADAPTER_TESTS: Readonly<Record<string, number>> = {
+  "packages/daemon/test/claude-home-tmux-respawn.real.test.ts": 1,
+  "packages/daemon/test/host-readiness.real.test.ts": 2,
+  "packages/daemon/test/launch-failure-pane-tail.real.test.ts": 1,
+  "packages/daemon/test/transcript-rotation-soft-wrap.real.test.ts": 1,
+};
+
+/** Whether a test file's text constructs a TmuxAdapter whose exec runs real processes with an env: `/bin/sh -c <command>` or the
+ *  adapter's argv path `execFile(argv[0], argv.slice(1))`. */
+export const isRealAdapterTest = (text: string): boolean =>
+  /new TmuxAdapter\(/.test(text) && /execFile\(("\/bin\/sh", \["-c", cmd\]|argv\[0\]!, argv\.slice\(1\)), \{ env/.test(text);
+
 /** The variables that decide which config a starting tmux server reads and which server a client reaches. */
 export const TMUX_PRIVATE_VARS = ["HOME", "XDG_CONFIG_HOME", "TMUX_TMPDIR"] as const;
 

@@ -22,6 +22,7 @@ import ts from "typescript";
 import { afterEach, describe, expect, it } from "vitest";
 import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-env.js";
 import { EXEC_CALLEES } from "./helpers/tmux-exec-scanner.js";
+import { isRealAdapterTest, REAL_ADAPTER_TESTS } from "./helpers/private-tmux-env.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
@@ -168,6 +169,25 @@ describe("A/B. every tmux the test tree starts passes -f /dev/null (workspaces-4
     expect(dashCScriptTmux("x.ts", "spawn(sh, [\"-c\", `cd ${d}\ntmux -f /dev/null -D &`]);")).toEqual([{ file: "x.ts", line: 2, command: "tmux -f /dev/null -D", noConfig: true }]);
     expect(dashCScriptTmux("x.ts", "const W = `a\ntmux) tmux -S \"$2\" kill-server ;;`;\nspawn(sh, [\"-c\", W]);"), "an identifier resolves to its const, at the const's lines").toEqual([{ file: "x.ts", line: 2, command: 'tmux -S "$2" kill-server', noConfig: false }]);
     expect(dashCScriptTmux("x.ts", 'spawn(sh, ["-c", build()]); const t = "tmux new-session";'), "a run-time operand, and a string no -c runs").toEqual([]);
+  });
+
+  // workspaces-4bq: the named exceptions no instrument above can read. A real-adapter test hands the product TmuxAdapter a real exec, so
+  // its tmux commands are the adapter's own, built at run time, and its new-session carries no -f. Each is right without it because its
+  // environment comes from privateTmuxEnv (HOME, XDG_CONFIG_HOME and TMUX_TMPDIR inside its own root, checked before any tmux starts),
+  // pinned per file by real-tmux-private-env.test.ts. The list is REAL_ADAPTER_TESTS, shared with that file, and exact.
+  it("D. a test whose tmux commands are the product adapter's runs them under a pinned private env, and the list is exact", () => {
+    const found = files.filter((f) => isRealAdapterTest(read(f))).sort();
+    expect(found.length, "positive control: the real-adapter tests").toBeGreaterThanOrEqual(4);
+    expect(found, "the list is exact").toEqual(Object.keys(REAL_ADAPTER_TESTS).sort());
+    for (const f of found) expect(read(f), `${f} builds its env with privateTmuxEnv`).toMatch(/privateTmuxEnv\(/);
+  });
+
+  it("the D instrument: a real exec handed to the adapter is found, a fake one is not", () => {
+    // Built from pieces, so this file's own text is not a real-adapter test to the population scans.
+    const ctor = "new Tmux" + "Adapter(";
+    expect(isRealAdapterTest(ctor + '(cmd) => new Promise((r) => execFile("/bin/sh", ["-c", cmd], { env, encoding: "utf8" }, r)));')).toBe(true);
+    expect(isRealAdapterTest(ctor + "x, y, (argv) => execFile(argv[0]!, argv.slice(1), { env: e }, cb));")).toBe(true);
+    expect(isRealAdapterTest(ctor + "async (cmd) => { calls.push(cmd); return \"\"; });")).toBe(false);
   });
 
   it("the instruments: a call or a string without -f is found, a -V probe is exempt, a string inside test data is not a call", () => {
