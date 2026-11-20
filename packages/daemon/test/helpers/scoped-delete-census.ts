@@ -42,13 +42,14 @@ const JOINS = new Set(["path.join", "path.resolve"]);
 const REALPATH = new Set(["fs.realpathSync", "fs.realpath", "path.resolve"]);
 const DIRNAME = "path.dirname";
 /** Every function name the provenance rules trust, per module: a mock or a write that may replace one is tampering. */
-const PROVENANCE_NAMES: Record<"fs" | "path" | "vitest", Set<string>> = {
+const PROVENANCE_NAMES: Record<"fs" | "path" | "vitest" | "vitest-ns", Set<string>> = {
   fs: new Set(["mkdtempSync", "mkdtemp", "realpathSync", "realpath"]),
   path: new Set(["join", "resolve", "dirname"]),
   vitest: new Set(["hoisted"]), // workspaces-kj5: vi.hoisted is trusted, so a spy or write on it is tampering too
+  "vitest-ns": new Set(["vi"]),
 };
 /** Members that are themselves a module: fs.promises, path.posix. A use of one is a use of a module (workspaces-kj5). */
-const NESTED_MODULES = new Set(["promises", "posix"]);
+const NESTED_MODULES = new Set(["promises", "posix", "vi"]);
 
 const calleeName = (call: ts.CallExpression): string => ts.isIdentifier(call.expression) ? call.expression.text
   : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : "";
@@ -498,7 +499,8 @@ function classFieldMade(at: ts.Node, prop: string, ctx: Ctx, seen: Memo): boolea
 
 // ---- Call identity (verify-sec, part 2 second review F1): a provenance call counts only when it resolves to Node's own function.
 
-type ProvenanceModule = "fs" | "path" | "vitest";
+/** "vitest" is vitest's `vi` object; "vitest-ns" is the vitest module itself, whose `vi` member is that object (kj5 review 1). */
+type ProvenanceModule = "fs" | "path" | "vitest" | "vitest-ns";
 const provenanceModule = (spec: string): ProvenanceModule | null =>
   FS_MODULES.test(spec) ? "fs" : PATH_MODULES.test(spec) ? "path" : spec === "vitest" ? "vitest" : null;
 
@@ -559,10 +561,17 @@ function moduleValue(e: ts.Expression, fb: FileBindings): ProvenanceModule | nul
   }
   if (ts.isPropertyAccessExpression(x)) {
     const inner = moduleValue(x.expression, fb);
-    return inner === "fs" && x.name.text === "promises" ? "fs" : inner === "path" && x.name.text === "posix" ? "path" : null;
+    return inner === "fs" && x.name.text === "promises" ? "fs" : inner === "path" && x.name.text === "posix" ? "path"
+      : inner === "vitest-ns" && x.name.text === "vi" ? "vitest" : null;
+  }
+  // vitest["vi"], or vitest[k] (fail closed: it may be vi)
+  if (ts.isElementAccessExpression(x)) {
+    const k = x.argumentExpression;
+    return moduleValue(x.expression, fb) === "vitest-ns" && !(ts.isStringLiteralLike(k) && k.text !== "vi") ? "vitest" : null;
   }
   const spec = requiredModule(x, fb.resolve);
-  return spec === null ? null : provenanceModule(spec);
+  const mod = spec === null ? null : provenanceModule(spec);
+  return mod === "vitest" ? "vitest-ns" : mod; // import("vitest") is the module, not vi
 }
 
 /**
@@ -682,8 +691,9 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
     const mod = provenanceModule(st.moduleSpecifier.text);
     if (mod === null) continue;
     const c = st.importClause;
-    if (c.name && mod !== "vitest") fb.bindings.set(c.name, { kind: "module", mod });
-    if (c.namedBindings && ts.isNamespaceImport(c.namedBindings) && mod !== "vitest") fb.bindings.set(c.namedBindings.name, { kind: "module", mod });
+    const whole = mod === "vitest" ? "vitest-ns" : mod; // a default or namespace import of vitest is the module, not vi
+    if (c.name) fb.bindings.set(c.name, { kind: "module", mod: whole });
+    if (c.namedBindings && ts.isNamespaceImport(c.namedBindings)) fb.bindings.set(c.namedBindings.name, { kind: "module", mod: whole });
     if (c.namedBindings && ts.isNamedImports(c.namedBindings)) for (const el of c.namedBindings.elements) {
       if (el.isTypeOnly) continue;
       const imported = (el.propertyName ?? el.name).text;
@@ -700,12 +710,13 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
   consts(source);
   for (let pass = 0; pass < 2; pass++) for (const d of constDecls) { // two passes: a binding made from one declared later
     const mod = moduleValue(d.initializer!, fb);
-    if (mod === null || mod === "vitest") continue;
-    if (ts.isIdentifier(d.name)) fb.bindings.set(d.name, { kind: "module", mod });
+    if (mod === null) continue;
+    if (ts.isIdentifier(d.name)) fb.bindings.set(d.name, { kind: "module", mod }); // an alias: const v = vi, const fs = require("fs")
     else if (ts.isObjectBindingPattern(d.name)) for (const el of d.name.elements) {
       if (el.dotDotDotToken || el.initializer || !ts.isIdentifier(el.name)) continue;
       const imported = el.propertyName ? (ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName) ? el.propertyName.text : null) : el.name.text;
       if (imported === null) continue;
+      if (mod === "vitest-ns") { if (imported === "vi") fb.bindings.set(el.name, { kind: "module", mod: "vitest" }); continue; } // const { vi } = vitest
       const nested = (mod === "fs" && imported === "promises") || (mod === "path" && imported === "posix");
       fb.bindings.set(el.name, nested ? { kind: "module", mod } : { kind: "fn", mod, name: imported });
     }
@@ -732,7 +743,9 @@ function tamperingOf(ctx: Ctx): FileTampering {
   if (!/["'`](node:)?(fs|path)(\/promises|\/posix)?["'`]/.test(source.text)) { fileTampering.set(source, t); return t; }
   const fb = bindingsOf(source);
   // Tampering: a module mock, a spy, or a write on a module binding may replace a trusted function, here and in what this file loads.
-  const taint = (mod: ProvenanceModule, name: string, what: string): void => {
+  const taint = (given: ProvenanceModule, givenName: string, what: string): void => {
+    // the vitest module carries vi: anything done to it may replace vi
+    const [mod, name] = given === "vitest-ns" ? ["vitest", "*"] : [given, givenName];
     t.tampered.add(`${mod}.${name}`);
     t.tampering.push(`${what}: ${mod}.${name}`);
   };
@@ -741,7 +754,8 @@ function tamperingOf(ctx: Ctx): FileTampering {
   const maybeModule = (e: ts.Expression): boolean => {
     const x = bare(e);
     if (ts.isIdentifier(x)) return names.has(x.text);
-    if (ts.isPropertyAccessExpression(x)) return x.name.text === "promises" || x.name.text === "posix";
+    if (ts.isPropertyAccessExpression(x)) return NESTED_MODULES.has(x.name.text);
+    if (ts.isElementAccessExpression(x)) return maybeModule(x.expression);
     return ts.isCallExpression(x) && ((ts.isIdentifier(x.expression) && x.expression.text === "require") || x.expression.kind === ts.SyntaxKind.ImportKeyword);
   };
   const look = (n: ts.Node): void => {
@@ -766,7 +780,12 @@ function tamperingOf(ctx: Ctx): FileTampering {
         if (mod !== null) {
           const over = mockOverrides(n.arguments[1], arg0.text, fb);
           if (over === "*") taint(mod, "*", `${method}("${arg0.text}") factory not read`);
-          else for (const name of over) if (PROVENANCE_NAMES[mod].has(name)) taint(mod, name, `${method}("${arg0.text}") replaces ${name}`);
+          else for (const name of over) {
+            // a mock of vitest replaces exports of the module: vi itself, or (read fail closed) a hoisted export
+            if (mod === "vitest" ? PROVENANCE_NAMES["vitest-ns"].has(name) || PROVENANCE_NAMES.vitest.has(name) : PROVENANCE_NAMES[mod].has(name)) {
+              taint(mod, mod === "vitest" ? "*" : name, `${method}("${arg0.text}") replaces ${name}`);
+            }
+          }
         }
       }
     }
@@ -777,7 +796,7 @@ function tamperingOf(ctx: Ctx): FileTampering {
     }
     // A module value (a binding, `<fs>.promises`, `<path>.posix`, require("m")) may only be read through a member, or aliased by a const
     // (itself tracked). Handed to anything else (a spy, Object.assign, a function, an object, an export) it may be changed there.
-    if (ts.isExpression(n) && maybeModule(n) && ((ts.isIdentifier(n) && isReference(n)) || ts.isPropertyAccessExpression(n) || ts.isCallExpression(n))) {
+    if (ts.isExpression(n) && maybeModule(n) && ((ts.isIdentifier(n) && isReference(n)) || ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n) || ts.isCallExpression(n))) {
       const mod = moduleValue(n, fb);
       if (mod !== null) {
         let top: ts.Node = n;
