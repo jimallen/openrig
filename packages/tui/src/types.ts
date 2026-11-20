@@ -642,6 +642,9 @@ export interface LoadState {
   /** Known change or lost authority contact; quiet elapsed time alone never sets this. */
   stale?: boolean;
   connection?: "connected" | "dropped" | "reconnecting" | "unavailable";
+  /** workspaces-2d1: the daemon gave no answer to any read of the latest page pass (a stopped daemon refuses the
+   *  connection; a paused one times out). `since` is the first such pass, kept until a pass gets any answer. */
+  unreachable?: { since: number; detail: string; target?: string };
   /** a hydrate refresh is running right now */
   inFlight: boolean;
   /** at least one refresh has completed (success or failure) */

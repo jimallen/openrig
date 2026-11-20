@@ -32,6 +32,8 @@ export interface LiveRefreshDeps {
    * in-flight frame is actually DRAWN at start and cleared on settle */
   onFrame: () => void;
   now: () => number;
+  /** workspaces-2d1: the daemon address the reads go to, named when it stops answering */
+  target?: string;
   /** injected by deterministic tests; production uses the Node timeout */
   setTimeout?: (callback: () => void, delayMs: number) => QuietTimerHandle;
   clearTimeout?: (handle: QuietTimerHandle) => void;
@@ -67,6 +69,9 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   let lastConfirmedAt: number | null = null;
   let snapshot = emptySnapshot();
   let load: LoadState = { inFlight: false, settled: false };
+  // workspaces-2d1: the daemon is not answering. Owned here, not per page, so opening another page keeps the first time it was
+  // seen; cleared by the first pass that gets any answer.
+  let unreachable: LoadState["unreachable"];
   let flashes: RowFlash[] = [];
   let scope = deps.scopeKey?.() ?? "";
   let generation = 0;
@@ -137,6 +142,16 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       activePage.end();
       next.readErrors = [...new Set([...next.readErrors, ...activePage.errors])];
       load.retainedAt = activePage.retainedAt;
+      const notAnswering = activePage.notAnswering();
+      if (notAnswering !== undefined) {
+        // The daemon answered nothing: what this pass built is an absence of answers, not an empty fleet. Keep the last tree the
+        // TUI knew (stale), name the daemon, and carry this pass's failures for the status line.
+        unreachable = { since: unreachable?.since ?? deps.now(), detail: notAnswering, ...(deps.target ? { target: deps.target } : {}) };
+        snapshot = { ...snapshot, readErrors: next.readErrors };
+        load.stale = true;
+        return;
+      }
+      unreachable = undefined;
       if (load.settled) {
         // first hydrate is a LOAD, not fresh output — no flash; null (no
         // signal) never flashes either: only a served false→true transition
@@ -182,7 +197,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       deps.onFrame();
     },
     snapshot: () => { syncScope(); return snapshot; },
-    load: () => { syncScope(); return { ...load, ...(lastConfirmedAt !== null && deps.now() - lastConfirmedAt > 60_000 ? { stale: true } : {}) }; },
+    load: () => { syncScope(); return { ...load, ...(lastConfirmedAt !== null && deps.now() - lastConfirmedAt > 60_000 ? { stale: true } : {}), ...(unreachable ? { unreachable, stale: true } : {}) }; },
     flashes: () => [...flashes],
     close: () => {
       closed = true;

@@ -612,9 +612,14 @@ interface MotionCtx {
   reduced: boolean;
   used: boolean;
   loading: boolean;
+  /** workspaces-2d1: the daemon is not answering (LoadState.unreachable), so a page with nothing read will get nothing. */
+  unreachable: boolean;
   /** The render clock (epoch ms; 0 when the caller gave none): ages an open tool call. */
   nowMs: number;
 }
+
+/** workspaces-2d1: what a page says when the daemon gave it no answer. */
+const NO_ANSWER = "the daemon is not answering (named above) · S recovery";
 
 /** workspaces-o9o.4: how long an open tool call has run, compact ("45s", "20m", "2h 5m"). Null without a clock or a readable start. */
 function toolAge(since: string, nowMs: number): string | null {
@@ -855,11 +860,12 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
         return [{ text: `${motion.frame} topology read pending — waiting on the daemon rigs read (honest-empty, not fabricated)` }];
       }
       if (snap.readErrors.some((e) => e.startsWith("rigs-summary"))) {
+        if (motion.unreachable) return [{ text: `✕ Rigs not read: ${NO_ANSWER}` }];
         return [{ text: "✕ rigs read failed — named in the status line (honest-empty, not fabricated)" }];
       }
       return [{ text: "(no rigs served — proven empty, not fabricated)" }];
     }
-    if (rig.inventoryNotLoaded) return [{ text: `Reading ${rig.name}…` }];
+    if (rig.inventoryNotLoaded) return [{ text: motion.unreachable ? `✕ ${rig.name} not read: ${NO_ANSWER}` : `Reading ${rig.name}…` }];
     if (rig.inventoryUnavailable) return [{ text: `Inventory unavailable for ${rig.name} · refresh to Retry` }];
     const podFilter = leaf?.kind === "pod" ? leaf.name : null;
     const all = rig.pods.flatMap((p) => p.agents.map((a) => ({ pod: p.name, ...a })));
@@ -1424,6 +1430,10 @@ function pushExplorerTargets(
 }
 
 function readStatus(load: import("./types.js").LoadState, zone: string): string {
+  // workspaces-2d1: a daemon that stopped answering is said in so many words, with where and since when, and the way to the
+  // recovery screen (S: the startup screen, which reads the daemon's actual state and offers to start it).
+  const down = load.unreachable;
+  if (down) return `Daemon not answering${down.target ? ` at ${down.target}` : ""} since ${displayTime(new Date(down.since).toISOString(), zone)}${load.inFlight ? " · checking…" : ""} · S recovery`;
   const at = load.retainedAt ?? load.lastSuccessAt;
   const basis = at === undefined ? "" : ` · last ${displayTime(new Date(at).toISOString(), zone)}`;
   if (load.inFlight) return `${load.settled ? "Refreshing" : "Loading"}…${basis} · ? Help`;
@@ -1790,6 +1800,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     reduced,
     used: false,
     loading: load.inFlight || !load.settled,
+    unreachable: load.unreachable !== undefined,
     nowMs,
   };
   const lines: string[] = [];

@@ -8,9 +8,16 @@ export class PageRead {
   private seen = new Set<string>();
   errors: string[] = [];
   retainedAt: number | undefined;
+  /** workspaces-2d1: whether any read of this pass got a response (any status), and the first read that got none. */
+  private answered = false;
+  private firstUnanswered: string | undefined;
   constructor(private now: () => number, private denied: (url: string) => void = () => {}) {}
   has(url: string): boolean { return this.values.has(url); }
-  begin(): void { this.seen.clear(); this.errors = []; this.retainedAt = undefined; }
+  begin(): void { this.seen.clear(); this.errors = []; this.retainedAt = undefined; this.answered = false; this.firstUnanswered = undefined; }
+  /** workspaces-2d1: the daemon answered none of this pass's reads: at least one got no response at all (the connection was
+   *  refused or the request timed out) and none got any response. Returns that read's failure, else undefined. A daemon that
+   *  answers with an error status is reachable and never counts. */
+  notAnswering(): string | undefined { return this.answered ? undefined : this.firstUnanswered; }
   end(): void { for (const key of this.values.keys()) if (!this.seen.has(key)) this.values.delete(key); }
   fetch(fetchImpl: typeof fetch, signal: AbortSignal, optional = false): typeof fetch {
     return (async (input, init) => {
@@ -21,8 +28,10 @@ export class PageRead {
       // failures nor retains a former owner as if it were freshly resolved.
       if (optional) return fetchImpl(input, { ...init, signal: requestSignal });
       this.seen.add(key);
+      let responded = false;
       try {
         const response = await fetchImpl(input, { ...init, signal: requestSignal });
+        responded = true; this.answered = true;
         if (response.status >= 500) {
           // This response is discarded in favor of a failed read or cached value.
           void response.body?.cancel().catch(() => {});
@@ -61,6 +70,7 @@ export class PageRead {
         const detail = error instanceof Error ? error.message : String(error);
         const route = new URL(key).pathname;
         this.errors.push(`${route}: ${detail}`);
+        if (!responded) this.firstUnanswered ??= `${route}: ${detail}`;
         const prior = this.values.get(key);
         if (!prior) throw error;
         this.retainedAt = Math.min(this.retainedAt ?? prior.at, prior.at);
