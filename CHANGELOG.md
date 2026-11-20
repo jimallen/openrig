@@ -74,6 +74,18 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: the GRAPH tab's cards and the Explorer tree drew a working seat and an idle seat with the same ●, told apart by colour only, so with `--no-color` or for a colour-blind operator they looked the same. The rig table already marked them apart.
 - Now graph cards and Explorer rows use the rig table's marks, without its motion: working ●, idle ·. The colours are unchanged. Jim's decision, 2026-11-20.
 
+### A seat's resume id is only ever its own occupant's, for every launch and every runtime (workspaces-sl1)
+
+- Symptom: a successor's SessionStart hook that reported its conversation id while a handover was still launching wrote it to the retiring occupant's row, so the running successor had no resume id. A fork's Codex hook could also record the fork parent's id, already held by another row, on the running row. A relaunch's first hook landed on the old occupant's row in the same way.
+- Now the daemon decides a Claude or Codex hook's id in one place:
+  - A hook from a superseded occupant generation (a retiree's late hook) writes nothing.
+  - A forked seat never takes an id another row holds.
+  - A hook from a launch still in flight (handover or relaunch) is held, and lands on the new session row when the launch registers it.
+  - A failed launch leaves nothing behind.
+  - If the daemon restarts mid-launch, that launch's hooks are refused rather than written to the wrong row; the id is recorded from the next hook.
+  - Hooks with no generation (seats OpenRig adopted) and a seat's first-ever launch behave as before.
+- Pi and OMP keep their own stricter checks (follow-up workspaces-kpp).
+
 ### The TUI shows a seat stopped on purpose as stopped (workspaces-7nh)
 
 - Symptom: after `rig down`, the rig's seats read "? unknown" in `rig tui`, though the daemon serves `intentionallyStopped` for them and the Explorer labelled the rig "(stopped)".

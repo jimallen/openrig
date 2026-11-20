@@ -197,7 +197,8 @@ export class NodeLauncher {
 
     // 3. Reserve the source-bound occupant generation before the process starts. Reservation is
     // side-effect-free and fail-open: an unavailable ledger yields null and the launch remains valid.
-    const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration();
+    // workspaces-sl1: also the node's in-flight launch: a hook naming it before the registration below is held for that registration.
+    const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration(node.id);
 
     // Create tmux session with OpenRig identity env vars. A duplicate is a
     // collision, never authority to kill an unmanaged same-name session.
@@ -251,6 +252,7 @@ export class NodeLauncher {
         // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made; only an ordinary
         // seeding failure falls back to the shared home.
         if (err instanceof CredentialFileRefusedError) {
+          this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
           return { ok: false, code: "seat_credential_refused", message: `${logicalId}: ${err.message}` };
         }
         codexSeatWarnings.push(
@@ -261,6 +263,7 @@ export class NodeLauncher {
     // The one place a session is made for a seat, so every launch that comes through here carries the persisted declaration.
     const tmuxResult = await this.tmuxAdapter.createSession(sessionName, seatCwd, openRigEnv, ...(node.remoteControl ? [{ remoteControl: true }] as const : [] as const));
     if (!tmuxResult.ok) {
+      this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
       return { ok: false, code: tmuxResult.code, message: tmuxResult.message };
     }
 
@@ -318,6 +321,8 @@ export class NodeLauncher {
         );
         createdSessionId = session.id;
         this.sessionRegistry.updateStatus(session.id, "running");
+        // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
+        this.sessionRegistry.applyHeldLaunchIdentity(node.id, session.id, occupantGeneration);
         this.sessionRegistry.updateBinding(node.id, {
           tmuxSession: sessionName,
           ...paneBindingFields(this.tmuxAdapter.hostKind, paneObservation.ok ? paneObservation.pane : null),
@@ -341,6 +346,7 @@ export class NodeLauncher {
       persistedEvent = txn();
     } catch (err) {
       // DB failed — best-effort tmux cleanup
+      this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
       await this.tmuxAdapter.killSession(sessionName);
       return {
         ok: false,

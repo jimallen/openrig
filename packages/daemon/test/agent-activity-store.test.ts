@@ -552,7 +552,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
 
   it("a carried generation absent from this node's ledger is unresolvable, never mismatch", () => {
     const { node, sessionName } = seedGenSession();
-    const unregistered = sessionRegistry.reserveOccupantGeneration();
+    const unregistered = sessionRegistry.reserveOccupantGeneration(node.id);
     expect(unregistered).not.toBeNull();
     const store = new AgentActivityStore({
       db,

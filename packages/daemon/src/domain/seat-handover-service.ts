@@ -512,7 +512,10 @@ export class SeatHandoverService {
     const effectivePermissionMode = permissionOverride.permissionMode ?? (effectivePosture === "auto" && node.runtime === "claude-code" ? "auto" : undefined);
     // The successor must carry its own generation from its first byte. This reservation writes no
     // ledger row; commit consumes it, while every failed pre-commit branch remains unregistered.
-    const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration();
+    // workspaces-sl1: the reservation is also the node's in-flight launch: a hook naming it is held for the commit, never written to
+    // the retiree's row. Every exit below that does not commit drops it.
+    const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration(node.id);
+    const abandonLaunch = () => this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
     // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
     // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
     const successorCodeMode = forkSource ? conversationCodeMode(this.db, forkSource.value) : node.code_mode === 1;
@@ -533,6 +536,7 @@ export class SeatHandoverService {
         : {}),
     });
     if (!launch.ok) {
+      abandonLaunch();
       return {
         ok: false,
         // The folder is the person's to fix, so the launcher's refusal code reaches the caller (409), as for launch and restore.
@@ -582,6 +586,7 @@ export class SeatHandoverService {
         // unwind the discovery candidate (cleanup marks it vanished; it NEVER kills the preserved seat)
         // and leave the binding unchanged (no false-green). The seat is re-wakeable from its session file.
         await this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId);
+        abandonLaunch();
         return {
           ok: false,
           code: "context_delivery_failed",
@@ -650,6 +655,7 @@ export class SeatHandoverService {
         // Same partial-state contract as the fresh packet: unwind the candidate,
         // binding unchanged, seat re-wakeable — never a false complete.
         await this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId);
+        abandonLaunch();
         return {
           ok: false,
           code: "context_delivery_failed",
@@ -681,6 +687,7 @@ export class SeatHandoverService {
       codeMode: successorCodeMode,
       cleanup: () => this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId),
     });
+    if (!finalized.ok) abandonLaunch();
     // The launch's warnings reach the operator through the result (they were dropped here before workspaces-o9o.10), and so do the relaunch
     // checks' (workspaces-o9o.93: a check that could not be read warns and never refuses).
     const warnings = [...replacementWarnings, ...(launch.warnings ?? [])];
@@ -1293,6 +1300,10 @@ export class SeatHandoverService {
           handover_at = ?
         WHERE id = ?
       `).run(continuityOutcome, input.latestSession.session_name, handoverAt, input.node.id);
+      // workspaces-sl1: the id the successor's hook reported while it launched (its exact generation, held by the registry, never
+      // written to the retiree's row) lands on the successor's row now, through the registry's one decision; after the continuity
+      // above, so a fork never takes an id another row holds.
+      this.sessionRegistry.applyHeldLaunchIdentity(input.node.id, newSession.id, input.occupantGeneration);
 
       // Ghost-stage (e) re-key seam — the rebind is done; now invalidate the RETIRING occupant's
       // seat-name-keyed stores so the successor never inherits a ghost (drained compaction stage, frozen

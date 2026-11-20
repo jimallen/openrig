@@ -23,26 +23,26 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
   afterEach(() => db.close());
 
   it("reserves side-effect-free and both registration verbs persist the exact supplied UUID", () => {
-    const initialGeneration = registry.reserveOccupantGeneration();
+    const initialGeneration = registry.reserveOccupantGeneration(nodeId);
     expect(initialGeneration).toMatch(/^[0-9a-f-]{36}$/i);
     expect(db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures").get()).toEqual({ n: 0 });
 
     registry.registerSession(nodeId, "dev-impl@producer-rig", "initial", initialGeneration);
     expect(registry.currentOccupantTenure(nodeId)?.generationUuid).toBe(initialGeneration);
 
-    const claimedGeneration = registry.reserveOccupantGeneration();
+    const claimedGeneration = registry.reserveOccupantGeneration(secondNodeId);
     registry.registerClaimedSession(secondNodeId, "dev-qa@producer-rig", "handover", claimedGeneration);
     expect(registry.currentOccupantTenure(secondNodeId)?.generationUuid).toBe(claimedGeneration);
   });
 
   it("returns null without mutating when the tenure ledger is unavailable", () => {
     db.exec("DROP TABLE occupant_tenures");
-    expect(registry.reserveOccupantGeneration()).toBeNull();
+    expect(registry.reserveOccupantGeneration(nodeId)).toBeNull();
   });
 
   it("native-session continuation wins and discards an unused reservation", () => {
     const first = registry.mintOccupantTenure(nodeId, "initial", "native-A");
-    const reserved = registry.reserveOccupantGeneration();
+    const reserved = registry.reserveOccupantGeneration(nodeId);
     expect(reserved).not.toBeNull();
 
     const continued = registry.mintOccupantTenure(nodeId, "initial", "native-A", reserved);
@@ -53,7 +53,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
   });
 
   it("registered-generation membership is node-scoped", () => {
-    const generation = registry.reserveOccupantGeneration();
+    const generation = registry.reserveOccupantGeneration(nodeId);
     registry.registerSession(nodeId, "dev-impl@producer-rig", "initial", generation);
 
     expect(registry.isOccupantGenerationRegistered(nodeId, generation!)).toBe(true);

@@ -12,6 +12,25 @@ import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js
 import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-process-lineage.js";
 
 // GHOST-STAGE atom-B (P12 3548d8eb) — the occupant-generation tenure.
+/** How a Claude session began, as its SessionStart hook reports it (recordHookSessionIdentity). */
+export interface ClaudeHookEvidence {
+  source: string | null;
+  currentGeneration: boolean;
+  resumeLaunch?: string | null;
+  launchedProcess?: ClaudeLaunchedProcess | null;
+  /** The process table could not be read, so whether this hook came from the launched process is unknown (o9o.72). */
+  launchedProcessUnknown?: boolean;
+}
+
+/** workspaces-sl1: what a Claude or Codex hook reports about its conversation, as recordHookResumeIdentity takes it. */
+export interface HookResumeIdentity {
+  runtime: string | null;
+  type: string;
+  token: string;
+  /** Claude only: how the session began, for recordHookSessionIdentity. */
+  claude?: ClaudeHookEvidence;
+}
+
 export type OccupantKind = "initial" | "handover" | "adopt" | "fresh";
 export interface OccupantTenure {
   id: string;
@@ -125,6 +144,10 @@ export interface WatchdogRegistrationObserver {
 }
 
 export class SessionRegistry {
+  /** workspaces-sl1: each node's in-flight launch (reserveOccupantGeneration), and the id its hook reported while launching. In
+   *  memory only: a daemon restart forgets it, and the launch's hooks are then refused as foreign (fail closed). */
+  private readonly launches = new Map<string, { generation: string; held: HookResumeIdentity | null }>();
+
   readonly db: Database.Database;
   private watchdogRegistrationObserver?: WatchdogRegistrationObserver;
   constructor(db: Database.Database, watchdogRegistrationObserver?: WatchdogRegistrationObserver) {
@@ -393,13 +416,39 @@ export class SessionRegistry {
   private static watchdogEnsureWarned = false;
 
   /** Reserve the generation that a managed process will carry before it starts. The capability probe
-   * is read-only: a failed/missing ledger yields null and launch continues without fabricating state. */
-  reserveOccupantGeneration(): string | null {
+   * is read-only: a failed/missing ledger yields null and launch continues without fabricating state.
+   * workspaces-sl1: the reservation is also the node's IN-FLIGHT LAUNCH (in memory only, so a daemon restart forgets it): until
+   * the registration that consumes it, a hook naming this generation writes no row and its id is held for that registration
+   * (applyHeldLaunchIdentity). A failed launch drops it (abandonLaunch). */
+  reserveOccupantGeneration(nodeId: string): string | null {
     try {
       this.db.prepare("SELECT 1 FROM occupant_tenures LIMIT 1").get();
-      return randomUUID();
     } catch {
       return null;
+    }
+    const generation = randomUUID();
+    this.launches.set(nodeId, { generation, held: null });
+    return generation;
+  }
+
+  /** workspaces-sl1: a launch that will not register drops its reservation and anything its hook reported. Its generation is then
+   *  refused like any other a node with a current tenure did not register. */
+  abandonLaunch(nodeId: string, generation: string | null): void {
+    if (generation && this.launches.get(nodeId)?.generation === generation) this.launches.delete(nodeId);
+  }
+
+  /** workspaces-sl1: the registration that consumed `generation` (now the node's current tenure) applies the id its launch's hook
+   *  reported while launching, onto `sessionId`, through the same decision as a live hook (the fork-claim rule included). Call it
+   *  once the row exists and the node's continuity is recorded. True when an id was written. Never throws. */
+  applyHeldLaunchIdentity(nodeId: string, sessionId: string, generation: string | null): boolean {
+    const launch = generation ? this.launches.get(nodeId) : undefined;
+    if (!launch || launch.generation !== generation) return false;
+    this.launches.delete(nodeId);
+    if (!launch.held) return false;
+    try {
+      return this.recordHookResumeIdentity({ ...launch.held, sessionId, nodeId, generation });
+    } catch {
+      return false;
     }
   }
 
@@ -590,13 +639,54 @@ export class SessionRegistry {
    * name T1. Any later hook (an in-process `/resume`, a child `claude -p --resume` sharing the
    * seat's environment, a replacement process) has no launch to name, which leaves today's refusal
    * in place. */
+  /**
+   * workspaces-sl1: RESUME-IDENTITY ATTRIBUTION, the invariant this aggregate owns. A session row's resume token is only ever a
+   * conversation id its own occupant reported, and a forked occupant never records an id another row holds. This is the one place
+   * a Claude or Codex hook's id is decided (the hook route is a thin adapter over it):
+   * - a hook naming a SUPERSEDED generation (registered on the node, no longer its current tenure) writes nothing: a retiree's late
+   *   hook never lands on the seat it handed over;
+   * - a forked seat never takes an id another row holds (isForkClaimingHeldToken), whatever the hook names;
+   * - otherwise the write follows its runtime's rules (Claude: recordHookSessionIdentity; others: updateResumeToken at hook rank).
+   * A hook naming the current generation, one not registered yet (a launch's first hook can race its registration, and the relay
+   * never re-sends) or none (a seat OpenRig did not launch) keeps today's write. An unreadable ledger is no evidence of
+   * supersession, so it refuses nothing by itself. Pi and OMP keep their stricter route gates. */
+  recordHookResumeIdentity(input: HookResumeIdentity & { sessionId: string; nodeId: string; generation: string | null }): boolean {
+    const standing = input.generation ? this.generationStanding(input.nodeId, input.generation) : "unknown";
+    if (standing === "launching") {
+      // Not a row yet: held for the registration that consumes the launch (applyHeldLaunchIdentity). Not persisted.
+      this.launches.get(input.nodeId)!.held = { runtime: input.runtime, type: input.type, token: input.token, ...(input.claude ? { claude: input.claude } : {}) };
+      return false;
+    }
+    if (standing === "superseded" || standing === "foreign") return false;
+    if (this.isForkClaimingHeldToken(input.sessionId, input.type, input.token)) return false;
+    return input.runtime === "claude-code" && input.claude
+      ? this.recordHookSessionIdentity(input.sessionId, input.type, input.token, input.claude)
+      : this.updateResumeToken(input.sessionId, input.type, input.token, "hook");
+  }
+
+  /** Where a hook's generation stands on its node:
+   *  current: the node's current tenure;
+   *  superseded: registered on the node, no longer current (a retiree's late hook);
+   *  launching: the node's in-flight launch, not registered yet;
+   *  foreign: not registered, not in flight, while the node has a current tenure (a launch the daemon forgot, or abandoned);
+   *  unknown: the node has no tenure (a first launch the ledger predates) or the ledger cannot be read: no evidence either way. */
+  private generationStanding(nodeId: string, generation: string): "current" | "superseded" | "launching" | "foreign" | "unknown" {
+    try {
+      const current = this.currentOccupantTenure(nodeId);
+      if (current?.generationUuid === generation) return "current";
+      if (this.isOccupantGenerationRegistered(nodeId, generation)) return "superseded";
+      if (this.launches.get(nodeId)?.generation === generation) return "launching";
+      return current ? "foreign" : "unknown";
+    } catch {
+      return "unknown";
+    }
+  }
+
   recordHookSessionIdentity(
     sessionId: string,
     type: string,
     token: string,
-    evidence: { source: string | null; currentGeneration: boolean; resumeLaunch?: string | null; launchedProcess?: ClaudeLaunchedProcess | null;
-      /** The process table could not be read, so whether this hook came from the launched process is unknown (o9o.72). */
-      launchedProcessUnknown?: boolean },
+    evidence: ClaudeHookEvidence,
   ): boolean {
     return this.db.transaction(() => {
       const launched = (this.db.prepare("SELECT resume_launch_token FROM sessions WHERE id = ?").get(sessionId) as

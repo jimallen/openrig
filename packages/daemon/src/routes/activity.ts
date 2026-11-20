@@ -528,11 +528,12 @@ activityRoutes.post("/hooks", async (c) => {
         launchedProcessUnknown = launchedProcess === null && table.unavailable();
       }
     }
-    const persistHook = (type: string, token: string): boolean => {
-      if (runtime !== "claude-code") return sessionRegistry.updateResumeToken(resolved.sessionId, type, token, "hook");
-      return sessionRegistry.recordHookSessionIdentity(resolved.sessionId, type, token,
-        { source, currentGeneration, resumeLaunch, launchedProcess, launchedProcessUnknown });
-    };
+    // workspaces-sl1: the registry decides the write (resume-identity attribution): a superseded generation and a fork claiming an id
+    // another row holds are refused there, for every runtime.
+    const persistHook = (type: string, token: string): boolean => sessionRegistry.recordHookResumeIdentity({
+      sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime, type, token, generation,
+      ...(runtime === "claude-code" ? { claude: { source, currentGeneration, resumeLaunch, launchedProcess, launchedProcessUnknown } } : {}),
+    });
     const tokenPersisted = validation.ok
       && (persistHook(validation.resumeType, validation.token)
         || sessionRegistry.resumeTokenMatches(resolved.sessionId, validation.resumeType, validation.token));

@@ -139,7 +139,7 @@ describe("OF-162: a submitted prompt proves the conversation over the hook route
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
     nodeId = repo.addNode(rig.id, "dev.impl", { runtime: "claude-code" }).id;
-    generation = reg.reserveOccupantGeneration()!;
+    generation = reg.reserveOccupantGeneration(nodeId)!;
     sessionId = reg.registerSession(nodeId, "dev-impl@r", "initial", generation).id; reg.updateStatus(sessionId, "running");
     reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");
     reg.markResumeUnproven(sessionId);
