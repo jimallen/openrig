@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### TUI: a command error is shown under the command bar, in full, at every width (workspaces-eay)
+
+- Symptom: a command error (no such agent, no such rig) appeared only at the end of the bottom status line, after the breadcrumb, so a long rig name cut it off at 120 columns, an 80-column screen did not show it at all, and a second TUI's status line (which starts with its control-socket path) pushed even a short error out. The operator pressed Enter and saw nothing happen.
+- Now the error stands right under the command bar, where the operator just typed, wrapped onto further lines rather than cut, on every screen with a command bar (the main view, Pulse, and the startup, restore and crash-cart screens). The status line keeps its copy. Control characters in an error are shown as spaces.
+
 ### TUI: the keyboard selection in a long content list stays on a shown row (workspaces-i2k)
 
 - Symptom: in a content pane longer than the screen (a rig with many seats), Down ran the selection onto the "scroll ↑/↓" line (the marker was drawn into it as "scroll ↑›↓") and then off screen, while each further Down scrolled the view; Enter acted on that hidden target (the indicator's ↑ zone), so it opened nothing and jumped the view back to the top.

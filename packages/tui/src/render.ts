@@ -1478,6 +1478,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
 
   lines.push(pad(`cmd ▸ ${inputLine}▊${inputLine ? "" : "  " + readStatus(load, state.timeZone)}`, cols));
   if (load.stale && !inputLine) hitMap.push({ y: 1, x1: 9, x2: cols, action: { type: "noop" } });
+  lines.push(...commandErrorLines(state.lastError, cols));
   if (options.completion) {
     lines.push(pad(options.completion.message, cols));
     for (const candidate of options.completion.candidates.slice(0, 4)) lines.push(pad(`  ${candidate}`, cols));
@@ -1642,6 +1643,25 @@ function wrapContentLines(content: PaneContentLine[], width: number): PaneConten
   return out;
 }
 
+/**
+ * workspaces-eay: the error from the command the operator just ran, shown where they are looking: right under the command bar, in
+ * full at any width (wrapped, never cut), ahead of the breadcrumb. The status line keeps its copy, but it was the only place, and its
+ * end is cut by a long breadcrumb, an 80-column screen or a second instance's socket prefix.
+ */
+function commandErrorLines(error: string | null | undefined, cols: number): string[] {
+  if (!error) return [];
+  // Control characters become spaces, so an error can never move the cursor or change the screen.
+  const text = `✗ ${Array.from(error, (c) => { const code = c.charCodeAt(0); return code < 0x20 || code === 0x7f ? " " : c; }).join("")}`;
+  const width = Math.max(cols, 8);
+  const out: string[] = [];
+  for (let rest = text; rest.length > 0;) {
+    const room = out.length === 0 ? width : width - 2;
+    out.push(pad(`${out.length === 0 ? "" : "  "}${rest.slice(0, room)}`, cols));
+    rest = rest.slice(room);
+  }
+  return out;
+}
+
 function crashCartShell(
   content: PaneContentLine[],
   led: Pick<ReturnType<typeof buildLedgerExplorer>, "note" | "rows">,
@@ -1649,20 +1669,21 @@ function crashCartShell(
   cols: number,
   rows: number,
   inputLine: string,
-  opts?: { wrap?: boolean; scroll?: number },
+  opts?: { wrap?: boolean; scroll?: number; error?: string | null },
 ): Screen {
   const explW = explorerWidth(cols);
   const lines: string[] = [];
   const segRows: NonNullable<Screen["segRows"]> = {};
   const hitMap: Screen["hitMap"] = [];
   lines.push(pad(`cmd ▸ ${inputLine}▊`, cols));
+  lines.push(...commandErrorLines(opts?.error, cols));
   lines.push(paneRule(cols, explW, "top", "{ EXPLORER }", contentTitle));
 
   // The explorer's source note, then any discovered rigs (name + seat count).
   const leftRows: string[] = [led.note, "", ...led.rows.map((r) => `${r.label} (${r.seatCount})`)];
   const contentWidth = Math.max(cols - explW - 2, 0);
   if (opts?.wrap) content = wrapContentLines(content, contentWidth);
-  const bodyRows = Math.max(rows - 2 - 3, 1); // minus cmd bar + top rule + (bottom rule, hints, status)
+  const bodyRows = Math.max(rows - lines.length - 3, 1); // minus cmd bar (+ its error lines) + top rule + (bottom rule, hints, status)
   // HIGH-2 — when content exceeds the viewport, it is VERTICALLY SCROLLABLE: contentMaxOffset is the
   // furthest row the operator can scroll to, and the rendered window starts at the clamped scroll offset.
   // A list that fits (offset 0, maxOffset 0) is unchanged. Only the content pane scrolls; the explorer stays.
@@ -1732,7 +1753,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     })), Math.max(1, cols - explW - 2));
     const selected = content.findIndex((line) => line.action?.type === "startup" && line.action.key === `select:${startup.local?.selected ?? startup.selected}`);
     const scroll = startup.local && !startup.local.result.entries ? startup.local.scroll : startup.expanded ? startup.scroll : Math.max(0, selected - Math.max(1, rows - 12));
-    const screen = crashCartShell(content, { note: "startup", rows: [] }, "START AND RETURN", cols, rows, "", { scroll });
+    const screen = crashCartShell(content, { note: "startup", rows: [] }, "START AND RETURN", cols, rows, "", { scroll, error: state.lastError });
     screen.lines[rows - 1] = pad("? Help · w Skip · L Local · ↑↓ scroll · Enter read · Esc Back · q Quit", cols);
     return screen;
   }
@@ -1750,6 +1771,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     return crashCartShell(renderRestoreLifecycleView(options.restore), led, "RESTORE", cols, rows, inputLine, {
       wrap: true,
       scroll: options.restoreScroll ?? 0,
+      error: state.lastError,
     });
   }
   if (options.unavailable) {
@@ -1769,7 +1791,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
       { text: "r retry · d details · q quit" },
       ...(options.unavailableExpanded ? [{ text: "" }, { text: detail }] : []),
     ], { note: "state unavailable", rows: [] }, "STARTUP", cols, rows, inputLine,
-    { wrap: true, scroll: options.restoreScroll ?? 0 });
+    { wrap: true, scroll: options.restoreScroll ?? 0, error: state.lastError });
   }
   if (options.daemonState === "down" && options.crashCart) {
     const led = buildLedgerExplorer(options.crashCart.foundOnHost);
@@ -1780,11 +1802,11 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
       : options.confirm
       ? [...renderConfirmBanner(options.confirm), ...renderCrashCartView(options.crashCart)]
       : renderCrashCartView(options.crashCart);
-    return crashCartShell(content, led, "CRASH-CART", cols, rows, inputLine, options.confirm ? { wrap: true } : undefined);
+    return crashCartShell(content, led, "CRASH-CART", cols, rows, inputLine, options.confirm ? { wrap: true, error: state.lastError } : { error: state.lastError });
   }
   if (options.daemonState === "unverified" && options.daemonEvidence) {
     const led = { note: "daemon unverified", rows: [] }; // No ledger discovery occurred on this path.
-    return crashCartShell(renderUnverifiedView(options.daemonEvidence), led, "DAEMON?", cols, rows, inputLine);
+    return crashCartShell(renderUnverifiedView(options.daemonEvidence), led, "DAEMON?", cols, rows, inputLine, { error: state.lastError });
   }
   // PULSE (founder Option-B): a content-pane view inside the NORMAL explorer│
   // content chrome — renderPulseScreen builds its own split (sidebar + lanes)
@@ -1812,6 +1834,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   // paints the cell; the shared motion clock controls its visibility).
   lines.push(pad(`cmd ▸ ${inputLine}▊${inputLine ? "" : "  " + readStatus(load, state.timeZone)}`, cols));
   if (load.stale && !inputLine) hitMap.push({ y: 1, x1: 9, x2: cols, action: { type: "noop" } });
+  lines.push(...commandErrorLines(state.lastError, cols));
   if (options.completion) {
     lines.push(pad(options.completion.message, cols));
     for (const candidate of options.completion.candidates.slice(0, 4)) lines.push(pad(`  ${candidate}`, cols));
