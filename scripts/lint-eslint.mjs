@@ -24,25 +24,40 @@
 // (no record and no scripts/lint-eslint.mjs), which is the range that introduces it; the run says so. Lint the
 // integration branch after a merge with `--base <its sha before the merge>`: at its own tip the merge base is HEAD.
 //
+// Speed (workspaces-k41). The groups run in parallel, largest first, as long as the sum of their measured peaks stays
+// within a memory cap ($LINT_ESLINT_MEMORY_GB, default 12); a group larger than the cap runs alone. Each group's output
+// is printed whole when it ends. A --prune run is sequential: every group rewrites the one record file.
+// ESLint's --cache is used only for a byte-identical input. typescript-eslint's FAQ: the cache "caches on a per-file
+// basis ... will only work reliably for untyped rules", and typed rules depend on types across files, so a per-file
+// cache can replay a stale result. The cache here is keyed by a hash of the whole input (every linted file, the
+// record, every tsconfig, the lockfile, the type declarations under packages/*/dist, the Node version and the ESLint
+// and typescript-eslint environment variables) and lives in this worktree's own git directory, never shared. Any change
+// anywhere is a new key and a cold run; older keys are deleted; a cache file that does not parse is deleted, not used.
+// A --prune run uses no cache.
+//
 //   node scripts/lint-eslint.mjs                 check, every group, then print the record's per-rule totals
 //   node scripts/lint-eslint.mjs --prune         also lower the record where findings were fixed (and drop deleted files)
 //   node scripts/lint-eslint.mjs --base <ref>    compare the record with the one at the merge base of HEAD and <ref>
-import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+//   node scripts/lint-eslint.mjs --no-cache      lint every file afresh
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const SUPPRESSIONS_FILE = "eslint-suppressions.json";
 
-/** Each group is linted in its own process; `rest` is everything else under the repo root. */
+/** Each group is linted in its own process; `rest` is everything else under the repo root. `peakGb` is the group's
+ *  measured peak resident memory rounded up (workspaces-k41, at 49ba50474: 2.69, 5.61, 2.93, 2.22, 1.44 and 0.57 GB). */
 export const GROUPS = [
-  { name: "daemon-src", paths: ["packages/daemon/src"] },
-  { name: "daemon-test", paths: ["packages/daemon/test"] },
-  { name: "cli", paths: ["packages/cli"] },
-  { name: "ui", paths: ["packages/ui"] },
-  { name: "tui", paths: ["packages/tui"] },
+  { name: "daemon-src", paths: ["packages/daemon/src"], peakGb: 3 },
+  { name: "daemon-test", paths: ["packages/daemon/test"], peakGb: 6 },
+  { name: "cli", paths: ["packages/cli"], peakGb: 3 },
+  { name: "ui", paths: ["packages/ui"], peakGb: 2.5 },
+  { name: "tui", paths: ["packages/tui"], peakGb: 1.5 },
 ];
+export const REST_PEAK_GB = 1;
 
 /** The file extensions ESLint lints here (eslint.config.mjs covers each). */
 export const LINTED = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -59,7 +74,7 @@ export function groupRuns(files, extra = []) {
   return [...GROUPS.map((g) => g.name), "rest"]
     .map((name) => ({ name, files: files.filter((f) => groupOf(f) === name) }))
     .filter((run) => run.files.length > 0)
-    .map(({ name, files: own }) => ({ name, args: [...extra, "--", ...own] }));
+    .map(({ name, files: own }) => ({ name, peakGb: GROUPS.find((g) => g.name === name)?.peakGb ?? REST_PEAK_GB, args: [...extra, "--", ...own] }));
 }
 
 /** The arguments every group run gets: warnings fail, a file the config ignores (vendored code) is skipped without a
@@ -180,13 +195,110 @@ export function checkRecord(root, record, argv, env, git = gitIn(root)) {
   ] };
 }
 
+/** The environment variable naming the memory cap, in GB, that the groups running at once must fit in. */
+export const MEMORY_ENV = "LINT_ESLINT_MEMORY_GB";
+export const DEFAULT_MEMORY_GB = 12;
+
+/** The cap from the environment: a positive number of GB, else the default. */
+export function memoryCapGb(env) {
+  const value = Number(env[MEMORY_ENV]);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_MEMORY_GB;
+}
+
+/** The next run to start, or undefined to wait: the largest pending run whose peak fits beside the running ones within
+ *  the cap; when nothing runs, the largest pending run whatever its size (a group larger than the cap runs alone). */
+export function nextToStart(pending, running, capGb) {
+  const inUse = running.reduce((sum, run) => sum + run.peakGb, 0);
+  const bySize = [...pending].sort((a, b) => b.peakGb - a.peakGb);
+  if (running.length === 0) return bySize[0];
+  return bySize.find((run) => inUse + run.peakGb <= capGb);
+}
+
+/** Runs every run through `start` (run => Promise<exit code>), as many at once as the cap allows; resolves to the
+ *  runs' codes by name. `start` is injected so the schedule can be tested without ESLint. */
+export async function runWithinCap(runs, capGb, start) {
+  const pending = [...runs];
+  const running = [];
+  const codes = {};
+  await new Promise((resolve, reject) => {
+    const pump = () => {
+      if (pending.length === 0 && running.length === 0) { resolve(); return; }
+      for (let run = nextToStart(pending, running, capGb); run; run = nextToStart(pending, running, capGb)) {
+        pending.splice(pending.indexOf(run), 1);
+        running.push(run);
+        start(run).then((code) => {
+          codes[run.name] = code;
+          running.splice(running.indexOf(run), 1);
+          pump();
+        }, reject);
+      }
+    };
+    pump();
+  });
+  return codes;
+}
+
+/** Environment variables that can change what ESLint or typescript-eslint report, so they are part of the cache key. */
+export const KEYED_ENV = /^(ESLINT|TSESTREE|TYPESCRIPT_ESLINT|TS_NODE|DEBUG$)/;
+
+/** The input of a lint run beyond the linted files: every tsconfig git sees, the lockfile, the record, and the type
+ *  declarations the typed programs read from build output (packages/<p>/dist/**\/*.d.ts, git-ignored). */
+export function extraInputs(root) {
+  const seen = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: root, maxBuffer: 64 * 1024 * 1024 })
+    .toString("utf8").split("\0").filter((f) => /(^|\/)tsconfig[^/]*\.json$/.test(f));
+  const dts = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(join(root, dir), { withFileTypes: true })) {
+      const path = `${dir}/${entry.name}`;
+      if (entry.isDirectory()) walk(path);
+      else if (entry.name.endsWith(".d.ts")) dts.push(path);
+    }
+  };
+  for (const pkg of existsSync(join(root, "packages")) ? readdirSync(join(root, "packages")) : []) {
+    if (existsSync(join(root, "packages", pkg, "dist"))) walk(`packages/${pkg}/dist`);
+  }
+  return [...seen, "package-lock.json", SUPPRESSIONS_FILE, ...dts].filter((f) => existsSync(join(root, f))).sort();
+}
+
+/** The cache key: a hash of the Node version, the keyed environment, and the path and bytes of every input file. */
+export function cacheKey(root, files, env, nodeVersion, read = (f) => readFileSync(join(root, f))) {
+  const hash = createHash("sha256");
+  hash.update(`lint-eslint cache v1\0${nodeVersion}\0`);
+  for (const name of Object.keys(env).filter((n) => KEYED_ENV.test(n)).sort()) hash.update(`env ${name}=${env[name]}\0`);
+  for (const file of [...new Set(files)].sort()) {
+    const bytes = read(file);
+    hash.update(`file ${file}\0${bytes.length}\0`).update(bytes);   // length-prefixed: no content can pose as a boundary
+  }
+  return hash.digest("hex");
+}
+
+/** This worktree's cache directory for `key`, in its own git directory; other keys' directories are deleted, and a
+ *  group cache file that does not parse is deleted rather than used. Returns the directory. */
+export function prepareCache(gitDir, key) {
+  const parent = join(gitDir, "openrig-lint-eslint-cache");
+  mkdirSync(parent, { recursive: true });
+  for (const entry of readdirSync(parent)) if (entry !== key) rmSync(join(parent, entry), { recursive: true, force: true });
+  const dir = join(parent, key);
+  mkdirSync(dir, { recursive: true });
+  for (const entry of readdirSync(dir)) {
+    try { JSON.parse(readFileSync(join(dir, entry), "utf8")); } catch { rmSync(join(dir, entry), { force: true }); }
+  }
+  return dir;
+}
+
+/** The arguments that point one group at its file in the cache directory (content strategy: a checkout that rewrites a
+ *  file with the same bytes keeps its entry). */
+export function cacheArgs(dir, group) {
+  return ["--cache", "--cache-strategy", "content", "--cache-location", join(dir, `${group}.json`)];
+}
+
 /** A child's exit: its status, or 1 when it was killed or could not start (never read as a pass). */
 export function exitOf(result) {
   if (result.error || result.signal || typeof result.status !== "number") return 1;
   return result.status;
 }
 
-function main(argv) {
+async function main(argv) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const prune = argv.includes("--prune");
   const recordPath = join(root, SUPPRESSIONS_FILE);
@@ -213,12 +325,41 @@ function main(argv) {
   const files = lintableFiles(root);
   console.log(`lint:eslint: ${files.length} files git sees`);
   let worst = files.length === 0 ? 1 : 0;   // nothing to lint is a broken instrument, never a pass
-  for (const group of groupRuns(files, extra)) {
-    const t0 = Date.now();
-    const code = exitOf(spawnSync(process.execPath, [eslintBin, ...group.args], { cwd: root, env, stdio: "inherit" }));
-    console.log(`lint:eslint ${group.name}: ${group.args.length - group.args.indexOf("--") - 1} files, exit ${code} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
-    worst = Math.max(worst, code);
+  // A --prune run rewrites the record from every group: one at a time, and no cache.
+  const useCache = !prune && !argv.includes("--no-cache");
+  const capGb = prune ? 0 : memoryCapGb(process.env);
+  let cacheDir;
+  if (useCache) {
+    const key = cacheKey(root, [...files, ...extraInputs(root)], process.env, process.version);
+    cacheDir = prepareCache(gitIn(root)(["rev-parse", "--absolute-git-dir"]).trim(), key);
+    console.log(`lint:eslint: cache ${key.slice(0, 12)} (a hit only on a byte-identical input) in ${cacheDir}`);
   }
+  console.log(`lint:eslint: groups run within ${prune ? "one at a time (--prune)" : `${capGb} GB (${MEMORY_ENV})`}`);
+  const runs = groupRuns(files, extra).map((run) => {
+    if (!cacheDir) return run;
+    const at = run.args.indexOf("--");
+    return { ...run, args: [...run.args.slice(0, at), ...cacheArgs(cacheDir, run.name), ...run.args.slice(at)] };
+  });
+  const start = (run) => new Promise((resolve) => {
+    const t0 = Date.now();
+    const out = [];
+    const child = spawn(process.execPath, [eslintBin, ...run.args], { cwd: root, env, stdio: ["ignore", "pipe", "pipe"] });
+    child.stdout.on("data", (d) => out.push(d));
+    child.stderr.on("data", (d) => out.push(d));
+    let ended = false;
+    const done = (result) => {
+      if (ended) return;   // an 'error' can be followed by 'close': report the run once
+      ended = true;
+      const code = exitOf(result);
+      process.stdout.write(Buffer.concat(out));
+      console.log(`lint:eslint ${run.name}: ${run.args.length - run.args.indexOf("--") - 1} files, exit ${code} (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+      resolve(code);
+    };
+    child.on("error", (error) => done({ error }));
+    child.on("close", (status, signal) => done({ status, signal }));
+  });
+  const codes = await runWithinCap(runs, capGb, start);
+  for (const code of Object.values(codes)) worst = Math.max(worst, code);
   record = JSON.parse(readFileSync(recordPath, "utf8"));
   const totals = ruleTotals(record);
   const sum = Object.values(totals).reduce((a, b) => a + b, 0);
@@ -228,4 +369,4 @@ function main(argv) {
   return worst;
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = main(process.argv.slice(2));
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) process.exitCode = await main(process.argv.slice(2));

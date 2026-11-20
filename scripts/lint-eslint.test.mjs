@@ -3,7 +3,7 @@
 // taking effect again, a file left out of every group, a stale, ignored or raised debt record, a killed run read as a pass.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -13,8 +13,9 @@ import { ESLint } from "eslint";
 import tseslint from "typescript-eslint";
 import config from "../eslint.config.mjs";
 import {
-  BASE_ENV, GROUPS, SUPPRESSIONS_FILE, baseRef, checkRecord, eslintExtraArgs, exitOf, groupRuns, integrationBranch, lintableFiles,
-  recordRaises, ruleTotals, staleEntries,
+  BASE_ENV, DEFAULT_MEMORY_GB, GROUPS, MEMORY_ENV, REST_PEAK_GB, SUPPRESSIONS_FILE, baseRef, cacheKey, checkRecord, eslintExtraArgs,
+  exitOf, extraInputs, groupRuns, integrationBranch, lintableFiles, memoryCapGb, nextToStart, prepareCache, recordRaises,
+  ruleTotals, runWithinCap, staleEntries,
 } from "./lint-eslint.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -238,6 +239,110 @@ test("the run stops on a raised record (exit 1) and on no base (exit 2) before E
     assert.match(passed.stderr, pastTheCheck, "control: past the check, the copy has no eslint to run");
     assert.match(passed.stdout, /holds no count above the base release-1/);
     assert.doesNotMatch(passed.stderr, /rises above|REFUSED/);
+  } finally {
+    rmSync(repo, { recursive: true, force: true });
+  }
+});
+
+test("groups start largest first while their peaks fit the cap; a group over the cap runs alone; cap 0 is one at a time", () => {
+  const run = (name, peakGb) => ({ name, peakGb });
+  const [a, b, c, d] = [run("a", 6), run("b", 3), run("c", 2.5), run("d", 1)];
+  assert.equal(nextToStart([b, a, c], [], 12), a, "largest first");
+  assert.equal(nextToStart([b, c, d], [a], 12), b, "6 + 3 fits 12");
+  assert.equal(nextToStart([c, d], [a, b], 10), d, "6 + 3 + 2.5 is over 10, 6 + 3 + 1 is not");
+  assert.equal(nextToStart([c], [a, b], 10), undefined, "nothing fits: wait");
+  assert.equal(nextToStart([run("huge", 20)], [], 12)?.name, "huge", "over the cap and nothing running: alone");
+  assert.equal(nextToStart([run("huge", 20)], [d], 12), undefined, "over the cap beside a running group: wait");
+  assert.equal(nextToStart([b, c], [a], 0), undefined, "cap 0: never two at once");
+  assert.equal(nextToStart([b, c], [], 0), b, "cap 0: one at a time");
+  assert.deepEqual(GROUPS.map((g) => typeof g.peakGb), GROUPS.map(() => "number"));
+  assert.deepEqual(groupRuns(["packages/daemon/test/x.test.ts", "scripts/y.mjs"]).map((r) => [r.name, r.peakGb]),
+    [["daemon-test", 6], ["rest", REST_PEAK_GB]]);
+});
+
+test("runWithinCap runs every group once, never above the cap, and returns each group's code", async () => {
+  const runs = [6, 3, 3, 2.5, 1.5, 1].map((peakGb, i) => ({ name: `g${i}`, peakGb }));
+  for (const cap of [0, 6, 10, 12, 100]) {
+    let inUse = 0;
+    let most = 0;
+    let concurrent = 0;
+    let mostConcurrent = 0;
+    const started = [];
+    const codes = await runWithinCap(runs, cap, (run) => {
+      started.push(run.name);
+      inUse += run.peakGb;
+      concurrent += 1;
+      most = Math.max(most, inUse);
+      mostConcurrent = Math.max(mostConcurrent, concurrent);
+      return new Promise((resolve) => setTimeout(() => { inUse -= run.peakGb; concurrent -= 1; resolve(run.name === "g3" ? 1 : 0); }, 5 + run.peakGb));
+    });
+    assert.deepEqual([...started].sort(), runs.map((r) => r.name).sort(), `cap ${cap}: each group started once`);
+    assert.ok(most <= Math.max(cap, 6), `cap ${cap}: ${most} GB at once`);
+    if (cap === 0) assert.equal(mostConcurrent, 1, "cap 0 runs one at a time");
+    if (cap === 100) assert.equal(mostConcurrent, runs.length, "control: a cap above the sum runs all at once");
+    assert.deepEqual(codes, { g0: 0, g1: 0, g2: 0, g3: 1, g4: 0, g5: 0 });
+  }
+  await assert.rejects(runWithinCap(runs, 12, () => Promise.reject(new Error("spawn failed"))), /spawn failed/);
+});
+
+test("the memory cap is a positive number of GB from the environment, else the default", () => {
+  assert.equal(memoryCapGb({}), DEFAULT_MEMORY_GB);
+  assert.equal(memoryCapGb({ [MEMORY_ENV]: "20" }), 20);
+  assert.equal(memoryCapGb({ [MEMORY_ENV]: "7.5" }), 7.5);
+  for (const bad of ["0", "-3", "lots", ""]) assert.equal(memoryCapGb({ [MEMORY_ENV]: bad }), DEFAULT_MEMORY_GB, bad);
+});
+
+test("the cache key changes with any input byte, file, the Node version or a keyed variable, and with nothing else", () => {
+  const files = { "a.ts": "x", "b.ts": "y" };
+  const key = (fs, env = {}, node = "v22.0.0") => cacheKey("/r", Object.keys(fs), env, node, (f) => Buffer.from(fs[f]));
+  const base = key(files);
+  assert.equal(key({ "b.ts": "y", "a.ts": "x" }), base, "control: file order does not matter");
+  assert.equal(key(files, { HOME: "/elsewhere", PATH: "/x" }), base, "control: an unrelated variable does not matter");
+  assert.notEqual(key({ ...files, "a.ts": "x " }), base, "one byte");
+  assert.notEqual(key({ ...files, "c.ts": "" }), base, "an added file, even empty");
+  assert.notEqual(key({ "a.ts": "xy", "b.ts": "" }), key({ "a.ts": "x", "b.ts": "y" }), "bytes do not slide between files");
+  assert.notEqual(key({ "ab.ts": "" }), key({ "a.ts": "b.ts" }), "a path is not confused with content");
+  // Without the length prefix these two hash the same bytes: "file a.ts\0x\0file b.ts\0y\0".
+  assert.notEqual(key({ "a.ts": "x\u0000file b.ts\u0000y" }), key({ "a.ts": "x", "b.ts": "y" }), "content holding a file boundary");
+  assert.notEqual(key(files, {}, "v24.0.0"), base, "the Node version");
+  for (const name of ["ESLINT_USE_FLAT_CONFIG", "TSESTREE_SINGLE_RUN", "TYPESCRIPT_ESLINT_PROJECT_SERVICE", "DEBUG"]) {
+    assert.notEqual(key(files, { [name]: "1" }), base, name);
+  }
+});
+
+test("the cache directory keeps only the current key, in the worktree's git directory, and deletes a file that does not parse", () => {
+  const gitDir = mkdtempSync(join(tmpdir(), "k41-cache-"));
+  try {
+    const parent = join(gitDir, "openrig-lint-eslint-cache");
+    mkdirSync(join(parent, "oldkey"), { recursive: true });
+    writeFileSync(join(parent, "oldkey", "cli.json"), "{}");
+    mkdirSync(join(parent, "newkey"), { recursive: true });
+    writeFileSync(join(parent, "newkey", "cli.json"), '{"ok":true}');
+    writeFileSync(join(parent, "newkey", "ui.json"), '{"cut off');
+    const dir = prepareCache(gitDir, "newkey");
+    assert.equal(dir, join(parent, "newkey"));
+    assert.deepEqual(readdirSync(parent), ["newkey"], "the other key is gone");
+    assert.deepEqual(readdirSync(dir), ["cli.json"], "the partial file is gone, the whole one kept");
+    assert.equal(prepareCache(gitDir, "third"), join(parent, "third"));
+    assert.deepEqual(readdirSync(parent), ["third"]);
+  } finally {
+    rmSync(gitDir, { recursive: true, force: true });
+  }
+});
+
+test("the cache input also holds every tsconfig, the lockfile, the record and the dist type declarations", () => {
+  const repo = mkdtempSync(join(tmpdir(), "k41-inputs-"));
+  try {
+    const git = (...args) => execFileSync("git", ["-c", "core.hooksPath=/dev/null", ...args], { cwd: repo });
+    git("init", "-q");
+    writeFileSync(join(repo, ".gitignore"), "dist/\nnode_modules/\n");
+    for (const path of ["tsconfig.json", "packages/a/tsconfig.test.json", "packages/a/dist/x.d.ts", "packages/a/dist/deep/y.d.ts",
+      "packages/a/dist/x.js", "package-lock.json", SUPPRESSIONS_FILE, "node_modules/z/tsconfig.json", "packages/a/src/k.ts"]) {
+      mkdirSync(dirname(join(repo, path)), { recursive: true });
+      writeFileSync(join(repo, path), "x");
+    }
+    assert.deepEqual(extraInputs(repo), [SUPPRESSIONS_FILE, "package-lock.json", "packages/a/dist/deep/y.d.ts", "packages/a/dist/x.d.ts",
+      "packages/a/tsconfig.test.json", "tsconfig.json"]);
   } finally {
     rmSync(repo, { recursive: true, force: true });
   }
