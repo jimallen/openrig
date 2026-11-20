@@ -40,8 +40,8 @@ async function innerRun(mode: "fail" | "pass"): Promise<{ code: number | null; o
   const runner = spawn(process.execPath, [VITEST, "run", "--config", CONFIG], { cwd: here, env, stdio: ["ignore", "pipe", "pipe"] });
   runners.push(runner);
   let output = "";
-  runner.stdout!.setEncoding("utf8").on("data", (c: string) => { output += c; });
-  runner.stderr!.setEncoding("utf8").on("data", (c: string) => { output += c; });
+  runner.stdout.setEncoding("utf8").on("data", (c: string) => { output += c; });
+  runner.stderr.setEncoding("utf8").on("data", (c: string) => { output += c; });
   const bound = waitBound(60_000);
   while (runner.exitCode === null && runner.signalCode === null) {
     if (bound.expired()) throw waitTimedOut(`the inner vitest run did not end; output: ${output.slice(-2000)}`, bound);
