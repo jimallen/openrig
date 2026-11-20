@@ -29,6 +29,8 @@ curl -fsSL https://raw.githubusercontent.com/mvschwarz/openrig/v0.6.8/scripts/in
 curl -fsSL https://raw.githubusercontent.com/mvschwarz/openrig/v0.6.8/scripts/install.sh | sh
 ```
 
+On a machine whose umask is `002`, run it as `(umask 022 && curl -fsSL https://raw.githubusercontent.com/mvschwarz/openrig/v0.6.8/scripts/install.sh | sh)`, or run this repository's `scripts/install.sh`, which narrows the install itself.
+
 If a provider isn't signed in yet, the last step reports `FAILED [4/4]`, and `rig setup` lists the sign-in under "Some steps need attention". If the only remaining failures are provider sign-ins, the install steps finished; sign in to each selected provider as below and continue.
 
 **Or step by step:**

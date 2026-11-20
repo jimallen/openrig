@@ -45,6 +45,11 @@
   "reason": "Fetches or cites the upstream source (an install script, release notes, a bundle, the registry, the plugin repository or README): a read of published material, not a report or a submission."
  },
  {
+  "file": "docs/reference/getting-started.md",
+  "sentence": "On a machine whose umask is `002`, run it as `(umask 022 && curl -fsSL https://raw.githubusercontent.com/mvschwarz/openrig/v0.6.8/scripts/install.sh | sh)`, or run this repository's `scripts/install.sh`, which narrows the install itself.",
+  "reason": "Fetches or cites the upstream source (an install script, release notes, a bundle, the registry, the plugin repository or README): a read of published material, not a report or a submission."
+ },
+ {
   "file": "docs/reference/help.md",
   "sentence": "This build is a private fork: the upstream project's version of this page, online at [openrig.dev/help/agents](https://www.openrig.dev/help/agents), is a read-only reference, and its contact routes are the upstream project's, never this fork's.",
   "reason": "This fork's own wording: it names upstream only to forbid submitting there, or to say upstream material is read-only (o9o.137; Jim: nothing goes upstream)."
@@ -652,6 +657,11 @@
  {
   "file": "packages/daemon/context-packs-src/reference/getting-started.md",
   "sentence": "The same command without `--dry-run`, `curl -fsSL https://raw.githubusercontent.com/mvschwarz/openrig/v0.6.8/scripts/install.sh | sh`, installs the latest published `@openrig/cli` with `npm install -g`, runs the Node.js and SQLite check, then `rig setup --dry-run` and `rig setup`.",
+  "reason": "Fetches or cites the upstream source (an install script, release notes, a bundle, the registry, the plugin repository or README): a read of published material, not a report or a submission."
+ },
+ {
+  "file": "packages/daemon/context-packs-src/reference/getting-started.md",
+  "sentence": "On a machine whose umask is `002`, run it as `(umask 022 && curl -fsSL https://raw.githubusercontent.com/mvschwarz/openrig/v0.6.8/scripts/install.sh | sh)`, or run this repository's `scripts/install.sh`, which narrows the install itself.",
   "reason": "Fetches or cites the upstream source (an install script, release notes, a bundle, the registry, the plugin repository or README): a read of published material, not a report or a submission."
  },
  {
