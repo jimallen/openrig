@@ -406,15 +406,17 @@ function agentDetailLines(
       },
       {
         title: "CURRENT ACTIVITY",
-        fields: [
-          { label: "activity", value: activityValue },
-          ...(toolValue ? [{ label: "tool", value: toolValue }] : []),
+        // workspaces-r1r: these rows wrap under their label (they were clipped at the pane edge, so at 80 columns the posture lost its
+        // since-time, the part that says how long the seat has waited).
+        lines: [
+          ...wrapDetailValue("activity", activityValue, contentWidth),
+          ...(toolValue ? wrapDetailValue("tool", toolValue, contentWidth) : []),
           // workspaces-9z6: the daemon's line, each of its times built from its own instant in the TUI's zone
-          ...(agent.postureLine ? [{ label: "posture", value: localPostureLine(agent.postureLine, agent.postureLineParts ?? null, { at: agent.postureAt, toolStartedAt: agent.postureToolStartedAt }, timeZone, nowMs) }] : []),
-          ...(activityReason ? [{ label: "reason", value: activityReason }] : []),
-          ...(agent.activity?.decidedBy ? [{ label: "decided by", value: agent.activity.decidedBy }] : []),
-          ...(agent.activity?.signalSource || agent.activity?.signalReason ? [{ label: "signal", value: `${agent.activity.signalSource ?? "unknown"} · ${agent.activity.signalReason ?? "no reason"}` }] : []),
-          ...(agent.activity?.eventAt ? [{ label: "changed", value: displayTime(agent.activity.eventAt, timeZone) }] : []),
+          ...(agent.postureLine ? wrapDetailValue("posture", localPostureLine(agent.postureLine, agent.postureLineParts ?? null, { at: agent.postureAt, toolStartedAt: agent.postureToolStartedAt }, timeZone, nowMs), contentWidth) : []),
+          ...(activityReason ? wrapDetailValue("reason", activityReason, contentWidth) : []),
+          ...(agent.activity?.decidedBy ? wrapDetailValue("decided by", agent.activity.decidedBy, contentWidth) : []),
+          ...(agent.activity?.signalSource || agent.activity?.signalReason ? wrapDetailValue("signal", `${agent.activity.signalSource ?? "unknown"} · ${agent.activity.signalReason ?? "no reason"}`, contentWidth) : []),
+          ...(agent.activity?.eventAt ? wrapDetailValue("changed", displayTime(agent.activity.eventAt, timeZone), contentWidth) : []),
         ],
       },
       {
