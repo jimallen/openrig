@@ -90,36 +90,11 @@ export class DaemonClient {
     return typeof this.headerSource === "function" ? this.headerSource() : this.headerSource;
   }
 
-  /** S19 AM-R18 — open the oracle's SSE event stream (FR-8: HTTP stays in THIS module).
-   *  FEATURE-DETECTED: a non-OK or non-event-stream answer (an older daemon, a foreign
-   *  server) returns null — the caller disables the leg permanently and the TUI behaves
-   *  exactly as S16 shipped it (click-to-refresh). Never retried on null. Opening
-   *  timeouts/network errors reject so the subscriber can back off and retry. */
-  async openActivityEvents(): Promise<Response | null> {
-    const controller = new AbortController();
-    const deadline = setTimeout(() => controller.abort(), 5_000);
-    deadline.unref?.();
-    try {
-      const res = await this.fetchImpl(`${this.baseUrl}/api/activity/events`, {
-        headers: { ...this.headers, accept: "text/event-stream" },
-        signal: controller.signal,
-      });
-      if (!res.ok || !(res.headers.get("content-type") ?? "").includes("text/event-stream")) {
-        // No subscriber will own a rejected body; release its connection now.
-        void res.body?.cancel().catch(() => {});
-        return null;
-      }
-      return res;
-    } finally {
-      // Bound only opening headers; an established SSE stream stays live.
-      clearTimeout(deadline);
-    }
-  }
-
   /** workspaces-di2: open the daemon's durable change stream, `/api/events` (global, every rig). With no `lastEventId`
    *  (a first connect) it asks for no history (`since=latest`): the stream starts at the log's newest event and says so in its
    *  first frame. A reconnect sends `Last-Event-ID`, and the daemon replays what the TUI missed while it was gone. Feature-
-   *  detected like openActivityEvents: null for a non-OK or non-event-stream answer; opening failures reject. */
+   *  detected: null for a non-OK or non-event-stream answer (an older daemon, a foreign server), and the caller disables the
+   *  leg; opening timeouts and network errors reject, so the subscriber backs off and retries. */
   async openFleetEvents(lastEventId: string | null): Promise<Response | null> {
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 5_000);

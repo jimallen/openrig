@@ -1,14 +1,14 @@
-// OPR.0.5.5.19 AM-R18 — the TUI's oracle SUBSCRIPTION path. HTTP lives in
-// daemon-client (FR-8 one-module rule): this module consumes an OPENER and parses SSE
-// frames. Pushes are CHANGE NOTIFICATIONS ONLY (seat + seq) — the open view re-renders
-// by rehydrating the same /api/ps projection, so no second activity derivation exists
-// anywhere on this path (desk-accepted shape, ruling row qitem-20260827001530).
+// OPR.0.5.5.19 AM-R18 — the TUI's change SUBSCRIPTION path (since workspaces-di2 the daemon's durable /api/events stream; the
+// activity-only relay it began on was retired in workspaces-2ml). HTTP lives in daemon-client (FR-8 one-module rule): this
+// module consumes an OPENER and parses SSE frames. Pushes are CHANGE NOTIFICATIONS ONLY: the open view re-renders by
+// re-reading its routes, so no second activity derivation exists anywhere on this path (desk-accepted shape, ruling row
+// qitem-20260827001530).
 // A definite null open (non-OK / non-SSE answer) disables the leg permanently.
 // Opening deadlines and network errors are temporary connection failures, like an
 // established stream dropping. Retry with doubling backoff, capped at 30 seconds;
 // reconnection is connection maintenance, never a data poll (timers unref'd).
 
-export interface ActivityEventsSubscription {
+export interface EventStreamSubscription {
   close: () => void;
 }
 
@@ -23,35 +23,12 @@ export interface SubscribeEventStreamOpts<T> {
   reconnectDelayMs?: number;
 }
 
-export interface SubscribeActivityEventsOpts {
-  /** Opens the SSE stream (daemon-client.openActivityEvents). null = leg unavailable —
-   *  disable permanently, never retry. Rejection means a temporary open failure. */
-  open: () => Promise<Response | null>;
-  /** One pushed oracle change (parsed SSE data line). The consumer refreshes; it never
-   *  reads activity fields from the push. */
-  onEvent: (event: { type: string; seatNodeId?: string; seq?: number }) => void;
-  /** Connection lifecycle notes (drop/reconnect/unavailable) — surfaced, never fatal. */
-  onStatus?: (status: "connected" | "dropped" | "reconnecting" | "unavailable") => void;
-  /** Initial backoff (ms) after a temporary open failure or stream drop; 30s cap. */
-  reconnectDelayMs?: number;
-}
-
 const RECONNECT_CAP_MS = 30_000;
 // Notifications are tiny. Bound retained decoded characters (UTF-16 code units),
 // including data-field separators, when a malformed stream omits a delimiter.
 const MAX_FRAME_CHARS = 1_048_576;
 
-export function subscribeActivityEvents(opts: SubscribeActivityEventsOpts): ActivityEventsSubscription {
-  return subscribeEventStream({
-    open: () => opts.open(),
-    translate: (data) => data as { type: string; seatNodeId?: string; seq?: number },
-    onEvent: opts.onEvent,
-    ...(opts.onStatus ? { onStatus: opts.onStatus } : {}),
-    ...(opts.reconnectDelayMs !== undefined ? { reconnectDelayMs: opts.reconnectDelayMs } : {}),
-  });
-}
-
-export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): ActivityEventsSubscription {
+export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): EventStreamSubscription {
   const baseDelayMs = opts.reconnectDelayMs ?? 1_000;
   let delayMs = baseDelayMs;
   let closed = false;

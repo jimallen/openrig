@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { createServer } from "node:http";
 import { DaemonClient } from "../src/daemon-client.js";
-import { subscribeActivityEvents } from "../src/live-events.js";
+import { subscribeEventStream } from "../src/live-events.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
+// workspaces-2ml: these rows pinned the activity relay's subscription; they now pin the generic change stream it was built on.
+const notice = (data: unknown) => data as { type: string; seatNodeId?: string; seq?: number };
 
 function delay(ms: number): Promise<void> { return new Promise(resolve => setTimeout(resolve, ms)); }
 
@@ -16,7 +18,7 @@ describe("activity stream header deadline", () => {
     let guard: ReturnType<typeof setTimeout> | undefined;
     try {
       await expect(Promise.race([
-        client.openActivityEvents(),
+        client.openFleetEvents(null),
         new Promise<string>(resolve => { guard = setTimeout(() => resolve("headers still pending"), 6_500); }),
       ])).rejects.toMatchObject({ name: "AbortError" });
       for (let i = 0; i < 20 && !closed; i++) await delay(10);
@@ -38,7 +40,7 @@ describe("activity stream header deadline", () => {
     const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
     try {
-      const response = await client.openActivityEvents();
+      const response = await client.openFleetEvents(null);
       expect(response).not.toBeNull();
       reader = response!.body!.getReader();
       expect(new TextDecoder().decode((await reader.read()).value)).toContain(": connected");
@@ -72,8 +74,8 @@ describe("temporary activity stream opening failures", () => {
     const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
     const statuses: string[] = [];
     let received = false;
-    const sub = subscribeActivityEvents({
-      open: () => client.openActivityEvents(),
+    const sub = subscribeEventStream({ translate: notice, 
+      open: () => client.openFleetEvents(null),
       reconnectDelayMs: 20,
       onEvent: event => { received = event.seq === 42; },
       onStatus: status => statuses.push(status),

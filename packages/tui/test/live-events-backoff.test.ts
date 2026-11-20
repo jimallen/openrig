@@ -1,12 +1,14 @@
 import { expect, it, vi } from "vitest";
-import { subscribeActivityEvents } from "../src/live-events.js";
+import { subscribeEventStream } from "../src/live-events.js";
+// workspaces-2ml: these rows pinned the activity relay's subscription; they now pin the generic change stream it was built on.
+const notice = (data: unknown) => data as { type: string; seatNodeId?: string; seq?: number };
 
 it("backs off repeated drops until notifications resume, and cancels on shutdown", async () => {
   vi.useFakeTimers();
   const startedAt = Date.now();
   const arrivals: number[] = [];
   const events: unknown[] = [];
-  const sub = subscribeActivityEvents({
+  const sub = subscribeEventStream({ translate: notice, 
     reconnectDelayMs: 80,
     open: async () => {
       arrivals.push(Date.now() - startedAt);

@@ -7,6 +7,7 @@ import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { createDaemon } from "../src/startup.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
+import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 
 /**
  * Read SSE lines from a streaming response until we have enough or timeout.
@@ -154,6 +155,22 @@ describe("SSE events route", () => {
     const res = await app.request("/api/events?since=latest", { headers: { "Last-Event-ID": String(e1.seq) } });
     const events = await readSSEEvents(res, 1);   // a stream.ready would come first: the first frame is the replayed event
     expect(events.map((e) => [(JSON.parse(e.data) as { type: string }).type, e.id])).toEqual([["node.added", String(e2.seq)]]);
+  });
+
+  // workspaces-2ml: the activity relay is retired; its delivery row lives on here, on the stream the TUI listens to.
+  it("an activity change the oracle emits reaches /api/events as a change notice (identity and seq, no display state)", async () => {
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(0), eventBus });
+    svc.declareRungInventory({ seatNodeId: "node-2ml", sessionName: "dev-qa@r2ml" }, {
+      adapterId: "claude-code-adapter", runtime: "claude-code",
+      rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
+    });
+    const res = await app.request("/api/events?since=latest");
+    setTimeout(() => { svc.declareOccupantSwap("node-2ml", "gen-2ml"); }, 10);
+    const events = await readSSEEvents(res, 2);
+    const pushed = JSON.parse(events[1]!.data) as Record<string, unknown>;
+    expect(JSON.parse(events[0]!.data)).toMatchObject({ type: "stream.ready" });
+    expect(pushed).toMatchObject({ type: "seat.activity_changed", seatNodeId: "node-2ml", sessionName: "dev-qa@r2ml" });
+    expect(events[1]!.data).not.toMatch(/"display"|"terminalActive"/);   // notification only (the desk ruling the relay carried)
   });
 
   it("Last-Event-ID replay: connect with header, get missed events from DB", async () => {

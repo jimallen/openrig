@@ -6517,12 +6517,6 @@
     }
   },
   "packages/daemon/test/activity-events-stream.test.ts": {
-    "@typescript-eslint/no-unsafe-argument": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unsafe-assignment": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 1
     }

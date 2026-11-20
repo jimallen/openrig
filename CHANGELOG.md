@@ -25,6 +25,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: a seat whose activity the daemon could not read ("? unknown") was counted under "need attention" in the rig and host summaries. One seat asking a question and one unreadable seat read "2 need attention", and a rig whose hooks could not be read at all read "N need attention" with nobody asking anything.
 - Now "need attention" counts needs you, blocked and failed seats, and unreadable seats get their own count, for example "4 seats · 1 working · 1 need attention · 1 unknown · 0 open rows". With no unreadable seat the summary is unchanged. On a narrow pane the host summary wraps rather than being clipped.
 
+### BREAKING: the activity-only event relay `GET /api/activity/events` is removed (workspaces-2ml)
+
+- The daemon no longer serves `GET /api/activity/events` (it answers 404). It streamed only `seat.activity_changed`, `seat.rung_health` and `proof.*`, with no replay after a reconnect.
+- Read changes from `GET /api/events` instead: every change, the same activity and proof notices included, with seq ids and `Last-Event-ID` replay; `?since=latest` starts at the newest event with no history. The TUI has used it since workspaces-di2. Nothing else in OpenRig read the relay.
+
 ### The TUI shows a stopped seat, a question, queue items and seat changes within a second (workspaces-di2, 9ll, azi, w90)
 
 - Symptom: `rig tui` learned of a seat stopping, a question to you and its answer, a queue item, or a seat added or removed only on its 30-second re-read, while it said the view was current: up to 30 s late. A seat's active/idle from its hooks could be missed for a whole turn.

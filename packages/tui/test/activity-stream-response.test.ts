@@ -15,7 +15,7 @@ describe("activity stream response ownership", () => {
       const address = server.address() as { port: number };
       const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
       try {
-        expect(await client.openActivityEvents()).toBeNull();
+        expect(await client.openFleetEvents(null)).toBeNull();
         await vi.waitFor(() => expect(closed).toBe(true), { timeout: 1_000 });
       } finally { server.closeAllConnections(); server.close(); }
     });
@@ -25,7 +25,7 @@ describe("activity stream response ownership", () => {
     const cancel = vi.fn();
     const response = new Response(new ReadableStream({ cancel }), { headers: { "content-type": "text/event-stream" } });
     const client = new DaemonClient({ fetchImpl: vi.fn(async () => response) as unknown as typeof fetch });
-    expect(await client.openActivityEvents()).toBe(response);
+    expect(await client.openFleetEvents(null)).toBe(response);
     expect(cancel).not.toHaveBeenCalled();
     await response.body!.cancel();
     expect(cancel).toHaveBeenCalledOnce();
@@ -35,7 +35,7 @@ describe("activity stream response ownership", () => {
     const cancel = vi.fn(async () => { throw new Error("already closed"); });
     const response = new Response(new ReadableStream({ cancel }), { status: 503, headers: { "content-type": "text/event-stream" } });
     const client = new DaemonClient({ fetchImpl: vi.fn(async () => response) as unknown as typeof fetch });
-    expect(await client.openActivityEvents()).toBeNull();
+    expect(await client.openFleetEvents(null)).toBeNull();
     expect(cancel).toHaveBeenCalledOnce();
   });
 
@@ -46,7 +46,7 @@ describe("activity stream response ownership", () => {
     const response = new Response(new ReadableStream({ cancel }), { status: 503 });
     const client = new DaemonClient({ fetchImpl: vi.fn(async () => response) as unknown as typeof fetch });
     try {
-      const result = await Promise.race([client.openActivityEvents(), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]);
+      const result = await Promise.race([client.openFleetEvents(null), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]);
       expect(result).toBeNull();
       expect(cancel).toHaveBeenCalledOnce();
     } finally { finish(); }

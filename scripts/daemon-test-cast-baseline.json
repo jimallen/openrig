@@ -8,7 +8,7 @@
   "test/activity-background-job.test.ts": 13,
   "test/activity-claude-rc-wrapped-trailer.test.ts": 10,
   "test/activity-consumers.test.ts": 2,
-  "test/activity-events-stream.test.ts": 5,
+  "test/activity-events-stream.test.ts": 1,
   "test/activity-hook-rip-proof.test.ts": 1,
   "test/activity-ingest-seam.test.ts": 6,
   "test/activity-motion-fold.test.ts": 6,

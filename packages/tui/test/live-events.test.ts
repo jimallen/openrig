@@ -3,10 +3,12 @@ import { createServer, type Server } from "node:http";
 import { readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { subscribeActivityEvents } from "../src/live-events.js";
+import { subscribeEventStream } from "../src/live-events.js";
 import { createLiveRefresh } from "../src/live.js";
 import { emptySnapshot } from "../src/state.js";
 import type { FleetSnapshot } from "../src/types.js";
+// workspaces-2ml: these rows pinned the activity relay's subscription; they now pin the generic change stream it was built on.
+const notice = (data: unknown) => data as { type: string; seatNodeId?: string; seq?: number };
 
 // OPR.0.5.5.19 AM-R18 — the open view updates ITSELF: pushes from the oracle's SSE
 // stream drive the refresh owner; zero clicks, zero manual refresh, zero idle polling.
@@ -17,7 +19,7 @@ function sseServer(): Promise<{ server: Server; url: string; push: (data: unknow
   return new Promise((resolve) => {
     const sockets = new Set<import("node:http").ServerResponse>();
     const server = createServer((req, res) => {
-      if (!req.url!.endsWith("/api/activity/events")) { res.writeHead(404); res.end(); return; }
+      if (!req.url!.endsWith("/api/events")) { res.writeHead(404); res.end(); return; }
       res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
       res.write(": connected\n\n");
       sockets.add(res);
@@ -51,7 +53,7 @@ describe("S19 AM-R18 — the subscription path", () => {
   it("each pushed oracle change fires onEvent with the notification payload (no activity fields consumed)", async () => {
     const { server, url, push, connections } = await sseServer();
     const events: Array<{ type: string; seq?: number }> = [];
-    const sub = subscribeActivityEvents({ open: () => fetch(`${url}/api/activity/events`), onEvent: (e) => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: (e) => events.push(e) });
     try {
       await until(() => connections() === 1);
       push({ type: "seat.activity_changed", seatNodeId: "node-1", seq: 7 });
@@ -70,7 +72,7 @@ describe("S19 AM-R18 — the subscription path", () => {
     const hydrate = vi.fn(async (): Promise<FleetSnapshot> => ({ ...emptySnapshot(), generatedAt: `snap-${served++}` } as unknown as FleetSnapshot));
     const frames: string[] = [];
     const live = createLiveRefresh({ hydrate, onFrame: () => frames.push("frame"), now: () => Date.now() });
-    const sub = subscribeActivityEvents({ open: () => fetch(`${url}/api/activity/events`), onEvent: () => { void live.refresh(); } });
+    const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: () => { void live.refresh(); } });
     try {
       await until(() => connections() === 1);
       expect(hydrate).not.toHaveBeenCalled(); // ZERO idle polling: nothing fires without a push
@@ -89,7 +91,7 @@ describe("S19 AM-R18 — the subscription path", () => {
   it("ZERO IDLE-POLLING REGRESSION: with the subscription open and NO pushes, no hydrate ever fires", async () => {
     const { server, url, connections } = await sseServer();
     const hydrate = vi.fn(async () => emptySnapshot());
-    const sub = subscribeActivityEvents({ open: () => fetch(`${url}/api/activity/events`), onEvent: () => { void hydrate(); } });
+    const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: () => { void hydrate(); } });
     try {
       await until(() => connections() === 1);
       await new Promise((r) => setTimeout(r, 300)); // a quiet window
@@ -103,7 +105,7 @@ describe("S19 AM-R18 — the subscription path", () => {
   it("a dropped connection reconnects (connection maintenance, not data polling) and pushes resume", async () => {
     const first = await sseServer();
     const events: unknown[] = [];
-    const sub = subscribeActivityEvents({ open: () => fetch(`${first.url}/api/activity/events`), onEvent: (e) => events.push(e), reconnectDelayMs: 30 });
+    const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${first.url}/api/events`), onEvent: (e) => events.push(e), reconnectDelayMs: 30 });
     try {
       await until(() => first.connections() === 1);
       // Drop every socket (server closes connections) — the subscription must come back.
@@ -133,10 +135,10 @@ describe("S19 AM-R18 — the subscription path", () => {
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     const statuses: string[] = [];
     const open = async () => {
-      const res = await fetch(`${url}/api/activity/events`, { headers: { accept: "text/event-stream" } });
+      const res = await fetch(`${url}/api/events`, { headers: { accept: "text/event-stream" } });
       return (res.headers.get("content-type") ?? "").includes("text/event-stream") ? res : null;
     };
-    const sub = subscribeActivityEvents({ open, onEvent: () => {}, onStatus: (s) => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: (s) => statuses.push(s), reconnectDelayMs: 20 });
     try {
       await until(() => statuses.includes("unavailable"));
       await new Promise((r) => setTimeout(r, 200)); // plenty of reconnect windows
@@ -177,7 +179,7 @@ describe("standard SSE notification framing", () => {
   it("delivers multiline CRLF notifications through actual localhost HTTP", async () => {
     const { server, url, pushRaw, connections } = await sseServer();
     const events: unknown[] = [];
-    const sub = subscribeActivityEvents({ open: () => fetch(`${url}/api/activity/events`), onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: e => events.push(e) });
     try {
       await until(() => connections() === 1);
       pushRaw('data: {"type":"seat.activity_changed",\r\ndata: "seatNodeId":"工程师","seq":6}\r\n\r\n');
@@ -189,7 +191,7 @@ describe("standard SSE notification framing", () => {
   it("delivers CRLF frames even when CR and LF arrive in different chunks", async () => {
     const stream = controlledStream();
     const events: unknown[] = [];
-    const sub = subscribeActivityEvents({ open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
     try {
       stream.write('data: {"type":"seat.activity_changed","seq":1}\r');
       stream.write('\n\r');
@@ -202,7 +204,7 @@ describe("standard SSE notification framing", () => {
   it("joins data lines into one notification before parsing JSON", async () => {
     const stream = controlledStream();
     const events: unknown[] = [];
-    const sub = subscribeActivityEvents({ open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
     try {
       stream.write('event: activity\n: keepalive\ndata: {"type":"seat.activity_changed",\ndata: "seq":3}\n\n');
       await until(() => events.length === 1, 300);
@@ -213,7 +215,7 @@ describe("standard SSE notification framing", () => {
   it("accepts bare CR delimiters and preserves subsequent LF notifications", async () => {
     const stream = controlledStream();
     const events: unknown[] = [];
-    const sub = subscribeActivityEvents({ open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
     try {
       stream.write('data: {"type":"seat.activity_changed","seq":4}\r\r');
       stream.write('data: {"type":"seat.activity_changed","seq":5}\n\n');
@@ -245,7 +247,7 @@ describe("bounded activity stream frames", () => {
     const events: unknown[] = [];
     const statuses: string[] = [];
     const open = vi.fn(async () => open.mock.calls.length === 1 ? first.response : recovered.response);
-    const sub = subscribeActivityEvents({ open, onEvent: e => events.push(e), onStatus: s => statuses.push(s), reconnectDelayMs: 200 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: e => events.push(e), onStatus: s => statuses.push(s), reconnectDelayMs: 200 });
     try {
       first.write(frame);
       await until(() => first.cancel.mock.calls.length === 1, 500);
@@ -263,7 +265,7 @@ describe("bounded activity stream frames", () => {
     const stream = controlledStream(true);
     const statuses: string[] = [];
     const open = vi.fn(async () => open.mock.calls.length === 1 ? stream.response : null);
-    const sub = subscribeActivityEvents({ open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       stream.write("x".repeat(limit + 1));
       await until(() => statuses.includes("unavailable"), 500);
@@ -277,7 +279,7 @@ describe("bounded activity stream frames", () => {
     const events: unknown[] = [];
     const frame = 'data: {"type":"seat.activity_changed","seq":1}\n\n';
     const count = Math.ceil((limit + 1) / frame.length);
-    const sub = subscribeActivityEvents({ open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
     try {
       stream.write(frame.repeat(count));
       await until(() => events.length === count, 500);
@@ -294,7 +296,7 @@ describe("bounded activity stream frames", () => {
     const response = new Response(new ReadableStream<Uint8Array>({ start(c) { controller = c; }, cancel }));
     const statuses: string[] = [];
     const open = vi.fn(async () => open.mock.calls.length === 1 ? response : null);
-    const sub = subscribeActivityEvents({ open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
+    const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       controller.enqueue(new TextEncoder().encode("x".repeat(limit + 1)));
       await until(() => statuses.includes("unavailable"), 200);

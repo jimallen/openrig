@@ -63,52 +63,18 @@ describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
   });
 });
 
-describe("S19 AM-R18 — GET /api/activity/events streams pushes (SSE)", () => {
-  it("a driven oracle change reaches a connected stream as one SSE data line; disconnect unsubscribes", async () => {
+// workspaces-2ml: the TUI listens to the daemon's durable /api/events stream since workspaces-di2 (which carries these
+// activity notifications with every other change, seq ids and Last-Event-ID replay), so the activity-only relay is retired.
+// The rows that pinned its delivery live on in events-route.test.ts, against /api/events.
+describe("workspaces-2ml: the activity relay GET /api/activity/events is retired", () => {
+  it("is not served, and opens no subscription on the bus", async () => {
     const subscribers = new Set<(e: unknown) => void>();
-    const fakeBus = {
-      subscribe: (cb: (e: unknown) => void) => { subscribers.add(cb); return () => subscribers.delete(cb); },
-    };
-    const app = new Hono();
-    app.use("*", async (c, next) => { c.set("eventBus" as never, fakeBus as never); await next(); });
-    app.route("/api/activity", activityRoutes);
-
-    const res = await app.request("/api/activity/events");
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toContain("text/event-stream");
-    expect(subscribers.size).toBe(1);
-
-    const reader = res.body!.getReader();
-    // Drive a push through the bus while the stream is open:
-    for (const cb of subscribers) cb({ type: "seat.activity_changed", seatNodeId: SEAT, seq: 42 });
-    const { value } = await reader.read();
-    const chunk = new TextDecoder().decode(value);
-    expect(chunk).toContain("seat.activity_changed");
-    expect(chunk).toContain('"seq":42');
-    // Notification-only: the SSE payload never carries a derived display/vocabulary field.
-    expect(chunk).not.toMatch(/"display"|"terminalActive"/);
-
-    await reader.cancel();
-    await new Promise((r) => setTimeout(r, 20));
-    expect(subscribers.size).toBe(0); // disconnect released the subscription
-  });
-
-  it("unrelated bus events are filtered out — only activity/rung-health pushes stream", async () => {
-    const subscribers = new Set<(e: unknown) => void>();
-    const fakeBus = { subscribe: (cb: (e: unknown) => void) => { subscribers.add(cb); return () => subscribers.delete(cb); } };
-    const app = new Hono();
-    app.use("*", async (c, next) => { c.set("eventBus" as never, fakeBus as never); await next(); });
+    const bus = { subscribe: (cb: (e: unknown) => void) => { subscribers.add(cb); return () => { subscribers.delete(cb); }; } };
+    const app = new Hono<{ Variables: { eventBus: typeof bus } }>();
+    app.use("*", async (c, next) => { c.set("eventBus", bus); await next(); });
     app.route("/api/activity", activityRoutes);
     const res = await app.request("/api/activity/events");
-    const reader = res.body!.getReader();
-    for (const cb of subscribers) {
-      cb({ type: "queue.item_created", qitemId: "x" }); // not ours — filtered
-      cb({ type: "seat.rung_health", seatNodeId: SEAT, rung: "lifecycle-hooks" });
-    }
-    const { value } = await reader.read();
-    const chunk = new TextDecoder().decode(value);
-    expect(chunk).toContain("seat.rung_health");
-    expect(chunk).not.toContain("queue.item_created");
-    await reader.cancel();
+    expect(res.status).toBe(404);
+    expect(subscribers.size).toBe(0);
   });
 });

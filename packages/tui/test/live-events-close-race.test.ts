@@ -1,7 +1,9 @@
 import { expect, it, vi } from "vitest";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
-import { subscribeActivityEvents } from "../src/live-events.js";
+import { subscribeEventStream } from "../src/live-events.js";
+// workspaces-2ml: these rows pinned the activity relay's subscription; they now pin the generic change stream it was built on.
+const notice = (data: unknown) => data as { type: string; seatNodeId?: string; seq?: number };
 
 it("cancels an HTTP activity stream that finishes opening after subscription shutdown", async () => {
   let respond!: () => void;
@@ -21,7 +23,7 @@ it("cancels an HTTP activity stream that finishes opening after subscription shu
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const onEvent = vi.fn();
   const onStatus = vi.fn();
-  const sub = subscribeActivityEvents({ open: () => fetch(url), onEvent, onStatus });
+  const sub = subscribeEventStream({ translate: notice,  open: () => fetch(url), onEvent, onStatus });
   try {
     await arrived; // the real HTTP request is pending, headers not sent yet
     sub.close();
