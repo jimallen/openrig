@@ -8,7 +8,7 @@ it("backs off repeated drops until notifications resume, and cancels on shutdown
   const startedAt = Date.now();
   const arrivals: number[] = [];
   const events: unknown[] = [];
-  const sub = subscribeEventStream({ translate: notice, 
+  const sub = subscribeEventStream({ translate: notice,
     reconnectDelayMs: 80,
     open: async () => {
       arrivals.push(Date.now() - startedAt);

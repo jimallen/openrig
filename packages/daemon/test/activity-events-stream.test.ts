@@ -5,9 +5,10 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 
 // OPR.0.5.5.19 AM-R18 — the push substrate: the oracle EMITS arbitrated state changes
-// onto the event bus, and GET /api/activity/events streams them (SSE) to the open TUI
-// view. Change-notification only — the payload carries identity + seq, never a second
-// activity derivation; the view rehydrates from /api/ps (the desk-accepted shape).
+// onto the event bus. Change-notification only — the payload carries identity + seq,
+// never a second activity derivation; the view rehydrates from /api/ps (the desk-accepted
+// shape). The TUI reads these from the durable GET /api/events (events-route.test.ts);
+// workspaces-2ml retired the activity-only relay GET /api/activity/events, pinned gone below.
 
 const SEAT = "node-ev-1";
 const SESSION = "dev50-qa@v-openrig-build";

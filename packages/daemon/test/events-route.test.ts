@@ -173,6 +173,36 @@ describe("SSE events route", () => {
     expect(events[1]!.data).not.toMatch(/"display"|"terminalActive"/);   // notification only (the desk ruling the relay carried)
   });
 
+  // workspaces-2ml (verify-qa nit): the relay also carried seat.rung_health; the durable stream carries it end to end.
+  it("a rung-health change the oracle emits (a hook rung degraded by contradiction) reaches /api/events with its seat, rung, trust change and reason", async () => {
+    const clock = { now: 1_000_000 };
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(clock.now), eventBus });
+    const seat = { seatNodeId: "node-2ml-rung", sessionName: "dev-qa@r2ml" };
+    svc.declareRungInventory(seat, {
+      adapterId: "claude-code-adapter", runtime: "claude-code",
+      rungs: [
+        { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },
+        { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
+      ],
+    });
+    let seq = 0;
+    const report = (rung: "lifecycle-hooks" | "window-sampling", sourceId: string, activity: "working" | "idle-at-prompt") =>
+      svc.reportEvidence({ ...seat, rung, sourceId, seq: ++seq, observedAt: new Date(clock.now).toISOString(), activity });
+    const res = await app.request("/api/events?since=latest");
+    setTimeout(() => {
+      // the hook said working once and then fell silent while the sampler keeps seeing the prompt: past the contradiction
+      // window the hook rung is degraded, and the degradation is a rung-health event
+      report("lifecycle-hooks", "claude:hooks", "working");
+      for (let i = 0; i < 12; i++) { clock.now += 1_000; report("window-sampling", "tmux:window-activity", "idle-at-prompt"); }
+    }, 10);
+    const events = (await collectSSEEvents(res, 500)).map((e) => JSON.parse(e.data) as Record<string, unknown>);
+    expect(events[0]).toMatchObject({ type: "stream.ready" });
+    const health = events.filter((e) => e.type === "seat.rung_health");
+    expect(health, JSON.stringify(events)).toHaveLength(1);
+    expect(health[0]).toMatchObject({ seatNodeId: "node-2ml-rung", rung: "lifecycle-hooks", from: "authoritative", to: "identity-only" });
+    expect(String(health[0]!.reason)).toMatch(/contradiction|disagree/i);
+  });
+
   it("Last-Event-ID replay: connect with header, get missed events from DB", async () => {
     const rig = rigRepo.createRig("r01");
 

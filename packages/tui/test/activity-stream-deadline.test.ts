@@ -74,7 +74,7 @@ describe("temporary activity stream opening failures", () => {
     const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${address.port}` });
     const statuses: string[] = [];
     let received = false;
-    const sub = subscribeEventStream({ translate: notice, 
+    const sub = subscribeEventStream({ translate: notice,
       open: () => client.openFleetEvents(null),
       reconnectDelayMs: 20,
       onEvent: event => { received = event.seq === 42; },
