@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
@@ -851,6 +851,36 @@ describe("managed catalog selection composition", () => {
       // Control: the same member with the root left unjudged reaches discovery, so the zero above is the judge's doing.
       resolveNodeConfig(makeCtx({ ...ctx, catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT }));
       expect(discovery.calls).toBeGreaterThan(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("workspaces-n31 (verify-sec2 F1): a catalog root decided absent is not scanned by discovery, even when a catalog appears right after", () => {
+    const root = mkdtempSync(join(tmpdir(), "openrig-profile-skill-root-race-"));
+    try {
+      const catalog = join(root, "skills");
+      const staged = join(root, "staged-skills");
+      mkdirSync(join(staged, "s1"), { recursive: true });
+      writeFileSync(join(staged, "s1", "SKILL.md"), "---\nname: s1\ndescription: Use when testing.\n---\n\n# s1\n");
+      execFileSync("git", ["-C", root, "init", "-q"]);
+      let raced = false;
+      const io = { ...UNJUDGED_CATALOG_ROOT, realpath: (p: string) => {
+        if (p === catalog && !raced) {
+          try { return UNJUDGED_CATALOG_ROOT.realpath(p); } catch (err) { renameSync(staged, catalog); raced = true; throw err; }
+        }
+        return UNJUDGED_CATALOG_ROOT.realpath(p);
+      } };
+      const spec = makeSpec({
+        resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
+        profiles: { default: { uses: { skills: ["s1"], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
+      });
+      const result = resolveNodeConfig(makeCtx({
+        baseSpec: makeResolved(spec, root), member: makeMember({ cwd: join(root, "work"), runtime: "codex" }),
+        catalogPathJudgeIo: io, skillsRoot: catalog, homedir: join(root, "home"),
+      }));
+      expect(raced).toBe(true); // the skill really is at the root's path now
+      expect(result.ok && result.config.selectedResources.skills.some((skill) => skill.effectiveId === "s1")).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

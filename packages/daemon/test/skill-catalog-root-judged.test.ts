@@ -4,12 +4,12 @@
 // OPENRIG_SKILLS_ROOT) was judged by nothing. Real git fixtures throughout. The first row uses the real judge on a real fixture under the
 // temp root; the rest present owners and modes on the fixture's real folders (the real Stats of each, with uid and mode set).
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
-import { CATALOG_ROOT_FIX, catalogRootProblem, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
+import { CATALOG_ROOT_FIX, catalogRootVerdict, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 
 const ME = process.getuid?.() ?? 0;
 const roots: string[] = [];
@@ -108,7 +108,7 @@ describe("the managed skill catalog root is judged before anything is read from 
   it("a root that does not exist is not judged: nothing is read from it, as before", () => {
     const { root } = fixture();
     const absent = join(root, "no-such-catalog");
-    expect(catalogRootProblem(absent)).toBeNull();
+    expect(catalogRootVerdict(absent)).toEqual({ kind: "absent" });
     expect(resolveSkillLoadout({ catalogRoot: absent })).toMatchObject({ ok: true, loadout: { entries: [] } });
   });
 
@@ -134,7 +134,50 @@ describe("the managed skill catalog root is judged before anything is read from 
 
   it("an OpenRig home that does not resolve holds nothing: every root is judged (fail closed)", () => {
     const { root, catalog } = fixture();
-    expect(catalogRootProblem(catalog, DEFAULT_PATH_JUDGE_IO, join(root, "no-such-home"))).toContain(`the managed skill catalog root ${catalog} is not protected`);
+    expect(catalogRootVerdict(catalog, DEFAULT_PATH_JUDGE_IO, join(root, "no-such-home"))).toMatchObject({ kind: "refused", why: expect.stringContaining(`the managed skill catalog root ${catalog} is not protected`) });
+  });
+
+  /** verify-sec2's race: the catalog root does not exist when it is judged, and a catalog appears there right after the judgement. */
+  function racingIo(catalog: string, staged: string): { io: PathJudgeIo; raced: () => boolean } {
+    let raced = false;
+    return {
+      io: {
+        ...DEFAULT_PATH_JUDGE_IO,
+        realpath: (p: string) => {
+          if (p === catalog && !raced) {
+            try { return DEFAULT_PATH_JUDGE_IO.realpath(p); } catch (err) {
+              renameSync(staged, catalog); // the catalog lands at the root's path the moment after it was found absent
+              raced = true;
+              throw err;
+            }
+          }
+          return DEFAULT_PATH_JUDGE_IO.realpath(p);
+        },
+      },
+      raced: () => raced,
+    };
+  }
+
+  it("verify-sec2 F1: a root decided absent is never read in that run, even when a catalog appears there right after the judgement", () => {
+    const { root, catalog } = fixture();
+    const staged = join(root, "staged-skills");
+    renameSync(catalog, staged); // absent at the judgement
+    const { io, raced } = racingIo(catalog, staged);
+    const result = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: io });
+    expect(raced()).toBe(true); // the catalog really is there now
+    expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_unavailable", message: `managed skill catalog root does not exist: ${catalog}` }] });
+    expect(JSON.stringify(result)).not.toContain('"id":"s1"');
+  });
+
+  it("a root that cannot be resolved for any reason but its absence is refused, named (never read as absent)", () => {
+    const { catalog } = fixture();
+    const io: PathJudgeIo = { ...DEFAULT_PATH_JUDGE_IO, realpath: (p: string) => {
+      if (p === catalog) throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
+      return DEFAULT_PATH_JUDGE_IO.realpath(p);
+    } };
+    const result = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: io });
+    expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected", path: catalog }] });
+    expect(JSON.stringify(result)).toContain(`the managed skill catalog root ${catalog} cannot be resolved (EACCES)`);
   });
 
   it("a root reached through a link is judged on the resolved path too: an unprotected folder above the real catalog is refused", () => {

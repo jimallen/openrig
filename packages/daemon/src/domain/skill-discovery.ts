@@ -32,6 +32,9 @@ export interface SkillDiscoveryPaths {
   /** Config-resolved managed catalog root. Defaults to the legacy
    *  <homedir>/.openrig/skills path when omitted for compatibility. */
   skillsRoot?: string;
+  /** workspaces-n31 (verify-sec2 F1): the catalog root was decided absent for this run, so the shared library is not scanned, even if a
+   *  folder appears at that path afterwards. */
+  skillsRootAbsent?: boolean;
 }
 
 export interface SkillFrontmatter {
@@ -211,7 +214,7 @@ function listScanRoots(paths: SkillDiscoveryPaths): string[] {
 
   // 4. Shared user-spec library (cross-runtime operator install via
   // `rig specs add`).
-  roots.push(paths.skillsRoot ?? join(homedir, ".openrig", "skills"));
+  if (!paths.skillsRootAbsent) roots.push(paths.skillsRoot ?? join(homedir, ".openrig", "skills"));
 
   return roots;
 }

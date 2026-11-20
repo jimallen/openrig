@@ -12,7 +12,7 @@ import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
-import { CATALOG_ROOT_FIX, catalogRootProblem, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "./skill-catalog.js";
+import { catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "./skill-catalog.js";
 import { resolvePluginPath } from "./projection-planner.js";
 
 // -- Types --
@@ -165,8 +165,12 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // workspaces-n31: the managed catalog root is also discovery's shared library (below), so it is judged before anything in it is read,
   // a SKILL.md by discovery included: a root another user could change is refused, named, and nothing from it reaches the pool.
   const catalogRoot = ctx.skillsRoot ?? nodePath.join(ctx.homedir ?? osHomedir(), ".openrig", "skills");
-  const unprotectedCatalog = catalogRootProblem(catalogRoot, ctx.catalogPathJudgeIo, ctx.openrigHome);
-  if (unprotectedCatalog) return { ok: false, errors: [`catalog_root_unprotected: ${unprotectedCatalog}. ${CATALOG_ROOT_FIX}`] };
+  // The verdict is decided once here and honoured by discovery and the loadout below (verify-sec2 F1): an absent root is read by neither.
+  const rootVerdict = catalogRootVerdict(catalogRoot, ctx.catalogPathJudgeIo, ctx.openrigHome);
+  if (rootVerdict.kind === "refused") {
+    const refusal = catalogRootRefusal(rootVerdict, catalogRoot);
+    return { ok: false, errors: [`${refusal.code}: ${refusal.message}`] };
+  }
 
   // 2b. Augment the pool with filesystem-discovered skills. Rig-local
   // resources.skills (already in the pool from buildResourcePool) win
@@ -184,6 +188,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
       cwd,
       specInstallDir: ctx.specRoot,
       ...(ctx.skillsRoot ? { skillsRoot: ctx.skillsRoot } : {}),
+      ...(rootVerdict.kind === "absent" ? { skillsRootAbsent: true } : {}),
     });
     for (const discovered of discovery.skills) {
       if (pool.skills.has(discovered.id)) continue; // rig-local-wins
@@ -214,8 +219,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     topologySkills: profile.uses.skills,
     projectRoot: cwd,
     allowMissingTopology: true,
-    ...(ctx.catalogPathJudgeIo ? { pathJudgeIo: ctx.catalogPathJudgeIo } : {}),
-    ...(ctx.openrigHome !== undefined ? { openrigHome: ctx.openrigHome } : {}),
+    rootVerdict,
   });
   // Discovery reads only the working tree, so it can't find a catalog skill whose folder or SKILL.md was deleted or
   // whose name was edited. A profile skill the catalog skipped for uncommitted content is named below, not missing.

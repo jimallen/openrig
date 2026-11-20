@@ -169,7 +169,7 @@ function judgeIo(over: Record<string, { mode?: number; uid?: number } | "missing
   return {
     lstat: stats,
     stat: stats,
-    realpath: (p) => { if (over[p] === "missing") throw new Error("ENOENT"); return p; },
+    realpath: (p) => { if (over[p] === "missing") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" }); return p; },
     uid: () => ME,
     tempRoots: () => [],
   };
@@ -234,6 +234,14 @@ describe("the skill catalog root (workspaces-n31): judged by the rule a skill lo
     });
     // Outside that home, the same folder is judged and fails.
     expect(judgeCatalogRoot("/h/.openrig/skills", judgeIo({ "/h/.openrig/skills": { mode: 0o775 } }), "/h/other-home").status).toBe("fail");
+  });
+
+  it("verify-sec2 F2: a catalog root inside the OpenRig home is not judged to choose its message (no folder of it is inspected)", () => {
+    const base = judgeIo({ "/h/.openrig/skills": { mode: 0o775 } });
+    let inspected = 0;
+    const counting: PathJudgeIo = { ...base, lstat: (p) => { inspected += 1; return base.lstat(p); }, stat: (p) => { inspected += 1; return base.stat(p); } };
+    expect(judgeCatalogRoot("/h/.openrig/skills", counting, "/h/.openrig")).toMatchObject({ status: "pass" });
+    expect(inspected).toBe(0);
   });
 
   it("passes a catalog root that does not exist yet: nothing is read from it", () => {

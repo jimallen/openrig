@@ -9,7 +9,7 @@
 import nodePath from "node:path";
 import { untrustedPathProblem, type PathJudgeIo, type UntrustedRule } from "./codex-mcp-servers.js";
 import type { SpecSourceTrust } from "./recorded-spec-source-judge.js";
-import { CATALOG_ROOT_FIX, catalogRootProblem } from "./skill-catalog.js";
+import { CATALOG_ROOT_FIX, catalogRootVerdict } from "./skill-catalog.js";
 
 /** The part of a SpecSourceTrust the readiness check judges: the roots only. It never reads a spec, so it takes no SpecSourceFiles
  *  (workspaces-c2w). */
@@ -266,25 +266,24 @@ export function judgeSpecRoots(trust: SpecRootsTrust, io: PathJudgeIo): HostRead
  */
 export function judgeCatalogRoot(root: string, io: PathJudgeIo, openrigHome?: string): HostReadinessRow {
   const name = "skill_catalog_root";
-  const problem = catalogRootProblem(root, io, openrigHome);
-  if (problem) {
-    return {
-      name,
-      status: "fail",
-      message: "The managed skill catalog root is not protected, so a skill loadout reads nothing from it (catalog_root_unprotected).",
-      reason: problem,
-      fix: `${CATALOG_ROOT_FIX} Then run \`rig doctor\` again.`,
-    };
+  // One verdict, the one a loadout decides (verify-sec2 F2: a root inside the home is not judged, here either).
+  const verdict = catalogRootVerdict(root, io, openrigHome);
+  switch (verdict.kind) {
+    case "refused":
+      return {
+        name,
+        status: "fail",
+        message: "The managed skill catalog root is not protected, so a skill loadout reads nothing from it (catalog_root_unprotected).",
+        reason: verdict.why,
+        fix: `${CATALOG_ROOT_FIX} Then run \`rig doctor\` again.`,
+      };
+    case "inside_home":
+      return { name, status: "pass", message: `The managed skill catalog root ${root} is inside the OpenRig home, which OpenRig keeps private to you at every daemon start.` };
+    case "protected":
+      return { name, status: "pass", message: `The managed skill catalog root ${root} and every folder above it are yours or root's, and none is writable by group or others.` };
+    case "absent":
+      return { name, status: "pass", message: `The managed skill catalog root ${root} does not exist yet, so nothing is read from it.` };
   }
-  let exists = true;
-  try { io.realpath(root); } catch { exists = false; }
-  // Not judged because it resolves inside the OpenRig home (CoS ruling (A)): say so, rather than claim the chain was judged.
-  if (exists && openrigHome !== undefined && catalogRootProblem(root, io) !== null) {
-    return { name, status: "pass", message: `The managed skill catalog root ${root} is inside the OpenRig home, which OpenRig keeps private to you at every daemon start.` };
-  }
-  return exists
-    ? { name, status: "pass", message: `The managed skill catalog root ${root} and every folder above it are yours or root's, and none is writable by group or others.` }
-    : { name, status: "pass", message: `The managed skill catalog root ${root} does not exist yet, so nothing is read from it.` };
 }
 
 /** The remedy for each kind of finding. A location finding (a git work tree, a seat workspaces folder, temp) is never answered

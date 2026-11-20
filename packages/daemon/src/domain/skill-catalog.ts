@@ -359,17 +359,34 @@ export const CATALOG_ROOT_FIX = "Remove group and other write access from each f
  * Whether the managed skill catalog root could be changed by another user (workspaces-n31). The default root sits under the OpenRig home,
  * which instance-privacy narrows to 0700; a root configured anywhere else (skills.root, OPENRIG_SKILLS_ROOT) was judged by nothing. It is
  * now judged by the owner and mode half of the spec folder rule: every folder of its written and resolved paths, up to `/`, owned by you
- * or root and not writable by group or others. The location half does not apply: a catalog is a git work tree by design. A root that does
- * not exist is not a problem here (nothing is read from it). Null when protected; the reason otherwise.
+ * or root and not writable by group or others. The location half does not apply: a catalog is a git work tree by design.
  * Only a root that RESOLVES outside the OpenRig home is judged (CoS ruling (A)): inside it, instance-privacy (o9o.36) narrows the home to
  * 0700 at every daemon start. Real paths are compared, so a link inside the home that points outside counts as outside. With no home
  * given, every root is judged (fail closed).
+ * The verdict is decided ONCE per run and every reader honours it (verify-sec2 F1): a root that does not exist (ENOENT) is `absent`, and
+ * NO catalog is read in that run, even if one appears at that path a moment later; any other error resolving it refuses, named.
  */
-export function catalogRootProblem(catalogRoot: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string): string | null {
+export type CatalogRootVerdict =
+  | { kind: "absent" }
+  | { kind: "inside_home" }
+  | { kind: "protected" }
+  | { kind: "refused"; why: string };
+
+export function catalogRootVerdict(catalogRoot: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string): CatalogRootVerdict {
   let real: string;
-  try { real = io.realpath(catalogRoot); } catch { return null; }
-  if (openrigHome !== undefined && insideRealHome(real, openrigHome, io)) return null;
-  return unprotectedChainProblem(catalogRoot, "the managed skill catalog root", nodePath.resolve(catalogRoot), real, io)?.why ?? null;
+  try { real = io.realpath(catalogRoot); } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") return { kind: "absent" };
+    return { kind: "refused", why: `the managed skill catalog root ${catalogRoot} cannot be resolved (${code ?? "unreadable"})` };
+  }
+  if (openrigHome !== undefined && insideRealHome(real, openrigHome, io)) return { kind: "inside_home" };
+  const why = unprotectedChainProblem(catalogRoot, "the managed skill catalog root", nodePath.resolve(catalogRoot), real, io)?.why;
+  return why ? { kind: "refused", why } : { kind: "protected" };
+}
+
+/** The refusal for a refused verdict, in one wording for every reader. */
+export function catalogRootRefusal(verdict: Extract<CatalogRootVerdict, { kind: "refused" }>, catalogRoot: string): SkillCatalogFailure {
+  return { code: "catalog_root_unprotected", message: `${verdict.why}. ${CATALOG_ROOT_FIX}`, path: catalogRoot };
 }
 
 /** Whether the real path `real` lies at or below the OpenRig home's real path (a home that does not resolve holds nothing). */
@@ -391,19 +408,21 @@ export function resolveSkillLoadout(input: {
   pathJudgeIo?: PathJudgeIo;
   /** The OpenRig home (workspaces-n31): a root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
+  /** The verdict a caller already decided for this run (workspaces-n31, verify-sec2 F1): honoured, never decided again. */
+  rootVerdict?: CatalogRootVerdict;
 }): ResolveSkillLoadoutResult {
-  // workspaces-n31: nothing is read from a catalog root another user could change, not even catalog.yaml.
-  const unprotected = catalogRootProblem(input.catalogRoot, input.pathJudgeIo, input.openrigHome);
-  if (unprotected) {
-    return { ok: false, errors: [{ code: "catalog_root_unprotected", message: `${unprotected}. ${CATALOG_ROOT_FIX}`, path: input.catalogRoot }] };
-  }
+  // workspaces-n31: nothing is read from a catalog root another user could change, not even catalog.yaml; and a root decided absent is
+  // never read in this run, even if one appears there afterwards.
+  const verdict = input.rootVerdict ?? catalogRootVerdict(input.catalogRoot, input.pathJudgeIo, input.openrigHome);
+  if (verdict.kind === "refused") return { ok: false, errors: [catalogRootRefusal(verdict, input.catalogRoot)] };
+  const absent = verdict.kind === "absent";
   const errors: SkillCatalogFailure[] = [];
   let system: string[] = [];
   let project: string[] = [];
   const projectSelectionDeclared = input.projectSkills !== undefined
     || (input.projectRoot !== undefined && existsSync(nodePath.join(input.projectRoot, "project.yaml")));
   try {
-    system = input.systemSkills ?? readSystemSkillSelection(input.catalogRoot);
+    system = input.systemSkills ?? (absent ? [] : readSystemSkillSelection(input.catalogRoot));
     project = input.projectSkills ?? (input.projectRoot ? readProjectSkillSelection(input.projectRoot) : []);
     readStringList(system, "system skill selection");
     readStringList(input.topologySkills ?? [], "topology skill selection");
@@ -424,7 +443,7 @@ export function resolveSkillLoadout(input: {
     }
   }
 
-  const catalogManifestExists = existsSync(nodePath.join(input.catalogRoot, "catalog.yaml"));
+  const catalogManifestExists = !absent && existsSync(nodePath.join(input.catalogRoot, "catalog.yaml"));
   const catalogRequired = system.length > 0 || project.length > 0 || (!input.allowMissingTopology && selected.size > 0);
   if (!catalogManifestExists && !catalogRequired) {
     return {
@@ -440,6 +459,10 @@ export function resolveSkillLoadout(input: {
     };
   }
 
+  if (absent) {
+    // Decided absent for this run: the same answer scanCatalog gives a missing root, without looking again.
+    return { ok: false, errors: [{ code: "catalog_unavailable", message: `managed skill catalog root does not exist: ${input.catalogRoot}`, path: input.catalogRoot }] };
+  }
   let catalog: ReturnType<typeof scanCatalog>;
   try {
     catalog = scanCatalog(input.catalogRoot);
