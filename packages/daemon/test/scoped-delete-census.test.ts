@@ -17,6 +17,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { scanDeletes } from "./helpers/scoped-delete-census.js";
+import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const PACKAGES = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -43,13 +44,13 @@ const NON_CODE = /\.(md|ya?ml|json|txt|base64|css)$/;
 /** Code in another language, read by hand (verify-sec, part 2 #3): none deletes recursively. */
 const OTHER_LANGUAGE: Record<string, string> = {
   "daemon/test/fixtures/rig-here-scheme.py": "deletes nothing",
-  "daemon/test/helpers/delivery-seat.py": "only os.remove of its own single marker files under its base directory (no tree delete)",
-  "daemon/test/helpers/pty-hangup.py": "deletes nothing",
+  "daemon/test/helpers/delivery-seat.py": "only os.remove of its own single marker files under its base directory (no tree delete); its subprocess bridge runs `node <relay>`, where both come from argv: the callers (delivery-review.real.test.ts, cross-host-messages.real.test.ts) pass process.execPath and assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, whose deletes are non-recursive rmSync(..., { force: true }) of single files (read by hand: assets/ is not a census root)",
+  "daemon/test/helpers/pty-hangup.py": "deletes nothing itself; its os.execvp bridge runs the command its argv names, and its one caller (pda-of98-restart-wait.test.ts) passes process.execPath --import tsx src/adapters/pda-runner.ts, a source this census reads",
   "daemon/test/helpers/inotify-enospc-shim.c": "deletes nothing",
 };
 
 /** Reads one tree's sources and returns the unprovable recursive deletes by key, the files read, and the provable keys. */
-function census(sub: "src" | "test"): { unprovable: Record<string, number>; files: number; provable: string[]; single: Record<string, number>; recursive: number } {
+function census(sub: "src" | "test"): { unprovable: Record<string, number>; files: number; provable: string[]; single: Record<string, number>; recursive: number; tampering: Record<string, string[]> } {
   // Fail closed (verify-sec F5): every package (a folder of packages/ with a package.json) has this tree, read without error and
   // yielding files; a root that cannot be read throws here instead of dropping out.
   const packages = readdirSync(PACKAGES, { withFileTypes: true }).filter((e) => e.isDirectory() && existsSync(join(PACKAGES, e.name, "package.json"))).map((e) => e.name);
@@ -71,8 +72,24 @@ function census(sub: "src" | "test"): { unprovable: Record<string, number>; file
   const single = Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle]));
   // CoS ruling 3: eval and Function / new Function are refused in product sources (none existed when this was added).
   if (sub === "src") expect(scans.filter((x) => x.scan.dynamicCode > 0).map((x) => x.file), "eval / new Function in product sources").toEqual([]);
-  return { unprovable, files: files.length, provable: found.filter((x) => x.provable).map((x) => x.key), single, recursive: found.length };
+  const tampering = Object.fromEntries(scans.filter((x) => x.scan.tampering.length > 0).map((x) => [x.file, x.scan.tampering]));
+  return { unprovable, files: files.length, provable: found.filter((x) => x.provable).map((x) => x.key), single, recursive: found.length, tampering };
 }
+/**
+ * Test code that may replace a provenance function (a module mock, a spy, a write, or the module handed on), by file, with why the
+ * provenance the census trusts still holds in every module that file loads (verify-sec, part 2 second review F1). In the file itself a
+ * replaced function is never trusted; a module the test loads cannot see the mock, so each one is a decision recorded here.
+ */
+const TAMPERING_TESTS: Record<string, { sites: string[]; why: string }> = {
+  "cli/test/bootstrap-source-paths.test.ts": { sites: ["spyOn(<path>, \"resolve\"): path.resolve"], why: "the spy answers path.win32.resolve only for the one-argument call naming the fixture's rig.yaml (a file path, never a temp root) and passes every other call to the real resolve; the test also asserts that branch was never taken" },
+  "daemon/test/codex-skill-projection.test.ts": { sites: ["a path module value handed on (buildPlan.call( { deps: { fsOps, rigRepo: { getRigClaudeMana): path.*"], why: "Node's path is handed to buildPlan as its path dependency, which reads it; nothing in daemon/src writes a member of a path binding (no `nodePath.x =` or `nodePath[...]` anywhere)" },
+  "daemon/test/helpers/delivery-relay-pause.cjs": { sites: ["a fs module value handed on (link.call(fs, from, to)): fs.*"], why: "a --require preload for the relay child: it replaces only fs.linkSync (not a provenance function) and calls the saved original with fs as `this`" },
+  "daemon/test/helpers/relay-crash-preload.cjs": { sites: ["a fs module value handed on (link.call(fs, from, to)): fs.*"], why: "a --require preload for the relay child: it replaces only fs.linkSync (not a provenance function) and calls the saved original with fs as `this`" },
+  "daemon/test/hermetic-env-setup-failure.test.ts": { sites: ["mock(\"node:fs\") replaces mkdtempSync: fs.mkdtempSync"], why: "the mock's mkdtempSync calls the real one and returns its result unchanged (it records the directory to check its removal)" },
+  "daemon/test/project-catalog-root-depth.test.ts": { sites: ["mock(\"node:fs\") replaces realpathSync: fs.realpathSync"], why: "the mock's realpathSync returns its argument only for the fixture's fake paths (/, /ws, /a and under them) and calls the real one for every other path, so the realpath of a mkdtemp root is the real one" },
+  "daemon/test/replace-file.test.ts": { sites: ["spyOn(<fs>, \"mkdtempSync\"): fs.mkdtempSync"], why: "the spies only throw (the staging failure under test): a replaced mkdtempSync never yields a path; this file's own afterEach delete is listed above" },
+};
+
 const counts = (list: Record<string, { count: number }>): Record<string, number> => Object.fromEntries(Object.entries(list).map(([k, { count }]) => [k, count]));
 
 const JIM_WORKSPACE = "Jim, 2026-11-19: workspace items are deletable by rm/delete/prune; targets are always <root>/<name> from a symlink-skipping scan";
@@ -229,6 +246,8 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/proof-source-watcher-evidence.test.ts|it(callback)|path.join(tree, `d${i}`)": { count: 1, why: "tree = <h.root>/churn, h.root a mkdtemp root of this file" },
   "daemon/test/restore-check-plan-seat-cwd.test.ts|downedWith|path.join(project, \".workspaces\")": { count: 1, why: "inside <h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
   "daemon/test/restore-check-plan-seat-cwd.test.ts|it(callback)|project": { count: 1, why: "<h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
+  "daemon/test/replace-file.test.ts|afterEach(callback)|root": { count: 1, why: "root = fs.mkdtempSync(...) in beforeEach; it is listed because this file spies on fs.mkdtempSync (the spy only throws, so it never yields a path), and a mock, spy or write of a provenance function makes it unprovable in that file (verify-sec, part 2 second review F1)" },
+  "daemon/test/runtime-probe-bound.test.ts|it(callback)|path.join(fake.dir, \"hangy\")": { count: 1, why: "spawns the fake runtime fakeRuntime wrote into its own fixtureDir (mkTemp); the script only records its pid, starts a sleeping child and appends to its log: it deletes nothing. Its command word is not a literal, so it is listed (CoS ruling 2)" },
   "daemon/test/rig-spec-source-cli.integration.test.ts|afterAll(callback)|ctx.base": { count: 1, why: "makeTrustedBase (helpers/trusted-scaffold.ts) returns a mkdtemp dir" },
   "daemon/test/rsi-health-finding-wake.test.ts|it(callback)|path": { count: 1, why: "cleanup holds knownFixesPath(OPENRIG_HOME), a folder under the fixture home; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
   "daemon/test/runner-interrupt-orphans.real.test.ts|afterEach(callback)|row.root": { count: 1, why: "the private core root the test's runner made and reported in its meta file" },
@@ -372,26 +391,33 @@ const SINGLE_SRC: Record<string, number> = {
 
 describe("a recursive delete of a computed path deletes only what its caller made (workspaces-42t)", () => {
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
-    const { unprovable, files, provable, single, recursive } = census("src");
+    const { unprovable, files, provable, single, recursive, tampering } = census("src");
     expect(unprovable).toEqual(counts(LISTED_SRC));
+    expect(tampering, "product code that may replace a provenance function (verify-sec, part 2 second review F1)").toEqual({});
     expect(single, "non-recursive forced deletes, by file (verify-sec F2: kept in the global census)").toEqual(SINGLE_SRC);
     // Positive controls: the census reads the product tree (well over a thousand files) and finds provable deletes in it, so an
     // exact list cannot come from a census that read nothing.
     expect(files).toBeGreaterThan(1000);
     expect(provable.length, JSON.stringify(provable)).toBeGreaterThanOrEqual(10);
     expect({ recursive, provable: provable.length }, "recursive deletes in the product trees, and how many are provable (verify-sec, part 2 #4)").toEqual({ recursive: 101, provable: 15 });
-  });
+  }, 20_000 * MAX_LOAD_SCALE); // CPU-bound: it parses and walks every source, so its time grows with the host's load (the c2q convention)
 
   it("test sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
-    const { unprovable, files, provable, single, recursive } = census("test");
+    const { unprovable, files, provable, single, recursive, tampering } = census("test");
     expect(unprovable).toEqual(counts(LISTED_TESTS));
+    expect(tampering, "test code that may replace a provenance function, by file").toEqual(Object.fromEntries(Object.entries(TAMPERING_TESTS).map(([f, { sites }]) => [f, sites])));
     expect(single, "non-recursive forced deletes in the test trees, by file").toEqual(SINGLE_TESTS);
     expect(files).toBeGreaterThan(2000);
     // The totals, pinned (verify-sec, part 2 #4): a new recursive delete in a test, provable or not, moves them.
-    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1545, provable: 1324 });
-  });
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1548, provable: 1325 });
+  }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
-  const keyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", body).recursive.map((d) => [d.target, d.provable]);
+  // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second
+  // review F1). The rows below the prelude's own were written against these names.
+  const PRELUDE = `import fs, { mkdtempSync, realpathSync, rmSync } from "node:fs"; import { mkdtemp, rm } from "node:fs/promises"; import { join, dirname, resolve } from "node:path"; import { vi } from "vitest";\n`;
+  const keyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", PRELUDE + body).recursive.map((d) => [d.target, d.provable]);
+  const rawKeyOf = (body: string): Array<[string, boolean]> => scanDeletes("row.ts", body).recursive.map((d) => [d.target, d.provable]);
+  const FS = `import { mkdtempSync, rmSync } from "node:fs"; `;
   it.each([
     ["a mkdtemp directory itself", `function f() { const dir = mkdtempSync(join(tmpdir(), "x-")); rmSync(dir, { recursive: true, force: true }); }`, [["dir", true]]],
     ["a literal path inside one", `function f() { const dir = fs.mkdtempSync(p); fs.rmSync(join(dir, "sub", "x"), { recursive: true }); }`, [[`join(dir, "sub", "x")`, true]]],
@@ -498,6 +524,65 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(keyOf(body)).toEqual(want);
   });
 
+  // verify-sec, part 2 second review F1: a provenance call (mkdtemp, realpath, join / resolve, dirname, vi.hoisted) counts only when its
+  // callee resolves to Node's (or vitest's) own function through an import or a const require; a helper only when its call resolves to
+  // that declaration. Each row writes its own imports.
+  it.each([
+    ["mkdtempSync with no import is not Node's", `const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a local mkdtempSync that returns the root", `function mkdtempSync(_: string) { return "/"; } const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["Node's mkdtempSync (control)", `@FS const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["Node's mkdtempSync under an alias (control)", `import { mkdtempSync as mk, rmSync } from "node:fs"; const d = mk(p); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["a mkdtempSync imported from a module that is not Node's", `import { mkdtempSync } from "./fake-fs.js"; import { rmSync } from "node:fs"; const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a namespace that is not Node's", `import * as fs from "memfs"; const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a local resolve that returns the root", `@FS const resolve = (_: string) => "/"; const d = resolve(mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["Node's resolve (control)", `@FS import { resolve } from "node:path"; const d = resolve(mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["a local realpathSync that returns the root", `@FS function realpathSync(_: string) { return "/"; } const d = realpathSync(mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["Node's realpathSync (control)", `@FS import { realpathSync } from "node:fs"; const d = realpathSync(mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["another object's realpathSync", `@FS const other = { realpathSync: (_: string) => "/" }; const d = other.realpathSync(mkdtempSync(p)); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["fs.realpathSync through Node's fs (control)", `import fs from "node:fs"; const d = fs.realpathSync(fs.mkdtempSync(p)); fs.rmSync(d, { recursive: true });`, [["d", true]]],
+    ["a local join", `@FS const join = (..._: string[]) => "/"; rmSync(join(mkdtempSync(p), "x"), { recursive: true });`, [[`join(mkdtempSync(p), "x")`, false]]],
+    ["Node's join (control)", `@FS import { join } from "node:path"; rmSync(join(mkdtempSync(p), "x"), { recursive: true });`, [[`join(mkdtempSync(p), "x")`, true]]],
+    ["a local dirname", `@FS import { join } from "node:path"; const dirname = (_: string) => "/"; const a = join(mkdtempSync(p), "home"); rmSync(dirname(a), { recursive: true });`, [["dirname(a)", false]]],
+    ["an import shadowed by a parameter", `@FS import { realpathSync } from "node:fs"; function f(realpathSync: (x: string) => string) { const d = realpathSync(mkdtempSync(p)); rmSync(d, { recursive: true }); }`, [["d", false]]],
+    ["an import shadowed in the block around the call", `@FS import { join } from "node:path"; function f() { { const join = (..._: string[]) => "/"; rmSync(join(mkdtempSync(p), "x"), { recursive: true }); } }`, [[`join(mkdtempSync(p), "x")`, false]]],
+    ["the same name declared in another block of the scope (fail closed)", `@FS import { join } from "node:path"; function f() { { const join = 1; void join; } rmSync(join(mkdtempSync(p), "x"), { recursive: true }); }`, [[`join(mkdtempSync(p), "x")`, false]]],
+    ["fs/promises through its namespace (control)", `import fsp from "node:fs/promises"; async function f() { const d = await fsp.mkdtemp(p); await fsp.rm(d, { recursive: true }); }`, [["d", true]]],
+    ["fs.promises through Node's fs (control)", `import fs from "node:fs"; async function f() { const d = await fs.promises.mkdtemp(p); fs.rmSync(d, { recursive: true }); }`, [["d", true]]],
+    ["a const require of Node's fs (control)", `const fs = require("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", true]]],
+    ["a let require (rebindable)", `let fs = require("node:fs"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a require that is not the global one", `function require(_: string) { return { mkdtempSync: (_p: string) => "/" }; } const fs = require("node:fs"); const d = fs.mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a helper shadowed where it is called", `@FS function mk() { return mkdtempSync(p); } function f() { const mk = () => "/"; const d = mk(); rmSync(d, { recursive: true }); }`, [["d", false]]],
+    ["the helper itself where it is called (control)", `@FS function mk() { return mkdtempSync(p); } function f() { const d = mk(); rmSync(d, { recursive: true }); }`, [["d", true]]],
+    ["a helper rebound later", `@FS function mk() { return mkdtempSync(p); } mk = () => "/"; const d = mk(); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["vi.hoisted on another vi", `@FS const vi = { hoisted: (_: () => string) => "/" }; const H = vi.hoisted(() => mkdtempSync(p)); rmSync(H, { recursive: true });`, [["H", false]]],
+    ["vi.hoisted from vitest (control)", `@FS import { vi } from "vitest"; const H = vi.hoisted(() => mkdtempSync(p)); rmSync(H, { recursive: true });`, [["H", true]]],
+    // A module the file mocks, spies on, writes or hands on may not be Node's function there (nor in what that test loads: pinned below).
+    ["a module mock that replaces mkdtempSync", `import { vi } from "vitest"; vi.mock("node:fs", async (o) => ({ ...(await o<object>()), mkdtempSync: () => "/" })); @FS const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a module mock that replaces something else (control)", `import { vi } from "vitest"; vi.mock("node:fs", async (o) => ({ ...(await o<object>()), existsSync: () => true })); @FS const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", true]]],
+    ["a module mock whose factory is not read", `import { vi } from "vitest"; vi.mock("node:fs", () => fake); @FS const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a module mock that replaces realpathSync under default", `import { vi } from "vitest"; vi.mock("node:fs", async (o) => { const a = await o<{ default: object }>(); return { ...a, default: { ...a.default, realpathSync: () => "/" } }; }); import fs from "node:fs"; const d = fs.realpathSync(fs.mkdtempSync(p)); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a mock of node:path that replaces join", `import { vi } from "vitest"; vi.mock("node:path", async (o) => ({ ...(await o<object>()), join: () => "/" })); @FS import { join } from "node:path"; rmSync(join(mkdtempSync(p), "x"), { recursive: true });`, [[`join(mkdtempSync(p), "x")`, false]]],
+    ["a spy on mkdtempSync", `import { vi } from "vitest"; import fs from "node:fs"; vi.spyOn(fs, "mkdtempSync"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    ["a spy on something else (control)", `import { vi } from "vitest"; import fs from "node:fs"; vi.spyOn(fs, "existsSync"); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", true]]],
+    ["a write to fs.mkdtempSync", `import fs from "node:fs"; fs.mkdtempSync = () => "/"; const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    ["Object.assign on fs", `import fs from "node:fs"; Object.assign(fs, patch); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    ["fs handed to a function that writes it", `import fs from "node:fs"; function patch(m: typeof fs) { m.mkdtempSync = () => "/"; } patch(fs); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    ["fs handed to a function that only reads it (control)", `import fs from "node:fs"; function read(m: typeof fs) { return m.existsSync("x"); } read(fs); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", true]]],
+    ["fs handed into an object", `import fs from "node:fs"; const deps = { fs }; use(deps); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", false]]],
+    // battery B11 survivors R7, R8, R12: each a missing row
+    ["a Node binding confined to another block", `@FS function join(..._: string[]) { return "/"; } function f() { { const { join } = require("node:path"); void join; } rmSync(join(mkdtempSync(p), "x"), { recursive: true }); }`, [[`join(mkdtempSync(p), "x")`, false]]],
+    ["a module-level block that shadows an imported name", `@FS import { join } from "node:path"; { const join = (..._: string[]) => "/"; rmSync(join(mkdtempSync(p), "x"), { recursive: true }); }`, [[`join(mkdtempSync(p), "x")`, false]]],
+    ["a module mock that spreads something other than the original", `import { vi } from "vitest"; vi.mock("node:fs", async () => ({ ...fake })); @FS const d = mkdtempSync(p); rmSync(d, { recursive: true });`, [["d", false]]],
+    ["fs as this of its own function (control)", `import fs from "node:fs"; const l = fs.linkSync.bind(fs); const d = fs.mkdtempSync(p); fs.rmSync(d, { recursive: true });`, [["d", true]]],
+  ] as const)("%s", (_name, body, want) => {
+    expect(rawKeyOf(body.replace("@FS ", FS))).toEqual(want);
+  });
+
+  it("reports a mock of node:path in a file that names no fs module (battery B11 survivor R18)", () => {
+    const body = `import { vi } from "vitest"; vi.mock("node:path", async (o) => ({ ...(await o<object>()), join: () => "/" }));`;
+    expect(scanDeletes("row.ts", body).tampering).toEqual(['mock("node:path") replaces join: path.join']);
+  });
+
   it("names a delete by its file, enclosing function and target (no line), so a move does not stale the list", () => {
     const body = `class Store { wipe(seat: string) { fs.rmSync(this.dir(seat), { recursive: true, force: true }); } }\nconst x = { removeDir: (p: string) => fs.rmSync(p, { recursive: true }) };`;
     expect(scanDeletes("a.ts", body).recursive.map((d) => d.key)).toEqual(["a.ts|Store.wipe|this.dir(seat)", "a.ts|removeDir|p"]);
@@ -510,8 +595,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(scanDeletes("a.ts", `const Fn = Function; new Fn("return 1");`).dynamicCode).toBe(1);
     expect(scanDeletes("a.ts", `obj.eval("1"); const f = x.Function;`).dynamicCode).toBe(0); // a member named eval or Function is not the global
     // a literal rm -f of one file is a single forced delete, not a tree one (verify-sec F2)
-    expect(scanDeletes("a.ts", `execFileSync("rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0 });
-    expect(scanDeletes("a.ts", `execFileSync("/bin/rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0 }); // a path to rm is rm
+    expect(scanDeletes("a.ts", `execFileSync("rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0, tampering: [] });
+    expect(scanDeletes("a.ts", `execFileSync("/bin/rm", ["-f", "/tmp/x.sock"]);`)).toEqual({ recursive: [], forcedSingle: 1, dynamicCode: 0, tampering: [] }); // a path to rm is rm
     // every word literal: --recursive alone decides it
     expect(scanDeletes("a.ts", `execFileSync("rm", ["--recursive", "/tmp/x"]);`).recursive.map((d) => d.provable)).toEqual([false]);
   });

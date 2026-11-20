@@ -23,6 +23,8 @@ export interface DeleteCensus {
   forcedSingle: number;
   /** eval(...) and Function / new Function(...) occurrences: refused in product sources (CoS ruling 3). */
   dynamicCode: number;
+  /** What in this file may replace a trusted provenance function (a module mock, a spy, a write, a module value handed on). */
+  tampering: string[];
 }
 
 const FS_DELETES = new Set(["rmSync", "rm", "rmdirSync", "rmdir"]);
@@ -33,9 +35,17 @@ const FS_MODULES = /^(node:)?fs(\/promises)?$/;
 const CHILD_PROCESS = /^(node:)?child_process$/;
 const DELETE_MODULES = /^(rimraf|trash|del)$/;
 const CP_FUNCTIONS = new Set([...SPAWNS, "fork"]);
-const MKDTEMP = new Set(["mkdtempSync", "mkdtemp"]);
-const JOINS = new Set(["join", "resolve"]);
-const REALPATH = new Set(["realpathSync", "realpath", "resolve"]);
+/** Path provenance: a call counts only when it IS Node's function (verify-sec, part 2 second review F1), by `<module>.<name>`. */
+const PATH_MODULES = /^(node:)?path(\/posix)?$/;
+const MKDTEMP = new Set(["fs.mkdtempSync", "fs.mkdtemp"]);
+const JOINS = new Set(["path.join", "path.resolve"]);
+const REALPATH = new Set(["fs.realpathSync", "fs.realpath", "path.resolve"]);
+const DIRNAME = "path.dirname";
+/** Every function name the provenance rules trust, per module: a mock or a write that may replace one is tampering. */
+const PROVENANCE_NAMES: Record<"fs" | "path", Set<string>> = {
+  fs: new Set(["mkdtempSync", "mkdtemp", "realpathSync", "realpath"]),
+  path: new Set(["join", "resolve", "dirname"]),
+};
 
 const calleeName = (call: ts.CallExpression): string => ts.isIdentifier(call.expression) ? call.expression.text
   : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : "";
@@ -349,40 +359,49 @@ function identifierMade(at: ts.Node, name: string, ctx: Ctx, seen: Memo): boolea
   });
 }
 
-/** The function named `name` in `source` (a declaration or a const holding an arrow or function expression), exported or not. */
-function findFunction(source: ts.SourceFile, name: string): ts.FunctionLikeDeclaration | null {
-  let found: ts.FunctionLikeDeclaration | null = null;
-  const look = (c: ts.Node): void => {
-    if (found) return;
-    if (ts.isFunctionDeclaration(c) && c.name?.text === name && c.body) found = c;
-    else if (ts.isVariableDeclaration(c) && ts.isIdentifier(c.name) && c.name.text === name && c.initializer) {
-      const f = bare(c.initializer);
-      if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) found = f;
-    }
-    ts.forEachChild(c, look);
-  };
-  look(source);
-  return found;
+/**
+ * The function a declaration name binds, when nothing can rebind it: `function f() {...}` never assigned, or `const f = () => ...` /
+ * `const f = function ...`. Null for any other declaration (verify-sec, part 2 second review: a helper is the one its call resolves to).
+ */
+const declaredFunctions = new WeakMap<ts.Identifier, ts.FunctionLikeDeclaration | null>();
+function functionOfDeclaration(id: ts.Identifier): ts.FunctionLikeDeclaration | null {
+  if (!declaredFunctions.has(id)) declaredFunctions.set(id, functionOfDeclarationUncached(id));
+  return declaredFunctions.get(id) ?? null;
+}
+function functionOfDeclarationUncached(id: ts.Identifier): ts.FunctionLikeDeclaration | null {
+  const p = id.parent;
+  if (ts.isFunctionDeclaration(p) && p.name === id && p.body) {
+    const values = valuesOf(declarationScope(id).scope, id.text);
+    return values !== null && values.length === 0 ? p : null; // `f = other` would rebind it
+  }
+  if (ts.isVariableDeclaration(p) && p.name === id && p.initializer && (p.parent.flags & ts.NodeFlags.Const) !== 0) {
+    const f = bare(p.initializer);
+    if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) return f;
+  }
+  return null;
 }
 
-/** Where `name` comes from: this file's own function, or the function a relative import names in its module. */
-function resolveFunction(name: string, ctx: Ctx): { fn: ts.FunctionLikeDeclaration; ctx: Ctx } | null {
-  const own = findFunction(ctx.source, name);
+/**
+ * The function a call of `callee` runs: the declaration the name resolves to in this file, or, for a named import from a relative module,
+ * that module's one top-level declaration of the imported name. Null when the name resolves to anything else, or ambiguously.
+ */
+function resolveFunction(callee: ts.Identifier, ctx: Ctx): { fn: ts.FunctionLikeDeclaration; ctx: Ctx } | null {
+  const d = bindingsOf(ctx.source).resolve(callee);
+  if (d === null || d === "global") return null;
+  const own = functionOfDeclaration(d);
   if (own) return { fn: own, ctx };
-  if (!ctx.abs) return null;
-  for (const st of ctx.source.statements) {
-    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !st.moduleSpecifier.text.startsWith(".")) continue;
-    const named = st.importClause?.namedBindings;
-    if (!named || !ts.isNamedImports(named)) continue;
-    const spec = named.elements.find((e) => e.name.text === name);
-    if (!spec) continue;
-    const abs = nodePath.resolve(nodePath.dirname(ctx.abs), st.moduleSpecifier.text);
-    for (const cand of [abs.replace(/\.js$/, ".ts"), abs.replace(/\.js$/, ".tsx"), abs.replace(/\.mjs$/, ".mts"), abs, `${abs}.ts`]) {
-      const source = ctx.load(cand);
-      if (!source) continue;
-      const fn = findFunction(source, (spec.propertyName ?? spec.name).text);
-      return fn ? { fn, ctx: { source, abs: cand, load: ctx.load } } : null;
-    }
+  const spec = d.parent;
+  if (!ctx.abs || !ts.isImportSpecifier(spec) || spec.isTypeOnly) return null;
+  const st = spec.parent.parent.parent;
+  if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !st.moduleSpecifier.text.startsWith(".")) return null;
+  const imported = (spec.propertyName ?? spec.name).text;
+  const abs = nodePath.resolve(nodePath.dirname(ctx.abs), st.moduleSpecifier.text);
+  for (const cand of [abs.replace(/\.js$/, ".ts"), abs.replace(/\.js$/, ".tsx"), abs.replace(/\.mjs$/, ".mts"), abs, `${abs}.ts`]) {
+    const source = ctx.load(cand);
+    if (!source) continue;
+    const top = bindingsOf(source).declarations(imported).filter((x) => x.scope === source);
+    const fn = top.length === 1 ? functionOfDeclaration(top[0]!.id) : null;
+    return fn ? { fn, ctx: { source, abs: cand, load: ctx.load } } : null;
   }
   return null;
 }
@@ -402,11 +421,11 @@ function returnsOf(fn: ts.FunctionLikeDeclaration): ts.Expression[] | null {
   return bareReturn || out.length === 0 ? null : out;
 }
 
-/** Whether every value `fnName(...)` returns is a made directory, or (with `prop`) an object whose `prop` is one. */
-function helperMade(fnName: string, prop: string | null, ctx: Ctx, seen: Memo): boolean {
-  const r = resolveFunction(fnName, ctx);
+/** Whether every value `callee(...)` returns is a made directory, or (with `prop`) an object whose `prop` is one. */
+function helperMade(callee: ts.Identifier, prop: string | null, ctx: Ctx, seen: Memo): boolean {
+  const r = resolveFunction(callee, ctx);
   if (!r) return false;
-  const key = `fn:${r.ctx.abs}:${fnName}:${prop}`;
+  const key = `fn:${r.ctx.abs}:${r.fn.pos}:${prop}`;
   return memo(seen, key, () => {
     const returns = returnsOf(r.fn);
     if (!returns) return false;
@@ -430,7 +449,7 @@ function propertyMade(e: ts.Expression, prop: string, ctx: Ctx, seen: Memo): boo
     if (ts.isShorthandPropertyAssignment(last)) return identifierMade(last.name, last.name.text, ctx, seen);
     return false;
   }
-  if (ts.isCallExpression(x) && ts.isIdentifier(x.expression)) return helperMade(x.expression.text, prop, ctx, seen);
+  if (ts.isCallExpression(x) && ts.isIdentifier(x.expression)) return helperMade(x.expression, prop, ctx, seen);
   if (ts.isIdentifier(x)) {
     if (!objectOnlyRead(x, x.text)) return false; // a property written after the object was made: not traced
     const scope = declaringScope(x, x.text);
@@ -474,12 +493,372 @@ function classFieldMade(at: ts.Node, prop: string, ctx: Ctx, seen: Memo): boolea
   });
 }
 
+// ---- Call identity (verify-sec, part 2 second review F1): a provenance call counts only when it resolves to Node's own function.
+
+type ProvenanceModule = "fs" | "path" | "vitest";
+const provenanceModule = (spec: string): ProvenanceModule | null =>
+  FS_MODULES.test(spec) ? "fs" : PATH_MODULES.test(spec) ? "path" : spec === "vitest" ? "vitest" : null;
+
+/** A binding of a module the provenance rules read: the module itself (a namespace, default or `promises` / `posix` object) or one function. */
+type Binding = { kind: "module"; mod: ProvenanceModule } | { kind: "fn"; mod: ProvenanceModule; name: string };
+
+interface FileBindings {
+  /** Declaration name -> the binding it makes. Only imports and `const` declarations of require / import(...) are bindings. */
+  bindings: Map<ts.Identifier, Binding>;
+  resolve: (ref: ts.Identifier) => ts.Identifier | "global" | null;
+  /** Every declaration of `name` in the file, with its scope. */
+  declarations: (name: string) => Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>;
+}
+
+/** Nodes that start a scope for the declarations the resolver tracks (function scope; block scope is checked separately). */
+const isScopeNode = (n: ts.Node): boolean => isFunctionLike(n) || ts.isSourceFile(n) || ts.isClassExpression(n);
+
+/** Whether `id` is the name a declaration binds (any kind that makes a value binding). */
+function isDeclarationName(id: ts.Identifier): boolean {
+  const p = id.parent;
+  return (ts.isVariableDeclaration(p) || ts.isParameter(p) || ts.isBindingElement(p) || ts.isFunctionDeclaration(p) || ts.isFunctionExpression(p)
+    || ts.isClassDeclaration(p) || ts.isClassExpression(p) || ts.isEnumDeclaration(p) || ts.isModuleDeclaration(p) || ts.isImportClause(p)
+    || ts.isNamespaceImport(p) || ts.isImportSpecifier(p) || ts.isImportEqualsDeclaration(p)) && (p as { name?: ts.Node }).name === id;
+}
+
+/** The scope a declaration name binds in, and the block it is confined to (null: the whole scope). */
+function declarationScope(id: ts.Identifier): { scope: ts.Node; block: ts.Node | null } {
+  const p = id.parent;
+  if (ts.isFunctionExpression(p) || ts.isClassExpression(p)) return { scope: p, block: null }; // its own name, seen inside it only
+  let decl: ts.Node = p;
+  while (ts.isBindingElement(decl) || ts.isObjectBindingPattern(decl) || ts.isArrayBindingPattern(decl)) decl = decl.parent;
+  if (ts.isParameter(decl)) return { scope: decl.parent, block: null };
+  const scope = ts.findAncestor(ts.isFunctionDeclaration(p) || ts.isClassDeclaration(p) ? p.parent : decl, isScopeNode) ?? id.getSourceFile();
+  const list = ts.isVariableDeclaration(decl) ? decl.parent : undefined;
+  const blockScoped = (list && ts.isVariableDeclarationList(list) && (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0)
+    || ts.isClassDeclaration(p) || ts.isFunctionDeclaration(p) || (ts.isVariableDeclaration(decl) && ts.isCatchClause(decl.parent));
+  if (!blockScoped) return { scope, block: null };
+  const block = ts.findAncestor(decl.parent, (a) => ts.isBlock(a) || ts.isCaseBlock(a) || ts.isForStatement(a) || ts.isForOfStatement(a)
+    || ts.isForInStatement(a) || ts.isCatchClause(a) || isScopeNode(a)) ?? null;
+  return { scope, block: block === scope ? null : block };
+}
+
+/** The module a `require("m")` (require not redeclared) or `import("m")` call loads, awaited or not; null for anything else. */
+function requiredModule(e: ts.Expression, resolve: FileBindings["resolve"]): string | null {
+  const x = bare(e);
+  if (!ts.isCallExpression(x) || x.arguments.length !== 1 || !ts.isStringLiteral(x.arguments[0]!)) return null;
+  const viaRequire = ts.isIdentifier(x.expression) && x.expression.text === "require" && resolve(x.expression) === "global";
+  return viaRequire || x.expression.kind === ts.SyntaxKind.ImportKeyword ? x.arguments[0].text : null;
+}
+
+/** The module `e` evaluates to, when it is a binding of one (or `<fs>.promises`, `<path>.posix`, `require("m")`); null otherwise. */
+function moduleValue(e: ts.Expression, fb: FileBindings): ProvenanceModule | null {
+  const x = bare(e);
+  if (ts.isIdentifier(x)) {
+    const d = fb.resolve(x);
+    const b = d && d !== "global" ? fb.bindings.get(d) : undefined;
+    return b?.kind === "module" ? b.mod : null;
+  }
+  if (ts.isPropertyAccessExpression(x)) {
+    const inner = moduleValue(x.expression, fb);
+    return inner === "fs" && x.name.text === "promises" ? "fs" : inner === "path" && x.name.text === "posix" ? "path" : null;
+  }
+  const spec = requiredModule(x, fb.resolve);
+  return spec === null ? null : provenanceModule(spec);
+}
+
+/**
+ * The names a vi.mock / vi.doMock factory may replace in the module it mocks, or "*" when it cannot tell. Read: a function whose every
+ * return is an object literal of plain-named properties, spreading only the original module (the factory's first parameter called, or a
+ * const holding that call that is only ever read), with `default` read the same way one level down. Anything else is "*".
+ */
+function mockOverrides(factory: ts.Expression | undefined, spec: string, fb: FileBindings): Set<string> | "*" {
+  const f = factory ? bare(factory) : undefined;
+  if (!f || !(ts.isArrowFunction(f) || ts.isFunctionExpression(f))) return "*";
+  const original = f.parameters[0] && ts.isIdentifier(f.parameters[0].name) ? f.parameters[0].name.text : null;
+  /** The original module: the factory's first parameter called, or vi.importActual of the same module (vi from vitest). */
+  const isOriginalCall = (x: ts.Expression): boolean => {
+    const c = bare(x);
+    if (!ts.isCallExpression(c)) return false;
+    if (original !== null && ts.isIdentifier(c.expression) && c.expression.text === original) return c.arguments.length === 0;
+    const arg = c.arguments[0] ? bare(c.arguments[0]) : undefined;
+    return ts.isPropertyAccessExpression(c.expression) && c.expression.name.text === "importActual" && moduleValue(c.expression.expression, fb) === "vitest"
+      && c.arguments.length === 1 && !!arg && ts.isStringLiteralLike(arg) && arg.text === spec;
+  };
+  /** A const in the factory holding the original module, used only by member reads and calls, as a spread, or as `x.default`. */
+  const originalHolder = (id: ts.Identifier): boolean => {
+    const decl = findConst(f, id.text);
+    if (!decl || !decl.initializer || !isOriginalCall(decl.initializer)) return false;
+    let ok = true;
+    const look = (c: ts.Node): void => {
+      if (!ok) return;
+      if (ts.isIdentifier(c) && c.text === id.text && c !== decl.name) {
+        const p = c.parent;
+        const read = ts.isPropertyAccessExpression(p) && p.expression === c && writeKind(p).kind === "read";
+        if (!(read || ts.isSpreadAssignment(p) || ts.isSpreadElement(p) || ts.isTypeQueryNode(p) || ts.isQualifiedName(p))) ok = false;
+      }
+      ts.forEachChild(c, look);
+    };
+    look(f.body);
+    return ok;
+  };
+  const spreadOk = (x: ts.Expression, defaultLevel: boolean): boolean => {
+    const s = bare(x);
+    // one level down, `default` may spread the original's default or the original itself (a builtin's default holds the same functions)
+    if (defaultLevel && ts.isPropertyAccessExpression(s) && s.name.text === "default") return spreadOk(s.expression, false);
+    return isOriginalCall(s) || (ts.isIdentifier(s) && originalHolder(s));
+  };
+  const names = new Set<string>();
+  const read = (o: ts.Expression, defaultLevel: boolean): boolean => {
+    const x = bare(o);
+    if (!ts.isObjectLiteralExpression(x)) return false;
+    for (const p of x.properties) {
+      if (ts.isSpreadAssignment(p)) { if (!spreadOk(p.expression, defaultLevel)) return false; continue; }
+      const n = p.name && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : null;
+      if (n === null) return false; // computed
+      if (n === "default" && !defaultLevel) { if (!(ts.isPropertyAssignment(p) && read(p.initializer, true))) return false; continue; }
+      names.add(n);
+    }
+    return true;
+  };
+  const returns = returnsOf(f);
+  return returns && returns.every((r) => read(r, false)) ? names : "*";
+}
+
+/** The `const name = ...` declared in `fn` itself (nested functions aside), or null. */
+function findConst(fn: ts.Node, name: string): ts.VariableDeclaration | null {
+  let found: ts.VariableDeclaration | null = null;
+  const look = (c: ts.Node): void => {
+    if (found || (c !== fn && isFunctionLike(c))) return;
+    if (ts.isVariableDeclaration(c) && ts.isIdentifier(c.name) && c.name.text === name && (c.parent.flags & ts.NodeFlags.Const) !== 0) found = c;
+    ts.forEachChild(c, look);
+  };
+  ts.forEachChild(fn, look);
+  return found;
+}
+
+const fileBindings = new WeakMap<ts.SourceFile, FileBindings>();
+/** The provenance bindings of one source, built once per parse. */
+function bindingsOf(source: ts.SourceFile): FileBindings {
+  const cached = fileBindings.get(source);
+  if (cached) return cached;
+  // Every declaration name, by name, with its scope.
+  const decls = new Map<string, Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>>();
+  const withStatement = { found: false };
+  const gather = (n: ts.Node): void => {
+    if (ts.isWithStatement(n)) withStatement.found = true;
+    if (ts.isIdentifier(n) && isDeclarationName(n)) {
+      const list = decls.get(n.text) ?? [];
+      list.push({ id: n, ...declarationScope(n) });
+      decls.set(n.text, list);
+    }
+    ts.forEachChild(n, gather);
+  };
+  gather(source);
+  // name -> scope -> its declarations there
+  const byScope = new Map<string, Map<ts.Node, Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>>>();
+  for (const [name, list] of decls) {
+    const m = new Map<ts.Node, Array<{ id: ts.Identifier; scope: ts.Node; block: ts.Node | null }>>();
+    for (const d of list) m.set(d.scope, [...(m.get(d.scope) ?? []), d]);
+    byScope.set(name, m);
+  }
+  const resolve = (ref: ts.Identifier): ts.Identifier | "global" | null => {
+    if (withStatement.found) return null; // `with` makes every free name ambiguous
+    const scopes = byScope.get(ref.text);
+    if (!scopes) return "global";
+    for (let s: ts.Node | undefined = ref.parent; s; s = s.parent) {
+      const here = scopes.get(s);
+      if (!here) continue;
+      if (here.length > 1) return null; // declared twice in one scope (or in two blocks of it): fail closed
+      const { id, block } = here[0]!;
+      if (block && !(ref.pos >= block.pos && ref.end <= block.end)) return null; // confined to a block the reference is not in
+      return id;
+    }
+    return "global";
+  };
+  const fb: FileBindings = { bindings: new Map(), resolve, declarations: (name) => decls.get(name) ?? [] };
+
+  // Bindings: static imports, then const declarations of require(...) / import(...) and of `<fs>.promises` / `<path>.posix`.
+  for (const st of source.statements) {
+    if (!ts.isImportDeclaration(st) || !ts.isStringLiteral(st.moduleSpecifier) || !st.importClause || st.importClause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
+    const mod = provenanceModule(st.moduleSpecifier.text);
+    if (mod === null) continue;
+    const c = st.importClause;
+    if (c.name && mod !== "vitest") fb.bindings.set(c.name, { kind: "module", mod });
+    if (c.namedBindings && ts.isNamespaceImport(c.namedBindings) && mod !== "vitest") fb.bindings.set(c.namedBindings.name, { kind: "module", mod });
+    if (c.namedBindings && ts.isNamedImports(c.namedBindings)) for (const el of c.namedBindings.elements) {
+      if (el.isTypeOnly) continue;
+      const imported = (el.propertyName ?? el.name).text;
+      if (mod === "vitest") { if (imported === "vi") fb.bindings.set(el.name, { kind: "module", mod }); }
+      else if (mod === "fs" && imported === "promises") fb.bindings.set(el.name, { kind: "module", mod });
+      else fb.bindings.set(el.name, { kind: "fn", mod, name: imported });
+    }
+  }
+  const constDecls: ts.VariableDeclaration[] = [];
+  const consts = (n: ts.Node): void => {
+    if (ts.isVariableDeclaration(n) && n.initializer && (n.parent.flags & ts.NodeFlags.Const) !== 0) constDecls.push(n);
+    ts.forEachChild(n, consts);
+  };
+  consts(source);
+  for (let pass = 0; pass < 2; pass++) for (const d of constDecls) { // two passes: a binding made from one declared later
+    const mod = moduleValue(d.initializer!, fb);
+    if (mod === null || mod === "vitest") continue;
+    if (ts.isIdentifier(d.name)) fb.bindings.set(d.name, { kind: "module", mod });
+    else if (ts.isObjectBindingPattern(d.name)) for (const el of d.name.elements) {
+      if (el.dotDotDotToken || el.initializer || !ts.isIdentifier(el.name)) continue;
+      const imported = el.propertyName ? (ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName) ? el.propertyName.text : null) : el.name.text;
+      if (imported === null) continue;
+      fb.bindings.set(el.name, mod === "fs" && imported === "promises" ? { kind: "module", mod } : { kind: "fn", mod, name: imported });
+    }
+  }
+
+  fileBindings.set(source, fb);
+  return fb;
+}
+
+interface FileTampering {
+  /** `<mod>.<name>` or `<mod>.*` that a mock, a spy or a write in this file may replace: never trusted here. */
+  tampered: Set<string>;
+  /** What tampered with them, for the census's pinned list. */
+  tampering: string[];
+}
+const fileTampering = new WeakMap<ts.SourceFile, FileTampering>();
+/** What in one source may replace a trusted provenance function, built once per parse. */
+function tamperingOf(ctx: Ctx): FileTampering {
+  const source = ctx.source;
+  const cached = fileTampering.get(source);
+  if (cached) return cached;
+  const t: FileTampering = { tampered: new Set(), tampering: [] };
+  // Every binding, require and mock of fs or path names the module in a string literal: a file with none cannot tamper with them.
+  if (!/["'`](node:)?(fs|path)(\/promises|\/posix)?["'`]/.test(source.text)) { fileTampering.set(source, t); return t; }
+  const fb = bindingsOf(source);
+  // Tampering: a module mock, a spy, or a write on a module binding may replace a trusted function, here and in what this file loads.
+  const taint = (mod: "fs" | "path", name: string, what: string): void => {
+    t.tampered.add(`${mod}.${name}`);
+    t.tampering.push(`${what}: ${mod}.${name}`);
+  };
+  // Only these can be module values (moduleValue's three cases), so nothing else is resolved: a cheap filter, never a decision.
+  const names = new Set([...fb.bindings.keys()].map((id) => id.text));
+  const maybeModule = (e: ts.Expression): boolean => {
+    const x = bare(e);
+    if (ts.isIdentifier(x)) return names.has(x.text);
+    if (ts.isPropertyAccessExpression(x)) return x.name.text === "promises" || x.name.text === "posix";
+    return ts.isCallExpression(x) && ((ts.isIdentifier(x.expression) && x.expression.text === "require") || x.expression.kind === ts.SyntaxKind.ImportKeyword);
+  };
+  const look = (n: ts.Node): void => {
+    if (ts.isTypeNode(n)) return; // a type changes nothing at run time
+    if (ts.isCallExpression(n)) {
+      const callee = n.expression;
+      const method = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
+      const arg0 = n.arguments[0] ? bare(n.arguments[0]) : undefined;
+      if ((method === "mock" || method === "doMock") && arg0 && ts.isStringLiteralLike(arg0)) {
+        const mod = provenanceModule(arg0.text);
+        if (mod === "fs" || mod === "path") {
+          const over = mockOverrides(n.arguments[1], arg0.text, fb);
+          if (over === "*") taint(mod, "*", `${method}("${arg0.text}") factory not read`);
+          else for (const name of over) if (PROVENANCE_NAMES[mod].has(name)) taint(mod, name, `${method}("${arg0.text}") replaces ${name}`);
+        }
+      }
+    }
+    if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && maybeModule(n.expression) && writeKind(n).kind !== "read") {
+      const mod = moduleValue(n.expression, fb);
+      const name = ts.isPropertyAccessExpression(n) ? n.name.text : "*";
+      if ((mod === "fs" || mod === "path") && (name === "*" || PROVENANCE_NAMES[mod].has(name))) taint(mod, name, `a write to a ${mod} binding's member`);
+    }
+    // A module value (a binding, `<fs>.promises`, `<path>.posix`, require("m")) may only be read through a member, or aliased by a const
+    // (itself tracked). Handed to anything else (a spy, Object.assign, a function, an object, an export) it may be changed there.
+    if (ts.isExpression(n) && maybeModule(n) && ((ts.isIdentifier(n) && isReference(n)) || ts.isPropertyAccessExpression(n) || ts.isCallExpression(n))) {
+      const mod = moduleValue(n, fb);
+      if (mod === "fs" || mod === "path") {
+        let top: ts.Node = n;
+        while (ts.isParenthesizedExpression(top.parent) || ts.isAsExpression(top.parent) || ts.isNonNullExpression(top.parent)
+          || ts.isSatisfiesExpression(top.parent) || ts.isAwaitExpression(top.parent) || ts.isTypeAssertionExpression(top.parent)) top = top.parent;
+        const p = top.parent;
+        const member = (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === top;
+        const alias = ts.isVariableDeclaration(p) && p.initializer === top && (p.parent.flags & ts.NodeFlags.Const) !== 0
+          && (ts.isIdentifier(p.name) || ts.isObjectBindingPattern(p.name));
+        const spy = ts.isCallExpression(p) && p.arguments[0] === top && calleeName(p) === "spyOn";
+        const at = ts.isCallExpression(p) ? p.arguments.indexOf(top as ts.Expression) : -1;
+        // fs.link.bind(fs), fs.x.call(fs, ...): the module as `this` of its own function
+        const ownThis = at === 0 && ts.isCallExpression(p) && ts.isPropertyAccessExpression(p.expression) && ["bind", "call", "apply"].includes(p.expression.name.text)
+          && ts.isPropertyAccessExpression(p.expression.expression) && moduleValue(p.expression.expression.expression, fb) === mod;
+        // handed to a function (resolved by declaration) whose parameter only ever reads it
+        const reader = at >= 0 && !ownThis && ts.isCallExpression(p) && ts.isIdentifier(p.expression) && paramOnlyRead(p.expression, at, ctx, new Set());
+        if (spy) {
+          const m = p.arguments[1] ? bare(p.arguments[1]) : undefined;
+          if (!m || !ts.isStringLiteralLike(m)) taint(mod, "*", "spyOn with a computed name");
+          else if (PROVENANCE_NAMES[mod].has(m.text)) taint(mod, m.text, `spyOn(<${mod}>, "${m.text}")`);
+        } else if (!member && !alias && !ownThis && !reader && !ts.isTypeQueryNode(p)) taint(mod, "*", `a ${mod} module value handed on (${p.getText(source).replace(/\s+/g, " ").slice(0, 60)})`);
+      }
+    }
+    ts.forEachChild(n, look);
+  };
+  look(source);
+  fileTampering.set(source, t);
+  return t;
+}
+
+/**
+ * Whether argument `index` of a call of `callee` is only ever read inside the function the call resolves to: its parameter used only as
+ * `p.member` (not written), spread, in a type, or handed on to another parameter of this kind. A cycle proves nothing.
+ */
+function paramOnlyRead(callee: ts.Identifier, index: number, ctx: Ctx, seen: Set<string>): boolean {
+  const r = resolveFunction(callee, ctx);
+  const param = r?.fn.parameters[index];
+  if (!r || !param || param.dotDotDotToken || !ts.isIdentifier(param.name) || !r.fn.body) return false;
+  const key = `${r.ctx.abs}:${r.fn.pos}:${index}`;
+  if (seen.has(key)) return false;
+  seen.add(key);
+  const fb = bindingsOf(r.ctx.source); const name = param.name;
+  let ok = true;
+  const look = (c: ts.Node): void => {
+    if (!ok || ts.isTypeNode(c)) return;
+    if (ts.isIdentifier(c) && c.text === name.text && isReference(c) && fb.resolve(c) === name) {
+      let top: ts.Node = c;
+      while (ts.isParenthesizedExpression(top.parent) || ts.isAsExpression(top.parent) || ts.isNonNullExpression(top.parent) || ts.isSatisfiesExpression(top.parent)) top = top.parent;
+      const p = top.parent;
+      if ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === top) { if (writeKind(p).kind !== "read") ok = false; }
+      else if (ts.isSpreadAssignment(p) || ts.isSpreadElement(p) || ts.isTypeQueryNode(p)) { /* copied or typed: fs itself is unchanged */ }
+      else if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.arguments.indexOf(top as ts.Expression) >= 0) {
+        if (!paramOnlyRead(p.expression, p.arguments.indexOf(top as ts.Expression), r.ctx, seen)) ok = false;
+      } else ok = false;
+    }
+    ts.forEachChild(c, look);
+  };
+  look(r.fn.body);
+  return ok;
+}
+
+/** Whether `id` is a name that refers to a binding (not a declaration's name, a member or property name, or a label). */
+function isReference(id: ts.Identifier): boolean {
+  const p = id.parent;
+  if (isDeclarationName(id)) return false;
+  if ((ts.isPropertyAccessExpression(p) && p.name === id) || (ts.isQualifiedName(p) && p.right === id)) return false;
+  if ((ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p) || ts.isMethodDeclaration(p) || ts.isPropertySignature(p) || ts.isMethodSignature(p)
+    || ts.isGetAccessorDeclaration(p) || ts.isSetAccessorDeclaration(p) || ts.isEnumMember(p) || ts.isJsxAttribute(p)) && p.name === id) return false;
+  if ((ts.isImportSpecifier(p) || ts.isExportSpecifier(p) || ts.isBindingElement(p)) && p.propertyName === id) return false;
+  if (ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) return false;
+  return true;
+}
+
+/** `<module>.<name>` when `call` calls Node's own function through a binding this file makes, untampered; null for any other callee. */
+function nodeFunction(call: ts.CallExpression, ctx: Ctx): string | null {
+  const fb = bindingsOf(ctx.source);
+  const c = call.expression;
+  let mod: ProvenanceModule | null = null; let name = "";
+  if (ts.isIdentifier(c)) {
+    const d = fb.resolve(c);
+    const b = d && d !== "global" ? fb.bindings.get(d) : undefined;
+    if (b?.kind === "fn") { mod = b.mod; name = b.name; }
+  } else if (ts.isPropertyAccessExpression(c)) {
+    mod = moduleValue(c.expression, fb); name = c.name.text;
+  }
+  const t = tamperingOf(ctx);
+  if (mod === null || t.tampered.has(`${mod}.${name}`) || t.tampered.has(`${mod}.*`)) return null;
+  return `${mod}.${name}`;
+}
+
 /** Whether dirname(`p`) is a made directory: `p` is join(<made>, "<one name>"), directly or through a name only ever given such joins. */
 function parentIsMade(p: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   const oneName = (x: ts.Expression): boolean => staysInside(x) && !/[\\/]/.test((x as ts.StringLiteral).text);
   const isChildJoin = (x: ts.Expression): boolean => {
     const j = bare(x);
-    return ts.isCallExpression(j) && JOINS.has(calleeName(j)) && j.arguments.length === 2 && oneName(j.arguments[1]!) && madeValue(j.arguments[0]!, ctx, seen);
+    return ts.isCallExpression(j) && JOINS.has(nodeFunction(j, ctx) ?? "") && j.arguments.length === 2 && oneName(j.arguments[1]!) && madeValue(j.arguments[0]!, ctx, seen);
   };
   const x = bare(p);
   if (isChildJoin(x)) return true;
@@ -493,14 +872,14 @@ function parentIsMade(p: ts.Expression, ctx: Ctx, seen: Memo): boolean {
 function rootValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   const e = bare(v);
   if (ts.isCallExpression(e)) {
-    const name = calleeName(e);
-    if (MKDTEMP.has(name)) return true;
-    if (REALPATH.has(name)) return e.arguments.length === 1 && rootValue(e.arguments[0]!, ctx, seen);
+    const fn = nodeFunction(e, ctx);
+    if (fn !== null && MKDTEMP.has(fn)) return true;
+    if (fn !== null && REALPATH.has(fn)) return e.arguments.length === 1 && rootValue(e.arguments[0]!, ctx, seen);
     if (!ts.isIdentifier(e.expression)) return false;
     // a helper (this file, or a relative import) whose every return is the root itself
-    const r = resolveFunction(e.expression.text, ctx);
+    const r = resolveFunction(e.expression, ctx);
     if (!r) return false;
-    return memo(seen, `rootfn:${r.ctx.abs}:${e.expression.text}`, () => {
+    return memo(seen, `rootfn:${r.ctx.abs}:${r.fn.pos}`, () => {
       const returns = returnsOf(r.fn);
       return !!returns && returns.every((ret) => rootValue(ret, r.ctx, seen));
     });
@@ -520,7 +899,7 @@ function madeValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   if (e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === "undefined")) return true;
   if ((ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) && e.text === "") return true; // "": a forced delete of it removes nothing
   if (ts.isIdentifier(e)) return identifierMade(e, e.text, ctx, seen);
-  if (ts.isCallExpression(e) && JOINS.has(calleeName(e)) && e.arguments.length >= 2) {
+  if (ts.isCallExpression(e) && JOINS.has(nodeFunction(e, ctx) ?? "") && e.arguments.length >= 2) {
     const [base, ...rest] = e.arguments;
     return madeValue(base!, ctx, seen) && rest.every(staysInside); // a literal path inside a made directory
   }
@@ -530,20 +909,21 @@ function madeValue(v: ts.Expression, ctx: Ctx, seen: Memo): boolean {
   }
   if (ts.isCallExpression(e)) {
     const name = calleeName(e);
-    if (MKDTEMP.has(name)) return true;
-    if (name === "hoisted" && e.arguments.length === 1) { // vi.hoisted(() => ...) returns what its callback returns
+    const fn = nodeFunction(e, ctx);
+    if (fn !== null && MKDTEMP.has(fn)) return true;
+    if (fn === "vitest.hoisted" && e.arguments.length === 1) { // vi.hoisted(() => ...) returns what its callback returns
       const fn = bare(e.arguments[0]!);
       if (ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) { const rets = returnsOf(fn); return !!rets && rets.every((r) => madeValue(r, ctx, seen)); }
       return false;
     }
-    if (name === "dirname" && e.arguments.length === 1) return parentIsMade(e.arguments[0]!, ctx, seen);
+    if (fn === DIRNAME && e.arguments.length === 1) return parentIsMade(e.arguments[0]!, ctx, seen);
     // the made directory itself, resolved; a path joined under it may be a link out of it (verify-sec, part 2 #1)
-    if (REALPATH.has(name) && e.arguments.length === 1) return rootValue(e.arguments[0]!, ctx, seen);
+    if (fn !== null && REALPATH.has(fn) && e.arguments.length === 1) return rootValue(e.arguments[0]!, ctx, seen);
     if (ts.isPropertyAccessExpression(e.expression) && ["pop", "shift"].includes(name) && e.arguments.length === 0) {
       const src = arraySource(e.expression.expression);
       return src !== null && arrayElementsMade(src, src.text, ctx, seen);
     }
-    if (ts.isIdentifier(e.expression)) return helperMade(e.expression.text, null, ctx, seen);
+    if (ts.isIdentifier(e.expression)) return helperMade(e.expression, null, ctx, seen);
     return false;
   }
   if (ts.isPropertyAccessExpression(e)) {
@@ -560,7 +940,7 @@ const staysInside = (e: ts.Expression): boolean => (ts.isStringLiteral(e) || ts.
 function provableTarget(target: ts.Expression, ctx: Ctx): boolean {
   const e = bare(target);
   if (e.kind === ts.SyntaxKind.NullKeyword) return false;
-  if (ts.isCallExpression(e) && JOINS.has(calleeName(e)) && e.arguments.length >= 2) {
+  if (ts.isCallExpression(e) && JOINS.has(nodeFunction(e, ctx) ?? "") && e.arguments.length >= 2) {
     const [base, ...rest] = e.arguments;
     return madeValue(base!, ctx, new Map()) && rest.every(staysInside);
   }
@@ -796,5 +1176,5 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
     ts.forEachChild(n, visit);
   };
   visit(source);
-  return { recursive, forcedSingle, dynamicCode };
+  return { recursive, forcedSingle, dynamicCode, tampering: [...new Set(tamperingOf(ctx).tampering)] };
 }
