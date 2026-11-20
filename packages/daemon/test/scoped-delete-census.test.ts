@@ -1,6 +1,7 @@
 // workspaces-42t: a recursive delete of a computed path deletes only what its caller made. On 2026-11-19 a test mutant turned a
-// teardown into a recursive delete of /tmp. This census reads every product source (packages/*/src) and every test source
-// (packages/*/test) with the TypeScript parser
+// teardown into a recursive delete of /tmp. This census reads every product source (packages/*/src), every test source
+// (packages/*/test), the repository-root test/ (the suites' setup and teardown) and packages/daemon/assets (the scripts and hooks
+// the daemon ships) with the TypeScript parser
 // (helpers/scoped-delete-census.ts): each recursive delete (an fs rm/rmdir whose options set `recursive`, rimraf, trash, a spawn of
 // `rm -r`/`rm -f` or `gio trash`) is either PROVABLE, its target only ever a directory the same code made with mkdtemp (or a literal
 // path inside one), or listed below by its file, its enclosing function and its target text, with the reason it deletes only what
@@ -40,7 +41,7 @@ function everyFile(dir: string): string[] {
 }
 
 /** Files that hold no code the census could read. */
-const NON_CODE = /\.(md|ya?ml|json|txt|base64|css)$/;
+const NON_CODE = /\.(md|ya?ml|json|txt|base64|css)$|(^|[/.])(LICENSE|VENDORED)$/; // a license or vendoring note, also as <name>.LICENSE
 /** Code in another language, read by hand (verify-sec, part 2 #3): none deletes recursively. */
 const OTHER_LANGUAGE: Record<string, string> = {
   "daemon/test/fixtures/rig-here-scheme.py": "deletes nothing",
@@ -89,6 +90,58 @@ const TAMPERING_TESTS: Record<string, { sites: string[]; why: string }> = {
   "daemon/test/project-catalog-root-depth.test.ts": { sites: ["mock(\"node:fs\") replaces realpathSync: fs.realpathSync"], why: "the mock's realpathSync returns its argument only for the fixture's fake paths (/, /ws, /a and under them) and calls the real one for every other path, so the realpath of a mkdtemp root is the real one" },
   "daemon/test/replace-file.test.ts": { sites: ["spyOn(<fs>, \"mkdtempSync\"): fs.mkdtempSync"], why: "the spies only throw (the staging failure under test): a replaced mkdtempSync never yields a path; this file's own afterEach delete is listed above" },
 };
+
+const REPO = fileURLToPath(new URL("../../../", import.meta.url));
+
+/** workspaces-w7o: two roots outside the packages' src and test trees, keyed by their path from the repository root. */
+const EXTRA_ROOTS = ["test", "packages/daemon/assets"];
+/** Code in another language under the extra roots, read by hand: none deletes recursively. */
+const OTHER_LANGUAGE_EXTRA: Record<string, string> = {
+  "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/compose.py": "deletes nothing; its one subprocess runs `rig config get <key>` (a literal command word)",
+  "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/scaffold.sh": "deletes nothing: mkdir -p and cp of its own templates",
+  "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/trace-due.sh": "deletes nothing: find, stat and date reads",
+  "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/trace-stamp.sh": "deletes nothing: touches one stamp file",
+  "packages/daemon/assets/plugins/openrig-core/skills/openrig-operating-model/scripts/trunk-diff.sh": "deletes nothing: writes a mktemp file and mv's it over its own state file",
+  "packages/daemon/assets/plugins/openrig-core/skills/refocusing/scripts/trace-to-root.py": "deletes nothing; its subprocesses all run `rig ...` (a literal command word)",
+};
+
+/** The census of the extra roots: the same reading, accounting and fail-closed rules as census(), per root. */
+function censusExtra(): { unprovable: Record<string, number>; provable: string[]; single: Record<string, number>; recursive: number; tampering: Record<string, string[]>; dynamic: string[] } {
+  const perRoot = EXTRA_ROOTS.map((r) => ({ r, files: sources(join(REPO, r)) }));
+  for (const { r, files } of perRoot) {
+    expect(files.length, `${r} yields no source file`).toBeGreaterThan(0);
+    const read = new Set(files);
+    const unaccounted = everyFile(join(REPO, r)).filter((f) => !read.has(f) && !DECLARATION.test(f) && !NON_CODE.test(f)
+      && !(relative(REPO, f).replace(/\\/g, "/") in OTHER_LANGUAGE_EXTRA));
+    expect(unaccounted.map((f) => relative(REPO, f)), `${r}: files the census neither read nor accounted for`).toEqual([]);
+  }
+  const scans = perRoot.flatMap((x) => x.files).map((f) => {
+    const file = relative(REPO, f).replace(/\\/g, "/");
+    return { file, scan: scanDeletes(file, readFileSync(f, "utf8"), f) };
+  });
+  const found = scans.flatMap((x) => x.scan.recursive);
+  const unprovable: Record<string, number> = {};
+  for (const d of found.filter((x) => !x.provable)) unprovable[d.key] = (unprovable[d.key] ?? 0) + 1;
+  return {
+    unprovable, provable: found.filter((x) => x.provable).map((x) => x.key), recursive: found.length,
+    single: Object.fromEntries(scans.filter((x) => x.scan.forcedSingle > 0).map((x) => [x.file, x.scan.forcedSingle])),
+    tampering: Object.fromEntries(scans.filter((x) => x.scan.tampering.length > 0).map((x) => [x.file, x.scan.tampering])),
+    dynamic: scans.filter((x) => x.scan.dynamicCode > 0).map((x) => x.file),
+  };
+}
+
+const HOOKS = "packages/daemon/assets/plugins/openrig-core/hooks/scripts";
+/** Recursive deletes the parser cannot prove under the extra roots, keyed from the repository root. */
+const LISTED_EXTRA: Record<string, { count: number; why: string }> = {
+  "test/hermetic-env.global.ts|teardownOnce|hcRegistry": { count: 1, why: "the run's hc scratch registry: createHcScratchRegistry (test/hc-scratch-tripwire.ts) makes it with mkdtemp and records it in HC_SCRATCH_REGISTRY_ENV, and teardown reads it only when this process owns it (ownsHcScratchRegistry)" },
+  "test/hermetic-env.global.ts|removeFixtureHomes|dir": { count: 1, why: "a fixture home or its -user-home sibling read from the registry, removed only when its basename starts with the suite's own prefixes (.openrig-test-fixture-home-, .oh-), whatever the registry file says" },
+  "test/hermetic-env.global.ts|removeFixtureHomes|registry": { count: 1, why: "the fixture registry: setup() makes it with mkdtemp and records it in OPENRIG_TEST_FIXTURE_REGISTRY; it is removed only by the process that owns it (ownsRegistry)" },
+  "test/hermetic-env.setup.ts|afterAll(callback)|dir": { count: 1, why: "the fixture home this setup made with mkdtemp, and its `${h}-user-home` sibling this setup creates beside it" },
+  [`${HOOKS}/refocus-health.cjs|<module>|spawnSync`]: { count: 1, why: "child_process spawnSync destructured from require; its one call runs `rig` (a literal); listed as a destructured spawn binding (CoS ruling 1)" },
+  [`${HOOKS}/refocus.cjs|<module>|spawnSync`]: { count: 1, why: "child_process spawnSync destructured from require; its calls run `rig` and the trace renderer below; listed as a destructured spawn binding (CoS ruling 1)" },
+  [`${HOOKS}/refocus.cjs|renderTrace|process.env.PYTHON || "python3"`]: { count: 1, why: "runs Python ($PYTHON or python3) on the shipped trace-to-root.py, which deletes nothing (read by hand above); its command word is not a literal, so it is listed (CoS ruling 2)" },
+};
+const SINGLE_EXTRA: Record<string, number> = { [`${HOOKS}/activity-relay.cjs`]: 2 };
 
 const counts = (list: Record<string, { count: number }>): Record<string, number> => Object.fromEntries(Object.entries(list).map(([k, { count }]) => [k, count]));
 
@@ -392,6 +445,16 @@ const SINGLE_SRC: Record<string, number> = {
 };
 
 describe("a recursive delete of a computed path deletes only what its caller made (workspaces-42t)", () => {
+  it("the repository-root test/ and packages/daemon/assets: every recursive delete is provable or listed, and the list is exact (workspaces-w7o)", () => {
+    const { unprovable, provable, single, recursive, tampering, dynamic } = censusExtra();
+    expect(unprovable).toEqual(counts(LISTED_EXTRA));
+    expect(single, "non-recursive forced deletes under the extra roots, by file").toEqual(SINGLE_EXTRA);
+    expect(tampering, "code under the extra roots that may replace a provenance function").toEqual({});
+    // the assets ship with the daemon: CoS ruling 3 refuses eval / new Function there as in product sources
+    expect(dynamic.filter((f) => f.startsWith("packages/daemon/assets/")), "eval / new Function in shipped assets").toEqual([]);
+    expect({ recursive, provable: provable.length }, "recursive deletes under the extra roots, and how many are provable").toEqual({ recursive: 8, provable: 1 });
+  });
+
   it("product sources: every recursive delete is provable or listed with its reason, and the list is exact", () => {
     const { unprovable, files, provable, single, recursive, tampering } = census("src");
     expect(unprovable).toEqual(counts(LISTED_SRC));
