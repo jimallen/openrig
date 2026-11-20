@@ -260,7 +260,8 @@ test("groups start largest first while their peaks fit the cap; a group over the
     [["daemon-test", 6], ["rest", REST_PEAK_GB]]);
 });
 
-test("runWithinCap runs every group once, never above the cap, and returns each group's code", async () => {
+// A schedule that never starts a group, or loses one, would leave this pending: the timeout makes that a failure.
+test("runWithinCap runs every group once, never above the cap, and returns each group's code", { timeout: 20_000 }, async () => {
   const runs = [6, 3, 3, 2.5, 1.5, 1].map((peakGb, i) => ({ name: `g${i}`, peakGb }));
   for (const cap of [0, 6, 10, 12, 100]) {
     let inUse = 0;
