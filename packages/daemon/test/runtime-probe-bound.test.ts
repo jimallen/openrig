@@ -12,7 +12,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-verifier.js";
-import { mkTemp } from "./helpers/temp-roots.js";
+import { keepTemp, mkTemp, trackedTemps } from "./helpers/temp-roots.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 import { armFixtureDirGuard, type FixtureDirGuard } from "./helpers/fixture-dir-guard.js";
@@ -141,10 +141,19 @@ function stopEveryFixture(dirs: string[], stop: (dir: string) => unknown = stopF
  * A directory whose stop threw (a failed ps listing) may still have processes, so its guard stays armed: when the worker exits it
  * sweeps them, the fallback that directory still needs. The failures are thrown after, as stopEveryFixture does.
  */
-function stopAndRelease(dirs: string[], guards: Map<string, FixtureDirGuard>, stop: (dir: string) => unknown = stopFixtureProcesses): void {
+function stopAndRelease(dirs: string[], guards: Map<string, FixtureDirGuard>, stop: (dir: string) => unknown = stopFixtureProcesses,
+  keep: (dir: string) => boolean = keepTemp): void {
   const failed = new Set<string>();
   try {
     stopEveryFixture(dirs, (dir) => { try { return stop(dir); } catch (error) { failed.add(dir); throw error; } });
+  } catch (error) {
+    // verify-sec2 F3: the armed guard proves a recorded-only process by the directory's ids file, so a failed directory is not
+    // removed at afterAll (temp-roots would delete it, and with it the only proof); the error names each one kept.
+    const kept = [...failed].filter((dir) => keep(dir));
+    if (error instanceof AggregateError && kept.length > 0) {
+      throw new AggregateError(error.errors, `${error.message}; kept on disk for their armed owner-death guards: ${kept.join(", ")}`);
+    }
+    throw error;
   } finally {
     for (const dir of dirs) {
       if (failed.has(dir)) continue;
@@ -362,7 +371,15 @@ describe("a directory whose cleanup failed keeps its guard armed (workspaces-2l5
     try {
       expect(kept.token !== "" && dropped.token !== "", "positive control: both guards run").toBe(true);
       const failFirst = (dir: string) => { if (dir === failing) throw new Error("ps failed"); return stopFixtureProcesses(dir); };
-      expect(() => stopAndRelease([failing, passing], guards, failFirst)).toThrow(AggregateError);
+      // verify-sec2 F3: the failed directory is kept (left out of temp-roots' afterAll removal) and named in the error. The spy keeps
+      // it tracked, so this row's own root is still removed at afterAll; keepTemp itself is pinned in the row below.
+      const keptDirs: string[] = [];
+      let thrown: unknown;
+      try { stopAndRelease([failing, passing], guards, failFirst, (dir) => { keptDirs.push(dir); return true; }); } catch (error) { thrown = error; }
+      expect(thrown).toBeInstanceOf(AggregateError);
+      expect(keptDirs, "only the failed directory is kept for its guard").toEqual([failing]);
+      expect((thrown as AggregateError).message).toContain(`kept on disk for their armed owner-death guards: ${failing}`);
+      expect(fs.existsSync(path.join(failing)), "the kept directory is still there").toBe(true);
       const bound = waitBound(5_000);
       while (realToken(dropped.pid) === dropped.token) {
         if (bound.expired()) throw waitTimedOut("the disarmed guard is still running", bound);
@@ -374,6 +391,16 @@ describe("a directory whose cleanup failed keeps its guard armed (workspaces-2l5
       for (const g of guards.values()) g.disarm();
     }
   }, 30_000 * MAX_LOAD_SCALE);
+
+  it("keepTemp leaves a root this file minted out of afterAll's removal and leftover check; any other path is refused", () => {
+    const root = mkTemp(path.join(os.tmpdir(), "runtime-probe-bound-kept-"));
+    expect(trackedTemps(), "positive control: mkTemp tracks it").toContain(root);
+    expect(keepTemp(root)).toBe(true);
+    expect(trackedTemps()).not.toContain(root);
+    expect(keepTemp(root), "kept once").toBe(false);
+    expect(keepTemp(os.tmpdir()), "a path this file did not mint").toBe(false);
+    fs.rmdirSync(root); // empty and no longer tracked: this row removes its own kept root
+  });
 });
 
 describe("a row that fails before its own last lines still leaves nothing behind (workspaces-cvt)", () => {

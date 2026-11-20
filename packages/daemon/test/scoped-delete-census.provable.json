@@ -288,6 +288,7 @@
     "daemon/test/files-routes.test.ts": 1,
     "daemon/test/files-truncation.test.ts": 1,
     "daemon/test/find-polluter-script.test.ts": 1,
+    "daemon/test/fixture-dir-guard.test.ts": 1,
     "daemon/test/fixture-home-cleanup.test.ts": 3,
     "daemon/test/fork-hexagonal-boundary.test.ts": 1,
     "daemon/test/gate-resend-bound.test.ts": 1,

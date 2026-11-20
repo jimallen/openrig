@@ -16,6 +16,21 @@ export function mkTemp(prefix: string): string {
   return root;
 }
 
+/**
+ * workspaces-2l5 (verify-sec2 F3): leave a root this file minted on disk at afterAll, and out of its leftover check. For a root
+ * something still needs after the file ends: a fixture directory whose cleanup failed keeps its records there for the owner-death
+ * guard that stays armed for it. The caller names the root in its own failure. Returns false for a root this file did not mint.
+ */
+export function keepTemp(root: string): boolean {
+  const i = roots.indexOf(root);
+  if (i < 0) return false;
+  roots.splice(i, 1);
+  return true;
+}
+
+/** The roots this file will remove at afterAll (a copy). */
+export const trackedTemps = (): string[] => [...roots];
+
 afterAll(() => {
   for (const root of roots) rmSync(root, { recursive: true, force: true });
   const leftovers = roots.filter(root => existsSync(root));
