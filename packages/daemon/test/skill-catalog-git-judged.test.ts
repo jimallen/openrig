@@ -206,6 +206,26 @@ describe("verify-sec2 review of e944f1a4e: every alias, every git error, every s
     refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: open }), aliasParent);
   });
 
+  it("F1 residual (verify-sec, 2nd review): an alternates entry written through a link in a writable folder outside the home is refused even when it resolves inside the home", () => {
+    const { root, catalog, gitDir } = fixture();
+    const home = join(root, "home");
+    const lender = join(home, "lender");
+    mkdirSync(lender, { recursive: true });
+    git(lender, "init", "-q");
+    const lent = join(lender, ".git", "objects");
+    const aliasParent = join(root, "alias-parent");
+    mkdirSync(aliasParent);
+    const alias = join(aliasParent, "lent-link");
+    symlinkSync(lent, alias);
+    const alternates = join(gitDir, "objects", "info", "alternates");
+    const open = presented({ [aliasParent]: { mode: 0o777 } });
+    writeFileSync(alternates, `${lent}\n`);
+    expect(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }).ok, "control: the store's in-home path as written").toBe(true);
+    writeFileSync(alternates, `${alias}\n`);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }), aliasParent);
+    expect(judgeCatalogGit(catalog, open, home)).toMatchObject({ status: "fail" });
+  });
+
   it("F2: a repository git cannot resolve (a malformed .git/config) is refused, never taken for no repository", () => {
     const { catalog, gitDir } = fixture();
     writeFileSync(join(gitDir, "config"), "[core\n\trepositoryformatversion = 0\n");

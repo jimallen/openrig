@@ -490,19 +490,22 @@ export function catalogGitProblem(
   if (dirs.kind === "none") return null;
   if (dirs.kind === "unresolved") return `the managed skill catalog root ${catalogRoot} is in a git repository git could not resolve (${dirs.why}), so it cannot be judged`;
   const tree: TreeJudgeIo = { ...DEFAULT_TREE_JUDGE_IO, ...io };
-  // Each entry: a folder, what it is, and its object folder (a git directory's objects/, or the borrowed store itself).
-  const queue: Array<[string, string, string]> = [
-    [dirs.gitDir, "the managed skill catalog's git directory", nodePath.join(dirs.gitDir, "objects")],
-    [dirs.commonDir, "the managed skill catalog's git common directory", nodePath.join(dirs.commonDir, "objects")],
+  // Each entry: a folder, what it is, its object folder (a git directory's objects/, or the borrowed store itself), and whether an
+  // alternates file named it (a path written there is always judged as written; verify-sec, 2nd review).
+  const queue: Array<[string, string, string, boolean]> = [
+    [dirs.gitDir, "the managed skill catalog's git directory", nodePath.join(dirs.gitDir, "objects"), false],
+    [dirs.commonDir, "the managed skill catalog's git common directory", nodePath.join(dirs.commonDir, "objects"), false],
   ];
   const judged = new Set<string>();
   while (queue.length > 0) {
-    const [dir, what, objects] = queue.shift()!;
+    const [dir, what, objects, written] = queue.shift()!;
     let real: string;
     try { real = tree.realpath(dir); } catch { return `${what} ${dir} cannot be resolved`; }
     const exempt = openrigHome !== undefined && insideRealHome(real, openrigHome, tree);
     // verify-sec2 F1: every path as written is judged, before deduplicating by its real path: git keeps each spelling it was given.
-    if (!exempt) {
+    // An alternates entry is judged as written even when it resolves inside the home (verify-sec, 2nd review): a link in a writable
+    // folder outside the home can be pointed elsewhere; the home exemption waives only the resolved target's own tree below.
+    if (!exempt || written) {
       const chain = unprotectedChainProblem(dir, what, nodePath.resolve(dir), real, tree);
       if (chain) return chain.why;
     }
@@ -513,7 +516,7 @@ export function catalogGitProblem(
       if (inside) return inside;
     }
     // verify-sec2 F3: the home exemption covers only folders inside the home; the stores an exempt folder borrows are each judged.
-    for (const lent of alternatesOf(objects, tree)) queue.push([lent, "an object store the managed skill catalog's repository borrows (objects/info/alternates)", lent]);
+    for (const lent of alternatesOf(objects, tree)) queue.push([lent, "an object store the managed skill catalog's repository borrows (objects/info/alternates)", lent, true]);
   }
   return null;
 }
