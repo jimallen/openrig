@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
+import { processTable } from "./helpers/process-table.js";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defaultHostDaemon, runScenarioFile } from "./helpers/scenario-pipeline.js";
@@ -17,9 +18,7 @@ const hc = findHc();
 
 /** What is left of a scenario: its stub runners (by the scaffold path in their arguments) and its core's live terminals. */
 function leftovers(scaffoldRoot: string, env: Record<string, string | undefined>): { runners: string[]; terminals: unknown[] } {
-  const ps = spawnSync("ps", ["-eo", "args="], { encoding: "utf8" });
-  if (ps.status !== 0) throw new Error(`ps failed: ${ps.stderr}`);
-  const processes = ps.stdout.split("\n");
+  const processes = processTable(["-eo", "args="]).split("\n");
   // Positive control: the table holds this test's own process, so an empty match is an absence, not a failed read.
   if (!processes.some((line) => line.includes(String(process.pid)) || line.includes("vitest") || line.includes("node"))) {
     throw new Error("the process table read found no node process at all");

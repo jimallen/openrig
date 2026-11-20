@@ -5,6 +5,7 @@
 // SIGKILL. This is that repro as a test: a worker starts a core through one helper, runs a terminal program, is killed, and
 // every process of that core must be gone within the watchdog's bound.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { processTable } from "./helpers/process-table.js";
 import { existsSync, readFileSync, readdirSync, readlinkSync, rmSync } from "node:fs";
 import { createInterface } from "node:readline";
 import { dirname, join } from "node:path";
@@ -116,7 +117,7 @@ describe.skipIf(!HC || !hasProcFs())("a private core does not outlive the test w
   }, 60_000 * MAX_LOAD_SCALE);
 
   /** Watchdogs that guard this core: the reaper's shell, named by its label, holding the core's runtime-dir entry as an argument. */
-  const watchdogs = (runtimeDir: string | undefined): number => spawnSync("ps", ["-eo", "args="], { encoding: "utf8" }).stdout
+  const watchdogs = (runtimeDir: string | undefined): number => processTable(["-eo", "args="])
     .split("\n").filter((l) => l.includes("reaper:hc-private-core") && l.includes(`XDG_RUNTIME_DIR=${runtimeDir}`)).length;
 
   it.each([

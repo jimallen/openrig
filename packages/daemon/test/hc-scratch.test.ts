@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
+import { processTable } from "./helpers/process-table.js";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -256,7 +257,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
   });
 
   it.skipIf(!canSweepEnviron())("cleanup disarms the orphan guard it armed (positive control: it is visible while armed)", () => {
-    const watchdogs = (session: string): number => spawnSync("ps", ["-eo", "args="], { encoding: "utf8" }).stdout
+    const watchdogs = (session: string): number => processTable(["-eo", "args="])
       .split("\n").filter((l) => l.includes("reaper:hc-scratch") && l.includes(`HC_SESSION=${session}`)).length;
     const s = startHcScratch();
     scratches.push(s);

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
+import { processTable } from "./helpers/process-table.js";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { HcClient, type HcTerminal, resolveHcSocket } from "../src/adapters/hc-client.js";
@@ -49,7 +50,7 @@ describe.skipIf(!HC)("HcHost launch against a private hc core", () => {
     expect(seen).toMatch(/^TERM=/m);
     expect(seen).not.toMatch(/^CLAUDECODE=/m);
     expect(seen).not.toMatch(/^HERDR_PANE_ID=/m);
-    const argvs = spawnSync("ps", ["-axww", "-o", "args"], { encoding: "utf8" }).stdout;
+    const argvs = processTable(["-axww", "-o", "args"]);
     expect(argvs).not.toContain(SECRET);
     const terminal = await client.call<HcTerminal>("terminal.get", { terminal: address });
     expect(terminal.labels["openrig.seat"]).toBe("qa@rig");

@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { spawnSync } from "node:child_process";
+import { processTable } from "./helpers/process-table.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -350,7 +351,7 @@ describe.skipIf(!HC)("HcAttach and HcInput against a private hc core", () => {
       await poll(() => { try { return readFileSync(out, "utf8"); } catch { return ""; } }).toContain(SECRET);
       const pane = (await client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName("shell@rig"), lines: 50 })).text;
       expect(pane).not.toContain(SECRET);
-      expect(spawnSync("ps", ["-axww", "-o", "args"], { encoding: "utf8" }).stdout).not.toContain(SECRET);
+      expect(processTable(["-axww", "-o", "args"])).not.toContain(SECRET);
       await poll(() => readdirSync(tmpdir()).filter((f) => f.startsWith("openrig-tmux-send-") && !before.has(f))).toEqual([]);
     });
 
