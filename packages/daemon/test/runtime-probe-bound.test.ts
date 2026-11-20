@@ -13,6 +13,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RuntimeVerifier, probeTimeoutOutcome } from "../src/domain/runtime-verifier.js";
 import { keepTemp, mkTemp, trackedTemps } from "./helpers/temp-roots.js";
+import { stopAndRelease, stopEveryFixture } from "./helpers/fixture-cleanup.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { hasProcFs, startToken } from "./helpers/orphan-reaper.js";
 import { armFixtureDirGuard, type FixtureDirGuard } from "./helpers/fixture-dir-guard.js";
@@ -130,40 +131,8 @@ function stopFixtureProcesses(dir: string, readToken: TokenReader = realToken): 
   return [...signalled];
 }
 
-/** workspaces-n4p: stops every directory's processes; one directory's failure no longer leaves the rest running. Throws after, naming each. */
-function stopEveryFixture(dirs: string[], stop: (dir: string) => unknown = stopFixtureProcesses): void {
-  const failures: unknown[] = [];
-  for (const dir of dirs) { try { stop(dir); } catch (error) { failures.push(error); } }
-  if (failures.length > 0) throw new AggregateError(failures, `the after-row cleanup failed for ${failures.length} of ${dirs.length} fixture directories`);
-}
-/**
- * workspaces-2l5: stops every directory's processes and then disarms the guard of each directory whose stop SUCCEEDED (verify-sec2 F2).
- * A directory whose stop threw (a failed ps listing) may still have processes, so its guard stays armed: when the worker exits it
- * sweeps them, the fallback that directory still needs. The failures are thrown after, as stopEveryFixture does.
- */
-function stopAndRelease(dirs: string[], guards: Map<string, FixtureDirGuard>, stop: (dir: string) => unknown = stopFixtureProcesses,
-  keep: (dir: string) => boolean = keepTemp): void {
-  const failed = new Set<string>();
-  try {
-    stopEveryFixture(dirs, (dir) => { try { return stop(dir); } catch (error) { failed.add(dir); throw error; } });
-  } catch (error) {
-    // verify-sec2 F3: the armed guard proves a recorded-only process by the directory's ids file, so a failed directory is not
-    // removed at afterAll (temp-roots would delete it, and with it the only proof); the error names each one kept.
-    const kept = [...failed].filter((dir) => keep(dir));
-    if (error instanceof AggregateError && kept.length > 0) {
-      throw new AggregateError(error.errors, `${error.message}; kept on disk for their armed owner-death guards: ${kept.join(", ")}`, { cause: error });
-    }
-    throw error;
-  } finally {
-    for (const dir of dirs) {
-      if (failed.has(dir)) continue;
-      guards.get(dir)?.disarm();
-      guards.delete(dir);
-    }
-  }
-}
 afterEach(() => {
-  stopAndRelease(fixtureDirs.splice(0), fixtureGuards);
+  stopAndRelease(fixtureDirs.splice(0), fixtureGuards, stopFixtureProcesses);
 });
 
 // A fake runtime: logs each start's pid and process group, then per mode for --version and --help.
