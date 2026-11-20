@@ -218,8 +218,8 @@ describe("the agent detail says it in words (workspaces-o9o.4)", () => {
   const FALL_NOW = Date.parse("2026-11-03T12:00:00.000Z");
 
   it("DST: a tool start before the fall-back reads in its own offset, though a later instant prints the same UTC token", () => {
-    const p = deriveSeatPosture({ state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: FALL_LATER, eventAt: FALL_LATER,
-      rawEvent: "PreToolUse", rawSubtype: "Read", stale: true }, "claude-code", new Date(FALL_NOW), [{ tool: "Bash", startedAt: FALL_START }]);
+    const p = deriveSeatPosture({ state: "running", reason: "stale_runtime_hook", evidenceSource: "runtime_hook", sampledAt: FALL_LATER, evidence: null, eventAt: FALL_LATER,
+      rawEvent: "PreToolUse", rawSubtype: "Read", stale: true }, "claude-code", new Date(FALL_NOW), [{ callId: "call-1", tool: "Bash", startedAt: FALL_START }]);
     expect(p.line).toBe("unknown: Bash started 11-01 08:11Z, 51 h 49 min ago, no end recorded");
     expect(localPostureLine(p.line, p.lineParts, p, "America/Los_Angeles", FALL_NOW)).toBe("unknown: Bash started 11-01 01:11 PDT, 51 h 49 min ago, no end recorded");
   });
@@ -248,8 +248,7 @@ describe("the agent detail says it in words (workspaces-o9o.4)", () => {
   });
 
   it("a daemon that serves no parts: its line is shown as served, never rewritten", async () => {
-    const { lineParts: _omitted, ...older } = busy;
-    const f = fixture(older);
+    const f = fixture({ ...busy, lineParts: undefined }); // dropped from the served JSON, as an older daemon serves none
     const text = f.render(await f.read("agent"), "agent", START + 3 * MIN).join("\n").replace(/\s+/g, " ");
     expect(text).toContain("posture: busy: running Bash for 3 min (since 16:05Z)");
   });
