@@ -221,7 +221,7 @@ describe("the reinstall the ABI check prints", () => {
       expect(message.match(/npm install -g @openrig\/cli/g)?.length).toBe(message.match(/umask 022 && npm install -g @openrig\/cli/g)?.length);
       const boxed = message.split("\n").filter((l) => l.startsWith("  ║"));
       expect(boxed.length).toBeGreaterThan(0);
-      for (const line of boxed) expect(line, line).toMatch(/^  ║  .{60}║$/u);
+      for (const line of boxed) expect(line, line).toMatch(/^ {2}║ {2}.{60}║$/u);
     });
   }
 });
