@@ -553,6 +553,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     // Let the first fact's post finish before the next run ends (row 11 asserts the rows; this is only a settle).
     const settled = await until("the first usage row", () => usageCount() >= 1, 20_000).catch((error: unknown) => error);
     if (settled !== true) firstRowSettle = `the earlier settle for the first usage row gave up: ${String(settled)}`;
+    if (settled !== true) console.warn("pda-seat-e2e: the settle for the first usage row gave up:", settled);   // the wait's own evidence (workspaces-axq)
   }, 120_000);
 
   it("row 11: with usage.pda_cost_facts on, usage rows are stored as own, a zero price is NULL, a priced entry keeps its price, a foreign run is 'other'", async () => {

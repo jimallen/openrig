@@ -108,6 +108,7 @@ esac
       child.stdin.write("\x1b[B");
       // The wait's own evidence, if it gave up, for the assertion below (workspaces-0w6): until() resolves to undefined.
       const gaveUp = await until(() => requests.length > idleReads || child.exitCode != null, 1_500).catch((error: unknown) => error);
+      if (gaveUp !== undefined) console.error("refresh-activity: the wait for fresh data gave up:", gaveUp);   // the wait's own evidence (workspaces-axq)
       const waited = gaveUp === undefined ? "" : `; ${inspect(gaveUp)}`;
       const activeReads = requests.length;
 
