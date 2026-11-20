@@ -5,15 +5,16 @@
 // carries one action per seat. Which seats qualify is decided by THE rule the rig attention count already uses
 // (`seatWaitsOnInput` in ps-projection): the arbitrated answer first, the hook store's fresh needs_input when the
 // arbitrated answer is null. Pure: the caller supplies the seats and the two activity readers.
-import type { AgentActivity, NodeInventoryEntry } from "./types.js";
+import { identityVerdictConfirmsSessionMissing, type AgentActivity, type NodeInventoryEntry } from "./types.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js";
 
 export interface SeatWaitingOnInput {
-  /** "launch-blocked" wins over needs-input (workspaces-f4v's precedence, verify-screen F1): a launch held short of ready is what
-   *  needs the human, whatever its runtime reports, and the rig table and seat detail say "blocked" for it. */
-  kind: "needs-input" | "launch-blocked";
-  /** The daemon's latest launch error, verbatim (cause and fix); null when none was recorded. Launch-blocked seats only. */
+  /** The seat's state as the rig table ranks it (verify-screen F1, CoS ruling: the Feed agrees with the table). A state the table
+   *  ranks above needs-input wins, whatever the runtime reports: "failed" (startupStatus failed), "launch-blocked" (a launch held
+   *  short of ready, workspaces-f4v), "attention-required" (lifecycle attention_required, or an identity verdict that downranks it). */
+  kind: "needs-input" | "failed" | "launch-blocked" | "attention-required";
+  /** The daemon's latest launch error, verbatim (cause and fix); null when none was recorded or the kind is needs-input. */
   latestError: string | null;
   nodeId: string;
   rigId: string;
@@ -42,9 +43,10 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
     const session = seat.canonicalSessionName;
     if (!session) continue;
     const base = { nodeId: seat.nodeId, rigId: seat.rigId, rigName: seat.rigName, logicalId: seat.logicalId, sessionName: session, runtime: seat.runtime, attach: seat.tmuxAttachCommand ?? null };
-    if (seat.startupStatus === "attention_required") {
-      waiting.push({ ...base, kind: "launch-blocked", latestError: seat.latestError, question: false, reason: "the launch did not complete", since: null,
-        decidedBy: "the seat's startup status (attention_required)" });
+    const ranked = tableStateAboveNeedsInput(seat);
+    if (ranked === "detached") continue;
+    if (ranked) {
+      waiting.push({ ...base, kind: ranked.kind, latestError: seat.latestError, question: false, reason: ranked.reason, since: null, decidedBy: ranked.decidedBy });
       continue;
     }
     const arbitrated = readers.arbitrated?.(session) ?? null;
@@ -60,4 +62,21 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
     }
   }
   return waiting;
+}
+
+/** The rig table's states that rank above needs-input, in its order (tui hydrate toAgentRow's status): a seat whose session is
+ *  confirmed missing and detached reads "detached" (nothing to answer, so not listed); then failed, launch-blocked, attention. */
+function tableStateAboveNeedsInput(seat: NodeInventoryEntry):
+  | "detached" | { kind: "failed" | "launch-blocked" | "attention-required"; reason: string; decidedBy: string } | null {
+  const verdict = seat.identityVerdict ?? null;
+  if (identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") return "detached";
+  if (seat.startupStatus === "failed") return { kind: "failed", reason: "the launch failed", decidedBy: "the seat's startup status (failed)" };
+  if (seat.startupStatus === "attention_required") return { kind: "launch-blocked", reason: "the launch did not complete", decidedBy: "the seat's startup status (attention_required)" };
+  const downranked = verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing");
+  if (seat.lifecycleState === "attention_required" || downranked) {
+    return downranked
+      ? { kind: "attention-required", reason: `its identity check reads ${verdict!.verdict} (${verdict!.reason ?? "no reason recorded"})`, decidedBy: "the seat's identity verdict" }
+      : { kind: "attention-required", reason: "its lifecycle state is attention_required", decidedBy: "the seat's lifecycle state (attention_required)" };
+  }
+  return null;
 }

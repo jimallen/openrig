@@ -78,13 +78,19 @@ export function attentionRoutes(): Hono {
       }, now);
       const missing = [...(oracle ? [] : ["the arbitrated seat state"]), ...(hooks ? [] : ["the runtime hook record"])];
       result.sources.push({ source: "seats", state: missing.length ? "partial" : "available",
-        detail: `Seats of current rigs whose launch is held short of ready (blocked, which wins), and seats stopped waiting on input (a permission prompt, a question): the arbitrated seat state first, the seat's fresh runtime hook otherwise.${missing.length ? ` Not read: ${missing.join(", ")}.` : ""}` });
+        detail: `Seats of current rigs in a state the rig table ranks above needs-input (failed, launch blocked, attention required), listed as that state, and seats stopped waiting on input (a permission prompt, a question): the arbitrated seat state first, the seat's fresh runtime hook otherwise.${missing.length ? ` Not read: ${missing.join(", ")}.` : ""}` });
       for (const w of waiting) {
-        if (w.kind === "launch-blocked") {
+        if (w.kind !== "needs-input") {
           const error = w.latestError?.trim() || null;
-          const item: AttentionItem = { id: `seat:${w.nodeId}`, kind: "action", recipient: null, summary: `${w.sessionName} launch is blocked: ${error?.split(/\r?\n/)[0] ?? "the launch did not complete; no error was recorded"}`,
-            urgency: "blocked", unblocks: `${w.sessionName}'s launch; the seat does not run until its cause is fixed.`, at: w.since, scope: `rig ${w.rigName}`, project: null, source: `/api/rigs/${encodeURIComponent(w.rigId)}/nodes` };
-          add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `Error: ${error ?? "none recorded"}`, `Decided by: ${w.decidedBy}`, `Inspect: rig capture ${w.sessionName}`]);
+          const said = {
+            "failed": { state: "launch failed", urgency: "failed", unblocks: "launch; the seat does not run until it is launched again" },
+            "launch-blocked": { state: "launch is blocked", urgency: "blocked", unblocks: "launch; the seat does not run until its cause is fixed" },
+            "attention-required": { state: "needs attention", urgency: "attention-required", unblocks: "seat; it is not trusted to run until this is resolved" },
+          }[w.kind];
+          const why = w.kind === "attention-required" ? w.reason : error?.split(/\r?\n/)[0] ?? (w.kind === "failed" ? "no error was recorded" : "the launch did not complete; no error was recorded");
+          const item: AttentionItem = { id: `seat:${w.nodeId}`, kind: "action", recipient: null, summary: `${w.sessionName} ${said.state}: ${why}`,
+            urgency: said.urgency, unblocks: `${w.sessionName}'s ${said.unblocks}.`, at: w.since, scope: `rig ${w.rigName}`, project: null, source: `/api/rigs/${encodeURIComponent(w.rigId)}/nodes` };
+          add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `State: ${w.reason}`, `Error: ${error ?? "none recorded"}`, `Decided by: ${w.decidedBy}`, `Inspect: rig capture ${w.sessionName}`]);
           continue;
         }
         const summary = w.question ? `${w.sessionName} is waiting on a question to the human` : `${w.sessionName} needs input: ${w.reason}`;

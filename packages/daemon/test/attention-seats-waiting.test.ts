@@ -15,6 +15,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import type { RigEvent } from "../src/domain/types.js";
+import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -120,6 +121,44 @@ describe("GET /api/attention: seats waiting on input", () => {
     const held = seat("acme-team", "verify.qa", "running", "stub", "attention_required");
     const items = seatItems(await app()());
     expect(items.map((i) => [i.id, i.urgency, i.summary])).toEqual([[`seat:${held.nodeId}`, "blocked", "verify-qa@acme-team launch is blocked: the launch did not complete; no error was recorded"]]);
+  });
+
+  it("CoS extension of F1: a failed launch whose runtime reports needs_input is listed as failed, with its error", async () => {
+    const failed = seat("acme-team", "verify.qa", "running", "stub", "failed");
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'node.startup_failed', ?, datetime('now'))")
+      .run(failed.rigId, failed.nodeId, JSON.stringify({ error: "launch exited 1" }));
+    hook(failed, "needs_input", "permission_prompt");
+    const items = seatItems(await app()());
+    expect(items.map((i) => [i.urgency, i.summary])).toEqual([["failed", "verify-qa@acme-team launch failed: launch exited 1"]]);
+  });
+
+  function verdict(s: { nodeId: string; session: string }, kind: "mismatch" | "pane_missing", reason: "process_identity_mismatch" | "session_missing"): void {
+    new SeatIdentityStore(db).upsert({ nodeId: s.nodeId, verdict: kind, evidenceSource: kind === "mismatch" ? "pane_process" : "tmux_session", reason,
+      evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: s.session, observedAt: new Date(Date.now() + 1000).toISOString() });
+  }
+
+  it("a running seat whose identity check reads mismatch is served launch-blocked (the daemon's own startupStatus), so the Feed says blocked too", async () => {
+    const odd = seat("acme-team", "verify.qa");
+    verdict(odd, "mismatch", "process_identity_mismatch");
+    hook(odd, "needs_input", "permission_prompt");
+    const items = seatItems(await app()());
+    expect(items.map((i) => i.urgency)).toEqual(["blocked"]);
+  });
+
+  it("CoS extension of F1: a seat whose lifecycle is attention_required (a restore left it so) that reports needs_input is listed as needing attention", async () => {
+    const restored = seat("acme-team", "verify.qa");
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, 'restore.outcome_reconciled', ?, datetime('now'))")
+      .run(restored.rigId, restored.nodeId, JSON.stringify({ rigId: restored.rigId, nodeId: restored.nodeId, from: "failed", to: "attention_required" }));
+    hook(restored, "needs_input", "permission_prompt");
+    const items = seatItems(await app()());
+    expect(items.map((i) => [i.urgency, i.summary])).toEqual([["attention-required", "verify-qa@acme-team needs attention: its lifecycle state is attention_required"]]);
+  });
+
+  it("a seat the table reads detached (its session confirmed missing) is not listed, whatever its last hook said", async () => {
+    const gone = seat("acme-team", "verify.qa");
+    verdict(gone, "pane_missing", "session_missing");
+    hook(gone, "needs_input", "permission_prompt");
+    expect(seatItems(await app()())).toEqual([]);
   });
 
   it("the arbitrated answer counts on its own: a hook-silent seat the oracle holds at a prompt is an item", async () => {
