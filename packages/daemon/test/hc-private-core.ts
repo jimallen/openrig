@@ -24,7 +24,8 @@ export class PrivateCore {
 
   /** `hc` is the binary on PATH; a test of this harness passes a stand-in. */
   constructor(tag: string, extraEnv: NodeJS.ProcessEnv = {}, private readonly hc: string = HC) {
-    this.root = registerPrivateHcRoot(mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), `hc-${tag}-`)));
+    this.root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), `hc-${tag}-`));
+    registerPrivateHcRoot(this.root);
     this.env = {
       PATH: process.env.PATH, HOME: join(this.root, "h"), HC_SESSION: `${tag}${process.pid}`,
       XDG_CONFIG_HOME: join(this.root, "c"), XDG_DATA_HOME: join(this.root, "d"), XDG_STATE_HOME: join(this.root, "s"), XDG_RUNTIME_DIR: join(this.root, "r"),

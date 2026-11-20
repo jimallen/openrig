@@ -29,7 +29,8 @@ class LabelStrippingApp implements AppPort {
 
 /** A private core only: own HOME, HC_SESSION and XDG paths. No app, so no window and no adoption. */
 describe.skipIf(!HC)("HcPlacement against a private hc core", () => {
-  const root = registerPrivateHcRoot(mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-")));
+  const root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-"));
+  registerPrivateHcRoot(root);
   const env: NodeJS.ProcessEnv = {
     PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `p${process.pid}`,
     XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),

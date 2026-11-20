@@ -14,7 +14,7 @@ export const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" })
 
 /** A core of its own: private HOME, XDG paths and HC_SESSION under a temp root, never the default core or the app. */
 export class PrivateCore {
-  readonly root = realpathSync(registerPrivateHcRoot(mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-"))));
+  readonly root = realpathSync(mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), "hcp-")));
   readonly env: NodeJS.ProcessEnv;
   client!: HcClient;
   /** workspaces-o9o.163: reaps this core if the worker dies before stop() (private-core-guard.ts). */
@@ -22,6 +22,7 @@ export class PrivateCore {
 
   constructor() {
     const { root } = this;
+    registerPrivateHcRoot(root);
     this.env = {
       PATH: process.env.PATH, HOME: join(root, "h"), HC_SESSION: `p${process.pid}`,
       XDG_CONFIG_HOME: join(root, "c"), XDG_DATA_HOME: join(root, "d"), XDG_STATE_HOME: join(root, "s"), XDG_RUNTIME_DIR: join(root, "r"),

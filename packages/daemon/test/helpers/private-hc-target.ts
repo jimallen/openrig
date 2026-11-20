@@ -35,18 +35,20 @@ const HOME_AT_LOAD = process.env.HOME;
 const ownRoots = new Set<string>();
 
 /**
- * Records `root`, a folder the caller has just made with mkdtempSync, as this process's own; returns it as given (not resolved: on
- * macOS resolving /tmp adds /private, and the socket path must stay as short as before). The record holds its resolved form. The
- * private-core makers wrap their mkdtempSync in it at the line hc-test-isolation.test.ts pins.
+ * Records `root`, a folder the caller has just made with mkdtempSync, as this process's own (the record holds its resolved form; the
+ * caller keeps the path as made: on macOS resolving /tmp adds /private, and the socket path must stay as short as before). It returns
+ * nothing, so each maker keeps its own `const root = mkdtempSync(...)`: the line hc-test-isolation.test.ts pins, and the provenance
+ * scoped-delete-census.test.ts proves the root's recursive delete by.
  */
-export function registerPrivateHcRoot(root: string): string {
+export function registerPrivateHcRoot(root: string): void {
   ownRoots.add(realpathSync(root));
-  return root;
 }
 
 /** A fresh temp root under `base` (mkdtemp), recorded as this process's own (registerPrivateHcRoot). */
 export function mkPrivateHcRoot(base: string, prefix: string): string {
-  return registerPrivateHcRoot(mkdtempSync(join(base, prefix)));
+  const root = mkdtempSync(join(base, prefix));
+  registerPrivateHcRoot(root);
+  return root;
 }
 
 const strictlyInside = (root: string, path: string): boolean => {

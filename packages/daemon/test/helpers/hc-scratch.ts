@@ -47,7 +47,7 @@ import { withoutSeatPath } from "../../../../scripts/seat-path.mjs";
 import {
   canSweepEnviron, hasProcFs, identityOf, pidsWithEnv, reapWhenOwnerDies, sameProcess, type ProcessIdentity,
 } from "./orphan-reaper.js";
-import { mkPrivateHcRoot, registerPrivateHcRoot } from "./private-hc-target.js";
+import { registerPrivateHcRoot } from "./private-hc-target.js";
 
 type EnvLike = Record<string, string | undefined>;
 
@@ -144,7 +144,9 @@ export function hcServerUntilUp(hc: string, env: NodeJS.ProcessEnv, verb: "start
 }
 
 export function mkHcTestRoot(prefix: string): string {
-  return mkPrivateHcRoot(hcScratchBase(process.env, hcScratchFallback(tmpdir())), prefix);
+  const root = mkdtempSync(join(hcScratchBase(process.env, hcScratchFallback(tmpdir())), prefix));
+  registerPrivateHcRoot(root);
+  return root;
 }
 
 /**
@@ -316,7 +318,8 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
   const hcBin = options.hcBin ?? findHc(baseEnv);
   if (!hcBin) throw new Error("hc scratch: no hc binary on PATH");
 
-  const root = registerPrivateHcRoot(mkdtempSync(join(options.baseDir ?? hcScratchBase(scratchRootEnv(baseEnv)), "hcs-")));
+  const root = mkdtempSync(join(options.baseDir ?? hcScratchBase(scratchRootEnv(baseEnv)), "hcs-"));
+  registerPrivateHcRoot(root);
   // On the run's list before anything else can fail: the end-of-run tripwire (test/hc-scratch-tripwire.ts) looks at exactly these roots.
   registerHcScratchRoot(root, askingTestFile());
   const session = `s${basename(root).slice(-6).toLowerCase().replace(/[^a-z0-9]/g, "0")}`;

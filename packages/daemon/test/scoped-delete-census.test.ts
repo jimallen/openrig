@@ -236,6 +236,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/helpers/usage-hosts-harness.ts|UsageHost.close|this.home": { count: 1, why: "the mkdtemp home this harness made for the host it started" },
   "daemon/test/host-readiness.real.test.ts|removeDir|p": { count: 2, why: "host-readiness removes only the directory its makeResultDir (mkdtemp, the same io object) made" },
   "daemon/test/of286-model-error-loop-wiring.test.ts|it(callback)|join(OPENRIG_HOME, \"state\", s.root, s.session)": { count: 1, why: "a seat's state folder under the fixture home; OPENRIG_HOME is this file's fixture home: hermetic-env.setup.ts makes it with mkdtemp (and marks it .openrig-fixture) before any module captures it" },
+  "daemon/test/orphan-reaper-hc-core.test.ts|it(callback)|core.hc": { count: 1, why: "spawns the stand-in hc standInCore wrote into its own private root (mkdtemp); called as \`server stop\` for that core it only SIGKILLs the pids the fixture recorded, each re-checked for the core's exact XDG_RUNTIME_DIR entry: it deletes nothing. Its command word is not a literal, so it is listed (CoS ruling 2)" },
   "daemon/test/orphan-reaper.test.ts|push(callback)|hcRoot": { count: 1, why: "the hc root the test's own child (fixtures/scenario-daemon-orphan-child.ts) made and printed as READY <root> <hcRoot> <pid>" },
   "daemon/test/orphan-reaper.test.ts|push(callback)|root": { count: 2, why: "the scenario pipeline's own mkdtemp scaffold root, or the root the test's child printed" },
   "daemon/test/pi-transport-recovery.test.ts|afterEach(callback)|running.temp": { count: 1, why: "the mkdtemp dir this file's start() made for the running child" },
@@ -410,7 +411,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     expect(files).toBeGreaterThan(2000);
     // The totals, pinned (verify-sec, part 2 #4): a new recursive delete in a test, provable or not, moves them.
     // workspaces-rbn: +2, both provable: skill-catalog-projection-port and skill-catalog-exclusive-writes remove only their own mkdtemp roots.
-    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1550, provable: 1327 });
+    // workspaces-1lk: +7, 6 provable: the private hc core roots and its new rows; its stand-in hc spawn is listed.
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1557, provable: 1333 });
   }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second
