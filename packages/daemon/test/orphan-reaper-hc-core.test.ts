@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { canSweepEnviron, hasProcFs, reapWhenOwnerDies, sameProcess, identityOf, WATCHDOG_SELECTION_CAP, type ProcessIdentity } from "./helpers/orphan-reaper.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { PrivateCoreGuard } from "./helpers/private-core-guard.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { assertPrivateHcTarget, liveHcInstall, mkPrivateHcRoot, type LiveHcInstall } from "./helpers/private-hc-target.js";
@@ -94,7 +94,7 @@ describe.skipIf(!hasProcFs() || !canSweepEnviron())("the watchdog stops a privat
     // Exactly this core's runtime dir and session, in an otherwise empty environment (PATH aside).
     expect(log.split("\n").filter((l) => l.startsWith("env: ") && !/^env: (PATH|PWD|SHLVL|_)=/.test(l)).sort())
       .toEqual([`env: HC_SESSION=${core.session}`, `env: ${core.entry}`].sort());
-  }, 40_000);
+  }, 20_000 * MAX_LOAD_SCALE); // workspaces-c2q: past its 15 s wait bound at the load ceiling (x MAX_LOAD_SCALE), with room for the setup
 
   it("a watchdog disarmed before its owner dies never calls hc", async () => {
     const core = standInCore(2);
