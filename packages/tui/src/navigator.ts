@@ -137,6 +137,13 @@ export function navigatorDisplay(
   return { labels, metas };
 }
 
+/** workspaces-tnr: the widest tree label at its natural length (indent, branch and the
+ * whole name, no meta), so the pane can grow until every name stands in full. */
+export function navigatorNaturalWidth(rows: ExplorerRow[], snap: FleetSnapshot): number {
+  const labels = navigatorDisplay(rows, snap, 0).labels;
+  return rows.reduce((widest, row, i) => (keyDepth(row) > 0 ? Math.max(widest, labels[i]!.length) : widest), 0);
+}
+
 /** compat view (tests/callers that only need labels) */
 export function navigatorLabels(rows: ExplorerRow[], snap: FleetSnapshot, width: number): string[] {
   return navigatorDisplay(rows, snap, width).labels;

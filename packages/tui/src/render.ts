@@ -19,7 +19,7 @@ import { costLines } from "./cost/cost-model.js";
 import { computeExplorerRows, findAgent, findSpec, findAgentBySession, agentsRunningSpec, agentsRunningSpecTargets, specDetailArrowsScroll } from "./state.js";
 import { scopesContentLines } from "./scopes/scopes-model.js";
 import { executionContentLines, executionSliceStripLines } from "./execution/execution-model.js";
-import { navigatorDisplay } from "./navigator.js";
+import { navigatorDisplay, navigatorNaturalWidth } from "./navigator.js";
 import { specGraph } from "./specs/graph.js";
 import { launchCommand } from "./specs/launch.js";
 import { renderGraphStyle } from "./topology/render-graph.js";
@@ -58,6 +58,15 @@ function pad(text: string | number | null | undefined, width: number): string {
   if (t.length <= width) return t + " ".repeat(width - t.length);
   // never hard-clip mid-word: any truncation reads as an ellipsis (glance honesty)
   return t.slice(0, Math.max(width - 1, 0)) + "…";
+}
+
+/** workspaces-tnr: a name cut to fit keeps its start AND its end ("release-co…-secondary"), so names sharing a long prefix still read differently. */
+function padMiddle(text: string | number | null | undefined, width: number): string {
+  const t = String(text ?? "");
+  if (t.length <= width) return t + " ".repeat(width - t.length);
+  if (width < 4) return pad(t, width);
+  const head = Math.floor((width - 1) / 2);
+  return t.slice(0, head) + "…" + t.slice(t.length - (width - 1 - head));
 }
 
 function padLeft(text: string | number | null | undefined, width: number): string {
@@ -120,8 +129,40 @@ function instanceAgentColumns(contentWidth: number): AgentColumn[] {
   ];
 }
 
+/** workspaces-tnr: the identity columns, in the order they take width. */
+const NAME_KEYS: AgentColumnKey[] = ["seat", "pod", "rig"];
+/** workspaces-tnr: what NOW and WORK keep when a name needs their width. */
+const NAME_DONOR_FLOORS: Array<[AgentColumnKey, number]> = [["now", 14], ["work", 8]];
+
+/** workspaces-tnr: each identity column widens to its longest cell in the rows drawn, first into width the
+ * table leaves unused, then from NOW and WORK down to their floors, so a name stands in full whenever the
+ * pane has room for it. Columns whose cells fit keep their tier width. */
+function fitNameColumns(columns: AgentColumn[], contentWidth: number, cells: Partial<Record<AgentColumnKey, string[]>>): AgentColumn[] {
+  const fitted = columns.map(([key, name, width, align]): AgentColumn => [key, name, width, align]);
+  let spare = Math.max(0, contentWidth - columnsWidth(fitted));
+  for (const key of NAME_KEYS) {
+    const column = fitted.find(([k]) => k === key);
+    if (!column) continue;
+    let want = Math.max(0, ...(cells[key] ?? []).map((cell) => cell.length)) - column[2];
+    const fromSpare = Math.max(0, Math.min(want, spare));
+    column[2] += fromSpare;
+    spare -= fromSpare;
+    want -= fromSpare;
+    for (const [donorKey, floor] of NAME_DONOR_FLOORS) {
+      const donor = fitted.find(([k]) => k === donorKey);
+      if (!donor || want <= 0) continue;
+      const give = Math.min(want, Math.max(0, donor[2] - floor));
+      donor[2] -= give;
+      column[2] += give;
+      want -= give;
+    }
+  }
+  return fitted;
+}
+
 function tableRow(columns: AgentColumn[], cells: Partial<Record<AgentColumnKey, string | number | null>>): string {
-  return columns.map(([key, , width, align]) => align === "right" ? padLeft(cells[key], width) : pad(cells[key], width)).join(" ");
+  return columns.map(([key, , width, align]) =>
+    align === "right" ? padLeft(cells[key], width) : NAME_KEYS.includes(key) ? padMiddle(cells[key], width) : pad(cells[key], width)).join(" ");
 }
 
 function runtimeShort(runtime: string): string {
@@ -748,7 +789,12 @@ function instanceContentLines(
   lines.push(healthSummaryLine(snap, scope, contentWidth));
   lines.push(...queueSampleLines(snap, contentWidth));
   lines.push({ text: state.filter ? `/ filter instance rows: ${state.filter} · / replace · esc clear` : "/ filter instance rows…" });
-  const columns = instanceAgentColumns(contentWidth);
+  const shownSeats = host.rigs.flatMap((rig) => rig.pods.flatMap((pod) => pod.agents.map((agent) => ({ rig: rig.name, pod: pod.name, agent: agent.name }))))
+    .filter(({ rig, pod, agent }) => !state.filter || rig.includes(state.filter) || pod.includes(state.filter) || agent.includes(state.filter));
+  // the state mark and its space lead every seat cell
+  const columns = fitNameColumns(instanceAgentColumns(contentWidth), contentWidth, {
+    rig: host.rigs.map((rig) => rig.name), pod: shownSeats.map(({ pod }) => pod), seat: shownSeats.map(({ pod, agent }) => `● ${seatName(pod, agent)}`),
+  });
   lines.push({ text: tableRow(columns, { rig: "RIG", pod: "POD", seat: "SEAT", runtime: "RT", context: "CTX", status: "STATE", queue: "Q", work: "WORK", now: "NOW" }) });
   lines.push({ text: "━".repeat(columnsWidth(columns)) });
   let seatCount = 0;
@@ -967,7 +1013,10 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       );
       return lines;
     }
-    const agentCols = agentColumns(contentWidth);
+    // the state mark and its space lead every seat cell
+    const agentCols = fitNameColumns(agentColumns(contentWidth), contentWidth, {
+      pod: rows.map((a) => a.pod), seat: rows.map((a) => `● ${seatName(a.pod, a.name)}`),
+    });
     lines.push(...queueSampleLines(snap, contentWidth));
     const narrowFactory = !agentCols.some(([key]) => key === "model");
     if (narrowFactory) lines.push({ text: "MODEL/NOW/ACTIONS on drill (enter)" });
@@ -1454,7 +1503,8 @@ function readStatus(load: import("./types.js").LoadState, zone: string): string 
 
 function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: RenderOptions, inputLine: string): Screen {
   const { cols = 120, rows = 32, nowMs = 0 } = options;
-  const explW = explorerWidth(cols);
+  const explorer = computeExplorerRows(state, snap);
+  const explW = explorerWidth(cols, navigatorNaturalWidth(explorer, snap) + 1);
   // FOUNDER OPTION-B (supersedes the earlier full-width ruling): PULSE renders as
   // a content-pane view INSIDE the normal chrome — the EXPLORER sidebar STAYS (it
   // is the founder's action path: from a needs-you row, mouse to the sidebar and
@@ -1542,7 +1592,6 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
   const visiblePulse = pulseLines.slice(contentStart, contentStart + bodyRows);
 
   // EXPLORER sidebar = the normal navigator (same helpers as every other view).
-  const explorer = computeExplorerRows(state, snap);
   const { labels: explorerDisplay, metas: explorerMetas } = navigatorDisplay(explorer, snap, explW - 1);
   const explorerStart = Math.min(Math.max(state.selection - bodyRows + 1, 0), Math.max(explorer.length - bodyRows, 0));
 
@@ -1755,7 +1804,9 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   const { cols = 120, rows = 32, nowMs = 0 } = options;
   const noticeDetail = state.notice?.includes("\n") ? state.notice : null;
   const fullReading = !options.startup?.open && (!!state.file || !!state.externalUrl || (cols <= 90 && state.section === "specs" && state.drill.length > 0));
-  const explW = fullReading ? 0 : explorerWidth(cols);
+  const explorer = fullReading ? [] : computeExplorerRows(state, snap);
+  // workspaces-tnr: + 1 is the marker slot left of every label
+  const explW = fullReading ? 0 : explorerWidth(cols, navigatorNaturalWidth(explorer, snap) + 1);
   if (options.startup?.open) {
     const startup = options.startup;
     const content = wrapContentLines(startupLines(startup).map((line) => ({ ...line,
@@ -1858,7 +1909,6 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   const contentTitle = noticeDetail ? "{ ACTION RESULT }" : state.focusedPane === "content" ? `{ ${sectionTitle} }` : sectionTitle;
   lines.push(fullReading ? pad(`━ ${state.file ? "READ" : state.externalUrl ? "EXTERNAL URL" : "SPECS"} · Esc / ← Back `, cols) : paneRule(cols, explW, "top", explorerTitle, contentTitle));
 
-  const explorer = fullReading ? [] : computeExplorerRows(state, snap);
   // Slice-17: the file-tree re-skin is a DISPLAY transform only — rows, keys,
   // actions, and the hit-map all keep resolving against the row model above.
   const { labels: explorerDisplay, metas: explorerMetas } = navigatorDisplay(explorer, snap, explW - 1);

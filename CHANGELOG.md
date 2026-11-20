@@ -15,6 +15,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: a running seat with no activity evidence (no hook the daemon could tie to its launch, no observed pane) read "· idle" in `rig tui`, the same as a seat confirmed idle. The graph also drew it ● in the idle colour.
 - Now it reads "? unknown" in the rig tables, and ○ in the graph and the Explorer. "idle" needs evidence: a hook that says idle, or a pane observed quiet.
 
+### TUI: seat, pod and rig names use the width available (workspaces-tnr)
+
+- Symptom: the rig table cut seat and pod names to about 10 characters at every width, even at 200 columns where about 40 columns of each row stood empty, and two seats sharing a long prefix (`release-coordinator-primary`, `release-coordinator-secondary`) read the same; the Explorer stayed at most 32 columns wide however long a name was.
+- Now the SEAT, POD and RIG columns of the rig table and the instance table widen to the longest name shown, first into width the table leaves unused, then from NOW and WORK (which keep at least 14 and 8 columns). A name that still does not fit keeps its start and its end (`rel…rimary`, `rel…ondary`). Columns whose names fit keep their usual width.
+- The Explorer widens past 32 columns when a label needs it, as far as its longest label and never past a quarter of the screen.
+
 ### The TUI shows a seat whose launch did not complete as blocked, with the daemon's reason and fix (workspaces-f4v)
 
 - Symptom: a seat whose launch failed (its runner exited) or never reported ready read "◐ needs you" in `rig tui`. That is the same as a seat asking a question, and the reason appeared nowhere in the TUI, though the daemon serves it as `latestError` together with the command that resumes the seat.
