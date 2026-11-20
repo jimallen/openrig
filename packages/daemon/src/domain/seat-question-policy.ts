@@ -126,7 +126,9 @@ export interface SeatQuestionRepository {
   settle(id: string, from: SeatQuestionState[], to: SeatQuestionState, atIso: string, note?: string): boolean;
   /** The seat moved on: its open questions settle by what happened. The end of an AskUserQuestion call is an answer (a human's unless the
    *  daemon sent one) to its own question: with a `questionKey`, the oldest open question with those questions, and no other (workspaces-o9o.56);
-   *  without one (a relay copy from before), every open question. The end of the turn abandons what waited. Returns how many moved. */
+   *  without one (a relay copy from before), every open question. The end of the turn abandons what waited, except on a seat that asks
+   *  from code (Code Mode, `asksFromCode`): there only SessionEnd or SessionStart does, as `turnEndAbandons` decides (workspaces-0k8).
+   *  Returns how many moved. */
   settleFromActivity(nodeId: string, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey?: string | null): number;
   /** workspaces-0k8: whether the seat's conversation asks its questions from code (its newest session runs in Claude Code's Code Mode,
    *  sessions.code_mode), so a question can outlive the turn that asked it. False when nothing says so. */
