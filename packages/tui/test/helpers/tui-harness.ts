@@ -225,7 +225,9 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       stop: stopAll,
     };
   } catch (error) {
-    await stopAll().catch(() => undefined);
+    // A start that failed still tears down what it had started; a teardown that fails too is reported with it, never dropped.
+    const teardown = await stopAll().then(() => null, (e: unknown) => e);
+    if (teardown !== null) throw new AggregateError([error, teardown], "tui harness: the start failed, and so did its teardown", { cause: error });
     throw error;
   }
 }
