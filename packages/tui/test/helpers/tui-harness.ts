@@ -23,7 +23,8 @@
  */
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, normalize, resolve } from "node:path";
+import { parse as parseYaml } from "yaml";
 import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/helpers/hc-scratch.js";
 import { prepareHermeticEnv } from "../../../daemon/test/helpers/hermetic-env.js";
@@ -50,8 +51,11 @@ interface TerminalInfo { address: string; argv: string[]; labels: Record<string,
 export interface StartTuiHarnessOptions {
   cols: number;
   rows: number;
-  /** A rig spec to bring up against the private daemon before the TUI opens (`rig up <topology> --json --yes`). */
+  /** A stub fixture rig spec to bring up against the private daemon before the TUI opens (`rig up <topology> --json --yes`). Refused
+   *  unless it is a stub fixture whose every member writes inside the harness (checkFixtureTopology). */
   topology?: string;
+  /** Where processes are enumerated (default /proc). The harness refuses to start where it cannot enumerate them. */
+  procRoot?: string;
 }
 
 export interface TuiHarness {
@@ -68,8 +72,10 @@ export interface TuiHarness {
   readonly privateRoots: readonly string[];
   /** The exact environment the launcher gives the TUI. */
   readonly tuiEnv: Readonly<Record<string, string>>;
-  /** The private terminal server. */
-  readonly core: HcScratch;
+  /** The TUI's private terminal server's root and its environment (read-only copies: the server itself is not handed out, so a
+   *  caller cannot run an arbitrary program or send to a terminal past the guard; verify-sec2 F1). */
+  readonly coreRoot: string;
+  readonly coreEnv: Readonly<Record<string, string | undefined>>;
   /** The launcher the TUI's terminal runs: its whole argv is [launcher]. */
   readonly launcher: string;
   /** The TUI's process id, as hc reports it. */
@@ -80,6 +86,9 @@ export interface TuiHarness {
   keys(...keys: string[]): void;
   /** Presses keys in `address`, refused (TuiHarnessRefused) unless that terminal is exactly the harness's own. */
   keysTo(address: string, keys: string[]): void;
+  /** Starts a decoy terminal in the TUI's core, running exactly `sleep 60` (nothing else can be run), with labels; returns its address.
+   *  For rows that prove the guard refuses a terminal that is not the harness's own. */
+  startDecoy(name: string, labels?: Record<string, string>): string;
   /** Waits until the screen matches, bounded by load (waitBound); gives up through waitTimedOut with the last screen. */
   waitForScreen(match: RegExp, baseMs: number, what: string): Promise<string>;
   /** Ends what it started (the terminal, the core, the daemon and its scaffold) and checks nothing of it is left. Idempotent. */
@@ -120,32 +129,83 @@ function terminalInfo(v: unknown): TerminalInfo {
   return { address: text(v, "address", "get"), argv, labels, created_ms: created, pid: typeof pidRaw === "number" ? pidRaw : null };
 }
 
-/** Starts `argv` in a background terminal of `core` (`hc run --bg`), with labels; returns its address. Rows use it for decoys. */
-export function runInBackground(core: HcScratch, name: string, argv: string[], labels: Record<string, string> = {}): string {
+/** Starts `argv` in a background terminal of `core` (`hc run --bg`), with labels; returns its address. Internal: the harness runs
+ *  only its own launcher and the fixed decoy through it. */
+function runInBackground(core: HcScratch, name: string, argv: string[], labels: Record<string, string> = {}): string {
   const labelArgs = Object.entries(labels).flatMap(([k, v]) => ["--label", `${k}=${v}`]);
   return text(hcJson(core, ["run", "--bg", "--cwd", core.root, "--name", name, ...labelArgs, "--", ...argv]), "address", "run");
 }
 
-/** The pids of this user's processes whose environment carries `needle` in any value (read from /proc; Linux only). */
-export function processesCarrying(needle: string): number[] {
-  if (!existsSync("/proc/self/environ")) return [];
+/** Whether processes can be enumerated by environment under `procRoot` (Linux /proc). */
+export const canEnumerateProcesses = (procRoot = "/proc"): boolean => existsSync(join(procRoot, "self", "environ"));
+
+/** The pids of this user's processes whose environment carries `needle` in any value (read from `procRoot`). Throws where processes
+ *  cannot be enumerated: an empty answer must mean none, never "could not look" (verify-sec2 F3). */
+export function processesCarrying(needle: string, procRoot = "/proc"): number[] {
+  if (!canEnumerateProcesses(procRoot)) throw new Error(`tui harness: cannot enumerate processes under ${procRoot}`);
   const out: number[] = [];
-  for (const d of readdirSync("/proc")) {
+  for (const d of readdirSync(procRoot)) {
     if (!/^\d+$/.test(d) || Number(d) === process.pid) continue;
     try {
-      if (readFileSync(`/proc/${d}/environ`, "utf8").includes(needle)) out.push(Number(d));
+      if (readFileSync(join(procRoot, d, "environ"), "utf8").includes(needle)) out.push(Number(d));
     } catch { /* gone, or another user's */ }
   }
   return out;
 }
 
+const RIG_KEYS = new Set(["version", "name", "summary", "culture_file", "pods", "edges"]);
+const POD_KEYS = new Set(["id", "label", "summary", "members", "edges"]);
+const MEMBER_KEYS = new Set(["id", "agent_ref", "profile", "runtime", "cwd"]);
+
+/**
+ * workspaces-caj (verify-sec2 F2): the only topology the harness brings up is a stub fixture whose every member writes inside the
+ * harness. `rig up` resolves a member's cwd against the folder it runs from and writes the seat's files there, and it leaves an
+ * absolute cwd as it is, so a caller-chosen spec could direct writes anywhere. An allowlist, not a denylist: only the keys a stub
+ * fixture needs; every member `runtime: stub` with a `local:` agent_ref and a cwd that is relative and stays inside. Anything else
+ * (a workspace, services, startup files, another runtime, an absolute or climbing cwd) is refused (TuiHarnessRefused).
+ */
+export function checkFixtureTopology(text: string): void {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: the topology is not a stub fixture that stays inside the harness: ${why}`); };
+  const spec: unknown = parseYaml(text);
+  if (!isRecord(spec)) return refuse("not a mapping");
+  for (const k of Object.keys(spec)) if (!RIG_KEYS.has(k)) refuse(`rig key ${k}`);
+  const pods = spec.pods;
+  if (!Array.isArray(pods) || pods.length === 0) return refuse("no pods");
+  for (const podItem of pods) {
+    const pod: unknown = podItem;
+    if (!isRecord(pod)) return refuse("a pod is not a mapping");
+    for (const k of Object.keys(pod)) if (!POD_KEYS.has(k)) refuse(`pod key ${k}`);
+    const members = pod.members;
+    if (!Array.isArray(members) || members.length === 0) return refuse("a pod has no members");
+    for (const memberItem of members) {
+      const m: unknown = memberItem;
+      if (!isRecord(m)) return refuse("a member is not a mapping");
+      for (const k of Object.keys(m)) if (!MEMBER_KEYS.has(k)) refuse(`member key ${k}`);
+      if (m.runtime !== "stub") refuse(`runtime ${String(m.runtime)}`);
+      if (typeof m.agent_ref !== "string" || !m.agent_ref.startsWith("local:")) refuse(`agent_ref ${String(m.agent_ref)}`);
+      const cwd = m.cwd === undefined ? "." : m.cwd;
+      if (typeof cwd !== "string" || cwd === "" || isAbsolute(cwd) || normalize(cwd).split(/[\\/]/)[0] === "..") refuse(`cwd ${JSON.stringify(cwd)}`);
+    }
+  }
+}
+
 export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<TuiHarness> {
+  // Both refusals come before anything is started or written.
+  const procRoot = opts.procRoot ?? "/proc";
+  if (!canEnumerateProcesses(procRoot)) {
+    throw new TuiHarnessRefused(`tui harness: refused: this host cannot enumerate processes by environment (no ${join(procRoot, "self", "environ")}), so its teardown could not prove it left nothing (verify-sec2 F3)`);
+  }
+  if (opts.topology) checkFixtureTopology(readFileSync(opts.topology, "utf8"));
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
   const scaffold = prepareHermeticEnv({ baseEnv: { PATH: process.env.PATH } });
   let daemon: ScenarioDaemon;
-  try { daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN }); } catch (error) { scaffold.cleanup(); throw error; }
+  try { daemon = await spawnScenarioDaemon(scaffold, { rigBin: RIG_BIN }); } catch (error) {
+    // A cleanup that fails too is reported with the start's error, never dropped.
+    try { scaffold.cleanup(); } catch (cleanupError) { throw new AggregateError([error, cleanupError], "tui harness: the daemon did not start, and the scaffold's cleanup failed", { cause: cleanupError }); }
+    throw error;
+  }
   let core: HcScratch | null = null;
   let attachment: HcAttachment | null = null;
   let stopped = false;
@@ -159,7 +219,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     // Nothing of it may outlive it: no process may still carry any of its private roots (a core restarted under the seats' core's
     // identity outlived its watchdog in a mutant run, workspaces-caj battery C11). Waited for, bounded, and named if it stays.
     const roots = [scaffold.root, ...(scaffold.hcCore ? [scaffold.hcCore.root] : []), ...(core ? [core.root] : [])];
-    const left = (): number[] => roots.flatMap(processesCarrying);
+    const left = (): number[] => roots.flatMap((r) => processesCarrying(r, procRoot));
     const bound = waitBound(STOP_MS);
     while (left().length > 0) {
       if (bound.expired()) { errors.push(waitTimedOut("tui harness: processes still carry its private roots", bound, `pids ${left().join(",")}`)); break; }
@@ -206,7 +266,9 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     };
     const screen = (): string => text(hcJson(scratch, ["read", terminal]), "text", "read");
     return {
-      id, terminal, daemon, scaffoldRoot: scaffold.root, tuiEnv: env, core: scratch, launcher,
+      id, terminal, daemon, scaffoldRoot: scaffold.root, tuiEnv: env, launcher,
+      coreRoot: scratch.root, coreEnv: Object.freeze({ ...scratch.env }),
+      startDecoy: (name, labels = {}) => runInBackground(scratch, name, ["sleep", "60"], labels),
       privateRoots: [scaffold.root, ...(scaffold.hcCore ? [scaffold.hcCore.root] : []), scratch.root],
       pid: () => terminalInfo(hcJson(scratch, ["get", terminal])).pid ?? null,
       screen,

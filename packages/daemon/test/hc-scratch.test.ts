@@ -52,7 +52,7 @@ const baseOfLength = (bytes: number, tmp: string = tmpdir()): string => {
 const ROOT = "/run/hcs-fixture";
 const valid = (): Record<string, string | undefined> => ({
   PATH, HOME: `${ROOT}/h`, HC_SESSION: "sfixture", XDG_CONFIG_HOME: `${ROOT}/c`, XDG_DATA_HOME: `${ROOT}/d`,
-  XDG_STATE_HOME: `${ROOT}/s`, XDG_RUNTIME_DIR: `${ROOT}/r`,
+  XDG_STATE_HOME: `${ROOT}/s`, XDG_RUNTIME_DIR: `${ROOT}/r`, TMUX_TMPDIR: `${ROOT}/x`,
 });
 
 describe("hc scratch refuses to reach a core it did not start (no hc needed)", () => {
@@ -84,6 +84,9 @@ describe("hc scratch refuses to reach a core it did not start (no hc needed)", (
     ["an XDG_STATE_HOME outside the root", { XDG_STATE_HOME: "/home/jim/.local/state" }, /XDG_STATE_HOME is not inside/],
     ["an XDG_CONFIG_HOME outside the root", { XDG_CONFIG_HOME: "/home/jim/.config" }, /XDG_CONFIG_HOME is not inside/],
     ["an XDG_DATA_HOME outside the root", { XDG_DATA_HOME: "/home/jim/.local/share" }, /XDG_DATA_HOME is not inside/],
+    // workspaces-caj (verify-sec2 F1): a tmux a terminal program runs finds its default server under TMUX_TMPDIR, or /tmp/tmux-<uid>.
+    ["no TMUX_TMPDIR, which leaves tmux the account's default server", { TMUX_TMPDIR: undefined }, /TMUX_TMPDIR is not inside/],
+    ["a TMUX_TMPDIR outside the root", { TMUX_TMPDIR: "/tmp" }, /TMUX_TMPDIR is not inside/],
     ["an HC_SOCKET outside the root", { HC_SOCKET: "/home/jim/.local/state/herdr-core/default/default.sock" }, /HC_SOCKET is set outside/],
     ["an HC_TERMINAL_SOCKET (a seat of another core)", { HC_TERMINAL_SOCKET: "/x/t.sock" }, /HC_TERMINAL_SOCKET is set/],
     ["an HC_TERMINAL_ID", { HC_TERMINAL_ID: "t1" }, /HC_TERMINAL_ID is set/],
@@ -206,7 +209,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     scratches.push(s);
     expect(s.socketPath.startsWith(`${s.root}/`)).toBe(true);
     expect(existsSync(s.socketPath)).toBe(true);
-    expect(Object.keys(s.env).sort()).toEqual(["HC_SESSION", "HOME", "PATH", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME"]);
+    expect(Object.keys(s.env).sort()).toEqual(["HC_SESSION", "HOME", "PATH", "TMUX_TMPDIR", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_RUNTIME_DIR", "XDG_STATE_HOME"]);
     const status = JSON.parse(s.run(["server", "status", "--json"]).stdout) as { pid: number };
     expect(typeof status.pid).toBe("number");
     expect(s.session).not.toBe("default");

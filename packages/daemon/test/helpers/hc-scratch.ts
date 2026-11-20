@@ -227,7 +227,9 @@ export function assertPrivateHcEnv(env: EnvLike, root: string): void {
   const session = env.HC_SESSION;
   if (!session) throw new HcNotPrivateError("HC_SESSION is empty, which selects the default core");
   if (session === "default") throw new HcNotPrivateError("HC_SESSION is `default`, the host's own core");
-  for (const name of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"]) {
+  // TMUX_TMPDIR (workspaces-caj, verify-sec2 F1): a tmux a terminal program runs finds its default server under it; unset, that is
+  // the account's /tmp/tmux-<uid>/default.
+  for (const name of ["HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR", "TMUX_TMPDIR"]) {
     if (!inside(root, env[name])) throw new HcNotPrivateError(`${name} is not inside the scratch root`);
   }
   // The socket hc will actually use, resolved by the production resolver the daemon's client uses.
@@ -325,7 +327,7 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
   const session = `s${basename(root).slice(-6).toLowerCase().replace(/[^a-z0-9]/g, "0")}`;
   const fail = (error: unknown): never => { rmSync(root, { recursive: true, force: true }); throw error; };
 
-  const dirs = { home: join(root, "h"), config: join(root, "c"), data: join(root, "d"), state: join(root, "s"), runtime: join(root, "r") };
+  const dirs = { home: join(root, "h"), config: join(root, "c"), data: join(root, "d"), state: join(root, "s"), runtime: join(root, "r"), tmux: join(root, "x") };
 
   // BUILT, not copied: PATH and nothing else. A seat's HC_* names, DOCKER_HOST, credentials: none of it reaches the core.
   const env: NodeJS.ProcessEnv = {
@@ -336,6 +338,9 @@ export function startHcScratch(options: StartHcScratchOptions = {}): HcScratch {
     XDG_DATA_HOME: dirs.data,
     XDG_STATE_HOME: dirs.state,
     XDG_RUNTIME_DIR: dirs.runtime,
+    // workspaces-caj (verify-sec2 F1): a tmux that a terminal program of this core runs resolves its default server here, never the
+    // account's /tmp/tmux-<uid>/default.
+    TMUX_TMPDIR: dirs.tmux,
   };
 
   // The socket hc will use for this env (the runtime dir's, on Linux and macOS alike), measured as hc measures it, before a folder is made.
