@@ -25,11 +25,13 @@ import { EXEC_CALLEES } from "./helpers/tmux-exec-scanner.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, "../../..");
+/** This file: its instrument rows hold tmux calls and strings as data, so the census does not read itself. */
+const SELF = path.relative(REPO_ROOT, fileURLToPath(import.meta.url)).split(path.sep).join("/");
 
 function testFiles(): string[] {
   const r = spawnSync("git", ["-C", REPO_ROOT, "ls-files", "-z", "--", "packages", "test"], { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`git ls-files failed: ${r.stderr}`);
-  return r.stdout.split("\0").filter((f) => /\.(ts|mjs|js)$/.test(f) && !f.endsWith(".d.ts") && /(^test\/|^packages\/[^/]+\/test\/)/.test(f));
+  return r.stdout.split("\0").filter((f) => f !== SELF && /\.(ts|mjs|js)$/.test(f) && !f.endsWith(".d.ts") && /(^test\/|^packages\/[^/]+\/test\/)/.test(f));
 }
 
 const staticText = (node: ts.Node): string | null =>
