@@ -264,9 +264,9 @@ export function judgeSpecRoots(trust: SpecRootsTrust, io: PathJudgeIo): HostRead
  * The managed skill catalog root, judged as a skill loadout judges it before reading anything from it (workspaces-n31): the owner and
  * mode half of the spec folder rule, up to `/`. A root that does not exist yet is not a problem: nothing is read from it.
  */
-export function judgeCatalogRoot(root: string, io: PathJudgeIo): HostReadinessRow {
+export function judgeCatalogRoot(root: string, io: PathJudgeIo, openrigHome?: string): HostReadinessRow {
   const name = "skill_catalog_root";
-  const problem = catalogRootProblem(root, io);
+  const problem = catalogRootProblem(root, io, openrigHome);
   if (problem) {
     return {
       name,
@@ -278,6 +278,10 @@ export function judgeCatalogRoot(root: string, io: PathJudgeIo): HostReadinessRo
   }
   let exists = true;
   try { io.realpath(root); } catch { exists = false; }
+  // Not judged because it resolves inside the OpenRig home (CoS ruling (A)): say so, rather than claim the chain was judged.
+  if (exists && openrigHome !== undefined && catalogRootProblem(root, io) !== null) {
+    return { name, status: "pass", message: `The managed skill catalog root ${root} is inside the OpenRig home, which OpenRig keeps private to you at every daemon start.` };
+  }
   return exists
     ? { name, status: "pass", message: `The managed skill catalog root ${root} and every folder above it are yours or root's, and none is writable by group or others.` }
     : { name, status: "pass", message: `The managed skill catalog root ${root} does not exist yet, so nothing is read from it.` };
@@ -330,6 +334,8 @@ export class HostReadinessService {
       specSourceTrust: SpecRootsTrust;
       /** The configured managed skill catalog root (skills.root), judged in its own row (workspaces-n31). */
       catalogRoot?: () => string;
+      /** The OpenRig home: a catalog root that resolves inside it is not judged (workspaces-n31, CoS ruling (A)). */
+      openrigHome?: string;
       /** The path judge's filesystem reads (the startup adapter passes the real ones). */
       pathJudgeIo: PathJudgeIo;
       homeDir: string;
@@ -358,7 +364,7 @@ export class HostReadinessService {
       rows.push({ name: "seat_shell", status: "skipped", message: "Skipped (--no-seat-shell): a seat's login shell and its runtime paths were not checked." });
     }
     rows.push(judgeSpecRoots(this.deps.specSourceTrust, this.deps.pathJudgeIo));
-    if (this.deps.catalogRoot) rows.push(judgeCatalogRoot(this.deps.catalogRoot(), this.deps.pathJudgeIo));
+    if (this.deps.catalogRoot) rows.push(judgeCatalogRoot(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.openrigHome));
     return { rows };
   }
 

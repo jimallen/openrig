@@ -228,6 +228,14 @@ describe("the skill catalog root (workspaces-n31): judged by the rule a skill lo
     });
   });
 
+  it("passes a catalog root inside the OpenRig home without judging its folders, and says why (CoS ruling (A))", () => {
+    expect(judgeCatalogRoot("/h/.openrig/skills", judgeIo({ "/h/.openrig/skills": { mode: 0o775 } }), "/h/.openrig")).toMatchObject({
+      status: "pass", message: "The managed skill catalog root /h/.openrig/skills is inside the OpenRig home, which OpenRig keeps private to you at every daemon start.",
+    });
+    // Outside that home, the same folder is judged and fails.
+    expect(judgeCatalogRoot("/h/.openrig/skills", judgeIo({ "/h/.openrig/skills": { mode: 0o775 } }), "/h/other-home").status).toBe("fail");
+  });
+
   it("passes a catalog root that does not exist yet: nothing is read from it", () => {
     expect(judgeCatalogRoot("/h/.openrig/skills", judgeIo({ "/h/.openrig/skills": "missing" }))).toMatchObject({
       status: "pass", message: "The managed skill catalog root /h/.openrig/skills does not exist yet, so nothing is read from it.",

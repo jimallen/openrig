@@ -168,6 +168,8 @@ export interface RigPreflightInput {
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
+  /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
+  openrigHome?: string;
   systemSkills?: string[];
   systemWorldError?: string;
   rigNameOverride?: string;
@@ -198,6 +200,8 @@ export interface PreflightSpecContext {
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
+  /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
+  openrigHome?: string;
   systemSkills?: string[];
   systemWorldError?: string;
   rigNameOverride?: string;
@@ -328,6 +332,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
     ...(input.mcpTrustIo ? { mcpTrustIo: input.mcpTrustIo } : {}),
     skillsRoot: input.skillsRoot,
     ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}),
+    ...(input.openrigHome !== undefined ? { openrigHome: input.openrigHome } : {}),
     rigNameOverride: input.rigNameOverride,
     inheritedPermissionPolicy: input.inheritedPermissionPolicy,
     exec: input.exec,
@@ -430,6 +435,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         cwdOverride: preflightCtx.cwdOverride,
         skillsRoot: preflightCtx.skillsRoot,
         ...(preflightCtx.catalogPathJudgeIo ? { catalogPathJudgeIo: preflightCtx.catalogPathJudgeIo } : {}),
+        ...(preflightCtx.openrigHome !== undefined ? { openrigHome: preflightCtx.openrigHome } : {}),
         systemSkills: preflightCtx.systemSkills,
         systemWorldError: preflightCtx.systemWorldError,
         member,

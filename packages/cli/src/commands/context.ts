@@ -41,7 +41,7 @@ import {
 import type { PathJudgeIo } from "@openrig/daemon/skill-loadout";
 import { realDeps } from "./daemon.js";
 import { prepareDaemonAutoStart } from "../daemon-auto-start.js";
-import { readOpenRigEnv } from "../openrig-compat.js";
+import { OPENRIG_HOME, readOpenRigEnv } from "../openrig-compat.js";
 import type { StatusDeps } from "./status.js";
 
 const contextRuntimeArg = enumArg(["claude-code", "claude", "codex"]);
@@ -317,6 +317,7 @@ Examples:
         const topologySkills = (opts.topology ?? "").split(",").map((id) => id.trim()).filter(Boolean);
         const resolvedSkills = resolveSkillLoadout({
           ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}),
+          openrigHome: OPENRIG_HOME, // workspaces-n31: a catalog root inside the OpenRig home is not judged
           catalogRoot: String(store.resolveWithSource("skills.root").value),
           systemSkills: result.systemWorld.skills,
           topologySkills,

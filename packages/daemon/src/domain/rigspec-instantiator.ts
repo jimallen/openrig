@@ -386,6 +386,8 @@ interface PodInstantiatorDeps {
   skillsRootResolver?: () => string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a test passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
+  /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged; the daemon passes its own. */
+  openrigHome?: string;
   /** S05 — selected System World. Resolution failures refuse preflight/launch
    *  rather than falling back to a different system selector. */
   systemWorldResolver?: () => SystemWorldResolution;
@@ -538,8 +540,11 @@ export class PodRigInstantiator {
   }
 
   /** The catalog root's path judge, for every context that resolves a skill loadout (workspaces-n31). */
-  catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo } {
-    return this.deps.catalogPathJudgeIo ? { catalogPathJudgeIo: this.deps.catalogPathJudgeIo } : {};
+  catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo; openrigHome?: string } {
+    return {
+      ...(this.deps.catalogPathJudgeIo ? { catalogPathJudgeIo: this.deps.catalogPathJudgeIo } : {}),
+      ...(this.deps.openrigHome !== undefined ? { openrigHome: this.deps.openrigHome } : {}),
+    };
   }
 
   private systemWorldResolutionContext(): { systemSkills?: string[]; systemWorldError?: string } {

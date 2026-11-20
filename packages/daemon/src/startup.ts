@@ -1253,6 +1253,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       openSettingsStore().resolveOne("onboarding.default_pack.enabled").value === true,
     skillsRootResolver: () =>
       String(openSettingsStore().resolveOne("skills.root").value),
+    // workspaces-n31: a catalog root that resolves inside the OpenRig home is not judged (instance-privacy keeps the home private).
+    openrigHome: OPENRIG_HOME,
     systemWorldResolver: () => {
       const settings = openSettingsStore();
       const cfg = settings.resolveConfig();
@@ -1568,6 +1570,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     terminal: tmuxAdapter,
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
     catalogRoot: () => String(openSettingsStore().resolveOne("skills.root").value),
+    openrigHome: OPENRIG_HOME,
     pathJudgeIo: DEFAULT_PATH_JUDGE_IO,
     homeDir: daemonHome,
     seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: async () => path }),

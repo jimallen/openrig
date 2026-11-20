@@ -112,6 +112,31 @@ describe("the managed skill catalog root is judged before anything is read from 
     expect(resolveSkillLoadout({ catalogRoot: absent })).toMatchObject({ ok: true, loadout: { entries: [] } });
   });
 
+  it("CoS ruling (A): a root that resolves inside the OpenRig home is not judged, even under the temp root (instance-privacy covers it)", () => {
+    const { root, catalog } = fixture();
+    // The real judge, as in the first row, but with the fixture's own folder as the OpenRig home: the catalog lies inside it.
+    const result = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root });
+    expect(result.ok).toBe(true);
+    // Control: the same catalog with no home given is judged, and refused (so the pass above is the home's doing).
+    expect(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"] })).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected" }] });
+  });
+
+  it("CoS ruling (A): a link inside the OpenRig home that points to a catalog outside it counts as outside, and is judged and refused", () => {
+    const { root, catalog } = fixture();
+    const home = join(root, "openrig-home");
+    mkdirSync(home);
+    const linked = join(home, "skills");
+    symlinkSync(catalog, linked); // written inside the home, resolved outside it (root/skills)
+    const result = resolveSkillLoadout({ catalogRoot: linked, projectSkills: ["s1"], openrigHome: home });
+    expect(result).toMatchObject({ ok: false, errors: [{ code: "catalog_root_unprotected", path: linked }] });
+    expect(JSON.stringify(result)).toContain(`the managed skill catalog root ${linked} is not protected`);
+  });
+
+  it("an OpenRig home that does not resolve holds nothing: every root is judged (fail closed)", () => {
+    const { root, catalog } = fixture();
+    expect(catalogRootProblem(catalog, DEFAULT_PATH_JUDGE_IO, join(root, "no-such-home"))).toContain(`the managed skill catalog root ${catalog} is not protected`);
+  });
+
   it("a root reached through a link is judged on the resolved path too: an unprotected folder above the real catalog is refused", () => {
     const { root, catalog } = fixture();
     const links = join(root, "links");

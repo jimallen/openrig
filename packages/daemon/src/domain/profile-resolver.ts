@@ -81,6 +81,8 @@ export interface ResolutionContext {
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
+  /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
+  openrigHome?: string;
   /** System World-owned managed skill identities. When absent, the legacy
    *  catalog.yaml selector remains the compatibility fallback. */
   systemSkills?: string[];
@@ -163,7 +165,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // workspaces-n31: the managed catalog root is also discovery's shared library (below), so it is judged before anything in it is read,
   // a SKILL.md by discovery included: a root another user could change is refused, named, and nothing from it reaches the pool.
   const catalogRoot = ctx.skillsRoot ?? nodePath.join(ctx.homedir ?? osHomedir(), ".openrig", "skills");
-  const unprotectedCatalog = catalogRootProblem(catalogRoot, ctx.catalogPathJudgeIo);
+  const unprotectedCatalog = catalogRootProblem(catalogRoot, ctx.catalogPathJudgeIo, ctx.openrigHome);
   if (unprotectedCatalog) return { ok: false, errors: [`catalog_root_unprotected: ${unprotectedCatalog}. ${CATALOG_ROOT_FIX}`] };
 
   // 2b. Augment the pool with filesystem-discovered skills. Rig-local
@@ -213,6 +215,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     projectRoot: cwd,
     allowMissingTopology: true,
     ...(ctx.catalogPathJudgeIo ? { pathJudgeIo: ctx.catalogPathJudgeIo } : {}),
+    ...(ctx.openrigHome !== undefined ? { openrigHome: ctx.openrigHome } : {}),
   });
   // Discovery reads only the working tree, so it can't find a catalog skill whose folder or SKILL.md was deleted or
   // whose name was edited. A profile skill the catalog skipped for uncommitted content is named below, not missing.

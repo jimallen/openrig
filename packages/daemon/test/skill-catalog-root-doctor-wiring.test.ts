@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { OPENRIG_HOME } from "../src/openrig-compat.js";
 import { createDaemon } from "../src/startup.js";
 
 const made: string[] = [];
@@ -32,6 +33,24 @@ describe("the daemon's doctor host check judges the configured skill catalog roo
       expect(row!.reason).toContain(`the managed skill catalog root ${catalog} is not protected`);
     } finally {
       db.close();
+    }
+  });
+
+  it("CoS ruling (A): the default root inside the OpenRig home is not judged, and the row says why (the daemon passes its home)", async () => {
+    // The hermetic OpenRig home lies under the temp root, so judged it would fail; the daemon's own home exempts it.
+    const skills = path.join(OPENRIG_HOME, "skills");
+    const madeHere = !fs.existsSync(skills);
+    if (madeHere) fs.mkdirSync(skills);
+    const { app, db } = await createDaemon({ tmuxExec: () => Promise.resolve("") });
+    try {
+      const res = await app.request("/api/doctor/host", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ seatShell: false }) });
+      const { rows } = (await res.json()) as { rows: Array<{ name: string; status: string; message: string }> };
+      expect(rows.find((r) => r.name === "skill_catalog_root")).toMatchObject({
+        status: "pass", message: `The managed skill catalog root ${skills} is inside the OpenRig home, which OpenRig keeps private to you at every daemon start.`,
+      });
+    } finally {
+      db.close();
+      if (madeHere) fs.rmdirSync(skills); // only the empty folder this row made
     }
   });
 });
