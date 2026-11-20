@@ -42,10 +42,13 @@ const JOINS = new Set(["path.join", "path.resolve"]);
 const REALPATH = new Set(["fs.realpathSync", "fs.realpath", "path.resolve"]);
 const DIRNAME = "path.dirname";
 /** Every function name the provenance rules trust, per module: a mock or a write that may replace one is tampering. */
-const PROVENANCE_NAMES: Record<"fs" | "path", Set<string>> = {
+const PROVENANCE_NAMES: Record<"fs" | "path" | "vitest", Set<string>> = {
   fs: new Set(["mkdtempSync", "mkdtemp", "realpathSync", "realpath"]),
   path: new Set(["join", "resolve", "dirname"]),
+  vitest: new Set(["hoisted"]), // workspaces-kj5: vi.hoisted is trusted, so a spy or write on it is tampering too
 };
+/** Members that are themselves a module: fs.promises, path.posix. A use of one is a use of a module (workspaces-kj5). */
+const NESTED_MODULES = new Set(["promises", "posix"]);
 
 const calleeName = (call: ts.CallExpression): string => ts.isIdentifier(call.expression) ? call.expression.text
   : ts.isPropertyAccessExpression(call.expression) ? call.expression.name.text : "";
@@ -685,7 +688,7 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
       if (el.isTypeOnly) continue;
       const imported = (el.propertyName ?? el.name).text;
       if (mod === "vitest") { if (imported === "vi") fb.bindings.set(el.name, { kind: "module", mod }); }
-      else if (mod === "fs" && imported === "promises") fb.bindings.set(el.name, { kind: "module", mod });
+      else if ((mod === "fs" && imported === "promises") || (mod === "path" && imported === "posix")) fb.bindings.set(el.name, { kind: "module", mod });
       else fb.bindings.set(el.name, { kind: "fn", mod, name: imported });
     }
   }
@@ -703,7 +706,8 @@ function bindingsOf(source: ts.SourceFile): FileBindings {
       if (el.dotDotDotToken || el.initializer || !ts.isIdentifier(el.name)) continue;
       const imported = el.propertyName ? (ts.isIdentifier(el.propertyName) || ts.isStringLiteral(el.propertyName) ? el.propertyName.text : null) : el.name.text;
       if (imported === null) continue;
-      fb.bindings.set(el.name, mod === "fs" && imported === "promises" ? { kind: "module", mod } : { kind: "fn", mod, name: imported });
+      const nested = (mod === "fs" && imported === "promises") || (mod === "path" && imported === "posix");
+      fb.bindings.set(el.name, nested ? { kind: "module", mod } : { kind: "fn", mod, name: imported });
     }
   }
 
@@ -728,7 +732,7 @@ function tamperingOf(ctx: Ctx): FileTampering {
   if (!/["'`](node:)?(fs|path)(\/promises|\/posix)?["'`]/.test(source.text)) { fileTampering.set(source, t); return t; }
   const fb = bindingsOf(source);
   // Tampering: a module mock, a spy, or a write on a module binding may replace a trusted function, here and in what this file loads.
-  const taint = (mod: "fs" | "path", name: string, what: string): void => {
+  const taint = (mod: ProvenanceModule, name: string, what: string): void => {
     t.tampered.add(`${mod}.${name}`);
     t.tampering.push(`${what}: ${mod}.${name}`);
   };
@@ -744,11 +748,22 @@ function tamperingOf(ctx: Ctx): FileTampering {
     if (ts.isTypeNode(n)) return; // a type changes nothing at run time
     if (ts.isCallExpression(n)) {
       const callee = n.expression;
-      const method = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text : "";
+      // vi.mock, vi["doMock"]; a computed method on a receiver (vi[k](...)) may be either (workspaces-kj5)
+      const method = ts.isPropertyAccessExpression(callee) ? callee.name.text : ts.isIdentifier(callee) ? callee.text
+        : ts.isElementAccessExpression(callee) ? (ts.isStringLiteralLike(callee.argumentExpression) ? callee.argumentExpression.text : "<computed>") : "";
       const arg0 = n.arguments[0] ? bare(n.arguments[0]) : undefined;
-      if ((method === "mock" || method === "doMock") && arg0 && ts.isStringLiteralLike(arg0)) {
+      // a computed method counts only on vitest's vi (or a free vi / jest global): client[method](...) is not a mock
+      const mockReceiver = (e: ts.Expression): boolean => {
+        const x = bare(e);
+        return moduleValue(x, fb) === "vitest" || (ts.isIdentifier(x) && ["vi", "jest"].includes(x.text) && fb.resolve(x) === "global");
+      };
+      const mockCall = method === "mock" || method === "doMock" || (method === "<computed>" && ts.isElementAccessExpression(callee) && mockReceiver(callee.expression));
+      if (mockCall && !(arg0 && ts.isStringLiteralLike(arg0) && method !== "<computed>")) {
+        // FAIL CLOSED (workspaces-kj5): a mock whose module it cannot read may replace any of them
+        for (const mod of ["fs", "path", "vitest"] as const) taint(mod, "*", `${method} with a module it cannot read`);
+      } else if (mockCall && arg0 && ts.isStringLiteralLike(arg0)) {
         const mod = provenanceModule(arg0.text);
-        if (mod === "fs" || mod === "path") {
+        if (mod !== null) {
           const over = mockOverrides(n.arguments[1], arg0.text, fb);
           if (over === "*") taint(mod, "*", `${method}("${arg0.text}") factory not read`);
           else for (const name of over) if (PROVENANCE_NAMES[mod].has(name)) taint(mod, name, `${method}("${arg0.text}") replaces ${name}`);
@@ -758,18 +773,20 @@ function tamperingOf(ctx: Ctx): FileTampering {
     if ((ts.isPropertyAccessExpression(n) || ts.isElementAccessExpression(n)) && maybeModule(n.expression) && writeKind(n).kind !== "read") {
       const mod = moduleValue(n.expression, fb);
       const name = ts.isPropertyAccessExpression(n) ? n.name.text : "*";
-      if ((mod === "fs" || mod === "path") && (name === "*" || PROVENANCE_NAMES[mod].has(name))) taint(mod, name, `a write to a ${mod} binding's member`);
+      if (mod !== null && (name === "*" || PROVENANCE_NAMES[mod].has(name))) taint(mod, name, `a write to a ${mod} binding's member`);
     }
     // A module value (a binding, `<fs>.promises`, `<path>.posix`, require("m")) may only be read through a member, or aliased by a const
     // (itself tracked). Handed to anything else (a spy, Object.assign, a function, an object, an export) it may be changed there.
     if (ts.isExpression(n) && maybeModule(n) && ((ts.isIdentifier(n) && isReference(n)) || ts.isPropertyAccessExpression(n) || ts.isCallExpression(n))) {
       const mod = moduleValue(n, fb);
-      if (mod === "fs" || mod === "path") {
+      if (mod !== null) {
         let top: ts.Node = n;
         while (ts.isParenthesizedExpression(top.parent) || ts.isAsExpression(top.parent) || ts.isNonNullExpression(top.parent)
           || ts.isSatisfiesExpression(top.parent) || ts.isAwaitExpression(top.parent) || ts.isTypeAssertionExpression(top.parent)) top = top.parent;
         const p = top.parent;
-        const member = (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === top;
+        // a member; an element only with a literal key that is not a nested module (fs["promises"] would escape the tracking)
+        const member = (ts.isPropertyAccessExpression(p) && p.expression === top)
+          || (ts.isElementAccessExpression(p) && p.expression === top && ts.isStringLiteralLike(p.argumentExpression) && !NESTED_MODULES.has(p.argumentExpression.text));
         const alias = ts.isVariableDeclaration(p) && p.initializer === top && (p.parent.flags & ts.NodeFlags.Const) !== 0
           && (ts.isIdentifier(p.name) || ts.isObjectBindingPattern(p.name));
         const spy = ts.isCallExpression(p) && p.arguments[0] === top && calleeName(p) === "spyOn";
@@ -805,19 +822,27 @@ function paramOnlyRead(callee: ts.Identifier, index: number, ctx: Ctx, seen: Set
   if (seen.has(key)) return false;
   seen.add(key);
   const fb = bindingsOf(r.ctx.source); const name = param.name;
+  /** Whether this use of the module only reads it. A nested module (m.promises, m.posix, or m[<computed>]) is a module too: its own
+   *  use must only read it (workspaces-kj5: a helper wrote, aliased, Object.assign'ed or spied on m.promises). */
+  const onlyRead = (use: ts.Node): boolean => {
+    let top: ts.Node = use;
+    while (ts.isParenthesizedExpression(top.parent) || ts.isAsExpression(top.parent) || ts.isNonNullExpression(top.parent) || ts.isSatisfiesExpression(top.parent)) top = top.parent;
+    const p = top.parent;
+    if ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === top) {
+      if (writeKind(p).kind !== "read") return false;
+      const key = ts.isPropertyAccessExpression(p) ? p.name.text : ts.isStringLiteralLike(p.argumentExpression) ? p.argumentExpression.text : null;
+      return key === null || NESTED_MODULES.has(key) ? onlyRead(p) : true;
+    }
+    if (ts.isSpreadAssignment(p) || ts.isSpreadElement(p) || ts.isTypeQueryNode(p)) return true; // copied or typed: the module is unchanged
+    if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.arguments.indexOf(top as ts.Expression) >= 0) {
+      return paramOnlyRead(p.expression, p.arguments.indexOf(top as ts.Expression), r.ctx, seen);
+    }
+    return false;
+  };
   let ok = true;
   const look = (c: ts.Node): void => {
     if (!ok || ts.isTypeNode(c)) return;
-    if (ts.isIdentifier(c) && c.text === name.text && isReference(c) && fb.resolve(c) === name) {
-      let top: ts.Node = c;
-      while (ts.isParenthesizedExpression(top.parent) || ts.isAsExpression(top.parent) || ts.isNonNullExpression(top.parent) || ts.isSatisfiesExpression(top.parent)) top = top.parent;
-      const p = top.parent;
-      if ((ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === top) { if (writeKind(p).kind !== "read") ok = false; }
-      else if (ts.isSpreadAssignment(p) || ts.isSpreadElement(p) || ts.isTypeQueryNode(p)) { /* copied or typed: fs itself is unchanged */ }
-      else if (ts.isCallExpression(p) && ts.isIdentifier(p.expression) && p.arguments.indexOf(top as ts.Expression) >= 0) {
-        if (!paramOnlyRead(p.expression, p.arguments.indexOf(top as ts.Expression), r.ctx, seen)) ok = false;
-      } else ok = false;
-    }
+    if (ts.isIdentifier(c) && c.text === name.text && isReference(c) && fb.resolve(c) === name && !onlyRead(c)) ok = false;
     ts.forEachChild(c, look);
   };
   look(r.fn.body);
