@@ -1,0 +1,149 @@
+// workspaces-neg — a seat stopped on a permission prompt (or any other input request) is something that needs the human.
+// The Feed (GET /api/attention) must carry it as an action, from the same rule the rig attention count uses
+// (ps-projection: the arbitrated needs-input answer first, the hook store's fresh needs_input when that answer is null),
+// so the Feed, the seat detail and the rig table never disagree about the same seat.
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { Hono } from "hono";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { PsProjectionService } from "../src/domain/ps-projection.js";
+import { attentionRoutes } from "../src/routes/attention.js";
+import type { AttentionRead } from "../src/attention-surface.js";
+
+type SeatStateDouble = {
+  getSeatActivity: () => null;
+  getSeatStateBySession: (sessionName: string) => unknown;
+};
+
+describe("GET /api/attention: seats waiting on input", () => {
+  let db: Database.Database;
+  let eventBus: EventBus;
+  let store: AgentActivityStore;
+  let seatStates: Map<string, unknown>;
+  let seatActivity: SeatStateDouble;
+  let wire: { seatActivity: boolean; agentActivity: boolean };
+
+  beforeEach(() => {
+    db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    eventBus = new EventBus(db);
+    store = new AgentActivityStore({ db, eventBus });
+    seatStates = new Map();
+    seatActivity = { getSeatActivity: () => null, getSeatStateBySession: (s) => seatStates.get(s) ?? null };
+    wire = { seatActivity: true, agentActivity: true };
+  });
+  afterEach(() => db.close());
+
+  function app(): (item?: string) => Promise<AttentionRead> {
+    const queue = new QueueRepository(db, eventBus);
+    const a = new Hono();
+    a.use("*", async (c, next) => {
+      c.set("queueRepo" as never, queue as never);
+      if (wire.seatActivity) c.set("seatActivityService" as never, seatActivity as never);
+      if (wire.agentActivity) c.set("agentActivityStore" as never, store as never);
+      // No workspace configured: the project sources report themselves unavailable, which these rows do not read.
+      c.set("settingsStore" as never, { resolveOne: () => ({ value: "/nonexistent-neg-workspace/workspace.yaml" }) } as never);
+      await next();
+    });
+    a.route("/api/attention", attentionRoutes());
+    return async (item) => (await a.request(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`)).json();
+  }
+
+  function seat(rig: string, logicalId: string, status = "running", runtime = "stub"): { rigId: string; nodeId: string; session: string } {
+    const rigId = `rig-${rig}`;
+    if (!db.prepare("SELECT 1 FROM rigs WHERE id = ?").get(rigId)) db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rigId, rig);
+    const nodeId = `node-${rig}-${logicalId}`;
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(nodeId, rigId, logicalId, runtime);
+    const session = `${logicalId.replace(".", "-")}@${rig}`;
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
+      .run(`s-${nodeId}`, nodeId, session, status, "ready");
+    return { rigId, nodeId, session };
+  }
+
+  function hook(s: { rigId: string; nodeId: string; session: string }, state: "needs_input" | "running" | "idle", reason: string, eventAt = new Date().toISOString(), runtime = "stub"): void {
+    eventBus.emit({
+      type: "agent.activity", rigId: s.rigId, nodeId: s.nodeId, sessionName: s.session, runtime,
+      activity: { state, reason, evidenceSource: "runtime_hook", sampledAt: eventAt, eventAt, evidence: reason, fallback: false, stale: false },
+    } as never);
+  }
+
+  const seatItems = (read: AttentionRead) => read.items.filter((i) => i.id.startsWith("seat:"));
+
+  it("a seat whose fresh hook says it waits on a permission prompt is one action item, with its seat, reason and how to answer", async () => {
+    const qa = seat("acme-team", "verify.qa");
+    const ops = seat("acme-team", "verify.ops");
+    hook(qa, "needs_input", "permission_prompt");
+    hook(ops, "running", "UserPromptSubmit");
+    const read = app();
+    const all = await read();
+    expect(seatItems(all).map((i) => i.id)).toEqual([`seat:${qa.nodeId}`]);
+    const item = seatItems(all)[0]!;
+    expect(item).toMatchObject({ kind: "action", scope: "rig acme-team", project: null, recipient: null });
+    expect(item.summary).toBe("verify-qa@acme-team needs input: permission_prompt");
+    expect(item.at).not.toBeNull();
+    expect(all.sources.find((s) => s.source === "seats")?.state).toBe("available");
+    const detail = (await read(`seat:${qa.nodeId}`)).detail;
+    expect(detail?.item.id).toBe(`seat:${qa.nodeId}`);
+    const lines = detail?.lines.join("\n") ?? "";
+    expect(lines).toContain("Seat: verify-qa@acme-team");
+    expect(lines).toContain("Reason: permission_prompt");
+    expect(lines).toContain("Inspect: rig capture verify-qa@acme-team");
+  });
+
+  it("the arbitrated answer counts on its own: a hook-silent seat the oracle holds at a prompt is an item", async () => {
+    const qa = seat("acme-team", "verify.qa", "running", "claude-code");
+    seatStates.set(qa.session, {
+      seatNodeId: qa.nodeId, activity: "idle-at-prompt", needsInput: { count: 1, reason: "selection_prompt" },
+      needsInputEvidence: { rung: "needs-input-chrome", observedAt: new Date().toISOString() },
+      decidedBy: "needs-input-chrome", seq: 1, changedAt: new Date().toISOString(), rungs: [], lastSwap: null,
+    });
+    const items = seatItems(await app()());
+    expect(items.map((i) => i.id)).toEqual([`seat:${qa.nodeId}`]);
+    expect(items[0]!.summary).toBe("verify-qa@acme-team needs input: selection_prompt");
+  });
+
+  it("an authoritative observed clear wins over a needs_input hook, and a stale hook is not an item", async () => {
+    const cleared = seat("acme-team", "verify.qa", "running", "claude-code");
+    hook(cleared, "needs_input", "permission_prompt", new Date().toISOString(), "claude-code");
+    seatStates.set(cleared.session, {
+      seatNodeId: cleared.nodeId, activity: "working", needsInput: { count: 0, reason: null },
+      needsInputEvidence: { rung: "lifecycle-hooks", observedAt: new Date().toISOString() },
+      decidedBy: "lifecycle-hooks", seq: 2, changedAt: new Date().toISOString(), rungs: [], lastSwap: null,
+    });
+    const stale = seat("acme-team", "verify.sec");
+    hook(stale, "needs_input", "permission_prompt", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+    expect(seatItems(await app()())).toEqual([]);
+  });
+
+  it("a seat of an archived rig is not a seat item", async () => {
+    const archived = seat("old-team", "verify.qa");
+    db.prepare("UPDATE rigs SET archived_at = datetime('now') WHERE id = ?").run(archived.rigId);
+    hook(archived, "needs_input", "permission_prompt");
+    expect(seatItems(await app()())).toEqual([]);
+  });
+
+  it("the Feed and the rig attention count agree on the same seats", async () => {
+    const a = seat("acme-team", "verify.qa");
+    const b = seat("acme-team", "verify.screen", "running", "codex");
+    const c = seat("acme-team", "verify.ops");
+    hook(a, "needs_input", "permission_prompt");
+    hook(b, "needs_input", "PermissionRequest", new Date().toISOString(), "codex");
+    hook(c, "idle", "Stop");
+    const feed = seatItems(await app()()).length;
+    const ps = new PsProjectionService({ db, agentActivity: store, seatActivity: seatActivity as never }).getEntries();
+    expect(feed).toBe(2);
+    expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
+  });
+
+  it("with neither activity source wired the seats source says it is unavailable, never an empty all-clear", async () => {
+    wire = { seatActivity: false, agentActivity: false };
+    const read = await app()();
+    expect(seatItems(read)).toEqual([]);
+    expect(read.sources.find((s) => s.source === "seats")?.state).toBe("unavailable");
+  });
+});

@@ -98,10 +98,20 @@ export function seatNeedsAttention(
   return entry.lifecycleState === "attention_required"
     || entry.startupStatus === "attention_required"
     || entry.startupStatus === "failed"
-    || (arbitratedNeedsInput ?? activity?.state === "needs_input")
+    || seatWaitsOnInput(arbitratedNeedsInput, activity)
     || entry.heldReason != null
     || entry.latestError != null
     || modelErrorLoop != null;
+}
+
+/**
+ * workspaces-neg — THE rule for "this seat is stopped waiting on a person": the arbitrated answer
+ * (`arbitratedNeedsInputSignal`) when it has one, else the hook store's live `needs_input` (a stale hook
+ * reads `unknown` and counts nothing). The rig attention count and the Feed's seat items
+ * (seats-waiting-on-input.ts) both read it, so they cannot disagree about the same seat.
+ */
+export function seatWaitsOnInput(arbitratedNeedsInput: boolean | null, activity: AgentActivity | null): boolean {
+  return arbitratedNeedsInput ?? activity?.state === "needs_input";
 }
 
 /**

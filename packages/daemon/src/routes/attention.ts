@@ -10,6 +10,11 @@ import { listProjects, insideProject, projectMission, type ProjectRead } from ".
 import { readMissionReadiness } from "../domain/proof/judgments.js";
 import { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
+import { getNodeInventoryForRigs } from "../domain/node-inventory.js";
+import { archiveWhereClause } from "../domain/rig-repository.js";
+import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
+import type { SeatActivityService } from "../domain/seat-activity-service.js";
+import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 
 export function attentionRoutes(): Hono {
   const app = new Hono();
@@ -57,6 +62,30 @@ export function attentionRoutes(): Hono {
         if (q === detailOnly) result.items = result.items.filter(i => i.id !== item.id);
       }
     } catch (e) { unavailable("queue", e); }
+    // workspaces-neg: a seat stopped on a permission prompt or a question needs the human too. One action per seat, decided by the
+    // rule the rig attention count uses, so the Feed, the seat detail and the rig table agree about the same seat.
+    try {
+      const oracle = c.get("seatActivityService" as never) as SeatActivityService | undefined;
+      const hooks = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
+      if (!queue) throw new Error("Seat inventory unavailable");
+      if (!oracle && !hooks) throw new Error("Seat activity sources unavailable");
+      const rigIds = new Set((queue.db.prepare(`SELECT id FROM rigs WHERE ${archiveWhereClause("archived_at")}`).all() as Array<{ id: string }>).map(r => r.id));
+      const seats = [...getNodeInventoryForRigs(queue.db, rigIds).values()].flat();
+      const now = new Date();
+      const waiting = seatsWaitingOnInput(seats, {
+        arbitrated: oracle && typeof oracle.getSeatStateBySession === "function" ? s => oracle.getSeatStateBySession(s) : undefined,
+        hook: hooks ? (s, at) => hooks.getLatestForNode({ sessionName: s, now: at }) : undefined,
+      }, now);
+      const missing = [...(oracle ? [] : ["the arbitrated seat state"]), ...(hooks ? [] : ["the runtime hook record"])];
+      result.sources.push({ source: "seats", state: missing.length ? "partial" : "available",
+        detail: `Seats of current rigs stopped waiting on input (a permission prompt, a question): the arbitrated seat state first, the seat's fresh runtime hook otherwise.${missing.length ? ` Not read: ${missing.join(", ")}.` : ""}` });
+      for (const w of waiting) {
+        const summary = w.question ? `${w.sessionName} is waiting on a question to the human` : `${w.sessionName} needs input: ${w.reason}`;
+        const item: AttentionItem = { id: `seat:${w.nodeId}`, kind: "action", recipient: null, summary, urgency: "needs-input", unblocks: `${w.sessionName}'s current turn; the seat does nothing until it is answered.`, at: w.since, scope: `rig ${w.rigName}`, project: null, source: `/api/rigs/${encodeURIComponent(w.rigId)}/nodes` };
+        add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `Reason: ${w.reason}`, `Since: ${w.since ?? "not dated by its source"}`, `Decided by: ${w.decidedBy}`,
+          `Answer: in the seat's own terminal${w.attach ? ` (${w.attach})` : ""}. This item clears when the seat moves on; reading it answers nothing.`, `Inspect: rig capture ${w.sessionName}`]);
+      }
+    } catch (e) { unavailable("seats", e); }
     for (const p of projects) {
       const source = `proof: project ${p.id}`;
       try {

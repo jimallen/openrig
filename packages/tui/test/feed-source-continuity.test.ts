@@ -7,10 +7,10 @@ import { createViewState } from "../src/state.js";
 import { pageReadKey } from "../src/page-read.js";
 
 const item = (id: string, summary = id): AttentionItem => ({ id, summary,
-  kind: id.startsWith("queue:") ? "action" : "update", urgency: "routine", unblocks: null,
+  kind: id.startsWith("queue:") || id.startsWith("seat:") ? "action" : "update", urgency: "routine", unblocks: null,
   at: "2026-09-10T00:00:00Z", project: id.startsWith("proof:other:") ? { id: "other", root: "/other" } : { id: "book", root: "/book" }, scope: "project book", source: id });
-const sources = ["queue", "health", "proof: project book", "mission outcomes"];
-const ids = ["queue:request", "health:episode", "proof:book:mission/slices/draft:1", "workflow:mission"];
+const sources = ["queue", "health", "proof: project book", "mission outcomes", "seats"];
+const ids = ["queue:request", "health:episode", "proof:book:mission/slices/draft:1", "workflow:mission", "seat:node-waiting"];
 
 function fixture(open: string | null = null) {
   let now = 1000, status = 200;

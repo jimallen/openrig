@@ -43,6 +43,9 @@ export function composeHumanUpdates(attention: AttentionRead | null, updates: De
   return read;
 }
 
+/** The daemon's sources of action items (Human requests); every other source feeds Updates. workspaces-neg added seats. */
+const ACTION_SOURCES = new Set(["queue", "seats"]);
+
 export function attentionLines(state: ViewState, snap: FleetSnapshot, width: number): ContentLine[] {
   const read = snap.attentionRead;
   const lines: ContentLine[] = [{ text: "FEED · Instance / All humans" }];
@@ -69,7 +72,7 @@ export function attentionLines(state: ViewState, snap: FleetSnapshot, width: num
       if (state.attentionCategory && state.attentionCategory !== kind) continue;
       lines.push({ text: "" }, { text: title });
       const items = read.items.filter(i => i.kind === kind && (!state.filter || `${i.summary} ${i.scope}`.toLowerCase().includes(state.filter.toLowerCase())));
-      if (!items.length) lines.push({ text: state.filter ? "  No matches in the served items." : bad.some(s => kind === "action" ? s.source === "queue" : s.source !== "queue") ? "  Unknown: a required source is unavailable or partial." : "  No current items in the available source window." });
+      if (!items.length) lines.push({ text: state.filter ? "  No matches in the served items." : bad.some(s => ACTION_SOURCES.has(s.source) === (kind === "action")) ? "  Unknown: a required source is unavailable or partial." : "  No current items in the available source window." });
       for (const i of items) {
         lines.push(listItem(`[${i.urgency}] ${i.summary}`, { type: "attention-open", id: i.id }));
         if (i.recipient) lines.push({ text: `    To: ${i.recipient}` });

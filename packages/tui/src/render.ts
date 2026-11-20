@@ -351,6 +351,9 @@ function agentDetailLines(
   ];
   const runtimeLine: ContentLine = { text: rtSegs.map((segment) => segment.text).join(""), segs: rtSegs };
   const activityReason = agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? null;
+  // workspaces-neg: the same fact the rig table's "needs you" reads (the served display needs-input, or the seat's own
+  // runtime hook when the arbitrated count is not authoritative for its runtime), so the two never disagree.
+  const waitingOnInput = (agent.activity?.needsInput?.count ?? 0) > 0 || agent.status === "needs_input";
   const needsRows = needs.length > 0
     ? needs.flatMap((item) => [
       ...wrapDetailValue("qitem", item.qitemId ?? "no actionable qitem id served", contentWidth),
@@ -358,8 +361,8 @@ function agentDetailLines(
       ...(item.unblocks ? wrapDetailValue("action", `unblocks ${item.unblocks}`, contentWidth) : []),
       ...(item.evidenceRef ? wrapDetailValue("evidence", item.evidenceRef, contentWidth) : []),
     ])
-    : agent.activity?.needsInput && agent.activity.needsInput.count > 0
-      ? wrapDetailValue("reason", agent.activity.needsInput.reason ?? "input required; no reason served", contentWidth)
+    : waitingOnInput
+      ? wrapDetailValue("reason", agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? "input required; no reason served", contentWidth)
       : [fieldLine({ label: "state", value: "none on the served projections" })];
 
   return [
@@ -414,7 +417,7 @@ function agentDetailLines(
         ],
       },
       { title: `UP NEXT · ${pending}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
-      { title: `NEEDS YOU · ${needs.length || agent.activity?.needsInput?.count || 0}`, lines: needsRows },
+      { title: `NEEDS YOU · ${needs.length || agent.activity?.needsInput?.count || (waitingOnInput ? 1 : 0)}`, lines: needsRows },
       ...(recentRows.length ? [{ title: "RECENTLY FINISHED · bounded window", lines: workRows(recentRows, contentWidth) }] : []),
       {
         title: "SEAT",
