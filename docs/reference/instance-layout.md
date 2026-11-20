@@ -175,6 +175,11 @@ The catalog root is protected the way spec folders are: every folder of its path
 none is writable by group or others. Otherwise no skill loadout reads from it (`catalog_root_unprotected`), and
 `rig doctor` reports it in its `skill_catalog_root` row. The default under the OpenRig home is always protected; a
 `skills.root` (or `OPENRIG_SKILLS_ROOT`) set elsewhere must be.
+The catalog's Git repository is protected the same way, because a skill loadout runs Git in it: the Git directory,
+its common directory (a linked worktree keeps its objects and refs there), every object store it borrows through
+`objects/info/alternates`, and the folders above each are yours or root's, nothing in them is writable by group or
+others, and nothing in them is a link. Otherwise no skill loadout reads from the catalog (`catalog_git_unprotected`),
+and `rig doctor` reports it in its `skill_catalog_git` row. A folder inside the OpenRig home is not judged, as for the root.
 
 For a pre-0.5.9 home, use the `openrig-upgrade` skill's
 `migrate-telemetry-state-0.5.9.mjs` helper as an Agent-Operated Migration. Its

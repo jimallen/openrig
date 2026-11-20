@@ -41,6 +41,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: in a content pane longer than the screen (a rig with many seats), Down ran the selection onto the "scroll ↑/↓" line (the marker was drawn into it as "scroll ↑›↓") and then off screen, while each further Down scrolled the view; Enter acted on that hidden target (the indicator's ↑ zone), so it opened nothing and jumped the view back to the top.
 - Now the scroll indicator is mouse-only: its ↑/↓ still scroll on a click, but it is never a keyboard selection target. At the last shown row Down scrolls the view with the selection, the marker stays on a shown row, and Enter opens the row shown as selected. A content pane that scrolls but shows no target yet can still be focused with →, and ↑/↓ scroll it to the rows that have one.
 
+### A skill catalog's Git directory is judged too (workspaces-g9q)
+
+- Symptom: the catalog root and the folders above it were judged (workspaces-n31), but a skill loadout then runs Git in the catalog's repository. A Git directory another user could write could take a commit the catalog then reads as clean, and a writable `.git/config` can name a command (`core.fsmonitor`, `core.hooksPath`) that `git status` runs.
+- Now the Git directory, its common directory (a linked worktree's objects and refs), every object store it borrows through `objects/info/alternates`, and the folders above each must be yours or root's, with nothing in them writable by group or others and no link inside. Otherwise the loadout fails with `catalog_git_unprotected`, naming the path and the fix. `rig skill loadout`, `rig context work-install` and a launch all judge it. A folder that resolves inside the OpenRig home is not judged, as for the root.
+- `rig doctor` reports it in a new `skill_catalog_git` row, after `skill_catalog_root`.
+- On Sparky the one live catalog root (the default under the OpenRig home) is empty and not a Git repository (a read-only census before this landed), so nothing live is refused.
+
 ### A skill catalog root set outside the OpenRig home is judged before anything is read from it (workspaces-n31)
 
 - Symptom: the managed skill catalog was read from whatever `skills.root` (or `OPENRIG_SKILLS_ROOT`) named, checking only that the root was a real folder. The default root sits under the OpenRig home, which is kept private; a root configured anywhere else could be writable by other users, who could then change the skills every seat loads.

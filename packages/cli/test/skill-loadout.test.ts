@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -53,6 +53,23 @@ describe("rig skill loadout", () => {
     expect(process.exitCode).toBe(1);
     expect(errors.join("\n")).toMatch(/^catalog_root_unprotected: the managed skill catalog root .* is not protected: .* is writable by group or others/m);
     expect(errors.join("\n")).toContain(catalog);
+    expect(existsSync(join(project, ".agents", "skills"))).toBe(false); // nothing projected
+  });
+
+  it("workspaces-g9q: a catalog whose git directory another user could write is refused, named, and nothing is projected", async () => {
+    // The real filesystem shown as protected (yours, no group or other write), except the repository's .git/config, writable by its group.
+    const me = process.getuid?.() ?? 0;
+    const config = join(root, ".git", "config");
+    const shown = (read: (p: string) => Stats) => (p: string): Stats => {
+      const st = read(p);
+      st.uid = me;
+      st.mode = (st.mode & ~0o7777) | (p === config ? 0o664 : st.mode & 0o7777 & ~0o022);
+      return st;
+    };
+    const judge = { ...UNJUDGED_CATALOG_ROOT, uid: () => me, lstat: shown(lstatSync), stat: shown(statSync) };
+    await skillCommand(undefined, { catalogPathJudgeIo: judge }).parseAsync(["node", "rig", "loadout", "--runtime", "codex", "--cwd", project]);
+    expect(process.exitCode).toBe(1);
+    expect(errors.join("\n")).toMatch(/^catalog_git_unprotected: the managed skill catalog's git directory .* is not protected: .*\.git\/config is writable by group or others/m);
     expect(existsSync(join(project, ".agents", "skills"))).toBe(false); // nothing projected
   });
 
