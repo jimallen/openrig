@@ -378,7 +378,13 @@ function agentDetailLines(
       ...(agent.status === "launch_blocked" ? [{
         title: "LAUNCH · blocked",
         lines: agent.latestError
-          ? wrapDetailValue("reason", agent.latestError, contentWidth)
+          ? [
+              ...wrapDetailValue("reason", agent.latestError, contentWidth),
+              // workspaces-daw: the fix the daemon names is a CLI command, and the TUI has no action for it, so say where it runs.
+              ...(/\brig [a-z]/.test(agent.latestError)
+                ? wrapDetailValue("fix", "run the rig command named above in a shell; the TUI has no action for it", contentWidth)
+                : []),
+            ]
           : [fieldLine({ label: "reason", value: "the daemon served no launch error for this seat" })],
       }] : []),
       {

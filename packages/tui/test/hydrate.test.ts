@@ -912,3 +912,57 @@ describe("the summaries count seats of unknown activity apart from those needing
     expect(host).not.toContain("unknown");
   });
 });
+
+describe("a blocked launch offers no run ▸, and its detail says where the daemon's fix runs (workspaces-daw)", () => {
+  const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1) — runner said: [stub-runner] ERROR daw-refused no seat login; After resolving it in dev-launch@myrig, run: rig seat continue 'dev-launch@myrig'";
+  async function blockedSnap() {
+    const base = (FIXTURES["/api/rigs/01JRIG/nodes"] as Array<Record<string, unknown>>)[0]!;
+    const nodes = [
+      // as served for a refused stub launch on a private daemon (daw probe, release-7 e7d9e7394): its session is gone
+      { ...base, logicalId: "dev.launch", canonicalSessionName: "dev-launch@myrig", sessionStatus: "detached", startupStatus: "attention_required", lifecycleState: "attention_required",
+        terminalActive: null, agentActivity: { state: "unknown" }, identityVerdict: { verdict: "pane_missing", reason: "session_missing" }, latestError: REFUSED },
+      // a launch held short of ready, with a reason that names no command
+      { ...base, logicalId: "dev.held", canonicalSessionName: "dev-held@myrig", sessionStatus: "running", startupStatus: "attention_required", lifecycleState: "attention_required",
+        terminalActive: true, agentActivity: { state: "unknown" }, latestError: "Harness launch requires attention: stub launch: timed out waiting for the runner to report ready" },
+      // control: a seat stopped on purpose is not blocked and keeps run ▸
+      { ...base, logicalId: "dev.halted", canonicalSessionName: "dev-halted@myrig", sessionStatus: "exited", startupStatus: "ready", lifecycleState: "detached",
+        intentionallyStopped: true, terminalActive: null, agentActivity: { state: "unknown" }, latestError: null },
+    ];
+    return hydrateSnapshot(fixtureClient({}, { "/api/rigs/01JRIG/nodes": nodes }));
+  }
+
+  it("the blocked rows offer term ▸ and no run ▸ (no run hit zone); the stopped seat still offers run ▸", async () => {
+    const snap = await blockedSnap();
+    const agents = snap.hosts[0]!.rigs[0]!.pods[0]!.agents;
+    expect(agents.find((agent) => agent.name === "dev.launch")).toMatchObject({ status: "launch_blocked", canRun: false });
+    expect(agents.find((agent) => agent.name === "dev.held")).toMatchObject({ status: "launch_blocked", canRun: false });
+    expect(agents.find((agent) => agent.name === "dev.halted")).toMatchObject({ status: "stopped", canRun: true });
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    view.dispatch({ type: "drill", resource: "rig", name: "myrig" });
+    const screen = renderScreen(view.get(), snap, { cols: 140, rows: 34 });
+    const runRows = new Set(screen.hitMap.filter((hit) => hit.action?.type === "act" && "act" in hit.action && hit.action.act === "run").map((hit) => hit.y));
+    for (const [seat, offersRun] of [["launch", false], ["held", false], ["halted", true]] as const) {
+      const index = screen.lines.findIndex((line) => new RegExp(`\\b${seat}\\s`).test(line));
+      expect(index, seat).toBeGreaterThan(-1);
+      const row = screen.lines[index]!;
+      expect(row, seat).toContain("term ▸");
+      expect(row.includes("run ▸"), seat).toBe(offersRun);
+      expect(runRows.has(index + 1), seat).toBe(offersRun);
+    }
+  });
+
+  it("the detail says the named rig command runs in a shell, and says nothing of the kind when the reason names none", async () => {
+    const snap = await blockedSnap();
+    const view = createViewState({ instanceId: "t", getSnapshot: () => snap });
+    const detail = (name: string) => {
+      view.dispatch({ type: "drill", resource: "agent", name, target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
+      return renderScreen(view.get(), snap, { cols: 120, rows: 60 }).lines.map((line) => line.split("┃").at(-1) ?? "").join("\n").replace(/\s+/g, " ");
+    };
+    const launch = detail("dev.launch");
+    expect(launch).toContain("rig seat continue 'dev-launch@myrig'");
+    expect(launch).toContain("fix: run the rig command named above in a shell; the TUI has no action for it");
+    const held = detail("dev.held");
+    expect(held).toContain("timed out waiting for the runner to report ready");
+    expect(held).not.toContain("the TUI has no action for it");
+  });
+});

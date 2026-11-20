@@ -226,7 +226,7 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
   const known = ctx?.availability === "known";
   const identityDownranked = node.identityVerdict?.verdict === "mismatch"
     || (node.identityVerdict?.verdict === "pane_missing" && node.identityVerdict?.reason !== "session_missing");
-  return {
+  const row: AgentRow = {
     nodeId: node.nodeId,
     name: node.logicalId,
     runtime: node.runtime ?? "unknown",
@@ -309,6 +309,11 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
     // (tmux window_activity within the silence window); null = no signal
     paneActive: node.terminalActive ?? null,
   };
+  // workspaces-daw: a blocked launch offers no run ▸. That relaunch is not the daemon's fix ("rig seat continue", which the
+  // TUI cannot do), and measured on a private daemon it was refused (no_usable_snapshot) and changed nothing. term ▸ stays:
+  // the pane is where a held launch is resolved; the detail page carries the daemon's fix verbatim.
+  if (row.status === "launch_blocked") row.canRun = false;
+  return row;
 }
 
 function groupPods(nodes: NodeInventoryRead[]): PodNode[] {

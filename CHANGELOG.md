@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI no longer offers run ▸ on a seat whose launch is blocked (workspaces-daw)
+
+- Symptom: a seat whose launch did not complete offered run ▸ (a relaunch) in `rig tui`, while the daemon's fix is `rig seat continue`. On a private daemon that relaunch was refused (`no_usable_snapshot`) and changed nothing.
+- Now the row offers only term ▸. When the reason names a rig command, the seat's LAUNCH · blocked section adds a line saying it runs in a shell, because the TUI has no action for it.
+
 ### The TUI's rig and host summaries count unreadable seats apart from those needing attention (workspaces-fr2)
 
 - Symptom: a seat whose activity the daemon could not read ("? unknown") was counted under "need attention" in the rig and host summaries. One seat asking a question and one unreadable seat read "2 need attention", and a rig whose hooks could not be read at all read "N need attention" with nobody asking anything.
