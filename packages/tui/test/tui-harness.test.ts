@@ -9,9 +9,14 @@ import { spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, HARNESS_LABEL, processesCarrying, startTuiHarness, STOP_MS, TuiHarnessRefused, type TuiHarness } from "./helpers/tui-harness.js";
+import {
+  canRunTuiHarness, checkFixtureSource, checkFixtureTopology, checkProcessCensus, FIXTURE_ROOT, HARNESS_LABEL, processesCarrying, startTuiHarness,
+  STOP_MS, stopHarnesses, TuiHarnessRefused, type TuiHarness,
+} from "./helpers/tui-harness.js";
 
-const TOPOLOGY = new URL("../../daemon/test/fixtures/scenarios/topo-stub-baton.yaml", import.meta.url).pathname;
+/** The fixture rig, by name in the harness's fixture tree, and its spec file (read by rows that make variants of it). */
+const FIXTURE = "topo-stub-baton";
+const TOPOLOGY = join(FIXTURE_ROOT, `${FIXTURE}.yaml`);
 const HAS_PROC = existsSync("/proc/self/environ");
 /** The harness's start (daemon, fixture rig, core, TUI) and one bounded screen wait, at the load ceiling. */
 const SCREEN_WAIT_MS = 30_000;
@@ -31,7 +36,7 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
   let cwdBefore: string[] = [];
   beforeAll(async () => {
     cwdBefore = readdirSync(process.cwd()).sort();
-    h = await startTuiHarness({ cols: 120, rows: 36, topology: TOPOLOGY });
+    h = await startTuiHarness({ cols: 120, rows: 36, topology: FIXTURE });
     await h.waitForScreen(/EXPLORER/, SCREEN_WAIT_MS, "the TUI's first screen");
   }, ROW_MS);
   afterAll(async () => { await h?.stop(); }, ROW_MS);
@@ -124,8 +129,10 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
   const made: string[] = [];
   const started: TuiHarness[] = [];
   afterEach(async () => {
-    for (const h of started.splice(0)) await h.stop().catch(() => undefined);
-    for (const d of made.splice(0)) fs.rmSync(d, { recursive: true, force: true });
+    const dirs = made.splice(0);
+    // A stop() that fails fails the test (verify-sec2 F4), and its directories stay on disk to be looked at.
+    await stopHarnesses(started.splice(0));
+    for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
   });
   const tempDir = (prefix: string): string => { const d = fs.mkdtempSync(join(os.tmpdir(), prefix)); made.push(d); return d; };
 
@@ -154,30 +161,93 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
     }
   }, ROW_MS);
 
-  it("F2: a topology whose member writes outside the private roots, or that is not a stub fixture, is refused before anything is written", async () => {
-    const fixtures = tempDir("tui-harness-topo-");
-    fs.cpSync(new URL("../../daemon/test/fixtures/scenarios", import.meta.url), fixtures, { recursive: true });
-    const outside = tempDir("tui-harness-outside-");
+  it("F2: a topology whose member writes outside the private roots, or that is not a stub fixture, or that names a file outside its tree, is refused", () => {
     const base = fs.readFileSync(TOPOLOGY, "utf8");
+    expect(() => checkFixtureTopology(base), "control: the fixture itself").not.toThrow();
     const variants: Array<[string, string]> = [
-      ["an absolute member cwd outside the roots", base.replace("cwd: .", `cwd: ${outside}`)],
+      ["an absolute member cwd", base.replace("cwd: .", "cwd: /tmp/elsewhere")],
       ["a member cwd that climbs out", base.replace("cwd: .", "cwd: ../..")],
       ["a runtime that is not stub", base.replace("runtime: stub", "runtime: claude-code")],
-      ["a key the harness does not allow", base.replace("pods:", `workspace:\n  root: ${outside}\npods:`)],
+      ["a key the harness does not allow", base.replace("pods:", "workspace:\n  root: /tmp/elsewhere\npods:")],
+      ["an absolute culture file", base.replace("culture_file: culture.md", "culture_file: /home/someone/.claude/culture.md")],
+      ["a culture file that climbs out", base.replace("culture_file: culture.md", "culture_file: ../../culture.md")],
+      ["a local agent that climbs out", base.replace('"local:agents/worker"', '"local:../../../agents/worker"')],
+      ["an absolute local agent", base.replace('"local:agents/worker"', '"local:/home/someone/agents/worker"')],
     ];
     for (const [what, text] of variants) {
-      const topology = join(fixtures, "variant.yaml");
-      fs.writeFileSync(topology, text);
-      const err = await startTuiHarness({ cols: 80, rows: 24, topology }).then((h) => { started.push(h); return null; }, (e: unknown) => e);
-      expect(err, what).toBeInstanceOf(Error);
-      expect(err instanceof Error ? err.message : "", what).toMatch(/tui harness: refused/);
-      expect(fs.readdirSync(outside), `${what}: nothing written outside`).toEqual([]);
+      expect(text, `${what}: the variant differs`).not.toBe(base);
+      expect(() => checkFixtureTopology(text), what).toThrow(/tui harness: refused/);
     }
-  }, ROW_MS * 4);
+  });
 
-  it("F3: where processes cannot be enumerated the harness refuses to start, rather than check leftovers vacuously", async () => {
-    const err = await startTuiHarness({ cols: 80, rows: 24, procRoot: join(tempDir("tui-harness-noproc-"), "proc") })
-      .then((h) => { started.push(h); return null; }, (e: unknown) => e);
-    expect(err instanceof Error ? err.message : "").toMatch(/tui harness: refused: .*cannot enumerate processes/);
+  it("F2: the source check reads only fixture names, and refuses a spec, culture file or agent a symlink takes outside the tree", () => {
+    const root = tempDir("tui-harness-fixtures-");
+    const outside = tempDir("tui-harness-elsewhere-");
+    fs.cpSync(FIXTURE_ROOT, root, { recursive: true });
+    expect(checkFixtureSource(FIXTURE, root), "control: the fixture in its own tree").toBe(join(root, `${FIXTURE}.yaml`));
+    for (const name of ["../topo-stub-baton", "topo-stub-baton.yaml", "a/b", TOPOLOGY, ""]) {
+      expect(() => checkFixtureSource(name, root), JSON.stringify(name)).toThrow(/is not a fixture name/);
+    }
+    expect(() => checkFixtureSource("missing-fixture", root)).toThrow(/the spec .* does not exist/);
+    const swap = (rel: string, target: string): void => {
+      fs.renameSync(join(root, rel), join(root, `${rel}.orig`));
+      fs.symlinkSync(target, join(root, rel));
+    };
+    const restore = (rel: string): void => { fs.unlinkSync(join(root, rel)); fs.renameSync(join(root, `${rel}.orig`), join(root, rel)); };
+    fs.cpSync(FIXTURE_ROOT, outside, { recursive: true });
+    for (const rel of [`${FIXTURE}.yaml`, "culture.md", "agents"]) {
+      swap(rel, join(outside, rel));
+      expect(() => checkFixtureSource(FIXTURE, root), rel).toThrow(/resolves outside it/);
+      restore(rel);
+    }
+    expect(checkFixtureSource(FIXTURE, root), "control: restored").toBe(join(root, `${FIXTURE}.yaml`));
+  });
+
+  // verify-sec2's second review (FAIL at 4b6192a10): F2 the topology source and what it references are not confined; F3 a caller can
+  // choose the process root; F4 this describe's teardown swallowed a stop() failure.
+  it("F2b: a topology outside the harness's fixture tree is refused before it is read, even a valid stub fixture copied elsewhere", async () => {
+    const outside = tempDir("tui-harness-src-");
+    fs.cpSync(new URL("../../daemon/test/fixtures/scenarios", import.meta.url), outside, { recursive: true });
+    for (const topology of [join(outside, "topo-stub-baton.yaml"), TOPOLOGY]) {
+      const err = await startTuiHarness({ cols: 80, rows: 24, topology }).then((h) => { started.push(h); return null; }, (e: unknown) => e);
+      expect(err instanceof Error ? err.message : "", topology).toMatch(/tui harness: refused: .* is not a fixture name/);
+    }
+  }, ROW_MS * 2);
+
+  it("F3b: the process root is not a caller option: a fake root that looks enumerable is refused, never used as the census", async () => {
+    const fake = tempDir("tui-harness-fakeproc-");
+    fs.mkdirSync(join(fake, "self"));
+    fs.writeFileSync(join(fake, "self", "environ"), "");
+    const opts = { cols: 80, rows: 24, procRoot: fake };
+    const err = await startTuiHarness(opts).then((h) => { started.push(h); return null; }, (e: unknown) => e);
+    expect(err instanceof Error ? err.message : "").toMatch(/tui harness: refused: .*procRoot/);
   }, ROW_MS);
+
+  it("F4: this describe's teardown fails the test on a stop() failure and keeps its directories", () => {
+    const self = fs.readFileSync(new URL(import.meta.url), "utf8");
+    const hook = self.slice(self.indexOf("leaves no way out of its private scope"));
+    const body = hook.slice(hook.indexOf("afterEach("), hook.indexOf("const tempDir"));
+    expect(body, "no stop() error is converted to success").not.toMatch(/\.catch\(/);
+    expect(body, "every harness is stopped and the failures thrown together").toMatch(/stopHarnesses\(/);
+  });
+
+  it("F3: the census source must be a real proc filesystem: a missing one and a directory dressed as one are refused", () => {
+    expect(() => checkProcessCensus("/proc"), "control: the live /proc").not.toThrow();
+    expect(() => checkProcessCensus(join(tempDir("tui-harness-noproc-"), "proc"))).toThrow(/tui harness: refused: .*cannot enumerate processes .*no /);
+    const fake = tempDir("tui-harness-fakeproc2-");
+    fs.mkdirSync(join(fake, "self"));
+    fs.writeFileSync(join(fake, "self", "environ"), "");
+    expect(() => checkProcessCensus(fake)).toThrow(/is not a proc filesystem/);
+  });
+
+  it("F4: stopHarnesses stops every harness even when one fails, and throws every failure", async () => {
+    const stopped: string[] = [];
+    const ok = (name: string) => ({ stop: () => { stopped.push(name); return Promise.resolve(); } });
+    const bad = (name: string) => ({ stop: () => { stopped.push(name); return Promise.reject(new Error(`${name} left a process`)); } });
+    const err: unknown = await stopHarnesses([bad("a"), ok("b"), bad("c")]).catch((e: unknown) => e);
+    expect(stopped).toEqual(["a", "b", "c"]);
+    expect(err).toBeInstanceOf(AggregateError);
+    expect(err instanceof AggregateError ? err.errors.map((e: unknown) => (e instanceof Error ? e.message : "")) : []).toEqual(["a left a process", "c left a process"]);
+    await expect(stopHarnesses([ok("d")])).resolves.toBeUndefined();
+  });
 });

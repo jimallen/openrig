@@ -22,8 +22,8 @@
  * with the last screen. stop() ends only what it started, and checks that no process still carries its roots.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isAbsolute, join, normalize, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statfsSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/helpers/hc-scratch.js";
@@ -51,12 +51,15 @@ interface TerminalInfo { address: string; argv: string[]; labels: Record<string,
 export interface StartTuiHarnessOptions {
   cols: number;
   rows: number;
-  /** A stub fixture rig spec to bring up against the private daemon before the TUI opens (`rig up <topology> --json --yes`). Refused
-   *  unless it is a stub fixture whose every member writes inside the harness (checkFixtureTopology). */
+  /** The NAME of a stub fixture rig in the harness's own fixture tree (FIXTURE_ROOT/<name>.yaml), brought up against the private
+   *  daemon before the TUI opens. Not a path: anything else is refused before any file is read (checkFixtureSource). */
   topology?: string;
-  /** Where processes are enumerated (default /proc). The harness refuses to start where it cannot enumerate them. */
-  procRoot?: string;
 }
+/** The options startTuiHarness takes; any other key is refused (verify-sec2 F3: the process root is not a caller's to choose). */
+const OPTION_KEYS = new Set(["cols", "rows", "topology"]);
+
+/** The harness's own fixture tree: the only place a topology, its culture file and its local agents may come from (verify-sec2 F2). */
+export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
 
 export interface TuiHarness {
   /** The harness's own run id, carried in its terminal's label. */
@@ -136,18 +139,38 @@ function runInBackground(core: HcScratch, name: string, argv: string[], labels: 
   return text(hcJson(core, ["run", "--bg", "--cwd", core.root, "--name", name, ...labelArgs, "--", ...argv]), "address", "run");
 }
 
-/** Whether processes can be enumerated by environment under `procRoot` (Linux /proc). */
-export const canEnumerateProcesses = (procRoot = "/proc"): boolean => existsSync(join(procRoot, "self", "environ"));
+/** The live process table the harness's census reads: always this, never a caller's choice (verify-sec2 F3). */
+const PROC_ROOT = "/proc";
+/** statfs f_type of a proc filesystem (Linux PROC_SUPER_MAGIC): a directory that only looks like /proc is not one. */
+const PROC_SUPER_MAGIC = 0x9fa0;
 
-/** The pids of this user's processes whose environment carries `needle` in any value (read from `procRoot`). Throws where processes
- *  cannot be enumerated: an empty answer must mean none, never "could not look" (verify-sec2 F3). */
-export function processesCarrying(needle: string, procRoot = "/proc"): number[] {
-  if (!canEnumerateProcesses(procRoot)) throw new Error(`tui harness: cannot enumerate processes under ${procRoot}`);
+/**
+ * Throws TuiHarnessRefused unless `procRoot` is a real proc filesystem with this process's environ in it: the only source an empty
+ * census can be trusted from. The harness calls it with PROC_ROOT only; a test passes another root to see it refused.
+ */
+export function checkProcessCensus(procRoot: string): void {
+  const refuse = (why: string): never => {
+    throw new TuiHarnessRefused(`tui harness: refused: this host cannot enumerate processes by environment (${why}), so its teardown could not prove it left nothing (verify-sec2 F3)`);
+  };
+  if (!existsSync(join(procRoot, "self", "environ"))) refuse(`no ${join(procRoot, "self", "environ")}`);
+  const type = statfsSync(procRoot).type;
+  if (type !== PROC_SUPER_MAGIC) refuse(`${procRoot} is not a proc filesystem (type 0x${type.toString(16)})`);
+}
+
+/** Whether the live process table can be enumerated by environment (Linux /proc). */
+export const canEnumerateProcesses = (): boolean => {
+  try { checkProcessCensus(PROC_ROOT); return true; } catch { return false; }
+};
+
+/** The pids of this user's processes whose environment carries `needle` in any value, read from the live /proc. Throws where it
+ *  cannot be read: an empty answer must mean none, never "could not look" (verify-sec2 F3). */
+export function processesCarrying(needle: string): number[] {
+  checkProcessCensus(PROC_ROOT);
   const out: number[] = [];
-  for (const d of readdirSync(procRoot)) {
+  for (const d of readdirSync(PROC_ROOT)) {
     if (!/^\d+$/.test(d) || Number(d) === process.pid) continue;
     try {
-      if (readFileSync(join(procRoot, d, "environ"), "utf8").includes(needle)) out.push(Number(d));
+      if (readFileSync(join(PROC_ROOT, d, "environ"), "utf8").includes(needle)) out.push(Number(d));
     } catch { /* gone, or another user's */ }
   }
   return out;
@@ -164,11 +187,15 @@ const MEMBER_KEYS = new Set(["id", "agent_ref", "profile", "runtime", "cwd"]);
  * fixture needs; every member `runtime: stub` with a `local:` agent_ref and a cwd that is relative and stays inside. Anything else
  * (a workspace, services, startup files, another runtime, an absolute or climbing cwd) is refused (TuiHarnessRefused).
  */
+/** A relative path that does not climb out of the folder it is resolved against. */
+const staysInside = (p: string): boolean => p !== "" && !isAbsolute(p) && normalize(p).split(/[\\/]/)[0] !== "..";
+
 export function checkFixtureTopology(text: string): void {
   const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: the topology is not a stub fixture that stays inside the harness: ${why}`); };
   const spec: unknown = parseYaml(text);
   if (!isRecord(spec)) return refuse("not a mapping");
   for (const k of Object.keys(spec)) if (!RIG_KEYS.has(k)) refuse(`rig key ${k}`);
+  if (spec.culture_file !== undefined && (typeof spec.culture_file !== "string" || !staysInside(spec.culture_file))) refuse(`culture_file ${JSON.stringify(spec.culture_file)}`);
   const pods = spec.pods;
   if (!Array.isArray(pods) || pods.length === 0) return refuse("no pods");
   for (const podItem of pods) {
@@ -182,20 +209,58 @@ export function checkFixtureTopology(text: string): void {
       if (!isRecord(m)) return refuse("a member is not a mapping");
       for (const k of Object.keys(m)) if (!MEMBER_KEYS.has(k)) refuse(`member key ${k}`);
       if (m.runtime !== "stub") refuse(`runtime ${String(m.runtime)}`);
-      if (typeof m.agent_ref !== "string" || !m.agent_ref.startsWith("local:")) refuse(`agent_ref ${String(m.agent_ref)}`);
+      if (typeof m.agent_ref !== "string" || !m.agent_ref.startsWith("local:") || !staysInside(m.agent_ref.slice("local:".length))) refuse(`agent_ref ${JSON.stringify(m.agent_ref)}`);
       const cwd = m.cwd === undefined ? "." : m.cwd;
       if (typeof cwd !== "string" || cwd === "" || isAbsolute(cwd) || normalize(cwd).split(/[\\/]/)[0] === "..") refuse(`cwd ${JSON.stringify(cwd)}`);
     }
   }
 }
 
-export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<TuiHarness> {
-  // Both refusals come before anything is started or written.
-  const procRoot = opts.procRoot ?? "/proc";
-  if (!canEnumerateProcesses(procRoot)) {
-    throw new TuiHarnessRefused(`tui harness: refused: this host cannot enumerate processes by environment (no ${join(procRoot, "self", "environ")}), so its teardown could not prove it left nothing (verify-sec2 F3)`);
+/**
+ * workspaces-caj (verify-sec2 F2, second review): the path of the fixture named `name` in `root`, refused (TuiHarnessRefused) unless
+ * the name is a plain fixture name (checked before any file is read), the spec is a stub fixture (checkFixtureTopology), and the spec,
+ * its culture file and every local agent it names resolve, through any symlink, inside `root`. `rig up` resolves those against the
+ * spec's own folder, so a spec from anywhere else would read that folder's files. The harness passes FIXTURE_ROOT only.
+ */
+export function checkFixtureSource(name: string, root: string): string {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: the topology must be a fixture name in ${root}: ${why}`); };
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(name)) refuse(`${JSON.stringify(name)} is not a fixture name (letters, digits and - only, no path)`);
+  const realRoot = realpathSync(root);
+  const within = (p: string, what: string): void => {
+    if (!existsSync(p)) refuse(`${what} ${p} does not exist`);
+    const rel = relative(realRoot, realpathSync(p));
+    if (rel.startsWith("..") || isAbsolute(rel)) refuse(`${what} ${p} resolves outside it`);
+  };
+  const spec = join(root, `${name}.yaml`);
+  within(spec, "the spec");
+  const text = readFileSync(spec, "utf8");
+  checkFixtureTopology(text);
+  const parsed: unknown = parseYaml(text);
+  if (!isRecord(parsed)) return refuse("not a mapping");
+  if (typeof parsed.culture_file === "string") within(join(dirname(spec), parsed.culture_file), "its culture file");
+  for (const pod of Array.isArray(parsed.pods) ? parsed.pods : []) {
+    for (const m of isRecord(pod) && Array.isArray(pod.members) ? pod.members : []) {
+      if (isRecord(m) && typeof m.agent_ref === "string") within(join(dirname(spec), m.agent_ref.slice("local:".length)), "its agent");
+    }
   }
-  if (opts.topology) checkFixtureTopology(readFileSync(opts.topology, "utf8"));
+  return spec;
+}
+
+/** Stops every harness, each attempted whatever the others did, and throws their failures together: a teardown that fails must fail
+ *  the test that ran it, never be read as clean (verify-sec2 F4). */
+export async function stopHarnesses(harnesses: ReadonlyArray<Pick<TuiHarness, "stop">>): Promise<void> {
+  const errors: unknown[] = [];
+  for (const h of harnesses) await h.stop().catch((e: unknown) => errors.push(e));
+  if (errors.length > 0) throw new AggregateError(errors, "tui harness: a harness did not stop cleanly");
+}
+
+export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<TuiHarness> {
+  // Every refusal comes before anything is started or written, and the topology's before any file is read.
+  for (const k of Object.keys(opts)) {
+    if (!OPTION_KEYS.has(k)) throw new TuiHarnessRefused(`tui harness: refused: unknown option ${k} (the options are ${[...OPTION_KEYS].join(", ")}; the process root is always ${PROC_ROOT})`);
+  }
+  checkProcessCensus(PROC_ROOT);
+  const topology = opts.topology === undefined ? null : checkFixtureSource(opts.topology, FIXTURE_ROOT);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
@@ -219,7 +284,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     // Nothing of it may outlive it: no process may still carry any of its private roots (a core restarted under the seats' core's
     // identity outlived its watchdog in a mutant run, workspaces-caj battery C11). Waited for, bounded, and named if it stays.
     const roots = [scaffold.root, ...(scaffold.hcCore ? [scaffold.hcCore.root] : []), ...(core ? [core.root] : [])];
-    const left = (): number[] => roots.flatMap((r) => processesCarrying(r, procRoot));
+    const left = (): number[] => roots.flatMap((r) => processesCarrying(r));
     const bound = waitBound(STOP_MS);
     while (left().length > 0) {
       if (bound.expired()) { errors.push(waitTimedOut("tui harness: processes still carry its private roots", bound, `pids ${left().join(",")}`)); break; }
@@ -228,12 +293,12 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
     if (errors.length > 0) throw new AggregateError(errors, "tui harness: teardown failed");
   };
   try {
-    if (opts.topology) {
+    if (topology) {
       // From a folder of the scaffold's own: a member's relative cwd resolves against it, and the seats' files land there.
       const seats = join(scaffold.root, "seats");
       mkdirSync(seats, { mode: 0o700 });
-      const up = await runRig(["up", opts.topology, "--json", "--yes"], daemon.readEnv, RIG_BIN, 120_000, seats);
-      if (up.code !== 0) throw new Error(`tui harness: rig up ${opts.topology} failed (exit ${up.code}): ${(up.stderr || up.stdout).slice(0, 2000)}`);
+      const up = await runRig(["up", topology, "--json", "--yes"], daemon.readEnv, RIG_BIN, 120_000, seats);
+      if (up.code !== 0) throw new Error(`tui harness: rig up ${topology} failed (exit ${up.code}): ${(up.stderr || up.stdout).slice(0, 2000)}`);
     }
     core = startHcScratch();
     // The TUI's whole environment: the scaffold's (private HOME and OPENRIG_HOME, OPENRIG_URL at the private daemon), minus anything
