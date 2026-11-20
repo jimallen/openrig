@@ -171,6 +171,10 @@ skipped by itself and named. With `--runtime`, work-install reports selected ski
 exit 1. It inspects by default; `--apply-skills` projects the remaining clean skills while
 keeping any previously projected copy of the skipped skill. An uncommitted change directly
 in the catalog root, such as `catalog.yaml`, still makes the whole catalog unavailable.
+The catalog root is protected the way spec folders are: every folder of its path, up to `/`, is yours or root's and
+none is writable by group or others. Otherwise no skill loadout reads from it (`catalog_root_unprotected`), and
+`rig doctor` reports it in its `skill_catalog_root` row. The default under the OpenRig home is always protected; a
+`skills.root` (or `OPENRIG_SKILLS_ROOT`) set elsewhere must be.
 
 For a pre-0.5.9 home, use the `openrig-upgrade` skill's
 `migrate-telemetry-state-0.5.9.mjs` helper as an Agent-Operated Migration. Its

@@ -16,6 +16,7 @@ import nodeFs, {
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
 import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "./credential-file.js";
+import { DEFAULT_PATH_JUDGE_IO, unprotectedChainProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
@@ -350,6 +351,23 @@ function scanCatalog(catalogRoot: string): {
   return { revision, digest, skills, skipped };
 }
 
+/** What to do about an unprotected catalog root (workspaces-n31), in rig doctor's words for spec folders. */
+export const CATALOG_ROOT_FIX = "Remove group and other write access from each folder named (chmod go-w <folder>), and keep the catalog in folders"
+  + " owned by you or root; or point skills.root (OPENRIG_SKILLS_ROOT) back at the default under the OpenRig home.";
+
+/**
+ * Whether the managed skill catalog root could be changed by another user (workspaces-n31). The default root sits under the OpenRig home,
+ * which instance-privacy narrows to 0700; a root configured anywhere else (skills.root, OPENRIG_SKILLS_ROOT) was judged by nothing. It is
+ * now judged by the owner and mode half of the spec folder rule: every folder of its written and resolved paths, up to `/`, owned by you
+ * or root and not writable by group or others. The location half does not apply: a catalog is a git work tree by design. A root that does
+ * not exist is not a problem here (nothing is read from it). Null when protected; the reason otherwise.
+ */
+export function catalogRootProblem(catalogRoot: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO): string | null {
+  let real: string;
+  try { real = io.realpath(catalogRoot); } catch { return null; }
+  return unprotectedChainProblem(catalogRoot, "the managed skill catalog root", nodePath.resolve(catalogRoot), real, io)?.why ?? null;
+}
+
 export function resolveSkillLoadout(input: {
   catalogRoot: string;
   systemSkills?: string[];
@@ -357,7 +375,14 @@ export function resolveSkillLoadout(input: {
   projectRoot?: string;
   projectSkills?: string[];
   allowMissingTopology?: boolean;
+  /** The path judge's reads (workspaces-n31); node:fs unless a caller passes another. */
+  pathJudgeIo?: PathJudgeIo;
 }): ResolveSkillLoadoutResult {
+  // workspaces-n31: nothing is read from a catalog root another user could change, not even catalog.yaml.
+  const unprotected = catalogRootProblem(input.catalogRoot, input.pathJudgeIo);
+  if (unprotected) {
+    return { ok: false, errors: [{ code: "catalog_root_unprotected", message: `${unprotected}. ${CATALOG_ROOT_FIX}`, path: input.catalogRoot }] };
+  }
   const errors: SkillCatalogFailure[] = [];
   let system: string[] = [];
   let project: string[] = [];

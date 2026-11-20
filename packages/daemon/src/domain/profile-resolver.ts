@@ -1,4 +1,5 @@
 import nodePath from "node:path";
+import type { PathJudgeIo } from "./codex-mcp-servers.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
 import { homedir as osHomedir } from "node:os";
@@ -78,6 +79,8 @@ export interface ResolutionContext {
   homedir?: string;
   /** Config-resolved managed skill catalog root. */
   skillsRoot?: string;
+  /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
+  catalogPathJudgeIo?: PathJudgeIo;
   /** System World-owned managed skill identities. When absent, the legacy
    *  catalog.yaml selector remains the compatibility fallback. */
   systemSkills?: string[];
@@ -204,6 +207,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     topologySkills: profile.uses.skills,
     projectRoot: cwd,
     allowMissingTopology: true,
+    ...(ctx.catalogPathJudgeIo ? { pathJudgeIo: ctx.catalogPathJudgeIo } : {}),
   });
   // Discovery reads only the working tree, so it can't find a catalog skill whose folder or SKILL.md was deleted or
   // whose name was edited. A profile skill the catalog skipped for uncommitted content is named below, not missing.

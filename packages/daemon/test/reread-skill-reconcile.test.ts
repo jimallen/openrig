@@ -30,6 +30,7 @@ import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -173,7 +174,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
-      skillsRootResolver: () => catalog,
+      catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog,
       skillReconciler: reconciler,
     } as never);
     service = new SeatLifecycleService({
@@ -308,7 +309,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   // project.yaml), so the reconciler keeps the installed one, exactly as on first launch.
   it("a re-read keeps a skill a work-install added", async () => {
     await launchRig();
-    const workLoadout = resolveSkillLoadout({ catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     expect(workLoadout.ok).toBe(true);
     if (!workLoadout.ok) return;
     expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
@@ -327,7 +328,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   // escape. (A plugin skill's edited copy is kept with a warning instead, so the edit here is to the work-installed one.)
   it("an operator-edited skill refuses the re-read before the live occupant is stopped", async () => {
     await launchRig();
-    const workLoadout = resolveSkillLoadout({ catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
     expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
@@ -349,7 +350,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   // OF-38: the same skill conflict, reached from the TUI's explicit-fresh action (which cannot pass --startup-from).
   it("OF-38: an operator-edited skill, from a surface that cannot pass --startup-from, names the CLI command", async () => {
     await launchRig();
-    const workLoadout = resolveSkillLoadout({ catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
     expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
@@ -402,7 +403,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   it.each([["a unique name", false], ["a name another rig shares (OF-150: by id)", true]] as const)("an apply that fails after the stop says the seat is down and names the stored escape: %s", async (_label, shared) => {
     const { rigId } = await launchRig();
     if (shared) rigRepo.createRig("team");
-    const workLoadout = resolveSkillLoadout({ catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
     expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     retarget("bbbbbbb");

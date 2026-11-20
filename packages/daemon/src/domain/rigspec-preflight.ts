@@ -137,7 +137,7 @@ import { resolveNodeConfig, type ResolutionContext } from "./profile-resolver.js
 import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd, resolveLaunchCwd } from "./cwd-resolution.js";
 import nodePath from "node:path";
 import { checkCultureFileWith, resolveCultureFileWith } from "./culture-file-guard.js";
-import { mcpServerPlacementProblem } from "./codex-mcp-servers.js";
+import { mcpServerPlacementProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./claude-activity-hooks.js";
 import {
   resolvePermissionPolicyAttachment,
@@ -166,6 +166,8 @@ export interface RigPreflightInput {
   fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
   skillsRoot?: string;
+  /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
+  catalogPathJudgeIo?: PathJudgeIo;
   systemSkills?: string[];
   systemWorldError?: string;
   rigNameOverride?: string;
@@ -194,6 +196,8 @@ export interface PreflightSpecContext {
   fsOps: GuardedRigSpecFsOps;
   /** Config-resolved managed skill catalog root. Must match runtime resolution. */
   skillsRoot?: string;
+  /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
+  catalogPathJudgeIo?: PathJudgeIo;
   systemSkills?: string[];
   systemWorldError?: string;
   rigNameOverride?: string;
@@ -323,6 +327,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
     fsOps: input.fsOps,
     ...(input.mcpTrustIo ? { mcpTrustIo: input.mcpTrustIo } : {}),
     skillsRoot: input.skillsRoot,
+    ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}),
     rigNameOverride: input.rigNameOverride,
     inheritedPermissionPolicy: input.inheritedPermissionPolicy,
     exec: input.exec,
@@ -424,6 +429,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         specRoot: preflightCtx.rigRoot,
         cwdOverride: preflightCtx.cwdOverride,
         skillsRoot: preflightCtx.skillsRoot,
+        ...(preflightCtx.catalogPathJudgeIo ? { catalogPathJudgeIo: preflightCtx.catalogPathJudgeIo } : {}),
         systemSkills: preflightCtx.systemSkills,
         systemWorldError: preflightCtx.systemWorldError,
         member,

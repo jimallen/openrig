@@ -45,6 +45,7 @@ vi.mock("node:fs", async (importOriginal) => {
 
 import * as fs from "node:fs";
 import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -76,7 +77,7 @@ function project(site: "" | "staged" | "manifest"): { result: ReturnType<typeof 
   const victim = nodePath.join(root, "victim.txt");
   fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
   fs.chmodSync(victim, 0o600);
-  const resolved = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["managed"] });
+  const resolved = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed"] });
   if (!resolved.ok) throw new Error("fixture: the loadout did not resolve");
   plant.victim = victim;
   plant.site = site;

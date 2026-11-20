@@ -1567,6 +1567,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const hostReadiness = new HostReadinessService({
     terminal: tmuxAdapter,
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), runningInstall: () => mcpTrust.runningInstall() }),
+    catalogRoot: () => String(openSettingsStore().resolveOne("skills.root").value),
     pathJudgeIo: DEFAULT_PATH_JUDGE_IO,
     homeDir: daemonHome,
     seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: async () => path }),

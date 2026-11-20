@@ -251,6 +251,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
@@ -339,7 +340,7 @@ profiles:
           readFile: (path: string) => fs.readFileSync(path, "utf-8"),
           exists: (path: string) => fs.existsSync(path),
         }),
-        skillsRoot: catalog,
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog,
       };
 
       const result = await rigPreflight(input);

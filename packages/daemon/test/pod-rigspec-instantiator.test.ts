@@ -28,6 +28,7 @@ import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { expectCode } from "./helpers/expect-code.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -306,7 +307,7 @@ profiles:
       };
       const setupResult = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: mockFs(files),
-        skillsRootResolver: () => catalog,
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog,
         skillReconciler,
       });
       db = setupResult.db;
@@ -348,7 +349,7 @@ profiles:
       const reconciler = vi.fn(reconcileSkillLoadout);
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
-        skillsRootResolver: () => catalog, skillReconciler: reconciler,
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog, skillReconciler: reconciler,
       });
       db = fixture.db;
       const rig = makeRigSpec({ pods: [{ id: "dev", label: "Dev", edges: [], members: [
@@ -393,7 +394,7 @@ profiles:
       const reconciler = vi.fn(reconcileSkillLoadout);
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
-        skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
       });
       db = fixture.db;
       const rig = makeRigSpec({ pods: [{ id: "dev", label: "Dev", edges: [], members: [
@@ -430,7 +431,7 @@ profiles:
       const reconciler = vi.fn(reconcileSkillLoadout);
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
-        skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
       });
       db = fixture.db;
       const rig = makeRigSpec({ pods: [{ id: "dev", label: "Dev", edges: [], members: [

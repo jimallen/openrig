@@ -7,6 +7,7 @@ import {
   HostReadinessService,
   judgeRuntimePaths,
   judgeSeatShell,
+  judgeCatalogRoot,
   judgeSpecRoots,
   parseShellFacts,
   probeScript,
@@ -201,6 +202,43 @@ describe("spec folders: judged by the rule a launch applies to a spec source", (
   it("passes protected folders, counting the ones that exist, including the shared-docs rigs folder", () => {
     const r = judgeSpecRoots(trust, judgeIo({ "/h/.agents-release": "missing" }));
     expect(r).toMatchObject({ status: "pass", message: "2 of the 3 spec folders exist, and none is writable by group or others." });
+  });
+});
+
+describe("the skill catalog root (workspaces-n31): judged by the rule a skill loadout applies before it reads the catalog", () => {
+  it("fails a group-writable catalog root, names it, and gives the fix", () => {
+    const r = judgeCatalogRoot("/h/.openrig/skills", judgeIo({ "/h/.openrig/skills": { mode: 0o775 } }));
+    expect(r).toMatchObject({ name: "skill_catalog_root", status: "fail" });
+    expect(r.message).toContain("catalog_root_unprotected");
+    expect(r.reason).toContain("/h/.openrig/skills is not protected: /h/.openrig/skills is writable by group or others");
+    expect(r.fix).toContain("chmod go-w");
+    expect(r.fix).toContain("rig doctor");
+  });
+
+  it("fails a catalog root configured under a folder another user owns", () => {
+    const r = judgeCatalogRoot("/srv/team/skills", judgeIo({ "/srv/team": { uid: 1001 } }));
+    expect(r.status).toBe("fail");
+    expect(r.reason).toContain("/srv/team is owned by uid 1001, not by you or root");
+  });
+
+  it("passes a protected catalog root and every folder above it", () => {
+    expect(judgeCatalogRoot("/h/.openrig/skills", judgeIo({}))).toMatchObject({
+      name: "skill_catalog_root", status: "pass",
+      message: "The managed skill catalog root /h/.openrig/skills and every folder above it are yours or root's, and none is writable by group or others.",
+    });
+  });
+
+  it("passes a catalog root that does not exist yet: nothing is read from it", () => {
+    expect(judgeCatalogRoot("/h/.openrig/skills", judgeIo({ "/h/.openrig/skills": "missing" }))).toMatchObject({
+      status: "pass", message: "The managed skill catalog root /h/.openrig/skills does not exist yet, so nothing is read from it.",
+    });
+  });
+
+  it("the service adds the row after the spec folders when it is given the configured root", async () => {
+    const service = new HostReadinessService({ terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h",
+      ...probes(), pathJudgeIo: judgeIo({ "/srv/skills": { mode: 0o777 } }), catalogRoot: () => "/srv/skills" });
+    const { rows } = await service.report({ seatShell: false, runtimes: null });
+    expect(rows.map((r) => [r.name, r.status])).toEqual([["seat_shell", "skipped"], ["spec_source_folders", "pass"], ["skill_catalog_root", "fail"]]);
   });
 });
 

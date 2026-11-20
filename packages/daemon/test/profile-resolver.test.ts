@@ -7,6 +7,7 @@ import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile
 import { parseAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest.js";
 import type { AgentSpec, RigSpec, RigSpecPod, RigSpecPodMember, StartupBlock } from "../src/domain/types.js";
 import type { ResolvedAgentSpec, ResourceCollision } from "../src/domain/agent-resolver.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 function makeSpec(overrides?: Partial<AgentSpec>): AgentSpec {
   return {
@@ -795,7 +796,7 @@ describe("managed catalog selection composition", () => {
       const result = resolveNodeConfig(makeCtx({
         baseSpec: makeResolved(spec, root),
         member: makeMember({ cwd: project, runtime: "codex" }),
-        skillsRoot: catalog,
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog,
         systemSkills: ["system-skill"],
         homedir: join(root, "home"),
       }));
@@ -812,6 +813,36 @@ describe("managed catalog selection composition", () => {
         ["system-skill", ["system"]],
         ["topology-skill", ["topology"]],
       ]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("workspaces-n31: with no path judge given, a launch judges the catalog root with the real one and refuses one under /tmp, named", () => {
+    const root = mkdtempSync(join(tmpdir(), "openrig-profile-skill-root-judged-"));
+    try {
+      const catalog = join(root, "skills");
+      mkdirSync(join(catalog, "system-skill"), { recursive: true });
+      execFileSync("git", ["-C", root, "init", "-q"]);
+      writeFileSync(join(catalog, "catalog.yaml"), "schema: openrig.skill-catalog/v1\nsystem: [system-skill]\n");
+      writeFileSync(join(catalog, "system-skill", "SKILL.md"), "---\nname: system-skill\ndescription: Use when testing.\n---\n\n# s\n");
+      execFileSync("git", ["-C", root, "add", "."]);
+      execFileSync("git", ["-C", root, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture"]);
+      const spec = makeSpec({
+        resources: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] },
+        profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] } } },
+      });
+      const result = resolveNodeConfig(makeCtx({
+        baseSpec: makeResolved(spec, root),
+        member: makeMember({ cwd: root, runtime: "codex" }),
+        skillsRoot: catalog,
+        systemSkills: ["system-skill"],
+        homedir: join(root, "home"),
+      }));
+      expect(result.ok).toBe(false);
+      if (result.ok) return;
+      expect(result.errors.join("\n")).toMatch(/^catalog_root_unprotected: the managed skill catalog root .* is not protected: .* is writable by group or others/m);
+      expect(result.errors.join("\n")).toContain(catalog);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -841,7 +872,7 @@ describe("managed catalog selection composition", () => {
       });
       const result = resolveNodeConfig(makeCtx({
         baseSpec: makeResolved(spec, root),
-        skillsRoot: catalog,
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog,
         homedir: join(root, "home"),
       }));
 
@@ -892,7 +923,7 @@ describe("selected bundle identity boundaries", () => {
       const result = resolveNodeConfig(makeCtx({ baseSpec: makeResolved(spec, installed), specRoot: installed,
         importedSpecs: imported ? [makeResolved(makeSpec({ name: "lib", resources }), installed),
           ...(kind === "ambiguous" ? [makeResolved(makeSpec({ name: "other", resources }), installed)] : [])] : [],
-        skillsRoot: catalog, homedir: home, member: makeMember({ cwd: join(root, "work") }) }));
+        catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog, homedir: home, member: makeMember({ cwd: join(root, "work") }) }));
       if (["malformed", "wrong-name", "outside", "ambient", "ambiguous"].includes(kind)) {
         expect(result.ok).toBe(false);
         if (result.ok) throw new Error("invalid selection accepted");
@@ -939,7 +970,7 @@ describe("selected plugin skills", () => {
     return resolveNodeConfig(makeCtx({
       baseSpec: makeResolved(spec, root),
       member: makeMember({ cwd: join(root, "work"), runtime }),
-      skillsRoot: join(root, "no-catalog"),
+      catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: join(root, "no-catalog"),
       homedir: join(root, "home"),
     }));
   }

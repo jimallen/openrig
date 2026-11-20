@@ -603,7 +603,8 @@ describe("a recursive delete of a computed path deletes only what its caller mad
     // workspaces-n4p: +1, listed: the runtime-probe-bound spawner spawn (a non-literal command word).
     // workspaces-90r: +3 (process-table.test.ts's own mkdtemp, provable; two listed spawns).
     // workspaces-ny5: +1, provable: copy-workflow-specs-script.test.ts removes its own mkdtemp root.
-    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1562, provable: 1335 });
+    // workspaces-n31: +2, both provable: skill-catalog-root-judged and a profile-resolver row remove only their own mkdtemp roots.
+    expect({ recursive, provable: provable.length }, "recursive deletes in the test trees, and how many are provable").toEqual({ recursive: 1564, provable: 1337 });
   }, 30_000 * MAX_LOAD_SCALE); // as above: about 10 s of parsing and walking at no load, more under load
 
   // Rows name Node's functions through real imports: a provenance call counts only when it resolves to one (verify-sec, part 2 second

@@ -215,6 +215,18 @@ export function untrustedPathProblem(
   try { real = io.realpath(file); } catch { return { kind: "missing" }; }
   const located = deniedLocation([written, real], file, what, roots, io);
   if (located) return { kind: "untrusted", why: located, rule: "location" };
+  return unprotectedChainProblem(file, what, written, real, io);
+}
+
+/**
+ * The owner and mode half of untrustedPathProblem, on its own (workspaces-n31: a skill catalog root lives in a git work tree by design,
+ * so the location rule does not apply to it, while this half does). Every component of the written chain (lstat) and of the resolved
+ * chain (stat), up to `/`, must be owned by this user or root, and no component that is not a link may be writable by group or others.
+ * Null when protected (or when the user is unknown, as untrustedPathProblem has always done); otherwise the reason and the rule.
+ */
+export function unprotectedChainProblem(
+  file: string, what: string, written: string, real: string, io: PathJudgeIo,
+): { kind: "untrusted"; why: string; rule: UntrustedRule } | null {
   const uid = io.uid();
   if (uid !== undefined) {
     for (const [chain, read] of [[written, (p: string) => io.lstat(p)], [real, (p: string) => io.stat(p)]] as const) {

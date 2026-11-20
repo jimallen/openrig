@@ -198,7 +198,7 @@ export async function fetchDaemonHostRows(
 
 /** The daemon's rows. Null input means the daemon could not be asked; the rows then say so instead of passing. */
 export function daemonHostRows(response: { status: number; rows: HostCheck[] | null } | null, seatShell: boolean): HostCheck[] {
-  const needs = seatShell ? "a seat's login shell, runtime paths and spec folders" : "spec folders";
+  const needs = seatShell ? "a seat's login shell, runtime paths, spec folders and the skill catalog root" : "spec folders and the skill catalog root";
   if (response === null) {
     return [{ name: "host_daemon_checks", status: "skipped", message: `The daemon could not be reached, so ${needs} were not checked.`, fix: "rig daemon start, then rig doctor again" }];
   }

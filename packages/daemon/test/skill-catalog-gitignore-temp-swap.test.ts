@@ -31,6 +31,7 @@ vi.mock("node:fs", async (importOriginal) => {
 
 import * as fs from "node:fs";
 import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -65,7 +66,7 @@ describe("the managed .gitignore's temp file cannot be swapped (workspaces-727, 
     git(root, "add", ".");
     git(root, "commit", "-qm", "fixture");
 
-    const first = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["managed"] });
+    const first = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed"] });
     if (!first.ok) throw new Error("fixture: the first loadout did not resolve");
     expect(reconcileSkillLoadout({ loadout: first.loadout, runtime: "codex", cwd: project, apply: true })).toMatchObject({ ok: true });
     const ignorePath = nodePath.join(project, ".agents", "skills", ".gitignore");
@@ -75,7 +76,7 @@ describe("the managed .gitignore's temp file cannot be swapped (workspaces-727, 
     fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
     fs.chmodSync(victim, 0o600);
 
-    const both = resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["managed", "second"] });
+    const both = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed", "second"] });
     if (!both.ok) throw new Error("fixture: the second loadout did not resolve");
     swap.victim = victim;
     const result = reconcileSkillLoadout({ loadout: both.loadout, runtime: "codex", cwd: project, apply: true });

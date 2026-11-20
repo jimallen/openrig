@@ -9,6 +9,7 @@
 import nodePath from "node:path";
 import { untrustedPathProblem, type PathJudgeIo, type UntrustedRule } from "./codex-mcp-servers.js";
 import type { SpecSourceTrust } from "./recorded-spec-source-judge.js";
+import { CATALOG_ROOT_FIX, catalogRootProblem } from "./skill-catalog.js";
 
 /** The part of a SpecSourceTrust the readiness check judges: the roots only. It never reads a spec, so it takes no SpecSourceFiles
  *  (workspaces-c2w). */
@@ -259,6 +260,29 @@ export function judgeSpecRoots(trust: SpecRootsTrust, io: PathJudgeIo): HostRead
   return { name, status: "pass", message: `${present} of the ${roots.length} spec folders exist, and none is writable by group or others.` };
 }
 
+/**
+ * The managed skill catalog root, judged as a skill loadout judges it before reading anything from it (workspaces-n31): the owner and
+ * mode half of the spec folder rule, up to `/`. A root that does not exist yet is not a problem: nothing is read from it.
+ */
+export function judgeCatalogRoot(root: string, io: PathJudgeIo): HostReadinessRow {
+  const name = "skill_catalog_root";
+  const problem = catalogRootProblem(root, io);
+  if (problem) {
+    return {
+      name,
+      status: "fail",
+      message: "The managed skill catalog root is not protected, so a skill loadout reads nothing from it (catalog_root_unprotected).",
+      reason: problem,
+      fix: `${CATALOG_ROOT_FIX} Then run \`rig doctor\` again.`,
+    };
+  }
+  let exists = true;
+  try { io.realpath(root); } catch { exists = false; }
+  return exists
+    ? { name, status: "pass", message: `The managed skill catalog root ${root} and every folder above it are yours or root's, and none is writable by group or others.` }
+    : { name, status: "pass", message: `The managed skill catalog root ${root} does not exist yet, so nothing is read from it.` };
+}
+
 /** The remedy for each kind of finding. A location finding (a git work tree, a seat workspaces folder, temp) is never answered
  *  with chmod or chown: modes are not the problem, and the folder may be another tool's (Homebrew's prefix, say). */
 const SPEC_FOLDER_FIX: Record<UntrustedRule, string> = {
@@ -304,6 +328,8 @@ export class HostReadinessService {
       terminal: SeatShellProbeTerminal;
       io: HostReadinessIo;
       specSourceTrust: SpecRootsTrust;
+      /** The configured managed skill catalog root (skills.root), judged in its own row (workspaces-n31). */
+      catalogRoot?: () => string;
       /** The path judge's filesystem reads (the startup adapter passes the real ones). */
       pathJudgeIo: PathJudgeIo;
       homeDir: string;
@@ -332,6 +358,7 @@ export class HostReadinessService {
       rows.push({ name: "seat_shell", status: "skipped", message: "Skipped (--no-seat-shell): a seat's login shell and its runtime paths were not checked." });
     }
     rows.push(judgeSpecRoots(this.deps.specSourceTrust, this.deps.pathJudgeIo));
+    if (this.deps.catalogRoot) rows.push(judgeCatalogRoot(this.deps.catalogRoot(), this.deps.pathJudgeIo));
     return { rows };
   }
 

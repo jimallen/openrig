@@ -10,6 +10,13 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A skill catalog root set outside the OpenRig home is judged before anything is read from it (workspaces-n31)
+
+- Symptom: the managed skill catalog was read from whatever `skills.root` (or `OPENRIG_SKILLS_ROOT`) named, checking only that the root was a real folder. The default root sits under the OpenRig home, which is kept private; a root configured anywhere else could be writable by other users, who could then change the skills every seat loads.
+- Now a skill loadout judges the catalog root first, by the same owner and mode rule as spec folders: every folder of its path, as written and as resolved, up to `/`, must be yours or root's and not writable by group or others. Otherwise nothing is read from it, not even `catalog.yaml`, and the loadout fails with `catalog_root_unprotected`, naming the folder and the fix. A root that does not exist is not judged (nothing is read from it). The catalog is a Git checkout, so the spec rule's location half (no Git work trees) does not apply.
+- `rig doctor` reports the configured root in a new `skill_catalog_root` row, after `spec_source_folders`.
+- On Sparky no instance configures a root outside the home (a read-only census of every config.json, the running daemon and the user units before this landed).
+
 ### The detail drawer's title is a level-two heading (workspaces-9sg)
 
 - Symptom: the drawer opened from a rig spec's member row titled the referenced spec with an h3 while the page's last heading was its h1, so a screen reader's heading list skipped a level (axe `heading-order`, 2 elements in the a11y baseline).

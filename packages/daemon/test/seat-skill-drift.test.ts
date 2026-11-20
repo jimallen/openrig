@@ -31,6 +31,7 @@ import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
 const RIG = (runtime: string) => `version: "0.2"
 name: team
@@ -192,7 +193,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
       adapters: { [runtime]: adapter },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
-      skillsRootResolver: () => catalog,
+      catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog,
       skillReconciler: reconciler,
     } as never);
     service = new SeatLifecycleService({
@@ -400,7 +401,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
   it("a spec the stored launch cannot read leaves the launch as it was and says the drift was not checked", async () => {
     await launchRig();
     // An operator edit to a work-installed skill refuses a re-read (the stored files are the named escape).
-    const workLoadout = resolveSkillLoadout({ catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
     expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime, cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
@@ -537,7 +538,7 @@ edges: []
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
-      skillsRootResolver: () => catalog,
+      catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog,
       skillReconciler: reconcileSkillLoadout,
     } as never);
     const restore = new RestoreOrchestrator({

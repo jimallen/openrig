@@ -1,4 +1,5 @@
 import { projectRigWorkspaceRecreatable, unprojectedProjectRigError } from "./project-rig.js";
+import type { PathJudgeIo } from "./codex-mcp-servers.js";
 import nodePath from "node:path";
 import { effortPrecedence, readSeatEffort } from "./seat-effort.js";
 import { checkCultureFileWith, resolveCultureFileWith, readGuardedStartupFileWith } from "./culture-file-guard.js";
@@ -383,6 +384,8 @@ interface PodInstantiatorDeps {
   onboardingEnabledResolver?: () => boolean;
   /** S04 — live config resolver for the authoritative managed skill catalog. */
   skillsRootResolver?: () => string;
+  /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a test passes another. */
+  catalogPathJudgeIo?: PathJudgeIo;
   /** S05 — selected System World. Resolution failures refuse preflight/launch
    *  rather than falling back to a different system selector. */
   systemWorldResolver?: () => SystemWorldResolution;
@@ -534,6 +537,11 @@ export class PodRigInstantiator {
     return this.deps.skillsRootResolver?.();
   }
 
+  /** The catalog root's path judge, for every context that resolves a skill loadout (workspaces-n31). */
+  private catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo } {
+    return this.deps.catalogPathJudgeIo ? { catalogPathJudgeIo: this.deps.catalogPathJudgeIo } : {};
+  }
+
   private systemWorldResolutionContext(): { systemSkills?: string[]; systemWorldError?: string } {
     const resolution = this.deps.systemWorldResolver?.();
     if (!resolution) return {};
@@ -586,7 +594,7 @@ export class PodRigInstantiator {
       rigRoot,
       cwdOverride: opts?.cwdOverride,
       fsOps: this.deps.fsOps,
-      skillsRoot: this.resolveSkillsRoot(),
+      skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
       ...this.systemWorldResolutionContext(),
       rigNameOverride: targetRig?.rig.name,
       externalQualifiedIds: targetRig?.nodes.map((node) => node.logicalId),
@@ -640,7 +648,7 @@ export class PodRigInstantiator {
       rigRoot,
       cwdOverride: opts?.cwdOverride,
       fsOps: this.deps.fsOps,
-      skillsRoot: this.resolveSkillsRoot(),
+      skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
       ...this.systemWorldResolutionContext(),
       rigNameOverride: targetRig?.rig.name,
       inheritedPermissionPolicy: this.inheritedPermissionPolicy(opts?.targetRigId),
@@ -1119,7 +1127,7 @@ export class PodRigInstantiator {
       rigRoot,
       cwdOverride: opts?.cwdOverride,
       fsOps: this.deps.fsOps,
-      skillsRoot: this.resolveSkillsRoot(),
+      skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
       ...this.systemWorldResolutionContext(),
       rigNameOverride: rig.rig.name,
       inheritedPermissionPolicy: this.inheritedPermissionPolicy(rigId),
@@ -1315,7 +1323,7 @@ export class PodRigInstantiator {
     if (!same(config.config.model, node.model) || !same(config.config.effort, node.effort) || !same(config.config.cwd, node.cwd) || !same(config.config.restorePolicy, node.restorePolicy)) {
       return refuse("Resolved model, effort, cwd or restore policy differs from the failed first start.");
     }
-    const preflight = await preflightValidatedSpec(rigSpec, { rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(),
+    const preflight = await preflightValidatedSpec(rigSpec, { rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
       ...this.systemWorldResolutionContext(), rigNameOverride: rig.rig.name, inheritedPermissionPolicy: this.inheritedPermissionPolicy(rigId), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime });
     if (!preflight.ready) return refuse(preflight.errors.join("; "));
     const names = new Set([deriveCanonicalSessionName(pod.id, member.id, rig.rig.name),
@@ -1397,7 +1405,7 @@ export class PodRigInstantiator {
     }
 
     // 2. Preflight
-    const preflight = await rigPreflight({ rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.systemWorldResolutionContext(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
+    const preflight = await rigPreflight({ rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
     if (!preflight.ready) {
       return { ok: false, code: "preflight_failed", errors: preflight.errors, warnings: preflight.warnings };
     }
@@ -2702,7 +2710,7 @@ export class PodRigInstantiator {
       member: input.member,
       pod: input.pod,
       rig: input.rigSpec,
-      skillsRoot: this.resolveSkillsRoot(),
+      skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
       ...this.systemWorldResolutionContext(),
     });
   }
@@ -3002,7 +3010,7 @@ export class PodRigInstantiator {
     const preflight = await preflightValidatedSpec(
       { ...rigSpec, pods: [{ ...pod, members: [member], edges: [] }], edges: [] },
       {
-        rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.systemWorldResolutionContext(),
+        rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(),
         cwdOverride: node.cwd ?? undefined, rigNameOverride: rig.rig.name, specDecidesSeatCwd: false,
         // A project rig's own missing workspace is made again by the launch (launchNode, same strict rule), so it is not a refusal here.
         ...(node.cwd && projectRigWorkspaceRecreatable(rig.rig.name, node.logicalId, node.cwd) ? { cwdsCreatedByLaunch: [node.cwd] } : {}),
