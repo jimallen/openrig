@@ -6,7 +6,7 @@
 // and the folders above each. Real git fixtures; the judge reads the real filesystem's Stats, presented as protected except where a
 // row says otherwise (the n31 pattern), so every row holds on any host.
 import { execFileSync } from "node:child_process";
-import { lstatSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -165,6 +165,25 @@ describe("the managed skill catalog's git directory is judged before anything is
     git(repo, "worktree", "add", "-q", tree);
     refusedFor(resolveSkillLoadout({ catalogRoot: join(tree, "skills"), projectSkills: ["s1"], openrigHome: home,
       pathJudgeIo: presented({ [join(gitDir, "objects")]: { mode: 0o775 } }) }), `${join(gitDir, "objects")} is writable by group or others`);
+  });
+
+  it("the home exemption is per folder: a git directory kept inside the home whose common directory lies outside is judged there", () => {
+    // A linked worktree's own git directory normally sits in <common>/worktrees/<name>; here it is moved inside the home, and its
+    // commondir file names the main repository's .git, outside. Git follows that, so the common directory is what must be judged.
+    const { root, repo, gitDir } = fixture();
+    const home = join(root, "home");
+    mkdirSync(home);
+    const tree = join(root, "tree");
+    git(repo, "worktree", "add", "-q", tree);
+    const moved = join(home, "tree-git");
+    renameSync(join(gitDir, "worktrees", "tree"), moved);
+    writeFileSync(join(tree, ".git"), `gitdir: ${moved}\n`);
+    writeFileSync(join(moved, "commondir"), `${gitDir}\n`);
+    expect(git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir"), "premise: git resolves the common directory outside").toBe(gitDir);
+    const catalog = join(tree, "skills");
+    expect(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: presented() }).ok, "control").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home,
+      pathJudgeIo: presented({ [join(gitDir, "refs")]: { mode: 0o775 } }) }), `${join(gitDir, "refs")} is writable by group or others`);
   });
 });
 
