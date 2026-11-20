@@ -30,10 +30,18 @@ export interface ProbeShellReadyInput {
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
+/** workspaces-8ul: the shell prefix, with its trailing space, that selects the Claude config home a conversation lives in; "" for the
+ *  daemon's own home. A seat with its own home keeps its conversations only there, so a line without it resumes from the default home
+ *  and finds nothing. Quoted: the line is typed into a shell. */
+export function claudeConfigDirPrefix(claudeConfigDir?: string | null): string {
+  return claudeConfigDir ? `CLAUDE_CONFIG_DIR=${shellQuote(claudeConfigDir)} ` : "";
+}
+
 /** The operator-facing workspace-local picker line (`claude --resume` with no id): the fallback a node's recovery guidance shows.
- *  workspaces-o9o.123: a Code Mode conversation resumes only with the variable, so the line carries it for one. */
-export function buildClaudeResumePickerCommand(codeMode?: boolean): string {
-  return `${claudeCodeModePrefix(codeMode)}claude --resume`;
+ *  workspaces-o9o.123: a Code Mode conversation resumes only with the variable, so the line carries it for one.
+ *  workspaces-8ul: the picker lists the conversations of the home it runs on, so the line carries the conversation's own home. */
+export function buildClaudeResumePickerCommand(codeMode?: boolean, claudeConfigDir?: string | null): string {
+  return `${claudeConfigDirPrefix(claudeConfigDir)}${claudeCodeModePrefix(codeMode)}claude --resume`;
 }
 
 export function buildNativeResumeCommand(
@@ -43,11 +51,13 @@ export function buildNativeResumeCommand(
   codexConfigProfile?: string | null,
   /** workspaces-o9o.123: the conversation runs in Code Mode (sessions.code_mode), which resumes only with the variable set. */
   codeMode?: boolean,
+  /** workspaces-8ul: the Claude config home the conversation was launched with (sessions.claude_config_dir); null for the daemon's own. */
+  claudeConfigDir?: string | null,
 ): string | null {
   if (!resumeToken) return null;
   if (runtime === "claude-code") {
     const nameSuffix = sessionName ? ` --name=${shellQuote(sessionName)}` : "";
-    return `${claudeCodeModePrefix(codeMode)}claude --resume ${shellQuote(resumeToken)}${nameSuffix}`;
+    return `${claudeConfigDirPrefix(claudeConfigDir)}${claudeCodeModePrefix(codeMode)}claude --resume ${shellQuote(resumeToken)}${nameSuffix}`;
   }
   if (runtime === "codex") {
     return buildCodexResumeCore(resumeToken, codexConfigProfile);

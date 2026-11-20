@@ -59,6 +59,8 @@ interface InventoryRow {
   resume_type: string | null;
   resume_token: string | null;
   session_code_mode?: number | null;
+  /** workspaces-8ul: the Claude config home the latest conversation was launched with (sessions.claude_config_dir). */
+  session_claude_config_dir?: string | null;
   startup_completed_at: string | null;
   binding_attachment_type: string | null;
   binding_id: string | null;
@@ -110,8 +112,19 @@ function latestSessionCodeMode(db: Database.Database, nodeId: string): boolean {
   return row?.v === 1;
 }
 
-function computeResumeCommand(runtime: string | null, resumeToken: string | null, codexConfigProfile?: string | null, codeMode?: boolean): string | null {
-  return buildNativeResumeCommand(runtime, resumeToken, null, codexConfigProfile, codeMode);
+function sessionsHaveClaudeConfigDir(db: Database.Database): boolean {
+  return (db.prepare("PRAGMA table_info(sessions)").all() as Array<{ name?: string }>).some((row) => row.name === "claude_config_dir");
+}
+
+/** workspaces-8ul: the Claude config home of the seat's latest conversation (the same row the inventory list joins), null when none. */
+function latestSessionClaudeConfigDir(db: Database.Database, nodeId: string): string | null {
+  if (!sessionsHaveClaudeConfigDir(db)) return null;
+  const row = db.prepare("SELECT claude_config_dir AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(nodeId) as { v: string | null } | undefined;
+  return row?.v ?? null;
+}
+
+function computeResumeCommand(runtime: string | null, resumeToken: string | null, codexConfigProfile?: string | null, codeMode?: boolean, claudeConfigDir?: string | null): string | null {
+  return buildNativeResumeCommand(runtime, resumeToken, null, codexConfigProfile, codeMode, claudeConfigDir);
 }
 
 function computeRecoveryGuidance(input: {
@@ -122,21 +135,23 @@ function computeRecoveryGuidance(input: {
   codexConfigProfile?: string | null;
   /** workspaces-o9o.123: the latest conversation runs in Code Mode, so every claude line it shows sets the variable. */
   codeMode?: boolean;
+  /** workspaces-8ul: the latest conversation's Claude config home, which every claude line it shows exports. */
+  claudeConfigDir?: string | null;
 }): NodeRecoveryGuidance | null {
-  const { runtime, resumeToken, cwd, sessionName, codexConfigProfile, codeMode } = input;
+  const { runtime, resumeToken, cwd, sessionName, codexConfigProfile, codeMode, claudeConfigDir } = input;
 
   if (runtime === "claude-code") {
     const commands: string[] = [];
     const notes: string[] = [];
 
     if (resumeToken) {
-      const cmd = buildNativeResumeCommand(runtime, resumeToken, sessionName, null, codeMode);
+      const cmd = buildNativeResumeCommand(runtime, resumeToken, sessionName, null, codeMode, claudeConfigDir);
       if (cmd) commands.push(cmd);
     }
     if (cwd) {
       commands.push(`cd ${cwd}`);
     }
-    commands.push(buildClaudeResumePickerCommand(codeMode));
+    commands.push(buildClaudeResumePickerCommand(codeMode, claudeConfigDir));
 
     if (sessionName) {
       notes.push(`Look for session name: ${sessionName}`);
@@ -577,6 +592,7 @@ function runInventoryRowQuery(db: Database.Database, whereClause: string, orderC
   const terminalAddressSelect = hasTerminalAddress ? "b.terminal_address" : "NULL";
   // workspaces-o9o.123: the mode the latest conversation was launched in (migration 133); reduced-schema fixtures stop short of it.
   const sessionCodeModeSelect = sessionsHaveCodeMode(db) ? "s.code_mode" : "NULL";
+  const sessionClaudeConfigDirSelect = sessionsHaveClaudeConfigDir(db) ? "s.claude_config_dir" : "NULL";
   const stmt = db.prepare(`
     SELECT
       n.id as node_id,
@@ -610,6 +626,7 @@ function runInventoryRowQuery(db: Database.Database, whereClause: string, orderC
       s.resume_type,
       s.resume_token,
       ${sessionCodeModeSelect} as session_code_mode,
+      ${sessionClaudeConfigDirSelect} as session_claude_config_dir,
       s.startup_completed_at,
       b.attachment_type as binding_attachment_type,
       b.id as binding_id,
@@ -744,7 +761,7 @@ function buildInventoryEntry(
       : row.binding_attachment_type === "tmux" ? tmuxAttachCommand(row.session_name)
       : row.binding_attachment_type === "hc" ? hcAttachCommand(row.session_name)
       : null,
-    resumeCommand: computeResumeCommand(row.runtime, row.resume_token, row.codex_config_profile, row.session_code_mode === 1),
+    resumeCommand: computeResumeCommand(row.runtime, row.resume_token, row.codex_config_profile, row.session_code_mode === 1, row.session_claude_config_dir),
     // OPR.0.4.0.26: recoveryGuidance is NOT inlined per node in the LIST
     // payload. It duplicated ~47KB of templated prose across all nodes and
     // no node-list consumer reads it. The full guidance is recomputed on
@@ -1059,6 +1076,7 @@ export function getNodeDetail(
       sessionName: entry.canonicalSessionName,
       codexConfigProfile: entry.codexConfigProfile,
       codeMode: latestSessionCodeMode(db, nodeId),
+      claudeConfigDir: latestSessionClaudeConfigDir(db, nodeId),
     }),
     binding,
     startupFiles,
