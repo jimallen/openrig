@@ -97,14 +97,14 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(seatItems(all).map((i) => i.id)).toEqual([`seat:${qa.nodeId}`]);
     const item = seatItems(all)[0]!;
     expect(item).toMatchObject({ kind: "action", scope: "rig acme-team", project: null, recipient: null });
-    expect(item.summary).toBe("verify-qa@acme-team needs input: permission_prompt");
+    expect(item.summary).toBe("verify-qa@acme-team needs input: permission prompt"); // workspaces-9cx: the reason in words
     expect(item.at).not.toBeNull();
     expect(all.sources.find((s) => s.source === "seats")?.state).toBe("available");
     const detail = (await read(`seat:${qa.nodeId}`)).detail;
     expect(detail?.item.id).toBe(`seat:${qa.nodeId}`);
     const lines = detail?.lines.join("\n") ?? "";
     expect(lines).toContain("Seat: verify-qa@acme-team");
-    expect(lines).toContain("Reason: permission_prompt");
+    expect(lines).toContain("Reason: permission prompt");
     expect(lines).toContain("Inspect: rig capture verify-qa@acme-team");
   });
 
@@ -121,7 +121,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(items[0]!.summary).not.toContain("needs input");
     const lines = (await read(`seat:${held.nodeId}`)).detail?.lines.join("\n") ?? "";
     expect(lines).toContain("Error: the runner never reported ready. Fix: rig seat launch verify-qa@acme-team --fresh");
-    expect(lines).not.toContain("Reason: permission_prompt");
+    expect(lines).not.toContain("Reason: permission prompt");
   });
 
   it("a launch held short of ready with no recorded error is still blocked, saying no error was recorded", async () => {
@@ -202,7 +202,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     });
     const items = seatItems(await app()());
     expect(items.map((i) => i.id)).toEqual([`seat:${qa.nodeId}`]);
-    expect(items[0]!.summary).toBe("verify-qa@acme-team needs input: selection_prompt");
+    expect(items[0]!.summary).toBe("verify-qa@acme-team needs input: selection prompt");
   });
 
   it("an authoritative observed clear wins over a needs_input hook, and a stale hook is not an item", async () => {

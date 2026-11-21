@@ -1,0 +1,93 @@
+// workspaces-9cx (1) — the Feed's health update scope is daemon prose the TUI prints as served. It named a seat by its rig and node
+// ULIDs ("instance health · seat / 01M7WME0… / 01M7WME0…"); an operator reads names. Each scope kind is worded from the records the
+// daemon already holds: the seat's session, the rig's name, the project and mission ids (already names). An id that no record names
+// any more is shown with that said, never silently, so a removed seat is still findable.
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { Hono } from "hono";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { HealthProjectionService, type HealthDetectorObservation } from "../src/domain/health-detectors.js";
+import type { HealthScope } from "../src/domain/health-projection.js";
+import { attentionRoutes } from "../src/routes/attention.js";
+import type { AttentionRead } from "../src/attention-surface.js";
+
+// ULID-shaped ids, as the live daemon writes them: the defect was these reaching the screen.
+const RIG = "01M7WME022TAH1G2FZXAQXVZ6B";
+const WORKER = "01M7WME026WGXK55FC6HH26SPQ";
+const NEVER_LAUNCHED = "01M7WME02AQ3V9X1M5RZJ0K7TE";
+const REMOVED_SEAT = "01M7WME02FZ8D4N6B2HC1Y3W9X";
+const REMOVED_RIG = "01M7WME02KT5P7Q2R9S3V6W8YA";
+
+let db: Database.Database;
+beforeEach(() => {
+  db = createDb();
+  migrate(db, ALL_MIGRATIONS);
+  db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "refused-rig");
+  db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(WORKER, RIG, "work.worker", "stub");
+  db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', datetime('now'))")
+    .run(`s-${WORKER}`, WORKER, "work-worker@refused-rig");
+  db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(NEVER_LAUNCHED, RIG, "work.spare", "stub");
+});
+afterEach(() => db.close());
+
+function observation(scope: HealthScope, key: string): HealthDetectorObservation {
+  const at = new Date().toISOString();
+  return { kind: "context-pressure", scope, episodeKey: key, episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null,
+    source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 },
+      freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 },
+      evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: "fixture", sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }],
+      omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
+}
+
+async function scopes(...scoped: HealthScope[]): Promise<string[]> {
+  const queue = new QueueRepository(db, new EventBus(db));
+  const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${i}`)) }]);
+  const app = new Hono();
+  app.use("*", async (c, next) => {
+    c.set("queueRepo" as never, queue as never);
+    c.set("healthProjection" as never, service as never);
+    c.set("settingsStore" as never, { resolveOne: () => ({ value: "/nonexistent-9cx-workspace/workspace.yaml" }) } as never);
+    await next();
+  });
+  app.route("/api/attention", attentionRoutes());
+  const read = (await (await app.request("/api/attention")).json()) as AttentionRead;
+  expect(read.sources.find((s) => s.source === "health")?.state, JSON.stringify(read.sources)).not.toBe("unavailable");
+  const health = read.items.filter((i) => i.id.startsWith("health:"));
+  expect(health, "one health item per scope").toHaveLength(scoped.length);
+  return health.map((i) => i.scope).sort();
+}
+
+it("a seat's health scope names the seat by its session, not by its rig and node ids", async () => {
+  expect(await scopes({ type: "seat", rigId: RIG, seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
+});
+
+it("a rig's health scope names the rig", async () => {
+  expect(await scopes({ type: "rig", rigId: RIG })).toEqual(["instance health · rig refused-rig"]);
+});
+
+it("a seat with no session yet is named by its member id in its rig", async () => {
+  expect(await scopes({ type: "seat", rigId: RIG, seatId: NEVER_LAUNCHED })).toEqual(["instance health · seat work.spare in rig refused-rig"]);
+});
+
+it("an id no record names any more is shown, and says so", async () => {
+  expect(await scopes({ type: "seat", rigId: RIG, seatId: REMOVED_SEAT }, { type: "rig", rigId: REMOVED_RIG })).toEqual([
+    `instance health · rig ${REMOVED_RIG} (not in the rig records)`,
+    `instance health · seat ${REMOVED_SEAT} (not in the seat records) in rig refused-rig`,
+  ]);
+});
+
+it("instance, mission and slice scopes are labelled by kind", async () => {
+  expect(await scopes(
+    { type: "instance", instanceId: "/home/op/.openrig" },
+    { type: "mission", projectId: "acme", missionId: "release" },
+    { type: "slice", projectId: "acme", missionId: "release", sliceId: "story" },
+  )).toEqual([
+    "instance health · instance /home/op/.openrig",
+    "instance health · project acme · mission release",
+    "instance health · project acme · mission release · slice story",
+  ]);
+});

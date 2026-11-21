@@ -58,14 +58,16 @@ describe("deriveSeatPosture", () => {
     const stop = hook({ state: "unknown", reason: "stale_runtime_hook", stale: true, rawEvent: "Stop", rawSubtype: "agent_end" });
     expect(deriveSeatPosture(stop, "pi", at(90))).toMatchObject({ kind: "idle", line: "idle: last hook Stop 16:04Z" });
     const prompt = hook({ state: "unknown", reason: "stale_runtime_hook", stale: true, rawEvent: "Notification", rawSubtype: "permission_prompt" });
-    expect(deriveSeatPosture(prompt, "claude-code", at(90))).toMatchObject({ kind: "needs_input", line: "needs input: permission_prompt since 16:04Z" });
+    expect(deriveSeatPosture(prompt, "claude-code", at(90))).toMatchObject({ kind: "needs_input", line: "needs input: permission prompt since 16:04Z" });
   });
 
   it("evidence of a dead tenure or an unresolvable generation says unknown, even when the retained event was a tool start", () => {
-    for (const reason of ["generation_mismatch", "generation_unresolvable", "generation_unverifiable", "generation_resolver_error"]) {
+    // workspaces-9cx: the line gives the reason in words; the token stays the machine field (activity.reason).
+    for (const [reason, words] of [["generation_mismatch", "generation mismatch"], ["generation_unresolvable", "generation unresolvable"],
+      ["generation_unverifiable", "generation unverifiable"], ["generation_resolver_error", "generation resolver error"]]) {
       const p = deriveSeatPosture(hook({ state: "unknown", reason, stale: true }), "pi", at(1));
       expect(p.kind, reason).toBe("unknown");
-      expect(p.line).toBe(`unknown: ${reason}`);
+      expect(p.line).toBe(`unknown: ${words}`);
     }
   });
 

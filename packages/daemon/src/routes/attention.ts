@@ -15,6 +15,8 @@ import { archiveWhereClause } from "../domain/rig-repository.js";
 import { seatsWaitingOnInput } from "../domain/seats-waiting-on-input.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
+import { plainWords } from "../domain/plain-words.js";
+import { healthScopeWords, type HealthScopeNames, type SeatName } from "../domain/health-scope-words.js";
 
 export function attentionRoutes(): Hono {
   const app = new Hono();
@@ -102,9 +104,9 @@ export function attentionRoutes(): Hono {
           add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `State: ${w.reason}`, `Error: ${error ?? "none recorded"}`, `Decided by: ${w.decidedBy}`, `Inspect: rig capture ${w.sessionName}`]);
           continue;
         }
-        const summary = w.question ? `${w.sessionName} is waiting on a question to the human` : `${w.sessionName} needs input: ${w.reason}`;
+        const summary = w.question ? `${w.sessionName} is waiting on a question to the human` : `${w.sessionName} needs input: ${plainWords(w.reason)}`;
         const item: AttentionItem = { id: `seat:${w.nodeId}`, kind: "action", recipient: null, summary, urgency: "needs-input", unblocks: `${w.sessionName}'s current turn; the seat does nothing until it is answered.`, at: w.since, scope: `rig ${w.rigName}`, project: null, source: `/api/rigs/${encodeURIComponent(w.rigId)}/nodes` };
-        add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `Reason: ${w.reason}`, `Since: ${w.since ?? "not dated by its source"}`, `Decided by: ${w.decidedBy}`,
+        add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `Reason: ${plainWords(w.reason)}`, `Since: ${w.since ?? "not dated by its source"}`, `Decided by: ${w.decidedBy}`,
           `Answer: in the seat's own terminal${w.attach ? ` (${w.attach})` : ""}. This item clears when the seat moves on; reading it answers nothing.`, `Inspect: rig capture ${w.sessionName}`]);
       }
     } catch (e) { unavailable("seats", e); }
@@ -166,10 +168,26 @@ export function attentionRoutes(): Hono {
         detail: ["Material canonical episodes (including retained clears), at most 200. Source retention bounds apply; absence is not proof of recovery.",
           ...partial.map(s => s.status === "unavailable" ? `${s.source}: unavailable — ${s.reason}`
             : `${s.source}: partial — evaluated ${s.evaluated} of ${s.total} ${s.unit}; ${s.omitted} omitted (limit ${s.limit}, ${s.order}).`)].join(" ") });
+      // workspaces-9cx: the scope names its rig and seat from their records, read once per rig for this request.
+      const rigNames = new Map<string, string | null>(), seatsByRig = new Map<string, Map<string, SeatName>>();
+      const names: HealthScopeNames = {
+        rigName: id => {
+          if (!rigNames.has(id)) rigNames.set(id, (queue?.db.prepare("SELECT name FROM rigs WHERE id = ?").get(id) as { name: string } | undefined)?.name ?? null);
+          return rigNames.get(id) ?? null;
+        },
+        seat: (rigId, seatId) => {
+          let seats = seatsByRig.get(rigId);
+          if (!seats) {
+            seats = new Map((queue ? getNodeInventoryForRigs(queue.db, new Set([rigId])).get(rigId) ?? [] : []).map(n => [n.nodeId, { sessionName: n.canonicalSessionName, logicalId: n.logicalId }]));
+            seatsByRig.set(rigId, seats);
+          }
+          return seats.get(seatId) ?? null;
+        },
+      };
       for (const r of records.slice(0, 200)) {
         const projectId = "projectId" in r.scope ? r.scope.projectId : undefined;
         const p = projects.find(p => p.id === projectId && !p.error);
-        const item: AttentionItem = { id: `health:${r.id}`, kind: "update", summary: `${r.summary} · ${r.status}`, urgency: r.severity, unblocks: null, at: r.lastObservedAt, scope: `instance health · ${Object.values(r.scope).join(" / ")}`, project: p ? { id: p.id, root: p.root } : null, source: `/api/health/${encodeURIComponent(r.id)}` };
+        const item: AttentionItem = { id: `health:${r.id}`, kind: "update", summary: `${r.summary} · ${r.status}`, urgency: r.severity, unblocks: null, at: r.lastObservedAt, scope: `instance health · ${healthScopeWords(r.scope, names)}`, project: p ? { id: p.id, root: p.root } : null, source: `/api/health/${encodeURIComponent(r.id)}` };
         add(item, () => [`Status: ${r.status}; first observed ${r.startedAt ?? "unknown"}; last observed ${r.lastObservedAt ?? "unknown"}`, `Freshness: ${r.freshness.state}; ${r.indeterminateReason ?? ""}`, `Posture: ${r.operatingPosture?.posture ?? "unknown"} · ${r.operatingPosture?.reason ?? "not supplied by source"}`, r.explanation, r.suggestedInspection, `Threshold: ${r.threshold}`, "Canonical source and bounded evidence:", JSON.stringify(r, null, 2)]);
       }
     } catch (e) { unavailable("health", e); }

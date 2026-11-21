@@ -77,7 +77,7 @@ describe("the activity store names a question dialog", () => {
   it("the posture of a real permission prompt is unchanged", () => {
     hook("Notification", "permission_prompt");
     const p = deriveSeatPosture(store.getLatestForNode({ nodeId, sessionName, now: new Date(now) })!, "claude-code", new Date(now));
-    expect(p.line).toBe("needs input: permission_prompt since 16:04Z");
+    expect(p.line).toBe("needs input: permission prompt since 16:04Z"); // workspaces-9cx: the reason in words
   });
 
   it("a PostToolUse after the question is the seat moving on: nothing is recorded as asking", () => {

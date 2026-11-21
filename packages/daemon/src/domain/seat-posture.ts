@@ -1,4 +1,5 @@
 import type { AgentActivity } from "./types.js";
+import { plainWords } from "./plain-words.js";
 import { AGENT_ACTIVITY_FRESHNESS_MS, latestHookState, QUESTION_DIALOG_TOOL, type OpenToolCall } from "./agent-activity-store.js";
 
 // OF-267 — what a sender may be told about a seat that has not yet received its message.
@@ -144,7 +145,7 @@ export function deriveSeatPosture(
   const base = { source: "runtime_hook" as const, at, ...NO_TOOL };
   if (state === "needs_input") {
     // OF-278: an AskUserQuestion dialog is a question to the human, not a permission prompt (Claude reports both as permission_prompt).
-    const what = activity.dialog === "question" ? "waiting on a question to the human" : `needs input: ${activity.rawSubtype ?? activity.rawEvent}`;
+    const what = activity.dialog === "question" ? "waiting on a question to the human" : `needs input: ${plainWords(activity.rawSubtype ?? activity.rawEvent)}`;
     return { ...base, kind: "needs_input", ...worded([text(what), ...atSlot(" since ")], at, null, nowMs) };
   }
   if (state === "idle") {
@@ -167,7 +168,7 @@ export function deriveSeatPosture(
     return { ...base, kind: "unknown-open-turn",
       ...worded([text(`unknown: last hook ${hookLabel(activity)}`), ...atSlot(" "), text(`${age}, no Stop since`)], at, null, nowMs) };
   }
-  return { ...base, kind: "unknown", ...worded([text(`unknown: ${activity.reason || "no usable runtime hook"}`)], at, null, nowMs) };
+  return { ...base, kind: "unknown", ...worded([text(`unknown: ${plainWords(activity.reason || "no usable runtime hook")}`)], at, null, nowMs) };
 }
 
 // OF-267 (B) — a Pi seat's runner tells herdr-core what it is doing (OSC 7501: `working` at agent_start / tool start, `idle` at
