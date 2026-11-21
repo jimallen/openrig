@@ -35,8 +35,10 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 beforeEach(() => { rmSync(hcLog, { force: true }); rmSync(runLog, { force: true }); });
 
 const PATH = process.env.PATH ?? "/usr/bin:/bin";
-/** A daemon that is a systemd user service: the manager sets MANAGERPID, and XDG_RUNTIME_DIR reaches it. */
-const SERVICE = { PATH, XDG_RUNTIME_DIR: "/run/user/1000", HC_SOCKET: "/tmp/private/s.sock", MANAGERPID: "2864" };
+/** A daemon that is a systemd user service: the manager sets MANAGERPID, and XDG_RUNTIME_DIR is absolute. The runtime dir leads to
+ *  no user manager on purpose: should the real systemd-run ever be reached from here (battery C9 did, through a mutant), it cannot
+ *  start a scope on the host's manager. */
+const SERVICE = { PATH, XDG_RUNTIME_DIR: "/nonexistent/hc-core-scope-test", HC_SOCKET: "/tmp/private/s.sock", MANAGERPID: "2864" };
 const lines = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").trim().split("\n") : []);
 async function start(env: NodeJS.ProcessEnv, opts: { platform?: NodeJS.Platform; systemdRun?: string | null } = {}) {
   const logged: string[] = [];
@@ -99,11 +101,12 @@ describe("everywhere else the start is today's, and why no scope was tried is sa
     expect(told.logged).toEqual(["[hc] Seat terminal core not in a systemd user scope (systemd-run is not installed); starting it as before."]);
     rmSync(hcLog, { force: true });
     const emptyBin = mkdtempSync(join(dir, "bin-"));
-    const looked = startCoreWithCli({ env: { ...SERVICE, PATH: emptyBin }, hcPath: fakeHc, platform: "linux", log: (line) => told.logged.push(line) });
+    const lookedLog: string[] = [];
+    const looked = startCoreWithCli({ env: { ...SERVICE, PATH: emptyBin }, hcPath: fakeHc, platform: "linux", log: (line) => lookedLog.push(line) });
     await looked();
     expect(lines(runLog), "systemd-run never ran").toEqual([]);
     expect(lines(hcLog)).toEqual(["hc server start"]);
-    expect(told.logged.at(-1)).toContain("(systemd-run is not installed)");
+    expect(lookedLog).toEqual(["[hc] Seat terminal core not in a systemd user scope (systemd-run is not installed); starting it as before."]);
   });
 
   it("the reason no scope is tried is said once per start function, not at every start", async () => {
