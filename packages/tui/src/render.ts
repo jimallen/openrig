@@ -498,9 +498,12 @@ function pendingTag(state: ViewState): string {
 }
 
 function tabsLine(state: ViewState, suffix: string): ContentLine[] {
-  // Each topology tab is its own click zone (the first zone starts at
-  // content col 0, preserving the focus-marker floor); `tab graph` = the
-  // topology graph view (frame-01 hatchet mainline)
+  // Each topology tab is its own click zone; `tab graph` = the topology graph
+  // view (frame-01 hatchet mainline). workspaces-eo3: a zone starts at its
+  // label's first letter, so the selection marker (spliced over the column
+  // before a zone) lands on the label's own inner space ("[›TABLE ]", "›RECENT")
+  // and never on the previous label's closing bracket. The click target is 2
+  // columns narrower than the label; nothing on the line moves.
   const labels: Array<[Extract<ViewState["viewTab"], "table" | "recent" | "overview" | "graph" | "health">, string]> = [
     ["table", state.viewTab === "table" ? "[ TABLE ]" : "  TABLE  "],
     ["recent", state.viewTab === "recent" ? "[ RECENT ]" : "  RECENT  "],
@@ -512,7 +515,7 @@ function tabsLine(state: ViewState, suffix: string): ContentLine[] {
   const zones: ContentLine["zones"] = [];
   let at = 0;
   for (const [tab, label] of labels) {
-    zones.push({ start: at, end: at + label.length, action: { type: "tab", tab } });
+    zones.push({ start: at + 2, end: at + label.length, action: { type: "tab", tab } });
     at += label.length;
   }
   return [{ text, zones }];
