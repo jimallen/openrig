@@ -269,18 +269,18 @@ function under(base: string, rel: string, what: string): string {
 }
 
 /**
- * workspaces-h896: copies the fixture named `name` in `root` into `dest`, a folder that must not exist yet, and returns the copy's
- * path: the spec, its culture file and every local agent folder it names, each at the same relative path, and nothing else, plus an
- * empty folder for each member's cwd (preflight wants it to exist). It applies every check itself (verify-sec2, h896 review): the
- * name, the stub topology and the containment of the spec, culture file and agents through checkFixtureSource, before anything is read
- * or written, and every path it writes is checked inside `dest` (under). The harness passes FIXTURE_ROOT only.
+ * workspaces-h896: copies the fixture named `name` in FIXTURE_ROOT into `dest`, a folder that must not exist yet, and returns the
+ * copy's path: the spec, its culture file and every local agent folder it names, each at the same relative path, and nothing else,
+ * plus an empty folder for each member's cwd (preflight wants it to exist). Not exported (verify-sec2, h896 review): its only caller
+ * is startTuiHarness, with its fixed FIXTURE_ROOT and a destination in its own fresh scaffold. It still applies checkFixtureSource
+ * before anything is read or written, and every path it writes is checked inside `dest` (under).
  * `rig up` overrides every member's cwd with its own working folder when the spec lives inside the OpenRig install (as the repo's
  * fixtures do), so seats would all share one cwd; from a copy outside it, a member's relative cwd resolves against the copy, so each
  * seat has its own. A symlink anywhere in what is copied is refused (TuiHarnessRefused): it could lead out of the tree.
  */
-export function stageFixture(name: string, root: string, dest: string): string {
+function stageFixture(name: string, dest: string): string {
   const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: staging the fixture: ${why}`); };
-  const spec = checkFixtureSource(name, root);
+  const spec = checkFixtureSource(name, FIXTURE_ROOT);
   if (!isAbsolute(dest)) refuse(`the destination ${JSON.stringify(dest)} is not an absolute path`);
   if (existsSync(dest)) refuse(`the destination ${dest} already exists`);
   const from = dirname(spec);
@@ -387,14 +387,14 @@ const STUB_SCRIPT_SUBPATH = join(".openrig", "stub", "script.json");
 
 /**
  * workspaces-h896: the stub scripts to stage, as [member, member cwd (relative, checked), script path in the fixture tree]. Refused
- * (TuiHarnessRefused) unless the fixture named `name` in `root` passes checkFixtureSource (applied here, before its spec is read:
- * verify-sec2, h896 review), each key is a member of that topology, each value a plain script name whose file resolves,
- * through any symlink, inside `root`/scripts, and no other member of the topology shares a scripted member's cwd (the runner reads
- * its script from its cwd, so a shared cwd would give the script to both). The harness passes FIXTURE_ROOT only.
+ * (TuiHarnessRefused) unless the fixture named `name` in FIXTURE_ROOT passes checkFixtureSource (applied here, before its spec is
+ * read), each key is a member of that topology, each value a plain script name whose file resolves, through any symlink, inside
+ * FIXTURE_ROOT/scripts, and no other member of the topology shares a scripted member's cwd (the runner reads its script from its
+ * cwd, so a shared cwd would give the script to both). Not exported (verify-sec2, h896 review): startTuiHarness is its only caller.
  */
-export function checkStubScripts(scripts: Readonly<Record<string, string>>, name: string, root: string): Array<[string, string, string]> {
+function checkStubScripts(scripts: Readonly<Record<string, string>>, name: string): Array<[string, string, string]> {
   const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: stubScripts: ${why}`); };
-  const spec = checkFixtureSource(name, root);
+  const spec = checkFixtureSource(name, FIXTURE_ROOT);
   const parsed: unknown = parseYaml(readFileSync(spec, "utf8"));
   const members = new Map<string, string>();
   for (const pod of isRecord(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
@@ -403,13 +403,13 @@ export function checkStubScripts(scripts: Readonly<Record<string, string>>, name
       if (isRecord(m) && typeof m.id === "string") members.set(`${pod.id}.${m.id}`, normalize(typeof m.cwd === "string" ? m.cwd : "."));
     }
   }
-  const scriptsRoot = realpathSync(join(root, "scripts"));
+  const scriptsRoot = realpathSync(join(FIXTURE_ROOT, "scripts"));
   const out: Array<[string, string, string]> = [];
   for (const [member, name] of Object.entries(scripts)) {
     const cwd = members.get(member);
     if (cwd === undefined) return refuse(`${JSON.stringify(member)} is not a member of the topology (<pod>.<member>)`);
     if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) refuse(`${JSON.stringify(name)} is not a script name (letters, digits and - only, no path)`);
-    const file = join(root, "scripts", `${name}.json`);
+    const file = join(FIXTURE_ROOT, "scripts", `${name}.json`);
     if (!existsSync(file)) refuse(`the script ${file} does not exist`);
     const rel = relative(scriptsRoot, realpathSync(file));
     if (rel.startsWith("..") || isAbsolute(rel)) refuse(`the script ${file} resolves outside ${scriptsRoot}`);
@@ -438,7 +438,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   const topologyName = opts.topology;
   const topology = topologyName === undefined ? null : checkFixtureSource(topologyName, FIXTURE_ROOT);
   if (opts.stubScripts !== undefined && topology === null) throw new TuiHarnessRefused("tui harness: refused: stubScripts needs a topology");
-  const staged = opts.stubScripts === undefined || topologyName === undefined ? [] : checkStubScripts(opts.stubScripts, topologyName, FIXTURE_ROOT);
+  const staged = opts.stubScripts === undefined || topologyName === undefined ? [] : checkStubScripts(opts.stubScripts, topologyName);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
@@ -477,7 +477,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       // resolves against the copy, so each seat has its own and the seats' files land in the scaffold.
       const seats = join(scaffold.root, "seats");
       mkdirSync(seats, { mode: 0o700 });
-      const stagedSpec = stageFixture(topologyName, FIXTURE_ROOT, join(seats, "fixture"));
+      const stagedSpec = stageFixture(topologyName, join(seats, "fixture"));
       // Each staged script into its member's own cwd (checked relative and not climbing, and inside this fresh copy), never
       // over a file already there (wx).
       for (const [, cwd, file] of staged) {

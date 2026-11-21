@@ -5,10 +5,11 @@
 //      table, and each seat's page shows the daemon's reason and the command that fixes it, never "needs you".
 //  i2k (f6214ccf2) at 120x40: in a seat list longer than the pane (24 seats), the keyboard selection stays on a shown row and Enter
 //      opens it. 80x24 is in tui-real-terminal-rows.test.ts (workspaces-9hty).
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../daemon/test/helpers/wait-timeout.js";
-import { canRunTuiHarness, RIG_UP_MS, startTuiHarness, STOP_MS, stopHarnesses, type StartTuiHarnessOptions, type TuiHarness } from "./helpers/tui-harness.js";
+import { canRunTuiHarness, FIXTURE_ROOT, RIG_UP_MS, startTuiHarness, STOP_MS, stopHarnesses, type StartTuiHarnessOptions, type TuiHarness } from "./helpers/tui-harness.js";
 
 const HAS_PROC = existsSync("/proc/self/environ");
 const SCREEN_MS = 30_000;
@@ -54,6 +55,18 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
   for (const [cols, rows] of [[80, 24], [120, 40]] as const) {
     it(`f4v ${cols}x${rows}: a failed and a held launch read blocked, and each seat's page names the daemon's reason and its fix`, async () => {
       const h = await start({ ...BLOCKED, cols, rows });
+      // What startTuiHarness staged in its scaffold (verify-sec2, h896 review: staging is internal to it, so it is read here): the
+      // fixture's spec, culture file and agent, copied whole, and each scripted seat's script in that seat's own cwd, no other.
+      const copy = join(h.scaffoldRoot, "seats", "fixture");
+      for (const rel of ["topo-tui-blocked.yaml", "culture.md", join("agents", "worker", "agent.yaml")]) {
+        expect(readFileSync(join(copy, rel), "utf8"), `the staged ${rel}`).toBe(readFileSync(join(FIXTURE_ROOT, rel), "utf8"));
+      }
+      const scriptIn = (cwd: string): string => join(copy, cwd, ".openrig", "stub", "script.json");
+      for (const [cwd, script] of [["refused", "launch-exit"], ["held", "launch-hold"]] as const) {
+        expect(readFileSync(scriptIn(cwd), "utf8"), `${cwd}'s script`).toBe(readFileSync(join(FIXTURE_ROOT, "scripts", `${script}.json`), "utf8"));
+      }
+      expect(existsSync(scriptIn("fine")), "the unscripted seat has no script").toBe(false);
+      expect(existsSync(join(copy, "fine")), "positive control: the unscripted seat's cwd was staged").toBe(true);
       await h.waitForScreen(/tui-(blocked|…)/, SCREEN_MS, "the rig in the Explorer");
       command(h, "rig tui-blocked");
       const table = await h.waitForScreen(/✕ refused\b/, SCREEN_MS, "the rig's seat table");

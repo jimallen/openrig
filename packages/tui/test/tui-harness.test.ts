@@ -10,10 +10,10 @@ import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 import {
-  canRunTuiHarness, checkFixtureSource, checkFixtureTopology, checkProcessCensus, checkStubScripts, FIXTURE_ROOT, HARNESS_LABEL, launchesAsStaged,
+  canRunTuiHarness, checkFixtureSource, checkFixtureTopology, checkProcessCensus, FIXTURE_ROOT, HARNESS_LABEL, launchesAsStaged,
   onlyStagedBlocked,
-  processesCarrying, stageFixture, startTuiHarness,
-  STOP_MS, stopHarnesses, TuiHarnessRefused, type TuiHarness,
+  processesCarrying, startTuiHarness,
+  STOP_MS, stopHarnesses, TuiHarnessRefused, type StartTuiHarnessOptions, type TuiHarness,
 } from "./helpers/tui-harness.js";
 
 /** The fixture rig, by name in the harness's fixture tree, and its spec file (read by rows that make variants of it). */
@@ -256,98 +256,35 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
 });
 
 // workspaces-h896: the harness stages its fixture in its own folder and may stage stub scripts there, so a test can bring up a seat
-// whose launch fails or holds. What it stages, and what it refuses, before anything starts.
+// whose launch fails or holds. The staging helpers are internal to startTuiHarness (verify-sec2, h896 review): what it refuses is
+// read here, before anything starts; what it stages is read in tui-real-terminal-blocked.test.ts, from a started harness.
 describe("the harness's staged fixture and stub scripts (workspaces-h896)", () => {
-  const made: string[] = [];
-  afterEach(() => { for (const d of made.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
-  const tempDir = (prefix: string): string => { const d = fs.mkdtempSync(join(os.tmpdir(), prefix)); made.push(d); return d; };
-  const BLOCKED = join(FIXTURE_ROOT, "topo-tui-blocked.yaml");
+  const started: TuiHarness[] = [];
+  afterEach(async () => { await stopHarnesses(started.splice(0)); }, (STOP_MS + 5_000) * MAX_LOAD_SCALE);
+  /** startTuiHarness's refusal, or null if it started (a started harness is stopped after the row). */
+  const refusal = (opts: StartTuiHarnessOptions): Promise<string | null> => startTuiHarness(opts).then(
+    (h) => { started.push(h); return null; }, (e: unknown) => (e instanceof Error ? e.message : String(e)));
 
-  it("stageFixture copies the spec, its culture file and its local agents and nothing else, with a folder for each member's cwd", () => {
-    const dest = join(tempDir("tui-harness-stage-"), "fixture");
-    const staged = stageFixture("topo-tui-blocked", FIXTURE_ROOT, dest);
-    expect(staged).toBe(join(dest, "topo-tui-blocked.yaml"));
-    const files = (fs.readdirSync(dest, { recursive: true, encoding: "utf8" })).sort();
-    expect(files).toEqual(["agents", "agents/worker", "agents/worker/agent.yaml", "culture.md", "fine", "held", "refused", "topo-tui-blocked.yaml"]);
-    expect(fs.readFileSync(staged, "utf8")).toBe(fs.readFileSync(BLOCKED, "utf8"));
+  it("the staging helpers are not exported: only startTuiHarness stages a fixture, from its own tree into its own scaffold", async () => {
+    const exported = Object.keys(await import("./helpers/tui-harness.js"));
+    expect(exported, "positive control: the module's exports are read").toContain("startTuiHarness");
+    for (const name of ["stageFixture", "checkStubScripts"]) expect(exported, name).not.toContain(name);
   });
 
-  it("stageFixture refuses a symlink anywhere in what it copies", () => {
-    const root = tempDir("tui-harness-stage-src-");
-    fs.cpSync(FIXTURE_ROOT, root, { recursive: true });
-    const outside = tempDir("tui-harness-stage-out-");
-    fs.writeFileSync(join(outside, "secret"), "x");
-    fs.symlinkSync(join(outside, "secret"), join(root, "agents", "worker", "leak"));
-    expect(() => stageFixture("topo-tui-blocked", root, join(tempDir("tui-harness-stage-"), "fixture"))).toThrow(/staging the fixture: .*leak is a symlink/);
-  });
-
-  // verify-sec2 (h896 review): exported, so each applies the fixture checks itself, called directly, before it reads or writes.
-  const outOfTree = (): { root: string; outside: string } => {
-    const root = tempDir("tui-harness-direct-");
-    fs.cpSync(FIXTURE_ROOT, root, { recursive: true });
-    const outside = tempDir("tui-harness-direct-out-");
-    fs.writeFileSync(join(outside, "elsewhere.yaml"), fs.readFileSync(BLOCKED, "utf8"));
-    fs.symlinkSync(join(outside, "elsewhere.yaml"), join(root, "topo-elsewhere.yaml"));
-    fs.writeFileSync(join(root, "topo-climbs.yaml"), fs.readFileSync(BLOCKED, "utf8").replace(/^culture_file: .*$/m, "culture_file: ../culture.md"));
-    fs.mkdirSync(join(outside, "agent"));
-    fs.writeFileSync(join(outside, "agent", "agent.yaml"), "x");
-    fs.renameSync(join(root, "agents", "worker"), join(root, "agents", "worker-moved"));
-    fs.symlinkSync(join(outside, "agent"), join(root, "agents", "worker"));
-    return { root, outside };
-  };
-  const DIRECT_REFUSALS: Array<[string, string, (root: string) => string, RegExp]> = [
-    ["a path for a name", "../topo-tui-blocked", () => FIXTURE_ROOT, /is not a fixture name/],
-    ["an absolute path for a name", "/etc/passwd", () => FIXTURE_ROOT, /is not a fixture name/],
-    ["a spec a symlink takes outside the root", "topo-elsewhere", (root) => root, /the spec .* resolves outside it/],
-    ["a culture file that climbs", "topo-climbs", (root) => root, /culture_file "\.\.\/culture\.md"/],
-    ["an agent a symlink takes outside the root", "topo-tui-blocked", (root) => root, /its agent .* resolves outside it/],
-  ];
-
-  it("stageFixture, called directly, refuses what startTuiHarness refuses, and a destination that exists, before it writes anything", () => {
-    const { root } = outOfTree();
-    for (const [what, name, rootOf, message] of DIRECT_REFUSALS) {
-      const dest = join(tempDir("tui-harness-direct-dest-"), "fixture");
-      expect(() => stageFixture(name, rootOf(root), dest), what).toThrow(message);
-      expect(existsSync(dest), `${what}: nothing written`).toBe(false);
-    }
-    const there = tempDir("tui-harness-direct-there-");
-    expect(() => stageFixture("topo-tui-blocked", FIXTURE_ROOT, there), "a destination that exists").toThrow(/staging the fixture: the destination .* already exists/);
-    expect(fs.readdirSync(there), "the existing destination untouched").toEqual([]);
-    expect(() => stageFixture("topo-tui-blocked", FIXTURE_ROOT, "relative/fixture"), "a relative destination").toThrow(/not an absolute path/);
-    expect(existsSync("relative"), "a relative destination: nothing written").toBe(false);
-  });
-
-  it("checkStubScripts, called directly, refuses what startTuiHarness refuses before it reads the spec", () => {
-    const { root } = outOfTree();
-    for (const [what, name, rootOf, message] of DIRECT_REFUSALS) {
-      expect(() => checkStubScripts({ "dev.refused": "launch-exit" }, name, rootOf(root)), what).toThrow(message);
-    }
-  });
-
-  it("checkStubScripts pairs each scripted member with its own cwd and a script in the tree", () => {
-    expect(checkStubScripts({ "dev.refused": "launch-exit", "dev.held": "launch-hold" }, "topo-tui-blocked", FIXTURE_ROOT)).toEqual([
-      ["dev.refused", "refused", join(FIXTURE_ROOT, "scripts", "launch-exit.json")],
-      ["dev.held", "held", join(FIXTURE_ROOT, "scripts", "launch-hold.json")],
-    ]);
-  });
-
-  it("checkStubScripts refuses a member the topology lacks, a script that is not a name or does not exist, one a symlink takes outside, and a shared cwd", () => {
+  it("startTuiHarness refuses a script for a member the topology lacks, a script that is not a name or does not exist, and a shared cwd", async () => {
     const refusals: Array<[string, Record<string, string>, string, RegExp]> = [
-      ["no such member", { "dev.nobody": "launch-exit" }, "topo-tui-blocked", /is not a member of the topology/],
-      ["a path, not a name", { "dev.refused": "../launch-exit" }, "topo-tui-blocked", /is not a script name/],
-      ["a name with its extension", { "dev.refused": "launch-exit.json" }, "topo-tui-blocked", /is not a script name/],
-      ["a missing script", { "dev.refused": "no-such-script" }, "topo-tui-blocked", /does not exist/],
-      ["a shared cwd", { "dev.worker": "launch-exit" }, "topo-stub-scripts", /is not a member/],
+      ["no such member", { "dev.nobody": "launch-exit" }, "topo-tui-blocked", /stubScripts: .* is not a member of the topology/],
+      ["a path, not a name", { "dev.refused": "../launch-exit" }, "topo-tui-blocked", /stubScripts: .* is not a script name/],
+      ["a name with its extension", { "dev.refused": "launch-exit.json" }, "topo-tui-blocked", /stubScripts: .* is not a script name/],
+      ["a missing script", { "dev.refused": "no-such-script" }, "topo-tui-blocked", /stubScripts: the script .* does not exist/],
+      ["a shared cwd", { "dev.worker": "launch-exit" }, "topo-stub-scripts", /stubScripts: .* is not a member/],
       ["a cwd shared with others", { "dev.alpha": "launch-exit" }, "topo-stub-scripts", /cwd "\." is shared with dev\.beta, dev\.gamma/],
     ];
-    for (const [what, scripts, spec, message] of refusals) expect(() => checkStubScripts(scripts, spec, FIXTURE_ROOT), what).toThrow(message);
-    const root = tempDir("tui-harness-scripts-");
-    fs.cpSync(FIXTURE_ROOT, root, { recursive: true });
-    const outside = tempDir("tui-harness-scripts-out-");
-    fs.writeFileSync(join(outside, "x.json"), "{}");
-    fs.symlinkSync(join(outside, "x.json"), join(root, "scripts", "escape.json"));
-    expect(() => checkStubScripts({ "dev.refused": "escape" }, "topo-tui-blocked", root), "a symlink out of the tree").toThrow(/resolves outside/);
-  });
+    for (const [what, stubScripts, topology, message] of refusals) {
+      expect(await refusal({ cols: 80, rows: 24, topology, stubScripts }), what).toMatch(message);
+    }
+    expect(started, "nothing started").toEqual([]);
+  }, ROW_MS);
 
   it("stubScripts without a topology is refused before anything starts", async () => {
     await expect(startTuiHarness({ cols: 80, rows: 24, stubScripts: { "dev.refused": "launch-exit" } })).rejects.toThrow(/stubScripts needs a topology/);
