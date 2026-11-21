@@ -293,7 +293,8 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
 
   it("onlyStagedBlocked accepts a partial up only when exactly the scripted seats need attention and the rest launched", () => {
     const up = (nodes: Array<[string, string]>, status = "partial", stage = "blocked"): string => JSON.stringify({
-      status, stages: [{ stage: "import_rig", status: stage, detail: { nodes: nodes.map(([logicalId, s]) => ({ logicalId, status: s })) } }],
+      // As the daemon sends it (bootstrap-orchestrator): the blocked import_rig carries code attention_required beside its nodes.
+      status, stages: [{ stage: "import_rig", status: stage, detail: { code: "attention_required", nodes: nodes.map(([logicalId, s]) => ({ logicalId, status: s })) } }],
     });
     const staged = ["dev.refused", "dev.held"];
     const roster = ["dev.refused", "dev.held", "dev.fine"];
@@ -320,6 +321,11 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
       "two import_rig stages, together every seat").toBe(false);
     expect(onlyStagedBlocked(answer(mixed(), { stage: "other", status: "ok", detail: { nodes: [node("dev.extra", "launched")] } }), staged, roster),
       "seats on an ok stage that is not import_rig").toBe(false);
+    // verify-sec's e8r5 probe, as rows (CoS ruling): import_rig must be blocked with attention_required, and no other stage carries seats.
+    expect(onlyStagedBlocked(answer(mixed(), { stage: "verify_runtimes", status: "ok", detail: { attentionNodes: [{ logicalId: "dev.fine" }] } }), staged, roster),
+      "attentionNodes on another ok stage").toBe(false);
+    expect(onlyStagedBlocked(answer({ ...mixed(), status: "skipped" }), staged, roster), "a skipped import_rig").toBe(false);
+    expect(onlyStagedBlocked(answer({ ...mixed(), detail: { nodes: mixed().detail.nodes } }), staged, roster), "import_rig without the attention code").toBe(false);
   });
 
   // workspaces-q6h1: no seat launched, so the daemon reports its all-attention shape: a blocked import_rig stage with attentionNodes
@@ -357,6 +363,8 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
     expect(onlyStagedBlocked(answer({ ...attention, stage: "verify_runtimes" }), all, all), "the attention shape on a stage that is not import_rig").toBe(false);
     const part = (ids: string[]) => ({ ...attention, detail: { ...attention.detail, attentionNodes: ids.map((logicalId) => ({ logicalId })) } });
     expect(onlyStagedBlocked(answer(part(["dev.refused", "dev.held"]), part(["dev.fine"])), all, all), "two attention stages, together every seat").toBe(false);
+    expect(onlyStagedBlocked(answer(attention, { stage: "verify_runtimes", status: "ok", detail: { nodes: [] } }), all, all), "nodes on another ok stage").toBe(false);
+    expect(onlyStagedBlocked(answer({ ...attention, status: "skipped" }), all, all), "a skipped import_rig (all-attention)").toBe(false);
     // The mixed answer as the daemon sends it (bootstrap-orchestrator): one blocked stage with nodes AND attentionNodes; read by nodes.
     expect(onlyStagedBlocked(JSON.stringify({ status: "partial", stages: [{ stage: "import_rig", status: "blocked", detail: {
       code: "attention_required",
