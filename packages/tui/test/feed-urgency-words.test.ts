@@ -1,6 +1,6 @@
 // workspaces-ix2 — the Feed's urgency tag in the operator's words. The daemon's seats source serves urgency as a token
 // (attention-required, needs-input; packages/daemon/src/routes/attention.ts); the Feed printed it as served, "[needs-input]".
-// It reads "needs you" for a seat waiting on input, as the rig table does, and "needs attention" for attention-required.
+// Both read "needs you": the daemon serves them only for a seat the rig table already words "needs you" (one seat, one word).
 import { describe, expect, it } from "vitest";
 import { renderScreen } from "../src/render.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
@@ -35,10 +35,10 @@ const TOKEN = /\b[a-z]+(?:[-_][a-z]+)+\b/;
 const tags = (screen: string) => [...screen.matchAll(/\[([^\]]+)\]/g)].map((m) => m[1] ?? "");
 
 describe("Feed urgency reads in the operator's words", () => {
-  it("the list tags a seat waiting on input [needs you] and an attention-required seat [needs attention]", () => {
+  it("the list tags a seat waiting on input and an attention-required seat [needs you], as the rig table does", () => {
     const screen = feed();
     expect(screen).toContain("[needs you] dev-impl@alpha is waiting");
-    expect(screen).toContain("[needs attention] dev-qa@alpha needs attention");
+    expect(screen).toContain("[needs you] dev-qa@alpha needs attention");
     expect(screen).toContain("[launch blocked] dev-ops@alpha");
     expect(screen).toContain("[session missing] dev-arch@alpha");
     expect(tags(screen).filter((t) => TOKEN.test(t))).toEqual([]);
@@ -46,7 +46,7 @@ describe("Feed urgency reads in the operator's words", () => {
 
   it.each([
     ["needs-input", "Human requests · needs you", 0],
-    ["attention-required", "Human requests · needs attention", 1],
+    ["attention-required", "Human requests · needs you", 1],
   ] as const)("the detail of a %s item is titled %s", (_urgency, title, index) => {
     const screen = feed(ITEMS[index]);
     expect(screen).toContain(title);

@@ -46,6 +46,19 @@ describe("Connections reads the daemon's Slack states in words", () => {
     expect(inboundValue(connections("not-configured", "unverified", "events-missing").running)).toBe("not configured; events missing since unknown");
   });
 
+  it("an open request keeps the queue state the operator types into the CLI: in-progress, hyphen and all", () => {
+    // workspaces-0ol: stateWords is for display-only states; a queue state is typed back (rig queue list --state in-progress)
+    const c = connections("connected", "unverified");
+    c.humans = [{ entityId: "h1", address: "alex@external", displayName: "Alex", deliveryClass: "A", availability: "available", excluded: false, bindings: [] }];
+    const snap: FleetSnapshot = { ...emptySnapshot(), connections: c, inProgress: [{ qitemId: "request-1", sourceSession: "orch@demo",
+      destinationSession: "alex@external", state: "in-progress", blockedOn: null, handedOffTo: null, tier: null, tags: null,
+      summary: "fixture decision", body: "", claimedAt: null, tsUpdated: "2031-03-04T15:00:00Z" }] };
+    const view = createViewState({ instanceId: "qjz", getSnapshot: () => snap });
+    view.dispatch(parseCommand("connections"));
+    const text = renderScreen(view.get(), snap, { cols: 200, rows: 80 }).lines.join("\n");
+    expect(lineOf(text, "Open request in loaded window")).toMatch(/request-1 · from orch@demo · in-progress\s*$/);
+  });
+
   it("states that are words already read as served", () => {
     const text = screen(connections("disconnected", "failed"));
     expect(lineOf(text, "last check")).toMatch(/last check:\s+failed · /);

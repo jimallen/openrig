@@ -91,11 +91,10 @@ export function stateWords(state: string): string {
 }
 
 /** A Feed item's urgency (the daemon's AttentionItem.urgency) in plain words. The seats source serves needs-input and
- * attention-required: a seat waiting on input reads "needs you", the rig table's word; attention-required reads "needs
- * attention", since a person is not proven to be needed. Queue priority and health severity are words already. */
+ * attention-required, and only for a seat the rig table already words "needs you" (operationalState), so both read
+ * "needs you": one seat, one word. Queue priority and health severity are words already. */
 export function urgencyWord(urgency: string): string {
-  if (urgency === "needs-input") return "needs you";
-  if (urgency === "attention-required") return "needs attention";
+  if (urgency === "needs-input" || urgency === "attention-required") return "needs you";
   return stateWords(urgency);
 }
 
