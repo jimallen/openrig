@@ -189,7 +189,8 @@ describe("workspaces-mo3k (verify-qa2 F1): a fork launch records 'forked' before
 
   it("a fork whose marker cannot be written is not launched", async () => {
     const f = firstFork("another node");
-    const forks = adapter(() => ({ ok: true }));
+    let launches = 0;
+    const forks = adapter(() => { launches++; return { ok: true }; });
     const unwritable = vi.spyOn(RigRepository.prototype, "recordNodeContinuityOutcome").mockImplementation(() => { throw new Error("fixture: nodes unwritable"); });
     let result: Awaited<ReturnType<StartupOrchestrator["startNode"]>>;
     try {
@@ -198,6 +199,6 @@ describe("workspaces-mo3k (verify-qa2 F1): a fork launch records 'forked' before
       unwritable.mockRestore();
     }
     expect(result.ok).toBe(false);
-    expect(forks.launchHarness).not.toHaveBeenCalled();
+    expect(launches, "the harness never starts").toBe(0);
   });
 });
