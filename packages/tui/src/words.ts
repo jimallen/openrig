@@ -1,4 +1,4 @@
-// workspaces-m4z: the operator's words for what the daemon serves as tokens. A screen says "needs you", "tmux session",
+// workspaces-m4z: the operator's words for what the daemon serves as tokens. A screen says "needs you", "terminal session",
 // "1 seat"; never attention_required, tmux_session or "1 seats". One module, so one state has one word on every screen.
 
 /** "seat" or "seats" for n; the plural defaults to singular + "s". */
@@ -27,7 +27,9 @@ const EVIDENCE_SOURCE_WORDS: Readonly<Record<string, string>> = {
   runtime_hook: "runtime hook",
   pane_heuristic: "pane text",
   terminal_activity: "terminal activity",
-  tmux_session: "tmux session",
+  // The word is "terminal session" (truer for an hc-hosted seat), and the daemon's tmux-exec census
+  // (census-tmux-exec-guard.test.ts) reads any source string that begins with the program's name as a command.
+  tmux_session: "terminal session",
   external_cli: "external CLI",
   session_registry: "session registry",
   runner_sidecar: "runner sidecar",

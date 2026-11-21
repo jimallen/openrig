@@ -84,7 +84,7 @@ describe("words for the daemon's tokens (workspaces-m4z)", () => {
 
   it("each evidence source has a name, and a token the daemon adds later still reads in words", () => {
     expect(["runtime_hook", "pane_heuristic", "terminal_activity", "tmux_session", "external_cli", "session_registry", "runner_sidecar", "some_new_source"].map(evidenceSourceWord))
-      .toEqual(["runtime hook", "pane text", "terminal activity", "tmux session", "external CLI", "session registry", "runner sidecar", "some new source"]);
+      .toEqual(["runtime hook", "pane text", "terminal activity", "terminal session", "external CLI", "session registry", "runner sidecar", "some new source"]);
     expect(plainWords("no_runtime_hook")).toBe("no runtime hook");
   });
 
@@ -114,7 +114,7 @@ describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", 
 
   it("a seat whose session is gone: the signal line names its source and reason in words", async () => {
     const text = (await screen({ drill: [host, rig, agent("dev.gone")] })).join("\n");
-    expect(text).toMatch(/signal:?\s+tmux session · session missing/);
+    expect(text).toMatch(/signal:?\s+terminal session · session missing/);
   });
 
   it("the rig table's summary agrees with its numbers", async () => {
