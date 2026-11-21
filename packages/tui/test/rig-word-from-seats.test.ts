@@ -45,7 +45,7 @@ const connectionsReading = (inbound: string | null): NonNullable<FleetSnapshot["
   verification: { state: "none", at: null, actor: null }, registry: { state: "available", path: null }, humans: [],
 });
 
-type Where = { drill: ViewState["drill"]; viewTab?: string; section?: string; inbound?: string | null };
+type Where = { drill: ViewState["drill"]; viewTab?: ViewState["viewTab"]; section?: string; inbound?: string | null };
 function fixtureClient(where: Where): DaemonClient {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
@@ -74,7 +74,7 @@ async function hydrated(where: Where) {
 /** Hydrate as main.ts does for a real view: the whole view state, and the rig named by its drill (selectedRigName), not a rig the
  * test chose. The TOPOLOGY home, a sibling rig's view and Connections then load only the seats that view loads. */
 async function asViewed(where: Where) {
-  const view = { ...createViewState({ instanceId: "fixture" }).get(), section: where.section ?? "topology", viewTab: where.viewTab ?? "table", drill: where.drill };
+  const view: ViewState = { ...createViewState({ instanceId: "fixture" }).get(), section: where.section ?? "topology", viewTab: where.viewTab ?? "table", drill: where.drill };
   const rigName = view.drill.find((part) => part.kind === "rig")?.name ?? null;
   const snap = await hydrateSnapshot(fixtureClient(where), undefined, null, null, rigName, view);
   const lines = renderScreen({ ...createViewState({ instanceId: "fixture", getSnapshot: () => snap }).get(), ...view }, snap, { cols: 160, rows: 80, nowMs: Date.parse("2031-03-04T16:06:00Z") }).lines.map(stripAnsi);
