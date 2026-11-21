@@ -33,6 +33,12 @@ command. `rig ps --nodes` shows it under "Startup details (<seat>)", and
 `rig up` and `rig bundle install` print it as "Startup attention (<seat>)":
 "After resolving it in <session>, run: rig seat continue <session>".
 
+Continuing delivers the context into the seat's own terminal, so it needs that terminal. When the
+launch's runner exited and took its terminal with it, the same places show a fresh relaunch of that
+one seat instead: "The seat's terminal has ended, so it cannot be continued; to start this seat
+fresh, run: rig seat launch '<seat>' --fresh --reason "<why>"". If the rig was started from a spec
+outside a trusted spec root, that launch says so and names `--startup-from stored`.
+
 The attention codes that stop startup this way are `trust_gate`,
 `hook_trust_gate`, `update_gate`, `login_required`, `mcp_gate`,
 `bypass_consent_gate`, `codex_auth_refusal` and `codex_client_incompatible`.

@@ -5,7 +5,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
+import { StartupOrchestrator, type StartupInput, type StartupResult } from "../src/domain/startup-orchestrator.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile, ProjectionResult, StartupDeliveryResult, ReadinessResult, HarnessLaunchResult } from "../src/domain/runtime-adapter.js";
 import { resolveConcreteHint } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
@@ -2378,6 +2378,45 @@ describe("StartupOrchestrator", () => {
       const { listings, t } = await guardedSends(threeActions, { foreground: "claude" });
       expect(t.sendText).toHaveBeenCalledTimes(3);
       expect(listings).toBe(0);
+    });
+  });
+
+  // workspaces-dln (build-ux measured, .workspaces/build-ux/daw-proof/probe.json): a fresh launch whose runner EXITED reported
+  // attention_required and told the operator "run: rig seat continue <seat>", which then refuses binding_changed: the pane is gone, so
+  // context cannot be delivered into it. The fix the daemon names must work for that seat: with the terminal gone, a fresh relaunch of
+  // just this seat (the one fresh-start command, freshSeatLaunchCommand); with the terminal still there, continue, as before.
+  describe("workspaces-dln: the fix text names a command that can work for the seat's state", () => {
+    const exited = (): Promise<HarnessLaunchResult> => Promise.resolve({ ok: false, recovery: "attention_required", error: "stub launch failed: the runner exited (code 1) — runner said: no seat login" });
+    /** The failure's own text (StartupResult carries errors only when ok is false; a launch that succeeded fails the row). */
+    const errorText = (result: StartupResult): string => {
+      if (result.ok) throw new Error("expected the launch to stop for attention, but it reported ready");
+      return result.errors.join(" ");
+    };
+
+    it("RED: the runner exited and its terminal is gone: the fix is a fresh relaunch of the seat, never continue", async () => {
+      const seed = seedSession();
+      const gone = mockTmux({ hasSession: vi.fn(() => Promise.resolve(false)) });
+      const result = await createOrchestrator(gone).startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness: vi.fn(exited) }) }));
+      expect(result.startupStatus).toBe("attention_required");
+      const text = errorText(result);
+      expect(text).not.toContain("rig seat continue");
+      expect(text).toContain("rig seat launch 'impl@test-rig' --fresh");
+    });
+
+    it("control: the runner is still in its terminal (a prompt to resolve): the fix stays continue", async () => {
+      const seed = seedSession();
+      const alive = mockTmux({ hasSession: vi.fn(() => Promise.resolve(true)) });
+      const result = await createOrchestrator(alive).startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness: vi.fn(exited) }) }));
+      const text = errorText(result);
+      expect(text).toContain("rig seat continue");
+      expect(text).not.toContain("rig seat launch");
+    });
+
+    it("control: when the terminal cannot be checked, the fix stays continue (nothing is claimed that was not observed)", async () => {
+      const seed = seedSession();
+      const unknown = mockTmux({ hasSession: vi.fn(() => Promise.reject(new Error("terminal server unreachable"))) });
+      const result = await createOrchestrator(unknown).startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness: vi.fn(exited) }) }));
+      expect(errorText(result)).toContain("rig seat continue");
     });
   });
 });

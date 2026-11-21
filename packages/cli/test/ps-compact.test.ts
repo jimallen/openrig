@@ -574,6 +574,29 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     } finally { node.latestError = previous; }
   });
 
+  // workspaces-dln: a fresh launch whose runner exited (its terminal gone) names a fresh relaunch, not continue; rig ps keeps that
+  // fix outside the table's clipped cells too.
+  it.each(["compact", "full", "json"])("preserves a pending fresh relaunch of an exited seat in %s node output", async mode => {
+    const node = RIG_A_NODES.find(n => n.startupStatus === "attention_required")!;
+    const previous = node.latestError;
+    const command = `rig seat launch '${node.logicalId}@rig-a' --fresh --reason "<why>"`;
+    node.latestError = `Harness launch requires attention: stub launch failed: the runner exited (code 1); The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${command}`;
+    try {
+      const { logs } = await captureLogs(async () => {
+        await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", ...(mode === "full" ? ["--full"] : mode === "json" ? ["--json"] : [])]);
+      });
+      const output = logs.join("\n");
+      if (mode === "json") {
+        // JSON escapes the command's quotes: read the served field itself.
+        const rows = JSON.parse(output) as Array<{ canonicalSessionName?: string; latestError?: string }>;
+        expect(rows.find((r) => r.canonicalSessionName === node.canonicalSessionName)?.latestError).toContain(command);
+      } else {
+        expect(output).toContain(command);
+        expect(output).toContain(`Startup details (${node.canonicalSessionName}):`);
+      }
+    } finally { node.latestError = previous; }
+  });
+
   it("compact default human table uses compact columns and omits full-only columns", async () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A"]);

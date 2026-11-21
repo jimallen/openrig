@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A seat whose launch runner exited is told to start fresh, not to continue (workspaces-dln)
+
+- Symptom (measured by build-ux on a private daemon, release-7 e7d9e7394): a fresh launch whose runner exited at launch (its terminal gone) read `attention_required`, and its fix said "After resolving it in <seat>, run: rig seat continue <seat>". That command then refused `binding_changed`, because the context it delivers has no terminal to go into.
+- Now the startup orchestrator checks the seat's terminal when such a launch stops. If it has ended, the fix names a fresh relaunch of that one seat (`rig seat launch '<seat>' --fresh --reason "<why>"`, the same command every fresh-start suggestion names). If it is still there, or cannot be checked, the fix is continue, as before. `rig ps --nodes` keeps the relaunch fix outside the table's clipped cells, as it does for continue.
+
 ### Times show in this machine's timezone by default, in one local form (workspaces-9z6)
 
 - Symptom: with `ui.timezone` unset, the TUI showed every time in America/Los_Angeles (on a Europe/Berlin host the header read `last 2026-11-20 06:06:35 PST` at 15:06 local time), and views mixed three forms: the seat detail's posture line in UTC (`since 14:11Z`) beside `changed: 2026-11-20 06:11:31 PST`, and the Feed's raw ISO stamps (`2026-11-20T14:14:31.234Z`, `Read at 2026-11-20T14:14:36.145Z`).

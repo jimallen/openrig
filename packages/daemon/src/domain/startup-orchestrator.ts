@@ -21,6 +21,7 @@ import { resolveStartupProof } from "./startup-resolver.js";
 import { AppliedLaunchObservationStore } from "./applied-launch-observation-store.js";
 import { NativePermissionStore } from "./native-permission-store.js";
 import { RigRepository } from "./rig-repository.js";
+import { freshSeatLaunchCommand } from "./active-occupant.js";
 import { SessionTransport, inspectStartupStagedText, type SendOpts } from "./session-transport.js";
 import { startupOwnCollapsedPaste, startupSubmissionEvidence, type StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
@@ -534,7 +535,8 @@ export class StartupOrchestrator {
             errors.push(`Harness launch requires attention: ${launchResult.error}`);
             // isRestore selects context, not native continuity: pod-aware exact
             // resume also uses false. Only an actual fresh launch may re-prime.
-            return this.fail(input, "attention_required", errors, launchResult.evidence, continuityOutcome === "fresh", undefined, false, launchResult.paneTail);
+            return this.fail(input, "attention_required", errors, launchResult.evidence, continuityOutcome === "fresh", undefined, false, launchResult.paneTail,
+              continuityOutcome === "fresh" && await this.terminalGone(input.binding));
           }
 
           errors.push(`Harness launch failed: ${launchResult.error}`);
@@ -565,7 +567,7 @@ export class StartupOrchestrator {
       if (!readiness.ready) {
         if (isAttentionRequiredReadinessCode(readiness.code)) {
           errors.push(`Startup requires attention: ${readiness.reason ?? "unknown"}`);
-          return this.fail(input, "attention_required", errors, undefined, isFreshLaunch);
+          return this.fail(input, "attention_required", errors, undefined, isFreshLaunch, undefined, false, undefined, isFreshLaunch && await this.terminalGone(input.binding));
         }
         // workspaces-o9o.3: say what the pane showed (a prompt that swallowed the launch, a runner's own ERROR line). This
         // error is persisted (node.startup_failed), so it names only the runner's ERROR line, else says the tail is not
@@ -858,6 +860,21 @@ export class StartupOrchestrator {
     } catch { return ""; }
   }
 
+  /** workspaces-dln: the seat's terminal has ended (observed). A check that cannot answer is not an answer: false. */
+  private async terminalGone(binding: NodeBinding): Promise<boolean> {
+    if (!binding.tmuxSession) return false;
+    try { return !(await this.tmuxAdapter.hasSession(binding.tmuxSession)); } catch { return false; }
+  }
+
+  /** workspaces-dln: the fresh-start command for this seat (freshSeatLaunchCommand), or null when the seat cannot be named. */
+  private freshLaunchFor(input: StartupInput): string | null {
+    try {
+      const rig = new RigRepository(this.db).getRig(input.rigId);
+      const node = rig?.nodes.find((candidate) => candidate.id === input.nodeId);
+      return rig && node ? freshSeatLaunchCommand(node.logicalId, rig.rig.name) : null;
+    } catch { return null; }
+  }
+
   private fail(
     input: StartupInput & { submissionDiagnostics?: StartupSubmissionDiagnostic[] },
     status: "attention_required" | "failed",
@@ -867,6 +884,7 @@ export class StartupOrchestrator {
     recovery?: string,
     missingConversation = false,
     paneTail?: string,
+    terminalGone = false,
   ): StartupResult {
     const stopped = this.guardAttention.get(input.sessionId);
     if (stopped) {
@@ -875,7 +893,12 @@ export class StartupOrchestrator {
       if (!errors.includes(stopped)) errors.push(stopped);
     }
     if (status === "attention_required" && freshContextPending && input.binding.tmuxSession) {
-      errors.push(`After resolving it in ${input.binding.tmuxSession}, run: rig seat continue ${shellQuote(input.binding.tmuxSession)}`);
+      // workspaces-dln: continue delivers the context into the seat's terminal, so it works only while that terminal is there. A runner
+      // that exited took the terminal with it (continue then refuses binding_changed): name the one fresh-start command for the seat.
+      const relaunch = terminalGone ? this.freshLaunchFor(input) : null;
+      errors.push(relaunch
+        ? `The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${relaunch}`
+        : `After resolving it in ${input.binding.tmuxSession}, run: rig seat continue ${shellQuote(input.binding.tmuxSession)}`);
     }
     this.sessionRegistry.updateStartupStatus(input.sessionId, status);
     this.eventBus.emit({

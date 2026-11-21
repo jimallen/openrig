@@ -1339,9 +1339,10 @@ async function handleNodes(
       ));
     }
   }
-  // Keep an actionable startup continuation outside the table's clipped cells.
+  // Keep an actionable startup continuation outside the table's clipped cells: continue, or (workspaces-dln) the fresh relaunch the
+  // daemon names when the seat's terminal has ended.
   for (const n of humanList as NodeEntry[]) {
-    if (n.startupStatus === "attention_required" && n.latestError?.includes("rig seat continue ")) {
+    if (n.startupStatus === "attention_required" && (n.latestError?.includes("rig seat continue ") || n.latestError?.includes("rig seat launch "))) {
       console.log(`Startup details (${n.canonicalSessionName ?? n.logicalId}): ${n.latestError}`);
     }
   }

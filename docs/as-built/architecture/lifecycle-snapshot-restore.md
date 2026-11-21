@@ -282,7 +282,9 @@ cited here by number with the code that carries them):
 - **`rig seat continue <seat>`** — when a fresh launch stops at a native
   prompt before its startup context is delivered, the startup orchestrator
   fails it as `attention_required` and adds "run: rig seat continue
-  <session>" (`startup-orchestrator.ts:600`). The command
+  <session>" (`StartupOrchestrator.fail`); when the seat's terminal has ended
+  (a runner that exited), it names a fresh relaunch of the seat instead
+  (workspaces-dln). The command
   (`packages/cli/src/commands/seat.ts:633`) calls
   `POST /api/seat/continue/:seatRef` (`routes/seat.ts:293`), which runs
   `continueFreshStartup` (`seat-lifecycle-service.ts:395`): it re-checks the

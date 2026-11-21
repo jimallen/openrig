@@ -194,7 +194,10 @@ history.
 
 **Fresh context pending and `rig seat continue`.** When a fresh launch stops at
 a native prompt before its context is delivered, `fail()` (`:592`) marks the
-failure `freshContextPending` and adds "run: rig seat continue <session>".
+failure `freshContextPending` and adds "run: rig seat continue <session>",
+or, when the seat's terminal is observed gone (`terminalGone`: `hasSession` is false, as after a runner
+that exited), the fresh relaunch `freshSeatLaunchCommand` names (workspaces-dln: continue then refuses
+`binding_changed`).
 `canContinueFresh` (`:554`, using `hasPendingFreshStartup`, `:35`) allows
 continuation only while that failure is the occupant's latest startup event.
 `continueFreshStartup` (`seat-lifecycle-service.ts:395`) re-checks the binding,
