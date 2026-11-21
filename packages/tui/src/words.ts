@@ -83,6 +83,15 @@ export function fleetVerdictWord(verdict: string): string {
   return FLEET_VERDICT_WORDS[verdict] ?? plainWords(verdict);
 }
 
+/** A Feed item's urgency (the daemon's AttentionItem.urgency) in plain words. The seats source serves needs-input and
+ * attention-required: a seat waiting on input reads "needs you", the rig table's word; attention-required reads "needs
+ * attention", since a person is not proven to be needed. Queue priority and health severity are words already. */
+export function urgencyWord(urgency: string): string {
+  if (urgency === "needs-input") return "needs you";
+  if (urgency === "attention-required") return "needs attention";
+  return plainWords(urgency.replaceAll("-", "_"));
+}
+
 const EVIDENCE_SOURCE_WORDS: Readonly<Record<string, string>> = {
   runtime_hook: "runtime hook",
   pane_heuristic: "pane text",

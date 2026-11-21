@@ -3,6 +3,7 @@ import type { FleetSnapshot, ViewState } from "../types.js";
 import { damagedColumns, damagedPhrase } from "../damaged.js";
 import { listItem, wrapDetailLines, type ContentLine } from "../detail.js";
 import { localTime } from "../time.js";
+import { urgencyWord } from "../words.js";
 
 /** The bounded, confirmed-delivery projection served by S02; no client classification. */
 export interface DeliveredHumanUpdates {
@@ -57,7 +58,7 @@ export function attentionLines(state: ViewState, snap: FleetSnapshot, width: num
     if (!d || d.item.id !== state.attentionOpen) lines.push({ text: read.detailError ?? "Selected source unavailable." });
     else {
       const title = read.items.some(i => i.id === d.item.id) ? d.item.kind === "action" ? "Human requests" : "Update" : "Source record";
-      lines.push({ text: `${title} · ${d.item.urgency}` }, { text: d.item.summary });
+      lines.push({ text: `${title} · ${urgencyWord(d.item.urgency)}` }, { text: d.item.summary });
       if (d.item.recipient) lines.push({ text: `To: ${d.item.recipient}` });
       if (d.item.id.startsWith("human-update:")) lines.push({ text: "No action needed" });
       if (d.item.unblocks) lines.push({ text: `Unblocks: ${d.item.unblocks}` });
@@ -77,7 +78,7 @@ export function attentionLines(state: ViewState, snap: FleetSnapshot, width: num
       const items = read.items.filter(i => i.kind === kind && (!state.filter || `${i.summary} ${i.scope}`.toLowerCase().includes(state.filter.toLowerCase())));
       if (!items.length) lines.push({ text: state.filter ? "  No matches in the served items." : bad.some(s => ACTION_SOURCES.has(s.source) === (kind === "action")) ? "  Unknown: a required source is unavailable or partial." : "  No current items in the available source window." });
       for (const i of items) {
-        lines.push(listItem(`[${i.urgency}] ${i.summary}`, { type: "attention-open", id: i.id }));
+        lines.push(listItem(`[${urgencyWord(i.urgency)}] ${i.summary}`, { type: "attention-open", id: i.id }));
         if (i.recipient) lines.push({ text: `    To: ${i.recipient}` });
         if (i.id.startsWith("human-update:")) lines.push({ text: "    No action needed" });
         if (i.unblocks) lines.push({ text: `    Unblocks: ${i.unblocks}` });
