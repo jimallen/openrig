@@ -793,6 +793,7 @@
     "tui/test/config-journey.test.ts": 1,
     "tui/test/connections-journey.test.ts": 1,
     "tui/test/grammar-literal-arguments.test.ts": 1,
+    "tui/test/home-end-keys.test.ts": 1,
     "tui/test/local-reading-selection.test.ts": 1,
     "tui/test/mission-outcomes.test.ts": 1,
     "tui/test/open-window.test.ts": 1,
