@@ -236,6 +236,33 @@ describe("the operator route: refused unless overridden, and the override is rec
     expect(event).not.toHaveProperty("heldBy");
   });
 
+  // workspaces-dnec, verify-qa2 F3: the route's preflight saw no holder, then the registry's own check at the write refused (a holder
+  // arrived between the two, or the check could not be read). The route used to answer 200 and audit a write that never happened.
+  it("a holder that appears between the preflight and the write: 409 naming it, no audit event, nothing written", async () => {
+    const w = world();
+    w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
+    vi.spyOn(SessionRegistry.prototype, "resumeTokenHoldersElsewhere").mockImplementationOnce(() => []);
+    const { app } = createTestApp(w.db);
+    const res = await post(app, w.b.name, { token: T, reason: "moving the conversation" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "resume_token_held_elsewhere", holders: [w.a.name] });
+    expect(w.tokenOf(w.b.sessionId)).toBeNull();
+    expect(events(w.db)).toEqual([]);
+  });
+
+  it("a holder check that cannot be read at the write: 503, no audit event, nothing written", async () => {
+    const w = world();
+    vi.spyOn(SessionRegistry.prototype, "resumeTokenHoldersElsewhere")
+      .mockImplementationOnce(() => [])
+      .mockImplementationOnce(() => { throw new Error("holders unreadable (fixture)"); });
+    const { app } = createTestApp(w.db);
+    const res = await post(app, w.b.name, { token: T, reason: "fresh id" });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: "resume_token_holders_unreadable" });
+    expect(w.tokenOf(w.b.sessionId)).toBeNull();
+    expect(events(w.db)).toEqual([]);
+  });
+
   it("allowHeldByOtherSeat that is not exactly true overrides nothing", async () => {
     const w = world();
     w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");

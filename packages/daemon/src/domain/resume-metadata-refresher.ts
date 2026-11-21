@@ -2,7 +2,7 @@ import { claudeCodeModePrefix } from "./claude-code-mode.js";
 import os from "node:os";
 import fs from "node:fs";
 import nodePath from "node:path";
-import type { SessionRegistry } from "./session-registry.js";
+import { describeResumeTokenRefusal, resumeTokenNotRecorded, type ResumeTokenWrite, type SessionRegistry } from "./session-registry.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import {
   CodexThreadIdResolver,
@@ -58,6 +58,9 @@ interface ResumeMetadataRefresherDeps {
    *  current declaration), so its probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1. */
   sessionCodeMode?: (session: ResumeRefreshSession) => boolean;
   listClaudeProcesses?: NativeProcessLister;
+  /** workspaces-dnec (verify-qa2 F5): where a token this best-effort refresh derived but the registry did not record is said, once per
+   *  seat and reason (default: the daemon log). */
+  warn?: (message: string) => void;
 }
 
 export class ResumeMetadataRefresher {
@@ -75,6 +78,9 @@ export class ResumeMetadataRefresher {
   private claudeProcessStartedAt: ResumeMetadataRefresherDeps["claudeProcessStartedAt"] | null;
   private claudeConfigDir: string;
   private listClaudeProcesses: NativeProcessLister | undefined;
+  private warn: (message: string) => void;
+  /** The last not-recorded report per session, so a refresh that repeats every cycle says it once (cleared by a write that lands). */
+  private notRecordedReported = new Map<string, string>();
 
   constructor(deps: ResumeMetadataRefresherDeps) {
     this.sessionRegistry = deps.sessionRegistry;
@@ -103,6 +109,7 @@ export class ResumeMetadataRefresher {
     this.claudeProcessStartedAt = deps.claudeProcessStartedAt ?? null;
     this.claudeConfigDir = deps.claudeConfigDir ?? process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(this.homeDir, ".claude");
     this.listClaudeProcesses = deps.listClaudeProcesses;
+    this.warn = deps.warn ?? console.warn;
   }
 
   /**
@@ -172,7 +179,7 @@ export class ResumeMetadataRefresher {
         // A fork's pending id: only its own new conversation may fill it, never one an earlier
         // row (its parent or predecessor) holds; that stays honestly pending.
         if (threadId && !this.sessionRegistry.isForkClaimingHeldToken(session.sessionId, "codex_id", threadId)) {
-          this.sessionRegistry.updateResumeToken(session.sessionId, "codex_id", threadId, "scrape");
+          this.noteWrite(session, this.sessionRegistry.writeResumeToken(session.sessionId, "codex_id", threadId, "scrape"));
         }
         continue;
       }
@@ -185,8 +192,9 @@ export class ResumeMetadataRefresher {
             continue;
           }
           // workspaces-kpp: the fork-only rule, as at the Codex write above: a fork never fills its id with one another row holds.
+          // workspaces-dnec: and a refused write is said once (noteWrite).
           if (current && !this.sessionRegistry.isForkClaimingHeldToken(session.sessionId, "claude_id", current)
-            && this.sessionRegistry.updateResumeToken(session.sessionId, "claude_id", current, "scrape")) {
+            && this.noteWrite(session, this.sessionRegistry.writeResumeToken(session.sessionId, "claude_id", current, "scrape"))) {
             continue;
           }
         }
@@ -201,7 +209,7 @@ export class ResumeMetadataRefresher {
             const writable = typeof token === "string" ? observedResumeTokenToWrite("claude-code", token) : null;
             if (writable && !this.sessionRegistry.isForkClaimingHeldToken(session.sessionId, "claude_id", writable)
               && (await claudeSidecarAge(sidecar.data.sampled_at, session.sessionName, this.claudeProcessStartedAt)) === "current_or_unknown") {
-              this.sessionRegistry.updateResumeToken(session.sessionId, "claude_id", writable, "scrape");
+              this.noteWrite(session, this.sessionRegistry.writeResumeToken(session.sessionId, "claude_id", writable, "scrape"));
             }
           }
           continue;
@@ -306,6 +314,18 @@ export class ResumeMetadataRefresher {
     }
 
     return undefined;
+  }
+
+  /** workspaces-dnec (verify-qa2 F5): a derived token the registry did not record (the holder rule, an unreadable holder check, a
+   *  gone row) is said in the daemon log, naming seats and never the token; once per session and reason. Returns whether it was written. */
+  private noteWrite(session: ResumeRefreshSession, write: ResumeTokenWrite): boolean {
+    if (write.written) { this.notRecordedReported.delete(session.sessionId); return true; }
+    if (!resumeTokenNotRecorded(write)) return false;
+    const said = describeResumeTokenRefusal(write);
+    if (this.notRecordedReported.get(session.sessionId) === said) return false;
+    this.notRecordedReported.set(session.sessionId, said);
+    this.warn(`[openrig] resume metadata refresh: ${session.sessionName}: the resume token was not recorded: ${said}.`);
+    return false;
   }
 
   private async defaultProbeClaudeResume(

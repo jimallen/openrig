@@ -1166,6 +1166,27 @@ describe("SeatHandoverService", () => {
     expect(startedAt).toHaveBeenCalledWith("successor-session");
   });
 
+  // workspaces-dnec, verify-qa2: the discovered successor's token, held by another live node's row, is refused by the holder rule;
+  // the capture event names that rule (skipped, held_by_other_seat), not "higher_rank_present".
+  it("B2: names the holder rule when another live seat holds the discovered successor's token (codex)", async () => {
+    const { node } = seedSeat({ runtime: "codex" });
+    const otherRig = rigRepo.createRig("other-rig");
+    const otherNode = rigRepo.addNode(otherRig.id, "dev.other", { runtime: "codex", cwd: "/elsewhere" });
+    const holder = sessionRegistry.registerSession(otherNode.id, "dev-other@other-rig");
+    expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", "codex-discovered-tok", "hook")).toBe(true);
+    const discovered = seedDiscovery();
+
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "mvp-proof", source: `discovered:${discovered.id}` });
+
+    expect(result.ok).toBe(true);
+    const newSession = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND session_name = ?")
+      .get(node.id, "successor-session") as { resume_token: string | null };
+    expect(newSession.resume_token).toBeNull();
+    const captureEvent = db.prepare("SELECT payload FROM events WHERE type = 'session.resume_token_captured' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
+    expect(JSON.parse(captureEvent.payload)).toMatchObject({ outcome: "skipped", reason: "held_by_other_seat", redacted: true });
+    expect(captureEvent.payload).not.toContain("codex-discovered-tok");
+  });
+
   it("B2: honest redacted skip when the discovered token cannot be derived", async () => {
     const { node } = seedSeat({ runtime: "codex" });
     const discovered = seedDiscovery();

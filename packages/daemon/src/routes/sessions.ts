@@ -5,7 +5,7 @@ import { Hono } from "hono";
 import { observeInventoryHandler } from "../domain/request-phase-observer.js";
 import { getSelfHostId } from "../domain/hosts/fanout-contract.js";
 import type { RigRepository } from "../domain/rig-repository.js";
-import type { SessionRegistry } from "../domain/session-registry.js";
+import { describeResumeTokenRefusal, type SessionRegistry } from "../domain/session-registry.js";
 import type { NodeLauncher } from "../domain/node-launcher.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { TranscriptStore } from "../domain/transcript-store.js";
@@ -594,6 +594,17 @@ sessionAdminRoutes.post("/:sessionName/pda-release", terminalAuthGuard(), async 
   return result.ok ? c.json(result) : c.json(result, result.status);
 });
 
+/** workspaces-dnec: the one answer for a token another seat holds, at the route's check and at the registry's own check at the write. */
+function heldElsewhereAnswer(holders: string[]): { error: "resume_token_held_elsewhere"; holders: string[]; message: string } {
+  return {
+    error: "resume_token_held_elsewhere",
+    holders,
+    message: `Resume token not set: another seat already holds it (${holders.join(", ")}), in a rig that is not archived. Two seats`
+      + " resuming one conversation would both write to it. To give it to this seat anyway, run again with"
+      + " --allow-held-by-other-seat; your --reason is recorded with the override.",
+  };
+}
+
 // POST /api/sessions/:sessionName/resume-token — OPR.0.4.0.22.
 // Managed, attested, audited SET of a seat's durable resume token (the
 // host-upgrade de-risk gate; replaces the manual-SQLite-edit anti-pattern).
@@ -635,17 +646,22 @@ sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async
   }
   const override = body["allowHeldByOtherSeat"] === true && heldBy.length > 0;
   if (heldBy.length > 0 && !override) {
-    return c.json({
-      error: "resume_token_held_elsewhere",
-      holders: heldBy,
-      message: `Resume token not set: another seat already holds it (${heldBy.join(", ")}), in a rig that is not archived. Two seats`
-        + " resuming one conversation would both write to it. To give it to this seat anyway, run again with"
-        + " --allow-held-by-other-seat; your --reason is recorded with the override.",
-    }, 409);
+    return c.json(heldElsewhereAnswer(heldBy), 409);
   }
 
   // FR-1: operator/attested provenance OUTRANKS hook/scrape.
-  sessionRegistry.updateResumeToken(ctx.sessionId, validation.resumeType, validation.token, "operator", { allowHeldByOtherSeat: override });
+  // workspaces-dnec (verify-qa2 F3): the registry checks the holders again at the write; a refusal there (a holder that arrived
+  // after the check above, or a check it could not read) is answered as not set, with no audit event.
+  const write = sessionRegistry.writeResumeToken(ctx.sessionId, validation.resumeType, validation.token, "operator", { allowHeldByOtherSeat: override });
+  if (!write.written) {
+    if (write.reason === "held_by_other_seat") {
+      return c.json(heldElsewhereAnswer(write.heldBy), 409);
+    }
+    if (write.reason === "holders_unreadable") {
+      return c.json({ error: "resume_token_holders_unreadable", message: "Resume token not set: could not check whether another seat holds it." }, 503);
+    }
+    return c.json({ error: "resume_token_not_set", reason: write.reason, message: `Resume token not set: ${describeResumeTokenRefusal(write)}.` }, 409);
+  }
 
   // FR-5: append-only audit event — NO raw token.
   if (eventBus) {

@@ -146,4 +146,15 @@ describe("Pi SessionStart occupant binding", () => {
       expect(f.events).toEqual([expect.objectContaining({ type: "agent.session_identity", runtime, sessionId: "native-id" })]);
     },
   );
+
+  // workspaces-dnec, verify-qa2 F1: the registry refuses a session file another live node's row holds, and the answer must say so;
+  // it used to report tokenPersisted from the format check alone.
+  it("a session file another live node's row holds is not persisted, and tokenPersisted says so", async () => {
+    const f = fixture();
+    f.db.prepare("INSERT INTO sessions(id, node_id, session_name, resume_type, resume_token) VALUES (0, 'other-node', 'other@pi-test', 'pi_session_file', '/fixture/current.jsonl')").run();
+    const response = await f.identity(f.runner(), "current");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ tokenPersisted: false });
+    expect(f.token()).toMatchObject({ id: 1, resume_token: null });
+  });
 });

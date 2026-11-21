@@ -225,6 +225,25 @@ describe("StartupOrchestrator", () => {
     expect(launchHarness.mock.calls[0]![0].codeMode).toBe(true);
   });
 
+  // workspaces-dnec, verify-qa2 F2: the launch's own token, refused because another live node's row holds it, used to leave the
+  // seat ready with no token and no word of it. The seat still starts; the result says the token was not recorded, and why.
+  it("a launch token another live seat holds is not recorded, and the startup result says so in a warning", async () => {
+    const seed = seedSession();
+    const held = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
+    const otherRig = rigRepo.createRig("other-rig");
+    const otherNode = rigRepo.addNode(otherRig.id, "impl", { runtime: "claude-code" });
+    const holder = sessionRegistry.registerSession(otherNode.id, "r02-impl");
+    sessionRegistry.updateStatus(holder.id, "running");
+    expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
+    const launchHarness = vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, resumeToken: held, resumeType: "claude_id" }));
+    const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: "r01-impl" }));
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(seed.sessionId) as { resume_token: string | null }).resume_token).toBeNull();
+    const warnings = (result as { warnings?: string[] }).warnings ?? [];
+    expect(warnings).toEqual(expect.arrayContaining([expect.stringContaining("r01-impl: the resume token was not recorded: another seat already holds it (r02-impl)")]));
+    expect(JSON.stringify(result)).not.toContain(held);
+  });
+
   it("keeps a challenge-only transport failure best-effort", async () => {
     const seed = seedSession();
     const tmux = mockTmux({ sendText: vi.fn(async (): Promise<TmuxResult> => ({ ok: false, code: "send_failed", message: "fixture transport failure" })) });

@@ -6,7 +6,7 @@ import { readSeatEffort } from "./seat-effort.js";
 import { NativePermissionStore } from "./native-permission-store.js";
 import { ulid } from "ulid";
 import type { RigRepository } from "./rig-repository.js";
-import type { SessionRegistry } from "./session-registry.js";
+import { describeResumeTokenRefusal, resumeTokenCaptureRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
@@ -686,9 +686,10 @@ export class SeatHandoverService {
       });
       // The launch's warnings reach the operator through the result (they were dropped here before workspaces-o9o.10), and so do the relaunch
       // checks' (workspaces-o9o.93: a check that could not be read warns and never refuses).
+      // workspaces-dnec: kept with the commit's own warning (a successor token not recorded), never in place of it.
       const warnings = [...replacementWarnings, ...(launch.warnings ?? [])];
       return warnings.length && finalized.ok && "result" in finalized
-        ? { ...finalized, result: { ...finalized.result, warnings } }
+        ? { ...finalized, result: { ...finalized.result, warnings: [...warnings, ...(finalized.result.warnings ?? [])] } }
         : finalized;
     } finally {
       // workspaces-sl1 (verify-qa2, second review, F2): every exit that did not commit drops the launch, a throw included. After the
@@ -886,9 +887,10 @@ export class SeatHandoverService {
         this.emitCaptureSkip(input, runtime, derived.reason);
         return;
       }
-      const wrote = this.sessionRegistry.updateResumeToken(input.sessionId, derived.resumeType, derived.token, "adoption");
+      // workspaces-dnec: a refusal by the holder rule is named as such, never as a higher-rank token (resumeTokenCaptureRefusal).
+      const write = this.sessionRegistry.writeResumeToken(input.sessionId, derived.resumeType, derived.token, "adoption");
       try {
-        this.eventBus.emit(wrote
+        this.eventBus.emit(write.written
           ? {
               type: "session.resume_token_captured",
               rigId: input.rigId, nodeId: input.nodeId, sessionName: input.sessionName, sessionId: input.sessionId,
@@ -897,7 +899,7 @@ export class SeatHandoverService {
           : {
               type: "session.resume_token_captured",
               rigId: input.rigId, nodeId: input.nodeId, sessionName: input.sessionName, sessionId: input.sessionId,
-              runtime, outcome: "preserved", resumeType: derived.resumeType, reason: "higher_rank_present", redacted: true,
+              runtime, ...resumeTokenCaptureRefusal(write), resumeType: derived.resumeType, redacted: true,
             });
       } catch { /* best-effort */ }
     } catch {
@@ -1261,10 +1263,14 @@ export class SeatHandoverService {
       // with the claim, provenance "scrape" (mirrors StartupOrchestrator's
       // launch-token capture). Validity-guarded; a malformed token is dropped,
       // never a bad write. The token is never logged.
+      // workspaces-dnec (verify-qa2 F4): a token the registry refuses (another live seat holds it) leaves the successor without one,
+      // so the handover is recorded 'partial', and the result says why (seats named, never the token).
+      let successorTokenRefusal: string | null = null;
       if (input.launchToken) {
         const validated = validateResumeToken(input.node.runtime, input.launchToken.token);
         if (validated.ok) {
-          this.sessionRegistry.updateResumeToken(newSession.id, validated.resumeType, validated.token, "scrape");
+          const write = this.sessionRegistry.writeResumeToken(newSession.id, validated.resumeType, validated.token, "scrape");
+          if (resumeTokenNotRecorded(write)) successorTokenRefusal = describeResumeTokenRefusal(write);
         }
       }
       this.discoveryRepo.markClaimed(input.discovered.id, input.node.id);
@@ -1284,11 +1290,11 @@ export class SeatHandoverService {
         UPDATE nodes SET
           occupant_lifecycle = 'active',
           continuity_outcome = ?,
-          handover_result = 'complete',
+          handover_result = ?,
           previous_occupant = ?,
           handover_at = ?
         WHERE id = ?
-      `).run(continuityOutcome, input.latestSession.session_name, handoverAt, input.node.id);
+      `).run(continuityOutcome, successorTokenRefusal ? "partial" : "complete", input.latestSession.session_name, handoverAt, input.node.id);
       // workspaces-sl1: the id the successor's hook reported while it launched (its exact generation, held by the registry, never
       // written to the retiree's row) lands on the successor's row now, through the registry's one decision; after the continuity
       // above, so a fork never takes an id another row holds.
@@ -1319,10 +1325,10 @@ export class SeatHandoverService {
         operator: input.operator,
         ...(input.sourceOutcome ? { sourceOutcome: input.sourceOutcome } : {}),
       });
-      return { newSessionId: newSession.id, previousSessionIdsSuperseded, event };
+      return { newSessionId: newSession.id, previousSessionIdsSuperseded, event, successorTokenRefusal };
     });
 
-    let committed: { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent };
+    let committed: { newSessionId: string; previousSessionIdsSuperseded: string[]; event: PersistedEvent; successorTokenRefusal: string | null };
     try {
       committed = tx();
       // S19 ruling 01530 — the SOLE narrow call: after the commit lands, the activity
@@ -1356,7 +1362,7 @@ export class SeatHandoverService {
           startupStatus: "ready" as const,
           occupantLifecycle: "active" as const,
           continuityOutcome: null,
-          handoverResult: "complete" as const,
+          handoverResult: committed.successorTokenRefusal ? "partial" as const : "complete" as const,
           previousOccupant: input.latestSession.session_name,
           handoverAt,
           restoreOutcome: input.status.restore_outcome,
@@ -1400,6 +1406,9 @@ export class SeatHandoverService {
           startupContextDelivered: input.contextDelivered,
           provenanceRecordWritten: false,
         },
+        ...(committed.successorTokenRefusal
+          ? { warnings: [`the successor's resume token was not recorded: ${committed.successorTokenRefusal}. A restore cannot resume its conversation until it is.`] }
+          : {}),
       },
     };
   }

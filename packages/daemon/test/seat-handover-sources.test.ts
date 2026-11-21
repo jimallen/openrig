@@ -433,6 +433,40 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   // OF-155 review: origin='claimed' means "a session the person started" to every reader (rig seat stop refuses it, rig
   // down leaves it running, rig up --existing reattaches it). A successor OpenRig launched into the seat's pane is OpenRig's.
+  // workspaces-dnec, verify-qa2 F4: the successor's launch token, refused because another live node's row holds it, used to leave
+  // the successor with no token while the handover recorded 'complete'. The positive control shows the same token stored when nobody
+  // else holds it, so the refusal row exercises the write.
+  const LAUNCH_TOK = "0199c0de-0000-7000-8000-00000000f4f4";
+  const successorToken = (nodeId: string) =>
+    (db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(liveSessionId(nodeId)) as { resume_token: string | null }).resume_token;
+
+  it("a fresh handover stores the successor's launch token and records 'complete' (control)", async () => {
+    const { node } = seedSeat();
+    launchHarness.mockResolvedValueOnce({ ok: true, resumeToken: LAUNCH_TOK, resumeType: "codex_id" });
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
+    expect(result).toMatchObject({ ok: true, result: { mutated: true } });
+    expect(successorToken(node.id)).toBe(LAUNCH_TOK);
+    expect(nodeRow(node.id).handover_result).toBe("complete");
+  });
+
+  it("a fresh successor's launch token another live seat holds: not stored, the handover records 'partial' and says why", async () => {
+    const { node } = seedSeat();
+    const otherRig = rigRepo.createRig("other-rig");
+    const otherNode = rigRepo.addNode(otherRig.id, "dev.other", { runtime: "codex", cwd: "/elsewhere" });
+    const holder = sessionRegistry.registerSession(otherNode.id, "dev-other@other-rig");
+    sessionRegistry.updateStatus(holder.id, "running");
+    expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", LAUNCH_TOK, "hook")).toBe(true);
+    launchHarness.mockResolvedValueOnce({ ok: true, resumeToken: LAUNCH_TOK, resumeType: "codex_id" });
+    const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
+    expect(result).toMatchObject({ ok: true, result: { mutated: true } });
+    expect(successorToken(node.id)).toBeNull();
+    expect(nodeRow(node.id).handover_result).toBe("partial");
+    const warnings = (result as { result?: { warnings?: string[] } }).result?.warnings ?? [];
+    expect(warnings).toEqual(expect.arrayContaining([expect.stringContaining(
+      "the successor's resume token was not recorded: another seat already holds it (dev-other@other-rig)")]));
+    expect(JSON.stringify(result)).not.toContain(LAUNCH_TOK);
+  });
+
   it.each(["fresh", "rebuild", "fork:dev-impl@seat-rig"] as const)("a %s handover records its successor as launched by OpenRig (origin=launched)", async (source) => {
     const { node } = seedSeat({ resumeToken: "native-abc" });
 

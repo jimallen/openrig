@@ -258,6 +258,27 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     expect(tokenRow(node.id).resume_token).toBeNull();
   });
 
+  // workspaces-dnec, verify-qa2: a token another live node's row holds is refused by the holder rule, not by rank. The event used to
+  // call that "preserved / higher_rank_present"; it now says skipped, by the holder rule, naming no token.
+  it("reconcileSession names the holder rule (skipped, held_by_other_seat) when another live seat holds the derived token", async () => {
+    readSidecar.mockReturnValue({ ok: true, data: { session_id: "claude-uuid-held" } });
+    const other = rigRepo.createRig("other-rig");
+    const otherNode = rigRepo.addNode(other.id, "orch.lead", { runtime: "claude-code", cwd: "/elsewhere" });
+    const holder = sessionRegistry.registerSession(otherNode.id, "orch-lead@other-rig");
+    expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", "claude-uuid-held", "hook")).toBe(true);
+    const rig = rigRepo.createRig("test-rig");
+    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+    sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
+
+    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
+    expect(result.ok).toBe(true);
+    expect(tokenRow(node.id).resume_token).toBeNull();
+    const ev = latestEvent();
+    expect(ev?.type).toBe("session.resume_token_captured");
+    expect(ev?.payload).toMatchObject({ outcome: "skipped", reason: "held_by_other_seat" });
+    expect(JSON.stringify(ev?.payload)).not.toContain("claude-uuid-held");
+  });
+
   it("reconcileSession emits outcome=preserved (NOT captured) when the provenance guard refuses the write", async () => {
     // The blocker scenario: a valid token IS derived, but a higher-rank token
     // (hook/operator) is already present at write time (e.g. a hook fired during
@@ -267,7 +288,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
-    const writeSpy = vi.spyOn(sessionRegistry, "updateResumeToken").mockReturnValue(false);
+    const writeSpy = vi.spyOn(sessionRegistry, "writeResumeToken").mockReturnValue({ written: false, reason: "lower_rank" });
 
     const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
     expect(result.ok).toBe(true);

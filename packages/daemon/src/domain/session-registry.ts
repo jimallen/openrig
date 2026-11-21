@@ -126,6 +126,43 @@ export function claudeResumeRotation(row: {
  *  fresher than an adoption-time snapshot, so hook must be able to refresh an
  *  adoption token (FR-3 §2.4 — do not freeze the token at adoption time and
  *  reintroduce the staleness the survive slice exists to kill). */
+/** workspaces-dnec: the outcome of a resume-token write. A refusal by the holder rule names the seats that hold the token. */
+export type ResumeTokenWrite =
+  | { written: true }
+  | { written: false; reason: "empty_token" | "lower_rank" | "no_row" | "holders_unreadable" }
+  | { written: false; reason: "held_by_other_seat"; heldBy: string[] };
+export type ResumeTokenRefusal = Extract<ResumeTokenWrite, { written: false }>;
+
+/** The refusals that leave a token the caller derived NOT stored for this seat: the holder rule (or its unreadable check), or a row
+ *  that is gone. A lower-rank write keeps a stronger source's token and an empty token was never one, so neither counts. */
+export function resumeTokenNotRecorded(write: ResumeTokenWrite): write is ResumeTokenRefusal {
+  return !write.written && (write.reason === "held_by_other_seat" || write.reason === "holders_unreadable" || write.reason === "no_row");
+}
+
+/** One plain sentence for a refusal, for warnings, logs and route answers. Names seats, never the token. */
+export function describeResumeTokenRefusal(refusal: ResumeTokenRefusal): string {
+  switch (refusal.reason) {
+    case "held_by_other_seat": return `another seat already holds it (${refusal.heldBy.join(", ")}), in a rig that is not archived`;
+    case "holders_unreadable": return "could not check whether another seat holds it";
+    case "no_row": return "the session row no longer exists";
+    case "lower_rank": return "a token from a stronger source is kept";
+    case "empty_token": return "the token is empty";
+  }
+}
+
+/** workspaces-dnec: how an adoption capture event reads a refused write. Only a lower-rank refusal is "preserved" (a stronger
+ *  source's token is kept); the holder rule, an unreadable holder check and a gone row are "skipped", each by its own reason. */
+export function resumeTokenCaptureRefusal(refusal: ResumeTokenRefusal):
+  { outcome: "preserved"; reason: "higher_rank_present" } | { outcome: "skipped"; reason: "held_by_other_seat" | "holders_unreadable" | "no_session_row" | "invalid_token" } {
+  switch (refusal.reason) {
+    case "lower_rank": return { outcome: "preserved", reason: "higher_rank_present" };
+    case "held_by_other_seat": return { outcome: "skipped", reason: "held_by_other_seat" };
+    case "holders_unreadable": return { outcome: "skipped", reason: "holders_unreadable" };
+    case "no_row": return { outcome: "skipped", reason: "no_session_row" };
+    case "empty_token": return { outcome: "skipped", reason: "invalid_token" };
+  }
+}
+
 export const RESUME_PROVENANCE_RANK: Record<string, number> = {
   scrape: 0,
   adoption: 1,
@@ -632,8 +669,23 @@ export class SessionRegistry {
   // operator route may pass `allowHeldByOtherSeat`, after its own refusal names the holders and the operator overrides it.
   updateResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",
     opts?: { allowHeldByOtherSeat?: boolean }): boolean {
-    if (typeof token !== "string" || token.trim().length === 0) return false;
-    if (opts?.allowHeldByOtherSeat !== true && this.resumeTokenHeldElsewhere(sessionId, type, token)) return false;
+    return this.writeResumeToken(sessionId, type, token, provenance, opts).written;
+  }
+
+  /** updateResumeToken, saying why a write did not happen (workspaces-dnec, verify-qa2 F1-F5): a caller that reports or records the
+   *  outcome reads this, so a refused write is never reported as persisted. `held_by_other_seat` names the seats (never the token). */
+  writeResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",
+    opts?: { allowHeldByOtherSeat?: boolean }): ResumeTokenWrite {
+    if (typeof token !== "string" || token.trim().length === 0) return { written: false, reason: "empty_token" };
+    if (opts?.allowHeldByOtherSeat !== true) {
+      let heldBy: string[];
+      try {
+        heldBy = this.resumeTokenHoldersElsewhere(sessionId, type, token);
+      } catch {
+        return { written: false, reason: "holders_unreadable" }; // fail closed, as resumeTokenHeldElsewhere
+      }
+      if (heldBy.length > 0) return { written: false, reason: "held_by_other_seat", heldBy };
+    }
     if (provenance) {
       const existing = this.db.prepare(
         "SELECT resume_provenance FROM sessions WHERE id = ?"
@@ -642,7 +694,7 @@ export class SessionRegistry {
       if (existingProv) {
         const existingRank = RESUME_PROVENANCE_RANK[existingProv] ?? -1;
         const newRank = RESUME_PROVENANCE_RANK[provenance] ?? -1;
-        if (newRank < existingRank) return false; // lower-rank cannot overwrite higher-rank
+        if (newRank < existingRank) return { written: false, reason: "lower_rank" }; // lower-rank cannot overwrite higher-rank
       }
     }
     const prov = provenance ?? null;
@@ -653,7 +705,7 @@ export class SessionRegistry {
     // marker + mark the last probe `resumable` on EVERY successful write, even
     // when the token value is unchanged (a re-verified-but-unchanged token must
     // not look untouched). The plan reads these to compute present/stale.
-    return this.db
+    const changed = this.db
       .prepare(
         "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = COALESCE(?, resume_provenance), " +
           // OF-162: re-writing the SAME token (a late SessionStart hook) must not certify a conversation that was never
@@ -663,6 +715,7 @@ export class SessionRegistry {
           `${CLEAR_ROTATION_ON_TOKEN_CHANGE} WHERE id = ?`,
       )
       .run(type, token, prov, token, token, token, token, sessionId).changes > 0;
+    return changed ? { written: true } : { written: false, reason: "no_row" };
   }
 
   /**

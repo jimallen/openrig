@@ -1,7 +1,7 @@
 import { findBindingNodeLiveFirst, findLatestSessionNameMatch } from "./latest-session-name-match.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
-import type { SessionRegistry } from "./session-registry.js";
+import { resumeTokenCaptureRefusal, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { TranscriptStore } from "./transcript-store.js";
@@ -207,9 +207,10 @@ export class SessionReconciler {
       // e.g. a hook fired during the async probe window), the ledger is
       // correctly preserved and the event must say so, not falsely claim a
       // captured adoption write at the exact boundary FR-3 makes authoritative.
-      const wrote = this.sessionRegistry.updateResumeToken(input.sessionId, validation.resumeType, validation.token, "adoption");
+      // workspaces-dnec: a refusal by the holder rule is named as such, never as a higher-rank token (resumeTokenCaptureRefusal).
+      const write = this.sessionRegistry.writeResumeToken(input.sessionId, validation.resumeType, validation.token, "adoption");
       try {
-        this.eventBus.emit(wrote
+        this.eventBus.emit(write.written
           ? {
               type: "session.resume_token_captured",
               rigId: input.rigId, nodeId: input.nodeId, sessionName: input.sessionName, sessionId: input.sessionId,
@@ -218,7 +219,7 @@ export class SessionReconciler {
           : {
               type: "session.resume_token_captured",
               rigId: input.rigId, nodeId: input.nodeId, sessionName: input.sessionName, sessionId: input.sessionId,
-              runtime, outcome: "preserved", resumeType: validation.resumeType, reason: "higher_rank_present", redacted: true,
+              runtime, ...resumeTokenCaptureRefusal(write), resumeType: validation.resumeType, redacted: true,
             });
       } catch { /* best-effort */ }
     } catch {

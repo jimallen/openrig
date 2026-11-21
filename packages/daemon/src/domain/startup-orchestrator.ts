@@ -5,7 +5,7 @@ import type { GuardedReadOps } from "./credential-file.js";
 import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
 import type Database from "better-sqlite3";
-import type { SessionRegistry } from "./session-registry.js";
+import { describeResumeTokenRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { isClaudeResumeType } from "../adapters/claude-resume.js";
@@ -508,9 +508,15 @@ export class StartupOrchestrator {
               ? observedResumeTokenToWrite(input.adapter.runtime, launchResult.resumeToken)
               : null;
             if (normalizedResumeToken) {
+              // workspaces-dnec (verify-qa2 F2): the seat still starts, but a token the registry did not record is said in the
+              // result's warnings (seats named, never the token): a later restore cannot resume this conversation until it is.
+              const seat = input.sessionName ?? input.nodeId;
               try {
-                this.sessionRegistry.updateResumeToken(input.sessionId, launchResult.resumeType ?? "", normalizedResumeToken, "scrape");
-              } catch { /* best-effort */ }
+                const write = this.sessionRegistry.writeResumeToken(input.sessionId, launchResult.resumeType ?? "", normalizedResumeToken, "scrape");
+                if (resumeTokenNotRecorded(write)) warnings.push(`${seat}: the resume token was not recorded: ${describeResumeTokenRefusal(write)}.`);
+              } catch (err) {
+                warnings.push(`${seat}: the resume token was not recorded: ${err instanceof Error ? err.message : String(err)}.`);
+              }
             }
             break;
           }
