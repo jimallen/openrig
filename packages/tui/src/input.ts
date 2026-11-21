@@ -6,6 +6,12 @@ import type { Action, InputEvent, Screen, ViewState } from "./types.js";
 import { specDetailArrowsScroll } from "./state.js";
 import { StringDecoder } from "node:string_decoder";
 
+/** workspaces-n7b: Home and End are the `top` and `bottom` commands' own actions (commands/registry.ts): an extreme content
+ *  scroll the reducer clamps to the first or last line. */
+const HOME_ACTION: Action = { type: "content-scroll", delta: -Number.MAX_SAFE_INTEGER };
+const END_ACTION: Action = { type: "content-scroll", delta: Number.MAX_SAFE_INTEGER };
+const homeOrEnd = (end: boolean): InputEvent => end ? { type: "key", key: "end", action: END_ACTION } : { type: "key", key: "home", action: HOME_ACTION };
+
 function parseText(text: string, final: boolean, skipLF = false): { events: InputEvent[]; remainder: string; skipLF: boolean } {
   const events: InputEvent[] = [];
   let i = 0;
@@ -57,6 +63,13 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
           i += 4;
           continue;
         }
+        // workspaces-n7b: Home is CSI H, CSI 1~ or CSI 7~; End is CSI F, CSI 4~ or CSI 8~ (xterm, VT220, rxvt).
+        const homeEnd = text.slice(i).match(/^\x1b\[(?:([HF])|([1478])~)/);
+        if (homeEnd) {
+          events.push(homeOrEnd(homeEnd[1] === "F" || homeEnd[2] === "4" || homeEnd[2] === "8"));
+          i += homeEnd[0].length;
+          continue;
+        }
         const key = code === "A" ? "up" : code === "B" ? "down" : code === "C" ? "right" : code === "D" ? "left" : null;
         if (key) {
           events.push({
@@ -79,6 +92,7 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
         const code = text[i + 2];
         const key = code === "A" ? "up" : code === "B" ? "down" : code === "C" ? "right" : code === "D" ? "left" : null;
         if (key) events.push({ type: "key", key, action: { type: "select", delta: key === "down" ? 1 : key === "up" ? -1 : 0 } });
+        else if (code === "H" || code === "F") events.push(homeOrEnd(code === "F")); // workspaces-n7b: SS3 Home/End
         i += 3;
         continue;
       }

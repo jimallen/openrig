@@ -51,6 +51,12 @@ export class LocalReadingController {
       Object.assign(s, previous); await this.load(); return true;
     }
     if (key === "r") { await this.load(); return true; }
+    if (key === "home" || key === "end") {
+      // workspaces-n7b: the first or last entry of a listing; the top or bottom of a file (the TUI clamps the scroll to its screen).
+      if (s.result.entries) s.selected = key === "home" ? 0 : Math.max(0, s.result.entries.length - 1);
+      else s.scroll = key === "home" ? 0 : Number.MAX_SAFE_INTEGER;
+      this.changed(); return true;
+    }
     if (["up", "down", "pageup", "pagedown"].includes(key) || key.startsWith("select:")) {
       const delta = (key.includes("up") ? -1 : 1) * (key.startsWith("page") ? 10 : 1);
       if (s.result.entries) s.selected = Math.max(0, Math.min(s.result.entries.length - 1,

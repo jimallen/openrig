@@ -736,7 +736,7 @@ export interface Screen {
 export type InputEvent =
   | { type: "paste"; text: string }
   | { type: "char"; ch: string }
-  | { type: "key"; key: "up" | "down" | "left" | "right" | "pageup" | "pagedown"; action: Action }
+  | { type: "key"; key: "up" | "down" | "left" | "right" | "pageup" | "pagedown" | "home" | "end"; action: Action }
   | { type: "key"; key: "enter"; action: Action }
   | { type: "key"; key: "backspace" | "escape" | "tab" | "ctrl-c" }
   | { type: "mouse"; button: number; x: number; y: number };

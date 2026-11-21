@@ -66,11 +66,20 @@ describe("S06 installed presentation contracts", () => {
     expect(reduced.commandMotionActive).toBe(false);
   });
 
-  it.each(["\x1b[1~", "\x1b[H", "\x1bOH", "\x1b[4~", "\x1b[1;5H"])("consumes the whole unsupported key %j without Back or input residue", sequence => {
+  it.each(["\x1b[1;5H", "\x1b[3~"])("consumes the whole unsupported key %j without Back or input residue", sequence => {
     const decoder = createInputDecoder();
     const events = [...sequence].flatMap(char => decoder.write(char));
     expect([...events, ...decoder.flush()]).toEqual([]);
     expect(decodeInput(sequence + "config")).toEqual([..."config"].map(ch => ({ type: "char", ch })));
+    expect(decodeInput("\x1b")).toEqual([{ type: "key", key: "escape" }]);
+  });
+
+  // workspaces-n7b: Home and End were in the list above (swallowed); they are keys now, still whole, with no Back or residue.
+  it.each([["\x1b[1~", "home"], ["\x1b[H", "home"], ["\x1bOH", "home"], ["\x1b[4~", "end"]] as const)("decodes %j byte by byte as one %s key, without Back or input residue", (sequence, key) => {
+    const decoder = createInputDecoder();
+    const events = [...sequence].flatMap(char => decoder.write(char));
+    expect([...events, ...decoder.flush()].map(e => e.type === "key" ? e.key : e.type)).toEqual([key]);
+    expect(decodeInput(sequence + "config").slice(1)).toEqual([..."config"].map(ch => ({ type: "char", ch })));
     expect(decodeInput("\x1b")).toEqual([{ type: "key", key: "escape" }]);
   });
 
