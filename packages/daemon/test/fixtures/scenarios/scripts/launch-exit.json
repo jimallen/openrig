@@ -1,0 +1,1 @@
+{ "readiness": "exit", "error": "no seat login (workspaces-h896 fixture: a launch that fails)", "steps": [{ "kind": "say", "text": "[launch-exit] starting" }] }

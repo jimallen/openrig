@@ -1,0 +1,27 @@
+# workspaces-h896 fixture: a stub rig whose seats come up three ways (the f4v real-terminal row). The harness stages
+# scripts/launch-exit.json for dev.refused (its runner exits before ready) and scripts/launch-hold.json for dev.held (it never
+# reports ready, so the launch's readiness wait runs out); dev.fine has no script and comes up ready (the control). Each seat
+# has its own cwd, where the stub runner reads its script.
+version: "0.2"
+name: tui-blocked
+culture_file: culture.md
+pods:
+  - id: dev
+    label: Dev
+    members:
+      - id: refused
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: refused
+      - id: held
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: held
+      - id: fine
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: fine
+    edges: []

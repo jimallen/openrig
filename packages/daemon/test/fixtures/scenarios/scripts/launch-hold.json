@@ -1,0 +1,1 @@
+{ "readiness": "hold", "steps": [{ "kind": "say", "text": "[launch-hold] waiting, never ready" }] }

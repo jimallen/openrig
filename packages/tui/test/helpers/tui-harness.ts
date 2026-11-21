@@ -22,7 +22,7 @@
  * with the last screen. stop() ends only what it started, and checks that no process still carries its roots.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, statfsSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, statfsSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, normalize, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-attach.js";
@@ -54,9 +54,15 @@ export interface StartTuiHarnessOptions {
   /** The NAME of a stub fixture rig in the harness's own fixture tree (FIXTURE_ROOT/<name>.yaml), brought up against the private
    *  daemon before the TUI opens. Not a path: anything else is refused before any file is read (checkFixtureSource). */
   topology?: string;
+  /** workspaces-h896: stub scripts to stage before `rig up`, by member (`<pod>.<member>` of the topology) to the NAME of a script in
+   *  FIXTURE_ROOT/scripts (<name>.json). Each is written to the member's own cwd under the harness's seats folder, where the stub
+   *  runner reads it (.openrig/stub/script.json): how a test stages a launch that fails (readiness "exit") or holds short of ready
+   *  ("hold"). Refused before anything starts unless every name is a fixture script and every member is the topology's, with a cwd
+   *  no other member shares (checkStubScripts). Needs a topology. */
+  stubScripts?: Readonly<Record<string, string>>;
 }
 /** The options startTuiHarness takes; any other key is refused (verify-sec2 F3: the process root is not a caller's to choose). */
-const OPTION_KEYS = new Set(["cols", "rows", "topology"]);
+const OPTION_KEYS = new Set(["cols", "rows", "topology", "stubScripts"]);
 
 /** The harness's own fixture tree: the only place a topology, its culture file and its local agents may come from (verify-sec2 F2). */
 export const FIXTURE_ROOT = resolve(import.meta.dirname, "../../../daemon/test/fixtures/scenarios");
@@ -246,6 +252,156 @@ export function checkFixtureSource(name: string, root: string): string {
   return spec;
 }
 
+/** How long `rig up` of a fixture topology may take before the harness gives up, load-scaled (waitBound). Seats launch one at a
+ *  time, about 4.5 s each on Sparky (workspaces-h896: 12 seats ~55 s, 22 ~105 s), so a 24-seat fixture takes about 110 s of it unloaded. A
+ *  test that starts a topology needs a timeout of at least RIG_UP_MS x MAX_LOAD_SCALE (checked by waitBound inside a test). */
+export const RIG_UP_MS = 180_000;
+
+/**
+ * workspaces-h896: copies the checked fixture `spec` into `dest`, a fresh folder of the harness's own, and returns the
+ * copy's path: the spec, its culture file and every local agent folder it names, each at the same relative path, and nothing else,
+ * plus an empty folder for each member's cwd (checked relative and not climbing by checkFixtureTopology; preflight wants it to exist).
+ * `rig up` overrides every member's cwd with its own working folder when the spec lives inside the OpenRig install (as the repo's
+ * fixtures do), so seats would all share one cwd; from a copy outside it, a member's relative cwd resolves against the copy, so each
+ * seat has its own. A symlink anywhere in what is copied is refused (TuiHarnessRefused): it could lead out of the tree.
+ */
+export function stageFixture(spec: string, dest: string): string {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: staging the fixture: ${why}`); };
+  const from = dirname(spec);
+  const copy = (rel: string): void => {
+    const src = join(from, rel);
+    const st = lstatSync(src);
+    if (st.isSymbolicLink()) refuse(`${src} is a symlink`);
+    const out = join(dest, rel);
+    if (st.isDirectory()) {
+      mkdirSync(out, { recursive: true, mode: 0o700 });
+      for (const entry of readdirSync(src)) copy(join(rel, entry));
+    } else if (st.isFile()) {
+      mkdirSync(dirname(out), { recursive: true, mode: 0o700 });
+      copyFileSync(src, out);
+    } else refuse(`${src} is not a file or a folder`);
+  };
+  const parsed: unknown = parseYaml(readFileSync(spec, "utf8"));
+  if (!isRecord(parsed)) return refuse("not a mapping");
+  mkdirSync(dest, { mode: 0o700 });
+  copy(relative(from, spec));
+  if (typeof parsed.culture_file === "string") copy(normalize(parsed.culture_file));
+  const agents = new Set<string>();
+  const cwds = new Set<string>();
+  for (const pod of Array.isArray(parsed.pods) ? parsed.pods : []) {
+    for (const m of isRecord(pod) && Array.isArray(pod.members) ? pod.members : []) {
+      if (isRecord(m) && typeof m.agent_ref === "string") agents.add(normalize(m.agent_ref.slice("local:".length)));
+      if (isRecord(m)) cwds.add(normalize(typeof m.cwd === "string" ? m.cwd : "."));
+    }
+  }
+  for (const a of agents) copy(a);
+  for (const c of cwds) mkdirSync(join(dest, c), { recursive: true, mode: 0o700 });
+  return join(dest, relative(from, spec));
+}
+
+/**
+ * workspaces-h896: whether a `rig up --json` that exited non-zero is the outcome staged scripts ask for and nothing else: a partial
+ * import whose seats needing attention are exactly `members` (the ones given a script), every other seat launched. Anything else
+ * (another seat blocked, a failed stage, unreadable output) is a failed start.
+ */
+export function onlyStagedBlocked(stdout: string, members: readonly string[]): boolean {
+  if (members.length === 0) return false;
+  let parsed: unknown;
+  try { parsed = JSON.parse(stdout); } catch { return false; }
+  if (!isRecord(parsed) || parsed.status !== "partial" || !Array.isArray(parsed.stages)) return false;
+  const nodes: unknown[] = [];
+  for (const stage of parsed.stages) {
+    if (!isRecord(stage)) return false;
+    if (stage.status === "failed") return false;
+    const detailNodes: unknown = isRecord(stage.detail) ? stage.detail.nodes : undefined;
+    if (Array.isArray(detailNodes)) { const list: readonly unknown[] = detailNodes; nodes.push(...list); }
+  }
+  return launchesAsStaged(nodes.map((n) => (isRecord(n) ? { logicalId: n.logicalId, status: n.status } : null)), members, false);
+}
+
+/**
+ * Whether a rig's seats came up as the staged scripts ask: every seat `launched`, except exactly `members`, which need attention.
+ * With `allLaunchedIsFine`, a rig with no scripted members passes when every seat launched (the daemon-poll path after the CLI's
+ * own request timed out, where a clean start has no other evidence).
+ */
+export function launchesAsStaged(nodes: ReadonlyArray<{ logicalId: unknown; status: unknown } | null>, members: readonly string[], allLaunchedIsFine: boolean): boolean {
+  const blocked: string[] = [];
+  for (const n of nodes) {
+    if (n === null || typeof n.logicalId !== "string") return false;
+    if (n.status === "attention_required") blocked.push(n.logicalId);
+    else if (n.status !== "launched") return false;
+  }
+  if (blocked.length === 0) return allLaunchedIsFine && members.length === 0 && nodes.length > 0;
+  return [...blocked].sort().join("\n") === [...members].sort().join("\n");
+}
+
+/** The CLI's own `rig up` request is bounded at 120 s (LONG_RUNNING_UP_TIMEOUT_MS) and says the daemon may still be working. */
+const UP_STILL_IN_PROGRESS = /may STILL BE IN PROGRESS/;
+
+/**
+ * workspaces-h896: after `rig up`'s CLI stopped waiting (its fixed 120 s request bound; the daemon goes on launching), wait for the
+ * daemon itself: poll `rig ps --nodes --rig <name>` until it lists `expected` seats and none is pending, within `bound`; then judge
+ * them as launchesAsStaged does. Seats launch one at a time, so a large fixture outruns the CLI's bound under load.
+ */
+async function launchesSettled(
+  rigName: string, expected: number, members: readonly string[], env: Record<string, string | undefined>, cwd: string,
+  bound: ReturnType<typeof waitBound>,
+): Promise<{ ok: boolean; last: string }> {
+  for (;;) {
+    const ps = await runRig(["ps", "--nodes", "--rig", rigName, "--json", "--fields", "logicalId,startupStatus"], env, RIG_BIN, 30_000, cwd);
+    const last = ps.stdout.slice(0, 2000);
+    let parsed: unknown;
+    try { parsed = ps.code === 0 ? JSON.parse(ps.stdout) : null; } catch { parsed = null; }
+    // A bare list, or the envelope `rig ps` uses when it declares its scope ({ entries, truncated }); a truncated list is no census.
+    const rows: unknown = Array.isArray(parsed) ? parsed : isRecord(parsed) && parsed.truncated !== true ? parsed.entries : null;
+    if (Array.isArray(rows)) {
+      const list: readonly unknown[] = rows;
+      const nodes = list.map((r) => (isRecord(r) ? { logicalId: r.logicalId, status: r.startupStatus === "ready" ? "launched" : r.startupStatus } : null));
+      if (nodes.length === expected && nodes.every((n) => n !== null && n.status !== "pending" && n.status !== null && n.status !== undefined)) {
+        return { ok: launchesAsStaged(nodes, members, true), last };
+      }
+    }
+    if (bound.expired()) return { ok: false, last };
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
+}
+
+/** Where the stub runner reads its script, relative to a seat's cwd (the daemon's STUB_SCRIPT_SUBPATH). */
+const STUB_SCRIPT_SUBPATH = join(".openrig", "stub", "script.json");
+
+/**
+ * workspaces-h896: the stub scripts to stage, as [member, member cwd (relative, checked), script path in the fixture tree]. Refused
+ * (TuiHarnessRefused) unless each key is a member of the topology at `spec`, each value a plain script name whose file resolves,
+ * through any symlink, inside `root`/scripts, and no other member of the topology shares a scripted member's cwd (the runner reads
+ * its script from its cwd, so a shared cwd would give the script to both). The harness passes FIXTURE_ROOT and a checked spec only.
+ */
+export function checkStubScripts(scripts: Readonly<Record<string, string>>, spec: string, root: string): Array<[string, string, string]> {
+  const refuse = (why: string): never => { throw new TuiHarnessRefused(`tui harness: refused: stubScripts: ${why}`); };
+  const parsed: unknown = parseYaml(readFileSync(spec, "utf8"));
+  const members = new Map<string, string>();
+  for (const pod of isRecord(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
+    if (!isRecord(pod) || typeof pod.id !== "string") continue;
+    for (const m of Array.isArray(pod.members) ? pod.members : []) {
+      if (isRecord(m) && typeof m.id === "string") members.set(`${pod.id}.${m.id}`, normalize(typeof m.cwd === "string" ? m.cwd : "."));
+    }
+  }
+  const scriptsRoot = realpathSync(join(root, "scripts"));
+  const out: Array<[string, string, string]> = [];
+  for (const [member, name] of Object.entries(scripts)) {
+    const cwd = members.get(member);
+    if (cwd === undefined) refuse(`${JSON.stringify(member)} is not a member of the topology (<pod>.<member>)`);
+    if (typeof name !== "string" || !/^[a-z0-9][a-z0-9-]*$/.test(name)) refuse(`${JSON.stringify(name)} is not a script name (letters, digits and - only, no path)`);
+    const file = join(root, "scripts", `${name}.json`);
+    if (!existsSync(file)) refuse(`the script ${file} does not exist`);
+    const rel = relative(scriptsRoot, realpathSync(file));
+    if (rel.startsWith("..") || isAbsolute(rel)) refuse(`the script ${file} resolves outside ${scriptsRoot}`);
+    const sharing = [...members].filter(([other, c]) => other !== member && c === cwd).map(([other]) => other);
+    if (sharing.length > 0) refuse(`${member}'s cwd ${JSON.stringify(cwd)} is shared with ${sharing.join(", ")}, so its script would be theirs too`);
+    out.push([member, cwd!, file]);
+  }
+  return out;
+}
+
 /** Stops every harness, each attempted whatever the others did, and throws their failures together: a teardown that fails must fail
  *  the test that ran it, never be read as clean (verify-sec2 F4). */
 export async function stopHarnesses(harnesses: ReadonlyArray<Pick<TuiHarness, "stop">>): Promise<void> {
@@ -261,6 +417,8 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   }
   checkProcessCensus(PROC_ROOT);
   const topology = opts.topology === undefined ? null : checkFixtureSource(opts.topology, FIXTURE_ROOT);
+  if (opts.stubScripts !== undefined && topology === null) throw new TuiHarnessRefused("tui harness: refused: stubScripts needs a topology");
+  const staged = opts.stubScripts === undefined || topology === null ? [] : checkStubScripts(opts.stubScripts, topology, FIXTURE_ROOT);
   const id = randomBytes(6).toString("hex");
   // The scaffold's own environment starts from PATH alone; spawning the daemon also starts the scaffold's private hc core (its seats'),
   // and daemon.stop() takes both down with the scaffold. A daemon that fails to start leaves the scaffold to remove here.
@@ -294,11 +452,36 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
   };
   try {
     if (topology) {
-      // From a folder of the scaffold's own: a member's relative cwd resolves against it, and the seats' files land there.
+      // From a folder of the scaffold's own, on a copy of the fixture staged there (workspaces-h896): a member's relative cwd
+      // resolves against the copy, so each seat has its own and the seats' files land in the scaffold.
       const seats = join(scaffold.root, "seats");
       mkdirSync(seats, { mode: 0o700 });
-      const up = await runRig(["up", topology, "--json", "--yes"], daemon.readEnv, RIG_BIN, 120_000, seats);
-      if (up.code !== 0) throw new Error(`tui harness: rig up ${topology} failed (exit ${up.code}): ${(up.stderr || up.stdout).slice(0, 2000)}`);
+      const stagedSpec = stageFixture(topology, join(seats, "fixture"));
+      // Each staged script into its member's own cwd (checked relative and not climbing, and inside this fresh copy), never
+      // over a file already there (wx).
+      for (const [, cwd, file] of staged) {
+        const target = join(dirname(stagedSpec), cwd, STUB_SCRIPT_SUBPATH);
+        mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
+        writeFileSync(target, readFileSync(file), { flag: "wx", mode: 0o600 });
+      }
+      const bound = waitBound(RIG_UP_MS);
+      const up = await runRig(["up", stagedSpec, "--json", "--yes"], daemon.readEnv, RIG_BIN, bound.ms, seats);
+      const members = staged.map(([member]) => member);
+      let started = up.code === 0 || onlyStagedBlocked(up.stdout, members);
+      let settledLast = "";
+      if (!started && UP_STILL_IN_PROGRESS.test(`${up.stdout}${up.stderr}`)) {
+        const spec: unknown = parseYaml(readFileSync(stagedSpec, "utf8"));
+        const pods: unknown = isRecord(spec) ? spec.pods : undefined;
+        const expected = Array.isArray(pods) ? pods.reduce((sum: number, pod: unknown) => sum + (isRecord(pod) && Array.isArray(pod.members) ? pod.members.length : 0), 0) : 0;
+        const rigName = isRecord(spec) && typeof spec.name === "string" ? spec.name : "";
+        const settled = await launchesSettled(rigName, expected, members, daemon.readEnv, seats, bound);
+        started = settled.ok;
+        settledLast = ` (the CLI stopped waiting; the daemon's seats then read: ${settled.last})`;
+      }
+      if (!started) {
+        const late = bound.expired() ? ` (${waitTimedOut("rig up ran out of its bound", bound).message})` : "";
+        throw new Error(`tui harness: rig up ${topology} failed (exit ${up.code})${late}${settledLast}: ${(up.stderr || up.stdout).slice(0, 2000)}`);
+      }
     }
     core = startHcScratch();
     // The TUI's whole environment: the scaffold's (private HOME and OPENRIG_HOME, OPENRIG_URL at the private daemon), minus anything

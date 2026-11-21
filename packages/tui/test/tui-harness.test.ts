@@ -10,7 +10,9 @@ import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
 import { MAX_LOAD_SCALE } from "../../daemon/test/helpers/wait-timeout.js";
 import {
-  canRunTuiHarness, checkFixtureSource, checkFixtureTopology, checkProcessCensus, FIXTURE_ROOT, HARNESS_LABEL, processesCarrying, startTuiHarness,
+  canRunTuiHarness, checkFixtureSource, checkFixtureTopology, checkProcessCensus, checkStubScripts, FIXTURE_ROOT, HARNESS_LABEL, launchesAsStaged,
+  onlyStagedBlocked,
+  processesCarrying, stageFixture, startTuiHarness,
   STOP_MS, stopHarnesses, TuiHarnessRefused, type TuiHarness,
 } from "./helpers/tui-harness.js";
 
@@ -73,7 +75,8 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness, against a fi
   it("(f) bringing the fixture rig up writes nothing where the test runs: its seats' files land in the scaffold", () => {
     expect(readdirSync(process.cwd()).sort()).toEqual(cwdBefore);
     expect(cwdBefore, "positive control: what OpenRig writes into a seat's folder was not there before").not.toContain("AGENTS.md");
-    expect(existsSync(join(h.scaffoldRoot, "seats", "AGENTS.md")), "positive control: the seat's AGENTS.md is in the scaffold").toBe(true);
+    // The seat's cwd is "." of the fixture copy the harness staged in its seats folder (workspaces-h896).
+    expect(existsSync(join(h.scaffoldRoot, "seats", "fixture", "AGENTS.md")), "positive control: the seat's AGENTS.md is in the scaffold").toBe(true);
   });
 
   it("(e) a wait for a screen that never comes gives up through waitTimedOut, bounded, with the last screen as its evidence", async () => {
@@ -249,5 +252,87 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("the TUI harness leaves no way
     expect(err).toBeInstanceOf(AggregateError);
     expect(err instanceof AggregateError ? err.errors.map((e: unknown) => (e instanceof Error ? e.message : "")) : []).toEqual(["a left a process", "c left a process"]);
     await expect(stopHarnesses([ok("d")])).resolves.toBeUndefined();
+  });
+});
+
+// workspaces-h896: the harness stages its fixture in its own folder and may stage stub scripts there, so a test can bring up a seat
+// whose launch fails or holds. What it stages, and what it refuses, before anything starts.
+describe("the harness's staged fixture and stub scripts (workspaces-h896)", () => {
+  const made: string[] = [];
+  afterEach(() => { for (const d of made.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
+  const tempDir = (prefix: string): string => { const d = fs.mkdtempSync(join(os.tmpdir(), prefix)); made.push(d); return d; };
+  const BLOCKED = join(FIXTURE_ROOT, "topo-tui-blocked.yaml");
+
+  it("stageFixture copies the spec, its culture file and its local agents and nothing else, with a folder for each member's cwd", () => {
+    const dest = join(tempDir("tui-harness-stage-"), "fixture");
+    const staged = stageFixture(BLOCKED, dest);
+    expect(staged).toBe(join(dest, "topo-tui-blocked.yaml"));
+    const files = (fs.readdirSync(dest, { recursive: true, encoding: "utf8" })).sort();
+    expect(files).toEqual(["agents", "agents/worker", "agents/worker/agent.yaml", "culture.md", "fine", "held", "refused", "topo-tui-blocked.yaml"]);
+    expect(fs.readFileSync(staged, "utf8")).toBe(fs.readFileSync(BLOCKED, "utf8"));
+  });
+
+  it("stageFixture refuses a symlink anywhere in what it copies", () => {
+    const root = tempDir("tui-harness-stage-src-");
+    fs.cpSync(FIXTURE_ROOT, root, { recursive: true });
+    const outside = tempDir("tui-harness-stage-out-");
+    fs.writeFileSync(join(outside, "secret"), "x");
+    fs.symlinkSync(join(outside, "secret"), join(root, "agents", "worker", "leak"));
+    expect(() => stageFixture(join(root, "topo-tui-blocked.yaml"), join(tempDir("tui-harness-stage-"), "fixture"))).toThrow(/staging the fixture: .*leak is a symlink/);
+  });
+
+  it("checkStubScripts pairs each scripted member with its own cwd and a script in the tree", () => {
+    expect(checkStubScripts({ "dev.refused": "launch-exit", "dev.held": "launch-hold" }, BLOCKED, FIXTURE_ROOT)).toEqual([
+      ["dev.refused", "refused", join(FIXTURE_ROOT, "scripts", "launch-exit.json")],
+      ["dev.held", "held", join(FIXTURE_ROOT, "scripts", "launch-hold.json")],
+    ]);
+  });
+
+  it("checkStubScripts refuses a member the topology lacks, a script that is not a name or does not exist, one a symlink takes outside, and a shared cwd", () => {
+    const refusals: Array<[string, Record<string, string>, string, RegExp]> = [
+      ["no such member", { "dev.nobody": "launch-exit" }, BLOCKED, /is not a member of the topology/],
+      ["a path, not a name", { "dev.refused": "../launch-exit" }, BLOCKED, /is not a script name/],
+      ["a name with its extension", { "dev.refused": "launch-exit.json" }, BLOCKED, /is not a script name/],
+      ["a missing script", { "dev.refused": "no-such-script" }, BLOCKED, /does not exist/],
+      ["a shared cwd", { "dev.worker": "launch-exit" }, join(FIXTURE_ROOT, "topo-stub-scripts.yaml"), /is not a member/],
+      ["a cwd shared with others", { "dev.alpha": "launch-exit" }, join(FIXTURE_ROOT, "topo-stub-scripts.yaml"), /cwd "\." is shared with dev\.beta, dev\.gamma/],
+    ];
+    for (const [what, scripts, spec, message] of refusals) expect(() => checkStubScripts(scripts, spec, FIXTURE_ROOT), what).toThrow(message);
+    const root = tempDir("tui-harness-scripts-");
+    fs.cpSync(FIXTURE_ROOT, root, { recursive: true });
+    const outside = tempDir("tui-harness-scripts-out-");
+    fs.writeFileSync(join(outside, "x.json"), "{}");
+    fs.symlinkSync(join(outside, "x.json"), join(root, "scripts", "escape.json"));
+    expect(() => checkStubScripts({ "dev.refused": "escape" }, join(root, "topo-tui-blocked.yaml"), root), "a symlink out of the tree").toThrow(/resolves outside/);
+  });
+
+  it("stubScripts without a topology is refused before anything starts", async () => {
+    await expect(startTuiHarness({ cols: 80, rows: 24, stubScripts: { "dev.refused": "launch-exit" } })).rejects.toThrow(/stubScripts needs a topology/);
+  });
+
+  it("onlyStagedBlocked accepts a partial up only when exactly the scripted seats need attention and the rest launched", () => {
+    const up = (nodes: Array<[string, string]>, status = "partial", stage = "blocked"): string => JSON.stringify({
+      status, stages: [{ stage: "import_rig", status: stage, detail: { nodes: nodes.map(([logicalId, s]) => ({ logicalId, status: s })) } }],
+    });
+    const staged = ["dev.refused", "dev.held"];
+    expect(onlyStagedBlocked(up([["dev.fine", "launched"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged)).toBe(true);
+    expect(onlyStagedBlocked(up([["dev.fine", "attention_required"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged), "an unscripted seat blocked").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.fine", "launched"], ["dev.held", "launched"], ["dev.refused", "attention_required"]]), staged), "a scripted seat that launched").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.fine", "failed"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged), "a seat that failed").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.held", "attention_required"], ["dev.refused", "attention_required"]], "failed"), staged), "not partial").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.held", "attention_required"], ["dev.refused", "attention_required"]], "partial", "failed"), staged), "a failed stage").toBe(false);
+    expect(onlyStagedBlocked("not json", staged)).toBe(false);
+    expect(onlyStagedBlocked(up([["dev.fine", "launched"]]), []), "no scripts: any non-zero up fails").toBe(false);
+  });
+
+  it("launchesAsStaged, read after the CLI stopped waiting: all launched passes only with no scripts; the scripted seats blocked passes", () => {
+    const n = (logicalId: string, status: string) => ({ logicalId, status });
+    expect(launchesAsStaged([n("crew.w01", "launched"), n("crew.w02", "launched")], [], true), "a clean start").toBe(true);
+    expect(launchesAsStaged([n("crew.w01", "launched"), n("crew.w02", "launched")], [], false), "not from rig up's own output").toBe(false);
+    expect(launchesAsStaged([n("crew.w01", "launched"), n("crew.w02", "failed")], [], true), "a seat that failed").toBe(false);
+    expect(launchesAsStaged([n("crew.w01", "attention_required")], [], true), "a seat blocked with no script").toBe(false);
+    expect(launchesAsStaged([n("dev.fine", "launched"), n("dev.held", "attention_required")], ["dev.held"], true)).toBe(true);
+    expect(launchesAsStaged([n("dev.fine", "launched"), n("dev.held", "launched")], ["dev.held"], true), "a scripted seat that launched").toBe(false);
+    expect(launchesAsStaged([], [], true), "no seats read").toBe(false);
   });
 });

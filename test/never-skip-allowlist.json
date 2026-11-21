@@ -1462,5 +1462,11 @@
   "kind": "skipIf",
   "task": "a Codex seat's self-report read from a real HcCoreWatch view (private core)",
   "when": "!findHc()"
+ },
+ {
+  "file": "packages/tui/test/tui-real-terminal-blocked.test.ts",
+  "kind": "skipIf",
+  "task": "TUI rows in a real terminal that stage a launch or a long rig (workspaces-h896)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
  }
 ]
