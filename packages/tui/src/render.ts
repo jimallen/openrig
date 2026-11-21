@@ -1616,6 +1616,17 @@ function readStatus(load: import("./types.js").LoadState, zone: string): string 
   }
 }
 
+/** workspaces-fut: the ≋ rig-stream footer row, the same on every view (PULSE too), or null when F has turned it off. An empty
+ *  stream says so only after the live loop has read it; a failed or pending read says that instead. */
+function streamFooter(state: ViewState, snap: FleetSnapshot): string | null {
+  if (!state.footerOn) return null;
+  const item = snap.stream.at(-1);
+  if (item) return `≋ ${displayTime(item.tsEmitted, state.timeZone)} ${item.sourceSession}: ${item.body}`;
+  if (snap.streamStatus === "read") return "≋ rig stream: no items yet";
+  if (snap.streamStatus === "failed") return "≋ rig stream: unavailable";
+  return "≋ rig stream: not read yet";
+}
+
 function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: RenderOptions, inputLine: string): Screen {
   const { cols = 120, rows = 32, nowMs = 0 } = options;
   const explorer = computeExplorerRows(state, snap);
@@ -1667,7 +1678,8 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
 
   const contentWidth = Math.max(cols - explW - 2, 0);
   const model = buildPulseModel(snap, nowMs);
-  const chromeRows = 3; // bottom rule + hint bar + status line
+  const footer = streamFooter(state, snap);
+  const chromeRows = footer ? 4 : 3; // bottom rule + hint bar + status line (+ footer)
   const bodyRows = Math.max(rows - lines.length - chromeRows, 1);
 
   const maxContentOffset = Math.max(renderPulseView(model).length - bodyRows, 0);
@@ -1745,6 +1757,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
     hitMap.push(target);
   }
 
+  if (footer) lines.push(pad(footer, cols));
   lines.push(paneRule(cols, explW, "bottom"));
   lines.push(pad(fitHints(keybindHints(state), cols), cols));
   const drillPath = state.drill.map((d) => d.name).join(" → ");
@@ -2039,7 +2052,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
       ? [{ text: `${sectionTitle} · choose a location in Explorer` }, { text: `${motion.frame} ${sectionTitle.toLowerCase()} read pending…` }]
       : contentLines(state, snap, contentWidth, motion);
   if (!load.settled && !reduced) motion.used = true;
-  const footer = state.footerOn ? snap.stream.at(-1) : undefined;
+  const footer = streamFooter(state, snap);
   // round-5 (guard): the tmux-style ONE-SHOT activity flash targets the
   // flashed agent's EXPLORER row — per-seat pane-output events from the
   // refresh owner, windowed here. The ambient rig-stream footer is NOT an
@@ -2132,7 +2145,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     if (rowSegs) segRows[y] = rowSegs;
   }
 
-  if (footer) lines.push(pad(`≋ ${displayTime(footer.tsEmitted, state.timeZone)} ${footer.sourceSession}: ${footer.body}`, cols));
+  if (footer) lines.push(pad(footer, cols));
   const drillPath = state.drill.map((d) => d.name).join(" → ");
   const readWarn = snap.readErrors.length > 0 ? `  ⚠ ${snap.readErrors.length} read(s) failed: ${snap.readErrors[0]}` : "";
   lines.push(fullReading ? "━".repeat(cols) : paneRule(cols, explW, "bottom"));

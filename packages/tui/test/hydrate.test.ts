@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
 import { describe, expect, it } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
-import { hydrateSnapshot } from "../src/hydrate.js";
+import { hydrateSnapshot, readStreamTail } from "../src/hydrate.js";
 import { renderScreen } from "../src/render.js";
 import { createViewState } from "../src/state.js";
 
@@ -575,61 +575,57 @@ describe("footer stream tail via the bounded latest-active projection", () => {
     format: "text", hintType: null, hintUrgency: null, hintDestination: null, hintTags: null, interrupt: false, archivedAt: null,
   });
 
+  // workspaces-fut: the tail is the live loop's read for every page (readStreamTail), so these pin that reader; the page
+  // hydrate no longer requests the stream at all.
+  it("a page hydrate requests no stream: the live loop reads the tail", async () => {
+    const client = streamClient([[item(1)]]);
+    const snap = await hydrateSnapshot(client, new Map());
+    expect((client as unknown as { __calls: string[] }).__calls.filter((route) => route.startsWith("/api/stream/list"))).toEqual([]);
+    expect(snap.stream).toEqual([]);
+  });
+
   it("beyond-cap: with 6 unarchived items the ticker shows the SIXTH (QA's exact repro shape)", async () => {
     const six = Array.from({ length: 6 }, (_, i) => item(i + 1));
     const client = streamClient([six.slice(-5)]);
-    const snap = await hydrateSnapshot(client, new Map());
-    expect(snap.stream.at(-1)?.body).toBe("item-6");
+    const stream = await readStreamTail(client);
+    expect(stream.at(-1)?.body).toBe("item-6");
     expect((client as unknown as { __calls: string[] }).__calls.filter((route) => route.startsWith("/api/stream/list"))).toEqual([
       "/api/stream/list?limit=5&direction=latest",
     ]);
   });
 
-  it("archive truth replaces a cached newest row on the very next refresh", async () => {
+  it("archive truth replaces a cached newest row on the very next read", async () => {
     const client = streamClient([[item(1), item(2)], [item(1)]]);
-    const first = await hydrateSnapshot(client, new Map());
-    const afterArchive = await hydrateSnapshot(client, new Map());
-    expect(first.stream.at(-1)?.body).toBe("item-2");
-    expect(afterArchive.stream.at(-1)?.body).toBe("item-1");
+    const first = await readStreamTail(client);
+    const afterArchive = await readStreamTail(client);
+    expect(first.at(-1)?.body).toBe("item-2");
+    expect(afterArchive.at(-1)?.body).toBe("item-1");
   });
 
-  it("an empty stream and a failed latest read stay honest instead of reusing stale rows", async () => {
-    const empty = streamClient([[]]);
-    const snap = await hydrateSnapshot(empty, new Map());
-    expect(snap.stream).toEqual([]);
-
+  it("an empty stream reads empty, and a failed read throws for the live loop to say (never stale rows)", async () => {
+    expect(await readStreamTail(streamClient([[]]))).toEqual([]);
     const failing = new DaemonClient({
       baseUrl: "http://x",
       fetchImpl: (async (url: unknown) => {
         const route = String(url).replace("http://x", "");
         if (route.startsWith("/api/stream/list")) return { ok: false, status: 503, json: async () => ({}) } as Response;
-        if (route in FIXTURES) return { ok: true, json: async () => FIXTURES[route] } as Response;
         return { ok: true, json: async () => [] } as Response;
       }) as typeof fetch,
     });
-    const snap2 = await hydrateSnapshot(failing, new Map());
-    expect(snap2.stream).toEqual([]);
-    expect(snap2.readErrors.some((e) => e.startsWith("stream-tail"))).toBe(true);
+    await expect(readStreamTail(failing)).rejects.toThrow(/503/);
   });
 
   it("one bounded read completes even when the source could always append another full page", async () => {
-    let calls = 0;
     const client = streamClient([Array.from({ length: 5 }, (_, index) => item(index + 10))]);
-    const original = (client as unknown as { __calls: string[] }).__calls;
-    const snap = await hydrateSnapshot(client, new Map());
-    calls = original.filter((route) => route.startsWith("/api/stream/list")).length;
-    expect(calls).toBe(1);
-    expect(snap.stream.at(-1)?.body).toBe("item-14");
+    const stream = await readStreamTail(client);
+    expect((client as unknown as { __calls: string[] }).__calls.filter((route) => route.startsWith("/api/stream/list")).length).toBe(1);
+    expect(stream.at(-1)?.body).toBe("item-14");
   });
 
-  it("concurrent hydrations have no shared cursor and report no false non-progress error", async () => {
+  it("concurrent reads have no shared cursor", async () => {
     const client = streamClient([[item(1)], [item(2)]]);
-    const [first, second] = await Promise.all([
-      hydrateSnapshot(client, new Map()),
-      hydrateSnapshot(client, new Map()),
-    ]);
-    expect([first.stream.at(-1)?.body, second.stream.at(-1)?.body].sort()).toEqual(["item-1", "item-2"]);
-    expect([...first.readErrors, ...second.readErrors].filter((error) => error.startsWith("stream-tail"))).toEqual([]);
+    const [first, second] = await Promise.all([readStreamTail(client), readStreamTail(client)]);
+    expect([first.at(-1)?.body, second.at(-1)?.body].sort()).toEqual(["item-1", "item-2"]);
   });
 });
 

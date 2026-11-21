@@ -465,6 +465,9 @@ export interface FleetSnapshot {
   hostsDown: HostDown[];
   /** latest ambient stream items for the footer ticker (FR-10), newest last */
   stream: Array<{ tsEmitted: string; sourceSession: string; body: string }>;
+  /** workspaces-fut: whether `stream` is the live loop's latest tail read ("read"), a read that failed ("failed"), or nothing
+   *  read yet ("pending", also when absent). Only "read" lets an empty stream say "no items yet". */
+  streamStatus?: "pending" | "read" | "failed";
   /** named per-read failures (honest partial hydration, never silent) */
   readErrors: string[];
 }

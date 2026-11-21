@@ -296,8 +296,11 @@ function reduce(state: ViewState, action: Action, snap: FleetSnapshot): ViewStat
         contentOffset: Math.min(state.contentOffset, Math.max(action.contentMaxOffset, 0)),
         contentSelection: Math.min(state.contentSelection, Math.max(action.contentTargetCount - 1, 0)),
       };
-    case "footer":
-      return { ...next, footerOn: action.on ?? !state.footerOn };
+    case "footer": {
+      // workspaces-fut: F says what it did, so a toggle is never silent.
+      const footerOn = action.on ?? !state.footerOn;
+      return { ...next, footerOn, notice: footerOn ? "footer on" : "footer off" };
+    }
     case "act":
     case "startup":
       // Acts are daemon writes executed by the driver loop, never view-state

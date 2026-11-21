@@ -534,14 +534,13 @@ export async function hydrateSnapshot(
   // A pending pod/agent address needs every rig's seats to resolve.
   const pendingInventory = viewContext?.pendingDrill?.resource === "pod" || viewContext?.pendingDrill?.resource === "agent";
 
-  const [instanceHealth, healthProjection, agg, summaries, library, review, streamItems, attention, blocked, inProgress, pending, recentlyFinished, scopesRead, executionRead, sliceDetailRead, connectionsRead] = await Promise.all([
+  const [instanceHealth, healthProjection, agg, summaries, library, review, attention, blocked, inProgress, pending, recentlyFinished, scopesRead, executionRead, sliceDetailRead, connectionsRead] = await Promise.all([
     safe<InstanceHealthRead>("health", () => client.health()),
     !healthRequested ? Promise.resolve(null) : safe<HealthProjectionRead>("health-findings", () => client.healthFindings()),
     !broadReads ? Promise.resolve(null) : safe<AttentionAggregateRead>("attention-aggregate", () => client.attentionAggregate()),
     readingOnly ? Promise.resolve(null) : safe<RigSummaryRead[]>("rigs-summary", () => client.rigsSummary()),
     (wantsSpecs || wantsConnections) ? safe<SpecLibraryRead[]>("specs-library", () => client.specsLibrary()) : Promise.resolve(null),
     !broadReads ? Promise.resolve(null) : safe<ReviewFleetRead>("review-fleet", () => client.reviewFleet()),
-    !broadReads ? Promise.resolve(null) : safe<StreamItemRead[]>("stream-tail", () => client.streamLatest()),
     // PULSE ▲ NEEDS YOU + ⧗ BLOCKED + ◌ PARKED — the shipped queue reads (increments 2/2b)
     !seatQueueReads ? Promise.resolve(null) : safe<QueueItemRead[]>("queue-attention", () => client.queueAttention()),
     !seatQueueReads ? Promise.resolve(null) : safe<QueueItemRead[]>("queue-blocked", () => client.queueBlocked()),
@@ -846,9 +845,17 @@ export async function hydrateSnapshot(
     recentlyFinished: (recentlyFinished ?? []).map(toQueueRead),
     hydratedAt: new Date().toISOString(),
     hostsDown,
-    stream: (streamItems ?? []).map((s) => ({ tsEmitted: s.tsEmitted, sourceSession: s.sourceSession, body: s.body })),
+    // workspaces-fut: the ≋ footer's stream tail is the live loop's own read for every page (readStreamTail), not a page read.
+    stream: [],
     readErrors,
   };
+}
+
+/** workspaces-fut: the ambient stream tail the ≋ footer draws, read by the live loop for every page (not a page read): the newest
+ *  bounded page of the active stream, oldest to newest, as served. One request; it throws when the daemon does not answer. */
+export async function readStreamTail(client: Pick<DaemonClient, "streamLatest">): Promise<FleetSnapshot["stream"]> {
+  const items = await client.streamLatest() as StreamItemRead[];
+  return items.map((s) => ({ tsEmitted: s.tsEmitted, sourceSession: s.sourceSession, body: s.body }));
 }
 
 function authoredDescription(raw?: string): string | undefined {

@@ -36,6 +36,9 @@ export interface QuietTimerHandle {
 
 export interface LiveRefreshDeps {
   hydrate: (page: PageRead, signal: AbortSignal) => Promise<FleetSnapshot>;
+  /** workspaces-fut: the ≋ footer's stream tail, read with every refresh and carried across pages (it is not a page read, so a
+   *  page that reads no stream still draws it). Absent: `stream` is whatever the page hydrate served. */
+  streamTail?: () => Promise<FleetSnapshot["stream"]>;
   scopeKey?: () => string;
   /** draw callback — invoked when the load lifecycle or data changes, so the
    * in-flight frame is actually DRAWN at start and cleared on settle */
@@ -89,6 +92,14 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   let generation = 0;
   let controller = new AbortController();
   let page = new PageRead(deps.now, forgetDenied);
+  // workspaces-fut: the latest stream tail, shared by every page; null when no tail reader is wired.
+  let tail: { items: FleetSnapshot["stream"]; status: "pending" | "read" | "failed"; error?: string } | null =
+    deps.streamTail ? { items: [], status: "pending" } : null;
+  function withTail(snap: FleetSnapshot): FleetSnapshot {
+    if (!tail) return snap;
+    const readErrors = tail.error ? [...new Set([...snap.readErrors, tail.error])] : snap.readErrors.filter((e) => !e.startsWith("stream-tail:"));
+    return { ...snap, stream: tail.items, streamStatus: tail.status, readErrors };
+  }
   // Bounded history local to this client. Returning revalidates the page's own reads.
   const pages = new Map<string, { page: PageRead; snapshot: FleetSnapshot; load: LoadState; lastConfirmedAt: number | null }>();
   function forgetDenied(url: string): void {
@@ -106,9 +117,9 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     const navigator = snapshot;
     scope = next; generation += 1; controller.abort(); controller = new AbortController();
     page = prior?.page ?? new PageRead(deps.now, forgetDenied);
-    snapshot = prior?.snapshot ?? { ...emptySnapshot(), hosts: navigator.hosts, specs: navigator.specs,
+    snapshot = withTail(prior?.snapshot ?? { ...emptySnapshot(), hosts: navigator.hosts, specs: navigator.specs,
       projects: navigator.projects, projectRead: navigator.projectRead, scopes: navigator.scopes,
-      terminals: navigator.terminals && { catalog: navigator.terminals.catalog, catalogLoaded: navigator.terminals.catalogLoaded, preview: null } };
+      terminals: navigator.terminals && { catalog: navigator.terminals.catalog, catalogLoaded: navigator.terminals.catalogLoaded, preview: null } });
     flashes = [];
     lastConfirmedAt = prior?.lastConfirmedAt ?? null;
     load = prior ? { ...prior.load, stale: true, inFlight: false } : { inFlight: false, settled: false };
@@ -147,6 +158,20 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     quietTimer.unref?.();
   }
 
+  /** workspaces-fut: one tail read; never rejects. A failure is said (status and a read error), never filled with old rows. */
+  async function readTail(): Promise<void> {
+    if (!deps.streamTail) return;
+    try {
+      const items = await deps.streamTail();
+      if (closed) return;
+      tail = { items, status: "read" };
+    } catch (error) {
+      if (closed) return;
+      tail = { items: [], status: "failed", error: `stream-tail: ${error instanceof Error ? error.message : "read failed"}` };
+    }
+    snapshot = withTail(snapshot);
+  }
+
   const readPage = async () => {
     clearQuietTimer();
     syncScope();
@@ -156,8 +181,10 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
     const startedAtInvalidation = invalidation;
     load.inFlight = true;
     deps.onFrame();
+    const tailRead = readTail();
     try {
       const next = await deps.hydrate(activePage, controller.signal);
+      await tailRead;
       syncScope();
       if (startedGeneration !== generation || closed) return;
       activePage.end();
@@ -168,7 +195,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
         // The daemon answered nothing: what this pass built is an absence of answers, not an empty fleet. Keep the last tree the
         // TUI knew (stale), name the daemon, and carry this pass's failures for the status line.
         unreachable = { since: unreachable?.since ?? deps.now(), detail: notAnswering, ...(deps.target ? { target: deps.target } : {}) };
-        snapshot = { ...snapshot, readErrors: next.readErrors };
+        snapshot = withTail({ ...snapshot, readErrors: next.readErrors });
         load.stale = true;
         return;
       }
@@ -182,7 +209,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
         for (const [key, active] of paneActivity(next))
           if (active === true && prev.get(key) === false) flashes.push({ key, at: now });
       }
-      snapshot = next;
+      snapshot = withTail(next);
       readFailed = next.readErrors.length > 0;
       // workspaces-di2: a view claims to be current only while the change stream that would tell it otherwise is connected
       // (no stream wired yet, before live starts, is the old behaviour).
@@ -191,6 +218,7 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       if (!load.stale) { lastConfirmedAt = deps.now(); confirmedThrough = startedAtInvalidation; }
       load.lastSuccessAt = lastConfirmedAt ?? undefined;
     } catch {
+      await tailRead;
       if (startedGeneration !== generation || closed) return;
       load.stale = true;
       readFailed = true;
