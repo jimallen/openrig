@@ -5,7 +5,9 @@
 //   anything else (an alias, a shorthand property, a callback) is a violation, because the call it leads to cannot be checked;
 // - every direct call must carry the port at its argument: an object literal property `catalogGitReads` whose value is a port
 //   reference, the conditional-spread form that forwards one, or the instantiator's funnel `...catalogJudge()`; a positional
-//   argument must itself be a port reference. An identifier argument is read through its object-literal initializer.
+//   argument must itself be a port reference. The object must be written in the call: a variable holding it is a violation
+//   (verify-sec, 2nd review: a same-named variable in a nested block was credited to an outer, portless one).
+// - a guarded function imported or exported under another name is an alias, so a violation.
 // A port reference is NODE_CATALOG_GIT_READS, a variable or parameter named catalogGitReads, or a property access ending in
 // .catalogGitReads.
 import ts from "typescript";
@@ -69,29 +71,6 @@ export function carriedBy(obj: ts.ObjectLiteralExpression, opts: { funnel: boole
   return null;
 }
 
-/** The object literal an argument stands for: itself, or the initializer of the nearest same-named variable in scope. */
-function objectOf(arg: ts.Expression, call: ts.Node): ts.ObjectLiteralExpression | undefined {
-  const a = unwrap(arg);
-  if (ts.isObjectLiteralExpression(a)) return a;
-  if (!ts.isIdentifier(a)) return undefined;
-  for (let scope: ts.Node | undefined = call.parent; scope; scope = scope.parent) {
-    if (!(ts.isFunctionLike(scope) || ts.isSourceFile(scope) || ts.isBlock(scope))) continue;
-    let found: ts.ObjectLiteralExpression | undefined;
-    const look = (n: ts.Node): void => {
-      if (n.pos > call.pos) return;
-      if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === a.text && n.initializer) {
-        const init = unwrap(n.initializer);
-        if (ts.isObjectLiteralExpression(init)) found = init;
-      }
-      if (n !== scope && ts.isFunctionLike(n)) return;
-      ts.forEachChild(n, look);
-    };
-    ts.forEachChild(scope, look);
-    if (found) return found;
-  }
-  return undefined;
-}
-
 function inTypePosition(n: ts.Node): boolean {
   for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
     if (ts.isTypeNode(p) || (ts.isExpressionWithTypeArguments(p) && ts.isHeritageClause(p.parent))) return true;
@@ -103,7 +82,9 @@ function inTypePosition(n: ts.Node): boolean {
 /** A declaration's own name, an import or export specifier, or an object key: not a use of the function. */
 function isNameOnly(id: ts.Identifier): boolean {
   const p = id.parent;
-  if (ts.isImportSpecifier(p) || ts.isExportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return true;
+  // An import or export under its own name only: `{ f as g }` (either side) is an alias (verify-sec, 2nd review).
+  if (ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) return p.propertyName === undefined;
+  if (ts.isImportClause(p) || ts.isNamespaceImport(p)) return true;
   // `const { f } = await import("./m.js")`: a dynamic import under the same name (renamed, `{ f: g }`, it is an alias).
   if (ts.isBindingElement(p) && p.name === id && !p.propertyName && ts.isObjectBindingPattern(p.parent) && ts.isVariableDeclaration(p.parent.parent)) {
     const init = p.parent.parent.initializer && unwrap(p.parent.parent.initializer);
@@ -140,8 +121,9 @@ export function portCensus(files: Array<{ name: string; text: string }>): Census
           else if (spec.shape === "positional") {
             if (!isPortReference(arg)) violations.push({ ...site, why: `argument ${spec.at} is not a port reference (${arg.getText(sf).slice(0, 60)})` });
           } else {
-            const obj = objectOf(arg, call);
-            if (!obj) violations.push({ ...site, why: `argument ${spec.at} is not an object literal the census can read` });
+            const lit = unwrap(arg);
+            const obj = ts.isObjectLiteralExpression(lit) ? lit : undefined;
+            if (!obj) violations.push({ ...site, why: `argument ${spec.at} is not an object literal written in the call` });
             else if (!carriedBy(obj, { funnel: !spec.construction, adapterByName: spec.adapterByName === true })) {
               violations.push({ ...site, why: spec.adapterByName ? "no catalogGitReads: NODE_CATALOG_GIT_READS property" : "no catalogGitReads property, forwarding spread or catalogJudge() funnel" });
             }

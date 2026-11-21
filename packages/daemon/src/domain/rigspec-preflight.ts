@@ -133,7 +133,7 @@ export class RigSpecPreflight {
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema } from "./rigspec-schema.js";
 import { resolveAgentRef, type GuardedRigSpecFsOps } from "./agent-resolver.js";
-import { resolveNodeConfig, type ResolutionContext } from "./profile-resolver.js";
+import { resolveNodeConfig } from "./profile-resolver.js";
 import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd, resolveLaunchCwd } from "./cwd-resolution.js";
 import nodePath from "node:path";
 import { checkCultureFileWith, resolveCultureFileWith } from "./culture-file-guard.js";
@@ -431,8 +431,9 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         }
       }
 
-      // Resolve profile via resolveNodeConfig
-      const ctx: ResolutionContext = {
+      // Resolve profile via resolveNodeConfig. The context is written inline (workspaces-7c2): the port census reads the port
+      // where the call is, never through a variable.
+      const configResult = resolveNodeConfig({
         baseSpec: resolveResult.resolved,
         importedSpecs: resolveResult.imports,
         collisions: resolveResult.collisions,
@@ -448,8 +449,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         member,
         pod,
         rig: rigSpec,
-      };
-      const configResult = resolveNodeConfig(ctx);
+      });
       if (!configResult.ok) {
         for (const err of configResult.errors) {
           errors.push(`${pod.id}.${member.id}: ${err}`);

@@ -3,8 +3,10 @@
 // (TEST_ONLY_FALLBACK_CATALOG_GIT_READS in skill-catalog.ts), so this census is what keeps production on the port. It reads the syntax
 // tree (helpers/catalog-git-port-census.ts): the threat line is ordinary code that forgets or loses the port (a missing property,
 // a comment in its place, an alias, a spread that does not carry it); deliberate evasion of the census is out of scope.
-// verify-sec's FAIL at 529d143fe: the first census matched raw text, so a comment passed and an alias went unseen. The fixtures
-// below are one negative per form, each beside the positive it must not be confused with.
+// verify-sec's FAIL at 529d143fe: the first census matched raw text, so a comment passed and an alias went unseen. Its FAIL at
+// b742cf150: a renamed import passed, and an object variable was resolved to the wrong declaration; so renamed imports are aliases and
+// the port must be written in the call (CoS ruling). The fixtures below are one negative per form, beside the positive it must not be
+// confused with.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -116,10 +118,21 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
     expect(whys("rigPreflight({ ...podInstantiator.catalogJudge?.() });")).toEqual([]);
   });
 
-  it("an identifier argument is read through its object-literal initializer, or is a violation", () => {
-    expect(whys("function f() { const ctx = { a: 1 }; resolveNodeConfig(ctx); }")).toHaveLength(1);
-    expect(whys("function f() { const ctx = { a: 1, catalogGitReads: x.catalogGitReads }; resolveNodeConfig(ctx); }")).toEqual([]);
-    expect(whys("function f(ctx: C) { resolveNodeConfig(ctx); }")).toEqual(["resolveNodeConfig: argument 0 is not an object literal the census can read"]);
+  it("the port must be written in the call's own object literal: an object variable never carries it (verify-sec, 2nd review)", () => {
+    const why = "resolveNodeConfig: argument 0 is not an object literal written in the call";
+    expect(whys("function f() { const ctx = { a: 1, catalogGitReads: x.catalogGitReads }; resolveNodeConfig(ctx); }")).toEqual([why]);
+    expect(whys("function f(ctx: C) { resolveNodeConfig(ctx); }")).toEqual([why]);
+    // the reported form: a port-bearing ctx in a nested block, the call on an outer portless one
+    expect(whys("function f() { const ctx = { a: 1 }; { const ctx = { catalogGitReads: x.catalogGitReads }; use(ctx); } resolveNodeConfig(ctx); }")).toEqual([why]);
+    expect(whys("function f() { resolveNodeConfig({ ...base, catalogGitReads: x.catalogGitReads }); }")).toEqual([]);
+  });
+
+  it("a guarded function imported or exported under another name is an alias (verify-sec, 2nd review)", () => {
+    const why = "referenced other than by a direct call, so the call it leads to cannot be checked";
+    expect(whys("import { resolveSkillLoadout as load } from \"./x.js\"; load({ catalogRoot });")).toEqual([`resolveSkillLoadout: ${why}`]);
+    expect(whys("import { other as resolveSkillLoadout } from \"./x.js\";")).toEqual([`resolveSkillLoadout: ${why}`]);
+    expect(whys("export { resolveNodeConfig as resolve } from \"./y.js\";")).toEqual([`resolveNodeConfig: ${why}`]);
+    expect(whys("import { resolveSkillLoadout } from \"./x.js\"; resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
   });
 
   it("the composition root must name the adapter: a forwarded port or the funnel is not enough there", () => {
