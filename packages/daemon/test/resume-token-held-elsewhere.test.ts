@@ -98,6 +98,13 @@ describe("the registry: a token another live node's row holds is never written",
     expect(w.reg.updateResumeToken(w.b.sessionId, "claude_id", T, "hook")).toBe(true);
   });
 
+  it("a holder whose stored token carries surrounding space still holds it (tokens compare trimmed; battery D15)", () => {
+    const w = world();
+    expect(w.reg.updateResumeToken(w.a.sessionId, "codex_id", `${T} `, "hook")).toBe(true);
+    expect(w.reg.updateResumeToken(w.b.sessionId, "codex_id", T, "hook")).toBe(false);
+    expect(w.reg.updateResumeToken(w.c.sessionId, "codex_id", ` ${T}`, "hook")).toBe(false);
+  });
+
   it("a different token: written (the positive control)", () => {
     const w = world();
     w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
@@ -263,6 +270,15 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
       remediation: "Give all but one of them their own resume token with 'rig seat set-resume-token <seat> --token-stdin --reason \"...\"',"
         + " or restore them fresh with --fresh <seat>.",
     }]);
+  });
+
+  it("one string under two resume types is two tokens: no blocker (battery D10)", () => {
+    const { data } = captured((w) => {
+      share(w, w.a.sessionId);
+      w.db.prepare("UPDATE nodes SET runtime = 'claude-code' WHERE id = ?").run(w.b.nodeId);
+      w.db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = ? WHERE id = ?").run(T, w.b.sessionId);
+    });
+    expect(shared(validatePreRestore(data, {}))).toEqual([]);
   });
 
   it("one of them listed with --fresh: nothing shared is resumed, no blocker", () => {
