@@ -340,7 +340,8 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
       "another blocked stage (a missing runtime) beside it").toBe(false);
     expect(onlyStagedBlocked(answer({ stage: "probe_requirements", status: "skipped", detail: {} }, attention), all, all), "a skipped stage beside it").toBe(false);
     expect(onlyStagedBlocked(answer({ ...attention, stage: "verify_runtimes" }), all, all), "the attention shape on a stage that is not import_rig").toBe(false);
-    expect(onlyStagedBlocked(answer(attention, attention), all, all), "two attention stages").toBe(false);
+    const part = (ids: string[]) => ({ ...attention, detail: { ...attention.detail, attentionNodes: ids.map((logicalId) => ({ logicalId })) } });
+    expect(onlyStagedBlocked(answer(part(["dev.refused", "dev.held"]), part(["dev.fine"])), all, all), "two attention stages, together every seat").toBe(false);
     // The mixed answer as the daemon sends it (bootstrap-orchestrator): one blocked stage with nodes AND attentionNodes; read by nodes.
     expect(onlyStagedBlocked(JSON.stringify({ status: "partial", stages: [{ stage: "import_rig", status: "blocked", detail: {
       code: "attention_required",
