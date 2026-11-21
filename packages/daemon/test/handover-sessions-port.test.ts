@@ -12,8 +12,9 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 
 const SRC = new URL("../src/domain/", import.meta.url).pathname;
-/** SQL that names the sessions table as a source or a target. */
-const SESSIONS_SQL = /\b(?:FROM|UPDATE|INTO|JOIN)\s+sessions\b/gi;
+/** SQL that names the sessions table as a source or a target: bare, schema-qualified (main., temp.), or quoted as SQLite takes an
+ *  identifier ("…", `…`, […], '…'), with the quote escaped or not, as it reads inside a TypeScript string (workspaces-e366). */
+const SESSIONS_SQL = /\b(?:FROM|UPDATE|INTO|JOIN)\s+(?:(?:main|temp)\s*\.\s*)?\\?["'`[]?sessions\\?["'`\]]?(?![\w$])/gi;
 
 type Row = { id: string; status: string; last_seen_at: string | null; intentionally_stopped: number | null };
 
@@ -33,6 +34,43 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
   it("SeatHandoverService names the sessions table in no SQL of its own", () => {
     const service = readFileSync(`${SRC}seat-handover-service.ts`, "utf8");
     expect(service.match(SESSIONS_SQL) ?? []).toEqual([]);
+  });
+
+  // workspaces-e366 (verify-sec, fcw review): SQLite takes the table name quoted, so the census must too. Each positive runs in
+  // SQLite as a statement over sessions; each negative names another table or none.
+  it("the instrument finds sessions however SQLite lets it be written, and nothing else", () => {
+    const positives = [
+      "SELECT id FROM sessions WHERE id = ?",
+      'SELECT id FROM "sessions" WHERE id = ?',
+      "SELECT id FROM \\\"sessions\\\" WHERE id = ?",
+      "SELECT id FROM `sessions` WHERE id = ?",
+      "SELECT id FROM \\`sessions\\` WHERE id = ?",
+      "SELECT id FROM [sessions] WHERE id = ?",
+      "SELECT id FROM 'sessions' WHERE id = ?",
+      "SELECT id FROM \\'sessions\\' WHERE id = ?",
+      "SELECT id FROM main.sessions WHERE id = ?",
+      'SELECT id FROM main."sessions" WHERE id = ?',
+      "UPDATE  [sessions] SET status = 'superseded'",
+      'INSERT INTO "sessions"(id) VALUES (?)',
+      "SELECT 1 FROM nodes n JOIN `sessions` s ON s.node_id = n.id",
+    ];
+    const negatives = [
+      "SELECT id FROM session_events WHERE id = ?",
+      "SELECT id FROM sessionsx WHERE id = ?",
+      'SELECT id FROM "sessions_archive" WHERE id = ?',
+      "SELECT id FROM nodes WHERE id = ?",
+      "// the sessions table is SessionRegistry's",
+    ];
+    expect(positives.filter((sql) => (sql.match(SESSIONS_SQL) ?? []).length !== 1)).toEqual([]);
+    expect(negatives.filter((sql) => (sql.match(SESSIONS_SQL) ?? []).length !== 0)).toEqual([]);
+    // The fixtures are real: every positive as SQL (its escapes are how it reads in a TypeScript string) compiles over sessions.
+    const db: Database.Database = createFullTestDb();
+    try {
+      const unprepared = positives.map((sql) => sql.replace(/\\(["'`])/g, "$1")).filter((sql) => {
+        try { db.prepare(sql); return false; } catch { return true; }
+      });
+      expect(unprepared).toEqual([]);
+    } finally { db.close(); }
   });
 
   it("control: the same instrument finds the registry's own sessions SQL", () => {
