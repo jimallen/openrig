@@ -12,9 +12,14 @@
 // So the bound on a `working` read is the terminal's own state, not an age: status_ms is a change time, not a heartbeat, and it
 // does not move during exactly the long silent call this rung exists to cover.
 //
+// Which terminal (verify-qa F1, F2 on 44dcec1e9): only the one the seat's CURRENT binding names. The binding must be an hc
+// attachment, its terminal address is the view's key, and that terminal must be this seat's by name AND label (isSeatTerminal,
+// the rule HcLifecycle uses). A seat bound to tmux never reads hc, even when hc still holds a finished record of the seat (hc keeps
+// finished records until terminal.rm), and a terminal with the seat's name but another seat's label is not this seat's.
+//
 // The rules, mirroring the pi sidecar rung (runner-self-report.ts):
-//   - no terminal for the seat in the view (a tmux-hosted Codex, no core, a seat not yet listed) is null: the rung has not
-//     answered and cannot retract the last answer;
+//   - no such terminal (a tmux-bound Codex, no core, no binding, a seat not yet listed) is null: the rung has not answered and
+//     cannot retract the last answer;
 //   - a terminal that is no longer live is an explicit `unknown` with a fresh seq, which DOES retract a stale `working`;
 //   - a live terminal that has not reported a status yet is null (hooks and sampling decide);
 //   - working → working; idle or done → idle-at-prompt; blocked → working with needs-input count 1 (the turn is open and a
@@ -22,21 +27,22 @@
 // Every answer from a live, reporting terminal carries its needs-input count, so leaving `blocked` is an observed clear.
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
 import type { HcView, HcViewTerminal } from "./hc-core-watch.js";
-import { hcTerminalName } from "./hc-seat.js";
+import { isSeatTerminal, SEAT_LABEL } from "./hc-seat.js";
 
 export const CODEX_HC_STATUS_SOURCE_ID = "codex:hc-status";
 
-/** The seat's terminal in the view: the one named for the seat, a live one before a finished one, then the newest. */
-export function codexSeatTerminal(view: HcView, sessionName: string): HcViewTerminal | null {
-  const name = hcTerminalName(sessionName);
-  let best: HcViewTerminal | null = null;
-  for (const terminal of view.terminals.values()) {
-    if (terminal.name !== name) continue;
-    if (!best) { best = terminal; continue; }
-    const live = terminal.state === "live", bestLive = best.state === "live";
-    if (live !== bestLive ? live : terminal.created_ms > best.created_ms) best = terminal;
-  }
-  return best;
+/** What the reader needs of the seat's current binding: how it is attached, and (for hc) its terminal's address. */
+export interface CodexSeatBinding {
+  attachmentType: string;
+  terminalAddress: string | null;
+}
+
+/** The seat's terminal in the view: the one its current hc binding names, and only when it is this seat's (name and label). */
+export function codexSeatTerminal(view: HcView, sessionName: string, binding: CodexSeatBinding | null): HcViewTerminal | null {
+  if (binding?.attachmentType !== "hc" || !binding.terminalAddress) return null;
+  const terminal = view.terminals.get(binding.terminalAddress);
+  if (!terminal || !isSeatTerminal(terminal) || terminal.labels[SEAT_LABEL] !== sessionName) return null;
+  return terminal;
 }
 
 export function readCodexHcSelfReportEvidence(input: {
@@ -71,11 +77,15 @@ export function readCodexHcSelfReportEvidence(input: {
   }
 }
 
-/** The Codex reader the daemon's self-report dispatch calls: it closes over the watch's view, so it imports no watch. */
-export function createCodexHcSelfReportReader(view: () => HcView): (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null {
+/** The Codex reader the daemon's self-report dispatch calls: it closes over the watch's view and the seat's current binding, so it
+ *  imports neither the watch nor the store. */
+export function createCodexHcSelfReportReader(
+  view: () => HcView,
+  bindingOf: (seatNodeId: string) => CodexSeatBinding | null,
+): (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null {
   return (sessionName, seatNodeId, nowMs) => {
     let terminal: HcViewTerminal | null;
-    try { terminal = codexSeatTerminal(view(), sessionName); } catch { return null; }
+    try { terminal = codexSeatTerminal(view(), sessionName, bindingOf(seatNodeId)); } catch { return null; }
     return readCodexHcSelfReportEvidence({ terminal, sessionName, seatNodeId, nowMs });
   };
 }

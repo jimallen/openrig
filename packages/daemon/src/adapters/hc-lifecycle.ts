@@ -4,7 +4,7 @@ import { refusedLaunch } from "./hc-launch-refusal.js";
 import { SPACE_LABEL, TAB_LABEL } from "./hc-placement.js";
 import { placementNamesOf, withoutAppOwnedLabels } from "./hc-placement-carry.js";
 import type { PlacementNameRestorer } from "./hc-placement-names.js";
-import { SEAT_LABEL, hcTerminalName, seatEnvironment, type SeatLaunchRecords } from "./hc-seat.js";
+import { SEAT_LABEL, hcTerminalName, isSeatTerminal, seatEnvironment, type SeatLaunchRecords } from "./hc-seat.js";
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import type { SeatLaunchHints, TmuxResult } from "./tmux.js";
 
@@ -29,12 +29,6 @@ export interface HcLifecycleOptions {
   launches?: SeatLaunchRecords;
   /** OF-281: puts the old terminal's Herdr space and tab names back after the run. Absent: names are not restored (no app port). */
   placementNames?: PlacementNameRestorer;
-}
-
-/** A terminal that is a seat's: it carries the seat label and the name that seat's terminal has, so a label alone is not enough. */
-function isSeatTerminal(terminal: HcTerminal): boolean {
-  const seat = terminal.labels[SEAT_LABEL];
-  return !!seat && terminal.name === hcTerminalName(seat);
 }
 
 /** The metadata probe's own terminal for this name (createProbeSession). */

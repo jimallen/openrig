@@ -32,12 +32,13 @@ describe.skipIf(!findHc())("a Codex seat's self-report read from a real HcCoreWa
   let scratch: HcScratch;
   let watch: HcCoreWatch;
   let read: (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null;
+  let boundAddress: string | null = null; // the seat's binding names the terminal hc made for it
 
   beforeAll(async () => {
     scratch = startHcScratch();
     watch = new HcCoreWatch({ socketPath: scratch.socketPath });
     await watch.start();
-    read = createCodexHcSelfReportReader(() => watch.view());
+    read = createCodexHcSelfReportReader(() => watch.view(), () => ({ attachmentType: "hc", terminalAddress: boundAddress }));
   }, 60_000);
   afterAll(() => { watch?.stop(); scratch?.cleanup(); });
 
@@ -59,10 +60,11 @@ setInterval(() => {
 }, 50);\n`);
     const setState = (s: string) => fs.appendFileSync(control, `${s}\n`);
     setState("idle");
-    await scratch.client().call("terminal.run", {
+    const started = await scratch.client().call<{ address: string }>("terminal.run", {
       argv: [process.execPath, path.join(dir, "fake-codex.cjs")], name: hcTerminalName(SEAT), cwd: dir,
       env: { PATH: path.dirname(process.execPath) }, labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true,
     });
+    boundAddress = started.address;
 
     const now = () => Date.now();
     const idle = await until(() => read(SEAT, "node-1", now()), (e) => e?.activity === "idle-at-prompt", "idle from the view");
@@ -83,7 +85,7 @@ setInterval(() => {
     const gone = await until(() => read(SEAT, "node-1", now()), (e) => e?.activity === "unknown", "the finished terminal as unknown");
     expect(gone!.needsInput).toEqual({ count: 0, reason: null });
 
-    // A seat with no terminal in the view is no answer.
+    // Another seat bound to this same terminal is not answered by it: the terminal's label names SEAT.
     expect(read("someone-else@oqvx", "node-2", now())).toBeNull();
   }, 90_000);
 });

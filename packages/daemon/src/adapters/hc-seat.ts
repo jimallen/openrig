@@ -10,6 +10,13 @@ export function hcTerminalName(seat: string): string {
   return `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 }
 
+/** A terminal that is a seat's: it carries the seat label and the name that seat's terminal has, so a label alone is not enough
+ *  (and, workspaces-oqvx verify-qa F1, neither is a name alone). */
+export function isSeatTerminal(terminal: { name?: string | null; labels: Record<string, string> }): boolean {
+  const seat = terminal.labels[SEAT_LABEL];
+  return !!seat && terminal.name === hcTerminalName(seat);
+}
+
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 /** Set by a host the daemon may sit inside; hc sets its own for the seat. */
 const HOST_ENV_KEYS = ["TMUX", "TMUX_PANE"];

@@ -10,7 +10,7 @@ import { HOOK_AUTHORITY_WINDOW_MS } from "../src/domain/seat-activity-service.js
 import type { ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { createSeatSelfReportReader } from "../src/adapters/runner-self-report.js";
 import {
-  CODEX_HC_STATUS_SOURCE_ID, codexSeatTerminal, createCodexHcSelfReportReader, readCodexHcSelfReportEvidence,
+  CODEX_HC_STATUS_SOURCE_ID, codexSeatTerminal, createCodexHcSelfReportReader, readCodexHcSelfReportEvidence, type CodexSeatBinding,
 } from "../src/adapters/codex-hc-self-report.js";
 import type { HcView, HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
@@ -18,7 +18,7 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 const SEAT = "node-codex-hc-1";
 const NAME = "build-impl@openrig";
 
-function seatDb(runtime: string): Database.Database {
+function seatDb(runtime: string, attachment = "hc"): Database.Database {
   const db = new Database(":memory:");
   db.exec(`
     CREATE TABLE nodes (id TEXT PRIMARY KEY, runtime TEXT);
@@ -27,7 +27,7 @@ function seatDb(runtime: string): Database.Database {
   `);
   db.prepare("INSERT INTO nodes (id, runtime) VALUES (?, ?)").run(SEAT, runtime);
   db.prepare("INSERT INTO sessions (node_id, session_name, status) VALUES (?, ?, 'running')").run(SEAT, NAME);
-  db.prepare("INSERT INTO bindings (node_id, attachment_type) VALUES (?, 'hc')").run(SEAT);
+  db.prepare("INSERT INTO bindings (node_id, attachment_type) VALUES (?, ?)").run(SEAT, attachment);
   return db;
 }
 
@@ -44,15 +44,15 @@ function viewOf(...terminals: HcViewTerminal[]): HcView {
   return { seq: 1, terminals: new Map(terminals.map((t) => [t.address, t])), stale: new Set() };
 }
 
-/** The real service and the real dispatch; `view` is what the watch currently holds. */
-function harness(runtime = "codex") {
+/** The real service and the real dispatch; `view` is what the watch currently holds, `binding` the seat's current binding. */
+function harness(runtime = "codex", opts: { windowActivity?: (nowMs: number) => number } = {}) {
   const clock = { now: 5_000_000 };
-  const state: { view: HcView } = { view: viewOf() };
+  const state: { view: HcView; binding: CodexSeatBinding | null } = { view: viewOf(), binding: { attachmentType: "hc", terminalAddress: "t-0001" } };
   const claude = vi.fn((): ActivityEvidence | null => null);
   const svc = new SeatActivityService({
     tmux: {
       readSessionWindowSnapshot: () => Promise.resolve({ at: clock.now, sessions: new Set([NAME]),
-        activity: new Map<string, number>(), targets: new Map([[NAME, NAME]]) }),
+        activity: new Map<string, number>(opts.windowActivity ? [[NAME, opts.windowActivity(clock.now)]] : []), targets: new Map([[NAME, NAME]]) }),
       readPaneLastActivity: () => Promise.resolve(null),
     },
     defaultWindowSeconds: 3,
@@ -62,11 +62,11 @@ function harness(runtime = "codex") {
       runtimeOf: () => runtime,
       readFile: () => { throw new Error("no sidecar for a codex seat"); },
       claude,
-      codex: createCodexHcSelfReportReader(() => state.view),
+      codex: createCodexHcSelfReportReader(() => state.view, () => state.binding),
       now: () => clock.now,
     }),
   });
-  return { svc, db: seatDb(runtime), clock, state, claude };
+  return { svc, db: seatDb(runtime, state.binding?.attachmentType ?? "tmux"), clock, state, claude };
 }
 
 describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung", () => {
@@ -146,14 +146,72 @@ describe("workspaces-oqvx: a Codex hc seat's own status is its self-report rung"
   });
 });
 
+describe("workspaces-oqvx (verify-qa F1, F2): only the seat's own, currently bound hc terminal answers", () => {
+  const foreign = (over: Partial<HcViewTerminal> = {}) => terminal({ labels: { "openrig.seat": "different-hc-seat@rig-b" }, ...over });
+
+  it("RED F1: a terminal with the seat's terminal name but another seat's label is not this seat's: no answer", async () => {
+    const { svc, db, clock, state } = harness();
+    state.view = viewOf(foreign({ status: { state: "working", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(svc.getSeatState(SEAT)!.decidedBy).toBeNull();
+  });
+
+  it("RED F2: a tmux-bound Codex seat is decided by its own window sample, never by an hc record of another seat with its name", async () => {
+    const { svc, db, clock, state } = harness("codex", { windowActivity: (now) => now / 1000 - 10 }); // silent past the 3 s window
+    state.binding = { attachmentType: "tmux", terminalAddress: null };
+    state.view = viewOf(foreign({ status: { state: "working", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    const s = svc.getSeatState(SEAT)!;
+    expect(s.decidedBy).toBe("window-sampling");
+    expect(s.activity).toBe("idle-at-prompt");
+  });
+
+  it("RED F2: a tmux-bound Codex seat ignores a finished hc record that carries its own label (hc keeps it until terminal.rm)", async () => {
+    const { svc, db, state } = harness("codex", { windowActivity: (now) => now / 1000 - 10 });
+    state.binding = { attachmentType: "tmux", terminalAddress: null };
+    state.view = viewOf(terminal({ address: "t-old-hc", state: "finished", status: null, finished_ms: 4_990_000 }));
+    await svc.pollAllRunningTmuxSeats(db);
+    const s = svc.getSeatState(SEAT)!;
+    expect(s.decidedBy).toBe("window-sampling");
+    expect(s.activity).toBe("idle-at-prompt");
+  });
+
+  it("RED F2: an hc-bound seat reads only the terminal its binding names, not another record of the same seat", async () => {
+    const { svc, db, clock, state } = harness();
+    state.binding = { attachmentType: "hc", terminalAddress: "t-current" };
+    state.view = viewOf(terminal({ address: "t-previous", status: { state: "working", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(svc.getSeatState(SEAT)!.decidedBy).toBeNull();
+  });
+
+  it("control: the bound terminal, named and labelled for the seat, answers", async () => {
+    const { svc, db, clock, state } = harness();
+    state.binding = { attachmentType: "hc", terminalAddress: "t-current" };
+    state.view = viewOf(terminal({ address: "t-previous", status: { state: "idle", kind: null } }),
+      terminal({ address: "t-current", status: { state: "working", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    const s = svc.getSeatState(SEAT)!;
+    expect(s.decidedBy).toBe("self-report");
+    expect(s.activity).toBe("working");
+  });
+
+  it("control: a seat with no binding row has no hc answer", () => {
+    const read = createCodexHcSelfReportReader(() => viewOf(terminal({ status: { state: "working", kind: null } })), () => null);
+    expect(read(NAME, SEAT, 1)).toBeNull();
+  });
+});
+
 describe("workspaces-oqvx: the daemon wires the Codex reader to its own hc watch", () => {
   // createDaemon on a real core is covered by the real-core suites; this pins the one composition line that hands the
   // watch's view to the Codex reader, so a startup edit cannot leave Codex hc seats unknown again unnoticed.
-  it("startup.ts passes the watch's view to createCodexHcSelfReportReader inside the self-report reader", () => {
+  it("startup.ts passes the watch's view and the seat's current binding to createCodexHcSelfReportReader", () => {
     const startup = fs.readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
     const reader = startup.slice(startup.indexOf("selfReportReader: createSeatSelfReportReader({"));
     const block = reader.slice(0, reader.indexOf("\n    }),\n"));
-    expect(block).toContain("      ...(hcCoreWatch ? { codex: createCodexHcSelfReportReader(() => hcCoreWatch.view()) } : {}),");
+    expect(block).toContain("      ...(hcCoreWatch ? { codex: createCodexHcSelfReportReader(() => hcCoreWatch.view(), (seatNodeId) => {\n");
+    expect(block).toContain("        const row = seatBindingQuery.get(seatNodeId);\n");
+    expect(block).toContain("        return row ? { attachmentType: row.attachment_type, terminalAddress: row.terminal_address } : null;\n");
+    expect(startup).toContain(`"SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?"`);
   });
 });
 
@@ -182,13 +240,20 @@ describe("workspaces-oqvx: the adapter's translation of one hc terminal", () => 
     expect(read(terminal({ state: "finished", status: null, finished_ms: 7_000_000 }))!.observedAt).toBe(new Date(7_000_000).toISOString());
   });
 
-  it("the seat's terminal is the one named for the seat, a live one before a finished one", () => {
-    const old = terminal({ address: "t-old", state: "finished", created_ms: 5, status: null });
-    const live = terminal({ address: "t-new", state: "live", created_ms: 1 });
-    const other = terminal({ address: "t-other", name: hcTerminalName("someone-else@openrig"), created_ms: 9 });
-    expect(codexSeatTerminal(viewOf(old, live, other), NAME)?.address).toBe("t-new");
-    expect(codexSeatTerminal(viewOf(other), NAME)).toBeNull();
-    const newer = terminal({ address: "t-newer", state: "finished", created_ms: 8, status: null });
-    expect(codexSeatTerminal(viewOf(old, newer), NAME)?.address).toBe("t-newer");
+  it("the seat's terminal is the one its hc binding names, and only when it is this seat's by name and label", () => {
+    const hc = (address: string): CodexSeatBinding => ({ attachmentType: "hc", terminalAddress: address });
+    const mine = terminal({ address: "t-mine" });
+    const nameOnly = terminal({ address: "t-name-only", labels: { "openrig.seat": "someone-else@openrig" } });
+    const labelOnly = terminal({ address: "t-label-only", name: hcTerminalName("someone-else@openrig") });
+    const otherSeat = terminal({ address: "t-other-seat", name: hcTerminalName("someone-else@openrig"), labels: { "openrig.seat": "someone-else@openrig" } });
+    const view = viewOf(mine, nameOnly, labelOnly, otherSeat);
+    expect(codexSeatTerminal(view, NAME, hc("t-mine"))?.address).toBe("t-mine");
+    expect(codexSeatTerminal(view, NAME, hc("t-name-only")), "the name alone is not the seat's").toBeNull();
+    expect(codexSeatTerminal(view, NAME, hc("t-label-only")), "the label alone is not the seat's").toBeNull();
+    expect(codexSeatTerminal(view, NAME, hc("t-other-seat")), "another seat's own terminal, bound here by mistake").toBeNull();
+    expect(codexSeatTerminal(view, NAME, hc("t-gone")), "an address the view does not hold").toBeNull();
+    expect(codexSeatTerminal(view, NAME, { attachmentType: "tmux", terminalAddress: "t-mine" }), "a tmux binding never reads hc").toBeNull();
+    expect(codexSeatTerminal(view, NAME, { attachmentType: "hc", terminalAddress: null })).toBeNull();
+    expect(codexSeatTerminal(view, NAME, null)).toBeNull();
   });
 });

@@ -609,6 +609,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // AgentSpec.profile.activity is currently inert (the poller uses the
   // global default; per-seat windows are not wired to the live poll).
   const seatRuntimeQuery = db.prepare<[string], { runtime: string | null }>("SELECT runtime FROM nodes WHERE id = ?");
+  // workspaces-oqvx: a Codex seat reads hc status only through the terminal its current binding names.
+  const seatBindingQuery = db.prepare<[string], { attachment_type: string; terminal_address: string | null }>(
+    "SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?");
   const seatActivityService = new SeatActivityService({
     tmux: tmuxAdapter,
     defaultWindowSeconds: 3,
@@ -625,7 +628,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         return readClaudeSelfReportEvidence({ sessionsDir, sessionName, seatNodeId });
       },
       // workspaces-oqvx: a Codex seat's own hc status, read from the watch's view (no RPC). No hc core: no answer.
-      ...(hcCoreWatch ? { codex: createCodexHcSelfReportReader(() => hcCoreWatch.view()) } : {}),
+      ...(hcCoreWatch ? { codex: createCodexHcSelfReportReader(() => hcCoreWatch.view(), (seatNodeId) => {
+        const row = seatBindingQuery.get(seatNodeId);
+        return row ? { attachmentType: row.attachment_type, terminalAddress: row.terminal_address } : null;
+      }) } : {}),
     }),
   });
   // 5b82324b — the STRUCTURAL activity cache (sibling of SeatActivityService). Captures pane TEXT once
