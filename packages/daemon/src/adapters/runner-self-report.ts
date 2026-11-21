@@ -6,12 +6,18 @@
 //
 // A sidecar that exists but is no answer (the runner exited, is not ready, its launch is still pending, or its alive tick
 // stopped: a runner that died without an `exited` record or hung, inside a terminal that stays live) is reported as
-// activity `unknown` with a fresh seq. Returning null there would leave the rung's LAST answer standing, so a dead runner's
-// "working" would outlive it. No sidecar, an unreadable one, or one from a runner too old to publish `busy` is null: the rung
-// has not answered.
+// activity `unknown` with a fresh seq, so the rung's last answer is replaced at once. No sidecar, an unreadable one, or one
+// from a runner too old to publish `busy` or `aliveAt` (before OF-88 / OF-119) is null: the rung has not answered. A null
+// cannot retract the last answer, so every answer carries its own bound (staleAfterMs = the alive window from the runner's
+// write): a sidecar that vanishes or stops parsing after a busy read lets "working" expire 180 s after the runner wrote it.
+// A sidecar with no `aliveAt` is no evidence that the runner lives (piSidecarAlive believes it, for the OF-88 question
+// frame; this rung does not), so the seat's hooks decide. The seq is the read clock, kept strictly increasing per seat by
+// createSeatSelfReportReader: a wall clock stepped back must not get the reader's newer answer dropped as stale.
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
 import nodePath from "node:path";
-import { parsePiRunnerState, piLaunchPending, piSeatPaths, piSidecarAlive, type PiRunnerState } from "./pi-runner-protocol.js";
+import {
+  parsePiRunnerState, PI_SIDECAR_ALIVE_WINDOW_MS, piLaunchPending, piSeatPaths, piSidecarAlive, type PiRunnerState,
+} from "./pi-runner-protocol.js";
 
 /** The runtimes whose seats publish a pi-runner sidecar. */
 export const PI_RUNNER_RUNTIMES: ReadonlySet<string> = new Set(["pi", "omp"]);
@@ -37,11 +43,15 @@ export function readPiRunnerSelfReportEvidence(input: {
   const noAnswer = (): ActivityEvidence => ({
     ...base, seq: input.nowMs, observedAt: new Date(input.nowMs).toISOString(), activity: "unknown",
   });
-  if (state.exited || !state.ready || piLaunchPending(state) || !piSidecarAlive(state, input.nowMs)) return noAnswer();
-  if (typeof state.busy !== "boolean") return null; // a runner older than OF-88 publishes no busy: the rung is silent
-  const at = Date.parse(state.aliveAt ?? state.updatedAt);
-  if (!Number.isFinite(at)) return noAnswer();
-  return { ...base, seq: input.nowMs, observedAt: new Date(at).toISOString(), activity: state.busy ? "working" : "idle-at-prompt" };
+  if (state.exited || !state.ready || piLaunchPending(state)) return noAnswer();
+  // A runner older than OF-88 publishes no busy, one older than OF-119 no alive tick: either way the rung is silent.
+  if (typeof state.busy !== "boolean" || state.aliveAt === undefined) return null;
+  if (!piSidecarAlive(state, input.nowMs)) return noAnswer();
+  const at = Date.parse(state.aliveAt);
+  return {
+    ...base, seq: input.nowMs, observedAt: new Date(at).toISOString(), activity: state.busy ? "working" : "idle-at-prompt",
+    staleAfterMs: PI_SIDECAR_ALIVE_WINDOW_MS,
+  };
 }
 
 /** The daemon's one self-report reader (SeatActivityService's selfReportReader): a pi or omp seat reads its runner's sidecar
@@ -55,12 +65,18 @@ export function createSeatSelfReportReader(deps: {
   now?: () => number;
 }): (sessionName: string, seatNodeId: string) => ActivityEvidence | null {
   const now = deps.now ?? Date.now;
+  const lastSeq = new Map<string, number>(); // per seat: strictly increasing, whatever the wall clock does
   return (sessionName, seatNodeId) => {
     const runtime = deps.runtimeOf(seatNodeId);
     if (runtime === null || !PI_RUNNER_RUNTIMES.has(runtime)) return deps.claude(sessionName, seatNodeId);
     const { runnerStatePath } = piSeatPaths(nodePath.join(deps.openrigHome, "state", runtime), sessionName);
     let state: PiRunnerState | null;
     try { state = parsePiRunnerState(deps.readFile(runnerStatePath)); } catch { state = null; }
-    return readPiRunnerSelfReportEvidence({ state, runtime, sessionName, seatNodeId, nowMs: now() });
+    const evd = readPiRunnerSelfReportEvidence({ state, runtime, sessionName, seatNodeId, nowMs: now() });
+    if (!evd) return null;
+    const key = `${evd.sourceId}\0${seatNodeId}\0${sessionName}`;
+    const seq = Math.max(evd.seq, (lastSeq.get(key) ?? 0) + 1);
+    lastSeq.set(key, seq);
+    return { ...evd, seq };
   };
 }

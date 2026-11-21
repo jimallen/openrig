@@ -157,7 +157,7 @@ export class SeatActivityService {
     const seat = this.ladder.get(seatNodeId);
     if (!seat?.inventory?.rungs.some((r) => r.rung === "self-report")) return;
     const evd = this.selfReportReader(paneId, seatNodeId);
-    if (evd) this.reportEvidence(evd); // null = unreadable ⇒ the rung simply stales
+    if (evd) this.reportEvidence(evd); // null = no answer this read: the last one stands until its own bound, if any
   }
 
   /**
@@ -503,7 +503,8 @@ export class SeatActivityService {
 
   /** The raw ladder decision for working/idle: highest authoritative rung with usable,
    *  in-window evidence. Hook evidence is TIME-BOUNDED (the one rung that does not
-   *  self-date its lifecycle) — expired hook evidence falls through, never errors. */
+   *  self-date its lifecycle) — expired hook evidence falls through, never errors. Evidence
+   *  that states its own bound (staleAfterMs) falls through the same way once past it. */
   private rawCandidate(seat: SeatLadderState, opts: { excludeRung?: EvidenceRungId } = {}): ActivityEvidence | null {
     const nowMs = this.now().getTime();
     for (const rung of EVIDENCE_RUNG_RANK) {
@@ -512,6 +513,7 @@ export class SeatActivityService {
       const evd = this.latestByRung(seat, rung, "activity");
       if (!evd || evd.activity === undefined) continue;
       if (rung === "lifecycle-hooks" && nowMs - Date.parse(evd.observedAt) > HOOK_AUTHORITY_WINDOW_MS) continue;
+      if (evd.staleAfterMs !== undefined && nowMs - Date.parse(evd.observedAt) > evd.staleAfterMs) continue;
       return evd;
     }
     return null;

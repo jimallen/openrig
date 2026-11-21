@@ -140,7 +140,7 @@ describe("workspaces-adn: readPiRunnerSelfReportEvidence, the pi/omp runner side
   it("busy and idle, self-dated by the runner's last write, seq the read clock", () => {
     const working = read(sidecarOf(true, NOW - 2_000))!;
     expect(working).toMatchObject({ rung: "self-report", sourceId: "pi:runner-sidecar", activity: "working", seq: NOW,
-      observedAt: new Date(NOW - 2_000).toISOString() });
+      observedAt: new Date(NOW - 2_000).toISOString(), staleAfterMs: 180_000 });
     expect(read(sidecarOf(false, NOW - 2_000))!.activity).toBe("idle-at-prompt");
   });
 
@@ -157,9 +157,10 @@ describe("workspaces-adn: readPiRunnerSelfReportEvidence, the pi/omp runner side
     }
   });
 
-  it("no sidecar, or one from a runner too old to publish busy, is no evidence at all", () => {
+  it("no sidecar, or one from a runner too old to publish busy or aliveAt, is no evidence at all", () => {
     expect(read(null)).toBeNull();
     expect(read({ ready: true, updatedAt: new Date(NOW).toISOString() })).toBeNull();
+    expect(read({ ready: true, updatedAt: new Date(NOW).toISOString(), busy: true })).toBeNull();
   });
 });
 
@@ -194,5 +195,72 @@ describe("workspaces-adn: createSeatSelfReportReader routes each seat to its run
       expect(r.claude).toEqual([NAME]);
       expect(r.read).toEqual([]);
     }
+  });
+});
+
+/** A pi seat on an hc terminal read through the production reader (createSeatSelfReportReader): `file` is what reading
+ *  runner-state.json returns as the clock stands, or throws (missing / unreadable). */
+function piReaderHarness(file: (nowMs: number) => string) {
+  const clock = { now: 5_000_000 };
+  const svc = new SeatActivityService({
+    tmux: {
+      readSessionWindowSnapshot: () => Promise.resolve({ at: clock.now, sessions: new Set([NAME]),
+        activity: new Map<string, number>(), targets: new Map([[NAME, NAME]]) }),
+      readPaneLastActivity: () => Promise.resolve(null),
+    },
+    defaultWindowSeconds: 3,
+    now: () => new Date(clock.now),
+    selfReportReader: createSeatSelfReportReader({ openrigHome: "/home/x/.openrig", runtimeOf: () => "pi",
+      readFile: () => file(clock.now), claude: () => null, now: () => clock.now }),
+  });
+  return { svc, db: seatDb("pi"), clock };
+}
+
+describe("workspaces-adn review: a dead or stale pi runner never keeps a seat working", () => {
+  it("a sidecar that goes missing or unreadable after a busy reading: the last answer expires 180 s after the runner wrote it", async () => {
+    for (const lost of ["missing", "unparseable"] as const) {
+      const lastWrite = 5_000_000;
+      let readable = true;
+      const { svc, db, clock } = piReaderHarness(() => {
+        if (readable) return JSON.stringify(sidecarOf(true, lastWrite));
+        if (lost === "missing") throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+        return "{ not json";
+      });
+      await svc.pollAllRunningTmuxSeats(db);
+      expect(svc.getSeatState(SEAT)!.activity, lost).toBe("working");
+      readable = false;
+      clock.now = lastWrite + 179_000; // still inside the runner's alive window: the answer stands
+      await svc.pollAllRunningTmuxSeats(db);
+      expect(svc.getSeatState(SEAT)!.activity, lost).toBe("working");
+      clock.now = lastWrite + 181_000;
+      await svc.pollAllRunningTmuxSeats(db);
+      const s = svc.getSeatState(SEAT)!;
+      expect(s.activity, lost).toBe("unknown");
+      expect(s.decidedBy, lost).not.toBe("self-report");
+    }
+  });
+
+  it("a sidecar with no aliveAt (a runner older than OF-119) is no evidence of liveness: the runner's hooks decide", async () => {
+    const { svc, db, clock } = piReaderHarness((now) => JSON.stringify({ ready: true, updatedAt: new Date(now).toISOString(), busy: true }));
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+    svc.reportEvidence(hook("pi", 1, clock.now, { activity: "idle-at-prompt", needsInput: { count: 0, reason: null } }));
+    const s = svc.getSeatState(SEAT)!;
+    expect(s.activity).toBe("idle-at-prompt");
+    expect(s.decidedBy).toBe("lifecycle-hooks");
+    clock.now += 181_000;
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+  });
+
+  it("the reader's unknown is kept after the wall clock steps back an hour: its seq is monotonic, not the clock", async () => {
+    const lastWrite = 5_000_000 + 3_600_000;
+    const { svc, db, clock } = piReaderHarness(() => JSON.stringify(sidecarOf(true, lastWrite)));
+    clock.now = lastWrite;
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(svc.getSeatState(SEAT)!.activity).toBe("working");
+    clock.now = lastWrite - 3_600_000; // the runner's aliveAt is now an hour in the future: no answer
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
   });
 });

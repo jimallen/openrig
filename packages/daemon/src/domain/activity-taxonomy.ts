@@ -122,6 +122,9 @@ export interface ActivityEvidence {
   observedAt: string;
   activity?: ActivityValue;
   needsInput?: NeedsInput;
+  /** How long after `observedAt` this evidence may still decide working/idle. Absent: until the source replaces it.
+   *  A source whose producer can die without a last word sets it (workspaces-adn: the pi runner's sidecar). */
+  staleAfterMs?: number;
 }
 
 /** A visible rung-health transition (AM-1): arbitration can never make a silently-dead
