@@ -28,7 +28,7 @@ import { parse as parseYaml } from "yaml";
 import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-attach.js";
 import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/helpers/hc-scratch.js";
 import { prepareHermeticEnv } from "../../../daemon/test/helpers/hermetic-env.js";
-import { runRig, spawnScenarioDaemon, type ScenarioDaemon } from "../../../daemon/test/helpers/scenario-daemon.js";
+import { runRig, spawnScenarioDaemon, type RigResult, type ScenarioDaemon } from "../../../daemon/test/helpers/scenario-daemon.js";
 import { waitBound, waitTimedOut } from "../../../daemon/test/helpers/wait-timeout.js";
 
 /** The shipped `rig` (the built CLI): what `rig tui` and the daemon run from. */
@@ -324,7 +324,9 @@ function stageFixture(name: string, dest: string): string {
  * `attentionNodes` (code attention_required) and no `nodes`. That path leaves a failed seat out of attentionNodes, so the list alone
  * cannot say every other seat is fine: the shape is accepted only when its seats, `members` and `roster` (every `<pod>.<member>` of
  * the staged topology) are one and the same set, i.e. every seat was given a script and every one needs attention. A response
- * carrying both shapes, or neither, is a failed start.
+ * carrying both shapes, or neither, is a failed start. And (verify-sec, q6h1 review; CoS ruling) import_rig must be the answer's
+ * SOLE blocked stage and every other stage "ok": another blocked or failed stage (verify_runtimes' runtime_missing, say) is a
+ * startup failure of its own, never read as started.
  */
 export function onlyStagedBlocked(stdout: string, members: readonly string[], roster: readonly string[]): boolean {
   if (members.length === 0) return false;
@@ -333,6 +335,8 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
   if (!isRecord(parsed) || parsed.status !== "partial" || !Array.isArray(parsed.stages)) return false;
   const nodes: unknown[] = [];
   const allAttention: unknown[] = [];
+  let attentionStages = 0;
+  let othersOk = true;
   for (const stage of parsed.stages) {
     if (!isRecord(stage)) return false;
     if (stage.status === "failed") return false;
@@ -340,19 +344,28 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
     const detailNodes: unknown = detail?.nodes;
     const attentionNodes: unknown = detail?.attentionNodes;
     if (Array.isArray(detailNodes)) { const list: readonly unknown[] = detailNodes; nodes.push(...list); }
-    else if (stage.status === "blocked" && detail?.code === "attention_required" && Array.isArray(attentionNodes)) {
+    else if (stage.stage === "import_rig" && stage.status === "blocked" && detail?.code === "attention_required" && Array.isArray(attentionNodes)) {
       const list: readonly unknown[] = attentionNodes;
       allAttention.push(...list);
+      attentionStages += 1;
+      continue;
     }
+    if (stage.status !== "ok") othersOk = false;
   }
   if (allAttention.length > 0) {
-    if (nodes.length > 0) return false;
+    if (nodes.length > 0 || attentionStages !== 1 || !othersOk) return false;
     // A seat with no string id reads "?", which no member is; members is not empty (above), so neither is a matching roster.
     const ids = allAttention.map((n) => (isRecord(n) && typeof n.logicalId === "string" ? n.logicalId : "?"));
     const same = (a: readonly string[], b: readonly string[]): boolean => [...a].sort().join("\n") === [...b].sort().join("\n");
     return same(ids, members) && same(members, roster);
   }
   return launchesAsStaged(nodes.map((n) => (isRecord(n) ? { logicalId: n.logicalId, status: n.status } : null)), members, false);
+}
+
+/** workspaces-q6h1: whether startTuiHarness reads a `rig up` answer as started: a clean exit, or exactly what the staged scripts
+ *  ask for (onlyStagedBlocked), judged against the whole roster of the spec it staged, never only the scripted members. */
+export function upAsStaged(up: Pick<RigResult, "code" | "stdout">, members: readonly string[], stagedSpec: string): boolean {
+  return up.code === 0 || onlyStagedBlocked(up.stdout, members, topologyRoster(stagedSpec));
 }
 
 /** workspaces-q6h1: every seat of a topology spec, as `<pod>.<member>` (the ids rig up reports), in spec order. */
@@ -519,7 +532,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       const bound = waitBound(RIG_UP_MS);
       const up = await runRig(["up", stagedSpec, "--json", "--yes"], daemon.readEnv, RIG_BIN, bound.ms, seats);
       const members = staged.map(([member]) => member);
-      let started = up.code === 0 || onlyStagedBlocked(up.stdout, members, topologyRoster(stagedSpec));
+      let started = upAsStaged(up, members, stagedSpec);
       rigUpJudgedBy = "cli";
       let settledLast = "";
       if (!started && UP_STILL_IN_PROGRESS.test(`${up.stdout}${up.stderr}`)) {

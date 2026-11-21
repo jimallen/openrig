@@ -13,7 +13,7 @@ import {
   canRunTuiHarness, checkFixtureSource, checkFixtureTopology, checkProcessCensus, FIXTURE_ROOT, HARNESS_LABEL, launchesAsStaged,
   onlyStagedBlocked,
   processesCarrying, startTuiHarness,
-  topologyRoster,
+  topologyRoster, upAsStaged,
   STOP_MS, stopHarnesses, TuiHarnessRefused, type StartTuiHarnessOptions, type TuiHarness,
 } from "./helpers/tui-harness.js";
 
@@ -332,12 +332,34 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
       { stage: "other", status: "ok", detail: { nodes: [{ logicalId: "dev.fine", status: "launched" }] } },
     ] }), all, all), "both shapes in one answer").toBe(false);
     expect(onlyStagedBlocked(shape(all), all, []), "no roster").toBe(false);
+    // verify-sec (q6h1 review), CoS ruling: import_rig is the answer's SOLE blocked stage and every other stage is "ok".
+    const attention = { stage: "import_rig", status: "blocked", detail: { code: "attention_required", attentionNodes: all.map((logicalId) => ({ logicalId })) } };
+    const answer = (...stages: unknown[]): string => JSON.stringify({ status: "partial", stages });
+    expect(onlyStagedBlocked(answer({ stage: "resolve_spec", status: "ok", detail: {} }, attention), all, all), "positive control: an ok stage beside it").toBe(true);
+    expect(onlyStagedBlocked(answer(attention, { stage: "verify_runtimes", status: "blocked", detail: { code: "runtime_missing" } }), all, all),
+      "another blocked stage (a missing runtime) beside it").toBe(false);
+    expect(onlyStagedBlocked(answer({ stage: "probe_requirements", status: "skipped", detail: {} }, attention), all, all), "a skipped stage beside it").toBe(false);
+    expect(onlyStagedBlocked(answer({ ...attention, stage: "verify_runtimes" }), all, all), "the attention shape on a stage that is not import_rig").toBe(false);
+    expect(onlyStagedBlocked(answer(attention, attention), all, all), "two attention stages").toBe(false);
     // The mixed answer as the daemon sends it (bootstrap-orchestrator): one blocked stage with nodes AND attentionNodes; read by nodes.
     expect(onlyStagedBlocked(JSON.stringify({ status: "partial", stages: [{ stage: "import_rig", status: "blocked", detail: {
       code: "attention_required",
       nodes: [{ logicalId: "dev.fine", status: "launched" }, { logicalId: "dev.held", status: "attention_required" }, { logicalId: "dev.refused", status: "attention_required" }],
       attentionNodes: [{ logicalId: "dev.held" }, { logicalId: "dev.refused" }],
     } }] }), ["dev.refused", "dev.held"], all), "the mixed answer, with both lists in one stage").toBe(true);
+  });
+
+  it("upAsStaged judges rig up against the staged spec's whole roster, never only the scripted members (q6h1, H9)", () => {
+    const spec = join(FIXTURE_ROOT, "topo-tui-blocked.yaml");
+    const allBlocked = (ids: string[]): string => JSON.stringify({ status: "partial", stages: [
+      { stage: "import_rig", status: "blocked", detail: { code: "attention_required", attentionNodes: ids.map((logicalId) => ({ logicalId })) } },
+    ] });
+    expect(upAsStaged({ code: 0, stdout: "" }, [], spec), "a clean exit").toBe(true);
+    expect(upAsStaged({ code: 1, stdout: allBlocked(["dev.refused", "dev.held", "dev.fine"]) }, ["dev.refused", "dev.held", "dev.fine"], spec),
+      "every seat scripted, every one blocked").toBe(true);
+    // dev.fine has no script and is missing from attentionNodes (as a seat that failed outright would be): not started.
+    expect(upAsStaged({ code: 1, stdout: allBlocked(["dev.refused", "dev.held"]) }, ["dev.refused", "dev.held"], spec),
+      "an unscripted seat missing from the answer").toBe(false);
   });
 
   it("topologyRoster lists every seat of a fixture as <pod>.<member>, in spec order", () => {
