@@ -136,6 +136,15 @@ export interface LatestLiveSession {
   origin?: "claimed" | "launched";
 }
 
+/** workspaces-fcw: a node's newest session row as seat handover reads it (latestSessionOf). */
+export interface LatestNodeSession {
+  id: string;
+  session_name: string;
+  status: string;
+  /** `claimed` for a session OpenRig adopted rather than launched (OF-164). */
+  origin?: string | null;
+}
+
 export interface WatchdogRegistrationObserver {
   ensure(nodeId: string, sessionName: string): unknown;
   assertCoverage(nodeId: string, sessionName: string): unknown;
@@ -917,6 +926,35 @@ export class SessionRegistry {
 
   markSuperseded(sessionId: string): void {
     this.updateStatus(sessionId, "superseded");
+  }
+
+  /** workspaces-fcw: the resume id a session row holds, as stored (untrimmed); null for a row without one, and for no row. */
+  resumeTokenOf(sessionId: string): string | null {
+    const row = this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(sessionId) as { resume_token: string | null } | undefined;
+    return row?.resume_token ?? null;
+  }
+
+  /** workspaces-fcw: a node's newest session row by id, whatever its status (seat handover's departing occupant); null for none.
+   *  "Newest" is by `id` alone, as latestSessionWasIntentionallyStopped and node-inventory pick it. */
+  latestSessionOf(nodeId: string): LatestNodeSession | null {
+    return this.db.prepare(
+      "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1"
+    ).get(nodeId) as LatestNodeSession | undefined ?? null;
+  }
+
+  /** workspaces-fcw: a handover's commit. Every live row of the node (not superseded, detached or exited) becomes superseded and
+   *  has last_seen_at stamped; the ids are returned in id order. Unlike markSuperseded it leaves intentionally_stopped as it is.
+   *  No transaction of its own: seat handover calls it inside its commit transaction. */
+  supersedeLiveSessions(nodeId: string): string[] {
+    const ids = (this.db.prepare(
+      "SELECT id FROM sessions WHERE node_id = ? AND status NOT IN ('superseded', 'detached', 'exited') ORDER BY id"
+    ).all(nodeId) as Array<{ id: string }>).map((row) => row.id);
+    if (ids.length > 0) {
+      this.db.prepare(
+        `UPDATE sessions SET status = 'superseded', last_seen_at = datetime('now') WHERE id IN (${ids.map(() => "?").join(",")})`
+      ).run(...ids);
+    }
+    return ids;
   }
 
   clearBinding(nodeId: string): void {

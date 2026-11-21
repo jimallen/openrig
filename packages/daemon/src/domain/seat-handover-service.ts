@@ -602,8 +602,7 @@ export class SeatHandoverService {
       // A fork's own id is never its parent's (the fork source) or the retiring occupant's; either answer
       // from the launch-time capture is treated as not captured.
       const launchedId = launch.resumeToken?.trim() || null;
-      const retireeId = (this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(latestSession.id) as
-        { resume_token: string | null } | undefined)?.resume_token?.trim() || null;
+      const retireeId = this.sessionRegistry.resumeTokenOf(latestSession.id)?.trim() || null;
       const forkOwnId = forkSource && launchedId && launchedId !== forkSource.value && launchedId !== retireeId ? launchedId : null;
       const launchToken = forkSource
         ? (forkOwnId ? { token: forkOwnId, resumeType: launch.resumeType } : null)
@@ -1190,9 +1189,7 @@ export class SeatHandoverService {
    *  only if the clock steps back a second or more, while a daemon runs or across a daemon restart (the id factory is per
    *  process) (z6 review F5, unit a2). */
   private lookupLatestSession(nodeId: string): SessionRow | null {
-    return this.db.prepare(
-      "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1"
-    ).get(nodeId) as SessionRow | undefined ?? null;
+    return this.sessionRegistry.latestSessionOf(nodeId);
   }
 
   private lookupManagedOwner(tmuxSession: string, targetNodeId: string, ignoreArchived: boolean): BindingOwnerRow | null {
@@ -1217,17 +1214,7 @@ export class SeatHandoverService {
   }): SeatHandoverResult {
     const handoverAt = this.now().toISOString();
     const tx = this.db.transaction(() => {
-      const rows = this.db.prepare(
-        "SELECT id FROM sessions WHERE node_id = ? AND status NOT IN ('superseded', 'detached', 'exited') ORDER BY id"
-      ).all(input.node.id) as Array<{ id: string }>;
-      const previousSessionIdsSuperseded = rows.map((row) => row.id);
-
-      if (previousSessionIdsSuperseded.length > 0) {
-        const placeholders = previousSessionIdsSuperseded.map(() => "?").join(",");
-        this.db.prepare(
-          `UPDATE sessions SET status = 'superseded', last_seen_at = datetime('now') WHERE id IN (${placeholders})`
-        ).run(...previousSessionIdsSuperseded);
-      }
+      const previousSessionIdsSuperseded = this.sessionRegistry.supersedeLiveSessions(input.node.id);
 
       // The discovery record's pane is what the successor launch observed: on hc that is the address of the terminal the
       // respawn minted (the record's `tmuxPane` field holds it), and the binding follows it, as a binding follows the seat's
