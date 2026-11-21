@@ -129,7 +129,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
     expect(getNodeInventory(db, f.rig.id).find((n) => n.nodeId === f.node.id)?.continuityOutcome).not.toBe("forked");
   });
 
-  it("a fork launch leaves the column to the handover that records it", async () => {
+  it("a fork launch on a seat that already reads 'forked' keeps it", async () => {
     const f = forkedThenEnded();
     const forks = adapter(() => ({ ok: true, resumeToken: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e003", resumeType: "claude_id" }));
     expect((await f.orchestrator.startNode(f.input({ adapter: forks, forkSource: { kind: "native_id", value: OWN } }))).ok).toBe(true);
@@ -140,5 +140,64 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
     const f = forkedThenEnded();
     expect((await f.orchestrator.startNode(f.input({ skipHarnessLaunch: true }))).ok).toBe(true);
     expect(f.continuity()).toBe("forked");
+  });
+});
+
+/** A seat's FIRST fork (a session_source fork or an agent image, through RigSpecInstantiator): the fork's node has never read
+ *  'forked'. Its parent's row holds PARENT, on another node (a new member forked from a running one) or on the fork's own node. */
+function firstFork(parentOn: "another node" | "the fork's node") {
+  const f = forkedThenEnded();
+  db.prepare("UPDATE nodes SET continuity_outcome = NULL WHERE id = ?").run(f.node.id);
+  const rigRepo = new RigRepository(db);
+  const target = parentOn === "the fork's node" ? f.node : rigRepo.addNode(f.rig.id, "forked-member", { runtime: "claude-code" });
+  const row = parentOn === "the fork's node" ? f.nextId : f.registry.registerSession(target.id, "forked-member@mo3k").id;
+  f.registry.updateStatus(row, "running");
+  const continuity = () => (db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(target.id) as { continuity_outcome: string | null }).continuity_outcome;
+  expect(continuity(), "premise: the fork's node has never read 'forked'").toBeNull();
+  const input = (overrides: Partial<StartupInput>) => f.input({ nodeId: target.id, sessionId: row, forkSource: { kind: "native_id", value: PARENT }, ...overrides,
+    binding: { id: "b2", nodeId: target.id, tmuxSession: "forked-member@mo3k", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." } });
+  const token = () => (db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(row) as { resume_token: string | null }).resume_token;
+  return { ...f, target, row, continuity, input, token };
+}
+
+describe("workspaces-mo3k (verify-qa2 F1): a fork launch records 'forked' before the harness starts", () => {
+  for (const parentOn of ["another node", "the fork's node"] as const) {
+    it(`a first fork whose parent's id is held on ${parentOn}: its hook before the launch returns does not take that id`, async () => {
+      const f = firstFork(parentOn);
+      let during: string | null | undefined;
+      let hookWritten: boolean | undefined;
+      const forks = adapter(() => {
+        during = f.continuity();
+        hookWritten = f.registry.recordHookResumeIdentity({ sessionId: f.row, nodeId: f.target.id, runtime: "claude-code", type: "claude_id", token: PARENT,
+          generation: f.registry.currentOccupantTenure(f.target.id)?.generationUuid ?? null });
+        return { ok: true };
+      });
+      expect(await f.orchestrator.startNode(f.input({ adapter: forks }))).toMatchObject({ ok: true, continuityOutcome: "forked" });
+      expect(f.token(), "the fork's row never holds its parent's id").toBeNull();
+      expect(hookWritten).toBe(false);
+      expect(during).toBe("forked");
+      expect(f.continuity()).toBe("forked");
+    });
+  }
+
+  it("a fork launch that fails keeps 'forked': the forked process may still run and post its hook", async () => {
+    const f = firstFork("another node");
+    const fails = adapter(() => ({ ok: false, error: "fixture: launch failed" }));
+    expect((await f.orchestrator.startNode(f.input({ adapter: fails }))).ok).toBe(false);
+    expect(f.continuity()).toBe("forked");
+  });
+
+  it("a fork whose marker cannot be written is not launched", async () => {
+    const f = firstFork("another node");
+    const forks = adapter(() => ({ ok: true }));
+    const unwritable = vi.spyOn(RigRepository.prototype, "recordNodeContinuityOutcome").mockImplementation(() => { throw new Error("fixture: nodes unwritable"); });
+    let result: Awaited<ReturnType<StartupOrchestrator["startNode"]>>;
+    try {
+      result = await f.orchestrator.startNode(f.input({ adapter: forks }));
+    } finally {
+      unwritable.mockRestore();
+    }
+    expect(result.ok).toBe(false);
+    expect(forks.launchHarness).not.toHaveBeenCalled();
   });
 });

@@ -361,11 +361,11 @@ export class RigRepository {
       .run(enabled ? 1 : 0, new Date().toISOString(), rigId);
   }
 
-  /** workspaces-mo3k: the continuity of the node's CURRENT occupant, as its launch computed it. A harness launch that is not a fork
-   *  clears it when it begins (null: no stale stamp survives a launch that fails) and records the outcome when it succeeds, so
-   *  'forked' always means the current occupant was forked (sl1's fork-only rule reads it). The handover and lifecycle services
-   *  record their own outcomes. */
-  recordNodeContinuityOutcome(nodeId: string, outcome: "resumed" | "fresh" | "rebuilt" | null): void {
+  /** workspaces-mo3k: the continuity of the node's CURRENT occupant, as its launch computed it. A fork launch records 'forked' when
+   *  it begins; any other harness launch clears it then (null: no stale stamp survives a launch that fails) and records the outcome
+   *  when it succeeds, so 'forked' means the current occupant was forked (sl1's fork-only rule reads it). The handover and
+   *  lifecycle services record their own outcomes. */
+  recordNodeContinuityOutcome(nodeId: string, outcome: "resumed" | "fresh" | "forked" | "rebuilt" | null): void {
     this.db.prepare("UPDATE nodes SET continuity_outcome = ? WHERE id = ?").run(outcome, nodeId);
   }
 

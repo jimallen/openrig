@@ -447,10 +447,20 @@ export class StartupOrchestrator {
       return this.fail(input, "failed", [`Startup context persistence failed: ${String(error)}`]);
     }
 
-    // workspaces-mo3k: a harness launch that is not a fork replaces the node's occupant, so the previous occupant's continuity
-    // (a fork's 'forked' above all, which sl1's fork-only rule reads) must not outlive it. Cleared before the harness starts (its
-    // first hook can land before launchHarness returns) and recorded once the launch is ready, below.
-    const rewritesContinuity = !input.skipHarnessLaunch && !input.forkSource;
+    // workspaces-mo3k: every harness launch replaces the node's occupant, so it writes the node's continuity before the harness
+    // starts (the occupant's first hook can land before launchHarness returns). A fork records 'forked' then, which sl1's fork-only
+    // rule reads, so its hook never takes its parent's id; a fork whose marker cannot be written is not launched, and a fork that
+    // fails keeps it, since its process may still run (verify-qa2 F1: a first fork through RigSpecInstantiator had none). Any
+    // other launch clears the previous occupant's value (a fork's 'forked' above all) and records its own once ready, below.
+    const forkLaunch = continuityOutcome === "forked";
+    const rewritesContinuity = !input.skipHarnessLaunch && !forkLaunch;
+    if (!input.skipHarnessLaunch && forkLaunch) {
+      try {
+        rigRepo.recordNodeContinuityOutcome(input.nodeId, "forked");
+      } catch (error) {
+        return this.fail(input, "failed", [`Fork launch refused: the node could not be marked forked, so its hook could take its parent's id: ${String(error)}`]);
+      }
+    }
     if (rewritesContinuity) {
       try {
         rigRepo.recordNodeContinuityOutcome(input.nodeId, null);
@@ -800,7 +810,7 @@ export class StartupOrchestrator {
     if (submission && continuityOutcome === "fresh" && input.adapter.runtime === "claude-code") {
       try { this.sessionRegistry.markResumeUnproven(input.sessionId); } catch { /* best-effort: the submission warning still stands */ }
     }
-    if (rewritesContinuity && continuityOutcome !== "forked") {
+    if (rewritesContinuity) {
       try {
         rigRepo.recordNodeContinuityOutcome(input.nodeId, continuityOutcome);
       } catch (error) {
