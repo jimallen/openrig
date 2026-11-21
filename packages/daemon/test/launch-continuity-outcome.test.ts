@@ -108,7 +108,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
 
   it("a rebuild reads 'rebuilt'", async () => {
     const f = forkedThenEnded();
-    const rebuildArtifacts = [{ path: "/fixture/rebuild.md", absolutePath: "/fixture/rebuild.md", ownerRoot: "/fixture", deliveryHint: "send-text" as const, required: false, appliesOn: ["restore" as const] }];
+    const rebuildArtifacts = [{ path: "/fixture/rebuild.md", absolutePath: "/fixture/rebuild.md", ownerRoot: "/fixture", deliveryHint: "send_text" as const, required: false, appliesOn: ["restore" as const] }];
     expect((await f.orchestrator.startNode(f.input({ rebuildArtifacts }))).ok).toBe(true);
     expect(f.continuity()).toBe("rebuilt");
   });
