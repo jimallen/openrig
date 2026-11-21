@@ -319,20 +319,51 @@ function stageFixture(name: string, dest: string): string {
  * workspaces-h896: whether a `rig up --json` that exited non-zero is the outcome staged scripts ask for and nothing else: a partial
  * import whose seats needing attention are exactly `members` (the ones given a script), every other seat launched. Anything else
  * (another seat blocked, a failed stage, unreadable output) is a failed start.
+ *
+ * workspaces-q6h1: when no seat launched, the daemon takes its all-attention path, whose blocked import_rig stage carries
+ * `attentionNodes` (code attention_required) and no `nodes`. That path leaves a failed seat out of attentionNodes, so the list alone
+ * cannot say every other seat is fine: the shape is accepted only when its seats, `members` and `roster` (every `<pod>.<member>` of
+ * the staged topology) are one and the same set, i.e. every seat was given a script and every one needs attention. A response
+ * carrying both shapes, or neither, is a failed start.
  */
-export function onlyStagedBlocked(stdout: string, members: readonly string[]): boolean {
+export function onlyStagedBlocked(stdout: string, members: readonly string[], roster: readonly string[]): boolean {
   if (members.length === 0) return false;
   let parsed: unknown;
   try { parsed = JSON.parse(stdout); } catch { return false; }
   if (!isRecord(parsed) || parsed.status !== "partial" || !Array.isArray(parsed.stages)) return false;
   const nodes: unknown[] = [];
+  const allAttention: unknown[] = [];
   for (const stage of parsed.stages) {
     if (!isRecord(stage)) return false;
     if (stage.status === "failed") return false;
-    const detailNodes: unknown = isRecord(stage.detail) ? stage.detail.nodes : undefined;
+    const detail = isRecord(stage.detail) ? stage.detail : undefined;
+    const detailNodes: unknown = detail?.nodes;
+    const attentionNodes: unknown = detail?.attentionNodes;
     if (Array.isArray(detailNodes)) { const list: readonly unknown[] = detailNodes; nodes.push(...list); }
+    else if (stage.status === "blocked" && detail?.code === "attention_required" && Array.isArray(attentionNodes)) {
+      const list: readonly unknown[] = attentionNodes;
+      allAttention.push(...list);
+    }
+  }
+  if (allAttention.length > 0) {
+    if (nodes.length > 0) return false;
+    // A seat with no string id reads "?", which no member is; members is not empty (above), so neither is a matching roster.
+    const ids = allAttention.map((n) => (isRecord(n) && typeof n.logicalId === "string" ? n.logicalId : "?"));
+    const same = (a: readonly string[], b: readonly string[]): boolean => [...a].sort().join("\n") === [...b].sort().join("\n");
+    return same(ids, members) && same(members, roster);
   }
   return launchesAsStaged(nodes.map((n) => (isRecord(n) ? { logicalId: n.logicalId, status: n.status } : null)), members, false);
+}
+
+/** workspaces-q6h1: every seat of a topology spec, as `<pod>.<member>` (the ids rig up reports), in spec order. */
+export function topologyRoster(specPath: string): string[] {
+  const parsed: unknown = parseYaml(readFileSync(specPath, "utf8"));
+  const out: string[] = [];
+  for (const pod of isRecord(parsed) && Array.isArray(parsed.pods) ? parsed.pods : []) {
+    if (!isRecord(pod) || typeof pod.id !== "string") continue;
+    for (const m of Array.isArray(pod.members) ? pod.members : []) if (isRecord(m) && typeof m.id === "string") out.push(`${pod.id}.${m.id}`);
+  }
+  return out;
 }
 
 /**
@@ -488,7 +519,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
       const bound = waitBound(RIG_UP_MS);
       const up = await runRig(["up", stagedSpec, "--json", "--yes"], daemon.readEnv, RIG_BIN, bound.ms, seats);
       const members = staged.map(([member]) => member);
-      let started = up.code === 0 || onlyStagedBlocked(up.stdout, members);
+      let started = up.code === 0 || onlyStagedBlocked(up.stdout, members, topologyRoster(stagedSpec));
       rigUpJudgedBy = "cli";
       let settledLast = "";
       if (!started && UP_STILL_IN_PROGRESS.test(`${up.stdout}${up.stderr}`)) {

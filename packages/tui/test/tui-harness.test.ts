@@ -13,6 +13,7 @@ import {
   canRunTuiHarness, checkFixtureSource, checkFixtureTopology, checkProcessCensus, FIXTURE_ROOT, HARNESS_LABEL, launchesAsStaged,
   onlyStagedBlocked,
   processesCarrying, startTuiHarness,
+  topologyRoster,
   STOP_MS, stopHarnesses, TuiHarnessRefused, type StartTuiHarnessOptions, type TuiHarness,
 } from "./helpers/tui-harness.js";
 
@@ -295,14 +296,52 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
       status, stages: [{ stage: "import_rig", status: stage, detail: { nodes: nodes.map(([logicalId, s]) => ({ logicalId, status: s })) } }],
     });
     const staged = ["dev.refused", "dev.held"];
-    expect(onlyStagedBlocked(up([["dev.fine", "launched"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged)).toBe(true);
-    expect(onlyStagedBlocked(up([["dev.fine", "attention_required"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged), "an unscripted seat blocked").toBe(false);
-    expect(onlyStagedBlocked(up([["dev.fine", "launched"], ["dev.held", "launched"], ["dev.refused", "attention_required"]]), staged), "a scripted seat that launched").toBe(false);
-    expect(onlyStagedBlocked(up([["dev.fine", "failed"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged), "a seat that failed").toBe(false);
-    expect(onlyStagedBlocked(up([["dev.held", "attention_required"], ["dev.refused", "attention_required"]], "failed"), staged), "not partial").toBe(false);
-    expect(onlyStagedBlocked(up([["dev.held", "attention_required"], ["dev.refused", "attention_required"]], "partial", "failed"), staged), "a failed stage").toBe(false);
-    expect(onlyStagedBlocked("not json", staged)).toBe(false);
-    expect(onlyStagedBlocked(up([["dev.fine", "launched"]]), []), "no scripts: any non-zero up fails").toBe(false);
+    const roster = ["dev.refused", "dev.held", "dev.fine"];
+    expect(onlyStagedBlocked(up([["dev.fine", "launched"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged, roster)).toBe(true);
+    expect(onlyStagedBlocked(up([["dev.fine", "attention_required"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged, roster), "an unscripted seat blocked").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.fine", "launched"], ["dev.held", "launched"], ["dev.refused", "attention_required"]]), staged, roster), "a scripted seat that launched").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.fine", "failed"], ["dev.held", "attention_required"], ["dev.refused", "attention_required"]]), staged, roster), "a seat that failed").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.held", "attention_required"], ["dev.refused", "attention_required"]], "failed"), staged, roster), "not partial").toBe(false);
+    expect(onlyStagedBlocked(up([["dev.held", "attention_required"], ["dev.refused", "attention_required"]], "partial", "failed"), staged, roster), "a failed stage").toBe(false);
+    expect(onlyStagedBlocked("not json", staged, roster)).toBe(false);
+    expect(onlyStagedBlocked(up([["dev.fine", "launched"]]), [], roster), "no scripts: any non-zero up fails").toBe(false);
+  });
+
+  // workspaces-q6h1: no seat launched, so the daemon reports its all-attention shape: a blocked import_rig stage with attentionNodes
+  // and no nodes. That path leaves a failed seat out of attentionNodes, so only "every seat scripted and every one blocked" passes.
+  it("onlyStagedBlocked accepts the all-attention shape only when every seat of the topology was scripted and every one needs attention", () => {
+    const all = ["dev.refused", "dev.held", "dev.fine"];
+    const shape = (ids: unknown[], o: { status?: string; stage?: string; code?: string } = {}): string => JSON.stringify({
+      status: o.status ?? "partial",
+      stages: [{ stage: "import_rig", status: o.stage ?? "blocked", detail: {
+        code: o.code ?? "attention_required", attentionNodes: ids.map((logicalId) => ({ logicalId, sessionName: "s", reason: "r" })),
+      } }],
+    });
+    expect(onlyStagedBlocked(shape(all), all, all), "every seat scripted, every one blocked").toBe(true);
+    expect(onlyStagedBlocked(shape(["dev.fine", "dev.refused", "dev.held"]), all, ["dev.held", "dev.fine", "dev.refused"]), "in any order").toBe(true);
+    expect(onlyStagedBlocked(shape(all), ["dev.refused", "dev.held"], all), "an unscripted seat blocked").toBe(false);
+    expect(onlyStagedBlocked(shape(["dev.refused", "dev.held"]), ["dev.refused", "dev.held"], all),
+      "a seat missing from attentionNodes (the path leaves a failed seat out)").toBe(false);
+    expect(onlyStagedBlocked(shape(["dev.refused", "dev.held"]), all, all), "a scripted seat not blocked").toBe(false);
+    expect(onlyStagedBlocked(shape(["dev.refused", "dev.held", 7]), all, all), "a seat with no string id").toBe(false);
+    expect(onlyStagedBlocked(shape(all, { stage: "ok" }), all, all), "the stage is not blocked").toBe(false);
+    expect(onlyStagedBlocked(shape(all, { code: "instantiate_error" }), all, all), "not the attention code").toBe(false);
+    expect(onlyStagedBlocked(shape(all, { status: "failed" }), all, all), "not partial").toBe(false);
+    expect(onlyStagedBlocked(JSON.stringify({ status: "partial", stages: [
+      { stage: "import_rig", status: "blocked", detail: { code: "attention_required", attentionNodes: all.map((logicalId) => ({ logicalId })) } },
+      { stage: "other", status: "ok", detail: { nodes: [{ logicalId: "dev.fine", status: "launched" }] } },
+    ] }), all, all), "both shapes in one answer").toBe(false);
+    expect(onlyStagedBlocked(shape(all), all, []), "no roster").toBe(false);
+    // The mixed answer as the daemon sends it (bootstrap-orchestrator): one blocked stage with nodes AND attentionNodes; read by nodes.
+    expect(onlyStagedBlocked(JSON.stringify({ status: "partial", stages: [{ stage: "import_rig", status: "blocked", detail: {
+      code: "attention_required",
+      nodes: [{ logicalId: "dev.fine", status: "launched" }, { logicalId: "dev.held", status: "attention_required" }, { logicalId: "dev.refused", status: "attention_required" }],
+      attentionNodes: [{ logicalId: "dev.held" }, { logicalId: "dev.refused" }],
+    } }] }), ["dev.refused", "dev.held"], all), "the mixed answer, with both lists in one stage").toBe(true);
+  });
+
+  it("topologyRoster lists every seat of a fixture as <pod>.<member>, in spec order", () => {
+    expect(topologyRoster(join(FIXTURE_ROOT, "topo-tui-blocked.yaml"))).toEqual(["dev.refused", "dev.held", "dev.fine"]);
   });
 
   it("launchesAsStaged, read after the CLI stopped waiting: all launched passes only with no scripts; the scripted seats blocked passes", () => {
