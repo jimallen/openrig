@@ -1,5 +1,6 @@
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
+import { DaemonUnreachableError, isNoAnswer, networkFailureWords } from "./network-words.js";
 // The TUI's ONLY daemon surface — thin typed fetch wrappers over the §4.A
 // endpoint table, ONE module by design: the R7 no-new-data source-check is a
 // one-file read (every route below is an EXISTING, web-consumed daemon read).
@@ -66,18 +67,6 @@ export function launchNodeNotice(agent: string, result: LaunchNodeResult): strin
   return [notice, ...(result.warnings ?? [])].join("\n");
 }
 
-/** workspaces-yl3: a request that never got an answer, in words, with the underlying cause (Node's fetch rejects with
- * "fetch failed" and keeps the reason, e.g. "connect ECONNREFUSED 127.0.0.1:7433", in error.cause). */
-export function networkFailureWords(error: unknown): string {
-  const cause = error instanceof Error && error.cause instanceof Error ? error.cause as Error & { code?: string } : undefined;
-  const what = error instanceof Error && error.name === "TimeoutError" ? "no answer within 5 seconds"
-    : cause?.code === "ECONNREFUSED" ? "connection refused"
-    : cause?.code === "ENOTFOUND" ? "hostname not found"
-    : "no answer";
-  const detail = cause?.message ?? (error instanceof Error ? error.message : String(error));
-  return `${what} (${detail})`;
-}
-
 export class DaemonClient {
   readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -131,8 +120,9 @@ export class DaemonClient {
     try {
       res = await fetchImpl(`${this.baseUrl}${route}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     } catch (error) {
-      // workspaces-yl3: fetch's own message is only "fetch failed"; the address read and the cause go with it.
-      throw new Error(`daemon read failed: GET ${this.baseUrl}${route}: ${networkFailureWords(error)}`, { cause: error });
+      // workspaces-yl3: fetch's own message is only "fetch failed"; the route and the cause go with it.
+      if (isNoAnswer(error)) throw new DaemonUnreachableError("GET", route, `${this.baseUrl}${route}`, error);
+      throw error;
     }
     if (!res.ok) {
       const parsed = await res.json().catch(() => null);
@@ -197,7 +187,7 @@ export class DaemonClient {
         return { error: "invalid_file_response", message: "Reader did not serve current-file content and metadata" };
       }
       return data as unknown as import("./reading.js").FileRead;
-    } catch (error) { return { error: "read_unavailable", message: error instanceof Error ? error.message : String(error) }; }
+    } catch (error) { return { error: "read_unavailable", message: networkFailureWords(error) }; }
   }
 
   health() {
@@ -212,7 +202,7 @@ export class DaemonClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/provider/status`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     } catch (error) {
-      return { status: null, error: error instanceof Error ? error.message : "Read failed; the cause was not identified." };
+      return { status: null, error: error instanceof Error ? networkFailureWords(error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };
@@ -231,7 +221,7 @@ export class DaemonClient {
       // page reader is per page, so a slow read here holds up neither other sections nor the live refresh of other pages.
       res = await this.fetchImpl(`${this.baseUrl}/api/provider/usage/hosts`, { headers: this.headers, signal: AbortSignal.timeout(USAGE_HOSTS_VIEW_WAIT_MS) });
     } catch (error) {
-      return { status: null, error: error instanceof Error ? error.message : "Read failed; the cause was not identified." };
+      return { status: null, error: error instanceof Error ? networkFailureWords(error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (!res.ok) {
@@ -252,7 +242,7 @@ export class DaemonClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/telemetry/usage/cost`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     } catch (error) {
-      return { status: null, error: error instanceof Error ? error.message : "Read failed; the cause was not identified." };
+      return { status: null, error: error instanceof Error ? networkFailureWords(error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };
@@ -442,12 +432,19 @@ export class DaemonClient {
   }
 
   async startupRequest<T>(route: string, body?: unknown): Promise<T> {
-    const response = await this.fetchImpl(`${this.baseUrl}/api/startup${route}`, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { ...this.headers, "Content-Type": "application/json" },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      signal: AbortSignal.timeout(body === undefined ? 15_000 : 120_000),
-    });
+    const method = body === undefined ? "GET" : "POST";
+    let response: Response;
+    try {
+      response = await this.fetchImpl(`${this.baseUrl}/api/startup${route}`, {
+        method,
+        headers: { ...this.headers, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        signal: AbortSignal.timeout(body === undefined ? 15_000 : 120_000),
+      });
+    } catch (error) {
+      if (isNoAnswer(error)) throw new DaemonUnreachableError(method, `/api/startup${route}`, `${this.baseUrl}/api/startup${route}`, error);
+      throw error;
+    }
     const result = await response.json() as Record<string, unknown>;
     if (!response.ok || result.ok === false) throw new StartupRequestError(response.status, result);
     return result as T;

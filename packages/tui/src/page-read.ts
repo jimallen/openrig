@@ -1,5 +1,6 @@
 import type { ViewState } from "./types.js";
 import { retainAttentionSources } from "./attention/source-continuity.js";
+import { networkFailureWords } from "./network-words.js";
 
 /** One page's successful HTTP reads; never shared between TUIs or used for effects.
  * Each source can fail without erasing siblings. */
@@ -66,7 +67,8 @@ export class PageRead {
         return new Response(body, value);
       } catch (error) {
         signal.throwIfAborted();
-        const detail = error instanceof Error ? error.message : String(error);
+        // workspaces-yl3: a read that got no answer says so in words, not "fetch failed"
+        const detail = networkFailureWords(error);
         const route = new URL(key).pathname;
         this.errors.push(`${route}: ${detail}`);
         this.firstUnanswered ??= `${route}: ${detail}`;

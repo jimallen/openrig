@@ -3,6 +3,7 @@ import { probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit
 import { LocalReadingController, localLines, type LocalReadingState, type LocalRequest, type LocalResult } from "./local-reading.js";
 import type { Action } from "./types.js";
 import { plainWords } from "./words.js";
+import { DaemonUnreachableError } from "./network-words.js";
 
 export interface StartupSeat {
   logicalId: string; nodeId: string; runtime: string; model: string | null;
@@ -80,7 +81,8 @@ export class StartupController {
         const probe = await probeCrashCart(this.deps.probe);
         const readError = error instanceof Error ? error.message : String(error);
         this.state.probe = probe;
-        this.state.detail = unreachableDetail(readError, probe);
+        // the details name the full address (the status line has it already, so its message names only the route)
+        this.state.detail = unreachableDetail(error instanceof DaemonUnreachableError ? error.withAddress : readError, probe);
         if (probe.daemonState === "down" && !probe.unavailable) {
           this.state.connection = "down";
           this.state.page = "down";
@@ -319,6 +321,8 @@ export function startupLines(s: StartupState, timeZone?: string): Array<{ text: 
       button("y  Confirm this fresh start", "y"), button("Esc  Decline; leave stopped", "escape"));
   }
   lines.push(button("r  Refresh actual state", "r"), button("d  Diagnostic details", "d"), button("Esc  Back / decline", "escape"), { text: "↑↓ choose · q quit · S opens startup from ordinary work" });
-  if (s.expanded) lines.push({ text: "" }, { text: `Instance: ${s.home}` }, { text: s.detail || (s.rig?.seats[s.selected] ?? s.probe ? JSON.stringify(s.rig?.seats[s.selected] ?? s.probe) : "No diagnostic details were served.") });
+  // workspaces-yl3 review N1: one screen line per line of the details, never a line with newlines inside it
+  if (s.expanded) lines.push({ text: "" }, { text: `Instance: ${s.home}` },
+    ...(s.detail || (s.rig?.seats[s.selected] ?? s.probe ? JSON.stringify(s.rig?.seats[s.selected] ?? s.probe) : "No diagnostic details were served.")).split("\n").map((text) => ({ text })));
   return lines;
 }
