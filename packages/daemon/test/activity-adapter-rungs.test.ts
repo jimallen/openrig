@@ -5,6 +5,7 @@ import {
   CODEX_ACTIVITY_RUNG_INVENTORY,
   PI_RUNNER_ACTIVITY_RUNG_INVENTORY,
   RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY,
+  STUB_RUNNER_ACTIVITY_RUNG_INVENTORY,
   TMUX_GENERIC_RUNG_INVENTORY,
   runtimeRungInventory,
 } from "../src/domain/activity-taxonomy.js";
@@ -38,7 +39,8 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
     expect(runtimeRungInventory("claude-code")).toBe(CLAUDE_ACTIVITY_RUNG_INVENTORY);
     expect(runtimeRungInventory("codex")).toBe(CODEX_ACTIVITY_RUNG_INVENTORY);
     for (const runtime of ["pi", "omp"]) expect(runtimeRungInventory(runtime), runtime).toBe(PI_RUNNER_ACTIVITY_RUNG_INVENTORY);
-    for (const runtime of ["pda", "stub"]) expect(runtimeRungInventory(runtime), runtime).toBe(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY);
+    expect(runtimeRungInventory("pda")).toBe(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY);
+    expect(runtimeRungInventory("stub")).toBe(STUB_RUNNER_ACTIVITY_RUNG_INVENTORY); // workspaces-knd: hooks bounded by runner liveness
     expect(runtimeRungInventory("terminal")).toBe(TMUX_GENERIC_RUNG_INVENTORY);
     expect(runtimeRungInventory(null)).toBe(TMUX_GENERIC_RUNG_INVENTORY);
   });
@@ -48,6 +50,10 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
     expect(Object.fromEntries(pi)).toEqual({ "self-report": "authoritative", "lifecycle-hooks": "authoritative", "window-sampling": "authoritative" });
     const hooks = new Map(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY.rungs.map((r) => [r.rung, r.initialTrust]));
     expect(Object.fromEntries(hooks)).toEqual({ "lifecycle-hooks": "authoritative", "window-sampling": "authoritative" });
+    // workspaces-knd: the stub has the same trust, and its hook rung (only) is bounded by its runner's liveness.
+    expect(STUB_RUNNER_ACTIVITY_RUNG_INVENTORY.rungs.map((r) => [r.rung, r.initialTrust, r.authorityBound ?? null])).toEqual([
+      ["lifecycle-hooks", "authoritative", "runner-liveness"], ["window-sampling", "authoritative", null]]);
+    expect(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY.rungs.every((r) => r.authorityBound === undefined)).toBe(true);
   });
 });
 

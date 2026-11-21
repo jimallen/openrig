@@ -24,6 +24,7 @@ import {
   STUB_RUNNER_READY_MARKER,
   STUB_RUNNER_EXIT_MARKER,
   STUB_RUNNER_ERROR_MARKER,
+  STUB_RUNNER_TICK_MS,
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
 import { parseStubScript, DEFAULT_STUB_SCRIPT, STUB_EXIT_BEFORE_READY_CODE, type StubScript } from "./stub-script.js";
@@ -340,15 +341,17 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     // A seat held short of ready: its say lines, a pending (not ready) record for THIS launch, and then it idles as the
     // pane's live foreground process until a signal, which it records like any stop. It posts no activity.
     for (const step of script.steps) if (step.kind === "say") paneLine(step.text);
+    const held: StubRunnerState = { ready: false, launchId: args.launchId, updatedAt: nowIso() };
     try {
-      writeSidecar(args.cwd, { ready: false, launchId: args.launchId, updatedAt: nowIso() });
+      writeSidecar(args.cwd, { ...held, aliveAt: aliveIso() });
     } catch { /* the seat stays held either way */ }
-    await idleUntilSignal(recordExit);
+    await idleUntilSignal(recordExit, () => writeSidecar(args.cwd, { ...held, aliveAt: aliveIso() }));
     return;
   }
 
+  const readyState: StubRunnerState = { ready: true, launchId: args.launchId, updatedAt: nowIso() };
   try {
-    writeSidecar(args.cwd, { ready: true, launchId: args.launchId, updatedAt: nowIso() });
+    writeSidecar(args.cwd, { ...readyState, aliveAt: aliveIso() });
     console.log(`${STUB_RUNNER_READY_MARKER} session=${args.sessionName} posture=${args.posture}`);
     // The stub stands in for a Claude seat in scenarios: it says which Claude config home its launch handed it
     // (a seat's own `claude_config_dir`, else whatever the daemon's terminal gives), so a scenario can read it on the pane.
@@ -433,19 +436,27 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     console.error(`${STUB_RUNNER_ERROR_MARKER} script execution failed: ${(err as Error).message}`);
   }
 
-  await idleUntilSignal(recordExit);
+  await idleUntilSignal(recordExit, () => writeSidecar(args.cwd, { ...readyState, aliveAt: aliveIso() }));
+}
+
+/** workspaces-knd: the alive stamp is the wall clock, never the injected test clock: the daemon reads it against its own. */
+function aliveIso(): string {
+  return new Date().toISOString();
 }
 
 /** Idle as the pane's live foreground process until SIGTERM, SIGINT or SIGHUP, which records the exit and ends the
- *  process. Never resolves on its own. */
-async function idleUntilSignal(recordExit: (code: number | null) => void): Promise<void> {
+ *  process. Never resolves on its own. `tick` restamps the runner's alive time every STUB_RUNNER_TICK_MS (workspaces-knd). */
+async function idleUntilSignal(recordExit: (code: number | null) => void, tick: () => void): Promise<void> {
   // Keep the Node event loop alive so the process IDLES as the pane's live
   // foreground process. The `await new Promise(()=>{})` below never resolves, but an
   // unresolved promise does NOT ref the loop — nor do signal listeners — so without a
   // ref'd handle the loop drains and the runner exits immediately after READY; the
   // daemon then sees the pane fall back to a shell and readiness fails (F1). This
-  // timer never fires (its callback is a no-op); it exists only to ref the loop.
-  const keepAlive = setInterval(() => { /* ref the event loop until termination */ }, 1 << 30);
+  // timer refs the loop, and its callback is the alive tick (workspaces-knd); a failed write
+  // only lets the stamp age, which the daemon reads as the runner going stale.
+  const keepAlive = setInterval(() => {
+    try { tick(); } catch { /* the stamp ages; the daemon degrades the seat visibly */ }
+  }, STUB_RUNNER_TICK_MS);
 
   // Record an honest exit on termination so the daemon's readiness never
   // false-greens a stopped seat off a stale ready sidecar.

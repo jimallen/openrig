@@ -97,6 +97,19 @@ export interface RungDeclaration {
   lifecycleCoverage: "full" | "partial" | "none";
   /** The trust the rung STARTS with on this adapter (promotion may raise trial). */
   initialTrust: RungTrust;
+  /** What bounds the lifecycle-hooks rung's authority. Absent: HOOK_AUTHORITY_WINDOW_MS after each hook.
+   *  "runner-liveness" (workspaces-knd): the runner's own alive stamp (RunnerLiveness). The last hook holds while the runner
+   *  is alive, and the rung degrades to identity-only, visibly, once it is not. Without a liveness answer the window applies. */
+  authorityBound?: "runner-liveness";
+}
+
+/** workspaces-knd: what a runner says about its own liveness, self-dated: its last alive stamp (`observedAt`), how long that
+ *  stamp may be believed, and whether it recorded its exit. A port answer for runtimes whose hooks are bounded by it. */
+export interface RunnerLiveness {
+  sourceId: string;
+  observedAt: string;
+  staleAfterMs: number;
+  exited: boolean;
 }
 
 /** What an adapter declares about itself — arbitration ranks what each source can
@@ -205,7 +218,9 @@ export const CODEX_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
  *
  *  pi and omp also publish live state in the runner's sidecar (busy, rewritten at every turn edge, and an alive tick):
  *  that is their self-report rung (adapters/runner-self-report.ts), which holds working/idle between hooks and reads
- *  unknown once the runner stops answering. pda and the stub have no self-report reader yet: hooks and sampling only. */
+ *  unknown once the runner stops answering. pda has no self-report reader yet: hooks and sampling only. The stub has no
+ *  live state to report either, but its runner stamps a self-dated alive tick, which bounds its hooks instead of the window
+ *  (STUB_RUNNER_ACTIVITY_RUNG_INVENTORY, workspaces-knd). */
 export const PI_RUNNER_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   adapterId: "pi-runner",
   runtime: "openrig-runner",
@@ -225,6 +240,17 @@ export const RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   ],
 };
 
+/** workspaces-knd: the scenario stub. Its hooks are bounded by its runner's alive tick (build-arch's bounded (c) on
+ *  workspaces-adn): the last hook state holds until the next event while the runner is alive. */
+export const STUB_RUNNER_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
+  adapterId: "stub-runner",
+  runtime: "openrig-runner",
+  rungs: [
+    { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative", authorityBound: "runner-liveness" },
+    { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
+  ],
+};
+
 /** The generic tmux floor: sampling only — exactly what an undeclared seat gets. */
 export const TMUX_GENERIC_RUNG_INVENTORY: AdapterRungInventory = {
   adapterId: "tmux-generic",
@@ -238,6 +264,7 @@ export function runtimeRungInventory(runtime: string | null): AdapterRungInvento
   if (runtime === "claude-code") return CLAUDE_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "codex") return CODEX_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "pi" || runtime === "omp") return PI_RUNNER_ACTIVITY_RUNG_INVENTORY;
-  if (runtime === "pda" || runtime === "stub") return RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY;
+  if (runtime === "pda") return RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY;
+  if (runtime === "stub") return STUB_RUNNER_ACTIVITY_RUNG_INVENTORY;
   return TMUX_GENERIC_RUNG_INVENTORY;
 }

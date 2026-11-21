@@ -76,7 +76,16 @@ export interface StubRunnerState {
   exited?: { code: number | null; at?: string };
   /** ISO timestamp of the last sidecar write (optional metadata). */
   updatedAt?: string;
+  /** workspaces-knd: the runner's self-dated liveness. Every write of a live runner stamps it, and a live runner refreshes
+   *  it every STUB_RUNNER_TICK_MS; the daemon believes it for STUB_RUNNER_ALIVE_WINDOW_MS. Always the wall clock, never
+   *  OPENRIG_TEST_CLOCK_NOW: it is read against the daemon's clock. Absent from runners before knd. */
+  aliveAt?: string;
 }
+
+/** workspaces-knd: the stub runner's alive tick, and how long the daemon believes one (four ticks). Short, because the
+ *  stub is a test runtime: a runner killed without its exit record reads alive for at most this window. */
+export const STUB_RUNNER_TICK_MS = 5_000;
+export const STUB_RUNNER_ALIVE_WINDOW_MS = 20_000;
 
 /** Parse a readiness sidecar. Requires only `ready: boolean` (a minimal
  *  `{"ready": true}` fixture is valid); everything else is optional metadata. */

@@ -92,6 +92,7 @@ import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/r
 import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS } from "./adapters/pi-runner-protocol.js";
 import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
+import { createStubRunnerLivenessReader } from "./adapters/stub-runner-alive.js";
 import { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import { PodRepository } from "./domain/pod-repository.js";
 import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
@@ -612,6 +613,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // workspaces-oqvx: a Codex seat reads hc status only through the terminal its current binding names.
   const seatBindingQuery = db.prepare<[string], { attachment_type: string; terminal_address: string | null }>(
     "SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?");
+  const seatCwdQuery = db.prepare<[string], { cwd: string | null }>("SELECT cwd FROM nodes WHERE id = ?");
   const seatActivityService = new SeatActivityService({
     tmux: tmuxAdapter,
     defaultWindowSeconds: 3,
@@ -632,6 +634,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         const row = seatBindingQuery.get(seatNodeId);
         return row ? { attachmentType: row.attachment_type, terminalAddress: row.terminal_address } : null;
       }) } : {}),
+    }),
+    // workspaces-knd: the stub's hooks hold while its runner's alive stamp (its state file in the seat's folder) is fresh.
+    runnerLivenessReader: createStubRunnerLivenessReader({
+      cwdOf: (seatNodeId) => seatCwdQuery.get(seatNodeId)?.cwd ?? null,
+      readFile: (path) => fs.readFileSync(path, "utf-8"),
     }),
   });
   // 5b82324b — the STRUCTURAL activity cache (sibling of SeatActivityService). Captures pane TEXT once

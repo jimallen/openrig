@@ -10,6 +10,7 @@ import type {
   EvidenceRungId,
   RungHealthEvent,
   RungTrust,
+  RunnerLiveness,
 } from "./activity-taxonomy.js";
 import { EVIDENCE_RUNG_RANK, runtimeRungInventory } from "./activity-taxonomy.js";
 
@@ -42,6 +43,9 @@ export interface SeatActivityServiceDeps {
   /** S19: the self-report rung producer (Claude pid.json). Consulted per sweep for seats
    *  whose declared inventory staffs self-report; absent = the rung is absent. */
   selfReportReader?: (sessionName: string, seatNodeId: string) => ActivityEvidence | null;
+  /** workspaces-knd: the runner's own liveness, consulted per sweep for seats whose declared hook rung is bounded by it
+   *  (authorityBound "runner-liveness"); null = no answer this read, absent = no such bound is ever met. */
+  runnerLivenessReader?: (sessionName: string, seatNodeId: string) => RunnerLiveness | null;
 }
 
 export interface PollSeatOptions {
@@ -60,6 +64,7 @@ export class SeatActivityService {
   private sweeping = false;
 
   private readonly selfReportReader: ((sessionName: string, seatNodeId: string) => ActivityEvidence | null) | null;
+  private readonly runnerLivenessReader: ((sessionName: string, seatNodeId: string) => RunnerLiveness | null) | null;
 
   constructor(deps: SeatActivityServiceDeps) {
     this.tmux = deps.tmux;
@@ -67,6 +72,7 @@ export class SeatActivityService {
     this.eventBus = deps.eventBus ?? null;
     this.now = deps.now ?? (() => new Date());
     this.selfReportReader = deps.selfReportReader ?? null;
+    this.runnerLivenessReader = deps.runnerLivenessReader ?? null;
   }
 
   /**
@@ -105,6 +111,7 @@ export class SeatActivityService {
     if (lastActivityEpochSeconds === null) {
       // workspaces-adn: no sampling signal (an hc terminal has no activity clock) does not silence the rungs above it.
       this.consultSelfReport(paneId);
+      this.consultRunnerLiveness(paneId);
       return null;
     }
 
@@ -146,7 +153,20 @@ export class SeatActivityService {
       });
     }
     this.consultSelfReport(paneId);
+    this.consultRunnerLiveness(paneId);
     return record;
+  }
+
+  /** workspaces-knd: the runner's liveness, for a bound seat whose hook rung it bounds. Read on every observation of a live
+   *  seat; an answer replaces the last one, and arbitration applies it at once (a stale or exited runner degrades now). */
+  private consultRunnerLiveness(paneId: string): void {
+    const seatNodeId = this.sessionToSeat.get(paneId);
+    if (!seatNodeId || !this.runnerLivenessReader) return;
+    const seat = this.ladder.get(seatNodeId);
+    if (!seat || !hooksBoundByRunnerLiveness(seat)) return;
+    const liveness = this.runnerLivenessReader(paneId, seatNodeId);
+    if (liveness) seat.runnerLiveness = liveness; // null = no answer this read: the last one stands until its own bound
+    this.arbitrate(seat);
   }
 
   /** The self-report rung, for a bound seat whose declared inventory staffs it. Read on every observation of a live
@@ -186,6 +206,8 @@ export class SeatActivityService {
     seat.promotion.clear();
     seat.trust.clear();
     seat.inventory = null;
+    seat.runnerLiveness = null;
+    seat.livenessDegraded = false;
     this.arbitrate(seat);
   }
 
@@ -315,6 +337,8 @@ export class SeatActivityService {
     seat.trust.clear();
     for (const decl of inventory.rungs) seat.trust.set(decl.rung, decl.initialTrust);
     seat.promotion.clear();
+    seat.runnerLiveness = null; // a (re)declared seat earns its liveness again from its own runner
+    seat.livenessDegraded = false;
     this.arbitrate(seat);
   }
 
@@ -348,6 +372,8 @@ export class SeatActivityService {
     seat.promotion.clear();
     for (const rung of seat.trust.keys()) seat.trust.set(rung, "absent");
     seat.inventory = null;
+    seat.runnerLiveness = null;
+    seat.livenessDegraded = false;
     const at = this.now().toISOString();
     seat.arbitrated = {
       ...seat.arbitrated,
@@ -428,6 +454,8 @@ export class SeatActivityService {
         promotion: new Map(),
         contradictionSinceMs: null,
         pendingIdle: null,
+        runnerLiveness: null,
+        livenessDegraded: false,
         waiters: [],
         arbitrated: {
           seatNodeId,
@@ -512,7 +540,7 @@ export class SeatActivityService {
       if (this.rungTrust(seat, rung) !== "authoritative") continue;
       const evd = this.latestByRung(seat, rung, "activity");
       if (!evd || evd.activity === undefined) continue;
-      if (rung === "lifecycle-hooks" && nowMs - Date.parse(evd.observedAt) > HOOK_AUTHORITY_WINDOW_MS) continue;
+      if (rung === "lifecycle-hooks" && !hookHoldsAuthority(seat, evd, nowMs)) continue;
       if (evd.staleAfterMs !== undefined && nowMs - Date.parse(evd.observedAt) > evd.staleAfterMs) continue;
       return evd;
     }
@@ -540,6 +568,31 @@ export class SeatActivityService {
     this.eventBus?.emit({ type: "seat.rung_health", ...event } as never);
   }
 
+  /** workspaces-knd (AM-1): a hook rung bounded by its runner's liveness degrades to identity-only, VISIBLY, the moment
+   *  that liveness is stale or the runner recorded its exit: a dead runner's last hook is never left deciding (nor its
+   *  needs-input counting). Liveness that comes back restores it, visibly. No answer yet changes nothing: the window applies. */
+  private applyRunnerLiveness(seat: SeatLadderState): void {
+    const liveness = seat.runnerLiveness;
+    if (!liveness || !hooksBoundByRunnerLiveness(seat)) return;
+    const nowMs = this.now().getTime();
+    const alive = runnerAlive(liveness, nowMs);
+    const trust = this.rungTrust(seat, "lifecycle-hooks");
+    if (!alive && trust === "authoritative") {
+      seat.trust.set("lifecycle-hooks", "identity-only");
+      seat.livenessDegraded = true;
+      const reason = liveness.exited
+        ? "runner recorded its exit: its last hook state is no longer held"
+        : `runner liveness stale: last alive stamp ${Math.round((nowMs - Date.parse(liveness.observedAt)) / 1000)}s ago, `
+          + `believed for ${Math.round(liveness.staleAfterMs / 1000)}s: its last hook state is no longer held`;
+      this.emitRungHealth(seat, "lifecycle-hooks", liveness.sourceId, "authoritative", "identity-only", reason);
+    } else if (alive && seat.livenessDegraded && trust === "identity-only") {
+      seat.trust.set("lifecycle-hooks", "authoritative");
+      seat.livenessDegraded = false;
+      this.emitRungHealth(seat, "lifecycle-hooks", liveness.sourceId, "identity-only", "authoritative",
+        "runner liveness restored: a fresh alive stamp");
+    }
+  }
+
   /** AM-1: persistent cross-rung contradiction (hook claims working while a lower
    *  authoritative rung sees idle-at-prompt beyond the stated window) degrades the hook
    *  rung to identity-only, VISIBLY — arbitration can never make a silently-dead source
@@ -549,8 +602,7 @@ export class SeatActivityService {
     const hook = this.latestByRung(seat, "lifecycle-hooks", "activity");
     const sampler = this.latestByRung(seat, "window-sampling", "activity");
     const nowMs = this.now().getTime();
-    const hookFresh = hook && hook.activity !== undefined
-      && nowMs - Date.parse(hook.observedAt) <= HOOK_AUTHORITY_WINDOW_MS;
+    const hookFresh = hook && hook.activity !== undefined && hookHoldsAuthority(seat, hook, nowMs);
     const contradicts = hookFresh && hook!.activity === "working"
       && sampler?.activity === "idle-at-prompt"
       && this.rungTrust(seat, "window-sampling") === "authoritative";
@@ -592,6 +644,7 @@ export class SeatActivityService {
    *  absorbs sub-3s lulls; the 2-tick arbitration debounce absorbs the
    *  window-boundary flap. */
   private arbitrate(seat: SeatLadderState): void {
+    this.applyRunnerLiveness(seat);
     this.checkContradiction(seat);
     const candidate = this.rawCandidate(seat);
     let nextActivity: ActivityValue = candidate?.activity ?? "unknown";
@@ -717,8 +770,30 @@ interface SeatLadderState {
   promotion: Map<EvidenceRungId, { agreements: number; firstAgreementAtMs: number | null }>;
   contradictionSinceMs: number | null;
   pendingIdle: { sinceMs: number; ticks: number; lastSeq: number } | null;
+  /** workspaces-knd: the runner's last liveness answer, for a seat whose hook rung it bounds; null = none yet. */
+  runnerLiveness: RunnerLiveness | null;
+  /** True while the hook rung is identity-only BECAUSE its runner's liveness lapsed (so liveness may restore it; a
+   *  contradiction degradation is not undone by liveness). */
+  livenessDegraded: boolean;
   waiters: SeatWaiter[];
   arbitrated: ArbitratedSeatState;
+}
+
+/** workspaces-knd: whether this seat's declared hook rung is bounded by its runner's liveness, not the hook window. */
+function hooksBoundByRunnerLiveness(seat: SeatLadderState): boolean {
+  return seat.inventory?.rungs.some((r) => r.rung === "lifecycle-hooks" && r.authorityBound === "runner-liveness") === true;
+}
+
+/** A runner is alive while its last alive stamp is inside its own bound and it has not recorded its exit. */
+function runnerAlive(liveness: RunnerLiveness, nowMs: number): boolean {
+  return !liveness.exited && nowMs - Date.parse(liveness.observedAt) <= liveness.staleAfterMs;
+}
+
+/** Whether a hook may still decide working/idle: held while its runner is alive where liveness bounds the rung; otherwise
+ *  (or with no liveness answer yet) for HOOK_AUTHORITY_WINDOW_MS after it was observed. */
+function hookHoldsAuthority(seat: SeatLadderState, hook: ActivityEvidence, nowMs: number): boolean {
+  if (hooksBoundByRunnerLiveness(seat) && seat.runnerLiveness && runnerAlive(seat.runnerLiveness, nowMs)) return true;
+  return nowMs - Date.parse(hook.observedAt) <= HOOK_AUTHORITY_WINDOW_MS;
 }
 
 // S19 arbitration constants — chosen against OUR 1Hz poll / 3s silence window (the SPEC
