@@ -1444,5 +1444,17 @@
   "kind": "skipIf",
   "task": "the TUI harness tears down only what it started (workspaces-caj)",
   "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
+  "file": "packages/tui/test/tui-harness.test.ts",
+  "kind": "skipIf",
+  "task": "the TUI harness leaves no way out of its private scope (workspaces-caj, verify-sec2 F1-F3)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
+  "file": "packages/tui/test/tui-real-terminal-rows.test.ts",
+  "kind": "skipIf",
+  "task": "TUI rows in a real terminal through the harness (workspaces-9hty)",
+  "when": "!canRunTuiHarness() || !HAS_PROC"
  }
 ]
