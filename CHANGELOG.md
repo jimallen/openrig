@@ -14,6 +14,10 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Symptom: after about an hour of agreement, a Codex hc seat's hooks are promoted to authoritative, and hooks outranked Codex's own status for needs-input. Codex posts no hook when an approved call starts, so the PermissionRequest hook's count of one held until Stop: the seat read needs-input for the rest of the turn. A hook that said running could also hide a dialog Codex still reported as open.
 - Now a live self-report decides needs-input above hooks, as it already does for working and idle; visible chrome stays on top. Live means its latest answer makes a needs-input claim and is inside its own bound. A self-report answer that makes no claim (Claude's `busy`, `idle`) leaves the hooks deciding, so Claude seats keep their hook-carried prompts. One Claude change: while Claude's own pid.json says `waiting`, the seat reads needs-input even if a later hook said running.
+### The Explorer marks a rig whose seats all ended as not live, not "?" (workspaces-qtwx)
+
+- Symptom: a rig whose agent seats were all failed launches, detached seats or superseded sessions read `?` (presence unknown) in the `rig tui` Explorer, though the daemon knew none of them was live. The rig summary (`GET /api/rigs/summary`) served `hasLiveAgents: null` for those session states, and so did it for a running session whose terminal is confirmed missing, which the inventory reads as detached.
+- Now `hasLiveAgents` is `false` when every agent seat's session has ended (no session, stopped, exited, detached, failed or superseded), and the Explorer draws the dim rig mark. It is `true` when any agent seat is running or idle, as before. `null` (`?`) is left for a session whose state the daemon cannot tell: `unknown` (a launch not yet reported) or a status it does not recognise.
 
 ### A Codex seat in an hc terminal shows working, idle and needs-input instead of unknown (workspaces-oqvx)
 

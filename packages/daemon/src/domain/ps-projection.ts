@@ -180,6 +180,28 @@ export function deriveRigLifecycleFromInventory(
   );
 }
 
+/** Agent presence by a seat's latest session status: live (running, idle); ended, so known not live (no session, stopped,
+ *  exited, detached, failed, superseded); or null, which the daemon cannot tell (`unknown`, the row's default until a launch
+ *  reports, and any status it does not recognise). workspaces-qtwx: an ended session, however it ended, is not live; before, a
+ *  failed, detached or superseded one read unknown, and the Explorer marked its rig "?". */
+const LIVE_SESSION_STATUSES: ReadonlySet<string> = new Set(["running", "idle"]);
+const ENDED_SESSION_STATUSES: ReadonlySet<string> = new Set(["stopped", "exited", "detached", "failed", "superseded"]);
+export function sessionAgentPresence(sessionStatus: string | null): boolean | null {
+  if (sessionStatus === null) return false;
+  if (LIVE_SESSION_STATUSES.has(sessionStatus)) return true;
+  return ENDED_SESSION_STATUSES.has(sessionStatus) ? false : null;
+}
+
+/** A rig's agent presence (the rig summary's hasLiveAgents): true when any agent seat is live; false when every agent seat is
+ *  known not live (a rig with no agent seat included); null when none is live and some seat's presence the daemon cannot tell. */
+export function deriveRigAgentPresence(
+  inventory: readonly Pick<NodeInventoryEntry, "nodeKind" | "sessionStatus">[],
+): boolean | null {
+  const presences = inventory.filter((entry) => entry.nodeKind === "agent").map((entry) => sessionAgentPresence(entry.sessionStatus));
+  if (presences.includes(true)) return true;
+  return presences.includes(null) ? null : false;
+}
+
 /**
  * Slice-05 item-5 (D5) — the SINGLE effective-running predicate for the ps
  * running rollup. `sessions.status='running'` alone is verdict-blind: a seat

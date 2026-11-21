@@ -1,0 +1,54 @@
+// workspaces-qtwx, through the real hydrate path: the daemon's own /api/rigs/summary (an in-process daemon app) read by the TUI's
+// DaemonClient and hydrateSnapshot, drawn by renderScreen. A rig whose agent seats all ended (a failed launch, a detached seat)
+// is marked not live (the rig glyph, dim), never "?" (presence unknown). "?" stays for a seat whose state the daemon cannot tell.
+import { describe, expect, it } from "vitest";
+import { createFullTestDb, createTestApp } from "../../daemon/test/helpers/test-app.js";
+import { DaemonClient } from "../src/daemon-client.js";
+import { hydrateSnapshot } from "../src/hydrate.js";
+import { createViewState, emptySnapshot } from "../src/state.js";
+import { renderScreen } from "../src/render.js";
+
+describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, through the real summary", () => {
+  it.each([[140, 42], [80, 24]])("failed and detached rigs read the dim rig glyph, an unknown seat's rig reads '?', at %ix%i", async (cols, rows) => {
+    const db = createFullTestDb();
+    try {
+      const { app, rigRepo, sessionRegistry } = createTestApp(db);
+      const rigWith = (name: string, status: string, startup?: "attention_required") => {
+        const rig = rigRepo.createRig(name);
+        const node = rigRepo.addNode(rig.id, "dev.worker", { runtime: "codex" });
+        const session = sessionRegistry.registerSession(node.id, `dev-worker@${name}`);
+        sessionRegistry.updateStatus(session.id, status);
+        if (startup) sessionRegistry.updateStartupStatus(session.id, startup);
+      };
+      rigWith("failed-launch", "failed", "attention_required");
+      rigWith("detached-seat", "detached");
+      rigWith("unknown-seat", "unknown");
+      rigWith("live-seat", "running");
+      const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
+        const u = new URL(String(url));
+        return app.request(u.pathname + u.search, init);
+      }) as typeof fetch });
+      let snap = emptySnapshot();
+      const view = createViewState({ instanceId: "fixture", getSnapshot: () => snap });
+      snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
+
+      const host = snap.hosts[0]!;
+      expect(host.reachable).toBe(true);
+      const served = Object.fromEntries(host.rigs.map((r) => [r.name, r.hasLiveAgents]));
+      expect(served).toEqual({ "failed-launch": false, "detached-seat": false, "unknown-seat": null, "live-seat": true });
+
+      const screen = renderScreen(view.get(), snap, { cols, rows });
+      const line = (name: string) => {
+        const row = screen.explorerRows.find((r) => r.key === `rig:${host.name}/${name}`);
+        expect(row, `${name} in the Explorer`).toBeDefined();
+        return screen.lines[row!.y - 1]!.slice(0, screen.explorerWidth); // the Explorer column only, not the content pane
+      };
+      for (const name of ["failed-launch", "detached-seat", "live-seat"]) {
+        expect(line(name), name).toContain("▦");
+        expect(line(name), name).not.toContain("?");
+      }
+      expect(line("unknown-seat")).toContain("?");
+      expect(line("unknown-seat")).not.toContain("▦");
+    } finally { db.close(); }
+  });
+});
