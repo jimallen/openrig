@@ -2,6 +2,7 @@ import { displayTime, hostTimeZone } from "../time.js";
 import { sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { Action, FleetSnapshot, HealthEvidenceReference, HealthRecord } from "../types.js";
 import type { Token } from "../theme.js";
+import { postureSourceWord, reasonWords } from "../words.js";
 
 export type HealthDisplayScope =
   | { kind: "instance"; local: boolean }
@@ -271,7 +272,7 @@ export function healthListLines(snap: FleetSnapshot, scope: HealthDisplayScope, 
   // Wrap the complete page explanation; compact summary callers still fit one line.
   const coverageLines = wrapDetailLines(partialCoverage(snap).map((c) => ({
     text: c.status === "unavailable"
-      ? `UNAVAILABLE · ${c.source}: ${c.reason}. This source was not assessed; the result is partial.`
+      ? `UNAVAILABLE · ${c.source}: ${reasonWords(c.reason)}. This source was not assessed; the result is partial.`
       : `PARTIAL · ${c.source} evaluated ${c.evaluated} of ${c.total} ${c.unit}; ${c.omitted} omitted were not evaluated and are not healthy`,
   })), width).map(line => ({ ...line, segs: [{ text: line.text, token: "warn" as const, bold: true }] }));
   if (records.length === 0) return wrapDetailLines([emptyLine(scope, Infinity, snap), ...coverageLines], width);
@@ -347,7 +348,7 @@ export function healthDetailLines(snap: FleetSnapshot, findingId: string, width:
     ...wrap("threshold", record.threshold, width),
     ...wrap("policy", record.policyVersion ?? "not reported by source", width),
     ...(record.operatingPosture ? [
-      ...wrap("posture", `${record.operatingPosture.posture} · ${record.operatingPosture.source}${record.operatingPosture.binding ? " · " + record.operatingPosture.binding.id : ""}`, width),
+      ...wrap("posture", `${record.operatingPosture.posture} · ${postureSourceWord(record.operatingPosture.source)}${record.operatingPosture.binding ? " · " + record.operatingPosture.binding.id : ""}`, width),
       ...wrap("work phase", `${record.operatingPosture.context?.phase.value ?? "unknown"} · ${record.operatingPosture.context?.phase.source ?? "unavailable"}`, width),
       ...wrap("oversight", record.operatingPosture.reason, width),
     ] : []),

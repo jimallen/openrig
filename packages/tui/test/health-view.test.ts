@@ -252,7 +252,7 @@ describe("fleet/system health TUI", () => {
   finding.operatingPosture = { posture: "human-led", source: "product-default", context: { rigId: "openrig-build", phase: { value: "planning", source: "mission.yaml" }, sources: ["mission.yaml"] }, binding: null, reason: "Process-only interruptions are quiet; operational health remains visible.", grantsAuthority: false };
   const lines = healthDetailLines(snap, finding.id, width);
   const text = lines.map(l => l.text).join("\n");
-  expect(text).toContain("human-led"); expect(text).toContain("product-default"); expect(text).toContain("planning");
+  expect(text).toContain("human-led"); expect(text).toContain("product default"); expect(text).toContain("planning");
   expect(text).toContain("context.pressure"); expect(snap.health!.records).toHaveLength(2);
   expect(lines.every(l => stripAnsi(l.text).length <= width)).toBe(true);
 });
@@ -267,7 +267,7 @@ it("names source failures with and without findings, including narrow empty view
     expect(healthSummaryLine(snap, scope, 70).text).toContain("PARTIAL");
     const text = healthListLines(snap, scope, 70).map(l => l.text).join("\n");
     expect(text).toContain("UNAVAILABLE · passive-ceremony");
-    expect(text).toContain("health_passive_queue_window_truncated");
+    expect(text).toContain("health passive queue window truncated");
     expect(text).not.toMatch(/undefined|0 of 0/);
     if (hasFindings) expect(text).toContain("Guard context");
   }

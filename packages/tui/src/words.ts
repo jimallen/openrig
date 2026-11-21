@@ -17,6 +17,20 @@ export function plainWords(token: string): string {
   return token.replaceAll("_", " ");
 }
 
+const BARE_TOKEN = /^[a-z0-9]+(?:_[a-z0-9]+)+$/;
+
+/** A daemon reason in plain words (workspaces-5n0): a reason served as one bare snake_case code
+ * (health_passive_queue_window_truncated) reads with spaces; a prose reason is kept verbatim, so a path or config key
+ * inside it (usage.pi_openrouter_charge) stays the one the operator types. */
+export function reasonWords(reason: string): string {
+  return BARE_TOKEN.test(reason) ? plainWords(reason) : reason;
+}
+
+/** Where an operating posture came from (OperatingPosture.source: product-default, binding, unknown), in plain words. */
+export function postureSourceWord(source: string): string {
+  return source.replaceAll("-", " ");
+}
+
 /** A seat's state in the rig table's words (the served AgentRow status: active, idle, needs_input, attention_required,
  * launch_blocked, failed, detached, stopped, ...). The table's marks live with it in render.ts (operationalState); the words live
  * here, so the rig's word below reads the same ones (workspaces-yqr2). */
