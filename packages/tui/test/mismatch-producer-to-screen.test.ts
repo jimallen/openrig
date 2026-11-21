@@ -1,8 +1,9 @@
-// workspaces-k3qe (verify-qa3 review, CoS ruling): the whole path for a running seat whose pane does not match its identity,
-// with no hand-written verdict and no hand-written route body. The REAL producer (SeatIdentityReconciler.reconcileAll) reads
-// a fake tmux whose seat pane runs a shell where claude-code was launched, with a readable process table that lacks the
-// runtime, and records the verdict; the REAL daemon routes (an in-memory app) serve the seat; the TUI's real hydrate path reads
-// those bodies and renders the table, the graph and the seat detail. A live hc seat cannot produce this verdict (its identity
+// workspaces-k3qe (verify-qa3 review, CoS ruling): the path for a running seat whose pane does not match its identity, with no
+// hand-written verdict and no hand-written seat body. The REAL producer (SeatIdentityReconciler.reconcileAll) reads a fake tmux
+// whose seat pane runs a shell where claude-code was launched; the mismatch comes from its pane-command classification
+// (classifyPaneRuntimeMatch: a bare shell where an agent runtime is expected). The REAL daemon routes (an in-memory app) serve
+// the seat on its node and graph routes; the TUI's real hydrate path reads those bodies and renders the table, the graph and
+// the seat detail. Hand-written: the rig list (/api/rigs/summary) and the other reads hydrate makes, which carry no seat state. A live hc seat cannot produce this verdict (its identity
 // is re-verified within seconds and every mismatch producer reads tmux panes), so this is the producer-to-screen row.
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +33,8 @@ async function produced(paneCommand: string) {
   db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
   sessionRegistry.updateBinding(node.id, { tmuxSession: SESSION, tmuxPane: "%1", attachmentType: "tmux" });
 
-  // the real producer, over a tmux whose seat pane runs `paneCommand`, and a readable process table with no claude in it
+  // the real producer, over a tmux whose seat pane runs `paneCommand`. The pane-command classification decides the verdict;
+  // the process lister is passed but not called on this path (measured: a counting lister recorded 0 calls).
   const tmux: Pick<TmuxAdapter, "listSessions" | "getPanePid" | "getPaneCommand"> = {
     listSessions: vi.fn(() => Promise.resolve([{ name: SESSION, windows: 1, attached: false }] as Awaited<ReturnType<TmuxAdapter["listSessions"]>>)),
     getPanePid: vi.fn(() => Promise.resolve(4242)),
@@ -41,6 +43,7 @@ async function produced(paneCommand: string) {
   await new SeatIdentityReconciler({ db, tmux, listProcesses: () => Promise.resolve([]), now: () => new Date(Date.now() + 1) }).reconcileAll();
 
   const route = (u: URL): Promise<Response> | Response => {
+    // hand-written: the rig list (the TUI reads the seat itself from the real node and graph routes below)
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: rig.id, name: rig.name, lifecycleState: "attention_required" }]);
     if (u.pathname.startsWith(`/api/rigs/${rig.id}/`)) return app.request(`${u.pathname}${u.search}`);
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
