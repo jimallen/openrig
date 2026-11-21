@@ -1,11 +1,12 @@
 // workspaces-knd: a stub seat (hooks only, no live state of its own) holds its last hook state until the next event while
 // its runner is alive, and degrades to unknown, visibly (seat.rung_health), the moment that liveness goes stale or the
 // runner records its exit (build-arch's bounded form of (c), workspaces-adn). Liveness is the runner's own self-dated word:
-// the stub runner stamps `aliveAt` in its state file on a 5 s tick, and the daemon believes it for 20 s. Without any
-// liveness answer (an older runner, no state file) the hook rung keeps its 15 s window, as before.
+// the stub runner stamps `aliveAt` in its own alive record on a 5 s tick, and the daemon believes it for 20 s. Without any
+// liveness answer (an older runner, no record) the hook rung keeps its 15 s window, as before. The record is per seat, never
+// the readiness sidecar: seats may share a folder, and a tick there put one seat's launchId over another's ready record.
 import Database from "better-sqlite3";
 import { execFile, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ActivityEvidence, RungHealthEvent } from "../src/domain/activity-taxonomy.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { createStubRunnerLivenessReader, readStubRunnerLiveness, STUB_RUNNER_ALIVE_SOURCE_ID } from "../src/adapters/stub-runner-alive.js";
-import { STUB_RUNNER_ALIVE_WINDOW_MS, STUB_RUNNER_TICK_MS } from "../src/adapters/stub-runner-protocol.js";
+import {
+  parseStubRunnerAlive, STUB_RUNNER_ALIVE_WINDOW_MS, STUB_RUNNER_TICK_MS, stubSeatAlivePath,
+} from "../src/adapters/stub-runner-protocol.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const SEAT = "node-stub-1";
@@ -37,7 +40,7 @@ function seatDb(runtime: string): Database.Database {
   return db;
 }
 
-/** `liveness(nowMs)` is what the runner's state file says at that moment (null: no answer). */
+/** `liveness(nowMs)` is what the runner's alive record says at that moment (null: no answer). */
 function harness(runtime: string, liveness: (nowMs: number) => Liveness | null) {
   const clock = { now: 7_000_000 };
   const reads: string[] = [];
@@ -166,7 +169,7 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     expect(quiet.getSeatState(SEAT)!.activity).toBe("idle-at-prompt"); // sampling decides once the hook is degraded
   });
 
-  it("control: with no liveness answer (no state file, or a runner too old to tick) the 15 s hook window applies as before", async () => {
+  it("control: with no liveness answer (no alive record, or a runner too old to tick) the 15 s hook window applies as before", async () => {
     const { svc, db, clock, health } = harness("stub", () => null);
     await svc.pollAllRunningTmuxSeats(db);
     svc.reportEvidence(hook(1, clock.now, idle));
@@ -189,42 +192,51 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
   });
 });
 
-describe("workspaces-knd: the stub runner's state file read as liveness (new adapter: no base to be red at)", () => {
+describe("workspaces-knd: the stub seat's alive record read as liveness (new adapter: no base to be red at)", () => {
   const at = "2026-11-21T05:00:00.000Z";
-  const files = (body: string | null) => ({ cwdOf: (id: string) => (id === SEAT ? "/seat" : null),
-    readFile: (p: string) => { if (body === null || p !== join("/seat", STATE_SUBPATH)) throw new Error("ENOENT"); return body; } });
+  const files = (bodies: Record<string, string>) => ({ cwdOf: (id: string) => (id === SEAT ? "/seat" : null),
+    readFile: (p: string) => { const body = bodies[p]; if (body === undefined) throw new Error("ENOENT"); return body; } });
+  const own = (body: unknown) => files({ [stubSeatAlivePath("/seat", NAME)]: typeof body === "string" ? body : JSON.stringify(body) });
 
-  it("a live write answers alive at its aliveAt, believed for 20 s", () => {
-    expect(readStubRunnerLiveness({ ready: true, launchId: "l", aliveAt: at })).toEqual(
+  it("a live stamp answers alive at its aliveAt, believed for 20 s", () => {
+    expect(readStubRunnerLiveness({ launchId: "l", aliveAt: at })).toEqual(
       { sourceId: STUB_RUNNER_ALIVE_SOURCE_ID, observedAt: at, staleAfterMs: 20_000, exited: false });
     expect(STUB_RUNNER_ALIVE_WINDOW_MS).toBe(4 * STUB_RUNNER_TICK_MS);
   });
   it("a recorded exit is an answer: exited", () => {
-    expect(readStubRunnerLiveness({ ready: false, exited: { code: 0, at }, aliveAt: at })?.exited).toBe(true);
-    expect(readStubRunnerLiveness({ ready: false, exited: { code: null } })?.exited).toBe(true);
+    expect(readStubRunnerLiveness({ launchId: "l", aliveAt: at, exited: { code: 0, at } })?.exited).toBe(true);
+    expect(readStubRunnerLiveness({ launchId: "l", aliveAt: at, exited: { code: null } })?.exited).toBe(true);
   });
-  it("no file, an unreadable or unparsable one, no recorded folder, or no aliveAt is no answer", () => {
-    expect(createStubRunnerLivenessReader(files(null))(NAME, SEAT)).toBeNull();
-    expect(createStubRunnerLivenessReader(files("{not json"))(NAME, SEAT)).toBeNull();
-    expect(createStubRunnerLivenessReader(files(JSON.stringify({ ready: true, aliveAt: at })))(NAME, "other-node")).toBeNull();
-    expect(createStubRunnerLivenessReader(files(JSON.stringify({ ready: true, updatedAt: at })))(NAME, SEAT)).toBeNull();
-    expect(createStubRunnerLivenessReader(files(JSON.stringify({ ready: true, aliveAt: "not a time" })))(NAME, SEAT)).toBeNull();
+  it("no record, an unreadable or malformed one, or no recorded folder is no answer", () => {
+    expect(createStubRunnerLivenessReader(files({}))(NAME, SEAT)).toBeNull();
+    expect(createStubRunnerLivenessReader(own("{not json"))(NAME, SEAT)).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ launchId: "l", aliveAt: at }))(NAME, "other-node")).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ launchId: "l" }))(NAME, SEAT)).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ aliveAt: at }))(NAME, SEAT)).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ launchId: "l", aliveAt: "not a time" }))(NAME, SEAT)).toBeNull();
+    expect(parseStubRunnerAlive(JSON.stringify({ launchId: "l", aliveAt: at, exited: "yes" }))).toBeNull();
+    expect(parseStubRunnerAlive(JSON.stringify({ launchId: "l", aliveAt: at, exited: { code: "0" } }))).toBeNull();
   });
-  it("reads the state file under the seat's own folder", () => {
-    expect(createStubRunnerLivenessReader(files(JSON.stringify({ ready: true, aliveAt: at })))(NAME, SEAT)?.observedAt).toBe(at);
+  it("reads the seat's own record under its folder, never another seat's in the same folder", () => {
+    const other = "2026-11-21T04:00:00.000Z";
+    const reader = createStubRunnerLivenessReader(files({
+      [stubSeatAlivePath("/seat", NAME)]: JSON.stringify({ launchId: "mine", aliveAt: at }),
+      [stubSeatAlivePath("/seat", "dev-other@scn")]: JSON.stringify({ launchId: "theirs", aliveAt: other, exited: { code: 0 } }),
+    }));
+    expect(reader(NAME, SEAT)).toEqual({ sourceId: STUB_RUNNER_ALIVE_SOURCE_ID, observedAt: at, staleAfterMs: 20_000, exited: false });
+    expect(reader("dev-other@scn", SEAT)?.exited).toBe(true);
   });
 });
 
-// The real runner: its state file carries a self-dated alive stamp on a 5 s tick.
+// The real runner: its own alive record carries a self-dated stamp on a 5 s tick; the readiness sidecar is left alone.
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNNER = resolve(HERE, "../src/adapters/stub-runner.ts");
 const STATE_SUBPATH = join(".openrig", "stub", "state.json");
 const WAIT_MS = 12_000;
-/** Two waits and a 6 s pause, each of which the load scale may stretch. */
-const RUNNER_ROW_MS = (2 * WAIT_MS + 6_000) * MAX_LOAD_SCALE;
+/** Three waits and a 6 s pause, each of which the load scale may stretch. */
+const RUNNER_ROW_MS = (3 * WAIT_MS + 6_000) * MAX_LOAD_SCALE;
 
-async function readState(dir: string, ok: (s: Record<string, unknown>) => boolean, what: string, timeoutMs = WAIT_MS): Promise<Record<string, unknown>> {
-  const p = join(dir, STATE_SUBPATH);
+async function readJson(p: string, ok: (s: Record<string, unknown>) => boolean, what: string, timeoutMs = WAIT_MS): Promise<Record<string, unknown>> {
   const bound = waitBound(timeoutMs);
   let last: unknown = null;
   for (;;) {
@@ -232,57 +244,97 @@ async function readState(dir: string, ok: (s: Record<string, unknown>) => boolea
       try { last = JSON.parse(readFileSync(p, "utf8")); } catch { /* a torn read; retry */ }
       if (last && typeof last === "object" && ok(last as Record<string, unknown>)) return last as Record<string, unknown>;
     }
-    if (bound.expired()) throw waitTimedOut(`stub runner state file: ${what}`, bound, JSON.stringify(last));
-    await new Promise((r) => setTimeout(r, 100));
+    if (bound.expired()) throw waitTimedOut(`stub runner record: ${what}`, bound, JSON.stringify(last));
+    await new Promise((r) => setTimeout(r, 50));
   }
 }
 
-describe("workspaces-knd: the stub runner stamps a self-dated alive tick", () => {
-  let child: ChildProcess | undefined;
+const stamped = (s: Record<string, unknown>) => typeof s.aliveAt === "string";
+const after = (t: number) => (s: Record<string, unknown>) => typeof s.aliveAt === "string" && Date.parse(s.aliveAt) > t;
+
+describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its own record", () => {
+  const children: ChildProcess[] = [];
   let dir: string | undefined;
   afterEach(() => {
-    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
-    child = undefined;
+    for (const child of children.splice(0)) if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
     if (dir) rmSync(dir, { recursive: true, force: true });
     dir = undefined;
   });
 
-  function spawnRunner(env: NodeJS.ProcessEnv = process.env): string {
-    dir = mkdtempSync(join(tmpdir(), "stub-alive-"));
-    child = execFile("node", ["--import", "tsx", RUNNER,
-      "--session-name", "dev-worker@t", "--cwd", dir, "--launch-id", "knd-1", "--posture", "floor"], { env });
-    return dir;
+  function spawnRunner(session: string, launchId: string, env: NodeJS.ProcessEnv = process.env): ChildProcess {
+    dir ??= mkdtempSync(join(tmpdir(), "stub-alive-"));
+    const child = execFile("node", ["--import", "tsx", RUNNER,
+      "--session-name", session, "--cwd", dir, "--launch-id", launchId, "--posture", "floor"], { env });
+    children.push(child);
+    return child;
   }
+  const alivePath = (session: string) => stubSeatAlivePath(dir!, session);
+  const statePath = () => join(dir!, STATE_SUBPATH);
 
-  it("a ready runner refreshes aliveAt on its tick, keeping ready and its launchId", async () => {
-    const d = spawnRunner();
-    const first = await readState(d, (s) => s.ready === true && typeof s.aliveAt === "string", "a ready write with aliveAt");
+  it("a ready runner refreshes aliveAt on its tick, with its launchId, and leaves the readiness sidecar as it was", async () => {
+    spawnRunner("dev-worker@t", "knd-1");
+    const ready = await readJson(statePath(), (s) => s.ready === true, "the ready record");
+    const first = await readJson(alivePath("dev-worker@t"), stamped, "the first alive stamp");
     const t1 = Date.parse(String(first.aliveAt));
-    const next = await readState(d, (s) => typeof s.aliveAt === "string" && Date.parse(s.aliveAt) > t1, "a later aliveAt");
+    // Stamped with the ready record, not only from the first tick on.
+    expect(t1 - Date.parse(String(ready.updatedAt))).toBeLessThan(STUB_RUNNER_TICK_MS / 2);
+    const next = await readJson(alivePath("dev-worker@t"), after(t1), "a later aliveAt");
     const step = Date.parse(String(next.aliveAt)) - t1;
     expect(step).toBeGreaterThanOrEqual(4_000);
     expect(step).toBeLessThan(10_000);
-    expect(next.ready).toBe(true);
     expect(next.launchId).toBe("knd-1");
+    expect(JSON.parse(readFileSync(statePath(), "utf8"))).toEqual(ready);
+  }, RUNNER_ROW_MS);
+
+  it("two seats in one folder: an earlier seat's ticks never overwrite the later seat's ready record, and each keeps its own stamp", async () => {
+    spawnRunner("crew-w01@t", "launch-w01");
+    await readJson(alivePath("crew-w01@t"), stamped, "w01's first stamp");
+    spawnRunner("crew-w02@t", "launch-w02");
+    const ready = await readJson(statePath(), (s) => s.ready === true && s.launchId === "launch-w02", "w02's ready record");
+    // The adapter polls the readiness sidecar every 250 ms: sample it every 50 ms until w01 has ticked since, so a tick that
+    // wrote it is seen even if w02's own write followed.
+    const since = Date.now();
+    const seen = new Set<string>();
+    await readJson(alivePath("crew-w01@t"), (s) => {
+      try { seen.add(readFileSync(statePath(), "utf8")); } catch { /* a torn read; the next sample */ }
+      return after(since)(s);
+    }, "a w01 tick after w02's ready record was seen");
+    expect([...seen].map((raw) => JSON.parse(raw) as unknown)).toEqual([ready]);
+    expect((JSON.parse(readFileSync(alivePath("crew-w02@t"), "utf8")) as Record<string, unknown>).launchId).toBe("launch-w02");
+    expect((JSON.parse(readFileSync(alivePath("crew-w01@t"), "utf8")) as Record<string, unknown>).launchId).toBe("launch-w01");
+  }, RUNNER_ROW_MS);
+
+  it("a runner held short of ready also stamps and ticks its own record", async () => {
+    dir = mkdtempSync(join(tmpdir(), "stub-alive-"));
+    mkdirSync(join(dir, ".openrig", "stub"), { recursive: true });
+    writeFileSync(join(dir, ".openrig", "stub", "script.json"), '{"readiness":"hold","steps":[{"kind":"say","text":"held"}]}');
+    spawnRunner("dev-held@t", "knd-held");
+    await readJson(statePath(), (s) => s.ready === false && s.launchId === "knd-held", "the held record");
+    const first = await readJson(alivePath("dev-held@t"), stamped, "the held runner's first stamp");
+    await readJson(alivePath("dev-held@t"), after(Date.parse(String(first.aliveAt))), "a held runner's tick");
   }, RUNNER_ROW_MS);
 
   it("aliveAt is the wall clock even under OPENRIG_TEST_CLOCK_NOW (it is read against the daemon's clock); updatedAt keeps the injected one", async () => {
     const injected = "2021-06-06T06:06:06.000Z";
     const before = Date.now();
-    const d = spawnRunner({ ...process.env, OPENRIG_TEST_CLOCK_NOW: injected });
-    const s = await readState(d, (x) => x.ready === true && typeof x.aliveAt === "string", "a ready write with aliveAt");
+    spawnRunner("dev-worker@t", "knd-1", { ...process.env, OPENRIG_TEST_CLOCK_NOW: injected });
+    const s = await readJson(statePath(), (x) => x.ready === true, "the ready record");
+    const a = await readJson(alivePath("dev-worker@t"), stamped, "the first alive stamp");
     expect(s.updatedAt).toBe(injected);
-    expect(Date.parse(String(s.aliveAt))).toBeGreaterThanOrEqual(before - 1_000);
+    expect(Date.parse(String(a.aliveAt))).toBeGreaterThanOrEqual(before - 1_000);
   }, RUNNER_ROW_MS);
 
-  it("a stopped runner's exit record is not overwritten by a later tick", async () => {
-    const d = spawnRunner();
-    await readState(d, (s) => s.ready === true, "ready");
-    child!.kill("SIGTERM");
-    await readState(d, (s) => s.exited !== undefined, "the exit record");
+  it("a stopped runner records its exit in its own record, and no later tick overwrites it", async () => {
+    const child = spawnRunner("dev-worker@t", "knd-1");
+    const first = await readJson(alivePath("dev-worker@t"), stamped, "the first alive stamp");
+    // The runner installs its signal handlers when it starts idling, with its first tick; a signal before that is not this row.
+    await readJson(alivePath("dev-worker@t"), after(Date.parse(String(first.aliveAt))), "the first tick (the runner idling)");
+    child.kill("SIGTERM");
+    await readJson(alivePath("dev-worker@t"), (s) => s.exited !== undefined, "the exit record");
     await new Promise((r) => setTimeout(r, 6_000));
-    const after = JSON.parse(readFileSync(join(d, STATE_SUBPATH), "utf8")) as Record<string, unknown>;
-    expect(after.exited).toBeDefined();
-    expect(after.ready).toBe(false);
+    const record = JSON.parse(readFileSync(alivePath("dev-worker@t"), "utf8")) as Record<string, unknown>;
+    expect(record.exited).toBeDefined();
+    expect(record.launchId).toBe("knd-1");
+    expect((JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>).exited).toBeDefined();
   }, RUNNER_ROW_MS);
 });

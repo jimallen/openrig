@@ -635,7 +635,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         return row ? { attachmentType: row.attachment_type, terminalAddress: row.terminal_address } : null;
       }) } : {}),
     }),
-    // workspaces-knd: the stub's hooks hold while its runner's alive stamp (its state file in the seat's folder) is fresh.
+    // workspaces-knd: the stub's hooks hold while its runner's alive stamp (its own alive record in the seat's folder) is fresh.
     runnerLivenessReader: createStubRunnerLivenessReader({
       cwdOf: (seatNodeId) => seatCwdQuery.get(seatNodeId)?.cwd ?? null,
       readFile: (path) => fs.readFileSync(path, "utf-8"),

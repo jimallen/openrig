@@ -76,10 +76,46 @@ export interface StubRunnerState {
   exited?: { code: number | null; at?: string };
   /** ISO timestamp of the last sidecar write (optional metadata). */
   updatedAt?: string;
-  /** workspaces-knd: the runner's self-dated liveness. Every write of a live runner stamps it, and a live runner refreshes
-   *  it every STUB_RUNNER_TICK_MS; the daemon believes it for STUB_RUNNER_ALIVE_WINDOW_MS. Always the wall clock, never
-   *  OPENRIG_TEST_CLOCK_NOW: it is read against the daemon's clock. Absent from runners before knd. */
-  aliveAt?: string;
+}
+
+// ── Alive record (workspaces-knd) ───────────────────────────────────────────
+// <cwd>/.openrig/stub/alive/<session, URI-encoded>.json → the runner's self-dated liveness, ONE FILE PER SEAT. Seats may
+// share a folder (a spec's `cwd: .`, or rig up's cwd override), and so share the readiness sidecar above; a tick that
+// rewrote that shared file would put one seat's launchId over another's ready record and read one seat's liveness as
+// another's. So the tick writes only here, keyed by the seat's session name (the preseed record's keying), and the
+// readiness sidecar is written only at ready and at exit.
+
+/** Absolute path to the alive record of the seat `sessionName` whose managed cwd is `cwd`. */
+export function stubSeatAlivePath(cwd: string, sessionName: string): string {
+  return nodePath.join(cwd, ".openrig", "stub", "alive", `${encodeURIComponent(sessionName)}.json`);
+}
+
+export interface StubRunnerAlive {
+  /** The launch this runner serves. */
+  launchId: string;
+  /** The runner's last alive stamp: written at ready (or held) and every STUB_RUNNER_TICK_MS after; the daemon believes it
+   *  for STUB_RUNNER_ALIVE_WINDOW_MS. Always the wall clock, never OPENRIG_TEST_CLOCK_NOW: it is read against the daemon's. */
+  aliveAt: string;
+  /** Set when the runner recorded its exit: the seat's runner is gone, whatever the stamp says. */
+  exited?: { code: number | null; at?: string };
+}
+
+/** Parse an alive record. Requires `launchId` and `aliveAt` strings; anything else is no record. */
+export function parseStubRunnerAlive(raw: string): StubRunnerAlive | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+    const record = parsed as Record<string, unknown>;
+    if (typeof record.launchId !== "string" || typeof record.aliveAt !== "string") return null;
+    const alive: StubRunnerAlive = { launchId: record.launchId, aliveAt: record.aliveAt };
+    if (record.exited === undefined) return alive;
+    if (typeof record.exited !== "object" || record.exited === null || Array.isArray(record.exited)) return null;
+    const exited = record.exited as Record<string, unknown>;
+    if (exited.code !== null && typeof exited.code !== "number") return null;
+    return { ...alive, exited: { code: exited.code, ...(typeof exited.at === "string" ? { at: exited.at } : {}) } };
+  } catch {
+    return null;
+  }
 }
 
 /** workspaces-knd: the stub runner's alive tick, and how long the daemon believes one (four ticks). Short, because the

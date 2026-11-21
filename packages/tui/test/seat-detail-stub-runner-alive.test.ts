@@ -1,5 +1,5 @@
 // workspaces-knd (replaces workspaces-0tn's seat-detail-hook-fallback pin): a stub seat in an hc terminal keeps the state of
-// its last hook while its runner is alive. Its runner stamps a self-dated alive tick every 5 s in its state file and the
+// its last hook while its runner is alive. Its runner stamps a self-dated alive tick every 5 s in its own alive record and the
 // daemon believes it for 20 s, so the activity oracle holds the hook's idle past the 15 s hook window, and the seat detail
 // shows that arbitrated state as it is, with no runtime-hook fallback (workspaces-2dr's line, still used where the oracle
 // has no evidence: pda, Codex). This drives the real `rig tui` through the harness on a private instance; it holds only if
@@ -13,6 +13,8 @@ const START_MS = 60_000;
 const WAIT_MS = 30_000;
 /** Past the 15 s hook window and the 20 s liveness window (four alive ticks) after the seat first answers idle. */
 const HOLD_MS = 25_000;
+/** One served read every 2.5 s across the hold: ten reads. */
+const SAMPLE_MS = 2_500;
 const ROW_MS = (START_MS + 3 * WAIT_MS) * MAX_LOAD_SCALE + HOLD_MS;
 
 interface ServedNode {
@@ -49,14 +51,13 @@ describe.skipIf(!canRunTuiHarness())("a live stub seat keeps its last hook state
       await new Promise((r) => setTimeout(r, 500));
     }
     // Every read across both windows stays idle, decided by the hook rung: the alive tick keeps the hold.
-    const holdUntil = Date.now() + HOLD_MS;
     const seen: string[] = [];
-    while (Date.now() < holdUntil) {
-      await new Promise((r) => setTimeout(r, 2_500));
+    for (let sample = 0; sample < HOLD_MS / SAMPLE_MS; sample++) {
+      await new Promise((r) => setTimeout(r, SAMPLE_MS));
       node = await servedWorker();
       seen.push(`${node?.activityState?.activity}/${node?.activityState?.decidedBy}`);
     }
-    expect(seen.length).toBeGreaterThanOrEqual(5);
+    expect(seen.length).toBe(HOLD_MS / SAMPLE_MS);
     expect(new Set(seen), JSON.stringify(seen)).toEqual(new Set(["idle-at-prompt/lifecycle-hooks"]));
 
     // Open the seat detail: the rig, the pod (expand), the seat.

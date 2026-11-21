@@ -687,6 +687,7 @@
     "daemon/test/stub-runner-compaction-e2e.test.ts": 1,
     "daemon/test/stub-runner-determinism.test.ts": 1,
     "daemon/test/stub-runner-exec.test.ts": 1,
+    "daemon/test/stub-runner-liveness-hold.test.ts": 1,
     "daemon/test/stub-runner-liveness.test.ts": 1,
     "daemon/test/stub-runner-mid-turn-death-e2e.test.ts": 1,
     "daemon/test/stub-runner-restore-e2e.test.ts": 1,

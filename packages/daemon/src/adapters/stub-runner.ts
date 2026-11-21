@@ -19,12 +19,14 @@ import { pathToFileURL } from "node:url";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
 import {
   stubPreseedPath,
+  stubSeatAlivePath,
   stubSeatSidecarPath,
   stubSeatScriptPath,
   STUB_RUNNER_READY_MARKER,
   STUB_RUNNER_EXIT_MARKER,
   STUB_RUNNER_ERROR_MARKER,
   STUB_RUNNER_TICK_MS,
+  type StubRunnerAlive,
   type StubRunnerState,
 } from "./stub-runner-protocol.js";
 import { parseStubScript, DEFAULT_STUB_SCRIPT, STUB_EXIT_BEFORE_READY_CODE, type StubScript } from "./stub-script.js";
@@ -57,13 +59,21 @@ export function parseStubRunnerArgs(argv: string[]): StubRunnerArgs {
 }
 
 function writeSidecar(cwd: string, state: StubRunnerState): void {
-  const sidecarPath = stubSeatSidecarPath(cwd);
-  nodeFs.mkdirSync(nodePath.dirname(sidecarPath), { recursive: true });
+  writeAtomically(stubSeatSidecarPath(cwd), state);
+}
+
+/** workspaces-knd: this seat's own alive record (never the readiness sidecar, which seats sharing a folder share). */
+function writeAlive(cwd: string, sessionName: string, alive: StubRunnerAlive): void {
+  writeAtomically(stubSeatAlivePath(cwd, sessionName), alive);
+}
+
+function writeAtomically(path: string, value: StubRunnerState | StubRunnerAlive): void {
+  nodeFs.mkdirSync(nodePath.dirname(path), { recursive: true });
   // Atomic replace: write a temp sibling then rename, so a poller never reads a
   // half-written sidecar (a torn read would misreport readiness).
-  const tmp = `${sidecarPath}.${process.pid}.tmp`;
-  nodeFs.writeFileSync(tmp, JSON.stringify(state), "utf-8");
-  nodeFs.renameSync(tmp, sidecarPath);
+  const tmp = `${path}.${process.pid}.tmp`;
+  nodeFs.writeFileSync(tmp, JSON.stringify(value), "utf-8");
+  nodeFs.renameSync(tmp, path);
 }
 
 // ── Script-execution seam (mirror pi-runner's RunnerIo) ─────────────────────
@@ -326,8 +336,13 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     try {
       writeSidecar(args.cwd, { ready: false, launchId: args.launchId, exited: { code, at: nowIso() }, updatedAt: nowIso() });
     } catch { /* best-effort on the way out */ }
+    try {
+      writeAlive(args.cwd, args.sessionName, { launchId: args.launchId, aliveAt: aliveIso(), exited: { code, at: aliveIso() } });
+    } catch { /* best-effort on the way out: the stamp then ages, which the daemon reads as stale */ }
     paneLine(STUB_RUNNER_EXIT_MARKER);
   };
+  // workspaces-knd: this seat's alive stamp, written when it is ready (or held) and on every tick after.
+  const alive = () => writeAlive(args.cwd, args.sessionName, { launchId: args.launchId, aliveAt: aliveIso() });
   if (script?.readiness === "exit") {
     // A runner that refuses before ready: its say lines, its own ERROR line (what o9o.3 surfaces in the launch
     // failure), the exit recorded for THIS launch, then exit. It never reports ready and posts no activity.
@@ -341,17 +356,17 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     // A seat held short of ready: its say lines, a pending (not ready) record for THIS launch, and then it idles as the
     // pane's live foreground process until a signal, which it records like any stop. It posts no activity.
     for (const step of script.steps) if (step.kind === "say") paneLine(step.text);
-    const held: StubRunnerState = { ready: false, launchId: args.launchId, updatedAt: nowIso() };
     try {
-      writeSidecar(args.cwd, { ...held, aliveAt: aliveIso() });
+      writeSidecar(args.cwd, { ready: false, launchId: args.launchId, updatedAt: nowIso() });
+      alive();
     } catch { /* the seat stays held either way */ }
-    await idleUntilSignal(recordExit, () => writeSidecar(args.cwd, { ...held, aliveAt: aliveIso() }));
+    await idleUntilSignal(recordExit, alive);
     return;
   }
 
-  const readyState: StubRunnerState = { ready: true, launchId: args.launchId, updatedAt: nowIso() };
   try {
-    writeSidecar(args.cwd, { ...readyState, aliveAt: aliveIso() });
+    writeSidecar(args.cwd, { ready: true, launchId: args.launchId, updatedAt: nowIso() });
+    try { alive(); } catch { /* the stamp is then absent: the hook rung keeps its plain window until the first tick */ }
     console.log(`${STUB_RUNNER_READY_MARKER} session=${args.sessionName} posture=${args.posture}`);
     // The stub stands in for a Claude seat in scenarios: it says which Claude config home its launch handed it
     // (a seat's own `claude_config_dir`, else whatever the daemon's terminal gives), so a scenario can read it on the pane.
@@ -436,7 +451,7 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
     console.error(`${STUB_RUNNER_ERROR_MARKER} script execution failed: ${(err as Error).message}`);
   }
 
-  await idleUntilSignal(recordExit, () => writeSidecar(args.cwd, { ...readyState, aliveAt: aliveIso() }));
+  await idleUntilSignal(recordExit, alive);
 }
 
 /** workspaces-knd: the alive stamp is the wall clock, never the injected test clock: the daemon reads it against its own. */
