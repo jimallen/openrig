@@ -191,7 +191,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
           f.db.exec("ALTER TABLE nodes DROP COLUMN continuity_outcome");
           const spy = vi.spyOn(SessionRegistry.prototype, "isTokenHeldByAnotherRow");
           await f.post(runtime, own, SUCCESSOR_GEN);
-          expect(spy.mock.results.map((r) => r.value)).toEqual([false]);
+          expect(spy.mock.results).toEqual([{ type: "return", value: false }]);
           spy.mockRestore();
           expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
         } finally { f.db.close(); }
