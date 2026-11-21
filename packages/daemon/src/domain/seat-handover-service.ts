@@ -516,184 +516,186 @@ export class SeatHandoverService {
     // the retiree's row. Every exit below that does not commit drops it.
     const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration(node.id);
     const abandonLaunch = () => this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
-    // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
-    // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
-    const successorCodeMode = forkSource ? conversationCodeMode(this.db, forkSource.value) : node.code_mode === 1;
-    const launch = await this.successorLauncher.createSuccessor({
-      // Seam B: the successor is the SAME seat continuing — persisted policy posture carries.
-      // 0.5.2-07 model fidelity: carry the seat's SPEC-pinned model so the successor launch reads the
-      // spec (else the running topology drifts from the founder-designed one at every handover).
-      // A4-profile: likewise carry the codex config profile (adapter emits -p) — the restore path
-      // already threads it; handover must too, or a profile-pinned codex seat reverts at handover.
-      node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: readSeatEffort(this.db, node.id)?.effective ?? undefined, ...(node.remote_control === 1 ? { remoteControl: true } : {}), ...(node.ask_in_modal === 1 ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claude_config_dir ? { claudeConfigDir: node.claude_config_dir } : {}), codexConfigProfile: node.codex_config_profile ?? undefined },
-      departingSessionName: latestSession.session_name,
-      occupantGeneration,
-      // OPR.0.5.5.5: a fork-sourced successor launches as a NATIVE FORK of the
-      // resolved id — it carries the incumbent context from its first byte.
-      ...(forkSource ? { forkSource } : {}),
-      ...(predecessorGeneration
-        ? { onReplacementStarted: () => { this.appliedLaunchObservations.invalidateGeneration(predecessorGeneration); } }
-        : {}),
-    });
-    if (!launch.ok) {
-      abandonLaunch();
-      return {
-        ok: false,
-        // The folder is the person's to fix, so the launcher's refusal code reaches the caller (409), as for launch and restore.
-        code: launch.code === "seat_cwd_unusable" ? "seat_cwd_unusable" : launch.code === "claude_config_dir_missing" ? "claude_config_dir_missing" : "successor_create_failed",
-        message: `Handover failed at step "${launch.step}": ${launch.message}`,
-        // The registry binding is unchanged (commit never ran). A resolve_pane failure leaves the live
-        // retiree wholly untouched; a failure after the in-place respawn leaves the seat re-wakeable from
-        // its provider session file (never destroyed). Inspect tmux/daemon logs and retry.
-        guidance: launch.code === "seat_cwd_unusable"
-          ? HANDOVER_CWD_REFUSAL_GUIDANCE
-          : launch.code === "claude_config_dir_missing"
-          ? "Create the seat's Claude home and log in to it, or clear the seat's choice with rig seat set-claude-home <seat> --clear; the retiree was not touched."
-          : "The seat's registry binding is unchanged. If the failure was after the in-place respawn, the seat is re-wakeable from its provider session file. Inspect tmux/daemon logs and retry.",
-      };
-    }
-
-    // 3. fresh: deliver the captured restore packet to the live successor BEFORE
-    //    continuity verify (a blank occupant is a relaunch, not a handover).
-    //    discovered is operator-prepared and needs no delivery.
-    let contextDelivered = false;
-    // OPR.0.5.3.5 mini-req 7 — the authored recap pointer leg, resolved through the injected
-    // reader; every outcome labeled (present with chain depth / named absence / omitted when
-    // the resolver itself is absent).
-    let authoredRecapInfo: { authoredRecap?: { address: string; chainLength: number }; authoredRecapAbsentReason?: string } | null = null;
-    if (this.authoredRecapResolver) {
-      const authored = this.authoredRecapResolver(input.seatRef);
-      authoredRecapInfo = "address" in authored
-        ? { authoredRecap: authored }
-        : { authoredRecapAbsentReason: authored.absentReason };
-    }
-    if (parsed.source.mode === "fresh") {
-      // B16 — the recap was resolved at step 1b (pre-launch); an unavailable verdict rides the
-      // packet as a NAMED line, never a silent omission.
-      const resolved = "recap" in predecessorRecapResolution ? predecessorRecapResolution : null;
-      const delivered = await this.deliverRestorePacket(launch.tmuxSession, { successor: occupantGeneration, current: predecessorGeneration ?? null }, {
-        seatRef: input.seatRef,
-        reason,
-        departingSession: latestSession.session_name,
-        capturedContext,
-        recap: resolved?.recap,
-        recordPath: resolved?.recordPath,
-        recapUnavailableReason: resolved ? undefined : (predecessorRecapResolution as { unavailableReason: string }).unavailableReason,
-        ...(authoredRecapInfo ?? {}),
+    try {
+      // workspaces-o9o.123, finding 4: a fork continues the forked conversation, so the successor runs in the mode that conversation was
+      // launched in (its session row); a fresh or rebuilt successor is a new conversation and takes the seat's declaration.
+      const successorCodeMode = forkSource ? conversationCodeMode(this.db, forkSource.value) : node.code_mode === 1;
+      const launch = await this.successorLauncher.createSuccessor({
+        // Seam B: the successor is the SAME seat continuing — persisted policy posture carries.
+        // 0.5.2-07 model fidelity: carry the seat's SPEC-pinned model so the successor launch reads the
+        // spec (else the running topology drifts from the founder-designed one at every handover).
+        // A4-profile: likewise carry the codex config profile (adapter emits -p) — the restore path
+        // already threads it; handover must too, or a profile-pinned codex seat reverts at handover.
+        node: { id: node.id, runtime: node.runtime, cwd: node.cwd, kernelAuthority: permissionOverride.kernelAuthority, teamPermissionDefault: permissionOverride.teamPermissionDefault, nonInterruptive: this.rigRepo.getRigNonInterruptive(statusResult.status.rig_id), launchPosture: effectivePosture, ...(effectivePermissionMode ? { permissionMode: effectivePermissionMode } : {}), model: node.model, effort: readSeatEffort(this.db, node.id)?.effective ?? undefined, ...(node.remote_control === 1 ? { remoteControl: true } : {}), ...(node.ask_in_modal === 1 ? { askInModal: true } : {}), ...(successorCodeMode ? { codeMode: true } : {}), ...(node.claude_config_dir ? { claudeConfigDir: node.claude_config_dir } : {}), codexConfigProfile: node.codex_config_profile ?? undefined },
+        departingSessionName: latestSession.session_name,
+        occupantGeneration,
+        // OPR.0.5.5.5: a fork-sourced successor launches as a NATIVE FORK of the
+        // resolved id — it carries the incumbent context from its first byte.
+        ...(forkSource ? { forkSource } : {}),
+        ...(predecessorGeneration
+          ? { onReplacementStarted: () => { this.appliedLaunchObservations.invalidateGeneration(predecessorGeneration); } }
+          : {}),
       });
-      if (!delivered.ok) {
-        // Partial: the successor is live in the preserved pane but the context packet never landed —
-        // unwind the discovery candidate (cleanup marks it vanished; it NEVER kills the preserved seat)
-        // and leave the binding unchanged (no false-green). The seat is re-wakeable from its session file.
-        await this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId);
-        abandonLaunch();
+      if (!launch.ok) {
         return {
           ok: false,
-          code: "context_delivery_failed",
-          message: `Handover failed at step "deliver-restore-packet": ${delivered.message}`,
-          guidance: "The successor candidate was unwound and the seat's binding is unchanged; the seat is re-wakeable from its provider session file. Retry after tmux delivery is healthy.",
+          // The folder is the person's to fix, so the launcher's refusal code reaches the caller (409), as for launch and restore.
+          code: launch.code === "seat_cwd_unusable" ? "seat_cwd_unusable" : launch.code === "claude_config_dir_missing" ? "claude_config_dir_missing" : "successor_create_failed",
+          message: `Handover failed at step "${launch.step}": ${launch.message}`,
+          // The registry binding is unchanged (commit never ran). A resolve_pane failure leaves the live
+          // retiree wholly untouched; a failure after the in-place respawn leaves the seat re-wakeable from
+          // its provider session file (never destroyed). Inspect tmux/daemon logs and retry.
+          guidance: launch.code === "seat_cwd_unusable"
+            ? HANDOVER_CWD_REFUSAL_GUIDANCE
+            : launch.code === "claude_config_dir_missing"
+            ? "Create the seat's Claude home and log in to it, or clear the seat's choice with rig seat set-claude-home <seat> --clear; the retiree was not touched."
+            : "The seat's registry binding is unchanged. If the failure was after the in-place respawn, the seat is re-wakeable from its provider session file. Inspect tmux/daemon logs and retry.",
         };
       }
-      contextDelivered = true;
-    }
 
-    // OPR.0.5.5.5 — per-source execution outcome, recorded on the result so the
-    // operator sees exactly what carried context (fork origin / primed set).
-    let sourceOutcome: SeatHandoverMutationResult["sourceOutcome"];
-    // A fork's own id is never its parent's (the fork source) or the retiring occupant's; either answer
-    // from the launch-time capture is treated as not captured.
-    const launchedId = launch.resumeToken?.trim() || null;
-    const retireeId = (this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(latestSession.id) as
-      { resume_token: string | null } | undefined)?.resume_token?.trim() || null;
-    const forkOwnId = forkSource && launchedId && launchedId !== forkSource.value && launchedId !== retireeId ? launchedId : null;
-    const launchToken = forkSource
-      ? (forkOwnId ? { token: forkOwnId, resumeType: launch.resumeType } : null)
-      : (launchedId ? { token: launchedId, resumeType: launch.resumeType } : null);
-    if (parsed.source.mode === "fork" && forkSource) {
-      // A fork whose own conversation id wasn't captured at launch commits with no resume token and
-      // says so: its exact resumability isn't established until the id is recorded.
-      sourceOutcome = forkOwnId
-        ? { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.session_name, forkId: "captured" }
-        : { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.session_name, forkId: "pending",
-            limit: "The fork's own conversation id wasn't captured at launch, so no resume token is recorded for this seat. It may stay unrecorded (for example when the process has logged more than one conversation); `rig ps --nodes --json` shows whether one has been. Until it is, exact resumption of this conversation isn't established, and a restore of the seat can't resume it; what restore does instead follows the seat's restore policy." };
-    }
-    if (parsed.source.mode === "rebuild") {
-      // rebuild: the successor is a FRESH conversation primed from the seat's
-      // durable chain — the live incumbent's context is deliberately not
-      // trusted. The executed set, its gaps, and an empty chain are all named.
-      const chain = this.rebuildPrimingResolver
-        ? this.rebuildPrimingResolver(input.seatRef)
-        : { emptyReason: "no rebuild priming resolver wired on this daemon" };
-      let primedArtifacts: Array<{ address: string; label: string }> = [];
-      let gaps: string[] = [];
-      let emptyChainReason: string | undefined;
-      if ("artifacts" in chain && chain.artifacts.length > 0) {
-        const resolved = resolveRebuildArtifacts(
-          { mode: "rebuild", ref: { kind: "artifact_set", value: chain.artifacts.map((artifact) => artifact.address) } },
-          { exists: this.rebuildArtifactExists },
-        );
-        gaps = resolved.gaps;
-        if (resolved.ok) {
-          const present = new Set(resolved.files.map((file) => file.absolutePath));
-          primedArtifacts = chain.artifacts.filter((artifact) => present.has(artifact.address));
-        } else {
-          emptyChainReason = resolved.error;
+      // 3. fresh: deliver the captured restore packet to the live successor BEFORE
+      //    continuity verify (a blank occupant is a relaunch, not a handover).
+      //    discovered is operator-prepared and needs no delivery.
+      let contextDelivered = false;
+      // OPR.0.5.3.5 mini-req 7 — the authored recap pointer leg, resolved through the injected
+      // reader; every outcome labeled (present with chain depth / named absence / omitted when
+      // the resolver itself is absent).
+      let authoredRecapInfo: { authoredRecap?: { address: string; chainLength: number }; authoredRecapAbsentReason?: string } | null = null;
+      if (this.authoredRecapResolver) {
+        const authored = this.authoredRecapResolver(input.seatRef);
+        authoredRecapInfo = "address" in authored
+          ? { authoredRecap: authored }
+          : { authoredRecapAbsentReason: authored.absentReason };
+      }
+      if (parsed.source.mode === "fresh") {
+        // B16 — the recap was resolved at step 1b (pre-launch); an unavailable verdict rides the
+        // packet as a NAMED line, never a silent omission.
+        const resolved = "recap" in predecessorRecapResolution ? predecessorRecapResolution : null;
+        const delivered = await this.deliverRestorePacket(launch.tmuxSession, { successor: occupantGeneration, current: predecessorGeneration ?? null }, {
+          seatRef: input.seatRef,
+          reason,
+          departingSession: latestSession.session_name,
+          capturedContext,
+          recap: resolved?.recap,
+          recordPath: resolved?.recordPath,
+          recapUnavailableReason: resolved ? undefined : (predecessorRecapResolution as { unavailableReason: string }).unavailableReason,
+          ...(authoredRecapInfo ?? {}),
+        });
+        if (!delivered.ok) {
+          // Partial: the successor is live in the preserved pane but the context packet never landed —
+          // unwind the discovery candidate (cleanup marks it vanished; it NEVER kills the preserved seat)
+          // and leave the binding unchanged (no false-green). The seat is re-wakeable from its session file.
+          await this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId);
+          return {
+            ok: false,
+            code: "context_delivery_failed",
+            message: `Handover failed at step "deliver-restore-packet": ${delivered.message}`,
+            guidance: "The successor candidate was unwound and the seat's binding is unchanged; the seat is re-wakeable from its provider session file. Retry after tmux delivery is healthy.",
+          };
         }
-      } else {
-        emptyChainReason = "artifacts" in chain ? "the durable chain resolved to zero artifacts" : chain.emptyReason;
+        contextDelivered = true;
       }
-      sourceOutcome = { mode: "rebuild", primedArtifacts, gaps, ...(emptyChainReason ? { emptyChainReason } : {}) };
-      const delivered = await this.deliverRebuildPrimingPacket(launch.tmuxSession, { successor: occupantGeneration, current: predecessorGeneration ?? null }, {
-        seatRef: input.seatRef,
-        reason,
-        departingSession: latestSession.session_name,
-        primedArtifacts,
-        gaps,
-        emptyChainReason,
-      });
-      if (!delivered.ok) {
-        // Same partial-state contract as the fresh packet: unwind the candidate,
-        // binding unchanged, seat re-wakeable — never a false complete.
-        await this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId);
-        abandonLaunch();
-        return {
-          ok: false,
-          code: "context_delivery_failed",
-          message: `Handover failed at step "deliver-rebuild-priming": ${delivered.message}`,
-          guidance: "The successor candidate was unwound and the seat's binding is unchanged; the seat is re-wakeable from its provider session file. Retry after tmux delivery is healthy.",
-        };
-      }
-      contextDelivered = true;
-    }
 
-    // 4. Verify continuity + rebind via the EXISTING discovered->commit path.
-    //    On any failure, unwind the created successor (no binding to unwind).
-    const finalized = await this.finalizeWithDiscovered({
-      seatRef: input.seatRef,
-      status: statusResult.status,
-      node,
-      latestSession,
-      discoveredRef: launch.discoveredId,
-      reportedSource: parsed.source,
-      reason,
-      operator,
-      contextDelivered,
-      // B2 (launched/fresh): the launch-scraped resume token captured by the
-      // successor launcher is persisted atomically at commit (provenance scrape).
-      launchToken,
-      occupantGeneration,
-      appliedLaunch: launch.appliedLaunch ?? null,
-      sourceOutcome,
-      codeMode: successorCodeMode,
-      cleanup: () => this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId),
-    });
-    if (!finalized.ok) abandonLaunch();
-    // The launch's warnings reach the operator through the result (they were dropped here before workspaces-o9o.10), and so do the relaunch
-    // checks' (workspaces-o9o.93: a check that could not be read warns and never refuses).
-    const warnings = [...replacementWarnings, ...(launch.warnings ?? [])];
-    return warnings.length && finalized.ok && "result" in finalized
-      ? { ...finalized, result: { ...finalized.result, warnings } }
-      : finalized;
+      // OPR.0.5.5.5 — per-source execution outcome, recorded on the result so the
+      // operator sees exactly what carried context (fork origin / primed set).
+      let sourceOutcome: SeatHandoverMutationResult["sourceOutcome"];
+      // A fork's own id is never its parent's (the fork source) or the retiring occupant's; either answer
+      // from the launch-time capture is treated as not captured.
+      const launchedId = launch.resumeToken?.trim() || null;
+      const retireeId = (this.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(latestSession.id) as
+        { resume_token: string | null } | undefined)?.resume_token?.trim() || null;
+      const forkOwnId = forkSource && launchedId && launchedId !== forkSource.value && launchedId !== retireeId ? launchedId : null;
+      const launchToken = forkSource
+        ? (forkOwnId ? { token: forkOwnId, resumeType: launch.resumeType } : null)
+        : (launchedId ? { token: launchedId, resumeType: launch.resumeType } : null);
+      if (parsed.source.mode === "fork" && forkSource) {
+        // A fork whose own conversation id wasn't captured at launch commits with no resume token and
+        // says so: its exact resumability isn't established until the id is recorded.
+        sourceOutcome = forkOwnId
+          ? { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.session_name, forkId: "captured" }
+          : { mode: "fork", forkedFrom: parsed.source.ref ?? latestSession.session_name, forkId: "pending",
+              limit: "The fork's own conversation id wasn't captured at launch, so no resume token is recorded for this seat. It may stay unrecorded (for example when the process has logged more than one conversation); `rig ps --nodes --json` shows whether one has been. Until it is, exact resumption of this conversation isn't established, and a restore of the seat can't resume it; what restore does instead follows the seat's restore policy." };
+      }
+      if (parsed.source.mode === "rebuild") {
+        // rebuild: the successor is a FRESH conversation primed from the seat's
+        // durable chain — the live incumbent's context is deliberately not
+        // trusted. The executed set, its gaps, and an empty chain are all named.
+        const chain = this.rebuildPrimingResolver
+          ? this.rebuildPrimingResolver(input.seatRef)
+          : { emptyReason: "no rebuild priming resolver wired on this daemon" };
+        let primedArtifacts: Array<{ address: string; label: string }> = [];
+        let gaps: string[] = [];
+        let emptyChainReason: string | undefined;
+        if ("artifacts" in chain && chain.artifacts.length > 0) {
+          const resolved = resolveRebuildArtifacts(
+            { mode: "rebuild", ref: { kind: "artifact_set", value: chain.artifacts.map((artifact) => artifact.address) } },
+            { exists: this.rebuildArtifactExists },
+          );
+          gaps = resolved.gaps;
+          if (resolved.ok) {
+            const present = new Set(resolved.files.map((file) => file.absolutePath));
+            primedArtifacts = chain.artifacts.filter((artifact) => present.has(artifact.address));
+          } else {
+            emptyChainReason = resolved.error;
+          }
+        } else {
+          emptyChainReason = "artifacts" in chain ? "the durable chain resolved to zero artifacts" : chain.emptyReason;
+        }
+        sourceOutcome = { mode: "rebuild", primedArtifacts, gaps, ...(emptyChainReason ? { emptyChainReason } : {}) };
+        const delivered = await this.deliverRebuildPrimingPacket(launch.tmuxSession, { successor: occupantGeneration, current: predecessorGeneration ?? null }, {
+          seatRef: input.seatRef,
+          reason,
+          departingSession: latestSession.session_name,
+          primedArtifacts,
+          gaps,
+          emptyChainReason,
+        });
+        if (!delivered.ok) {
+          // Same partial-state contract as the fresh packet: unwind the candidate,
+          // binding unchanged, seat re-wakeable — never a false complete.
+          await this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId);
+          return {
+            ok: false,
+            code: "context_delivery_failed",
+            message: `Handover failed at step "deliver-rebuild-priming": ${delivered.message}`,
+            guidance: "The successor candidate was unwound and the seat's binding is unchanged; the seat is re-wakeable from its provider session file. Retry after tmux delivery is healthy.",
+          };
+        }
+        contextDelivered = true;
+      }
+
+      // 4. Verify continuity + rebind via the EXISTING discovered->commit path.
+      //    On any failure, unwind the created successor (no binding to unwind).
+      const finalized = await this.finalizeWithDiscovered({
+        seatRef: input.seatRef,
+        status: statusResult.status,
+        node,
+        latestSession,
+        discoveredRef: launch.discoveredId,
+        reportedSource: parsed.source,
+        reason,
+        operator,
+        contextDelivered,
+        // B2 (launched/fresh): the launch-scraped resume token captured by the
+        // successor launcher is persisted atomically at commit (provenance scrape).
+        launchToken,
+        occupantGeneration,
+        appliedLaunch: launch.appliedLaunch ?? null,
+        sourceOutcome,
+        codeMode: successorCodeMode,
+        cleanup: () => this.successorLauncher.cleanup(launch.tmuxSession, launch.discoveredId),
+      });
+      // The launch's warnings reach the operator through the result (they were dropped here before workspaces-o9o.10), and so do the relaunch
+      // checks' (workspaces-o9o.93: a check that could not be read warns and never refuses).
+      const warnings = [...replacementWarnings, ...(launch.warnings ?? [])];
+      return warnings.length && finalized.ok && "result" in finalized
+        ? { ...finalized, result: { ...finalized.result, warnings } }
+        : finalized;
+    } finally {
+      // workspaces-sl1 (verify-qa2, second review, F2): every exit that did not commit drops the launch, a throw included. After the
+      // commit consumed it (applyHeldLaunchIdentity) this is a no-op: abandonLaunch drops only this exact generation while in flight.
+      abandonLaunch();
+    }
   }
 
   /** workspaces-o9o.93: the relaunch checks for replacing the live retiree, and the refusal when one is held that the operator did not name. */

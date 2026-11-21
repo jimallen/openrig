@@ -431,6 +431,11 @@ export class SessionRegistry {
     return generation;
   }
 
+  /** workspaces-sl1: the generation of the node's launch in flight (reserved, not yet registered or dropped); null for none. */
+  inFlightLaunch(nodeId: string): string | null {
+    return this.launches.get(nodeId)?.generation ?? null;
+  }
+
   /** workspaces-sl1: a launch that will not register drops its reservation and anything its hook reported. Its generation is then
    *  refused like any other a node with a current tenure did not register. */
   abandonLaunch(nodeId: string, generation: string | null): void {
@@ -637,12 +642,14 @@ export class SessionRegistry {
    * - launching (the node's in-flight launch, not registered yet): held for the registration that consumes it
    *   (applyHeldLaunchIdentity), written nowhere now;
    * - foreign (not registered, not in flight, while the node has a current tenure: a launch the daemon forgot or abandoned):
-   *   written nowhere, so a restart mid-launch fails closed;
-   * - unknown (the node has no tenure, or the ledger cannot be read): no evidence either way, written as today.
-   * And whatever the standing, a forked seat never takes an id another row holds. A fork state that cannot be read refuses nothing
-   * by itself. Pi and OMP keep their stricter route gates (workspaces-kpp). */
+   *   written nowhere, so a restart mid-launch fails closed; a ledger read that errors is foreign too on any node with other session
+   *   history (verify-qa2, second review, F3);
+   * - unknown (no tenure row: a first-ever launch, or a node whose history predates the ledger; or a ledger read that errors on a
+   *   node whose only row is the hook's own): written as today.
+   * And whatever the standing, a forked seat never takes an id another row holds. A fork state that cannot be read fails closed:
+   * an id another row holds is refused all the same (forkClaimsHeldToken). Pi and OMP keep their stricter route gates (workspaces-kpp). */
   recordHookResumeIdentity(input: HookResumeIdentity & { sessionId: string; nodeId: string; generation: string | null }): boolean {
-    const standing = input.generation ? this.generationStanding(input.nodeId, input.generation) : "unknown";
+    const standing = input.generation ? this.generationStanding(input.nodeId, input.generation, input.sessionId) : "unknown";
     if (standing === "launching") {
       // Not a row yet: held for the registration that consumes the launch (applyHeldLaunchIdentity). Not persisted.
       this.launches.get(input.nodeId)!.held = { runtime: input.runtime, type: input.type, token: input.token, ...(input.claude ? { claude: input.claude } : {}) };
@@ -655,13 +662,18 @@ export class SessionRegistry {
       : this.updateResumeToken(input.sessionId, input.type, input.token, "hook");
   }
 
-  /** isForkClaimingHeldToken for the write decision: a fork state that cannot be read (an older schema) is no evidence, so it refuses
-   *  nothing by itself, like an unreadable ledger. */
+  /** isForkClaimingHeldToken for the write decision. A fork state that cannot be read (an older schema without
+   *  nodes.continuity_outcome, or a failed query) fails closed (verify-qa2, second review, F1): the id is refused when another row
+   *  holds it, which needs no fork state; and when even that cannot be read, it is refused. */
   private forkClaimsHeldToken(sessionId: string, type: string, token: string): boolean {
     try {
       return this.isForkClaimingHeldToken(sessionId, type, token);
     } catch {
-      return false;
+      try {
+        return this.isTokenHeldByAnotherRow(sessionId, type, token);
+      } catch {
+        return true;
+      }
     }
   }
 
@@ -670,8 +682,11 @@ export class SessionRegistry {
    *  superseded: registered on the node, no longer current (a retiree's late hook);
    *  launching: the node's in-flight launch, not registered yet;
    *  foreign: not registered, not in flight, while the node has a current tenure (a launch the daemon forgot, or abandoned);
-   *  unknown: the node has no tenure (a first launch the ledger predates) or the ledger cannot be read: no evidence either way. */
-  private generationStanding(nodeId: string, generation: string): "current" | "superseded" | "launching" | "foreign" | "unknown" {
+   *  unknown: the node has no tenure row: a first-ever launch, or a node whose history predates the ledger or whose mint failed
+   *    (nothing backfills tenures: migration 060 creates the table and only registration mints, best effort). Written as today.
+   *  verify-qa2 (second review, F3, CoS's narrower rule): a ledger READ that errors fails closed: foreign whenever the node has any
+   *  other session row (or that cannot be read either); unknown only when the hook's own row is the node's only one. */
+  private generationStanding(nodeId: string, generation: string, sessionId: string): "current" | "superseded" | "launching" | "foreign" | "unknown" {
     try {
       const current = this.currentOccupantTenure(nodeId);
       if (current?.generationUuid === generation) return "current";
@@ -679,7 +694,17 @@ export class SessionRegistry {
       if (this.launches.get(nodeId)?.generation === generation) return "launching";
       return current ? "foreign" : "unknown";
     } catch {
-      return "unknown";
+      if (this.launches.get(nodeId)?.generation === generation) return "launching";
+      return this.hasOtherSession(nodeId, sessionId) ? "foreign" : "unknown";
+    }
+  }
+
+  /** Does the node have a session row other than `sessionId`? Unreadable counts as yes (fail closed). */
+  private hasOtherSession(nodeId: string, sessionId: string): boolean {
+    try {
+      return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? AND id != ? LIMIT 1").get(nodeId, sessionId));
+    } catch {
+      return true;
     }
   }
 
@@ -756,6 +781,13 @@ export class SessionRegistry {
     return Boolean(this.db.prepare(
       "SELECT 1 FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE s.id = ? AND n.continuity_outcome = 'forked' " +
         "AND EXISTS (SELECT 1 FROM sessions o WHERE o.id != s.id AND o.resume_type = ? AND o.resume_token = ?)",
+    ).get(sessionId, type, token));
+  }
+
+  /** workspaces-sl1: does a session row other than `sessionId` hold this id? Needs no fork state (nodes.continuity_outcome). */
+  isTokenHeldByAnotherRow(sessionId: string, type: string, token: string): boolean {
+    return Boolean(this.db.prepare(
+      "SELECT 1 FROM sessions WHERE id != ? AND resume_type = ? AND resume_token = ? LIMIT 1",
     ).get(sessionId, type, token));
   }
 

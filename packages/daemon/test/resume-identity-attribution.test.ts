@@ -7,7 +7,7 @@
 //   re-sends) is held for that registration while the launch is in flight (the seat-handover-sources and node-launcher rows), refused
 //   once the daemon has forgotten the launch while the node has a current tenure (a restart mid-launch fails closed), and written as
 //   today on a node with no tenure at all (a first-ever launch).
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -112,13 +112,108 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         } finally { f.db.close(); }
       });
 
-      it("an unreadable occupant ledger is no evidence: it refuses nothing by itself (the write is as today)", async () => {
+      // verify-qa2 (second review, F3): an unreadable ledger fails closed on a node with any session history; only a node with no
+      // tenure AND no prior session row is a first-ever launch, written as today.
+      it("an unreadable occupant ledger on a node with session history refuses the write (fail closed)", async () => {
         const f = handedOver(runtime, resumeType, parent, false);
         try {
           f.db.exec("DROP TABLE occupant_tenures");
-          expect((await f.post(runtime, own, RETIREE_GEN)).tokenPersisted).toBe(true);
+          const before = f.rows();
+          expect(await f.post(runtime, own, RETIREE_GEN)).toEqual({ status: 200, tokenPersisted: false });
+          expect(f.rows()).toEqual(before);
+        } finally { f.db.close(); }
+      });
+
+      it("an unreadable occupant ledger on a first-ever launch (the node's only row) is written as today", async () => {
+        const db: Database.Database = createFullTestDb();
+        try {
+          const repo = new RigRepository(db);
+          const node = repo.addNode(repo.createRig("attr").id, "dev.worker", { runtime });
+          db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01FIRSTROW', ?, ?, 'running')").run(node.id, SEAT);
+          db.exec("DROP TABLE occupant_tenures");
+          const { app } = createTestApp(db, { activityHookToken: "tok" });
+          const res = await app.request("/api/activity/hooks", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
+            body: JSON.stringify({ eventFamily: "session_identity", sessionName: SEAT, runtime, sessionId: own, generation: "55555555-5555-4555-8555-555555555555" }),
+          });
+          expect(((await res.json()) as { tokenPersisted?: unknown }).tokenPersisted).toBe(true);
+          expect((db.prepare("SELECT resume_token FROM sessions WHERE id = '01FIRSTROW'").get() as { resume_token: string | null }).resume_token).toBe(own);
+        } finally { db.close(); }
+      });
+
+      it("a pre-ledger node with history (no tenure row, the ledger readable): an unregistered generation is written as today", async () => {
+        const db: Database.Database = createFullTestDb();
+        try {
+          const repo = new RigRepository(db);
+          const node = repo.addNode(repo.createRig("attr").id, "dev.worker", { runtime });
+          db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01ROW1OLD', ?, ?, 'exited')").run(node.id, SEAT);
+          db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01ROW2NEW', ?, ?, 'running')").run(node.id, SEAT);
+          const { app } = createTestApp(db, { activityHookToken: "tok" });
+          const res = await app.request("/api/activity/hooks", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
+            body: JSON.stringify({ eventFamily: "session_identity", sessionName: SEAT, runtime, sessionId: own, generation: "66666666-6666-4666-8666-666666666666" }),
+          });
+          // CoS (2026-11-21): nothing backfills tenures, so refusing here would refuse such a seat's hooks until its next registration.
+          expect(((await res.json()) as { tokenPersisted?: unknown }).tokenPersisted).toBe(true);
+          expect(new SessionRegistry(db).currentOccupantTenure(node.id)).toBeNull();
+          expect(db.prepare("SELECT id, resume_token FROM sessions ORDER BY id").all()).toEqual([
+            { id: "01ROW1OLD", resume_token: null }, { id: "01ROW2NEW", resume_token: own }]);
+        } finally { db.close(); }
+      });
+
+      // verify-qa2 (second review, F1): a fork state that cannot be read must not let a held id through. The refusal of an id another
+      // row holds needs no fork state, so it still applies; if even that cannot be read, nothing is written (fail closed).
+      it("fork state unreadable (no nodes.continuity_outcome): an id another row holds is still refused", async () => {
+        const f = handedOver(runtime, resumeType, parent, true);
+        try {
+          f.db.exec("ALTER TABLE nodes DROP COLUMN continuity_outcome");
+          expect(await f.post(runtime, parent, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
+          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
+          expect(f.rows().find((r) => r.id === f.retireeId)!.resume_token).toBe(parent);
+        } finally { f.db.close(); }
+      });
+
+      it("control: fork state unreadable, the seat's own new id (held by no other row) is written", async () => {
+        const f = handedOver(runtime, resumeType, parent, true);
+        try {
+          f.db.exec("ALTER TABLE nodes DROP COLUMN continuity_outcome");
+          expect(await f.post(runtime, own, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: true });
           expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
         } finally { f.db.close(); }
+      });
+
+      it("fork state unreadable: the id the seat's own row already holds is not \"held by another row\"", async () => {
+        const f = handedOver(runtime, resumeType, parent, true);
+        try {
+          f.reg.updateResumeToken(f.successorId, resumeType, own, "hook");
+          f.db.exec("ALTER TABLE nodes DROP COLUMN continuity_outcome");
+          const spy = vi.spyOn(SessionRegistry.prototype, "isTokenHeldByAnotherRow");
+          await f.post(runtime, own, SUCCESSOR_GEN);
+          expect(spy.mock.results.map((r) => r.value)).toEqual([false]);
+          spy.mockRestore();
+          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBe(own);
+        } finally { f.db.close(); }
+      });
+
+      it("the fork query failing: an id another row holds is still refused", async () => {
+        const f = handedOver(runtime, resumeType, parent, true);
+        const spy = vi.spyOn(SessionRegistry.prototype, "isForkClaimingHeldToken").mockImplementation(() => { throw new Error("fork-state read failed"); });
+        try {
+          expect(await f.post(runtime, parent, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
+          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
+        } finally { spy.mockRestore(); f.db.close(); }
+      });
+
+      it("the fork query and the held-elsewhere read both failing: nothing is written (fail closed)", async () => {
+        const f = handedOver(runtime, resumeType, parent, true);
+        const fork = vi.spyOn(SessionRegistry.prototype, "isForkClaimingHeldToken").mockImplementation(() => { throw new Error("fork-state read failed"); });
+        const held = vi.spyOn(SessionRegistry.prototype, "isTokenHeldByAnotherRow").mockImplementation(() => { throw new Error("sessions read failed"); });
+        try {
+          expect(await f.post(runtime, own, SUCCESSOR_GEN)).toEqual({ status: 200, tokenPersisted: false });
+          expect(f.rows().find((r) => r.id === f.successorId)!.resume_token).toBeNull();
+        } finally { fork.mockRestore(); held.mockRestore(); f.db.close(); }
       });
 
       it("first-ever launch: on a node with no tenure yet, a hook naming its unregistered generation is written as today", async () => {

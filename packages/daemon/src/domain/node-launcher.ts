@@ -199,180 +199,183 @@ export class NodeLauncher {
     // side-effect-free and fail-open: an unavailable ledger yields null and the launch remains valid.
     // workspaces-sl1: also the node's in-flight launch: a hook naming it before the registration below is held for that registration.
     const occupantGeneration = this.sessionRegistry.reserveOccupantGeneration(node.id);
-
-    // Create tmux session with OpenRig identity env vars. A duplicate is a
-    // collision, never authority to kill an unmanaged same-name session.
-    const openRigEnv = compactEnv({
-      OPENRIG_NODE_ID: node.id,
-      OPENRIG_SESSION_NAME: sessionName,
-      OPENRIG_RUNTIME: node.runtime ?? undefined,
-      ...this.sessionEnv,
-      ...(node.runtime ? this.runtimeSessionEnv[node.runtime] : undefined),
-      OPENRIG_OCCUPANT_GENERATION: occupantGeneration ?? undefined,
-      // The seat's own Claude config home (nodes.claude_config_dir). Absent: nothing is exported and the seat keeps the
-      // daemon's own selection, byte-for-byte as before (an explicit default home is not the default: #154).
-      ...seatClaudeConfigDirEnv(node),
-    });
-    const codexSeatWarnings: string[] = [];
-
-    // Worktree placement law: every rig seat gets the git shim first on PATH,
-    // so 'git worktree add' outside <repo>/.rig-worktrees is refused rather
-    // than sprawling into ~/Code as a sibling (171-tree pileup, 2026-10-02;
-    // refused, not moved, since workspaces-o9o.102).
-    const shimFiles = this.shimFiles;
-    if (shimFiles) {
-      try {
-        const shimHome = this.sessionEnv["OPENRIG_HOME"] ?? process.env["OPENRIG_HOME"] ?? path.join(os.homedir(), ".openrig");
-        await ensureGitWorktreeShim(shimHome, shimFiles);
-        withWorktreeShimPath(openRigEnv, shimHome);
-      } catch (err) {
-        codexSeatWarnings.push(
-          `worktree shim materialization failed (${err instanceof Error ? err.message : String(err)}); seat launches without the placement shim`,
-        );
-      }
-    }
-
-    if (node.runtime === "codex") {
-      // codex seats get a per-seat CODEX_HOME so their managed app-server
-      // freezes THIS seat's env, not the first launcher's on the shared
-      // ~/.codex (measured: verify seats resolved identity as
-      // queue-worker@kernel through the shared daemon — see codex-seat-home).
-      try {
-        const seatHome = await ensureCodexSeatHome(sessionName, {
-          openrigHome: this.sessionEnv["OPENRIG_HOME"],
-          sharedCodexHome: this.sessionEnv["CODEX_HOME"],
-          ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
-          credentialFiles: this.credentialFiles,
-        });
-        openRigEnv["CODEX_HOME"] = seatHome.path;
-        // OF-115: a profile withheld for carrying a seat identity, or a shared config.toml that sets one, is told to the
-        // operator in the launch result, not only on the daemon console.
-        codexSeatWarnings.push(...seatHome.warnings);
-      } catch (err) {
-        // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made; only an ordinary
-        // seeding failure falls back to the shared home.
-        if (err instanceof CredentialFileRefusedError) {
-          this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
-          return { ok: false, code: "seat_credential_refused", message: `${logicalId}: ${err.message}` };
-        }
-        codexSeatWarnings.push(
-          `codex per-seat CODEX_HOME seeding failed (${err instanceof Error ? err.message : String(err)}); seat launches on the shared home and may inherit a foreign session identity`,
-        );
-      }
-    }
-    // The one place a session is made for a seat, so every launch that comes through here carries the persisted declaration.
-    const tmuxResult = await this.tmuxAdapter.createSession(sessionName, seatCwd, openRigEnv, ...(node.remoteControl ? [{ remoteControl: true }] as const : [] as const));
-    if (!tmuxResult.ok) {
-      this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
-      return { ok: false, code: tmuxResult.code, message: tmuxResult.message };
-    }
-
-    // The session's own non-fatal warnings (#771: the parent-session identity cleanup).
-    const launchWarnings: string[] = [...codexSeatWarnings, ...(tmuxResult.warnings ?? []), ...(claudeModelWarning ? [`${logicalId}: ${claudeModelWarning}`] : [])];
-
-    // Observe the pane before the DB transaction. A concrete pane is committed
-    // with session+binding; an unresolved pane gets a durable named verdict in
-    // that same transaction rather than carrying an unexplained NULL forward.
-    const paneObservation = await observeSolePane(this.tmuxAdapter, sessionName);
-
-    // 3a2. OPR.0.4.6.02 S1 — apply the daemon's tmux option defaults to the
-    // JUST-CREATED session via the shared applier (mouse/status session-scope
-    // + set-clipboard/copy-command server-scope). Touches only this new
-    // session, never an existing one (BR-1 never-retro). Option-set failures
-    // come back as non-fatal launch warnings.
-    if (this.tmuxOptionDefaults) {
-      launchWarnings.push(...(await this.tmuxOptionDefaults.applyToFreshSession(sessionName)));
-    }
-
-    // 3b. Start transcript rotation (V1 pre-release CLI/daemon Item 1:
-    // bounded capture-pane overwrite replaces the unbounded pipe-pane
-    // mechanism). Failures inside individual rotation ticks are silent
-    // (best-effort); only the transcript directory not being writable
-    // surfaces a launch warning.
-    if (this.transcriptStore?.enabled) {
-      const dirOk = this.transcriptStore.ensureTranscriptDir(rig.rig.name);
-      if (dirOk) {
-        const transcriptPath = this.transcriptStore.getTranscriptPath(rig.rig.name, sessionName);
-        startTranscriptRotation(
-          this.transcriptStore.files,
-          this.tmuxAdapter,
-          sessionName,
-          transcriptPath,
-          getTranscriptRotationOptionsFromEnv(this.transcriptStore.settings),
-          () => getTranscriptRotationOptionsFromEnv(this.transcriptStore!.settings),
-        );
-      } else {
-        launchWarnings.push(`Transcript directory creation failed for rig ${rig.rig.name}`);
-      }
-    }
-
-    // 4. DB transaction: session + binding + event (atomic)
-    let persistedEvent: PersistedEvent;
-    let createdSessionId: string | null = null;
     try {
-      const txn = this.db.transaction(() => {
-        const session = this.sessionRegistry.registerSession(
-          node.id,
-          sessionName,
-          opts?.occupantKind ?? "initial",
-          occupantGeneration,
-          opts?.freshStart === true,
-          opts?.continuesConversation === true,
-        );
-        createdSessionId = session.id;
-        this.sessionRegistry.updateStatus(session.id, "running");
-        // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
-        this.sessionRegistry.applyHeldLaunchIdentity(node.id, session.id, occupantGeneration);
-        this.sessionRegistry.updateBinding(node.id, {
-          tmuxSession: sessionName,
-          ...paneBindingFields(this.tmuxAdapter.hostKind, paneObservation.ok ? paneObservation.pane : null),
-        });
-        if (!paneObservation.ok) {
-          new SeatIdentityStore(this.db).upsert(paneObservationVerdict({
-            nodeId: node.id,
-            sessionId: session.id,
-            sessionName,
-            observation: paneObservation,
-          }));
-        }
-        return this.eventBus.persistWithinTransaction({
-          type: "node.launched",
-          rigId,
-          nodeId: node.id,
-          logicalId: node.logicalId,
-          sessionName,
-        });
+
+      // Create tmux session with OpenRig identity env vars. A duplicate is a
+      // collision, never authority to kill an unmanaged same-name session.
+      const openRigEnv = compactEnv({
+        OPENRIG_NODE_ID: node.id,
+        OPENRIG_SESSION_NAME: sessionName,
+        OPENRIG_RUNTIME: node.runtime ?? undefined,
+        ...this.sessionEnv,
+        ...(node.runtime ? this.runtimeSessionEnv[node.runtime] : undefined),
+        OPENRIG_OCCUPANT_GENERATION: occupantGeneration ?? undefined,
+        // The seat's own Claude config home (nodes.claude_config_dir). Absent: nothing is exported and the seat keeps the
+        // daemon's own selection, byte-for-byte as before (an explicit default home is not the default: #154).
+        ...seatClaudeConfigDirEnv(node),
       });
-      persistedEvent = txn();
-    } catch (err) {
-      // DB failed — best-effort tmux cleanup
-      this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
-      await this.tmuxAdapter.killSession(sessionName);
+      const codexSeatWarnings: string[] = [];
+
+      // Worktree placement law: every rig seat gets the git shim first on PATH,
+      // so 'git worktree add' outside <repo>/.rig-worktrees is refused rather
+      // than sprawling into ~/Code as a sibling (171-tree pileup, 2026-10-02;
+      // refused, not moved, since workspaces-o9o.102).
+      const shimFiles = this.shimFiles;
+      if (shimFiles) {
+        try {
+          const shimHome = this.sessionEnv["OPENRIG_HOME"] ?? process.env["OPENRIG_HOME"] ?? path.join(os.homedir(), ".openrig");
+          await ensureGitWorktreeShim(shimHome, shimFiles);
+          withWorktreeShimPath(openRigEnv, shimHome);
+        } catch (err) {
+          codexSeatWarnings.push(
+            `worktree shim materialization failed (${err instanceof Error ? err.message : String(err)}); seat launches without the placement shim`,
+          );
+        }
+      }
+
+      if (node.runtime === "codex") {
+        // codex seats get a per-seat CODEX_HOME so their managed app-server
+        // freezes THIS seat's env, not the first launcher's on the shared
+        // ~/.codex (measured: verify seats resolved identity as
+        // queue-worker@kernel through the shared daemon — see codex-seat-home).
+        try {
+          const seatHome = await ensureCodexSeatHome(sessionName, {
+            openrigHome: this.sessionEnv["OPENRIG_HOME"],
+            sharedCodexHome: this.sessionEnv["CODEX_HOME"],
+            ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
+            credentialFiles: this.credentialFiles,
+          });
+          openRigEnv["CODEX_HOME"] = seatHome.path;
+          // OF-115: a profile withheld for carrying a seat identity, or a shared config.toml that sets one, is told to the
+          // operator in the launch result, not only on the daemon console.
+          codexSeatWarnings.push(...seatHome.warnings);
+        } catch (err) {
+          // workspaces-o9o.151 (ruling (a)): a credential refusal stops the launch, before any session is made; only an ordinary
+          // seeding failure falls back to the shared home.
+          if (err instanceof CredentialFileRefusedError) {
+            return { ok: false, code: "seat_credential_refused", message: `${logicalId}: ${err.message}` };
+          }
+          codexSeatWarnings.push(
+            `codex per-seat CODEX_HOME seeding failed (${err instanceof Error ? err.message : String(err)}); seat launches on the shared home and may inherit a foreign session identity`,
+          );
+        }
+      }
+      // The one place a session is made for a seat, so every launch that comes through here carries the persisted declaration.
+      const tmuxResult = await this.tmuxAdapter.createSession(sessionName, seatCwd, openRigEnv, ...(node.remoteControl ? [{ remoteControl: true }] as const : [] as const));
+      if (!tmuxResult.ok) {
+        return { ok: false, code: tmuxResult.code, message: tmuxResult.message };
+      }
+
+      // The session's own non-fatal warnings (#771: the parent-session identity cleanup).
+      const launchWarnings: string[] = [...codexSeatWarnings, ...(tmuxResult.warnings ?? []), ...(claudeModelWarning ? [`${logicalId}: ${claudeModelWarning}`] : [])];
+
+      // Observe the pane before the DB transaction. A concrete pane is committed
+      // with session+binding; an unresolved pane gets a durable named verdict in
+      // that same transaction rather than carrying an unexplained NULL forward.
+      const paneObservation = await observeSolePane(this.tmuxAdapter, sessionName);
+
+      // 3a2. OPR.0.4.6.02 S1 — apply the daemon's tmux option defaults to the
+      // JUST-CREATED session via the shared applier (mouse/status session-scope
+      // + set-clipboard/copy-command server-scope). Touches only this new
+      // session, never an existing one (BR-1 never-retro). Option-set failures
+      // come back as non-fatal launch warnings.
+      if (this.tmuxOptionDefaults) {
+        launchWarnings.push(...(await this.tmuxOptionDefaults.applyToFreshSession(sessionName)));
+      }
+
+      // 3b. Start transcript rotation (V1 pre-release CLI/daemon Item 1:
+      // bounded capture-pane overwrite replaces the unbounded pipe-pane
+      // mechanism). Failures inside individual rotation ticks are silent
+      // (best-effort); only the transcript directory not being writable
+      // surfaces a launch warning.
+      if (this.transcriptStore?.enabled) {
+        const dirOk = this.transcriptStore.ensureTranscriptDir(rig.rig.name);
+        if (dirOk) {
+          const transcriptPath = this.transcriptStore.getTranscriptPath(rig.rig.name, sessionName);
+          startTranscriptRotation(
+            this.transcriptStore.files,
+            this.tmuxAdapter,
+            sessionName,
+            transcriptPath,
+            getTranscriptRotationOptionsFromEnv(this.transcriptStore.settings),
+            () => getTranscriptRotationOptionsFromEnv(this.transcriptStore!.settings),
+          );
+        } else {
+          launchWarnings.push(`Transcript directory creation failed for rig ${rig.rig.name}`);
+        }
+      }
+
+      // 4. DB transaction: session + binding + event (atomic)
+      let persistedEvent: PersistedEvent;
+      let createdSessionId: string | null = null;
+      try {
+        const txn = this.db.transaction(() => {
+          const session = this.sessionRegistry.registerSession(
+            node.id,
+            sessionName,
+            opts?.occupantKind ?? "initial",
+            occupantGeneration,
+            opts?.freshStart === true,
+            opts?.continuesConversation === true,
+          );
+          createdSessionId = session.id;
+          this.sessionRegistry.updateStatus(session.id, "running");
+          // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
+          this.sessionRegistry.applyHeldLaunchIdentity(node.id, session.id, occupantGeneration);
+          this.sessionRegistry.updateBinding(node.id, {
+            tmuxSession: sessionName,
+            ...paneBindingFields(this.tmuxAdapter.hostKind, paneObservation.ok ? paneObservation.pane : null),
+          });
+          if (!paneObservation.ok) {
+            new SeatIdentityStore(this.db).upsert(paneObservationVerdict({
+              nodeId: node.id,
+              sessionId: session.id,
+              sessionName,
+              observation: paneObservation,
+            }));
+          }
+          return this.eventBus.persistWithinTransaction({
+            type: "node.launched",
+            rigId,
+            nodeId: node.id,
+            logicalId: node.logicalId,
+            sessionName,
+          });
+        });
+        persistedEvent = txn();
+      } catch (err) {
+        // DB failed — best-effort tmux cleanup
+        await this.tmuxAdapter.killSession(sessionName);
+        return {
+          ok: false,
+          code: "db_error",
+          message: err instanceof Error ? err.message : String(err),
+        };
+      }
+
+      this.tmuxAdapter.deliveryGuard?.rebindLifecycle(node.id);
+      this.tmuxAdapter.finishLaunchBinding?.(sessionName);
+
+      // 5. Notify subscribers (best-effort, after commit)
+      this.eventBus.notifySubscribers(persistedEvent);
+
+      // 6. Fetch the created session + binding for the caller
+      const sessions = this.sessionRegistry.getSessionsForRig(rigId);
+      const session = sessions.find((s) => s.id === createdSessionId);
+      const binding = this.sessionRegistry.getBindingForNode(node.id);
+
       return {
-        ok: false,
-        code: "db_error",
-        message: err instanceof Error ? err.message : String(err),
+        ok: true,
+        sessionName,
+        session: session!,
+        binding: binding!,
+        warnings: launchWarnings.length > 0 ? launchWarnings : undefined,
       };
+    } finally {
+      // workspaces-sl1 (verify-qa2, second review, F2): every exit drops the launch, a throw included. After the registration
+      // consumed it (applyHeldLaunchIdentity) this is a no-op: abandonLaunch drops only this exact generation while still in flight.
+      this.sessionRegistry.abandonLaunch(node.id, occupantGeneration);
     }
-
-    this.tmuxAdapter.deliveryGuard?.rebindLifecycle(node.id);
-    this.tmuxAdapter.finishLaunchBinding?.(sessionName);
-
-    // 5. Notify subscribers (best-effort, after commit)
-    this.eventBus.notifySubscribers(persistedEvent);
-
-    // 6. Fetch the created session + binding for the caller
-    const sessions = this.sessionRegistry.getSessionsForRig(rigId);
-    const session = sessions.find((s) => s.id === createdSessionId);
-    const binding = this.sessionRegistry.getBindingForNode(node.id);
-
-    return {
-      ok: true,
-      sessionName,
-      session: session!,
-      binding: binding!,
-      warnings: launchWarnings.length > 0 ? launchWarnings : undefined,
-    };
   }
 }
 

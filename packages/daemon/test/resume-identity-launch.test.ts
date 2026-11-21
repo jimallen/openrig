@@ -11,6 +11,8 @@ import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
 import { tmpdir } from "node:os";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
@@ -160,6 +162,114 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
   });
 });
 
+describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launch too", () => {
+  let db: Database.Database;
+  let built: ReturnType<typeof createTestApp>;
+  let onLaunch: () => Promise<Launched>;
+  beforeEach(() => {
+    db = createFullTestDb();
+    built = createTestApp(db, { activityHookToken: "tok" });
+    onLaunch = () => Promise.resolve(LAUNCHED);
+  });
+  afterEach(() => { vi.restoreAllMocks(); db.close(); });
+
+  function service(): SeatHandoverService {
+    const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
+      hasSession: vi.fn(() => Promise.resolve(true)), probeSession: probeSessionFromHasSession,
+      listPanes: vi.fn(() => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }])),
+      respawnPane: vi.fn(() => Promise.resolve({ ok: true as const })), setRemainOnExit: vi.fn(() => Promise.resolve({ ok: true as const })),
+      signalPaneProcess: vi.fn(() => Promise.resolve({ ok: true as const })), isPaneDead: vi.fn(() => Promise.resolve(true)),
+      capturePaneScreen: vi.fn(() => Promise.resolve("predecessor screen tail")),
+      getDefaultShell: vi.fn(() => Promise.resolve("/bin/zsh")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+    });
+    const codex = Object.assign(new StubRuntimeAdapter({ tmux: tmuxAdapter, runtime: "codex" }), {
+      launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
+      checkReady: () => Promise.resolve({ ready: true }),
+    });
+    return new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+      db, rigRepo: built.rigRepo, sessionRegistry: built.sessionRegistry, discoveryRepo: built.discoveryRepo, eventBus: built.eventBus,
+      tmuxAdapter, now: () => new Date("2026-04-24T18:30:00.000Z"), newSuccessorId: () => "01SUCCID0", seatCwdFault: () => null,
+      runtimeAdapters: { codex },
+      resumeTokenCapturer: { captureCodexThreadId: () => Promise.resolve(undefined) },
+      readinessTimeoutMs: 50, sleep: async () => {},
+    });
+  }
+
+  function seedSeat() {
+    const reg = built.sessionRegistry;
+    const rig = built.rigRepo.createRig("seat-rig");
+    const node = built.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const session = reg.registerSession(node.id, SEAT);
+    reg.updateStatus(session.id, "running");
+    reg.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
+    reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
+    reg.updateResumeToken(session.id, "codex_id", RETIREE_ID, "scrape");
+    return { node, retiree: session.id };
+  }
+
+  async function hook(sessionId: string, generation: string): Promise<unknown> {
+    const res = await built.app.request("/api/activity/hooks", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
+      body: JSON.stringify({ eventFamily: "session_identity", sessionName: SEAT, runtime: "codex", sessionId, generation }),
+    });
+    return ((await res.json()) as { tokenPersisted?: unknown }).tokenPersisted;
+  }
+
+  /** Runs a handover whose launch posts its own id and records the in-flight launch it saw, then fails as `inject` arranges.
+   *  Returns what was thrown (if anything), the launch seen in flight, and the node's in-flight launch afterwards. */
+  async function failingHandover(inject: () => void, launch?: () => Promise<Launched>) {
+    const { node, retiree } = seedSeat();
+    const reserve = vi.spyOn(built.sessionRegistry, "reserveOccupantGeneration");
+    let during: string | null = null;
+    onLaunch = launch ?? (async () => {
+      const generation = reserve.mock.results[0]!.value as string;
+      during = built.sessionRegistry.inFlightLaunch(node.id);
+      await hook("handover-own-id", generation);
+      return LAUNCHED;
+    });
+    inject();
+    let thrown = "";
+    try { await service().handover({ seatRef: SEAT, reason: "context-wall", source: "fresh" }); }
+    catch (error) { thrown = error instanceof Error ? error.message : String(error); }
+    const generation: unknown = reserve.mock.results[0]?.value;
+    return { node, retiree, thrown, generation, during, after: built.sessionRegistry.inFlightLaunch(node.id) };
+  }
+
+  it("the discovery record failing to write after the successor launched", async () => {
+    const r = await failingHandover(() => {
+      vi.spyOn(built.discoveryRepo, "upsertDiscoveredSession").mockImplementation(() => { throw new Error("synthetic discovery insert failure"); });
+    });
+    expect(r.thrown).toBe("synthetic discovery insert failure");
+    expect(r.during, "control: the launch was in flight while it ran").toBe(r.generation);
+    expect(r.after).toBeNull();
+  });
+
+  it("the successor's harness launch throwing", async () => {
+    const r = await failingHandover(() => {}, () => Promise.reject(new Error("synthetic harness launch failure")));
+    expect(typeof r.generation).toBe("string");
+    expect(r.after).toBeNull();
+  });
+
+  it("the commit's registration throwing", async () => {
+    const r = await failingHandover(() => {
+      vi.spyOn(built.sessionRegistry, "registerClaimedSession").mockImplementation(() => { throw new Error("synthetic register failure"); });
+    });
+    expect(r.during).toBe(r.generation);
+    expect(r.after).toBeNull();
+    expect(db.prepare("SELECT status, resume_token FROM sessions WHERE id = ?").get(r.retiree)).toEqual({ status: "running", resume_token: RETIREE_ID });
+  });
+
+  it("control: a handover that commits leaves no launch in flight, and its held id is on the new row", async () => {
+    const r = await failingHandover(() => {});
+    expect(r.thrown).toBe("");
+    expect(r.during).toBe(r.generation);
+    expect(r.after).toBeNull();
+    const fresh = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND id != ?").get(r.node.id, r.retiree) as { resume_token: string | null };
+    expect(fresh.resume_token).toBe("handover-own-id");
+  });
+});
+
 describe("workspaces-sl1: node-launcher holds its launch's id the same way", () => {
   let db: Database.Database;
   afterEach(() => { db.close(); });
@@ -214,4 +324,49 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
   });
 
   const tokenOfRow = (id: string) => (db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(id) as { resume_token: string | null }).resume_token;
+
+  // verify-qa2 (second review, F2): a launch that THROWS after its reservation drops it, like one that returns a failure.
+  /** A daemon whose tmux posts the launch's hook from createSession, then fails as `fail` says. */
+  function daemonWhoseLaunchThrows(fail: "createSession" | "tmux option defaults") {
+    db = createFullTestDb();
+    const box: { built?: ReturnType<typeof createTestApp>; during?: string | null; nodeId?: string } = {};
+    const createSession = vi.fn(async (_name: string, _cwd: string, env: Record<string, string | undefined>) => {
+      box.during = box.built!.sessionRegistry.inFlightLaunch(env["OPENRIG_NODE_ID"] ?? "");
+      await box.built!.app.request("/api/activity/hooks", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },
+        body: JSON.stringify({ eventFamily: "session_identity", sessionName: env["OPENRIG_SESSION_NAME"], nodeId: env["OPENRIG_NODE_ID"],
+          runtime: "codex", sessionId: "failed-launch-own-id", generation: env["OPENRIG_OCCUPANT_GENERATION"] }),
+      });
+      if (fail === "createSession") throw new Error("synthetic createSession exception");
+      return { ok: true as const };
+    });
+    const tmux = Object.assign(mockTmuxAdapter(), { createSession });
+    box.built = createTestApp(db, { activityHookToken: "tok", tmux });
+    // The applier runs after the session is made and before the registration: a rejection there throws out of launchNode.
+    const tmuxOptionDefaults = new TmuxOptionDefaultsApplier({ tmuxAdapter: tmux });
+    if (fail === "tmux option defaults") {
+      vi.spyOn(tmuxOptionDefaults, "applyToFreshSession").mockImplementation(() => Promise.reject(new Error("synthetic tmux option defaults exception")));
+    }
+    const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo: box.built.rigRepo, sessionRegistry: box.built.sessionRegistry,
+      eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults });
+    const rig = box.built.rigRepo.createRig("nl-rig");
+    const node = box.built.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: tmpdir() });
+    const old = box.built.sessionRegistry.registerSession(node.id, "dev-impl@nl-rig");
+    box.built.sessionRegistry.updateStatus(old.id, "exited");
+    const reserve = vi.spyOn(box.built.sessionRegistry, "reserveOccupantGeneration");
+    return { built: box.built, launcher, rigId: rig.id, nodeId: node.id, reserve, during: () => box.during };
+  }
+
+  for (const fail of ["createSession", "tmux option defaults"] as const) {
+    it(`${fail} throwing after the reservation drops the launch`, async () => {
+      const d = daemonWhoseLaunchThrows(fail);
+      let thrown = "";
+      try { await d.launcher.launchNode(d.rigId, "dev.impl"); }
+      catch (error) { thrown = error instanceof Error ? error.message : String(error); }
+      expect(thrown).toBe(`synthetic ${fail} exception`);
+      expect(d.during(), "control: the launch was in flight while tmux made the session").toBe(d.reserve.mock.results[0]?.value);
+      expect(d.built.sessionRegistry.inFlightLaunch(d.nodeId)).toBeNull();
+    });
+  }
 });
