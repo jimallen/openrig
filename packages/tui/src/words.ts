@@ -37,3 +37,18 @@ const EVIDENCE_SOURCE_WORDS: Readonly<Record<string, string>> = {
 export function evidenceSourceWord(source: string): string {
   return EVIDENCE_SOURCE_WORDS[source] ?? plainWords(source);
 }
+
+const DECIDED_BY_WORDS: Readonly<Record<string, string>> = {
+  "self-report": "the runtime's self-report",
+  "lifecycle-hooks": "runtime hooks",
+  "window-sampling": "terminal activity",
+  "needs-input-chrome": "an input prompt on screen",
+  "background-job": "a background job",
+};
+
+/** Which evidence decided a seat's activity (the daemon's EvidenceRungId, or background-job), in plain words; the same words as
+ * the evidence sources where they name the same signal (lifecycle hooks are the runtime's hooks; window sampling is terminal
+ * activity). An id the daemon adds later reads with spaces. */
+export function decidedByWord(rung: string): string {
+  return DECIDED_BY_WORDS[rung] ?? plainWords(rung.replaceAll("-", "_"));
+}

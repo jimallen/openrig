@@ -16,6 +16,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Now a rig that needs a person reads `needs you` everywhere it appears (Explorer, host table and OVERVIEW, rig OVERVIEW, the GRAPH section rule, a spec's consumers, Connections); other rig states read as words (`running`, `recoverable`, `stopped`, `degraded`).
 - A seat's state reads in the rig table's words wherever it is printed: the detail header carries the table's mark (`◐ needs you`, `○ stopped`), and the activity line, the OVERVIEW pod rows and `seats running spec` read `needs you`, `working`, `idle`.
 - Evidence sources have names (`runtime hook`, `pane text`, `terminal activity`, `tmux session`, `external CLI`, `session registry`, `runner sidecar`), and reasons read with spaces (`permission prompt`, `session missing`).
+- The seat detail's `decided by` line names the evidence that decided the seat's activity in the same words: `runtime hooks`, `terminal activity`, `the runtime's self-report`, `an input prompt on screen`, `a background job` (it printed `lifecycle-hooks`, `window-sampling`).
 - Counts agree with their number (`1 seat`, `1 rig`, `1 pod · 1 member · 1 edge`, `1 needs attention`), and the pod OVERVIEW counts seats, as every other count does.
 - Unchanged: identifiers the operator copies into a command (queue items, transition ids), config keys, and seat names. The Feed's health line still shows the scope the daemon builds from ids, and the seat posture line is the daemon's prose (follow-up workspaces-9cx).
 

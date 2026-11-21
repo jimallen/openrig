@@ -1,5 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
-import { count, evidenceSourceWord, noun, plainWords, rigStateWord } from "./words.js";
+import { count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
@@ -424,7 +424,7 @@ function agentDetailLines(
           // workspaces-9z6: the daemon's line, each of its times built from its own instant in the TUI's zone
           ...(agent.postureLine ? wrapDetailValue("posture", localPostureLine(agent.postureLine, agent.postureLineParts ?? null, { at: agent.postureAt, toolStartedAt: agent.postureToolStartedAt }, timeZone, nowMs), contentWidth) : []),
           ...(activityReason ? wrapDetailValue("reason", plainWords(activityReason), contentWidth) : []),
-          ...(agent.activity?.decidedBy ? wrapDetailValue("decided by", agent.activity.decidedBy, contentWidth) : []),
+          ...(agent.activity?.decidedBy ? wrapDetailValue("decided by", decidedByWord(agent.activity.decidedBy), contentWidth) : []),
           ...(agent.activity?.signalSource || agent.activity?.signalReason ? wrapDetailValue("signal", `${agent.activity.signalSource ? evidenceSourceWord(agent.activity.signalSource) : "unknown"} · ${agent.activity.signalReason ? plainWords(agent.activity.signalReason) : "no reason"}`, contentWidth) : []),
           ...(agent.activity?.eventAt ? wrapDetailValue("changed", displayTime(agent.activity.eventAt, timeZone), contentWidth) : []),
         ],

@@ -9,8 +9,9 @@ import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";
-import { count, evidenceSourceWord, noun, plainWords, rigStateWord } from "../src/words.js";
-import type { ViewState } from "../src/types.js";
+import { connectionsLines } from "../src/connections/connections-model.js";
+import { count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord } from "../src/words.js";
+import type { FleetSnapshot, ViewState } from "../src/types.js";
 
 const HELD = "held-rig";
 const BARE = "bare-rig";
@@ -21,13 +22,13 @@ const seat = (logicalId: string, extra: Record<string, unknown>) => ({
 const NODES = [
   seat("dev.ask", { resolvedSpecName: "asker",
     agentActivity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook", sampledAt: "2031-03-04T16:05:41.008Z", evidence: null, fallback: false },
-    activityState: { activity: "needs_input", display: "needs-input", needsInput: { count: 1, reason: "permission_prompt" }, decidedBy: "runtime hook", seq: 3, lastSwap: null },
+    activityState: { activity: "needs_input", display: "needs-input", needsInput: { count: 1, reason: "permission_prompt" }, decidedBy: "lifecycle-hooks", seq: 3, lastSwap: null },
   }),
   seat("dev.gone", {
     agentActivity: { state: "unknown", reason: "session_missing", evidenceSource: "tmux_session", sampledAt: "2031-03-04T16:05:41.008Z", evidence: null, fallback: true },
     activityState: { activity: "unknown", display: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null, seq: 0, lastSwap: null },
   }),
-  seat("ops.lead", { activityState: { activity: "working", display: "working", needsInput: { count: 0, reason: null }, decidedBy: "activity oracle" } }),
+  seat("ops.lead", { activityState: { activity: "working", display: "working", needsInput: { count: 0, reason: null }, decidedBy: "window-sampling" } }),
 ];
 const SNAKE = /\b[a-z]+(?:_[a-z]+)+\b/;
 
@@ -86,6 +87,11 @@ describe("words for the daemon's tokens (workspaces-m4z)", () => {
       .toEqual(["runtime hook", "pane text", "terminal activity", "tmux session", "external CLI", "session registry", "runner sidecar", "some new source"]);
     expect(plainWords("no_runtime_hook")).toBe("no runtime hook");
   });
+
+  it("each rung that decides a seat's activity has a name, the same as its evidence source where they are one signal", () => {
+    expect(["self-report", "lifecycle-hooks", "window-sampling", "needs-input-chrome", "background-job", "some-new-rung"].map(decidedByWord))
+      .toEqual(["the runtime's self-report", "runtime hooks", "terminal activity", "an input prompt on screen", "a background job", "some new rung"]);
+  });
 });
 
 describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", () => {
@@ -102,6 +108,7 @@ describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", 
     expect(text).toMatch(/activity:?\s+needs you/);
     expect(text).toMatch(/reason:?\s+permission prompt/);
     expect(text).toMatch(/signal:?\s+runtime hook · permission prompt/);
+    expect(text).toMatch(/decided by:?\s+runtime hooks\s*$/m);
     expect(lines.filter((l) => SNAKE.test(l))).toEqual([]);
   });
 
@@ -146,5 +153,22 @@ describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", 
     expect(rigSpec.some((l) => /\bheld-rig · needs you\b/.test(l))).toBe(true);
     const running = await screen({ drill: [], runningOf: "asker" });
     expect(running.some((l) => /dev\.ask\s+·\s+held-rig \/ dev\s+·\s+needs you/.test(l))).toBe(true);
+  });
+
+  it("Connections names each rig's observed state in words", async () => {
+    // the rig rows come from a hydrate that reads the seats (topology; the connections-scoped read loads none), and the
+    // connections reading is in the snapshot's own form, as slack-print-link.test.ts builds it
+    const { snap } = await hydrated({ drill: [host] }, [HELD, BARE]);
+    const connections: FleetSnapshot["connections"] = {
+      observedAt: "2031-03-04T16:00:00Z", home: "/fixture-home", pid: 1, settingsSource: null, settings: [],
+      configSource: { state: "default", path: null },
+      configuration: { enabled: false, channel: null, inboundDestination: null, outboundDestinations: [], postLevel: "NOTICE", interruptLevel: "ALERT", botToken: "missing", appToken: "missing" },
+      running: { state: "active", activatedAt: null, outboundReady: false, inboundReady: false, inboundState: "idle", applied: "matching" },
+      state: "disabled", nextAction: "rig slack manifest --url",
+      verification: { state: "none", at: null, actor: null }, registry: { state: "available", path: null }, humans: [],
+    };
+    const text = connectionsLines({ ...snap, connections }, 160).map((l) => l.text).join("\n");
+    expect(text).toMatch(/held-rig · observed needs you · 3 seats/);
+    expect(text).toMatch(/bare-rig · observed needs you · 0 seats/);
   });
 });
