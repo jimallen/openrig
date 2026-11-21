@@ -892,7 +892,7 @@ function instanceContentLines(
       if (["active", "working", "running"].includes(agent.status)) workingCount += 1;
       // workspaces-fr2: "need attention" is a person must act (needs you, blocked, failed); a seat the daemon cannot read is
       // counted apart, as unknown.
-      // workspaces-0xml: a held seat waits on a person too (the daemon's Feed does not list it yet: a separate bead)
+      // workspaces-0xml: a held seat waits on a person too; the daemon's Feed lists it as well (workspaces-5pis)
       if (/attention|needs|blocked|failed|held/.test(agent.status)) attentionCount += 1;
       else if (agent.status === "unknown") unknownCount += 1;
       openCount += queue.count;

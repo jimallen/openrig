@@ -33,6 +33,9 @@ const SEATS: [string, Record<string, unknown>, string, string][] = [
   // served attention_required by the daemon's identity down-rank, recorded ready: not a blocked launch, so the hold shows (the
   // graph reads the same predicate)
   ["dev.holddown", { heldReason: REASON, startupStatus: "attention_required", storedStartupStatus: "ready", lifecycleState: "attention_required" }, "◐", "held"],
+  // verify-screen3 F4: a session that failed or stopped is the graph's ✕ too (status failed or stopped), so the hold does not show
+  ["dev.holdsfail", { heldReason: REASON, sessionStatus: "failed" }, "✕", "failed"],
+  ["dev.holdsstop", { heldReason: REASON, sessionStatus: "stopped" }, "○", "stopped"],
   // a seat stopped on purpose stays stopped
   ["dev.holdstop", { heldReason: REASON, intentionallyStopped: true }, "○", "stopped"],
   // no reason: a missing session reads detached, as before
@@ -84,9 +87,9 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
     const { snap } = await viewed([host, rig]);
     const rows = snap.hosts.flatMap((h) => h.rigs).flatMap((r) => r.pods.flatMap((p) => p.agents));
     expect(rows.length, "positive control: every seat hydrated").toBe(SEATS.length);
-    // a seat stopped on purpose is not in this agreement: the graph has no intentionallyStopped (it draws that seat ◐ from its
-    // reason, an existing difference the hand-back names)
-    for (const node of NODES.filter((n) => n.intentionallyStopped !== true)) {
+    // two seats are not in this agreement, each an existing difference held or not: a seat stopped on purpose (the graph has no
+    // intentionallyStopped and draws it ◐ from its reason), and a stopped session (the graph's ✕, the table's ○ stopped; a bead)
+    for (const node of NODES.filter((n) => n.intentionallyStopped !== true && n.sessionStatus !== "stopped")) {
       const data: GraphNodeData = { logicalId: node.logicalId, runtime: node.runtime, model: null, status: node.sessionStatus, nodeKind: "agent",
         startupStatus: node.startupStatus as GraphNodeData["startupStatus"], contextUsedPercentage: null, heldReason: node.heldReason,
         ...("storedStartupStatus" in node ? { storedStartupStatus: node.storedStartupStatus as GraphNodeData["storedStartupStatus"] } : {}) };
@@ -119,9 +122,9 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
 
   it("the rig table counts held seats among those that need attention", async () => {
     const { lines } = await viewed([host, rig]);
-    // held 4, failed 1, blocked 1 need a person; stopped and detached do not (no seat is unknown, so no unknown count shows)
-    expect(lines.join("\n")).toMatch(/8 seats · 0 working · 6 need attention · 0 open rows/);
+    // held 4, failed 2, blocked 1 need a person; stopped and detached do not (no seat is unknown, so no unknown count shows)
+    expect(lines.join("\n")).toMatch(/10 seats · 0 working · 7 need attention · 0 open rows/);
     const hostLines = (await viewed([host])).lines.join("\n");
-    expect(hostLines).toMatch(/8 seats · 0 working · 6 need attention · /);
+    expect(hostLines).toMatch(/10 seats · 0 working · 7 need attention · /);
   });
 });
