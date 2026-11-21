@@ -572,6 +572,12 @@ export class SessionRegistry {
     }
   }
 
+  /** Has this seat ever had a session row (any status)? workspaces-sue: a seat whose sessions have all ended still has a history
+   *  a relaunch restores from; only a seat that never ran has none. */
+  hasSessionHistory(nodeId: string): boolean {
+    return !!this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? LIMIT 1").get(nodeId);
+  }
+
   updateStartupStatus(sessionId: string, status: "pending" | "ready" | "attention_required" | "failed", completedAt?: string): void {
     if (completedAt) {
       this.db

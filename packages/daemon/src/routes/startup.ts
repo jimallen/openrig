@@ -207,7 +207,7 @@ startupRoutes.post("/:rigId/:logicalId", async (c) => {
     const selectedRig = { ...rig, nodes: [node] };
     let snapshot = currentSnapshot(c, selectedRig);
     if (!snapshot) {
-      const captured = captureCurrentStateForSeat(repo(c).db, dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
+      const captured = captureCurrentStateForSeat(repo(c).db, sessions(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
       if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
       for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
       snapshot = captured.snapshot;

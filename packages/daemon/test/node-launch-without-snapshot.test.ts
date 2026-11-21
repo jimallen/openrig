@@ -113,6 +113,19 @@ describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken do
     expect(h.db.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE rig_id = ?").get(h.rig.id)).toEqual({ n: 1 });
   });
 
+  it("a seat that never ran is refused for having no history, even beside seats that have one, and nothing is captured", async () => {
+    const h = fixture();
+    const fresh = h.rigRepo.addNode(h.rig.id, "dev.fresh", { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
+    h.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(fresh.id);
+    const res = await h.app.request(`/api/rigs/${h.rig.id}/nodes/${encodeURIComponent("dev.fresh")}/launch`, {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ ok: false, code: "startup_source_unavailable", message: expect.stringContaining("rig has no persisted sessions to rehydrate") as unknown });
+    expect(h.db.prepare("SELECT COUNT(*) AS n FROM snapshots WHERE rig_id = ?").get(h.rig.id)).toEqual({ n: 0 });
+    expect(h.effects.createSession).not.toHaveBeenCalled();
+  });
+
   it("a snapshotId the caller names is still the one used, never replaced by a fresh capture", async () => {
     const h = fixture();
     const res = await h.app.request(`/api/rigs/${h.rig.id}/nodes/${encodeURIComponent("dev.worker")}/launch`, {

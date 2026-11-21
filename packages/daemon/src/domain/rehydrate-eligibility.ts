@@ -172,8 +172,14 @@ export function assessCurrentStateRehydrateEligibility(
  * snapshot row and its event; it sends nothing to any seat and changes no session. Refused, with the eligibility blockers, when the
  * seat's current state cannot be captured faithfully.
  */
+/** The outbound port captureCurrentStateForSeat reads a seat's session history through (SessionRegistry implements it). */
+export interface SeatSessionHistory {
+  hasSessionHistory(nodeId: string): boolean;
+}
+
 export function captureCurrentStateForSeat(
   db: Database.Database,
+  history: SeatSessionHistory,
   capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
   rig: RigWithRelations,
   node: RigWithRelations["nodes"][number],
@@ -182,7 +188,7 @@ export function captureCurrentStateForSeat(
   // A seat whose sessions have all ended (rig seat stop, a runner that exited) has nothing live to rehydrate, yet it is exactly the
   // seat a relaunch is for: its history is captured, and restore decides from it (resume, or ask for --fresh), starting nothing
   // otherwise. Only a seat with no session history at all is refused for having none.
-  const hasHistory = !!db.prepare("SELECT 1 FROM sessions WHERE node_id = ? LIMIT 1").get(node.id);
+  const hasHistory = history.hasSessionHistory(node.id);
   const blockers = eligibility.blockers.filter((blocker) => !(hasHistory && blocker === NO_PERSISTED_SESSIONS));
   if (blockers.length > 0) return { ok: false, code: "startup_source_unavailable", message: blockers.join("; ") };
   return { ok: true, ...captureSkippingUnreadable(capture, rig.rig.id, "auto-rehydrate") };
