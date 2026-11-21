@@ -97,6 +97,14 @@ describe("workspaces-5n0: System HEALTH prints no daemon snake_case token", () =
     expect(list).toContain("PARTIAL · rsi-telemetry evaluated 10 of 25 events; 15 omitted");
   });
 
+  it("a code followed by detail is prose, not a bare code: it stays verbatim, a key inside it included (workspaces-2q81)", () => {
+    const snap = snapshot();
+    snap.health!.coverage = [{ source: "passive-ceremony", status: "unavailable", partial: true,
+      reason: `health_window_truncated: limit 2000 rows, see ${KEPT_KEY}` }];
+    const list = text(healthListLines(snap, { kind: "instance", local: true }, 200));
+    expect(list).toContain(`UNAVAILABLE · passive-ceremony: health_window_truncated: limit 2000 rows, see ${KEPT_KEY}.`);
+  });
+
   it("the posture source reads 'product default'; posture, binding id, phase and ceremony stage stay as served", () => {
     const detail = text(healthDetailLines(snapshot(), "health-words", 200, "UTC"));
     expect(detail).toContain("posture:     human-led · product default · binding-7");
