@@ -44,6 +44,31 @@ export function rigStateWord(state: string, seats: readonly { status: string }[]
   return "attention";
 }
 
+// workspaces-n3a: the words the fleet-restore counts line uses ("N restored · N partial · N failed · N not attempted").
+const RESTORE_OUTCOME_WORDS: Readonly<Record<string, string>> = {
+  fully_restored: "restored",
+  partially_restored: "partial",
+  failed: "failed",
+  not_attempted: "not attempted",
+};
+
+/** One rig's fleet-restore outcome (the daemon's PerRigOutcome), in the words of the restore view's counts line. */
+export function restoreOutcomeWord(outcome: string): string {
+  return RESTORE_OUTCOME_WORDS[outcome] ?? plainWords(outcome);
+}
+
+const FLEET_VERDICT_WORDS: Readonly<Record<string, string>> = {
+  all_fully_restored: "all restored",
+  all_failed: "all failed",
+  none_attempted: "none attempted",
+  mixed: "mixed",
+};
+
+/** The fleet-restore verdict (the daemon's FleetVerdict), in the same words as the outcomes. */
+export function fleetVerdictWord(verdict: string): string {
+  return FLEET_VERDICT_WORDS[verdict] ?? plainWords(verdict);
+}
+
 const EVIDENCE_SOURCE_WORDS: Readonly<Record<string, string>> = {
   runtime_hook: "runtime hook",
   pane_heuristic: "pane text",

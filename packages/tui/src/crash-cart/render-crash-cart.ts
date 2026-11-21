@@ -7,7 +7,7 @@ import type { CrashCartModel } from "./crash-cart-model.js";
 import type { DaemonUnverifiedEvidence } from "./contract.js";
 import type { RestoreLifecycleVM } from "./restore-lifecycle.js";
 import { renderTriage } from "./triage.js";
-import { count } from "../words.js";
+import { count, fleetVerdictWord, restoreOutcomeWord } from "../words.js";
 
 interface Seg {
   text: string;
@@ -188,7 +188,7 @@ export function renderRestoreLifecycleView(vm: RestoreLifecycleVM): Line[] {
     out.push({ text: "" });
     for (const p of vm.progress) {
       const g = outcomeGlyph(p.outcome);
-      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.rigId, token: "bright" }, { text: `  ${p.outcome}`, token: "dim" }]));
+      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.rigId, token: "bright" }, { text: `  ${restoreOutcomeWord(p.outcome)}`, token: "dim" }]));
     }
     out.push({ text: "" });
     out.push(
@@ -216,7 +216,7 @@ export function renderRestoreLifecycleView(vm: RestoreLifecycleVM): Line[] {
     out.push({ text: "" });
     for (const p of vm.progress) {
       const g = outcomeGlyph(p.outcome);
-      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.rigId, token: "bright" }, { text: `  ${p.outcome}`, token: "dim" }]));
+      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.rigId, token: "bright" }, { text: `  ${restoreOutcomeWord(p.outcome)}`, token: "dim" }]));
     }
     out.push({ text: "" });
     out.push(
@@ -231,7 +231,7 @@ export function renderRestoreLifecycleView(vm: RestoreLifecycleVM): Line[] {
   const vg = verdictGlyph(vm.verdict);
   const out: Line[] = [
     line([
-      { text: `${vg.glyph} FLEET RESTORE: ${vm.verdict}`, token: vg.token, bold: true },
+      { text: `${vg.glyph} FLEET RESTORE: ${fleetVerdictWord(vm.verdict)}`, token: vg.token, bold: true },
       ...(vm.cancelled ? [{ text: " (cancelled)", token: "warn" as Token }] : []),
     ]),
     line([countsSeg]),

@@ -97,7 +97,7 @@ describe("renderRestoreLifecycleView — done header glyph matches the verdict (
 
   it("all_failed does NOT wear the success ✓ — it shows ✗", () => {
     const h = header("all_failed");
-    expect(h).toContain("FLEET RESTORE: all_failed");
+    expect(h).toContain("FLEET RESTORE: all failed");
     expect(h).not.toContain("✓");
     expect(h).toContain("✗");
   });
@@ -111,7 +111,7 @@ describe("renderRestoreLifecycleView — done header glyph matches the verdict (
   });
 
   it("all_fully_restored still wears the success ✓", () => {
-    expect(header("all_fully_restored")).toContain("✓ FLEET RESTORE: all_fully_restored");
+    expect(header("all_fully_restored")).toContain("✓ FLEET RESTORE: all restored");
   });
 });
 
