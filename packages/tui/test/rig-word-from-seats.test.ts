@@ -101,7 +101,8 @@ describe("a rig's word follows its seats (workspaces-yqr2)", () => {
   it("the host OVERVIEW and GRAPH name the rig's state the same way", async () => {
     const overview = await screen({ drill: [host], viewTab: "overview" });
     expect(overview.some((l) => pane(l).includes("blocked-rig") && /\bblocked\b/.test(pane(l)) && !/needs you/.test(pane(l))), overview.join("\n")).toBe(true);
-    expect(overview.some((l) => pane(l).includes("failed-rig") && /\bfailed\b/.test(pane(l))), overview.join("\n")).toBe(true);
+    // the rig's name holds the word "failed" itself, so the state is read with the name taken out
+    expect(overview.some((l) => pane(l).includes("failed-rig") && /\bfailed\b/.test(pane(l).replaceAll("failed-rig", "")) && !/needs you/.test(pane(l))), overview.join("\n")).toBe(true);
     const graph = await screen({ drill: [host], viewTab: "graph" });
     expect(graph.some((l) => l.includes("rig blocked-rig · blocked")), graph.join("\n")).toBe(true);
   });
