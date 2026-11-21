@@ -33,13 +33,14 @@ export function seatStateWord(status: string): string {
 
 /** A rig's lifecycle state (RigLifecycleState: running, recoverable, stopped, degraded, attention_required), in plain words.
  * attention_required (the daemon: any of its nodes is) reads what its seats say (workspaces-yqr2): "needs you" if any seat needs
- * you, else "blocked" if a launch is blocked, else "failed" if a seat failed. With no loaded seat that explains it (a read that
- * loads no seats) it reads "needs you", the word the rig table uses for a seat in that state. */
+ * you, else "blocked" if a launch is blocked, else "failed" if a seat failed. With no loaded seat that says so it reads the
+ * neutral "needs attention" (CoS ruling, 2026-11-21): hydrate loads a rig's seats only on the host view, that rig's own view or a
+ * drill, so the TOPOLOGY home, a sibling rig's view and Connections see no seats, and the word must not claim a person is needed. */
 export function rigStateWord(state: string, seats: readonly { status: string }[] = []): string {
   if (state !== "attention_required") return plainWords(state);
   const words = new Set(seats.map((seat) => seatStateWord(seat.status)));
   for (const word of ["needs you", "blocked", "failed"]) if (words.has(word)) return word;
-  return "needs you";
+  return "needs attention";
 }
 
 const EVIDENCE_SOURCE_WORDS: Readonly<Record<string, string>> = {

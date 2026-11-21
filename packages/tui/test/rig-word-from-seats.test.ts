@@ -11,7 +11,7 @@ import { createViewState } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { stripAnsi } from "../src/theme.js";
 import { connectionsLines } from "../src/connections/connections-model.js";
-import { rigStateWord } from "../src/words.js";
+import { rigStateWord, seatsOf } from "../src/words.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
 
 const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1)";
@@ -34,10 +34,24 @@ const RIGS: Record<string, unknown[]> = {
   "failed-rig": [crashed("failed-rig", "qa.crash")],
 };
 
-type Where = { drill: ViewState["drill"]; viewTab?: string };
-async function hydrated(where: Where) {
+// the connections reading in the snapshot's own form (as slack-print-link.test.ts builds it); inbound names the rig whose seats a
+// connections-scoped hydrate reads (hydrate.ts readInventory)
+const connectionsReading = (inbound: string | null): NonNullable<FleetSnapshot["connections"]> => ({
+  observedAt: "2031-03-04T16:00:00Z", home: "/fixture-home", pid: 1, settingsSource: null, settings: [],
+  configSource: { state: "default", path: null },
+  configuration: { enabled: false, channel: null, inboundDestination: inbound, outboundDestinations: [], postLevel: "NOTICE", interruptLevel: "ALERT", botToken: "missing", appToken: "missing" },
+  running: { state: "active", activatedAt: null, outboundReady: false, inboundReady: false, inboundState: "idle", applied: "matching" },
+  state: "disabled", nextAction: "rig slack manifest --url",
+  verification: { state: "none", at: null, actor: null }, registry: { state: "available", path: null }, humans: [],
+});
+
+type Where = { drill: ViewState["drill"]; viewTab?: string; section?: string; inbound?: string | null };
+function fixtureClient(where: Where): DaemonClient {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
+    if (u.pathname === "/api/gateway/connections") return Response.json(connectionsReading(where.inbound ?? null));
+    if (u.pathname === "/api/gateway/slack/manifest") return Response.json({});
+    if (/^\/api\/rigs\/.+-id\/spec\.json$/.test(u.pathname)) return Response.json({ version: "0.2", name: null, pods: [], edges: [] });
     if (u.pathname === "/api/rigs/summary") return Response.json(Object.keys(RIGS).map((name) => ({ id: `${name}-id`, name, lifecycleState: "attention_required" })));
     const nodes = /^\/api\/rigs\/(.+)-id\/nodes$/.exec(u.pathname);
     if (nodes) return Response.json(RIGS[nodes[1]!] ?? []);
@@ -51,9 +65,21 @@ async function hydrated(where: Where) {
   const fetchImpl: typeof fetch = (input) => {
     try { return Promise.resolve(route(new URL(input instanceof Request ? input.url : input.toString()))); } catch (err) { return Promise.reject(err instanceof Error ? err : new Error(String(err))); }
   };
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
+  return new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
+}
+async function hydrated(where: Where) {
   const context = { section: "topology", viewTab: where.viewTab ?? "table", drill: where.drill } as ViewState;
-  return { context, snap: await hydrateSnapshot(client, undefined, null, null, "blocked-rig", context) };
+  return { context, snap: await hydrateSnapshot(fixtureClient(where), undefined, null, null, "blocked-rig", context) };
+}
+/** Hydrate as main.ts does for a real view: the whole view state, and the rig named by its drill (selectedRigName), not a rig the
+ * test chose. The TOPOLOGY home, a sibling rig's view and Connections then load only the seats that view loads. */
+async function asViewed(where: Where) {
+  const view = { ...createViewState({ instanceId: "fixture" }).get(), section: where.section ?? "topology", viewTab: where.viewTab ?? "table", drill: where.drill };
+  const rigName = view.drill.find((part) => part.kind === "rig")?.name ?? null;
+  const snap = await hydrateSnapshot(fixtureClient(where), undefined, null, null, rigName, view);
+  const lines = renderScreen({ ...createViewState({ instanceId: "fixture", getSnapshot: () => snap }).get(), ...view }, snap, { cols: 160, rows: 80, nowMs: Date.parse("2031-03-04T16:06:00Z") }).lines.map(stripAnsi);
+  const loaded = (name: string) => { const rig = snap.hosts.flatMap((h) => h.rigs).find((r) => r.name === name); return rig ? !rig.inventoryNotLoaded && !rig.inventoryUnavailable : undefined; };
+  return { snap, lines, loaded };
 }
 async function screen(where: Where, cols = 160): Promise<string[]> {
   const { context, snap } = await hydrated(where);
@@ -64,15 +90,19 @@ const host = { kind: "host", name: "fixture" } as const;
 const pane = (l: string) => l.split("┃").at(-1) ?? "";
 
 describe("a rig's word follows its seats (workspaces-yqr2)", () => {
-  it("unit: blocked launches read blocked; a seat that needs you wins; failed seats read failed; no seats keeps 'needs you'", () => {
+  it("unit: blocked launches read blocked; a seat that needs you wins; failed seats read failed; otherwise 'needs attention'", () => {
     const st = (...statuses: string[]) => statuses.map((status) => ({ status }));
     expect(rigStateWord("attention_required", st("launch_blocked", "launch_blocked", "active"))).toBe("blocked");
     expect(rigStateWord("attention_required", st("launch_blocked", "attention_required"))).toBe("needs you");
     expect(rigStateWord("attention_required", st("launch_blocked", "needs_input"))).toBe("needs you");
     expect(rigStateWord("attention_required", st("failed", "idle"))).toBe("failed");
     expect(rigStateWord("attention_required", st("launch_blocked", "failed"))).toBe("blocked");
-    expect(rigStateWord("attention_required", [])).toBe("needs you");
-    expect(rigStateWord("attention_required")).toBe("needs you");
+    // CoS ruling 2026-11-21: no loaded seat says a person is needed, so the word claims none (seats not loaded, or none explains it)
+    expect(rigStateWord("attention_required", [])).toBe("needs attention");
+    expect(rigStateWord("attention_required")).toBe("needs attention");
+    expect(rigStateWord("attention_required", st("idle", "detached", "active"))).toBe("needs attention");
+    // every pod's seats count, not only the first pod's
+    expect(rigStateWord("attention_required", seatsOf({ pods: [{ agents: st("idle") }, { agents: st("active") }, { agents: st("launch_blocked") }] }))).toBe("blocked");
     // every other rig state keeps its m4z word, whatever its seats say
     expect(rigStateWord("degraded", st("launch_blocked"))).toBe("degraded");
     expect(rigStateWord("stopped", st("failed"))).toBe("stopped");
@@ -109,17 +139,47 @@ describe("a rig's word follows its seats (workspaces-yqr2)", () => {
 
   it("Connections names it the same way", async () => {
     const { snap } = await hydrated({ drill: [host] });
-    // the connections reading in the snapshot's own form (as slack-print-link.test.ts builds it)
-    const connections: FleetSnapshot["connections"] = {
-      observedAt: "2031-03-04T16:00:00Z", home: "/fixture-home", pid: 1, settingsSource: null, settings: [],
-      configSource: { state: "default", path: null },
-      configuration: { enabled: false, channel: null, inboundDestination: null, outboundDestinations: [], postLevel: "NOTICE", interruptLevel: "ALERT", botToken: "missing", appToken: "missing" },
-      running: { state: "active", activatedAt: null, outboundReady: false, inboundReady: false, inboundState: "idle", applied: "matching" },
-      state: "disabled", nextAction: "rig slack manifest --url",
-      verification: { state: "none", at: null, actor: null }, registry: { state: "available", path: null }, humans: [],
-    };
-    const text = connectionsLines({ ...snap, connections }, 160).map((l) => l.text).join("\n");
+    const text = connectionsLines({ ...snap, connections: connectionsReading(null) }, 160).map((l) => l.text).join("\n");
     expect(text).toMatch(/blocked-rig · observed blocked · 3 seats/);
     expect(text).toMatch(/mixed-rig · observed needs you · 2 seats/);
+  });
+});
+
+// verify-screen (live, 120x40): on the TOPOLOGY home the Explorer read "(needs you)" for a rig whose seats were all blocked launches,
+// and Connections read "needs you" for every rig, because those views load no seats (hydrate.ts readInventory). The rows below
+// hydrate as each real view does (asViewed), with a control that the seats really are not loaded there.
+describe("a rig whose seats a view does not load reads 'needs attention' (workspaces-yqr2, CoS ruling)", () => {
+  const explorerWord = (lines: string[], name: string) => lines.map((l) => new RegExp(`\\b${name} \\(([a-z ]+)\\)`).exec(l)?.[1]).find(Boolean);
+
+  it("the TOPOLOGY home: no rig's seats are loaded, and no rig claims a person is needed", async () => {
+    const { lines, loaded } = await asViewed({ drill: [] });
+    expect(Object.keys(RIGS).map(loaded), "control: the home loads no rig's seats").toEqual([false, false, false]);
+    expect(Object.keys(RIGS).map((name) => explorerWord(lines, name)), lines.join("\n")).toEqual(["needs attention", "needs attention", "needs attention"]);
+    expect(lines.filter((l) => /\((needs you|blocked|failed)\)/.test(l)), lines.join("\n")).toEqual([]);
+  });
+
+  it("a sibling rig open: the open rig reads what its seats say, the others the neutral word", async () => {
+    const { lines, loaded } = await asViewed({ drill: [host, { kind: "rig", name: "mixed-rig" }] });
+    expect(Object.keys(RIGS).map(loaded), "control: only the open rig's seats are loaded").toEqual([false, true, false]);
+    expect(Object.keys(RIGS).map((name) => explorerWord(lines, name)), lines.join("\n")).toEqual(["needs attention", "needs you", "needs attention"]);
+  });
+
+  it("the host view still loads every rig's seats, so each reads what its seats say", async () => {
+    const { lines, loaded } = await asViewed({ drill: [host] });
+    expect(Object.keys(RIGS).map(loaded)).toEqual([true, true, true]);
+    expect(Object.keys(RIGS).map((name) => explorerWord(lines, name)), lines.join("\n")).toEqual(["blocked", "needs you", "failed"]);
+  });
+
+  it("Connections, hydrated as Connections: only the inbound rig's seats are loaded; it reads its seats, the rest 'needs attention'", async () => {
+    for (const [inbound, expected] of [
+      [null, ["needs attention", "needs attention", "needs attention"]],
+      ["dev-refused@blocked-rig", ["blocked", "needs attention", "needs attention"]],
+    ] as const) {
+      const { snap, loaded } = await asViewed({ section: "connections", drill: [], inbound });
+      expect(Object.keys(RIGS).map(loaded), `control, inbound ${inbound}`).toEqual(Object.keys(RIGS).map((name) => inbound?.endsWith(`@${name}`) ?? false));
+      expect(snap.connections?.configuration?.inboundDestination ?? null, "control: the reading is the one served").toBe(inbound);
+      const text = connectionsLines(snap, 160).map((l) => l.text).join("\n");
+      expect(Object.keys(RIGS).map((name) => new RegExp(`${name} · observed ([a-z ]+) ·`).exec(text)?.[1]), text).toEqual([...expected]);
+    }
   });
 });

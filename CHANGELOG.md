@@ -13,7 +13,7 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 ### A rig's state reads what its seats say (workspaces-yqr2)
 
 - Symptom: a rig whose seats were blocked launches read `(needs you)` in the Explorer while each of its seats read `✕ blocked`. The daemon serves a rig `attention_required` when any of its seats is, and the TUI gave that one word, `needs you`.
-- Now a rig in that state reads its seats' word: `needs you` when any seat needs you, else `blocked` when a launch is blocked, else `failed` when a seat failed, in the Explorer, the host table and OVERVIEW, the rig OVERVIEW, the GRAPH section rule, a spec's consumers and Connections. With no seats loaded it reads `needs you`, as before. The seat words have one source, which the rig table's states and the rig's word both read.
+- Now a rig in that state reads its seats' word: `needs you` when any seat needs you, else `blocked` when a launch is blocked, else `failed` when a seat failed, in the Explorer, the host table and OVERVIEW, the rig OVERVIEW, the GRAPH section rule, a spec's consumers and Connections. When no loaded seat says so, it reads the neutral `needs attention`, which claims no person is needed. That covers the views that load no seats for a rig (the TOPOLOGY home, another rig's view and Connections) as well as loaded seats that explain nothing; the host table's narrow state column shows it as `needs att…`. The seat words have one source, which the rig table's states and the rig's word both read.
 
 ### An approved permission prompt on a Codex hc seat clears when the call runs, not at the turn's end (workspaces-bode)
 
