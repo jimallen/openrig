@@ -224,6 +224,19 @@ function seatStateWord(status: string): string {
   return operationalState(status, STILL).word;
 }
 
+/** workspaces-dcz8: the activity oracle's values (ActivityValue, and the served display's needs-input) in words. They are not the
+ *  rig table's states: the table's words do not know idle-at-prompt, which read "unknown" (an m4z regression). A value that is not
+ *  the oracle's (the hook's own state, or the table's status the line falls back to) keeps the table's words. */
+const ORACLE_ACTIVITY_WORDS: ReadonlyMap<string, string> = new Map([
+  ["idle-at-prompt", "idle"],
+  ["working", "working"],
+  ["needs-input", "needs you"],
+  ["unknown", "unknown"],
+]);
+function activityWord(value: string): string {
+  return ORACLE_ACTIVITY_WORDS.get(value) ?? seatStateWord(value);
+}
+
 function queueFacts(snap: FleetSnapshot, session: string | null | undefined): { count: number; work: string; now: string } {
   if (!session) return { count: 0, work: "—", now: "—" };
   const sources: Array<["needs you" | "blocked" | "working" | "queued", FleetSnapshot["attention"]]> = [
@@ -366,7 +379,7 @@ function agentDetailLines(
   const hookState = agent.activity?.signalState ?? null;
   const activityValue = agent.activity?.activity === "unknown" && hookState != null && hookState !== "unknown"
     ? `${seatStateWord(hookState)} (runtime hook; the activity oracle has no evidence)`
-    : seatStateWord(agent.activity?.activity ?? agent.status);
+    : activityWord(agent.activity?.activity ?? agent.status);
   // workspaces-neg: the same fact the rig table's "needs you" reads (the served display needs-input, or the seat's own
   // runtime hook when the arbitrated count is not authoritative for its runtime), so the two never disagree.
   // The Feed also lists a seat whose table state ranks above needs-input (blocked, failed, attention), and never one stopped on purpose
