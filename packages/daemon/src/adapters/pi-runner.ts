@@ -1186,6 +1186,20 @@ export function resolvePiRigBodyGuard(exists: (file: string) => boolean, adapter
     : { ok: false, error: `the rig-body guard extension is missing (${file}); not starting Pi without it` };
 }
 
+/** workspaces-tafm: the Pi extension that tells the model, on a bash command killed by its timeout or an abort, that work the
+ *  command already did or handed off may still complete. Beside the guard in the openrig-core plugin assets. */
+export function piKilledCommandNoteExtensionPath(adaptersDir: string = import.meta.dirname): string {
+  return nodePath.resolve(adaptersDir, "../../assets/plugins/openrig-core/pi/killed-command-note.cjs");
+}
+
+/** The killed-command note a Pi seat starts with, or the reason it cannot (the file is absent). Pure: `exists` is injected. */
+export function resolvePiKilledCommandNote(exists: (file: string) => boolean, adaptersDir?: string): { ok: true; path: string } | { ok: false; error: string } {
+  const file = piKilledCommandNoteExtensionPath(adaptersDir);
+  return exists(file)
+    ? { ok: true, path: file }
+    : { ok: false, error: `the killed-command note extension is missing (${file}); not starting Pi without it` };
+}
+
 export function parseRunnerArgs(argv: string[]): RunnerArgs {
   const args: Partial<RunnerArgs> & { trust?: "approve" | "no-approve" } = {};
   for (let i = 0; i < argv.length; i++) {
@@ -1452,9 +1466,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   // OF-249: every Pi seat loads the rig-body guard, which refuses a bash tool call that would let the shell run a command
   // substitution inside `rig send` text before rig starts. Without the file the seat does not start (an unguarded seat
   // that looks guarded is the worse outcome); Pi itself also refuses to start on a missing --extension path.
+  // workspaces-tafm: and the killed-command note, so a seat whose bash command was killed by its timeout or an abort is told the
+  // work may still complete. An install without it is incomplete, refused the same way.
   const guard = runtime === "pi" ? resolvePiRigBodyGuard((file) => fs.existsSync(file)) : undefined;
-  if (guard !== undefined && !guard.ok) {
-    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${guard.error}`));
+  const killedNote = runtime === "pi" ? resolvePiKilledCommandNote((file) => fs.existsSync(file)) : undefined;
+  const missing = guard !== undefined && !guard.ok ? guard : killedNote !== undefined && !killedNote.ok ? killedNote : undefined;
+  if (missing !== undefined && !missing.ok) {
+    console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} launch: ${missing.error}`));
     const at = new Date().toISOString();
     try {
       const pending = parsePiRunnerState(fs.readFileSync(paths.runnerStatePath, "utf8"));
@@ -1527,7 +1545,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     sessionFile: resume.sessionFile,
     forkRef: resume.forkRef,
     runtime,
-    extensions: guard?.ok ? [guard.path] : undefined,
+    extensions: guard?.ok && killedNote?.ok ? [guard.path, killedNote.path] : undefined,
   });
   const childArgs = childArgsFor({ sessionFile: args.sessionFile, forkRef: args.forkRef });
 

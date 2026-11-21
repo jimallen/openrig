@@ -23,6 +23,12 @@ In Claude Code's Code Mode the hook also runs on the `REPL` tool (workspaces-o9o
 On Claude Code only, the same hook also refuses a Bash call that is not `run_in_background: true` and starts a shell background job (a top-level `&` with no later
 `wait`, or `nohup`, `disown` or `setsid` as a command word): nothing wakes the seat when such a job ends. The refusal points at `run_in_background: true` or Monitor.
 
+**Killed-command note (Pi):** `pi/killed-command-note.cjs` is a second Pi extension the pi-runner loads for every Pi seat (workspaces-tafm). Pi's bash
+tool ends a command that outlives the model's own `timeout`, or is aborted, by killing the shell's process group, and the model reads only "Command timed
+out after N seconds" or "Command aborted". What the command already did stays done, and work it handed to another process (systemd, the OpenRig daemon, a
+detached job) may still complete. On such a result the extension adds one sentence saying so, and to check the effect before reporting the action as not
+run. Nothing else in the result changes.
+
 **Ask-in-modal guard:** `hooks/scripts/ask-in-modal-guard.cjs` is a Claude Code `Stop` hook that sends a turn back once when it ends with a question for the human in prose, so the seat asks it in an `AskUserQuestion` modal instead. It is not in `hooks/claude.json`: the daemon puts it in the launch `--settings` of a seat whose rig-spec member declares `ask_in_modal: true`, and no other seat runs it.
 
 ## Runtimes

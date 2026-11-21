@@ -439,6 +439,7 @@
     "daemon/test/permission-policy-plumb.test.ts": 1,
     "daemon/test/pi-credential-files.test.ts": 1,
     "daemon/test/pi-held-message.test.ts": 1,
+    "daemon/test/pi-killed-command-note-real.test.ts": 1,
     "daemon/test/pi-model-overrides.test.ts": 1,
     "daemon/test/pi-operator-login-spec.test.ts": 1,
     "daemon/test/pi-operator-login.test.ts": 2,
