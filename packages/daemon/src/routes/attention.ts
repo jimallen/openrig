@@ -168,23 +168,25 @@ export function attentionRoutes(): Hono {
         detail: ["Material canonical episodes (including retained clears), at most 200. Source retention bounds apply; absence is not proof of recovery.",
           ...partial.map(s => s.status === "unavailable" ? `${s.source}: unavailable — ${s.reason}`
             : `${s.source}: partial — evaluated ${s.evaluated} of ${s.total} ${s.unit}; ${s.omitted} omitted (limit ${s.limit}, ${s.order}).`)].join(" ") });
-      // workspaces-9cx: the scope names its rig and seat from their records, read once per rig for this request.
-      const rigNames = new Map<string, string | null>(), seatsByRig = new Map<string, Map<string, SeatName>>();
+      // workspaces-9cx: the scope names its rig and seat from their records. The seat names for every rig the shown scopes name
+      // come from ONE inventory build (verify-sec: one build per rig cost 201 builds for 200 rigs); a rig's name is a point read.
+      const shown = records.slice(0, 200);
+      const seatScopeRigs = new Set(shown.flatMap(r => r.scope.type === "seat" ? [r.scope.rigId] : []));
+      const seatsByRig = new Map<string, Map<string, SeatName>>();
+      if (queue) {
+        for (const [rigId, entries] of getNodeInventoryForRigs(queue.db, seatScopeRigs)) {
+          seatsByRig.set(rigId, new Map(entries.map(n => [n.nodeId, { sessionName: n.canonicalSessionName, logicalId: n.logicalId }])));
+        }
+      }
+      const rigNames = new Map<string, string | null>();
       const names: HealthScopeNames = {
         rigName: id => {
           if (!rigNames.has(id)) rigNames.set(id, (queue?.db.prepare("SELECT name FROM rigs WHERE id = ?").get(id) as { name: string } | undefined)?.name ?? null);
           return rigNames.get(id) ?? null;
         },
-        seat: (rigId, seatId) => {
-          let seats = seatsByRig.get(rigId);
-          if (!seats) {
-            seats = new Map((queue ? getNodeInventoryForRigs(queue.db, new Set([rigId])).get(rigId) ?? [] : []).map(n => [n.nodeId, { sessionName: n.canonicalSessionName, logicalId: n.logicalId }]));
-            seatsByRig.set(rigId, seats);
-          }
-          return seats.get(seatId) ?? null;
-        },
+        seat: (rigId, seatId) => seatsByRig.get(rigId)?.get(seatId) ?? null,
       };
-      for (const r of records.slice(0, 200)) {
+      for (const r of shown) {
         const projectId = "projectId" in r.scope ? r.scope.projectId : undefined;
         const p = projects.find(p => p.id === projectId && !p.error);
         const item: AttentionItem = { id: `health:${r.id}`, kind: "update", summary: `${r.summary} · ${r.status}`, urgency: r.severity, unblocks: null, at: r.lastObservedAt, scope: `instance health · ${healthScopeWords(r.scope, names)}`, project: p ? { id: p.id, root: p.root } : null, source: `/api/health/${encodeURIComponent(r.id)}` };

@@ -2,7 +2,7 @@
 // ULIDs ("instance health · seat / 01M7WME0… / 01M7WME0…"); an operator reads names. Each scope kind is worded from the records the
 // daemon already holds: the seat's session, the rig's name, the project and mission ids (already names). An id that no record names
 // any more is shown with that said, never silently, so a removed seat is still findable.
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -14,6 +14,16 @@ import { HealthProjectionService, type HealthDetectorObservation } from "../src/
 import type { HealthScope } from "../src/domain/health-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
+
+// verify-sec (9cx review): count the seat-inventory builds the route makes. The wrapper passes every call through unchanged.
+const inventoryBuilds = vi.hoisted(() => ({ count: 0 }));
+vi.mock("../src/domain/node-inventory.js", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../src/domain/node-inventory.js")>();
+  return { ...original, getNodeInventoryForRigs: (...args: Parameters<typeof original.getNodeInventoryForRigs>) => {
+    inventoryBuilds.count++;
+    return original.getNodeInventoryForRigs(...args);
+  } };
+});
 
 // ULID-shaped ids, as the live daemon writes them: the defect was these reaching the screen.
 const RIG = "01M7WME022TAH1G2FZXAQXVZ6B";
@@ -90,4 +100,24 @@ it("instance, mission and slice scopes are labelled by kind", async () => {
     "instance health · project acme · mission release",
     "instance health · project acme · mission release · slice story",
   ]);
+});
+
+it("verify-sec: the seat names for every rig the scopes name come from one inventory build, however many rigs there are", async () => {
+  const rigs = Array.from({ length: 6 }, (_, i) => `01M7WME03${i}RIGXXXXXXXXXXXXXX`);
+  rigs.forEach((rigId, i) => {
+    db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(rigId, `rig-${i}`);
+    db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(`${rigId}-seat`, rigId, "work.worker", "stub");
+    db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, 'running', 'ready', datetime('now'))")
+      .run(`s-${rigId}`, `${rigId}-seat`, `work-worker@rig-${i}`);
+  });
+  inventoryBuilds.count = 0;
+  expect(await scopes({ type: "seat", rigId: RIG, seatId: WORKER })).toEqual(["instance health · seat work-worker@refused-rig"]);
+  const oneRig = inventoryBuilds.count;
+  inventoryBuilds.count = 0;
+  expect(await scopes(...rigs.map((rigId): HealthScope => ({ type: "seat", rigId, seatId: `${rigId}-seat` }))))
+    .toEqual(rigs.map((_, i) => `instance health · seat work-worker@rig-${i}`).sort());
+  const sixRigs = inventoryBuilds.count;
+  expect([oneRig, sixRigs], "inventory builds for a request naming 1 rig, then 6").toEqual([oneRig, oneRig]);
+  expect(oneRig).toBeGreaterThanOrEqual(1);
+  expect(oneRig).toBeLessThanOrEqual(2);
 });
