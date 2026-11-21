@@ -177,11 +177,19 @@ export const CLAUDE_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
 
 /** Codex 0.147: the four-event hook rung covers the turn lifecycle — a REAL authority
  *  CANDIDATE (AM-2: enters at TRIAL; production agreement promotes). NO pid.json analog
- *  (verified on-box) — its ladder tops out at hooks; sampling stays the floor. */
+ *  (verified on-box); sampling stays the floor.
+ *
+ *  workspaces-oqvx: in an hc terminal, Codex's own program status (OSC 7501, kept by herdr-core) is its self-report rung
+ *  (adapters/codex-hc-self-report.ts), AUTHORITATIVE: measured on a real Codex 0.166.0 it holds working through a silent tool
+ *  call, reads blocked (needs-input) at an approval prompt, done at a turn's end, and a killed Codex leaves the terminal
+ *  finished. A seat in an hc terminal has no sampling and its trial hooks have nothing to agree with, so without this rung it
+ *  read unknown forever. The inventory says what Codex CAN report: on tmux there is no hc terminal, the reader answers null,
+ *  and hooks and sampling decide exactly as before. */
 export const CODEX_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   adapterId: "codex-runtime-adapter",
   runtime: "codex",
   rungs: [
+    { rung: "self-report", lifecycleCoverage: "full", initialTrust: "authoritative" },
     { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "trial" },
     { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
   ],

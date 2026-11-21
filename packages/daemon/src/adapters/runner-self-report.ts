@@ -55,24 +55,32 @@ export function readPiRunnerSelfReportEvidence(input: {
 }
 
 /** The daemon's one self-report reader (SeatActivityService's selfReportReader): a pi or omp seat reads its runner's sidecar
- *  under `<openrigHome>/state/<runtime>`; any other seat goes to `claude` (the pid.json rung). The inventory decides
- *  whether the rung is consulted at all, so a runtime whose inventory has no self-report never reaches this. */
+ *  under `<openrigHome>/state/<runtime>`; a codex seat reads its hc terminal's status (`codex`, workspaces-oqvx; absent when
+ *  the daemon has no hc core, and then the rung has not answered); any other seat goes to `claude` (the pid.json rung). The
+ *  inventory decides whether the rung is consulted at all, so a runtime whose inventory has no self-report never reaches this. */
 export function createSeatSelfReportReader(deps: {
   openrigHome: string;
   runtimeOf: (seatNodeId: string) => string | null;
   readFile: (path: string) => string;
   claude: (sessionName: string, seatNodeId: string) => ActivityEvidence | null;
+  codex?: (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null;
   now?: () => number;
 }): (sessionName: string, seatNodeId: string) => ActivityEvidence | null {
   const now = deps.now ?? Date.now;
   const lastSeq = new Map<string, number>(); // per seat: strictly increasing, whatever the wall clock does
   return (sessionName, seatNodeId) => {
     const runtime = deps.runtimeOf(seatNodeId);
-    if (runtime === null || !PI_RUNNER_RUNTIMES.has(runtime)) return deps.claude(sessionName, seatNodeId);
-    const { runnerStatePath } = piSeatPaths(nodePath.join(deps.openrigHome, "state", runtime), sessionName);
-    let state: PiRunnerState | null;
-    try { state = parsePiRunnerState(deps.readFile(runnerStatePath)); } catch { state = null; }
-    const evd = readPiRunnerSelfReportEvidence({ state, runtime, sessionName, seatNodeId, nowMs: now() });
+    let evd: ActivityEvidence | null;
+    if (runtime === "codex") {
+      evd = deps.codex ? deps.codex(sessionName, seatNodeId, now()) : null;
+    } else if (runtime === null || !PI_RUNNER_RUNTIMES.has(runtime)) {
+      return deps.claude(sessionName, seatNodeId);
+    } else {
+      const { runnerStatePath } = piSeatPaths(nodePath.join(deps.openrigHome, "state", runtime), sessionName);
+      let state: PiRunnerState | null;
+      try { state = parsePiRunnerState(deps.readFile(runnerStatePath)); } catch { state = null; }
+      evd = readPiRunnerSelfReportEvidence({ state, runtime, sessionName, seatNodeId, nowMs: now() });
+    }
     if (!evd) return null;
     const key = `${evd.sourceId}\0${seatNodeId}\0${sessionName}`;
     const seq = Math.max(evd.seq, (lastSeq.get(key) ?? 0) + 1);

@@ -26,11 +26,12 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
     }
   });
 
-  it("codex: hooks enter at TRIAL (AM-2), sampling authoritative, and NO self-report rung (no pid.json analog — verified on-box)", () => {
+  it("codex: hooks enter at TRIAL (AM-2), sampling authoritative, and its hc status is an AUTHORITATIVE self-report (workspaces-oqvx)", () => {
     const rungs = new Map(CODEX_ACTIVITY_RUNG_INVENTORY.rungs.map((r) => [r.rung, r]));
     expect(rungs.get("lifecycle-hooks")!.initialTrust).toBe("trial");
     expect(rungs.get("window-sampling")!.initialTrust).toBe("authoritative");
-    expect(rungs.has("self-report")).toBe(false); // absent rung — rendered honestly, never manufactured
+    // No pid.json analog (verified on-box); the self-report is Codex's own OSC 7501 status, which only an hc terminal carries.
+    expect(rungs.get("self-report")!.initialTrust).toBe("authoritative");
   });
 
   it("runtime resolution: claude/codex map to their inventories, OpenRig-runner runtimes to the runner's, anything else the generic floor", () => {
@@ -134,12 +135,15 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
     expect(s.decidedBy).toBe("window-sampling");
   });
 
-  it("a codex seat never consults self-report (rung absent by inventory) and shows the honest rung set", async () => {
-    const { svc, db } = harness({ runtime: "codex", selfReport: "busy" });
+  it("a tmux-hosted codex seat has no hc status, so its self-report has not answered and sampling decides (workspaces-oqvx)", async () => {
+    // "null" is what the codex reader answers with no hc terminal for the seat: the rung is declared, and silent.
+    const { svc, db } = harness({ runtime: "codex", selfReport: "null" });
     await svc.pollAllRunningTmuxSeats(db);
     const s = svc.getSeatState(SEAT)!;
     expect(s.decidedBy).toBe("window-sampling");
-    expect(s.rungs.some((r) => r.rung === "self-report")).toBe(false); // absent, not guessed
+    const self = s.rungs.find((r) => r.rung === "self-report")!;
+    expect(self.trust).toBe("authoritative");
+    expect(self.lastEvidenceAt).toBeNull(); // declared, never answered: not guessed
     expect(s.rungs.find((r) => r.rung === "lifecycle-hooks")!.trust).toBe("trial");
   });
 });

@@ -1456,5 +1456,11 @@
   "kind": "skipIf",
   "task": "TUI rows in a real terminal through the harness (workspaces-9hty)",
   "when": "!canRunTuiHarness() || !HAS_PROC"
+ },
+ {
+  "file": "packages/daemon/test/codex-hc-self-report.real.test.ts",
+  "kind": "skipIf",
+  "task": "a Codex seat's self-report read from a real HcCoreWatch view (private core)",
+  "when": "!findHc()"
  }
 ]

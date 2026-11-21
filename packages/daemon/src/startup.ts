@@ -91,6 +91,7 @@ import { PdaRuntimeAdapter, resolvePdaTokenFile } from "./adapters/pda-runtime-a
 import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "./domain/runtime-adapter.js";
 import { OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS } from "./adapters/pi-runner-protocol.js";
 import { createSeatSelfReportReader } from "./adapters/runner-self-report.js";
+import { createCodexHcSelfReportReader } from "./adapters/codex-hc-self-report.js";
 import { RigSpecExporter } from "./domain/rigspec-exporter.js";
 import { PodRepository } from "./domain/pod-repository.js";
 import { RigSpecPreflight } from "./domain/rigspec-preflight.js";
@@ -623,6 +624,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         const sessionsDir = nodePath.join(seatClaudeHomes.homeOfRunningNode(seatNodeId), "sessions");
         return readClaudeSelfReportEvidence({ sessionsDir, sessionName, seatNodeId });
       },
+      // workspaces-oqvx: a Codex seat's own hc status, read from the watch's view (no RPC). No hc core: no answer.
+      ...(hcCoreWatch ? { codex: createCodexHcSelfReportReader(() => hcCoreWatch.view()) } : {}),
     }),
   });
   // 5b82324b — the STRUCTURAL activity cache (sibling of SeatActivityService). Captures pane TEXT once

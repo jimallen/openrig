@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A Codex seat in an hc terminal shows working, idle and needs-input instead of unknown (workspaces-oqvx)
+
+- Symptom: a Codex seat held as an hc terminal read `unknown` for its whole life. hc has no activity clock, so it had no sampling, and Codex's hooks enter at trial and are promoted only by agreeing with another trusted source, of which it had none. Its permission prompts were visible only through the TUI's hook fallback.
+- Now Codex's own status, which it writes to its terminal and herdr-core keeps (read from the daemon's live view of the core, with no extra call), is the seat's self-report: `working` through a silent tool call, `idle` or `done` at the prompt, `blocked` as one needing input that clears when the dialog is answered, and a finished terminal (Codex exited or was killed) as `unknown` at once. Measured on a real Codex 0.166.0 in a private hc core. A Codex seat in tmux is unchanged.
+
 ### The TUI says states, evidence and counts in words, not the daemon's tokens (workspaces-m4z)
 
 - Symptom: the Explorer read `held-rig (attention_required)` where the rig table says `needs you`; a seat detail header read `agent verify.qa · needs_input`, its activity line `needs_input`, its reason `permission_prompt` and its signal `tmux_session · session_missing`; the rig OVERVIEW listed pods as `idle · needs_input` and `active`; counts read `1 seats`, `1 agents`, `1 rigs` and `1 need attention`.

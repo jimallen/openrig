@@ -77,6 +77,13 @@ time-bounded evidence. Rungs, top down, with each rung's retirement condition:
 - **r3 — Claude `sessions/<pid>.json` self-report** (busy/shell/idle/waiting, since
   v2.1.139): standing, above hooks for working/idle. Undocumented internal — unreadable
   means fall down the ladder, never error.
+- **r3 — Codex's own status in an hc terminal** (Codex 0.163 and later writes it as OSC 7501;
+  herdr-core keeps it on the terminal): standing for a Codex seat held as an hc terminal, where
+  there is no sampling and its trial hooks have nothing to agree with. `working` holds through a
+  silent tool call; `idle` and `done` are idle at the prompt; `blocked` counts one needing input
+  and clears when the dialog is answered; a terminal that has finished (a Codex that exited or was
+  killed) reads `unknown` at once. A Codex seat in tmux has no such status, so its hooks and
+  sampling decide as before.
 - **r2 — lifecycle hooks** (Claude SessionStart/UserPromptSubmit/Stop/Notification;
   Codex SessionStart/UserPromptSubmit/Stop/PermissionRequest): standing for Claude; Codex's
   hook rung starts at trial and is promoted after 50 agreeing observations over at least an
