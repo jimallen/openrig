@@ -266,9 +266,9 @@ describe("Rig CRUD routes", () => {
   });
 
   // workspaces-fmfe (verify-qa review): the node route served a held seat's heldReason and the graph route served null, so the
-  // TUI's graph drew ○ where the table drew ◐. Every field the graph's seat data shares with the node route's entry (by name,
-  // plus the graph's status = sessionStatus and its context fields = contextUsage) must agree; the list is read from the two
-  // payloads, so a field added to both later is held to it too.
+  // TUI's graph drew ○ for a seat the node route said was held (the table read "? unknown" then: workspaces-0xml). Every field
+  // the graph's seat data shares with the node route's entry (by name, plus the graph's status = sessionStatus and its context
+  // fields = contextUsage) must agree; the list is read from the two payloads, so a field added to both later is held to it too.
   it("GET /api/rigs/:id/graph -> every field it shares with the node route agrees, a held seat's reason included", async () => {
     const rig = repo.createRig("held-rig");
     const node = repo.addNode(rig.id, "dev.held", { runtime: "codex", role: "worker" });

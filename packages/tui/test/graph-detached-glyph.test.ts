@@ -78,10 +78,11 @@ describe("the graph marks a seat whose session is gone as the table does (worksp
 
   // verify-qa (fmfe review): the graph route dropped the node route's heldReason, so a held seat drew ○. The values are what
   // both routes serve for a held seat (an in-memory app at the fmfe tip: exited, startup ready, a node.held event, no verdict).
-  // The table does not read heldReason (it reads "? unknown" for this seat); that is filed apart from this row.
-  it("a held seat: the graph card reads ◐ from the served reason; without it the same seat reads ○", async () => {
+  // workspaces-0xml: the table now reads heldReason too, so the seat reads ◐ held on both views.
+  it("a held seat: the graph card and the table both read ◐ from the served reason; without it the graph reads ○", async () => {
     const held = node({ sessionStatus: "exited", lifecycleState: "detached", startupStatus: "ready", heldReason: "waiting for operator", identityVerdict: null });
     expect(card(await screen([held], "graph"))).toBe("◐");
+    expect(tableMark(await screen([held], "table")), "workspaces-0xml: the table agrees").toBe("◐");
     expect(card(await screen([{ ...held, heldReason: null }], "graph")), "control: the reason is what draws ◐").toBe("○");
   });
 });
