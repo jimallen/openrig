@@ -67,6 +67,8 @@ interface NodeInventoryRead {
   storedStartupStatus?: string | null;
   /** The daemon's latest launch or lifecycle error, verbatim: what stopped the seat and the command that resumes it. */
   latestError?: string | null;
+  /** workspaces-0xml: why a seat that is not running is held (the latest node.held event's reason, e.g. "waiting for operator"). */
+  heldReason?: string | null;
   terminalActive?: boolean | null;
   /** arch 3a947fb1: raw window_activity ISO (owner idle-age is derived at the
    * renderer). Absent/null when the seat has no observation. */
@@ -229,6 +231,13 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
   const ctx = node.contextUsage;
   const known = ctx?.availability === "known";
   const downranked = identityDownranked(node.identityVerdict);
+  // workspaces-0xml: a held seat reads held, as the graph draws it ◐ (topology/glyphs.ts statusGlyph). The graph's ✕ wins there
+  // (a launch that failed or did not complete, a session that failed or stopped), so it wins here, on the graph's own predicates
+  // (launchDidNotComplete, seat-launch.ts). Held on the graph's test too: a served reason, any string; a blank one is shown as
+  // "no reason served" in the detail.
+  const heldReason = typeof node.heldReason === "string" && node.heldReason.trim() !== "" ? node.heldReason : null;
+  const held = node.heldReason != null && node.startupStatus !== "failed" && !launchDidNotComplete(node)
+    && node.sessionStatus !== "failed" && node.sessionStatus !== "stopped";
   const row: AgentRow = {
     nodeId: node.nodeId,
     name: node.logicalId,
@@ -270,11 +279,14 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
     postureToolStartedAt: node.seatPosture?.toolStartedAt ?? null,
     postureLineParts: postureLineParts(node.seatPosture?.lineParts),
     latestError: typeof node.latestError === "string" && node.latestError.trim() !== "" ? node.latestError : null,
+    heldReason,
     // Mirror the maintained web projection: lifecycle truth drives actions,
     // while session/terminal activity drives the visible status label.
     // workspaces-7nh: a seat stopped on purpose is stopped; the daemon serves the mark only for an exited, unbound session.
     status: node.intentionallyStopped === true
       ? "stopped"
+      : held
+      ? "held"
       : node.identityVerdict?.reason === "session_missing" && node.sessionStatus === "detached" && node.lifecycleState !== "attention_required"
       ? "detached"
       : node.startupStatus === "failed"

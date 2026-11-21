@@ -53,6 +53,8 @@ export interface AgentRow {
   postureLineParts?: import("./time.js").PostureLinePart[] | null;
   /** workspaces-f4v: the daemon's latestError, verbatim (what stopped a launch, and the command that resumes it). */
   latestError?: string | null;
+  /** workspaces-0xml: why the seat is held (the daemon's node.held reason), when it is; status then reads "held". */
+  heldReason?: string | null;
   status: string;
   /** lifecycle truth, separate from the displayed activity status */
   live: boolean;

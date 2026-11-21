@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A held seat reads `held` in the rig table, as the graph draws it (workspaces-0xml)
+
+- Symptom: a seat the daemon holds (not running; a `node.held` event gives the reason, for example `waiting for operator`) read `? unknown` in the rig table while the graph drew it `◐`. The node route serves the reason, but the TUI's table never read it.
+- Now the rig table, the Explorer and the seat detail header read `◐ held`, and the seat detail's NEEDS YOU names the reason. The graph's `✕` still wins: a launch that failed or did not complete, or a session that failed or stopped, reads as before, and a seat stopped on purpose stays `stopped`. Held seats count among the seats that need attention.
+
 ### A rig's state reads what its seats say (workspaces-yqr2)
 
 - Symptom: a rig whose seats were blocked launches read `(needs you)` in the Explorer while each of its seats read `✕ blocked`. The daemon serves a rig `attention_required` when any of its seats is, and the TUI gave that one word, `needs you`.

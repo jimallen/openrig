@@ -41,6 +41,8 @@ export function seatStateWord(status: string): string {
   // workspaces-f4v: a launch that did not complete reads blocked, as a blocked seat does (its mark differs: ✕, not ⚑)
   if (key === "blocked" || key === "launch-blocked") return "blocked";
   if (key === "failed" || key === "down") return "failed";
+  // workspaces-0xml: a seat the daemon holds (a node.held reason) until a person acts
+  if (key === "held") return "held";
   if (key === "idle" || key === "detached" || key === "stopped") return key;
   return "unknown";
 }

@@ -201,6 +201,8 @@ function operationalState(status: string, motion: MotionCtx): { mark: string; wo
     return { mark: motion.reduced ? "●" : motion.frame, word };
   }
   if (key === "attention-required" || key === "needs-attention" || key === "needs-input") return { mark: "◐", word };
+  // workspaces-0xml: held, ◐ as the graph draws it; the seat detail names the reason
+  if (key === "held") return { mark: "◐", word };
   if (key === "blocked") return { mark: "⚑", word };
   // workspaces-f4v: a launch that did not complete. ✕ (the launch stopped), never ◐ (a seat asking a question); the seat
   // detail's LAUNCH section carries the daemon's reason and fix.
@@ -386,6 +388,8 @@ function agentDetailLines(
   // The Feed also lists a seat whose table state ranks above needs-input (blocked, failed, attention), and never one stopped on purpose
   // or detached (verify-screen, 2nd review): the count here follows the same states.
   const tableNeedsYou = agent.status === "launch_blocked" || agent.status === "failed" || agent.status === "attention_required";
+  // workspaces-0xml: a held seat's NEEDS YOU names why the daemon holds it
+  const heldFor = agent.status === "held" ? agent.heldReason ?? "the daemon holds this seat; no reason served" : null;
   const nothingToAnswer = agent.status === "stopped" || agent.status === "detached";
   const waitingOnInput = !nothingToAnswer && !tableNeedsYou && ((agent.activity?.needsInput?.count ?? 0) > 0 || agent.status === "needs_input");
   const needsRows = needs.length > 0
@@ -395,6 +399,8 @@ function agentDetailLines(
       ...(item.unblocks ? wrapDetailValue("action", `unblocks ${item.unblocks}`, contentWidth) : []),
       ...(item.evidenceRef ? wrapDetailValue("evidence", item.evidenceRef, contentWidth) : []),
     ])
+    : heldFor != null
+      ? wrapDetailValue("held", heldFor, contentWidth)
     : tableNeedsYou
       ? wrapDetailValue("reason", agent.latestError ?? (agent.status === "attention_required" ? "the seat needs attention; no error served" : "the launch did not complete; no error served"), contentWidth)
     : waitingOnInput
@@ -885,7 +891,8 @@ function instanceContentLines(
       if (["active", "working", "running"].includes(agent.status)) workingCount += 1;
       // workspaces-fr2: "need attention" is a person must act (needs you, blocked, failed); a seat the daemon cannot read is
       // counted apart, as unknown.
-      if (/attention|needs|blocked|failed/.test(agent.status)) attentionCount += 1;
+      // workspaces-0xml: a held seat waits on a person too (the daemon's Feed does not list it yet: a separate bead)
+      if (/attention|needs|blocked|failed|held/.test(agent.status)) attentionCount += 1;
       else if (agent.status === "unknown") unknownCount += 1;
       openCount += queue.count;
       lines.push({
@@ -1140,7 +1147,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     lines.push({ text: "" });
     const working = rows.filter((agent) => ["active", "working", "running"].includes(agent.status)).length;
     // workspaces-fr2: unknown is counted apart from need attention (see the host summary).
-    const attention = rows.filter((agent) => /attention|needs|blocked|failed/.test(agent.status)).length;
+    const attention = rows.filter((agent) => /attention|needs|blocked|failed|held/.test(agent.status)).length; // 0xml: held too
     const unknown = rows.filter((agent) => agent.status === "unknown").length;
     // workspaces-rxk: terminal (non-agent) seats are counted apart and listed below the table, never dropped in silence.
     const terminals = (rig.terminals ?? [])

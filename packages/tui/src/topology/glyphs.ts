@@ -72,7 +72,8 @@ export function statusGlyph(data: GraphNodeData): StatusGlyph {
 export function rowStatusGlyph(agent: { status: string }): Pick<StatusGlyph, "glyph" | "token"> {
   const s = agent.status;
   if (s === "failed" || s === "launch_blocked") return { glyph: "✕", token: "error" };
-  if (s === "attention_required" || s === "needs_input" || s === "needs-attention")
+  // workspaces-0xml: held is ◐, as the graph card draws a seat with a heldReason
+  if (s === "attention_required" || s === "needs_input" || s === "needs-attention" || s === "held")
     return { glyph: "◐", token: "actAttention" };
   if (s === "active") return { glyph: "●", token: "actActive" };
   if (s === "idle") return { glyph: "·", token: "actIdle" };
