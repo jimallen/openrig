@@ -64,10 +64,11 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
           continue;
         }
         // workspaces-n7b: Home is CSI H, CSI 1~ or CSI 7~; End is CSI F, CSI 4~ or CSI 8~ (xterm, VT220, rxvt).
-        const homeEnd = text.slice(i).match(/^\x1b\[(?:([HF])|([1478])~)/);
+        // Matched from the "[" (text[i] is the escape), so the pattern holds no control character.
+        const homeEnd = text.slice(i + 1).match(/^\[(?:([HF])|([1478])~)/);
         if (homeEnd) {
           events.push(homeOrEnd(homeEnd[1] === "F" || homeEnd[2] === "4" || homeEnd[2] === "8"));
-          i += homeEnd[0].length;
+          i += 1 + homeEnd[0].length;
           continue;
         }
         const key = code === "A" ? "up" : code === "B" ? "down" : code === "C" ? "right" : code === "D" ? "left" : null;
@@ -80,7 +81,7 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
           i += 3;
           continue;
         }
-        // A complete unsupported terminal key (Home/End/Delete, modifiers, etc.)
+        // A complete unsupported terminal key (Delete, modified keys, etc.)
         // is one event, never a bare Escape followed by command text.
         const sequence = tail.match(/^\x1b\[[0-?]*[ -/]*[@-~]/);
         if (sequence) { i += sequence[0].length; continue; }
