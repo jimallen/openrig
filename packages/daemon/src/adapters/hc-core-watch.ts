@@ -1,9 +1,12 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { accessSync, constants as fsConstants, existsSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
+import { delimiter, isAbsolute, join } from "node:path";
 import { HC_GENERATION, HcClient, coreRuntimeLocationRefusal, type CoreAccount, HcError, HcOutcomeUnknownError, HcUnavailableError, notThisInstanceCore, readThisInstanceCore, setHcHelloCheck, type HcHello, type HcTerminal, type ThisInstanceCore } from "./hc-client.js";
 import { OPERATOR_SECRET_ENV_NAMES } from "./hc-seat.js";
 import { judgeHcVersion, type HcVersionJudgement } from "./hc-version.js";
+import { HERDR_CORE_TERMINAL_ENV_KEYS } from "../domain/parent-session-env.js";
 
 /** The core sends `heartbeat` this often when nothing else is sent (measured: first beat 15.0 s after the last event). */
 export const HC_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -94,19 +97,115 @@ export async function probeCore(socketPath: string, options: { helloTimeoutMs?: 
 /** Starts a core with the hc CLI, which is the one thing that does. The core's env is the env given here without the operator
  *  secrets, whatever env that is, and every terminal on the core inherits it (design section 4), so pass the env a core should
  *  have. `hc run` on that core goes through no launch wrapper, so what the core never held is the only thing it cannot pass on. */
-export function startCoreWithCli(options: { env?: NodeJS.ProcessEnv; hcPath?: string; timeoutMs?: number; platform?: NodeJS.Platform; account?: CoreAccount | null } = {}): () => Promise<void> {
-  return () => new Promise<void>((resolve, reject) => {
+/**
+ *  workspaces-cn79 (upstream #2749, re-authored for hc): a daemon that is a systemd user service starts the core inside a transient
+ *  systemd user scope of its own. Otherwise the core is in the daemon unit's cgroup, and stopping or restarting that unit ends the
+ *  core and every seat (measured on release-7). Elsewhere the start is today's plain `hc server start`, and why no scope was tried
+ *  is logged once per start function. A refused option is retried without it; any other systemd-run failure falls back with
+ *  systemd's own reason. `systemdRun`: the systemd-run to use, null for none (default: found on the env's PATH).
+ *  The core's env also never carries the hc terminal scope of whatever started the daemon (HERDR_CORE_TERMINAL_ENV_KEYS):
+ *  closing that terminal would end the core and every seat with it.
+ */
+export function startCoreWithCli(options: { env?: NodeJS.ProcessEnv; hcPath?: string; timeoutMs?: number; platform?: NodeJS.Platform; account?: CoreAccount | null;
+  systemdRun?: string | null; log?: (line: string) => void } = {}): () => Promise<void> {
+  const log = options.log ?? ((line: string) => { console.warn(line); });
+  let skipLogged = false;
+  return async () => {
     const env = { ...(options.env ?? process.env) };
     // Never start a core that names no runtime location of its own: it would take the host's (see coreRuntimeLocationRefusal).
     const refusal = coreRuntimeLocationRefusal(env, options.platform, options.account);
-    if (refusal) { reject(new HcUnavailableError(refusal)); return; }
+    if (refusal) throw new HcUnavailableError(refusal);
     for (const name of OPERATOR_SECRET_ENV_NAMES) delete env[name];
-    execFile(options.hcPath ?? "hc", ["server", "start"], { env, timeout: options.timeoutMs ?? 30_000 }, (err) => {
-      if (err) reject(new HcUnavailableError(`hc server start failed: ${err.message}`, err));
+    for (const name of HERDR_CORE_TERMINAL_ENV_KEYS) delete env[name];
+    const hc = options.hcPath ?? "hc";
+    const timeout = options.timeoutMs ?? 30_000;
+    const plain = async () => {
+      try {
+        await runFile(hc, ["server", "start"], env, timeout);
+      } catch (err) {
+        throw new HcUnavailableError(`hc server start failed: ${(err as Error).message}`, err);
+      }
+    };
+    const systemdRun = options.systemdRun === undefined ? findOnPath("systemd-run", env.PATH) : options.systemdRun;
+    const unavailable = coreScopeUnavailable(env, options.platform ?? process.platform, systemdRun);
+    if (unavailable || !systemdRun) {
+      if (!skipLogged) { skipLogged = true; log(`[hc] Seat terminal core not in a systemd user scope (${unavailable ?? "systemd-run is not installed"}); starting it as before.`); }
+      return plain();
+    }
+    const fallback = (reason: string) => { log(`[hc] Seat terminal core not in a systemd user scope (${reason}); starting it as before.`); return plain(); };
+    let literal = true;
+    let oomPolicy = true;
+    const dropped: string[] = [];
+    for (;;) {
+      const args = ["--user", "--scope", "--quiet", "--collect", "--unit", `openrig-hc-core-${randomUUID().slice(0, 8)}`,
+        "--description", "OpenRig seat terminal core",
+        // systemd-run 254+ expands ${VAR} in the command's arguments (by default from 258, scopes too): hc's argv must reach it literally.
+        ...(literal ? ["--expand-environment=no"] : []),
+        // A scope's default OOM policy stops every process in it when the kernel OOM-kills one: one seat would take the rest.
+        ...(oomPolicy ? ["-p", "OOMPolicy=continue"] : []),
+        "--", hc, "server", "start"];
+      try {
+        await runFile(systemdRun, args, env, timeout);
+        if (!oomPolicy) log(`[hc] Seat terminal core in a systemd user scope without OOMPolicy=continue (${dropped.join("; ")}).`);
+        return;
+      } catch (err) {
+        // Only systemd's own words on stderr drop an option; a timeout or another failure falls back with its reason.
+        const stderr = failureStderr(err);
+        const reason = failureReason(err);
+        if (literal && NO_EXPAND_ENVIRONMENT.test(stderr)) { literal = false; dropped.push(reason); continue; }
+        if (oomPolicy && NO_OOM_POLICY.test(stderr)) { oomPolicy = false; dropped.push(reason); continue; }
+        return fallback(reason);
+      }
+    }
+  };
+}
+
+/** systemd-run's refusal of an option it does not have (before 254), read from its stderr only. */
+const NO_EXPAND_ENVIRONMENT = /(?:unrecognized|unknown) option[^\n]*--expand-environment/i;
+/** The user manager's refusal of OOMPolicy= for a scope (before 253), read from systemd-run's stderr only. */
+const NO_OOM_POLICY = /Cannot set property OOMPolicy|Unknown (?:property|assignment)[^\n]*OOMPolicy/i;
+
+/** Why the core is not started in a systemd user scope, or null. Only the environment is read. The scope is for a daemon that is
+ *  itself a service of the systemd user manager (the manager sets MANAGERPID for its services): a daemon started from a login shell
+ *  keeps its core in that session, as before, since a scope under the user manager would outlive nothing there. Exported for tests. */
+export function coreScopeUnavailable(env: NodeJS.ProcessEnv, platform: NodeJS.Platform, systemdRun: string | null): string | null {
+  if (platform !== "linux") return "not Linux";
+  if (!systemdRun) return "systemd-run is not installed";
+  // systemd-run --user reaches the user manager through $XDG_RUNTIME_DIR; without it there is none to ask.
+  if (!env.XDG_RUNTIME_DIR || !isAbsolute(env.XDG_RUNTIME_DIR)) return "no systemd user manager: XDG_RUNTIME_DIR is not an absolute path";
+  if (!env.MANAGERPID) return "the daemon is not a systemd user service: MANAGERPID is unset";
+  return null;
+}
+
+/** The first executable named `name` on a PATH value, or null. */
+function findOnPath(name: string, pathValue: string | undefined): string | null {
+  for (const dir of (pathValue ?? "").split(delimiter)) {
+    if (!dir || !isAbsolute(dir)) continue;
+    const candidate = join(dir, name);
+    try { accessSync(candidate, fsConstants.X_OK); return candidate; } catch { /* not here */ }
+  }
+  return null;
+}
+
+/** execFile as a promise; a failure carries the child's stderr (never echoed into a message by us). */
+function runFile(file: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    execFile(file, args, { env, timeout }, (err, _stdout, stderr) => {
+      if (err) reject(Object.assign(err, { execStderr: String(stderr) }));
       else resolve();
     });
   });
 }
+const failureStderr = (err: unknown): string => {
+  const e = err as { execStderr?: unknown };
+  return typeof e.execStderr === "string" ? e.execStderr : "";
+};
+/** What a failed run said, on one line: its stderr, else its exit code. Never the command line (Node's message repeats it). */
+const failureReason = (err: unknown): string => {
+  const said = failureStderr(err).trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("; ");
+  const e = err as { code?: unknown; killed?: unknown };
+  return said || (e.killed === true ? "systemd-run timed out" : `systemd-run failed${e.code !== undefined ? ` (exit ${String(e.code)})` : ""}`);
+};
 
 // ---- the view and its reducer -------------------------------------------------------------------------------------
 

@@ -1401,6 +1401,20 @@ describe("startDaemon env sanitization", () => {
 // OF-31: the daemon is spawned with cwd=$HOME, so every caller-relative path the
 // CLI hands it must be rebased against the CALLER's cwd here (same rule as the
 // daemon's own anchor on a direct launch).
+// workspaces-cn79 (upstream #2737, re-authored): hc ends every process whose START environment carries a terminal's HC_SCOPE when
+// that terminal closes. Measured on release-7 faac94b85: a daemon started by `rig daemon start` in an hc terminal ended when the terminal
+// closed. The names are restated here, not imported, so a name dropped from the scrub fails this row.
+describe("buildDaemonEnv never gives the daemon the starting hc terminal's scope (workspaces-cn79)", () => {
+  it("drops HC_SCOPE, HC_TERMINAL_ID and HC_TERMINAL_SOCKET, and keeps HC_SESSION and HC_SOCKET (they only pick the core)", () => {
+    const env = buildDaemonEnv({
+      HC_SCOPE: "129182347-df81f9e67ee91d", HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/run/user/1000/herdr-core/t1.sock",
+      HC_SESSION: "default", HC_SOCKET: "/run/user/1000/herdr-core/default.sock", KEEP_ME: "kept",
+    }, { port: 7433, db: "/abs/x.sqlite" });
+    for (const name of ["HC_SCOPE", "HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"]) expect(env, name).not.toHaveProperty(name);
+    expect(env).toMatchObject({ HC_SESSION: "default", HC_SOCKET: "/run/user/1000/herdr-core/default.sock", KEEP_ME: "kept" });
+  });
+});
+
 describe("buildDaemonEnv caller-relative paths (OF-31)", () => {
   const opts = (extra: Record<string, unknown> = {}) => ({ port: 7433, db: "rel/x.sqlite", ...extra });
 

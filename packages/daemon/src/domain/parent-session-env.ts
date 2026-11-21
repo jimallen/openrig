@@ -1,4 +1,9 @@
-// Identity of the Claude Code session or Herdr pane that started the daemon.
+/** workspaces-cn79 (upstream #2737): the hc terminal a process was started in. When that terminal closes, hc ends every process
+ *  whose start environment carries its HC_SCOPE. HC_SESSION and HC_SOCKET only pick the core, so they stay. The CLI already
+ *  leaves these out when it starts the daemon (daemon-lifecycle.ts); this keeps them out of what the daemon starts too. */
+export const HERDR_CORE_TERMINAL_ENV_KEYS = ["HC_SCOPE", "HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"] as const;
+
+// Identity of the Claude Code session, Herdr pane or hc terminal that started the daemon.
 // The daemon starts the tmux server, so anything left here reaches every seat.
 // Named variables, never prefixes: CLAUDE_CODE_* also carries user configuration
 // (for example CLAUDE_CODE_USE_BEDROCK) that seats must keep.
@@ -17,6 +22,7 @@ export const PARENT_SESSION_ENV_KEYS = [
   "HERDR_TAB_ID",
   "HERDR_WORKSPACE_ID",
   "HERDR_STARTUP_CWD",
+  ...HERDR_CORE_TERMINAL_ENV_KEYS,
 ] as const;
 
 /** The parent-session names present in `env`. CLAUDE_EFFORT is user

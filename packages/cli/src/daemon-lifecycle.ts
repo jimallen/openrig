@@ -465,6 +465,13 @@ const ENV_SCRUB_EXACT = new Set([
   "TERM_PROGRAM",
   "TERM_PROGRAM_VERSION",
   "TERMINFO",
+  // workspaces-cn79 (upstream #2737): the hc terminal this command runs in. hc ends every process whose START environment
+  // carries that terminal's HC_SCOPE when the terminal closes, so the daemon must never be started with it: closing the
+  // terminal would end the daemon (measured on release-7). HC_SESSION and HC_SOCKET only pick the core, and stay. The
+  // daemon's own list (HERDR_CORE_TERMINAL_ENV_KEYS, parent-session-env.ts) keeps the same names out of what it starts.
+  "HC_SCOPE",
+  "HC_TERMINAL_ID",
+  "HC_TERMINAL_SOCKET",
 ]);
 
 function callerCwdOrNull(): string | null {

@@ -33,6 +33,16 @@ describe("removeParentSessionEnv", () => {
     expect(env).toEqual({ ...CONFIGURATION, CLAUDE_EFFORT: "high" });
   });
 
+  // workspaces-cn79 (upstream #2737's seat half, re-authored; DEFENCE, not measured: hc seats get their own terminal's scope from
+  // `hc run`, so the probe's seats survived without it). A seat, or a core the daemon starts, never carries the scope of the hc
+  // terminal that started the daemon. HC_SESSION and HC_SOCKET only pick the core, and stay. The names are restated, not imported.
+  it("removes the starting hc terminal's HC_SCOPE, HC_TERMINAL_ID and HC_TERMINAL_SOCKET, keeping HC_SESSION and HC_SOCKET", () => {
+    const env: Record<string, string | undefined> = { ...CONFIGURATION, HC_SCOPE: "129-ab", HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/r/t1.sock",
+      HC_SESSION: "default", HC_SOCKET: "/r/default.sock" };
+    expect(removeParentSessionEnv(env).sort()).toEqual(["HC_SCOPE", "HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"]);
+    expect(env).toEqual({ ...CONFIGURATION, HC_SESSION: "default", HC_SOCKET: "/r/default.sock" });
+  });
+
   it("is a no-op on a clean environment", () => {
     const env: Record<string, string | undefined> = { ...CONFIGURATION };
     expect(removeParentSessionEnv(env)).toEqual([]);

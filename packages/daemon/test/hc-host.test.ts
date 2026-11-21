@@ -80,6 +80,15 @@ describe("seatEnvironment", () => {
     expect(unset).toEqual(expect.arrayContaining(["CLAUDE_CODE_SESSION_ID", "HERDR_ENV", "TMUX", "TMUX_PANE", "CLAUDE_EFFORT"]));
     expect(unset).not.toContain("CLAUDECODE");
   });
+  it("never unsets the HC_ terminal names in the seat's terminal: there they are its own terminal's (workspaces-cn79)", () => {
+    // whoami and the runner's status and title read HC_TERMINAL_ID; hc's sweep of the seat's own terminal reads HC_SCOPE.
+    const { env, unset } = seatEnvironment({}, { HC_SCOPE: "129-ab", HC_TERMINAL_ID: "t1", HC_TERMINAL_SOCKET: "/r/t1.sock" });
+    for (const name of ["HC_SCOPE", "HC_TERMINAL_ID", "HC_TERMINAL_SOCKET"]) {
+      expect(unset, name).not.toContain(name);
+      expect(env, `${name} is not inherited from the daemon either`).not.toHaveProperty(name);
+    }
+    expect(unset, "positive control: the rest of the list is still unset").toContain("HERDR_ENV");
+  });
   describe("operator credentials", () => {
     const operator = { OPENRIG_AUTH_BEARER_TOKEN: "op-a", OPENRIG_TERMINAL_BEARER_TOKEN: "op-t", SLACK_BOT_TOKEN: "xoxb", SLACK_APP_TOKEN: "xapp" };
     it("never inherits them from the daemon", () => {

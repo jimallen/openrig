@@ -30,6 +30,7 @@ describe("startCoreWithCli", () => {
     for (const name of OPERATOR_NAMES) vi.stubEnv(name, "fake");
     vi.stubEnv("KEEP_ME", "kept");
     vi.stubEnv("XDG_RUNTIME_DIR", "/run/fake");  // a core names its runtime dir (hc-core-start-guard.test.ts); the hermetic setup removes the host's
+    vi.stubEnv("MANAGERPID", "");  // workspaces-cn79: not a user service here, so no real systemd-run is tried when the suite runs under one
     await startCoreWithCli({ hcPath: fakeHc })();
     const seen = names();
     for (const name of OPERATOR_NAMES) expect(seen, name).not.toContain(name);

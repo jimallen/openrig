@@ -61,7 +61,9 @@ export function seatEnvironment(seat: Readonly<Record<string, string>> = {}, dae
     if (value.includes("\0")) throw new Error(`environment value of ${key} holds a NUL`);
   }
   const candidates = [...PARENT_SESSION_ENV_KEYS, "CLAUDE_EFFORT", ...HOST_ENV_KEYS, ...OPERATOR_SECRET_ENV_NAMES, ...remoteControlNames];
-  return { env, unset: candidates.filter((key) => !(key in env)), warnings: hints.remoteControl === true ? [...remoteControlEnvWarnings(env), ...remoteControlClearedWarnings(daemon, seat)] : [] };
+  // workspaces-cn79: never the HC_ names. Inside the seat's terminal they are that terminal's own, which hc sets (whoami, the runner's
+  // status and title read HC_TERMINAL_ID; hc's sweep reads HC_SCOPE); the inherited ones were already dropped above.
+  return { env, unset: candidates.filter((key) => !(key in env) && !key.startsWith("HC_")), warnings: hints.remoteControl === true ? [...remoteControlEnvWarnings(env), ...remoteControlClearedWarnings(daemon, seat)] : [] };
 }
 
 /** What a seat's terminal was last made with: the working folder, the seat's own env and the launch hints. hc has no way to read a
