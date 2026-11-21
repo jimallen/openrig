@@ -92,6 +92,25 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
     expect(f.registry.recordHookResumeIdentity({ sessionId: f.nextId, nodeId: f.node.id, runtime: "claude-code", type: "claude_id", token: OWN, generation: null })).toBe(true);
   });
 
+  // workspaces-b1js (verify-qa2's mo3k nit): the occupant's first hook can land before launchHarness returns, so the previous
+  // occupant's 'forked' must already be cleared then; the row above posts its hook only after startNode returns.
+  it("a seat forked earlier, restored onto its own id: its hook before the launch returns records that id", async () => {
+    const f = forkedThenEnded();
+    let during: string | null | undefined;
+    let hookWritten: boolean | undefined;
+    const restores = adapter((opts) => {
+      during = f.continuity();
+      hookWritten = f.registry.recordHookResumeIdentity({ sessionId: f.nextId, nodeId: f.node.id, runtime: "claude-code", type: "claude_id", token: OWN,
+        generation: f.registry.currentOccupantTenure(f.node.id)?.generationUuid ?? null });
+      return { ok: true, ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) };
+    });
+    expect(await f.orchestrator.startNode(f.input({ adapter: restores, resumeToken: OWN }))).toMatchObject({ ok: true, continuityOutcome: "resumed" });
+    expect(during, "the fork's 'forked' is gone before the harness starts").toBeNull();
+    expect(hookWritten).toBe(true);
+    expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(f.nextId) as { resume_token: string | null }).resume_token).toBe(OWN);
+    expect(f.continuity()).toBe("resumed");
+  });
+
   it("a launch rewrites only its own node: another forked seat in the rig keeps 'forked'", async () => {
     const f = forkedThenEnded();
     const other = new RigRepository(db).addNode(f.rig.id, "other", { runtime: "claude-code" });
