@@ -1,6 +1,6 @@
 import type { PageRead } from "./page-read.js";
 import type { ProjectSelection } from "./types.js";
-import { DaemonUnreachableError, isNoAnswer, networkFailureWords } from "./network-words.js";
+import { DaemonUnreachableError, isNoAnswer, noAnswerText } from "./network-words.js";
 // The TUI's ONLY daemon surface — thin typed fetch wrappers over the §4.A
 // endpoint table, ONE module by design: the R7 no-new-data source-check is a
 // one-file read (every route below is an EXISTING, web-consumed daemon read).
@@ -133,11 +133,18 @@ export class DaemonClient {
   }
 
   private async post(route: string, body: unknown): Promise<unknown> {
-    const res = await this.fetchImpl(`${this.baseUrl}${route}`, {
-      method: "POST",
-      headers: { ...this.headers, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${this.baseUrl}${route}`, {
+        method: "POST",
+        headers: { ...this.headers, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    } catch (error) {
+      // workspaces-nrxj: a write that got no answer says so in the one form, never "fetch failed"
+      if (isNoAnswer(error)) throw new DaemonUnreachableError("POST", route, `${this.baseUrl}${route}`, error);
+      throw error;
+    }
     const parsed = await res.json().catch(() => null);
     if (!res.ok) {
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
@@ -187,7 +194,7 @@ export class DaemonClient {
         return { error: "invalid_file_response", message: "Reader did not serve current-file content and metadata" };
       }
       return data as unknown as import("./reading.js").FileRead;
-    } catch (error) { return { error: "read_unavailable", message: networkFailureWords(error) }; }
+    } catch (error) { return { error: "read_unavailable", message: noAnswerText("GET", "/api/files/read", error) }; }
   }
 
   health() {
@@ -202,7 +209,7 @@ export class DaemonClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/provider/status`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     } catch (error) {
-      return { status: null, error: error instanceof Error ? networkFailureWords(error) : "Read failed; the cause was not identified." };
+      return { status: null, error: error instanceof Error ? noAnswerText("GET", "/api/provider/status", error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };
@@ -221,7 +228,7 @@ export class DaemonClient {
       // page reader is per page, so a slow read here holds up neither other sections nor the live refresh of other pages.
       res = await this.fetchImpl(`${this.baseUrl}/api/provider/usage/hosts`, { headers: this.headers, signal: AbortSignal.timeout(USAGE_HOSTS_VIEW_WAIT_MS) });
     } catch (error) {
-      return { status: null, error: error instanceof Error ? networkFailureWords(error) : "Read failed; the cause was not identified." };
+      return { status: null, error: error instanceof Error ? noAnswerText("GET", "/api/provider/usage/hosts", error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (!res.ok) {
@@ -242,7 +249,7 @@ export class DaemonClient {
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api/telemetry/usage/cost`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
     } catch (error) {
-      return { status: null, error: error instanceof Error ? networkFailureWords(error) : "Read failed; the cause was not identified." };
+      return { status: null, error: error instanceof Error ? noAnswerText("GET", "/api/telemetry/usage/cost", error) : "Read failed; the cause was not identified." };
     }
     const data = await res.json().catch(() => null) as Record<string, unknown> | null;
     if (!res.ok) return { status: res.status, error: typeof data?.["error"] === "string" ? data["error"] : `HTTP ${res.status}` };

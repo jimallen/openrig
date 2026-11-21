@@ -8,25 +8,41 @@ export function isNoAnswer(error: unknown): boolean {
   return error instanceof Error && (error.name === "TimeoutError" || (error instanceof TypeError && error.message === "fetch failed"));
 }
 
+/** What happened to a request that got no answer ("connection refused", "timed out", "hostname not found", "no answer"), and
+ * the cause the system reported, if any. */
+function noAnswerParts(error: Error): { what: string; cause?: string } {
+  if (error.name === "TimeoutError") return { what: "timed out" };
+  const cause = error.cause;
+  const code = cause instanceof Error ? (cause as Error & { code?: unknown }).code : undefined;
+  const what = code === "ECONNREFUSED" ? "connection refused" : code === "ENOTFOUND" ? "hostname not found" : "no answer";
+  return cause instanceof Error && cause.message ? { what, cause: cause.message } : { what };
+}
+
 /** "connection refused (connect ECONNREFUSED 127.0.0.1:7433)", "timed out", "hostname not found (...)", or "no answer". An
  * error that is not a missing answer keeps its own message. */
 export function networkFailureWords(error: unknown): string {
   if (!isNoAnswer(error)) return error instanceof Error ? error.message : String(error);
-  if ((error as Error).name === "TimeoutError") return "timed out";
-  const cause = (error as Error).cause;
-  const code = cause instanceof Error ? (cause as Error & { code?: unknown }).code : undefined;
-  const what = code === "ECONNREFUSED" ? "connection refused" : code === "ENOTFOUND" ? "hostname not found" : "no answer";
-  return cause instanceof Error && cause.message ? `${what} (${cause.message})` : what;
+  const { what, cause } = noAnswerParts(error as Error);
+  return cause ? `${what} (${cause})` : what;
 }
 
-/** A daemon read that got no answer. Its message names the route ("GET /api/terminal/views: connection refused (...)"), short
- * enough for the status line, which shows the address already; `withAddress` names the full URL, for the startup details. */
+/** workspaces-nrxj: the one form of a read or write that got no answer, words first so an 80-column line shows them:
+ * "connection refused · GET /api/health?limit=200 (connect ECONNREFUSED 127.0.0.1:7433)". An error that is not a missing
+ * answer keeps its own message. */
+export function noAnswerText(method: string, target: string, error: unknown): string {
+  if (!isNoAnswer(error)) return error instanceof Error ? error.message : String(error);
+  const { what, cause } = noAnswerParts(error as Error);
+  return `${what} · ${method} ${target}${cause ? ` (${cause})` : ""}`;
+}
+
+/** A daemon request that got no answer. Its message names the route in the one form (noAnswerText), short enough for the
+ * status line, which shows the address already; `withAddress` names the full URL, for the startup details. */
 export class DaemonUnreachableError extends Error {
   constructor(readonly method: string, readonly route: string, readonly url: string, cause: unknown) {
-    super(`${method} ${route}: ${networkFailureWords(cause)}`, { cause });
+    super(noAnswerText(method, route, cause), { cause });
     this.name = "DaemonUnreachableError";
   }
   get withAddress(): string {
-    return `${this.method} ${this.url}: ${networkFailureWords(this.cause)}`;
+    return noAnswerText(this.method, this.url, this.cause);
   }
 }

@@ -27,7 +27,7 @@ it("the daemon is stopped: the details name the address read and the refusal in 
   const lines = await details(DOWN);
   const text = lines.join("\n");
   // review N1: one screen line per line of the details; the details keep the full address
-  expect(lines).toEqual(["Instance: /fixture-home", `GET ${TARGET}/api/rigs/summary: connection refused (connect ECONNREFUSED 127.0.0.1:17433)`,
+  expect(lines).toEqual(["Instance: /fixture-home", `connection refused · GET ${TARGET}/api/rigs/summary (connect ECONNREFUSED 127.0.0.1:17433)`,
     "Crash cart: the daemon is stopped."]);
   expect(text).not.toContain("{}");
   expect(text).not.toMatch(/^fetch failed$/m);
@@ -35,7 +35,7 @@ it("the daemon is stopped: the details name the address read and the refusal in 
 
 it("the daemon cannot be verified: the crash cart's evidence reads in words, not as JSON", async () => {
   const text = (await details(UNVERIFIED)).join("\n");
-  expect(text).toContain(`GET ${TARGET}/api/rigs/summary: connection refused`);
+  expect(text).toContain(`connection refused · GET ${TARGET}/api/rigs/summary`);
   expect(text).toContain("Crash cart: the daemon could not be verified · pid alive · probe timeout · signal 700ms recovery probe");
   expect(text).not.toMatch(/[{}]/);
 });
@@ -57,24 +57,25 @@ it("the daemon answers and no seat is chosen: the details say none were served, 
 // route only (the command bar shows the address); no view says "fetch failed".
 describe("a read that got no answer says so in words, at every read (workspaces-yl3 review N2, N3)", () => {
   const client = () => new DaemonClient({ baseUrl: TARGET, fetchImpl: () => Promise.reject(refused()) });
-  const WORDS = "connection refused (connect ECONNREFUSED 127.0.0.1:17433)";
+  // workspaces-nrxj: one form, words first, then the request, then the cause the system reported
+  const words = (target: string) => `connection refused · GET ${target} (connect ECONNREFUSED 127.0.0.1:17433)`;
 
   it("N2: the client's reads name the route and the cause, words first, no base address", async () => {
     const error = await client().rigsSummary().then(() => null, (e: unknown) => e);
-    expect(error instanceof Error ? error.message : error).toBe(`GET /api/rigs/summary: ${WORDS}`);
+    expect(error instanceof Error ? error.message : error).toBe(words("/api/rigs/summary"));
   });
 
   it("N3: the provider, usage, cost and file reads say it in the same words", async () => {
     const c = client();
-    expect(await c.providerStatus()).toEqual({ status: null, error: WORDS });
-    expect(await c.usageAcrossHosts()).toEqual({ status: null, error: WORDS });
-    expect(await c.usageCost()).toEqual({ status: null, error: WORDS });
-    expect(await c.readFile({ root: "workspace", path: "README.md" })).toEqual({ error: "read_unavailable", message: WORDS });
+    expect(await c.providerStatus()).toEqual({ status: null, error: words("/api/provider/status") });
+    expect(await c.usageAcrossHosts()).toEqual({ status: null, error: words("/api/provider/usage/hosts") });
+    expect(await c.usageCost()).toEqual({ status: null, error: words("/api/telemetry/usage/cost") });
+    expect(await c.readFile({ root: "workspace", path: "README.md" })).toEqual({ error: "read_unavailable", message: words("/api/files/read") });
   });
 
   it("N3: the startup reads name the route and the cause", async () => {
     const error = await client().startupRequest("/rigs").then(() => null, (e: unknown) => e);
-    expect(error instanceof Error ? error.message : error).toBe(`GET /api/startup/rigs: ${WORDS}`);
+    expect(error instanceof Error ? error.message : error).toBe(words("/api/startup/rigs"));
   });
 
   it("N3: the page reader records the read in words; an answer that is an error keeps its status", async () => {
@@ -84,6 +85,25 @@ describe("a read that got no answer says so in words, at every read (workspaces-
     await read(`${TARGET}/api/terminal/views`).then(() => null, () => null);
     const errored = page.fetch(() => Promise.resolve(new Response("{}", { status: 500 })), new AbortController().signal);
     await errored(`${TARGET}/api/attention`).then(() => null, () => null);
-    expect(page.errors).toEqual([`/api/terminal/views: ${WORDS}`, "/api/attention: HTTP 500"]);
+    expect(page.errors).toEqual([words("/api/terminal/views"), "/api/attention: HTTP 500"]);
+  });
+});
+
+describe("one form for every request that got no answer (workspaces-nrxj)", () => {
+  const WORDS_FIRST = /^connection refused · (GET|POST) \/api\//;
+
+  it("a write that got no answer says so in the one form, never \"fetch failed\"", async () => {
+    const c = new DaemonClient({ baseUrl: TARGET, fetchImpl: () => Promise.reject(refused()) });
+    const error = await c.launchNode("r1", "dev.worker").then(() => null, (e: unknown) => e);
+    const message = error instanceof Error ? error.message : String(error);
+    expect(message).toBe("connection refused · POST /api/rigs/r1/nodes/dev.worker/launch (connect ECONNREFUSED 127.0.0.1:17433)");
+    expect(message).toMatch(WORDS_FIRST);
+  });
+
+  it("a page read keeps its query in the request it names", async () => {
+    const page = new PageRead(() => 0);
+    page.begin();
+    await page.fetch(() => Promise.reject(refused()), new AbortController().signal)(`${TARGET}/api/health?limit=200`).then(() => null, () => null);
+    expect(page.errors).toEqual(["connection refused · GET /api/health?limit=200 (connect ECONNREFUSED 127.0.0.1:17433)"]);
   });
 });

@@ -129,8 +129,8 @@ describe("workspaces-2d1: the daemon stops answering while the TUI is open", () 
     await h.refresh();
     expect(h.live.load().unreachable).toBeUndefined();
     expect(h.header()).not.toContain("Daemon not answering");
-    // workspaces-yl3 review N3: a read past its deadline reads "timed out" (it was the TimeoutError's own message)
-    expect(h.live.snapshot().readErrors.join()).toContain("/api/rigs/summary: timed out");
+    // workspaces-yl3 review N3 / nrxj: a read past its deadline reads "timed out", words first (it was the TimeoutError's own message)
+    expect(h.live.snapshot().readErrors.join()).toContain("timed out · GET /api/rigs/summary");
     h.live.close();
   });
 
