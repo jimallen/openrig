@@ -15,13 +15,17 @@ import { prepareHermeticEnv, type HermeticScaffold } from "./helpers/hermetic-en
 import { spawnScenarioDaemon, runRig } from "./helpers/scenario-daemon.js";
 import { stageTopologyRoot } from "./helpers/scenario-stage.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
-import { PARENT_SESSION_ENV_KEYS } from "../src/domain/parent-session-env.js";
+import { HERDR_CORE_TERMINAL_ENV_KEYS, PARENT_SESSION_ENV_KEYS } from "../src/domain/parent-session-env.js";
 import { SEAT_LABEL } from "../src/adapters/hc-host.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(HERE, "../../cli/dist/bin-wrapper.js");
 
-const PARENT_SESSION = Object.fromEntries([...PARENT_SESSION_ENV_KEYS, "CLAUDE_EFFORT"].map((k) => [k, `parent-${k}`]));
+// workspaces-cn79: not the hc terminal names. The scaffold refuses them in childEnv (they pick a server), and inside a seat's terminal
+// they are that terminal's own, set by hc. What happens to an inherited one is pinned where it applies: buildDaemonEnv
+// (cli daemon-lifecycle.test.ts), the core's env (hc-core-systemd-scope.test.ts) and the seat wrapper (hc-host.test.ts).
+const PARENT_SESSION = Object.fromEntries([...PARENT_SESSION_ENV_KEYS, "CLAUDE_EFFORT"]
+  .filter((k) => !(HERDR_CORE_TERMINAL_ENV_KEYS as readonly string[]).includes(k)).map((k) => [k, `parent-${k}`]));
 const CONFIGURATION = {
   CLAUDE_CONFIG_DIR: "/configured/claude",
   CODEX_HOME: "/configured/codex",

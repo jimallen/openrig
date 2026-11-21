@@ -191,8 +191,11 @@ function findOnPath(name: string, pathValue: string | undefined): string | null 
 function runFile(file: string, args: string[], env: NodeJS.ProcessEnv, timeout: number): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     execFile(file, args, { env, timeout }, (err, _stdout, stderr) => {
-      if (err) reject(Object.assign(err, { execStderr: String(stderr) }));
-      else resolve();
+      if (err) {
+        const failure: Error & { execStderr?: string } = err;
+        failure.execStderr = String(stderr);
+        reject(failure);
+      } else resolve();
     });
   });
 }
@@ -204,7 +207,8 @@ const failureStderr = (err: unknown): string => {
 const failureReason = (err: unknown): string => {
   const said = failureStderr(err).trim().split(/\r?\n/).map((line) => line.trim()).filter(Boolean).join("; ");
   const e = err as { code?: unknown; killed?: unknown };
-  return said || (e.killed === true ? "systemd-run timed out" : `systemd-run failed${e.code !== undefined ? ` (exit ${String(e.code)})` : ""}`);
+  const code = typeof e.code === "number" || typeof e.code === "string" ? ` (exit ${e.code})` : "";
+  return said || (e.killed === true ? "systemd-run timed out" : `systemd-run failed${code}`);
 };
 
 // ---- the view and its reducer -------------------------------------------------------------------------------------

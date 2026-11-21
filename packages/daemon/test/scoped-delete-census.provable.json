@@ -322,6 +322,7 @@
     "daemon/test/hc-core-secrets.test.ts": 1,
     "daemon/test/hc-core-start-failure-surface.test.ts": 1,
     "daemon/test/hc-core-start-guard.test.ts": 1,
+    "daemon/test/hc-core-systemd-scope.test.ts": 1,
     "daemon/test/hc-core-watch.test.ts": 5,
     "daemon/test/hc-hermetic-harness.test.ts": 5,
     "daemon/test/hc-host.real.test.ts": 1,
