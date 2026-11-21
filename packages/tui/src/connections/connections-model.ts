@@ -2,7 +2,7 @@ import { displayTime, hostTimeZone } from "../time.js";
 import { fieldLine, listItem, sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { FleetSnapshot } from "../types.js";
 import { damagedPhrase } from "../damaged.js";
-import { count, rigStateWord, seatsOf } from "../words.js";
+import { count, rigStateWord, seatsOf, stateWords } from "../words.js";
 
 /** Selected, value-safe daemon projection; raw config and connector errors never enter the TUI. */
 export interface ConnectionsRead {
@@ -102,7 +102,7 @@ export function connectionsLines(snap: FleetSnapshot, width: number, timeZone = 
     lines.push(fieldLine({ label: "new inbound", value: cfg.inboundDestination ?? "missing", link: inboundAction }),
       { text: "  Replies follow their existing conversation; new/unmapped inbound uses the configured seat above." });
   }
-  lines.push(fieldLine({ label: "last check", value: `${c.verification.state}${c.verification.at ? ` · ${displayTime(c.verification.at, timeZone)} · ${c.verification.actor ?? "actor unknown"}` : " · no matching check in the bounded audit tail"}` }),
+  lines.push(fieldLine({ label: "last check", value: `${stateWords(c.verification.state)}${c.verification.at ? ` · ${displayTime(c.verification.at, timeZone)} · ${c.verification.actor ?? "actor unknown"}` : " · no matching check in the bounded audit tail"}` }),
     { text: "  A check records scopes/channel membership at that time. It does not prove delivery, current credentials, or readership." },
     fieldLine({ label: "next", value: c.nextAction }),
     { text: "  Run guidance on the displayed instance. verify contacts Slack explicitly; enable/disable retain their audited CLI behavior." },
@@ -133,10 +133,10 @@ export function connectionsLines(snap: FleetSnapshot, width: number, timeZone = 
 /** An open socket is not proof that events arrive, so the delivery word is named beside the state.
  *  A daemon too old to report delivery leaves the bare state. */
 export function inboundValue(r: ConnectionsRead["running"]): string {
-  if (r.inboundDelivery === "events-missing") return `${r.inboundState}; events missing since ${r.inboundEventsMissingSince ?? "unknown"}`;
-  if (r.inboundDelivery === "no-server-pings") return `${r.inboundState}; no server pings`;
-  if (r.inboundDelivery === "socket-mode-disabled") return `${r.inboundState}; Socket Mode disabled in the Slack app settings`;
+  if (r.inboundDelivery === "events-missing") return `${stateWords(r.inboundState)}; events missing since ${r.inboundEventsMissingSince ?? "unknown"}`;
+  if (r.inboundDelivery === "no-server-pings") return `${stateWords(r.inboundState)}; no server pings`;
+  if (r.inboundDelivery === "socket-mode-disabled") return `${stateWords(r.inboundState)}; Socket Mode disabled in the Slack app settings`;
   if (r.inboundState === "connected" && r.inboundDelivery === "delivering") return "connected; delivering";
   if (r.inboundState === "connected" && r.inboundDelivery === "unknown") return "connected; delivery not yet confirmed";
-  return r.inboundState;
+  return stateWords(r.inboundState);
 }

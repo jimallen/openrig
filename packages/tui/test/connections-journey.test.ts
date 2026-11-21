@@ -101,7 +101,9 @@ describe("passive Connections journey", () => {
     const rendered = renderScreen(view.get(), snap, { cols: 110, rows: 40 }).lines.join("\n");
     expect(rendered).toContain("CONNECTIONS");
     expect(rendered).toContain("fixture-cli");
-    expect(content.map((l) => l.text).join("\n")).toContain("ready-at-check");
+    // workspaces-qjz: the daemon serves ready-at-check (asserted on the snapshot above); the page reads it in words.
+    expect(content.map((l) => l.text).join("\n")).toContain("ready at check");
+    expect(content.map((l) => l.text).join("\n")).not.toContain("ready-at-check");
     snap.pending.push({ qitemId: "request-1", sourceSession: "orch@demo", destinationSession: "alex@external", state: "pending", blockedOn: null, handedOffTo: null, tier: null, tags: null, summary: "fixture decision", body: "", claimedAt: null, tsUpdated: "2026-09-07T00:00:00Z" });
     expect(connectionsLines(snap, 100).map((l) => l.text).join("\n")).toContain("request-1 · from orch@demo");
     const response = JSON.stringify(snap.connections);
