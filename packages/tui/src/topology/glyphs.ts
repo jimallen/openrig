@@ -17,8 +17,10 @@
 //                     (ps-projection.ts seatNeedsAttention minus `failed`,
 //                     which gets its own glyph). ctx% may overlay.
 //   ○ queued/unknown= the SHIPPED unknown stateGlyph (compose.ts a.idle===null
-//                     → "unknown") + pending/queued/no-session — honest-unknown
-//   ✕ failed        = startupStatus failed / session stopped-failed
+//                     → "unknown") + pending/queued/no-session — honest-unknown;
+//                     and a stopped session, the table's ○ stopped (workspaces-m1gh)
+//   ✕ failed        = startupStatus failed / a launch that did not complete /
+//                     session failed
 //
 // Edge kinds → line COLOR (founder refinement: lines, no labels):
 //   delegates_to = accent(teal) · collaborates_with = ok(green) ·
@@ -39,8 +41,11 @@ export function statusGlyph(data: GraphNodeData): StatusGlyph {
   const activity = data.agentActivity?.state;
   // workspaces-f4v: a launch that did not complete is ✕ like a failed one, not ◐: it is blocked on a fix the daemon names, not
   // a seat asking a question. workspaces-k3qe: read from the recorded startup status (seat-launch.ts), as the table does.
-  if (data.startupStatus === "failed" || launchDidNotComplete(data) || data.status === "failed" || data.status === "stopped")
+  if (data.startupStatus === "failed" || launchDidNotComplete(data) || data.status === "failed")
     return { glyph: "✕", token: "error", overlay: null };
+  // workspaces-m1gh (CoS ruling): a stopped session is not a failure. It reads the table's ○ stopped, and before a hold, as the
+  // table's held rule does not let a hold win over a stopped session (hydrate.ts): one seat, one mark.
+  if (data.status === "stopped") return { glyph: "○", token: "actDetached", overlay: null };
   // workspaces-k3qe: a seat whose pane the daemon cannot confirm is ◐, the table's "needs you".
   if (data.heldReason != null || activity === "needs_input" || identityDownranked(data.identityVerdict))
     return {

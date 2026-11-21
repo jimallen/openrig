@@ -33,7 +33,7 @@ const SEATS: [string, Record<string, unknown>, string, string][] = [
   // served attention_required by the daemon's identity down-rank, recorded ready: not a blocked launch, so the hold shows (the
   // graph reads the same predicate)
   ["dev.holddown", { heldReason: REASON, startupStatus: "attention_required", storedStartupStatus: "ready", lifecycleState: "attention_required" }, "◐", "held"],
-  // verify-screen3 F4: a session that failed or stopped is the graph's ✕ too (status failed or stopped), so the hold does not show
+  // verify-screen3 F4: a failed session is the graph's ✕ too, and a stopped session its ○ (workspaces-m1gh): the hold does not show
   ["dev.holdsfail", { heldReason: REASON, sessionStatus: "failed" }, "✕", "failed"],
   ["dev.holdsstop", { heldReason: REASON, sessionStatus: "stopped" }, "○", "stopped"],
   // a seat stopped on purpose stays stopped
@@ -87,9 +87,9 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
     const { snap } = await viewed([host, rig]);
     const rows = snap.hosts.flatMap((h) => h.rigs).flatMap((r) => r.pods.flatMap((p) => p.agents));
     expect(rows.length, "positive control: every seat hydrated").toBe(SEATS.length);
-    // two seats are not in this agreement, each an existing difference held or not: a seat stopped on purpose (the graph has no
-    // intentionallyStopped and draws it ◐ from its reason), and a stopped session (the graph's ✕, the table's ○ stopped; a bead)
-    for (const node of NODES.filter((n) => n.intentionallyStopped !== true && n.sessionStatus !== "stopped")) {
+    // one seat is not in this agreement: a seat stopped on purpose (the graph has no intentionallyStopped and draws it ◐ from its
+    // reason). A stopped session is in it since workspaces-m1gh: ○ on both.
+    for (const node of NODES.filter((n) => n.intentionallyStopped !== true)) {
       const data: GraphNodeData = { logicalId: node.logicalId, runtime: node.runtime, model: null, status: node.sessionStatus, nodeKind: "agent",
         startupStatus: node.startupStatus as GraphNodeData["startupStatus"], contextUsedPercentage: null, heldReason: node.heldReason,
         ...("storedStartupStatus" in node ? { storedStartupStatus: node.storedStartupStatus as GraphNodeData["storedStartupStatus"] } : {}) };

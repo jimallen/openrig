@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A stopped session reads ○ on the graph, as the rig table reads it (workspaces-m1gh)
+
+- Symptom: a seat whose session was stopped (not stopped on purpose) read `○ stopped` in the rig table and `✕` on the graph tab, as if it had failed.
+- Now the graph draws it `○`, held or not, so one seat has one mark on both views. `✕` stays for a failed session and for a launch that failed or did not complete.
+
 ### A held seat reads `held` in the rig table, as the graph draws it (workspaces-0xml)
 
 - Symptom: a seat the daemon holds (not running; a `node.held` event gives the reason, for example `waiting for operator`) read `? unknown` in the rig table while the graph drew it `◐`. The node route serves the reason, but the TUI's table never read it.

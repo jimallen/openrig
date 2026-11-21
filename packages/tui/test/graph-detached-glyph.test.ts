@@ -85,6 +85,17 @@ describe("the graph marks a seat whose session is gone as the table does (worksp
     expect(tableMark(await screen([held], "table")), "workspaces-0xml: the table agrees").toBe("◐");
     expect(card(await screen([{ ...held, heldReason: null }], "graph")), "control: the reason is what draws ◐").toBe("○");
   });
+
+  // workspaces-m1gh (CoS ruling): the graph drew a stopped session ✕ while the table read ○ stopped. A stopped session is not a
+  // failure: both read ○, held or not (the table's held rule does not let a hold win over a stopped session). A failed session
+  // keeps ✕ on both.
+  it("a stopped session reads ○ on the graph and the table, held or not; a failed session keeps ✕ on both", async () => {
+    const stopped = node({ sessionStatus: "stopped", lifecycleState: "detached", startupStatus: "ready", identityVerdict: null });
+    const marks = async (seat: ReturnType<typeof node>) => [card(await screen([seat], "graph")), tableMark(await screen([seat], "table"))];
+    expect(await marks(stopped)).toEqual(["○", "○"]);
+    expect(await marks({ ...stopped, heldReason: "waiting for operator" })).toEqual(["○", "○"]);
+    expect(await marks({ ...stopped, sessionStatus: "failed" }), "control: a failed session").toEqual(["✕", "✕"]);
+  });
 });
 
 // workspaces-k3qe: a running seat whose pane does not match its identity (verdict mismatch) read "✕ blocked" with a LAUNCH section,
