@@ -508,6 +508,8 @@ rigsRoutes.get("/:id/graph", async (c) => {
     inProgressWorkCount: n.inProgressWorkCount ?? 0,
     blockedWorkCount: n.blockedWorkCount ?? 0,
     identityVerdict: n.identityVerdict ?? null,
+    // workspaces-fmfe (verify-qa): a held seat's reason, which the graph draws as ◐ like the node route's table
+    heldReason: n.heldReason ?? null,
   }));
   const projectedPods: Pod[] = pods.map((pod) => ({
     id: pod.id,

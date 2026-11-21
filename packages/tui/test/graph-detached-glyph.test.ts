@@ -17,22 +17,22 @@ import type { ViewState } from "../src/types.js";
 const RIG = "rig-beta";
 const VERDICT = { nodeId: "01M7XZFYRV5GMY83X06C33HNZS", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
   evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: "work-worker@rig-beta", observedAt: "2026-11-21T02:38:29.376Z" };
-const node = (served: { lifecycleState: string; startupStatus: string }) => ({
+const node = (served: { lifecycleState: string; startupStatus: string; sessionStatus?: string; heldReason?: string | null; identityVerdict?: unknown }) => ({
   logicalId: "work.worker", podNamespace: "work", nodeKind: "agent", runtime: "stub", canonicalSessionName: "work-worker@rig-beta",
   sessionStatus: "detached", intentionallyStopped: false, identityVerdict: VERDICT, terminalActive: false, resolvedSpecName: null, ...served,
 });
 // the graph route serves the node route's sessionStatus as status and its startupStatus as given
-const graphOf = (served: { sessionStatus: string; startupStatus: string }) => ({
+const graphOf = (served: { sessionStatus: string; startupStatus: string; heldReason?: string | null; identityVerdict?: unknown }) => ({
   nodes: [
     { id: "pod-work", type: "podGroup", data: { logicalId: "work", podNamespace: "work", runtime: null, model: null, status: null, nodeKind: "agent", startupStatus: null, contextUsedPercentage: null } },
     { id: "n-worker", type: "rigNode", parentId: "pod-work", data: { logicalId: "work.worker", podNamespace: "work", runtime: "stub", model: null, status: served.sessionStatus,
-      nodeKind: "agent", startupStatus: served.startupStatus, contextUsedPercentage: null, agentActivity: null, terminalActive: false, heldReason: null,
-      identityVerdict: VERDICT, canonicalSessionName: "work-worker@rig-beta" } },
+      nodeKind: "agent", startupStatus: served.startupStatus, contextUsedPercentage: null, agentActivity: null, terminalActive: false,
+      identityVerdict: served.identityVerdict === undefined ? VERDICT : served.identityVerdict, heldReason: served.heldReason ?? null, canonicalSessionName: "work-worker@rig-beta" } },
   ],
   edges: [],
 });
 
-async function screen(nodes: Array<{ sessionStatus: string; startupStatus: string }>, viewTab: "graph" | "table"): Promise<string[]> {
+async function screen(nodes: Array<{ sessionStatus: string; startupStatus: string; heldReason?: string | null; identityVerdict?: unknown }>, viewTab: "graph" | "table"): Promise<string[]> {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "running" }]);
@@ -70,5 +70,14 @@ describe("the graph marks a seat whose session is gone as the table does (worksp
     const table = await screen([seat], "table");
     expect(tableMark(table), table.join("\n")).toBe("✕");
     expect(card(graph), graph.join("\n")).toBe("✕");
+  });
+
+  // verify-qa (fmfe review): the graph route dropped the node route's heldReason, so a held seat drew ○. The values are what
+  // both routes serve for a held seat (an in-memory app at the fmfe tip: exited, startup ready, a node.held event, no verdict).
+  // The table does not read heldReason (it reads "? unknown" for this seat); that is filed apart from this row.
+  it("a held seat: the graph card reads ◐ from the served reason; without it the same seat reads ○", async () => {
+    const held = node({ sessionStatus: "exited", lifecycleState: "detached", startupStatus: "ready", heldReason: "waiting for operator", identityVerdict: null });
+    expect(card(await screen([held], "graph"))).toBe("◐");
+    expect(card(await screen([{ ...held, heldReason: null }], "graph")), "control: the reason is what draws ◐").toBe("○");
   });
 });

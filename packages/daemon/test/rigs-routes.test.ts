@@ -265,6 +265,46 @@ describe("Rig CRUD routes", () => {
     expect({ status: graph?.data.status, startupStatus: graph?.data.startupStatus }).toEqual({ status: seat?.sessionStatus, startupStatus: seat?.startupStatus });
   });
 
+  // workspaces-fmfe (verify-qa review): the node route served a held seat's heldReason and the graph route served null, so the
+  // TUI's graph drew ○ where the table drew ◐. Every field the graph's seat data shares with the node route's entry (by name,
+  // plus the graph's status = sessionStatus and its context fields = contextUsage) must agree; the list is read from the two
+  // payloads, so a field added to both later is held to it too.
+  it("GET /api/rigs/:id/graph -> every field it shares with the node route agrees, a held seat's reason included", async () => {
+    const rig = repo.createRig("held-rig");
+    const node = repo.addNode(rig.id, "dev.held", { runtime: "codex", role: "worker" });
+    const session = sessionRegistry.registerSession(node.id, "dev-held@held-rig");
+    sessionRegistry.updateStatus(session.id, "exited");
+    db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
+      .run(rig.id, node.id, "node.held", JSON.stringify({ type: "node.held", rigId: rig.id, nodeId: node.id, logicalId: "dev.held", reason: "waiting for operator" }));
+
+    // one clock for both reads: an activity sample is stamped when it is read
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2031-03-04T16:00:00.000Z"));
+    let seat: Record<string, unknown>;
+    let data: Record<string, unknown>;
+    try {
+      seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<Record<string, unknown>>)
+        .find((n) => n.logicalId === "dev.held")!;
+      data = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: Record<string, unknown> }> })
+        .nodes.find((n) => n.data.logicalId === "dev.held")!.data;
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(seat.heldReason, "positive control: the node route reads the seat held").toBe("waiting for operator");
+    const usage = (seat.contextUsage ?? {}) as Record<string, unknown>;
+    const nodeRoute: Record<string, unknown> = {
+      ...Object.fromEntries(Object.keys(data).filter((k) => k in seat).map((k) => [k, seat[k]])),
+      status: seat.sessionStatus,
+      ...("contextUsage" in seat ? { contextUsedPercentage: usage.usedPercentage ?? null, contextFresh: usage.fresh ?? false,
+        contextAvailability: usage.availability ?? "unknown", contextTotalInputTokens: usage.totalInputTokens ?? null,
+        contextTotalOutputTokens: usage.totalOutputTokens ?? null } : {}),
+    };
+    const graphRoute = Object.fromEntries(Object.keys(nodeRoute).map((k) => [k, data[k]]));
+    expect(Object.keys(nodeRoute).length, `positive control: the fields compared (${Object.keys(nodeRoute).sort().join(", ")})`).toBeGreaterThanOrEqual(20);
+    expect(graphRoute).toEqual(nodeRoute);
+  });
+
   it("GET /api/rigs/:id/graph -> node.data carries the honest assigned-work breakdown", async () => {
     const rig = repo.createRig("r01");
     const node = repo.addNode(rig.id, "dev.impl", { role: "worker" });
