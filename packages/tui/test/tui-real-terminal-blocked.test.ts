@@ -79,9 +79,13 @@ describe.skipIf(!canRunTuiHarness() || !HAS_PROC)("TUI rows in a real terminal t
     }, ROW_MS);
   }
 
-  it("i2k 120x40: past the last seat the selection stays on a shown seat row, never in the scroll line, and Enter opens it", async () => {
+  it("i2k 120x40: past the last seat the selection stays on a shown seat row, never in the scroll line, and Enter opens it", async ({ annotate }) => {
     const seats = 24;
     const h = await start({ cols: 120, rows: 40, topology: "topo-tui-crowd-wide" });
+    // Which way the 24-seat start was judged (verify-sec2): from rig up's answer, or from the daemon after the CLI stopped waiting.
+    await annotate(`rig up judged by: ${h.rigUpJudgedBy}`, "rig-up");
+    console.info(`i2k 120x40: rig up judged by: ${h.rigUpJudgedBy}`);
+    expect(["cli", "daemon-poll"], "a topology start is judged one of the two ways").toContain(h.rigUpJudgedBy);
     await h.waitForScreen(/▦ tui-crowd-wide/, SCREEN_MS, "the rig in the Explorer");
     command(h, "rig tui-crowd-wide");
     const table = await h.waitForScreen(/· w01\b/, SCREEN_MS, "the rig's seat table");
