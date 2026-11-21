@@ -24,6 +24,7 @@ import { parse as parseYaml } from "yaml";
 import type { AgentRow, FleetSnapshot, HealthCoverage, HealthRecord, HostNode, NeedsItem, PodNode, QueueRead, RecentTransitionSnap, SeatActivitySummary, SliceDetailSnap, SpecEntry, TerminalSeat, ViewState } from "./types.js";
 import { isHumanSeatSession } from "./pulse/pulse-model.js";
 import { postureLineParts } from "./time.js";
+import { identityDownranked, launchDidNotComplete } from "./seat-launch.js";
 
 // Narrow read-shapes: just the served fields this module consumes (names match
 // the daemon's serialized output — see the Phase-2 endpoint-shape survey).
@@ -62,6 +63,8 @@ interface NodeInventoryRead {
   /** workspaces-7nh: the daemon's mark that this exited, unbound session was stopped on purpose (rig down). */
   intentionallyStopped?: boolean;
   startupStatus?: string | null;
+  /** workspaces-k3qe: the startup status as recorded, before the daemon's identity down-rank (seat-launch.ts). */
+  storedStartupStatus?: string | null;
   /** The daemon's latest launch or lifecycle error, verbatim: what stopped the seat and the command that resumes it. */
   latestError?: string | null;
   terminalActive?: boolean | null;
@@ -225,8 +228,7 @@ function fmtTokens(input: number | null, output: number | null): string | null {
 function toAgentRow(node: NodeInventoryRead): AgentRow {
   const ctx = node.contextUsage;
   const known = ctx?.availability === "known";
-  const identityDownranked = node.identityVerdict?.verdict === "mismatch"
-    || (node.identityVerdict?.verdict === "pane_missing" && node.identityVerdict?.reason !== "session_missing");
+  const downranked = identityDownranked(node.identityVerdict);
   const row: AgentRow = {
     nodeId: node.nodeId,
     name: node.logicalId,
@@ -278,10 +280,11 @@ function toAgentRow(node: NodeInventoryRead): AgentRow {
       : node.startupStatus === "failed"
         ? "failed"
       // workspaces-f4v: a launch that did not complete (the runner exited, or never reported ready) is BLOCKED, not a seat
-      // asking a question: the daemon's latestError names the cause and the fix (carried on the row below).
-      : node.startupStatus === "attention_required"
+      // asking a question: the daemon's latestError names the cause and the fix (carried on the row below). workspaces-k3qe: read
+      // from the recorded startup status, so a running seat whose pane does not match its identity is not a blocked launch.
+      : launchDidNotComplete(node)
         ? "launch_blocked"
-      : node.lifecycleState === "attention_required" || identityDownranked
+      : node.lifecycleState === "attention_required" || downranked
         ? "attention_required"
         // S19: the SERVED taxonomy display decides first (the daemon's one bridge);
         // the inline mixing below survives only as the pre-taxonomy fallback.

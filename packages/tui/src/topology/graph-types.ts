@@ -14,6 +14,10 @@ export interface GraphNodeData {
   status: string | null;
   nodeKind: "agent" | "infrastructure";
   startupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
+  /** workspaces-k3qe: the startup status as recorded, before the identity down-rank (seat-launch.ts). */
+  storedStartupStatus?: "pending" | "ready" | "attention_required" | "failed" | null;
+  /** The seat's identity verdict as the node route serves it. */
+  identityVerdict?: { verdict?: string; reason?: string | null } | null;
   contextUsedPercentage: number | null;
   agentActivity?: { state?: string } | null;
   terminalActive?: boolean | null;

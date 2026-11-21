@@ -17,22 +17,24 @@ import type { ViewState } from "../src/types.js";
 const RIG = "rig-beta";
 const VERDICT = { nodeId: "01M7XZFYRV5GMY83X06C33HNZS", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
   evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: "work-worker@rig-beta", observedAt: "2026-11-21T02:38:29.376Z" };
-const node = (served: { lifecycleState: string; startupStatus: string; sessionStatus?: string; heldReason?: string | null; identityVerdict?: unknown }) => ({
+const node = (served: { lifecycleState: string; startupStatus: string; storedStartupStatus?: string | null; sessionStatus?: string; heldReason?: string | null; identityVerdict?: unknown; terminalActive?: boolean | null }) => ({
   logicalId: "work.worker", podNamespace: "work", nodeKind: "agent", runtime: "stub", canonicalSessionName: "work-worker@rig-beta",
   sessionStatus: "detached", intentionallyStopped: false, identityVerdict: VERDICT, terminalActive: false, resolvedSpecName: null, ...served,
 });
 // the graph route serves the node route's sessionStatus as status and its startupStatus as given
-const graphOf = (served: { sessionStatus: string; startupStatus: string; heldReason?: string | null; identityVerdict?: unknown }) => ({
+const graphOf = (served: { sessionStatus: string; startupStatus: string; storedStartupStatus?: string | null; heldReason?: string | null; identityVerdict?: unknown; terminalActive?: boolean | null }) => ({
   nodes: [
     { id: "pod-work", type: "podGroup", data: { logicalId: "work", podNamespace: "work", runtime: null, model: null, status: null, nodeKind: "agent", startupStatus: null, contextUsedPercentage: null } },
     { id: "n-worker", type: "rigNode", parentId: "pod-work", data: { logicalId: "work.worker", podNamespace: "work", runtime: "stub", model: null, status: served.sessionStatus,
-      nodeKind: "agent", startupStatus: served.startupStatus, contextUsedPercentage: null, agentActivity: null, terminalActive: false,
+      nodeKind: "agent", startupStatus: served.startupStatus, ...(served.storedStartupStatus !== undefined ? { storedStartupStatus: served.storedStartupStatus } : {}),
+      contextUsedPercentage: null, agentActivity: null, terminalActive: served.terminalActive ?? false,
       identityVerdict: served.identityVerdict === undefined ? VERDICT : served.identityVerdict, heldReason: served.heldReason ?? null, canonicalSessionName: "work-worker@rig-beta" } },
   ],
   edges: [],
 });
 
-async function screen(nodes: Array<{ sessionStatus: string; startupStatus: string; heldReason?: string | null; identityVerdict?: unknown }>, viewTab: "graph" | "table"): Promise<string[]> {
+type Served = { sessionStatus: string; startupStatus: string; storedStartupStatus?: string | null; heldReason?: string | null; identityVerdict?: unknown; terminalActive?: boolean | null };
+async function screen(nodes: Served[], viewTab: "graph" | "table" | "detail"): Promise<string[]> {
   const route = (u: URL): Response => {
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "running" }]);
@@ -47,7 +49,9 @@ async function screen(nodes: Array<{ sessionStatus: string; startupStatus: strin
     try { return Promise.resolve(route(new URL(input instanceof Request ? input.url : input.toString()))); } catch (err) { return Promise.reject(err instanceof Error ? err : new Error(String(err))); }
   };
   const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
-  const context = { section: "topology", viewTab, drill: [{ kind: "host", name: "fixture" }, { kind: "rig", name: RIG }] } as ViewState;
+  const drill: ViewState["drill"] = [{ kind: "host", name: "fixture" }, { kind: "rig", name: RIG },
+    ...(viewTab === "detail" ? [{ kind: "pod", name: "work" }, { kind: "agent", name: "work.worker" }] as const : [])];
+  const context = { section: "topology", viewTab: viewTab === "detail" ? "table" : viewTab, drill } as ViewState;
   const snap = await hydrateSnapshot(client, undefined, null, null, RIG, context);
   const state = { ...createViewState({ instanceId: "fixture", getSnapshot: () => snap }).get(), ...context };
   return renderScreen(state, snap, { cols: 140, rows: 60, nowMs: Date.parse("2026-11-21T02:39:00Z") }).lines.map(stripAnsi);
@@ -79,5 +83,47 @@ describe("the graph marks a seat whose session is gone as the table does (worksp
     const held = node({ sessionStatus: "exited", lifecycleState: "detached", startupStatus: "ready", heldReason: "waiting for operator", identityVerdict: null });
     expect(card(await screen([held], "graph"))).toBe("◐");
     expect(card(await screen([{ ...held, heldReason: null }], "graph")), "control: the reason is what draws ◐").toBe("○");
+  });
+});
+
+// workspaces-k3qe: a running seat whose pane does not match its identity (verdict mismatch) read "✕ blocked" with a LAUNCH section,
+// as if its launch had not completed. The daemon serves such a seat startupStatus attention_required (the identity down-rank,
+// node-inventory.ts) and its stored startup status beside it; a launch that did not complete is the STORED attention_required.
+// The values are what both routes serve for this seat (rigs-routes.test.ts, the k3qe row).
+const MISMATCH = { nodeId: "01M7XZFYRV5GMY83X06C33HNZS", verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",
+  evidence: { registeredPane: "t1", observedPid: 4242, observedCommand: "bash", matchedLayer: null }, sessionName: "work-worker@rig-beta", observedAt: "2026-11-21T02:38:29.376Z" };
+describe("a running seat with a mismatched pane reads ◐ needs you, not a blocked launch (workspaces-k3qe)", () => {
+  const running = (stored: string) => node({ sessionStatus: "running", lifecycleState: "attention_required", startupStatus: "attention_required",
+    storedStartupStatus: stored, identityVerdict: MISMATCH, terminalActive: true });
+
+  it("its launch completed (stored ready): the table and the graph read ◐, and the detail says needs you with no LAUNCH section", async () => {
+    const seat = running("ready");
+    const table = await screen([seat], "table");
+    expect(tableMark(table), table.join("\n")).toBe("◐");
+    expect(table.find((l) => /\bworker\b/.test(l.split("┃").at(-1) ?? "")) ?? "").toContain("needs you");
+    const graph = await screen([seat], "graph");
+    expect(card(graph), graph.join("\n")).toBe("◐");
+    const detail = (await screen([seat], "detail")).join("\n");
+    expect(detail).toContain("agent work.worker · ◐ needs you");
+    expect(detail).not.toContain("LAUNCH");
+    // the queue depth line counts blocked WORK ("0 blocked"), a queue word; no other line may call the seat blocked
+    expect(detail.split("\n").filter((l) => /\bblocked\b/.test(l) && !/\bdepth:/.test(l))).toEqual([]);
+  });
+
+  it("a running seat whose pane is gone while its session is not confirmed missing (pane_pid_gone): ◐ in the table and the graph", async () => {
+    const seat = node({ sessionStatus: "running", lifecycleState: "attention_required", startupStatus: "attention_required", storedStartupStatus: "ready",
+      identityVerdict: { ...MISMATCH, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "pane_pid_gone" }, terminalActive: true });
+    expect(tableMark(await screen([seat], "table"))).toBe("◐");
+    expect(card(await screen([seat], "graph"))).toBe("◐");
+  });
+
+  it("control: its launch did not complete (stored attention_required): ✕ blocked in the table, the graph and the detail", async () => {
+    const seat = running("attention_required");
+    const table = await screen([seat], "table");
+    expect(tableMark(table), table.join("\n")).toBe("✕");
+    expect(card(await screen([seat], "graph"))).toBe("✕");
+    const detail = (await screen([seat], "detail")).join("\n");
+    expect(detail).toContain("agent work.worker · ✕ blocked");
+    expect(detail).toContain("LAUNCH · blocked");
   });
 });

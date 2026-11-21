@@ -305,6 +305,32 @@ describe("Rig CRUD routes", () => {
     expect(graphRoute).toEqual(nodeRoute);
   });
 
+  // workspaces-k3qe: a running seat whose pane does not match its identity is served startupStatus attention_required (the
+  // identity down-rank) beside its stored startup status. The TUI reads a blocked launch from the stored one, so the graph must
+  // carry it too, or its seat reads ✕ blocked while the table reads ◐ needs you.
+  it("GET /api/rigs/:id/graph -> a running seat with a mismatched pane carries the node route's stored startup status", async () => {
+    const rig = repo.createRig("mismatch-rig");
+    const node = repo.addNode(rig.id, "dev.odd", { runtime: "claude-code" });
+    const session = sessionRegistry.registerSession(node.id, "dev-odd@mismatch-rig");
+    sessionRegistry.updateStatus(session.id, "running");
+    db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
+    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+    new SeatIdentityStore(db).upsert({
+      nodeId: node.id, sessionName: session.sessionName, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",
+      evidence: { registeredPane: "%1", observedPid: 4242, observedCommand: "bash", matchedLayer: null },
+      observedAt: new Date(Date.now() + 1).toISOString(),
+    });
+
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; startupStatus: string | null; storedStartupStatus?: string | null }>)
+      .find((n) => n.logicalId === "dev.odd");
+    const graph = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; startupStatus: string | null; storedStartupStatus?: string | null } }> })
+      .nodes.find((n) => n.data.logicalId === "dev.odd");
+    expect({ startupStatus: seat?.startupStatus, storedStartupStatus: seat?.storedStartupStatus },
+      "positive control: the node route down-ranks the running seat and keeps its stored startup status").toEqual({ startupStatus: "attention_required", storedStartupStatus: "ready" });
+    expect({ startupStatus: graph?.data.startupStatus, storedStartupStatus: graph?.data.storedStartupStatus })
+      .toEqual({ startupStatus: "attention_required", storedStartupStatus: "ready" });
+  });
+
   it("GET /api/rigs/:id/graph -> node.data carries the honest assigned-work breakdown", async () => {
     const rig = repo.createRig("r01");
     const node = repo.addNode(rig.id, "dev.impl", { role: "worker" });

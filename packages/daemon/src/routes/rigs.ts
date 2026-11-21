@@ -487,6 +487,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
     logicalId: n.logicalId,
     sessionStatus: n.sessionStatus,
     startupStatus: n.startupStatus,
+    storedStartupStatus: n.storedStartupStatus ?? null,
     canonicalSessionName: n.canonicalSessionName,
     restoreOutcome: n.restoreOutcome,
     oriented: n.oriented,

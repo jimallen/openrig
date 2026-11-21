@@ -26,6 +26,7 @@
 //   the kind string is data — unknown kinds are not forced into a bucket).
 import type { Token } from "../theme.js";
 import type { GraphNodeData } from "./graph-types.js";
+import { identityDownranked, launchDidNotComplete } from "../seat-launch.js";
 
 export interface StatusGlyph {
   glyph: "●" | "·" | "◐" | "○" | "✕";
@@ -36,11 +37,12 @@ export interface StatusGlyph {
 
 export function statusGlyph(data: GraphNodeData): StatusGlyph {
   const activity = data.agentActivity?.state;
-  // workspaces-f4v: a launch that did not complete (startupStatus attention_required) is ✕ like a failed one, not ◐: it is
-  // blocked on a fix the daemon names, not a seat asking a question.
-  if (data.startupStatus === "failed" || data.startupStatus === "attention_required" || data.status === "failed" || data.status === "stopped")
+  // workspaces-f4v: a launch that did not complete is ✕ like a failed one, not ◐: it is blocked on a fix the daemon names, not
+  // a seat asking a question. workspaces-k3qe: read from the recorded startup status (seat-launch.ts), as the table does.
+  if (data.startupStatus === "failed" || launchDidNotComplete(data) || data.status === "failed" || data.status === "stopped")
     return { glyph: "✕", token: "error", overlay: null };
-  if (data.heldReason != null || activity === "needs_input")
+  // workspaces-k3qe: a seat whose pane the daemon cannot confirm is ◐, the table's "needs you".
+  if (data.heldReason != null || activity === "needs_input" || identityDownranked(data.identityVerdict))
     return {
       glyph: "◐",
       token: "actAttention",

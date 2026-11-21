@@ -23,6 +23,10 @@ interface RFNodeData {
   binding: Binding | null;
   nodeKind: "agent" | "infrastructure";
   startupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
+  /** workspaces-k3qe: the startup status as recorded, before the identity down-rank (the node route's storedStartupStatus). A
+   *  launch that did not complete is this one at attention_required; startupStatus alone cannot tell it from a running seat
+   *  whose pane does not match its identity. */
+  storedStartupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
   canonicalSessionName: string | null;
   podId: string | null;
   restoreOutcome: string;
@@ -79,6 +83,8 @@ export interface InventoryOverlay {
    *  missing). Absent = the registry row's status. */
   sessionStatus?: string | null;
   startupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
+  /** workspaces-k3qe: the node route's storedStartupStatus (before the identity down-rank). Absent = the registry row's. */
+  storedStartupStatus?: "pending" | "ready" | "attention_required" | "failed" | null;
   canonicalSessionName: string | null;
   restoreOutcome: string;
   oriented?: string;
@@ -151,6 +157,9 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
         binding: node.binding,
         nodeKind: node.runtime === "terminal" ? "infrastructure" : "agent",
         startupStatus: effectiveStartupStatus,
+        storedStartupStatus: overlay?.storedStartupStatus !== undefined
+          ? overlay.storedStartupStatus
+          : latestSession?.status === "running" ? (latestSession.startupStatus ?? null) : null,
         canonicalSessionName: overlay?.canonicalSessionName ?? latestSession?.sessionName ?? null,
         podId: node.podId ?? null,
         restoreOutcome: overlay?.restoreOutcome ?? "n-a",
@@ -197,6 +206,7 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
         binding: null,
         nodeKind: "agent",
         startupStatus: null,
+        storedStartupStatus: null,
         canonicalSessionName: null,
         podId,
         restoreOutcome: "n-a",
