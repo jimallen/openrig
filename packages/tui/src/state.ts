@@ -27,6 +27,7 @@ import { scopesExplorerRows } from "./scopes/scopes-model.js";
 import { GRAPH_STYLE_NAMES } from "./topology/render-graph.js";
 import { rowStatusGlyph } from "./topology/glyphs.js";
 import { rigStateWord } from "./words.js";
+import { agentMatches, agentsNamedBy, qualifiedAgentForms } from "./seat-names.js";
 
 export function defaultSections(): SectionDef[] {
   return SECTION_REGISTRY.map((section) => ({ ...section }));
@@ -478,17 +479,6 @@ function syncSelection(state: ViewState, snap: FleetSnapshot): ViewState {
 
 // --- snapshot lookups (pure; no daemon calls here) ---
 
-function agentMatches(snap: FleetSnapshot, name: string, target?: { host: string; rig?: string; pod?: string }) {
-  const matches = [];
-  for (const host of snap.hosts)
-    for (const rig of host.rigs)
-      for (const pod of rig.pods)
-        for (const agent of pod.agents)
-          if ((agent.name === name || agent.session === name) && (!target || (host.name === target.host && (!target.rig || rig.name === target.rig) && (!target.pod || pod.name === target.pod))))
-            matches.push({ host, rig, pod, agent });
-  return matches;
-}
-
 export function findAgent(snap: FleetSnapshot, name: string, target?: { host: string; rig?: string; pod?: string }) {
   const matches = agentMatches(snap, name, target);
   return matches.length === 1 ? matches[0]! : null;
@@ -589,8 +579,8 @@ function drillTo(state: ViewState, resource: string, name: string, snap: FleetSn
       const qualified = !target ? parseQualifiedAgent(name) : null;
       const agentName = qualified?.name ?? name;
       const exactTarget = qualified?.target ?? target;
-      const matches = agentMatches(snap, agentName, exactTarget);
-      if (matches.length > 1) return { ...state, lastError: `ambiguous agent "${name}" — use agent <host>/<rig>/<pod>/<agent>` };
+      const matches = agentsNamedBy(snap, agentName, exactTarget);
+      if (matches.length > 1) return { ...state, lastError: `ambiguous agent "${name}" — use one of: ${qualifiedAgentForms(snap, matches)}` };
       const found = matches[0];
       if (!found) return { ...state, lastError: `no such agent "${name}"` };
       const drill: DrillSegment[] = [
@@ -628,8 +618,8 @@ function crossNav(state: ViewState, kind: "spec-of" | "running", name: string, s
   if (kind === "spec-of") {
     const qualified = !target ? parseQualifiedAgent(name) : null;
     const agentName = qualified?.name ?? name;
-    const matches = agentMatches(snap, agentName, qualified?.target ?? target);
-    if (matches.length > 1) return { ...state, lastError: `ambiguous agent "${name}" — use spec-of <host>/<rig>/<pod>/<agent>` };
+    const matches = agentsNamedBy(snap, agentName, qualified?.target ?? target);
+    if (matches.length > 1) return { ...state, lastError: `ambiguous agent "${name}" — use one of: ${qualifiedAgentForms(snap, matches)}` };
     const found = matches[0];
     if (!found) return { ...state, lastError: `no such agent "${name}"` };
     if (!findSpec(snap, found.agent.spec, "agent")) return { ...state, lastError: `spec "${found.agent.spec}" not in the library` };

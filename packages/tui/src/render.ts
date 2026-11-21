@@ -18,6 +18,7 @@ import { costLines } from "./cost/cost-model.js";
 // SAME semantic actions commands produce (PIN 1). Isolated seam: a substrate
 // swap touches only this module (spike verdict revisit trigger).
 import { computeExplorerRows, findAgent, findSpec, findAgentBySession, agentsRunningSpec, agentsRunningSpecTargets, specDetailArrowsScroll } from "./state.js";
+import { seatMemberName } from "./seat-names.js";
 import { scopesContentLines } from "./scopes/scopes-model.js";
 import { executionContentLines, executionSliceStripLines } from "./execution/execution-model.js";
 import { navigatorDisplay, navigatorNaturalWidth } from "./navigator.js";
@@ -183,11 +184,6 @@ function contextCompact(value: number | null, narrow: boolean): string {
   if (narrow) return `${value}%`;
   const filled = Math.max(0, Math.min(3, Math.round(value / 33.4)));
   return `${value}%${"▪".repeat(filled)}${"▫".repeat(3 - filled)}`;
-}
-
-function seatName(pod: string, name: string): string {
-  for (const prefix of [`${pod}.`, `${pod}-`]) if (name.startsWith(prefix)) return name.slice(prefix.length);
-  return name;
 }
 
 /** workspaces-rxk: " · N terminal seat(s)" for rigs that have terminal (non-agent) seats, so no seat count leaves them out in silence. */
@@ -849,7 +845,7 @@ function instanceContentLines(
     .filter(({ rig, pod, agent }) => !state.filter || rig.includes(state.filter) || pod.includes(state.filter) || agent.includes(state.filter));
   // the state mark and its space lead every seat cell
   const columns = fitNameColumns(instanceAgentColumns(contentWidth), contentWidth, {
-    rig: host.rigs.map((rig) => rig.name), pod: shownSeats.map(({ pod }) => pod), seat: shownSeats.map(({ pod, agent }) => `● ${seatName(pod, agent)}`),
+    rig: host.rigs.map((rig) => rig.name), pod: shownSeats.map(({ pod }) => pod), seat: shownSeats.map(({ pod, agent }) => `● ${seatMemberName(pod, agent)}`),
   });
   lines.push({ text: tableRow(columns, { rig: "RIG", pod: "POD", seat: "SEAT", runtime: "RT", context: "CTX", status: "STATE", queue: "Q", work: "WORK", now: "NOW" }) });
   lines.push({ text: "━".repeat(columnsWidth(columns)) });
@@ -888,7 +884,7 @@ function instanceContentLines(
         text: tableRow(columns, {
           rig: rig.name,
           pod: firstInPod ? pod : "",
-          seat: `${stateCell.mark} ${seatName(pod, agent.name)}`,
+          seat: `${stateCell.mark} ${seatMemberName(pod, agent.name)}`,
           runtime: runtimeShort(agent.runtime),
           context: contextCompact(agent.context, contentWidth < 110),
           status: stateCellText(columns, agent, stateCell.word, motion.nowMs),
@@ -1076,7 +1072,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     }
     // the state mark and its space lead every seat cell
     const agentCols = fitNameColumns(agentColumns(contentWidth), contentWidth, {
-      pod: rows.map((a) => a.pod), seat: rows.map((a) => `● ${seatName(a.pod, a.name)}`),
+      pod: rows.map((a) => a.pod), seat: rows.map((a) => `● ${seatMemberName(a.pod, a.name)}`),
     });
     lines.push(...queueSampleLines(snap, contentWidth));
     const narrowFactory = !agentCols.some(([key]) => key === "model");
@@ -1119,7 +1115,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
         // any visible cell opens the agent; the ACTIONS zones override.
         text: tableRow(agentCols, {
           pod: firstInPod ? a.pod : "",
-          seat: `${stateCell.mark} ${seatName(a.pod, a.name)}`,
+          seat: `${stateCell.mark} ${seatMemberName(a.pod, a.name)}`,
           runtime: runtimeShort(a.runtime),
           model: tableModel(a.model),
           context: contextCompact(a.context, narrowFactory),
@@ -1147,7 +1143,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     if (terminals.length) {
       lines.push({ text: "" }, { text: `TERMINAL SEATS · ${terminals.length} · shells, not agents: no activity, context or queue is read` });
       for (const t of terminals) {
-        lines.push({ text: `  ${seatName(t.pod, t.name)}  ${t.sessionStatus ?? "unknown"}  ${t.runtime}` });
+        lines.push({ text: `  ${seatMemberName(t.pod, t.name)}  ${t.sessionStatus ?? "unknown"}  ${t.runtime}` });
         lines.push(...wrapDetailValue("attach", t.attach ?? "not served", contentWidth));
       }
     }

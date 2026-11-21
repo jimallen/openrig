@@ -9,6 +9,7 @@
 import type { Action, ResourceKind, SectionDef, FleetSnapshot, ViewState, ViewTab } from "../types.js";
 
 import { CONFIG_CATEGORIES } from "../config/config-model.js";
+import { uniqueSeatMemberNames } from "../seat-names.js";
 import { GRAPH_STYLE_NAMES } from "../topology/render-graph.js";
 
 export interface CompletionContext { state: ViewState; snapshot: FleetSnapshot }
@@ -32,7 +33,9 @@ function resourceNames(resource: ResourceKind, snap: FleetSnapshot): string[] {
       if (resource === "agent") for (const a of p.agents) entries.push({ name: a.name, qualified: `${h.name}/${r.name}/${p.name}/${a.name}` });
     }
   }
-  return entries.map((entry) => entries.filter((e) => e.name === entry.name).length > 1 ? entry.qualified : entry.name);
+  const names = entries.map((entry) => entries.filter((e) => e.name === entry.name).length > 1 ? entry.qualified : entry.name);
+  // workspaces-c5y: the member names the table shows, where one names exactly one seat, are accepted too.
+  return resource === "agent" ? [...names, ...uniqueSeatMemberNames(snap)] : names;
 }
 
 function workflowArgs(ctx: CompletionContext, packets: boolean): string[] {
@@ -74,7 +77,7 @@ function drillEntry(resource: ResourceKind): CommandEntry {
     name: resource,
     aliases: [],
     args: "<name>",
-    description: `drill into the named ${resource}`,
+    description: resource === "agent" ? "drill into the named agent: the member name the table shows, or its pod.member id" : `drill into the named ${resource}`,
     context: "standard",
     sample: `${resource} x`,
     complete: ({ snapshot }) => resourceNames(resource, snapshot),
