@@ -7,7 +7,7 @@
 import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { RUNG_PROMOTION_AGREEMENT_COUNT, RUNG_PROMOTION_MIN_WINDOW_MS, SeatActivityService } from "../src/domain/seat-activity-service.js";
-import { CLAUDE_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence } from "../src/domain/activity-taxonomy.js";
+import { CLAUDE_ACTIVITY_RUNG_INVENTORY, RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence, type AdapterRungInventory } from "../src/domain/activity-taxonomy.js";
 import type { AgentActivityState } from "../src/domain/types.js";
 import { createSeatSelfReportReader } from "../src/adapters/runner-self-report.js";
 import { createCodexHcSelfReportReader } from "../src/adapters/codex-hc-self-report.js";
@@ -167,7 +167,7 @@ describe("workspaces-bode: self-report decides needs-input while it is live, abo
 describe("workspaces-bode: the rule across rungs (declared inventories, evidence pushed directly)", () => {
   const CLAUDE_SEAT = "node-claude-bode";
   const CLAUDE_NAME = "build-ux@openrig";
-  function claudeHarness() {
+  function claudeHarness(inventory: AdapterRungInventory = CLAUDE_ACTIVITY_RUNG_INVENTORY) {
     const clock = { now: 9_000_000 };
     const svc = new SeatActivityService({
       tmux: {
@@ -177,7 +177,7 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
       defaultWindowSeconds: 3,
       now: () => new Date(clock.now),
     });
-    svc.declareRungInventory({ seatNodeId: CLAUDE_SEAT, sessionName: CLAUDE_NAME }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
+    svc.declareRungInventory({ seatNodeId: CLAUDE_SEAT, sessionName: CLAUDE_NAME }, inventory);
     let seq = 0;
     const ev = (over: Partial<ActivityEvidence> & Pick<ActivityEvidence, "rung" | "sourceId">): ActivityEvidence => ({
       seatNodeId: CLAUDE_SEAT, sessionName: CLAUDE_NAME, seq: ++seq, observedAt: new Date(clock.now).toISOString(), ...over,
@@ -201,6 +201,15 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
     const s = svc.getSeatState(CLAUDE_SEAT)!;
     expect(s.needsInput).toEqual({ count: 1, reason: "dialog owns input" });
     expect(s.needsInputEvidence?.rung).toBe("self-report");
+  });
+
+  it("a self-report claim from a rung the seat's inventory does not declare is never live authority: hooks decide", () => {
+    const { svc, ev } = claudeHarness(RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY); // hooks + sampling, no self-report rung
+    svc.reportEvidence(ev({ rung: "lifecycle-hooks", sourceId: "runner:hooks", needsInput: { count: 1, reason: "permission prompt" } }));
+    svc.reportEvidence(ev({ rung: "self-report", sourceId: "runner:sidecar", activity: "working", needsInput: { count: 0, reason: null } }));
+    const s = svc.getSeatState(CLAUDE_SEAT)!;
+    expect(s.needsInput.count).toBe(1);
+    expect(s.needsInputEvidence?.rung).toBe("lifecycle-hooks");
   });
 
   it("control: visible chrome still outranks self-report's clear", () => {
