@@ -7,6 +7,7 @@ import type { CrashCartModel } from "./crash-cart-model.js";
 import type { DaemonUnverifiedEvidence } from "./contract.js";
 import type { RestoreLifecycleVM } from "./restore-lifecycle.js";
 import { renderTriage } from "./triage.js";
+import { count } from "../words.js";
 
 interface Seg {
   text: string;
@@ -52,7 +53,7 @@ export function renderFoundOnHost(model: CrashCartModel): Line[] {
         { text: r.name, token: "bright", bold: true },
         { text: pad },
         {
-          text: `${r.seatCount} seats · last active ${r.lastActive} · ${r.resumableCount} sessions resumable`,
+          text: `${count(r.seatCount, "seat")} · last active ${r.lastActive} · ${count(r.resumableCount, "session")} resumable`,
           token: "dim",
         },
       ]),

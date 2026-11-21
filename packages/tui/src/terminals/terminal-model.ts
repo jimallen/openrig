@@ -1,6 +1,7 @@
 import type { DaemonClient } from "../daemon-client.js";
 import type { ExplorerRow, FleetSnapshot, ViewState } from "../types.js";
 import { wrapDetailLines, type ContentLine } from "../detail.js";
+import { count } from "../words.js";
 
 export interface TerminalEntry {
   view: string;
@@ -90,12 +91,12 @@ export function terminalLines(state: ViewState, snap: FleetSnapshot, width: numb
     for (const kind of ["saved", "derived"] as const) {
       const entries = read.catalog.filter(e => e.kind === kind && `${e.name} ${e.members.join(" ")}`.toLowerCase().includes(state.filter.toLowerCase()));
       const open = kind === "saved" || state.expanded.includes("terminals:derived") || !!state.filter;
-      lines.push({ text: "" }, { text: `${kind === "saved" ? "Saved" : `${open ? "▾" : "▸"} Derived`} · ${entries.length} views`,
+      lines.push({ text: "" }, { text: `${kind === "saved" ? "Saved" : `${open ? "▾" : "▸"} Derived`} · ${count(entries.length, "view")}`,
         ...(kind === "derived" ? { action: { type: "toggle-expand" as const, key: "terminals:derived" } } : {}) });
       if (!open) continue;
       if (!entries.length) lines.push({ text: kind === "saved" ? "No saved views. Existing terminal-views.yaml stores membership, not custom geometry." : "No derived rig views available." });
       for (const entry of entries) {
-        lines.push({ text: `${entry.name} · ${entry.readinessUnverified ? (entry.kind === "saved" ? `${entry.members.length} saved members · Preview readiness` : "Preview members and readiness") : `${entry.members.length} members · ${entry.ready} attachable · ${entry.absent + entry.degraded} unavailable · ${entry.pages} pages`}`, action: { type: "terminal-preview", view: entry.view } });
+        lines.push({ text: `${entry.name} · ${entry.readinessUnverified ? (entry.kind === "saved" ? `${count(entry.members.length, "saved member")} · Preview readiness` : "Preview members and readiness") : `${count(entry.members.length, "member")} · ${entry.ready} attachable · ${entry.absent + entry.degraded} unavailable · ${count(entry.pages, "page")}`}`, action: { type: "terminal-preview", view: entry.view } });
         if (entry.kind === "saved") lines.push({ text: `  ${entry.members.join(", ") || "Empty view"}` });
       }
     }
@@ -110,14 +111,14 @@ export function terminalLines(state: ViewState, snap: FleetSnapshot, width: numb
   // Actions precede the diagram so explicit Open/Back remain accessible at 80×24.
   lines.push({ text: "Back to views", action: { type: "back" } });
   if (plan.opened.length) {
-    lines.push({ text: `Open terminals ▸ all ${plan.pages.length} pages`, action: { type: "act", act: "open-terminal", view: preview.view, expectedPlan: preview.planId } });
+    lines.push({ text: `Open terminals ▸ all ${count(plan.pages.length, "page")}`, action: { type: "act", act: "open-terminal", view: preview.view, expectedPlan: preview.planId } });
   } else lines.push({ text: "Nothing attachable; no space will be opened." });
   lines.push({ text: "Refresh preview", action: { type: "terminal-preview", view: preview.view } });
   if (plan.pages.length > 1) {
     if (pageIndex > 0) lines.push({ text: "Previous page", action: { type: "terminal-page", page: pageIndex - 1 } });
     if (pageIndex + 1 < plan.pages.length) lines.push({ text: "Next page", action: { type: "terminal-page", page: pageIndex + 1 } });
   }
-  lines.push({ text: `Page ${plan.pages.length ? pageIndex + 1 : 0}/${plan.pages.length}${grid ? ` · ${grid.columns} columns × ${grid.rows} rows · ${grid.blanks} filler cells` : ""}` });
+  lines.push({ text: `Page ${plan.pages.length ? pageIndex + 1 : 0}/${plan.pages.length}${grid ? ` · ${count(grid.columns, "column")} × ${count(grid.rows, "row")} · ${count(grid.blanks, "filler cell")}` : ""}` });
   if (grid) {
     const cellWidth = Math.max(4, Math.floor((width - 1) / grid.columns) - 1);
     const border = "+" + Array(grid.columns).fill("-".repeat(cellWidth)).join("+") + "+";

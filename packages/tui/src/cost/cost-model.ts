@@ -1,5 +1,6 @@
 import { sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { CostBody, CostRead } from "./cost-read.js";
+import { noun } from "../words.js";
 
 // Slice 02 — System → Cost: what each seat's harness reports about cost, beside its tokens, from the daemon's cost
 // view (the same body `rig usage cost` prints). Each seat's first line is the line `rig usage cost` prints for it;
@@ -40,7 +41,7 @@ function providerChargeText(raw: unknown): string {
       const beside = c.estimateForChargedUsd !== null && c.estimateForChargedUsd !== undefined ? `, Pi estimate for them ${formatUsd(c.estimateForChargedUsd)}` : "";
       const rest = [q.pending ? `${q.pending} pending` : "", q.unavailable?.count ? `${q.unavailable.count} unavailable (${top(q.unavailable.reasons)})` : ""].filter(Boolean).join(", ");
       const who = c.accountContext?.credentialSources?.length ? ` via ${c.accountContext.credentialSources.join(", ")}` : "";
-      return `OpenRouter charge ${formatUsd(Number(c.costUsd))} USD for ${q.charged} of ${q.covered} requests${who}${beside}${rest ? `; ${rest}` : ""}${notCovered} (provider-reported, not added to the estimate)`;
+      return `OpenRouter charge ${formatUsd(Number(c.costUsd))} USD for ${q.charged} of ${q.covered} ${noun(q.covered ?? 0, "request")}${who}${beside}${rest ? `; ${rest}` : ""}${notCovered} (provider-reported, not added to the estimate)`;
     }
     case "pending": return `OpenRouter charge pending for ${q.pending} request${q.pending === 1 ? "" : "s"}${notCovered}`;
     case "unavailable": return `OpenRouter charge unavailable (${top(q.unavailable?.reasons)})${notCovered}`;

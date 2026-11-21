@@ -2,6 +2,7 @@ import { execFile } from "node:child_process";
 import { dirname, join } from "node:path";
 import type { Action } from "./types.js";
 import { hostTimeZone, localTime } from "./time.js";
+import { noun } from "./words.js";
 
 export interface LocalRequest { op: "roots" | "list" | "read"; root?: string; path?: string }
 interface LocalEntry { label: string; root: string; path: string; source: string; kind: string; error?: string }
@@ -89,8 +90,8 @@ export function localLines(s: LocalReadingState, timeZone = hostTimeZone()): Arr
     });
     if (!r.entries.length) lines.push({ text: "No visible entries in this selected directory." });
   } else {
-    lines.push({ text: `Modified ${r.mtime} · ${r.totalBytes} bytes` }, { text: `SHA-256 ${r.contentHash}` },
-      { text: r.truncated ? `TRUNCATED at ${r.truncatedAtBytes} of ${r.totalBytes} bytes.` : "Complete disk read. May change after this read; not daemon state." });
+    lines.push({ text: `Modified ${r.mtime} · ${r.totalBytes} ${noun(r.totalBytes ?? 0, "byte")}` }, { text: `SHA-256 ${r.contentHash}` },
+      { text: r.truncated ? `TRUNCATED at ${r.truncatedAtBytes} of ${r.totalBytes} ${noun(r.totalBytes ?? 0, "byte")}.` : "Complete disk read. May change after this read; not daemon state." });
     if (r.binary) lines.push({ text: "Binary / non-UTF-8 file; text is not displayed." });
     else lines.push({ text: "" }, ...(r.content ?? "").split(/\r\n|\r|\n/).map((text) => ({ text })));
   }

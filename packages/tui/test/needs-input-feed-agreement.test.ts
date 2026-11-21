@@ -32,7 +32,7 @@ describe("seat detail NEEDS YOU agrees with the seat's needs-you status", () => 
       a.activity = { activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: null, signalReason: "permission_prompt", signalSource: "runtime_hook", eventAt: "2026-11-20T14:11:31.000Z" };
     }));
     expect(out).toMatch(/NEEDS YOU · 1/);
-    expect(out).toMatch(/reason:\s+permission_prompt/);
+    expect(out).toMatch(/reason:\s+permission prompt/);
     expect(out).not.toContain("none on the served projections");
   });
 

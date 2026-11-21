@@ -18,6 +18,7 @@ import type { Action, SliceDetailSnap } from "../types.js";
 import type { Token } from "../theme.js";
 import { wrapDetailLines, detailPage, listItem, sectionRule, type ContentLine, type Section } from "../detail.js";
 import { scopeContractLines, scopeIdentityLines, proofProvenanceLines, type ReadinessSnap, type MissionScopesSnap, type SliceScopeSnap } from "../scopes/scopes-model.js";
+import { count, noun } from "../words.js";
 
 export interface ExecutionViewSnap {
   readiness?: { historicalStatus?: string | null; revision: string; state: string; slices: Array<{ scope: string; readiness: import("../scopes/scopes-model.js").ReadinessSnap }> };
@@ -468,7 +469,7 @@ function overviewLines(execution: ExecutionViewSnap, scopes: readonly MissionSco
     : slices.length > 0 && openSlices.length === 0 ? "none open — every slice declared settled; outcomes remain open"
     : "next eligibility unknown";
   const declared = slices.filter(slice => stateWord(slice) === "declared done").length;
-  const progress = `${done}/${slices.length} outcomes complete · ${live} working${problems ? ` · ${problems} waiting` : ""}${declared ? ` · ${declared} declared done` : ""}${unknown ? ` · ${unknown} proof unknown` : ""}`;
+  const progress = `${done}/${slices.length} ${noun(slices.length, "outcome")} complete · ${live} working${problems ? ` · ${problems} waiting` : ""}${declared ? ` · ${declared} declared done` : ""}${unknown ? ` · ${unknown} proof unknown` : ""}`;
   const fact = (label: string, value: string, token: Token): ContentLine => semantic([
     { text: `  ${label.padEnd(10)}`, token: "dim", bold: true },
     { text: value, token },
@@ -528,7 +529,7 @@ function waveDetail(execution: ExecutionViewSnap, scopes: readonly MissionScopes
   const members = slices.filter((slice) => waveOf(slice) === wave);
   if (members.length === 0) return null;
   return [
-    { text: `${execution.mission} · wave ${wave} · all ${members.length} rows` },
+    { text: `${execution.mission} · wave ${wave} · all ${count(members.length, "row")}` },
     ...planningLines(execution, width),
     ...waveRows(execution, wave, members, width, true),
     { text: "" },

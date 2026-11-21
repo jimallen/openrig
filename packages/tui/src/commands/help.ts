@@ -2,6 +2,7 @@ import { wrapDetailLines, type ContentLine } from "../detail.js";
 import type { Screen, ViewState } from "../types.js";
 import { filterPalette } from "./palette.js";
 import { COMMAND_REGISTRY } from "./registry.js";
+import { noun } from "../words.js";
 
 /** Help is the command palette's readable face; execution still uses its registry. */
 export function helpScreen(palette: NonNullable<ViewState["palette"]>, context: string, cols: number, rows: number): Screen {
@@ -35,7 +36,7 @@ export function helpScreen(palette: NonNullable<ViewState["palette"]>, context: 
   content.push({ text: "" }, ...detail);
   while (content.length < rows - 2) content.push({ text: "" });
   content.push({ text: "↑↓ browse · Enter runs / fills arguments · Esc return" },
-    { text: `${matches.length ? selection + 1 : 0}/${matches.length} commands · ${context} · search names or aliases` });
+    { text: `${matches.length ? selection + 1 : 0}/${matches.length} ${noun(matches.length, "command")} · ${context} · search names or aliases` });
   const segRows: NonNullable<Screen["segRows"]> = {};
   content.forEach((line, i) => { if (line.segs) segRows[i + 1] = line.segs; });
   return { lines: content.slice(0, rows).map(l => l.text.slice(0, cols).padEnd(cols)), segRows,

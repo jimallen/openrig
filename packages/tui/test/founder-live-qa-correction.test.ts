@@ -273,7 +273,7 @@ describe("founder live-QA correction — operational agent zoom", () => {
       expect(compact).toContain("930 output");
       expect(compact).toContain("258,400 window");
       expect(body).toContain("CURRENT ACTIVITY");
-      expect(compact).toContain("needs-input");
+      expect(compact).toContain("activity: needs you");
       expect(compact.toLowerCase()).toContain("founder must choose the exact terminal action");
       expect(body).toContain("CURRENT WORK · 2");
       expect(compact).toContain("qitem-current-agent-zoom-abcdef");

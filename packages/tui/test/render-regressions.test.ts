@@ -183,7 +183,7 @@ describe("live visual regressions", () => {
     expect(output).toMatch(/source:\s+…\//);
     expect(output).toContain("adversarial-review/rig.yaml · user library");
     expect(output).toMatch(/format:\s+pod-aware/);
-    expect(output).toMatch(/shape:\s+1 pods · 1 members · 1 edges/);
+    expect(output).toMatch(/shape:\s+1 pod · 1 member · 1 edge/);
     expect(output).toMatch(/── pod review/);
     expect(output).toMatch(/▪ r1\s+independent-reviewer\s+claude-code\s+profile default/);
     expect(output).toMatch(/orch\.lead → review\.r1\s+\(delegates_to\)/);
@@ -250,7 +250,7 @@ describe("live visual regressions", () => {
     const output = renderScreen(view.get(), snap, { cols: 140, rows: 34 }).lines.join("\n");
     expect(output).toContain("/ filter agents…");
     // workspaces-fr2: an "N unknown" segment follows need attention when any seat's activity is unknown (the demo's qa is).
-    expect(output).toMatch(/\d+ seats · \d+ working · \d+ need attention · (?:\d+ unknown · )?\d+ open rows/);
+    expect(output).toMatch(/\d+ seats? · \d+ working · \d+ needs? attention · (?:\d+ unknown · )?\d+ open rows?/);
   });
 
   it("renders agent runtime/resources and makes each used-by rig a real reverse link", () => {

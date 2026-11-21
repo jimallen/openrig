@@ -83,7 +83,7 @@ it.each(["empty", "unknown-assigned", "unknown-unassigned"])("does not infer com
   };
   const text = executionContentLines(execution, undefined, [], null, 120).map(line => line.text).join("\n");
   expect(text).toContain("OUTCOMES OPEN");
-  expect(text).toContain(`PROGRESS  0/${empty ? 0 : 1} outcomes complete`);
+  expect(text).toContain(`PROGRESS  0/${empty ? "0 outcomes" : "1 outcome"} complete`);
   expect(text).toContain("LIFECYCLE unknown · separate from outcomes");
   expect(text).toContain(assigned ? "NOW       one · actual · assigned" : "NOW       no open slice work in this read");
   expect(text).toContain(empty ? "NEXT      next eligibility unknown" : assigned ? "NEXT      await current work; outcomes remain open" : "NEXT      one · dependency eligibility unknown");

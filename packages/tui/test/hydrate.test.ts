@@ -861,7 +861,7 @@ describe("a seat stopped on purpose reads stopped, not unknown (workspaces-7nh)"
       expect(lines.find((line) => /\bgone\s/.test(line)) ?? "", `${cols} cols`).toMatch(/\? gone\b.*\bunknown\b/);
     }
     view.dispatch({ type: "drill", resource: "agent", name: "dev.halted", target: { host: snap.hosts[0]!.name, rig: "myrig", pod: "dev" } });
-    expect(renderScreen(view.get(), snap, { cols: 120, rows: 40 }).lines.join("\n")).toContain("agent dev.halted · stopped");
+    expect(renderScreen(view.get(), snap, { cols: 120, rows: 40 }).lines.join("\n")).toContain("agent dev.halted · ○ stopped");
   });
 });
 
@@ -895,20 +895,20 @@ describe("the summaries count seats of unknown activity apart from those needing
     return { rig, host };
   }
 
-  it("one seat asking and one unreadable seat read 1 need attention · 1 unknown, in the rig and host summaries", async () => {
+  it("one seat asking and one unreadable seat read 1 needs attention · 1 unknown, in the rig and host summaries", async () => {
     const snap = await mixSnap(true);
     for (const cols of [140, 100, 84]) {
       const { rig, host } = summaries(snap, cols);
-      expect(rig, `rig at ${cols}`).toContain("4 seats · 1 working · 1 need attention · 1 unknown · ");
-      expect(host, `host at ${cols}`).toContain("4 seats · 1 working · 1 need attention · 1 unknown · ");
+      expect(rig, `rig at ${cols}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
+      expect(host, `host at ${cols}`).toContain("4 seats · 1 working · 1 needs attention · 1 unknown · ");
     }
   });
 
   it("with no unreadable seat the summary has no unknown count", async () => {
     const { rig, host } = summaries(await mixSnap(false), 140);
-    expect(rig).toContain("3 seats · 1 working · 1 need attention · ");
+    expect(rig).toContain("3 seats · 1 working · 1 needs attention · ");
     expect(rig).not.toContain("unknown");
-    expect(host).toContain("3 seats · 1 working · 1 need attention · ");
+    expect(host).toContain("3 seats · 1 working · 1 needs attention · ");
     expect(host).not.toContain("unknown");
   });
 });
@@ -982,10 +982,10 @@ describe("the seat detail's activity line says what the seat's runtime hook says
     return { header: lines.find((line) => line.includes(`agent ${name} ·`)) ?? "", activity: lines.find((line) => /^\s+activity:/.test(line)) ?? "" };
   }
 
-  it("a seat waiting on a permission prompt reads needs_input in its header and activity line, with the hook named as the source", async () => {
+  it("a seat waiting on a permission prompt reads needs you in its header and activity line, with the hook named as the source", async () => {
     const out = await detail([{ logicalId: "dev.ask", canonicalSessionName: "dev-ask@myrig", agentActivity: hook, activityState: unarbitrated }], "dev.ask");
-    expect(out.header).toContain("needs_input");
-    expect(out.activity).toMatch(/activity:\s+needs_input \(runtime hook; the activity oracle has no evidence\)/);
+    expect(out.header).toContain("◐ needs you");
+    expect(out.activity).toMatch(/activity:\s+needs you \(runtime hook; the activity oracle has no evidence\)/);
   });
 
   it("an arbitrated state is shown as served; a hook that knows nothing either leaves unknown as unknown", async () => {

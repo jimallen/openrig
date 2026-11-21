@@ -61,7 +61,7 @@ describe("a rig's terminal seats are shown on its page, not dropped (workspaces-
   it("beside agent seats, a terminal seat is counted apart and never read as an agent (no activity is claimed for it)", async () => {
     const lines = await rigPage([agent, shell("shell1", "exited", "05e363bd4b7f2436f3815d20")], 160);
     const text = lines.join("\n");
-    expect(text).toMatch(/1 seats · 1 terminal seat · 1 working · 0 need attention/);
+    expect(text).toMatch(/1 seat · 1 terminal seat · 1 working · 0 need attention/);
     const at = lines.findIndex((l) => /┃\s+shell1\s+exited\s+terminal\s*$/.test(l));
     expect(at).toBeGreaterThan(0);
     expect(lines[at + 1]).toMatch(/attach:\s+hc attach -- s-05e363bd4b7f2436f3815d20/);
@@ -78,20 +78,20 @@ describe("a rig's terminal seats are shown on its page, not dropped (workspaces-
   it("the host page counts them and its seat table says the rig holds terminal seats, not that it has none", async () => {
     const lines = await rigPage([shell("shell1", "running", "05e363bd4b7f2436f3815d20"), shell("shell2", "running", "19fc094c69e23e11daac66ee")], 160, false, "host");
     const text = lines.join("\n");
-    expect(text).toMatch(/1 rigs · 0 seats · 2 terminal seats · 0 working/);
+    expect(text).toMatch(/1 rig · 0 seats · 2 terminal seats · 0 working/);
     expect(lines.some((l) => /ops-shells\s+—\s+\(2 terminals\)\s+running/.test(l))).toBe(true);
     expect(text).not.toContain("(no seats)");
   });
 
   it("the rig overview's shape counts them", async () => {
     const text = (await rigPage([agent, shell("shell1", "running", "05e363bd4b7f2436f3815d20")], 160, false, "overview")).join("\n");
-    expect(text).toMatch(/shape:\s+1 pods · 1 agents · 1 terminal seat/);
+    expect(text).toMatch(/shape:\s+1 pod · 1 seat · 1 terminal seat/);
   });
 
   it("a rig with no terminal seat shows no terminal section and the summary it had", async () => {
     const text = (await rigPage([agent], 160)).join("\n");
     expect(text).not.toMatch(/TERMINAL SEATS|terminal seat/);
-    expect(text).toMatch(/1 seats · 1 working · 0 need attention/);
+    expect(text).toMatch(/1 seat · 1 working · 0 need attention/);
   });
 });
 
@@ -104,6 +104,6 @@ describe("the summaries keep the terminal-seat count and the unknown count side 
     const rig = summary(await rigPage(nodes, 160));
     const host = summary(await rigPage(nodes, 160, false, "host"));
     expect(rig).toMatch(/2 seats · 1 terminal seat · 1 working · 0 need attention · 1 unknown · 0 open rows/);
-    expect(host).toMatch(/1 rigs · 2 seats · 1 terminal seat · 1 working · 0 need attention · 1 unknown · 0 open rows/);
+    expect(host).toMatch(/1 rig · 2 seats · 1 terminal seat · 1 working · 0 need attention · 1 unknown · 0 open rows/);
   });
 });

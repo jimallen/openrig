@@ -1,11 +1,12 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import type { TerminalOpenResult } from "../daemon-client.js";
+import { count } from "../words.js";
 
 export function terminalWindowNotice(view: string, result: TerminalOpenResult): string {
   return [
     `Terminal view requested: ${view}`,
-    `${result.opened.length} tiles prepared; ${result.absent.length} absent; ${result.degraded.length} degraded.`,
+    `${count(result.opened.length, "tile")} prepared; ${result.absent.length} absent; ${result.degraded.length} degraded.`,
     ...(result.error ? [result.error] : []),
     ...result.absent.map(member => `Absent: ${member.seat} — ${member.reason}`),
     ...result.degraded.map(member => `Skipped: ${member.seat} — ${member.reason}`),

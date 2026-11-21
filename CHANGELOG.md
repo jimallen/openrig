@@ -10,6 +10,15 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The TUI says states, evidence and counts in words, not the daemon's tokens (workspaces-m4z)
+
+- Symptom: the Explorer read `held-rig (attention_required)` where the rig table says `needs you`; a seat detail header read `agent verify.qa · needs_input`, its activity line `needs_input`, its reason `permission_prompt` and its signal `tmux_session · session_missing`; the rig OVERVIEW listed pods as `idle · needs_input` and `active`; counts read `1 seats`, `1 agents`, `1 rigs` and `1 need attention`.
+- Now a rig that needs a person reads `needs you` everywhere it appears (Explorer, host table and OVERVIEW, rig OVERVIEW, the GRAPH section rule, a spec's consumers, Connections); other rig states read as words (`running`, `recoverable`, `stopped`, `degraded`).
+- A seat's state reads in the rig table's words wherever it is printed: the detail header carries the table's mark (`◐ needs you`, `○ stopped`), and the activity line, the OVERVIEW pod rows and `seats running spec` read `needs you`, `working`, `idle`.
+- Evidence sources have names (`runtime hook`, `pane text`, `terminal activity`, `tmux session`, `external CLI`, `session registry`, `runner sidecar`), and reasons read with spaces (`permission prompt`, `session missing`).
+- Counts agree with their number (`1 seat`, `1 rig`, `1 pod · 1 member · 1 edge`, `1 needs attention`), and the pod OVERVIEW counts seats, as every other count does.
+- Unchanged: identifiers the operator copies into a command (queue items, transition ids), config keys, and seat names. The Feed's health line still shows the scope the daemon builds from ids, and the seat posture line is the daemon's prose (follow-up workspaces-9cx).
+
 ### A seat whose launch runner exited is told to start fresh, not to continue (workspaces-dln)
 
 - Symptom (measured by build-ux on a private daemon, release-7 e7d9e7394): a fresh launch whose runner exited at launch (its terminal gone) read `attention_required`, and its fix said "After resolving it in <seat>, run: rig seat continue <seat>". That command then refused `binding_changed`, because the context it delivers has no terminal to go into.

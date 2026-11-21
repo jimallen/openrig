@@ -1,4 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
+import { count, evidenceSourceWord, noun, plainWords, rigStateWord } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
@@ -215,6 +216,14 @@ function operationalState(status: string, motion: MotionCtx): { mark: string; wo
   return { mark: "?", word: "unknown" };
 }
 
+/** workspaces-m4z: text outside the animated tables reads a seat's state still: reduced motion, so the mark never spins. */
+const STILL: MotionCtx = { frame: "●", reduced: true, used: false, loading: false, unreachable: false, nowMs: 0 };
+
+/** workspaces-m4z: a seat state in the rig table's words (operationalState), for text that carries no mark of its own. */
+function seatStateWord(status: string): string {
+  return operationalState(status, STILL).word;
+}
+
 function queueFacts(snap: FleetSnapshot, session: string | null | undefined): { count: number; work: string; now: string } {
   if (!session) return { count: 0, work: "—", now: "—" };
   const sources: Array<["needs you" | "blocked" | "working" | "queued", FleetSnapshot["attention"]]> = [
@@ -350,13 +359,14 @@ function agentDetailLines(
   ];
   const runtimeLine: ContentLine = { text: rtSegs.map((segment) => segment.text).join(""), segs: rtSegs };
   const activityReason = agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? null;
+  const headerState = operationalState(agent.status, STILL);
   // workspaces-2dr: the daemon arbitrates activity only from evidence its rung inventory names (hooks for claude-code and codex; tmux
   // sampling otherwise), so a seat whose runtime hook says it needs input can arbitrate to unknown. The header and NEEDS YOU read the
   // hook (workspaces-neg); the activity line says what the hook says too, and names it as the source.
   const hookState = agent.activity?.signalState ?? null;
   const activityValue = agent.activity?.activity === "unknown" && hookState != null && hookState !== "unknown"
-    ? `${hookState} (runtime hook; the activity oracle has no evidence)`
-    : agent.activity?.activity ?? agent.status;
+    ? `${seatStateWord(hookState)} (runtime hook; the activity oracle has no evidence)`
+    : seatStateWord(agent.activity?.activity ?? agent.status);
   // workspaces-neg: the same fact the rig table's "needs you" reads (the served display needs-input, or the seat's own
   // runtime hook when the arbitrated count is not authoritative for its runtime), so the two never disagree.
   // The Feed also lists a seat whose table state ranks above needs-input (blocked, failed, attention), and never one stopped on purpose
@@ -374,12 +384,13 @@ function agentDetailLines(
     : tableNeedsYou
       ? wrapDetailValue("reason", agent.latestError ?? (agent.status === "attention_required" ? "the seat needs attention; no error served" : "the launch did not complete; no error served"), contentWidth)
     : waitingOnInput
-      ? wrapDetailValue("reason", agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? "input required; no reason served", contentWidth)
+      ? wrapDetailValue("reason", plainWords(agent.activity?.needsInput?.reason ?? agent.activity?.signalReason ?? "input required; no reason served"), contentWidth)
       : [fieldLine({ label: "state", value: "none on the served projections" })];
 
   return [
-    // workspaces-f4v review: the header names a blocked launch as the tables do ("✕ blocked"), not by its raw token.
-    ...detailPage({ text: `agent ${agent.name} · ${agent.status === "launch_blocked" ? "✕ blocked" : agent.status}` }, [
+    // workspaces-f4v review / workspaces-m4z: the header names the seat's state as the tables do (mark and word: "✕ blocked",
+    // "◐ needs you"), never by its raw token.
+    ...detailPage({ text: `agent ${agent.name} · ${headerState.mark} ${headerState.word}` }, [
       // workspaces-f4v: first, because it is why the seat is not working: the daemon's latestError, verbatim and in full.
       ...(agent.status === "launch_blocked" ? [{
         title: "LAUNCH · blocked",
@@ -412,9 +423,9 @@ function agentDetailLines(
           ...(toolValue ? wrapDetailValue("tool", toolValue, contentWidth) : []),
           // workspaces-9z6: the daemon's line, each of its times built from its own instant in the TUI's zone
           ...(agent.postureLine ? wrapDetailValue("posture", localPostureLine(agent.postureLine, agent.postureLineParts ?? null, { at: agent.postureAt, toolStartedAt: agent.postureToolStartedAt }, timeZone, nowMs), contentWidth) : []),
-          ...(activityReason ? wrapDetailValue("reason", activityReason, contentWidth) : []),
+          ...(activityReason ? wrapDetailValue("reason", plainWords(activityReason), contentWidth) : []),
           ...(agent.activity?.decidedBy ? wrapDetailValue("decided by", agent.activity.decidedBy, contentWidth) : []),
-          ...(agent.activity?.signalSource || agent.activity?.signalReason ? wrapDetailValue("signal", `${agent.activity.signalSource ?? "unknown"} · ${agent.activity.signalReason ?? "no reason"}`, contentWidth) : []),
+          ...(agent.activity?.signalSource || agent.activity?.signalReason ? wrapDetailValue("signal", `${agent.activity.signalSource ? evidenceSourceWord(agent.activity.signalSource) : "unknown"} · ${agent.activity.signalReason ? plainWords(agent.activity.signalReason) : "no reason"}`, contentWidth) : []),
           ...(agent.activity?.eventAt ? wrapDetailValue("changed", displayTime(agent.activity.eventAt, timeZone), contentWidth) : []),
         ],
       },
@@ -434,7 +445,7 @@ function agentDetailLines(
         lines: [
           ...queueSampleLines(snap, contentWidth),
           ...wrapDetailValue("depth", `${agent.assignedWorkCount == null && queueIncomplete(snap) ? `${assigned}+` : assigned} assigned · ${agent.pendingWorkCount == null && queueIncomplete(snap) ? `${pending}+` : pending} pending · ${agent.inProgressWorkCount == null && queueIncomplete(snap) ? `${inProgress}+` : inProgress} in progress · ${agent.blockedWorkCount == null && queueIncomplete(snap) ? `${blocked}+` : blocked} blocked`, contentWidth),
-          ...(agent.assignedWorkCount == null ? wrapDetailValue("basis", `${visibleAssigned} rows visible in bounded list reads; complete count not served`, contentWidth) : []),
+          ...(agent.assignedWorkCount == null ? wrapDetailValue("basis", `${count(visibleAssigned, "row")} visible in bounded list reads; complete count not served`, contentWidth) : []),
         ],
       },
       { title: `UP NEXT · ${pending}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
@@ -775,14 +786,14 @@ function instanceContentLines(
           fields: [
             { label: "identity", value: host.name },
             { label: "transport", value: host.id ?? "local" },
-            { label: "shape", value: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · seat inventory incomplete` : `${host.rigs.length} rigs · ${host.rigs.reduce((n, rig) => n + rig.pods.reduce((m, pod) => m + pod.agents.length, 0), 0)} seats${terminalCount(host.rigs)}` },
+            { label: "shape", value: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · seat inventory incomplete` : `${count(host.rigs.length, "rig")} · ${count(host.rigs.reduce((n, rig) => n + rig.pods.reduce((m, pod) => m + pod.agents.length, 0), 0), "seat")}${terminalCount(host.rigs)}` },
           ],
         },
         {
           title: "rigs",
           lines: host.rigs.length > 0
             ? host.rigs.map((rig) => listItem(
-                alignedRow([[rig.name, 20], [rig.lifecycleState ?? "unknown", 20], [rig.inventoryUnavailable ? "inventory unavailable" : `${rig.pods.length} pods · ${rig.pods.reduce((n, pod) => n + pod.agents.length, 0)} seats${terminalCount([rig])}`, 24]]),
+                alignedRow([[rig.name, 20], [rigStateWord(rig.lifecycleState ?? "unknown"), 20], [rig.inventoryUnavailable ? "inventory unavailable" : `${count(rig.pods.length, "pod")} · ${count(rig.pods.reduce((n, pod) => n + pod.agents.length, 0), "seat")}${terminalCount([rig])}`, 24]]),
                 { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } },
               ))
             : [{ text: "  (no local rigs served — proven empty)" }],
@@ -792,7 +803,7 @@ function instanceContentLines(
   }
   if (state.viewTab === "graph") {
     for (const rig of host.rigs) {
-      lines.push({ text: "" }, sectionRule(`rig ${rig.name} · ${rig.lifecycleState ?? "unknown"}`, contentWidth));
+      lines.push({ text: "" }, sectionRule(`rig ${rig.name} · ${rigStateWord(rig.lifecycleState ?? "unknown")}`, contentWidth));
       if (!rig.graph) {
         if (motion.loading) {
           if (!motion.reduced) motion.used = true;
@@ -841,7 +852,7 @@ function instanceContentLines(
     const rigAction: Action = { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } };
     if (agents.length === 0) {
       lines.push({
-        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : rig.terminals?.length ? `(${rig.terminals.length} ${rig.terminals.length === 1 ? "terminal" : "terminals"})` : "(no seats)", status: rig.lifecycleState ?? "unknown" }),
+        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : rig.terminals?.length ? `(${rig.terminals.length} ${rig.terminals.length === 1 ? "terminal" : "terminals"})` : "(no seats)", status: rigStateWord(rig.lifecycleState ?? "unknown") }),
         action: rigAction,
       });
       continue;
@@ -878,7 +889,7 @@ function instanceContentLines(
     }
   }
   // workspaces-fr2: wrapped, not clipped, so every count stays readable on a narrow pane.
-  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${host.rigs.length} rigs · inventory incomplete · ${seatCount} seats read` : `${host.rigs.length} rigs · ${seatCount} seats${terminalCount(host.rigs)} · ${workingCount} working · ${attentionCount} need attention · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` }], contentWidth));
+  lines.push({ text: "" }, ...wrapDetailLines([{ text: host.rigs.some(r => r.inventoryUnavailable) ? `${count(host.rigs.length, "rig")} · inventory incomplete · ${count(seatCount, "seat")} read` : `${count(host.rigs.length, "rig")} · ${count(seatCount, "seat")}${terminalCount(host.rigs)} · ${workingCount} working · ${attentionCount} ${noun(attentionCount, "needs", "need")} attention · ${unknownCount > 0 ? `${unknownCount} unknown · ` : ""}${openCount}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openCount, "row")}` }], contentWidth));
   lines.push(...recentLines(snap, scope, contentWidth, false, state.timeZone));
   return lines;
 }
@@ -913,7 +924,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
             seats.length === 0
               ? [{ text: "  (no seats currently run it)" }]
               : seats.map((seat) =>
-                  listItem(`${seat.agent.name}  ·  ${seat.rig.name} / ${seat.pod.name}  ·  ${seat.agent.status}`, {
+                  listItem(`${seat.agent.name}  ·  ${seat.rig.name} / ${seat.pod.name}  ·  ${seatStateWord(seat.agent.status)}`, {
                     type: "drill",
                     resource: "agent",
                     name: seat.agent.name,
@@ -1033,15 +1044,15 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
             title: "rig",
             fields: [
               { label: "host", value: host.name },
-              { label: "shape", value: `${rig.pods.length} pods · ${all.length} agents${terminalCount([rig])}` },
-              ...(rig.lifecycleState ? [{ label: "state", value: rig.lifecycleState }] : []),
+              { label: "shape", value: `${count(rig.pods.length, "pod")} · ${count(all.length, "seat")}${terminalCount([rig])}` },
+              ...(rig.lifecycleState ? [{ label: "state", value: rigStateWord(rig.lifecycleState) }] : []),
             ],
           },
           {
             title: "pods",
             lines: rig.pods.map((pod) =>
               listItem(
-                alignedRow([[pod.name, 14], [`${pod.agents.length} agents`, 10], [pod.agents.map((a) => a.status).filter((s, i, arr) => arr.indexOf(s) === i).join(" · "), 40]]),
+                alignedRow([[pod.name, 14], [count(pod.agents.length, "seat"), 10], [pod.agents.map((a) => seatStateWord(a.status)).filter((s, i, arr) => arr.indexOf(s) === i).join(" · "), 40]]),
                 { type: "drill", resource: "pod", name: pod.name, target: { host: host.name, rig: rig.name } },
               ),
             ),
@@ -1118,7 +1129,8 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     const terminals = (rig.terminals ?? [])
       .filter((t) => !podFilter || t.pod === podFilter)
       .filter((t) => !state.filter || t.name.includes(state.filter) || t.pod.includes(state.filter));
-    lines.push({ text: `${rows.length} seats${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attention} need attention · ${unknown > 0 ? `${unknown} unknown · ` : ""}${rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0)}${queueIncomplete(snap) ? "+ sampled" : ""} open rows` });
+    const openRows = rows.reduce((n, agent) => n + queueFacts(snap, agent.session).count, 0);
+    lines.push({ text: `${count(rows.length, "seat")}${terminalCount([{ ...rig, terminals }])} · ${working} working · ${attention} ${noun(attention, "needs", "need")} attention · ${unknown > 0 ? `${unknown} unknown · ` : ""}${openRows}${queueIncomplete(snap) ? "+ sampled" : ""} open ${noun(openRows, "row")}` });
     if (terminals.length) {
       lines.push({ text: "" }, { text: `TERMINAL SEATS · ${terminals.length} · shells, not agents: no activity, context or queue is read` });
       for (const t of terminals) {
@@ -1178,7 +1190,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       lines.push(sectionRule("Observed consumers · open for effective runtime/configuration", contentWidth));
       for (const consumer of spec.consumers ?? []) {
         const resource = consumer.agent ? "agent" : "rig";
-        lines.push(listItem(`${consumer.agent ?? consumer.rig} · ${consumer.status ?? "unknown"}${consumer.runtime ? ` · ${consumer.runtime}` : ""}${consumer.model ? ` · ${consumer.model}` : ""}`, { type: "drill", resource, name: consumer.agent ?? consumer.rig, target: { host: consumer.host, rig: consumer.rig } }));
+        lines.push(listItem(`${consumer.agent ?? consumer.rig} · ${consumer.agent ? seatStateWord(consumer.status ?? "unknown") : rigStateWord(consumer.status ?? "unknown")}${consumer.runtime ? ` · ${consumer.runtime}` : ""}${consumer.model ? ` · ${consumer.model}` : ""}`, { type: "drill", resource, name: consumer.agent ?? consumer.rig, target: { host: consumer.host, rig: consumer.rig } }));
       }
       if (spec.consumers && !spec.consumers.length) lines.push({ text: "  No consumers observed in the available local inventory (remote seats are not enumerated)." });
       if (spec.consumers === undefined) lines.push({ text: "  Consumer projection unavailable." });
@@ -1191,7 +1203,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
           const nodes = spec.graph?.nodes ?? [];
           const graphEdges = spec.graph?.edges ?? [];
           const NODE_COLS: Array<[string, number]> = [["NODE", 16], ["LABEL", 24], ["POD", 12], ["RUNTIME", 14]];
-          lines.push(fieldLine({ label: "shape", value: `${nodes.length} nodes · ${graphEdges.length} edges` }));
+          lines.push(fieldLine({ label: "shape", value: `${count(nodes.length, "node")} · ${count(graphEdges.length, "edge")}` }));
           lines.push({ text: "" });
           if (nodes.length === 0) {
             lines.push({ text: "  (topology projection is empty)" });
@@ -1219,7 +1231,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
             {
               fields: [
                 ...(spec.format ? [{ label: "format", value: spec.format.replace("_", "-") }] : []),
-                { label: "shape", value: `${spec.pods?.length ?? 0} pods · ${members} members · ${edges} edges` },
+                { label: "shape", value: `${count(spec.pods?.length ?? 0, "pod")} · ${count(members, "member")} · ${count(edges, "edge")}` },
               ],
             },
             ...(spec.pods ?? []).map((pod) => ({
@@ -1320,9 +1332,9 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
     if (spec) {
       lines.push({ text: `${spec.name} · ${spec.kind} · ${sourceProvenance(spec)}` });
       lines.push({ text: "" }, { text: spec.description?.trim() || "Purpose not declared in the available source." });
-      if (spec.kind === "rig") lines.push(fieldLine({ label: "contents", value: `${spec.pods?.length ?? 0} pods · ${spec.pods?.reduce((n, p) => n + p.members.length, 0) ?? spec.legacyNodes?.length ?? 0} members · ${spec.agentRefs?.join(", ") || "no member references served"}` }));
-      else if (spec.kind === "agent") lines.push(fieldLine({ label: "contents", value: `${spec.runtime ?? "runtime not declared"} · ${(spec.skills ?? []).length} skills · ${(spec.startupFiles ?? []).length} startup files` }));
-      else lines.push(fieldLine({ label: "contents", value: `${spec.rolesCount ?? "unknown"} roles · ${spec.stepsCount ?? "unknown"} steps` }));
+      if (spec.kind === "rig") lines.push(fieldLine({ label: "contents", value: `${count(spec.pods?.length ?? 0, "pod")} · ${count(spec.pods?.reduce((n, p) => n + p.members.length, 0) ?? spec.legacyNodes?.length ?? 0, "member")} · ${spec.agentRefs?.join(", ") || "no member references served"}` }));
+      else if (spec.kind === "agent") lines.push(fieldLine({ label: "contents", value: `${spec.runtime ?? "runtime not declared"} · ${count((spec.skills ?? []).length, "skill")} · ${count((spec.startupFiles ?? []).length, "startup file")}` }));
+      else lines.push(fieldLine({ label: "contents", value: `${spec.rolesCount == null ? "unknown roles" : count(spec.rolesCount, "role")} · ${spec.stepsCount == null ? "unknown steps" : count(spec.stepsCount, "step")}` }));
       lines.push({ text: "" }, listItem("Read details · Enter", { type: "drill", resource: "spec", name: spec.name, specKind: spec.kind }), ...specSourceLines(spec, snap));
       if (spec.sourceUnavailable) lines.push({ text: `Source unavailable: ${spec.sourceUnavailable}` });
     } else {

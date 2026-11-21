@@ -2,6 +2,7 @@
 import { posix as path } from "node:path";
 import { fieldLine, listItem, wrapDetailLines, type ContentLine } from "./detail.js";
 import type { Action } from "./types.js";
+import { count, noun } from "./words.js";
 
 export interface FileTarget { root: string; path: string; anchor?: string }
 export interface FileRoot { name: string; path: string }
@@ -59,8 +60,8 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
   if ("error" in result) return wrapDetailLines([...lines, { text: `Cannot read: ${result.error}` }, { text: result.message ?? "Reader unavailable" }], width);
   lines.push(fieldLine({ label: "source", value: result.absolutePath }),
     { text: `Read from disk · modified ${result.mtime}` },
-    { text: `${result.totalBytes} bytes · SHA-256 ${result.contentHash}` },
-    { text: result.truncated ? `TRUNCATED at ${result.truncatedAtBytes} bytes of ${result.totalBytes}; incomplete content.` : "Complete file read · refresh reads disk again" });
+    { text: `${count(result.totalBytes, "byte")} · SHA-256 ${result.contentHash}` },
+    { text: result.truncated ? `TRUNCATED at ${result.truncatedAtBytes} ${noun(result.truncatedAtBytes ?? 0, "byte")} of ${result.totalBytes}; incomplete content.` : "Complete file read · refresh reads disk again" });
   if (result.binary || /\x00/.test(result.content)) return wrapDetailLines([...lines, { text: "Binary / non-UTF-8 file; text is not displayed." }], width);
   const sourceRows = result.content.split(/\r\n|\r|\n/);
   let start = 0;

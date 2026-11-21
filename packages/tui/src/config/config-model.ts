@@ -1,5 +1,6 @@
 import { fieldLine, sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { FleetSnapshot, ViewState } from "../types.js";
+import { count } from "../words.js";
 
 export interface ConfigEntry {
   key: string;
@@ -230,7 +231,7 @@ function configContentLines(state: ViewState, snap: FleetSnapshot, width: number
     { text: "Guidance only; verification contacts Slack explicitly." },
   ], width));
   if (category === "display") lines.push(...wrapDetailLines([{ text: `Client timezone: ${state.timeZone} (selected at TUI start)` }], width));
-  lines.push({ text: `${entries.length} settings${state.filter ? ` matching “${state.filter}”` : ""} · Enter opens full value/source` }, { text: "" });
+  lines.push({ text: `${count(entries.length, "setting")}${state.filter ? ` matching “${state.filter}”` : ""} · Enter opens full value/source` }, { text: "" });
   lines.push({ text: "  SETTING / VALUE / SOURCE · env > file > default" });
   lines.push(...configListLines(entries, width).map((line, i) => ({ ...line, action: { type: "config-setting" as const, key: entries[i]!.key } })));
   if (!entries.length) lines.push({ text: "No matching settings. Escape clears search." });

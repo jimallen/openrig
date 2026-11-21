@@ -97,7 +97,7 @@ describe("CONFIG in the normal TUI journey", () => {
     view.dispatch(parseCommand("/workspace.root"));
     const list = view.get();
     let screen = draw(cols, rows);
-    expect(screen.lines.join("\n")).toContain("1 settings");
+    expect(screen.lines.join("\n")).toContain("1 setting matching");
     key("enter", screen);
     expect(view.get().configKey).toBe("workspace.root");
     const seen: string[] = [];

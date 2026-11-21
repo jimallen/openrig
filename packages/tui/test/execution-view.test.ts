@@ -651,7 +651,7 @@ describe("attributed proof provenance in the ordinary execution path", () => {
 
   it("an accepted outcome declared closed counts as an outcome, not as declared done", () => {
     const body = text(executionContentLines(judged(), executionScopes(1, () => "closed"), [], null, 100));
-    expect(body).toContain("1/1 outcomes complete");
+    expect(body).toContain("1/1 outcome complete");
     expect(body).not.toMatch(/\d+ declared done/);
   });
 
