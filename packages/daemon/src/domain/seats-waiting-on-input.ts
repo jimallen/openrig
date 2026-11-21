@@ -12,8 +12,10 @@ import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js
 export interface SeatWaitingOnInput {
   /** The seat's state as the rig table ranks it (verify-screen F1, CoS ruling: the Feed agrees with the table). A state the table
    *  ranks above needs-input wins, whatever the runtime reports: "failed" (startupStatus failed), "launch-blocked" (a launch held
-   *  short of ready, workspaces-f4v), "attention-required" (lifecycle attention_required, or an identity verdict that downranks it). */
-  kind: "needs-input" | "failed" | "launch-blocked" | "attention-required";
+   *  short of ready, workspaces-f4v), "attention-required" (lifecycle attention_required, or an identity verdict that downranks it),
+   *  "held" (a non-running seat the daemon deliberately held, `heldReason` from a node.held event, workspaces-5pis — the rig
+   *  attention count already counts it, seatNeedsAttention, so the Feed must list it too). */
+  kind: "needs-input" | "failed" | "launch-blocked" | "attention-required" | "held";
   /** The daemon's latest launch error, verbatim (cause and fix); null when none was recorded or the kind is needs-input. */
   latestError: string | null;
   nodeId: string;
@@ -66,12 +68,14 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
 
 /** The rig table's states that rank above needs-input, in its order (tui hydrate toAgentRow's status): a seat stopped on purpose
  *  (workspaces-7nh) reads "stopped", and one whose session is confirmed missing and detached reads "detached"; neither has anything
- *  to answer, so neither is listed. Then failed, launch-blocked, attention. */
+ *  to answer, so neither is listed. Then failed, launch-blocked, attention, and last (above needs-input) held. */
 function tableStateAboveNeedsInput(seat: NodeInventoryEntry):
-  | "not-listed" | { kind: "failed" | "launch-blocked" | "attention-required"; reason: string; decidedBy: string } | null {
+  | "not-listed" | { kind: "failed" | "launch-blocked" | "attention-required" | "held"; reason: string; decidedBy: string } | null {
   if (seat.intentionallyStopped === true) return "not-listed";
   const verdict = seat.identityVerdict ?? null;
-  if (identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") return "not-listed";
+  // A held seat is never dropped as detached: `heldReason` is why the daemon holds it, which the human must act on (it is
+  // non-running, so its session can read missing/detached); it is listed below as "held". Only a non-held detached seat is dropped.
+  if (seat.heldReason == null && identityVerdictConfirmsSessionMissing(verdict) && seat.sessionStatus === "detached" && seat.lifecycleState !== "attention_required") return "not-listed";
   if (seat.startupStatus === "failed") return { kind: "failed", reason: "the launch failed", decidedBy: "the seat's startup status (failed)" };
   if (seat.startupStatus === "attention_required") return { kind: "launch-blocked", reason: "the launch did not complete", decidedBy: "the seat's startup status (attention_required)" };
   const downranked = verdict?.verdict === "mismatch" || (verdict?.verdict === "pane_missing" && verdict.reason !== "session_missing");
@@ -80,5 +84,8 @@ function tableStateAboveNeedsInput(seat: NodeInventoryEntry):
       ? { kind: "attention-required", reason: `its identity check reads ${verdict.verdict} (${verdict.reason ?? "no reason recorded"})`, decidedBy: "the seat's identity verdict" }
       : { kind: "attention-required", reason: "its lifecycle state is attention_required", decidedBy: "the seat's lifecycle state (attention_required)" };
   }
+  // Held ranks below the failure states (the rig table's order: failed/launch-blocked/attention outrank held) but above needs-input;
+  // a held seat and a launch failure do not co-occur (held needs an unsuperseded node.held event; a failure has no supervening hold).
+  if (seat.heldReason != null) return { kind: "held", reason: seat.heldReason, decidedBy: "the seat's held reason (a node.held event)" };
   return null;
 }

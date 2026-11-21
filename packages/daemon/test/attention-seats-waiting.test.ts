@@ -245,4 +245,52 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(seatItems(read)).toEqual([]);
     expect(read.sources.find((s) => s.source === "seats")?.state).toBe("unavailable");
   });
+
+  function hold(s: { rigId: string; nodeId: string }, reason: string): void {
+    db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.held', ?)")
+      .run(s.rigId, s.nodeId, JSON.stringify({ type: "node.held", reason }));
+  }
+
+  it("5pis: a held seat (node.held, non-running) is listed as held with its reason, the row the table counts but the Feed dropped", async () => {
+    const held = seat("acme-team", "lab.research", "exited");
+    hold(held, "waiting for operator");
+    expect(getNodeInventory(db, held.rigId).find((n) => n.nodeId === held.nodeId)?.heldReason, "premise: the daemon serves the held reason").toBe("waiting for operator");
+    const read = await app()();
+    const items = seatItems(read);
+    expect(items.map((i) => [i.id, i.urgency, i.summary])).toEqual([[`seat:${held.nodeId}`, "held", "lab-research@acme-team is held: waiting for operator"]]);
+    expect(seatsSourceAvailable(read)).toBe(true);
+    const lines = (await app()(`seat:${held.nodeId}`)).detail?.lines.join("\n") ?? "";
+    expect(lines).toContain("State: waiting for operator");
+    expect(lines).toContain("Inspect: rig capture lab-research@acme-team");
+  });
+
+  it("5pis: a held seat whose session is also confirmed missing (detached) is still listed as held, not dropped as detached", async () => {
+    const held = seat("acme-team", "lab.research");
+    verdict(held, "pane_missing", "session_missing");
+    hold(held, "waiting for operator");
+    const node = getNodeInventory(db, held.rigId).find((n) => n.nodeId === held.nodeId);
+    expect([node?.sessionStatus, node?.heldReason], "premise: detached AND held at once").toEqual(["detached", "waiting for operator"]);
+    const items = seatItems(await app()());
+    expect(items.map((i) => [i.id, i.urgency])).toEqual([[`seat:${held.nodeId}`, "held"]]);
+  });
+
+  it("5pis: a seat stopped on purpose ranks above held (the table's order): a held-and-stopped seat is not listed", async () => {
+    const stopped = seat("acme-team", "lab.research", "exited");
+    db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE node_id = ?").run(stopped.nodeId);
+    hold(stopped, "waiting for operator");
+    const node = getNodeInventory(db, stopped.rigId).find((n) => n.nodeId === stopped.nodeId);
+    expect([node?.intentionallyStopped, node?.heldReason], "premise: stopped and held at once").toEqual([true, "waiting for operator"]);
+    const read = await app()();
+    expect(seatItems(read)).toEqual([]);
+    expect(seatsSourceAvailable(read)).toBe(true);
+  });
+
+  it("5pis: the Feed and the rig attention count agree on a held seat (seatNeedsAttention already counts heldReason)", async () => {
+    const held = seat("acme-team", "lab.research", "exited");
+    hold(held, "waiting for operator");
+    const feed = seatItems(await app()()).length;
+    const ps = new PsProjectionService({ db, agentActivity: store }).getEntries();
+    expect(feed).toBe(1);
+    expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
+  });
 });
