@@ -66,6 +66,18 @@ export function launchNodeNotice(agent: string, result: LaunchNodeResult): strin
   return [notice, ...(result.warnings ?? [])].join("\n");
 }
 
+/** workspaces-yl3: a request that never got an answer, in words, with the underlying cause (Node's fetch rejects with
+ * "fetch failed" and keeps the reason, e.g. "connect ECONNREFUSED 127.0.0.1:7433", in error.cause). */
+export function networkFailureWords(error: unknown): string {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause as Error & { code?: string } : undefined;
+  const what = error instanceof Error && error.name === "TimeoutError" ? "no answer within 5 seconds"
+    : cause?.code === "ECONNREFUSED" ? "connection refused"
+    : cause?.code === "ENOTFOUND" ? "hostname not found"
+    : "no answer";
+  const detail = cause?.message ?? (error instanceof Error ? error.message : String(error));
+  return `${what} (${detail})`;
+}
+
 export class DaemonClient {
   readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
@@ -115,7 +127,13 @@ export class DaemonClient {
   }
 
   private async get(route: string, fetchImpl = this.fetchImpl): Promise<unknown> {
-    const res = await fetchImpl(`${this.baseUrl}${route}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
+    let res: Response;
+    try {
+      res = await fetchImpl(`${this.baseUrl}${route}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
+    } catch (error) {
+      // workspaces-yl3: fetch's own message is only "fetch failed"; the address read and the cause go with it.
+      throw new Error(`daemon read failed: GET ${this.baseUrl}${route}: ${networkFailureWords(error)}`, { cause: error });
+    }
     if (!res.ok) {
       const parsed = await res.json().catch(() => null);
       const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";

@@ -80,7 +80,7 @@ export class StartupController {
         const probe = await probeCrashCart(this.deps.probe);
         const readError = error instanceof Error ? error.message : String(error);
         this.state.probe = probe;
-        this.state.detail = [readError, probe.unavailable ?? JSON.stringify(probe.daemonEvidence ?? {})].join("\n");
+        this.state.detail = unreachableDetail(readError, probe);
         if (probe.daemonState === "down" && !probe.unavailable) {
           this.state.connection = "down";
           this.state.page = "down";
@@ -263,6 +263,18 @@ function intendedActionWords(action: string): string {
   return INTENDED_ACTION_WORDS[action] ?? action.replaceAll("-", " ");
 }
 
+/** workspaces-yl3: why the startup read failed, in words: the read's error (it names the address and the cause) and the
+ * crash cart's verdict. An absent verdict is said, never printed as "{}". */
+function unreachableDetail(readError: string, probe: CrashCartRenderOpts): string {
+  const evidence = probe.daemonEvidence;
+  const verdict = probe.unavailable ? `Crash cart: ${probe.unavailable}`
+    : probe.daemonState === "down" ? "Crash cart: the daemon is stopped."
+    : probe.daemonState === "unverified" && evidence
+      ? `Crash cart: the daemon could not be verified · pid ${evidence.pidState} · probe ${evidence.probeResult} · signal ${evidence.failedSignal}`
+      : "Crash cart: the daemon answered its recovery probe.";
+  return [readError, verdict].join("\n");
+}
+
 export function startupLines(s: StartupState, timeZone?: string): Array<{ text: string; action?: Action }> {
   const button = (text: string, key: string) => ({ text, action: { type: "startup" as const, key } });
   const lines: Array<{ text: string; action?: Action }> = [
@@ -307,6 +319,6 @@ export function startupLines(s: StartupState, timeZone?: string): Array<{ text: 
       button("y  Confirm this fresh start", "y"), button("Esc  Decline; leave stopped", "escape"));
   }
   lines.push(button("r  Refresh actual state", "r"), button("d  Diagnostic details", "d"), button("Esc  Back / decline", "escape"), { text: "↑↓ choose · q quit · S opens startup from ordinary work" });
-  if (s.expanded) lines.push({ text: "" }, { text: `Instance: ${s.home}` }, { text: s.detail || JSON.stringify(s.rig?.seats[s.selected] ?? s.probe ?? {}) });
+  if (s.expanded) lines.push({ text: "" }, { text: `Instance: ${s.home}` }, { text: s.detail || (s.rig?.seats[s.selected] ?? s.probe ? JSON.stringify(s.rig?.seats[s.selected] ?? s.probe) : "No diagnostic details were served.") });
   return lines;
 }
