@@ -122,6 +122,9 @@ for (const runtime of ["pi", "omp"] as const) {
       f.reg.updateStatus(f.successorId, "exited");
       const restored = f.reg.registerSession(f.nodeId, SEAT, "initial", RESTORED_GEN);
       f.reg.updateStatus(restored.id, "running");
+      // workspaces-mo3k: the restore's launch is not a fork, so it clears the fork's 'forked' before the harness starts; the
+      // runner's first post can land before that launch records 'resumed', so it meets the cleared column.
+      new RigRepository(f.db).recordNodeContinuityOutcome(f.nodeId, null);
       expect((await f.post(files.own, RESTORED_GEN)).body).toMatchObject({ ok: true, tokenPersisted: true });
       expect(f.rows().find((r) => r.id === restored.id)!.resume_token).toBe(files.own);
     });
