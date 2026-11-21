@@ -46,11 +46,11 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
 async function scopes(...scoped: HealthScope[]): Promise<string[]> {
   const queue = new QueueRepository(db, new EventBus(db));
   const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${i}`)) }]);
-  const app = new Hono();
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("queueRepo" as never, queue as never);
-    c.set("healthProjection" as never, service as never);
-    c.set("settingsStore" as never, { resolveOne: () => ({ value: "/nonexistent-9cx-workspace/workspace.yaml" }) } as never);
+    c.set("queueRepo", queue);
+    c.set("healthProjection", service);
+    c.set("settingsStore", { resolveOne: () => ({ value: "/nonexistent-9cx-workspace/workspace.yaml" }) });
     await next();
   });
   app.route("/api/attention", attentionRoutes());
