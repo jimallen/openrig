@@ -1,24 +1,18 @@
 // workspaces-7c2 (CoS ruling A-scoped): production reaches git and the tree for the catalog git judgement only through the
 // CatalogGitReads port, wired with the adapter at startup.ts and in the CLI. The domain keeps one optional fallback, for tests only
-// (TEST_ONLY_FALLBACK_CATALOG_GIT_READS in skill-catalog.ts), so this census is what keeps production on the port: every call in
-// packages/daemon/src and packages/cli/src to a function that judges the catalog's git directory, or forwards to one, must carry
-// the port, and so must the composition root's constructions. Parsed with the compiler, not grepped, so a call split over lines or
-// built from a variable is read whole.
+// (TEST_ONLY_FALLBACK_CATALOG_GIT_READS in skill-catalog.ts), so this census is what keeps production on the port. It reads the syntax
+// tree (helpers/catalog-git-port-census.ts): the threat line is ordinary code that forgets or loses the port (a missing property,
+// a comment in its place, an alias, a spread that does not carry it); deliberate evasion of the census is out of scope.
+// verify-sec's FAIL at 529d143fe: the first census matched raw text, so a comment passed and an alias went unseen. The fixtures
+// below are one negative per form, each beside the positive it must not be confused with.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { funnelCarries, portCensus } from "./helpers/catalog-git-port-census.js";
 
 const PACKAGES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ROOTS = [path.join(PACKAGES, "daemon", "src"), path.join(PACKAGES, "cli", "src")];
-
-/** Calls that judge the catalog's git directory, or pass a context down to one that does. */
-const CALLS = new Set(["resolveSkillLoadout", "resolveNodeConfig", "rigPreflight", "preflightValidatedSpec", "catalogGitProblem", "catalogGitDirs", "judgeCatalogGit"]);
-/** The composition root's constructions whose deps carry the port to those calls. */
-const CONSTRUCTIONS = new Set(["PodRigInstantiator", "HostReadinessService"]);
-/** The port, by name; or the instantiator's funnel, which returns it (pinned below). */
-const CARRIES_PORT = /\bcatalogGitReads\b|\bcatalogJudge\b/;
 
 function sourceFiles(dir: string): string[] {
   const out: string[] = [];
@@ -30,54 +24,15 @@ function sourceFiles(dir: string): string[] {
   return out;
 }
 
-function calleeName(expr: ts.Expression): string | undefined {
-  if (ts.isIdentifier(expr)) return expr.text;
-  if (ts.isPropertyAccessExpression(expr)) return expr.name.text;
-  return undefined;
-}
-
-interface Site { file: string; line: number; callee: string; construction: boolean; text: string }
-
-/** Every target call and construction, with the text of its arguments; an identifier argument also brings the initializer of each
- *  variable of that name declared in the same file (`const ctx = {...}; resolveNodeConfig(ctx)`). */
-function census(): { files: number; sites: Site[] } {
-  const sites: Site[] = [];
-  const files = ROOTS.flatMap(sourceFiles);
-  for (const file of files) {
-    const text = readFileSync(file, "utf8");
-    const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
-    const initializers = new Map<string, string[]>();
-    const collect = (node: ts.Node): void => {
-      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer) {
-        initializers.set(node.name.text, [...(initializers.get(node.name.text) ?? []), node.initializer.getText(sf)]);
-      }
-      ts.forEachChild(node, collect);
-    };
-    collect(sf);
-    const visit = (node: ts.Node): void => {
-      const isCall = ts.isCallExpression(node);
-      if (isCall || ts.isNewExpression(node)) {
-        const callee = calleeName(node.expression);
-        const construction = !isCall;
-        if (callee && (construction ? CONSTRUCTIONS.has(callee) : CALLS.has(callee))) {
-          const args = node.arguments ?? ts.factory.createNodeArray();
-          const parts = args.map((a) => ts.isIdentifier(a) ? [a.text, ...(initializers.get(a.text) ?? [])].join("\n") : a.getText(sf));
-          sites.push({ file: path.relative(PACKAGES, file), line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1, callee, construction, text: parts.join("\n") });
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sf);
-  }
-  return { files: files.length, sites };
-}
-
-const { files, sites } = census();
+const files = ROOTS.flatMap(sourceFiles);
+const production = portCensus(files.map((f) => ({ name: path.relative(PACKAGES, f), text: readFileSync(f, "utf8") })));
+const one = (text: string) => portCensus([{ name: "fixture.ts", text }]);
+const whys = (text: string) => one(text).violations.map((v) => `${v.name}: ${v.why}`);
 
 describe("the catalog git judgement's port reaches every production call (workspaces-7c2)", () => {
   it("population: the census reads both packages and finds every known caller", () => {
-    expect(files).toBeGreaterThan(500);
-    const where = new Set(sites.map((s) => `${s.file} ${s.callee}`));
+    expect(files.length).toBeGreaterThan(500);
+    const where = new Set(production.sites.map((s) => `${s.file} ${s.name}`));
     for (const known of [
       "cli/src/commands/skill.ts resolveSkillLoadout", "cli/src/commands/context.ts resolveSkillLoadout",
       "daemon/src/domain/profile-resolver.ts catalogGitProblem", "daemon/src/domain/profile-resolver.ts resolveSkillLoadout",
@@ -88,25 +43,89 @@ describe("the catalog git judgement's port reaches every production call (worksp
     ]) expect(where, known).toContain(known);
   });
 
-  it("every call into the judgement, and every call that forwards to one, carries the port", () => {
-    const missing = sites.filter((s) => !s.construction && !CARRIES_PORT.test(s.text)).map((s) => `${s.file}:${s.line} ${s.callee}`);
-    expect(missing).toEqual([]);
-  });
-
-  it("the composition root hands the adapter to the instantiator and to host readiness by name", () => {
-    const built = sites.filter((s) => s.construction);
-    expect(built.map((s) => `${s.file} ${s.callee}`).sort()).toEqual(["daemon/src/startup.ts HostReadinessService", "daemon/src/startup.ts PodRigInstantiator"]);
-    for (const s of built) expect(s.text, `${s.file}:${s.line}`).toMatch(/\bcatalogGitReads:\s*NODE_CATALOG_GIT_READS\b/);
+  it("every production call carries the port, and no guarded function is reached other than by a direct call", () => {
+    expect(production.violations.map((v) => `${v.file}:${v.line} ${v.name}: ${v.why}`)).toEqual([]);
   });
 
   it("the instantiator's funnel, catalogJudge(), returns the port it was given", () => {
-    const src = readFileSync(path.join(PACKAGES, "daemon/src/domain/rigspec-instantiator.ts"), "utf8");
-    const body = /\n {2}catalogJudge\(\)[^\n]*\{\n([\s\S]*?)\n {2}\}\n/.exec(src)?.[1] ?? "";
-    expect(body).toMatch(/catalogGitReads: this\.deps\.catalogGitReads/);
+    expect(funnelCarries(readFileSync(path.join(PACKAGES, "daemon/src/domain/rigspec-instantiator.ts"), "utf8"))).toBe(true);
+    expect(funnelCarries("class P { catalogJudge() { return { openrigHome: this.deps.openrigHome }; } }")).toBe(false);
   });
 
   it("the test-only fallback is named nowhere in production but where the domain declares it", () => {
-    const naming = ROOTS.flatMap(sourceFiles).filter((f) => readFileSync(f, "utf8").includes("TEST_ONLY_FALLBACK_CATALOG_GIT_READS"));
+    const naming = files.filter((f) => readFileSync(f, "utf8").includes("TEST_ONLY_FALLBACK_CATALOG_GIT_READS"));
     expect(naming.map((f) => path.relative(PACKAGES, f))).toEqual(["daemon/src/domain/skill-catalog.ts"]);
+  });
+});
+
+describe("the census reads the syntax tree: one negative fixture per form (verify-sec FAIL at 529d143fe)", () => {
+  it("a missing property is a violation; the property with a port reference is not", () => {
+    expect(whys("resolveSkillLoadout({ catalogRoot });")).toEqual(["resolveSkillLoadout: no catalogGitReads property, forwarding spread or catalogJudge() funnel"]);
+    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: input.catalogGitReads });")).toEqual([]);
+  });
+
+  it("a comment, or a string, naming catalogGitReads carries nothing", () => {
+    expect(whys("resolveSkillLoadout({ catalogRoot /* catalogGitReads */ });")).toHaveLength(1);
+    expect(whys("resolveSkillLoadout({ catalogRoot, note: \"catalogGitReads\" });")).toHaveLength(1);
+    expect(whys("catalogGitProblem(root, io, home, dirs /* , catalogGitReads */);")).toEqual(["catalogGitProblem: no argument at position 4, where the port goes"]);
+  });
+
+  it("the property with a value that is not a port reference carries nothing", () => {
+    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: undefined });")).toHaveLength(1);
+    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: fakeReads });")).toHaveLength(1);
+    expect(whys("catalogGitDirs(root, reads);")).toEqual(["catalogGitDirs: argument 1 is not a port reference (reads)"]);
+    expect(whys("catalogGitDirs(root, ctx.catalogGitReads);")).toEqual([]);
+  });
+
+  it("an alias, a shorthand property, a callback or a member read of a guarded function is a violation", () => {
+    const why = "referenced other than by a direct call, so the call it leads to cannot be checked";
+    expect(whys("const load = resolveSkillLoadout; load({ catalogRoot });")).toEqual([`resolveSkillLoadout: ${why}`]);
+    expect(whys("register({ resolveSkillLoadout });")).toEqual([`resolveSkillLoadout: ${why}`]);
+    expect(whys("register({ load: resolveNodeConfig });")).toEqual([`resolveNodeConfig: ${why}`]);
+    expect(whys("contexts.map(resolveNodeConfig);")).toEqual([`resolveNodeConfig: ${why}`]);
+    expect(whys("const f = surface.rigPreflight; f({});")).toEqual([`rigPreflight: ${why}`]);
+    expect(whys("const C = PodRigInstantiator; new C({});")).toEqual([`PodRigInstantiator: ${why}`]);
+  });
+
+  it("declarations, imports, exports and types are not uses", () => {
+    expect(whys([
+      "import { resolveSkillLoadout, type rigPreflight } from \"./x.js\";",
+      "export { resolveNodeConfig } from \"./y.js\";",
+      "export function catalogGitDirs(root: string) { return root; }",
+      "export class HostReadinessService {}",
+      "type R = ReturnType<typeof resolveNodeConfig>;",
+      "let svc: PodRigInstantiator;",
+      "const deps = { resolveSkillLoadout: 1 };",
+      "async function g() { const { rigPreflight } = await import(\"./rigspec-preflight.js\"); }",
+    ].join("\n"))).toEqual([]);
+  });
+
+  it("a dynamic import renamed on the way in, or a destructure from anything but an import, is an alias", () => {
+    const why = "referenced other than by a direct call, so the call it leads to cannot be checked";
+    expect(whys("async function g() { const { rigPreflight: pf } = await import(\"./x.js\"); }")).toEqual([`rigPreflight: ${why}`]);
+    expect(whys("const { resolveNodeConfig } = surface;")).toEqual([`resolveNodeConfig: ${why}`]);
+  });
+
+  it("a spread forwards the port only in the forwarding form or through the funnel", () => {
+    expect(whys("rigPreflight({ ...opts });")).toHaveLength(1);
+    expect(whys("rigPreflight({ ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}) });")).toHaveLength(1);
+    expect(whys("rigPreflight({ ...(input.catalogGitReads ? { catalogGitReads: input.other } : {}) });")).toHaveLength(1);
+    expect(whys("rigPreflight({ ...(input.catalogGitReads ? { catalogGitReads: input.catalogGitReads } : {}) });")).toEqual([]);
+    expect(whys("rigPreflight({ ...this.catalogJudge() });")).toEqual([]);
+    expect(whys("rigPreflight({ ...podInstantiator.catalogJudge?.() });")).toEqual([]);
+  });
+
+  it("an identifier argument is read through its object-literal initializer, or is a violation", () => {
+    expect(whys("function f() { const ctx = { a: 1 }; resolveNodeConfig(ctx); }")).toHaveLength(1);
+    expect(whys("function f() { const ctx = { a: 1, catalogGitReads: x.catalogGitReads }; resolveNodeConfig(ctx); }")).toEqual([]);
+    expect(whys("function f(ctx: C) { resolveNodeConfig(ctx); }")).toEqual(["resolveNodeConfig: argument 0 is not an object literal the census can read"]);
+  });
+
+  it("the composition root must name the adapter: a forwarded port or the funnel is not enough there", () => {
+    expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("new PodRigInstantiator({ db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
+    expect(whys("new HostReadinessService({ ...this.catalogJudge() });")).toHaveLength(1);
+    expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS property"]);
   });
 });
