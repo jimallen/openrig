@@ -1,0 +1,72 @@
+# workspaces-9hty fixture: a stub rig whose one pod holds 12 seats, so its seat list (25 lines) is longer than the content
+# pane at 80x24 (18 lines; the i2k real-terminal row). Seats launch one at a time (about 4.5 s each); 120x40 would need 24
+# and most of the harness's 120 s rig-up bound, so that size waits for a load-scaled bound (workspaces-h896).
+# Each seat has its own relative cwd: a stub seat keeps its readiness sidecar under its cwd, so seats sharing one would share it.
+version: "0.2"
+name: tui-crowd
+culture_file: culture.md
+pods:
+  - id: crew
+    label: Crew
+    members:
+      - id: w01
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w01
+      - id: w02
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w02
+      - id: w03
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w03
+      - id: w04
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w04
+      - id: w05
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w05
+      - id: w06
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w06
+      - id: w07
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w07
+      - id: w08
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w08
+      - id: w09
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w09
+      - id: w10
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w10
+      - id: w11
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w11
+      - id: w12
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: w12
+    edges: []

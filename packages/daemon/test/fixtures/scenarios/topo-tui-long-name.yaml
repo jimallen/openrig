@@ -1,0 +1,15 @@
+# workspaces-9hty fixture: a one-seat stub rig with a long name, so its breadcrumb fills the status line at 80x24 and at
+# 120x40 (the eay real-terminal row: a command error must still show in full, under the command bar).
+version: "0.2"
+name: stub-rig-with-a-really-long-name-for-truncation-and-wrapping-checks
+culture_file: culture.md
+pods:
+  - id: dev
+    label: Dev
+    members:
+      - id: worker
+        agent_ref: "local:agents/worker"
+        profile: default
+        runtime: stub
+        cwd: .
+    edges: []
