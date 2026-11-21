@@ -3,7 +3,7 @@ import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionRegistry, type ResumeTokenWrite } from "../src/domain/session-registry.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { setDaemonTmuxServer, shellWord } from "../src/adapters/tmux-server.js";
@@ -93,7 +93,7 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
 
 describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
   function fill(sessionId: unknown) {
-    const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), updateResumeToken: vi.fn(), clearResumeToken: vi.fn() } as unknown as SessionRegistry;
+    const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() } as unknown as SessionRegistry;
     const refresher = new ResumeMetadataRefresher({
       sessionRegistry,
       tmuxAdapter: { getPaneCommand: vi.fn(async () => "claude") } as unknown as TmuxAdapter,
@@ -107,13 +107,13 @@ describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
   it.each(HOSTILE)("a sidecar session id holding %s is not written", async (_label, token) => {
     const { sessionRegistry, run } = fill(token);
     await run();
-    expect(sessionRegistry.updateResumeToken).not.toHaveBeenCalled();
+    expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("control: a well-formed sidecar session id is written trimmed, as scrape", async () => {
     const { sessionRegistry, run } = fill("  abc-123_x.y  ");
     await run();
-    expect(sessionRegistry.updateResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "abc-123_x.y", "scrape");
+    expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "abc-123_x.y", "scrape");
   });
 });
 
@@ -121,7 +121,7 @@ describe("the codex thread id read from a live process is stored only when well-
   // The id comes from Codex's own logs database, and the next restore types it back into a pane
   // (`codex resume '<id>'`), so the census write is held to the same format as every other observed token.
   function census(threadId: string) {
-    const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), updateResumeToken: vi.fn(), markResumeProbeResult: vi.fn() } as unknown as SessionRegistry;
+    const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() } as unknown as SessionRegistry;
     const refresher = new ResumeMetadataRefresher({
       sessionRegistry,
       tmuxAdapter: { getPanePid: vi.fn(async () => 100) } as unknown as TmuxAdapter,
@@ -137,19 +137,19 @@ describe("the codex thread id read from a live process is stored only when well-
   it.each(HOSTILE)("a thread id holding %s is not written", async (_label, id) => {
     const { sessionRegistry, run } = census(id);
     await run();
-    expect(sessionRegistry.updateResumeToken).not.toHaveBeenCalled();
+    expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("a thread id past 200 characters is not written", async () => {
     const { sessionRegistry, run } = census("a".repeat(201));
     await run();
-    expect(sessionRegistry.updateResumeToken).not.toHaveBeenCalled();
+    expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("control: a well-formed thread id is written trimmed, as scrape", async () => {
     const { sessionRegistry, run } = census("  019a-bc12_x.y  ");
     await run();
-    expect(sessionRegistry.updateResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019a-bc12_x.y", "scrape");
+    expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019a-bc12_x.y", "scrape");
   });
 });
 

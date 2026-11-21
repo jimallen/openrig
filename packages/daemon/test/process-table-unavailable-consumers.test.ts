@@ -8,7 +8,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SessionRegistry } from "../src/domain/session-registry.js";
+import { SessionRegistry, type ResumeTokenWrite } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { activityRoutes } from "../src/routes/activity.js";
@@ -119,13 +119,13 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
   it.each([["unreadable", unreadableStart, false], ["unknown", unknownStart, true]] as const)(
     "the snapshot refresher's null-fill on an %s start time (writes only when merely unknown)", async (_label, claudeProcessStartedAt, writes) => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
-      const updateResumeToken = vi.fn();
+      const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
       const refresher = new ResumeMetadataRefresher({
-        sessionRegistry: { isForkClaimingHeldToken: () => false, updateResumeToken, clearResumeToken: vi.fn() },
+        sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
       await refresher.refresh([{ sessionId: "s", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null }]);
-      expect(updateResumeToken.mock.calls.length > 0).toBe(writes);
+      expect(writeResumeToken.mock.calls.length > 0).toBe(writes);
       vi.restoreAllMocks();
     });
 
@@ -134,7 +134,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const markResumeProbeResult = vi.fn();
       const refresher = new ResumeMetadataRefresher({
-        sessionRegistry: { isForkClaimingHeldToken: () => false, updateResumeToken: vi.fn(), clearResumeToken: vi.fn(), markResumeProbeResult },
+        sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), markResumeProbeResult },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
       await refresher.refresh([{ sessionId: "s", sessionName: "seat@rig", runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });
