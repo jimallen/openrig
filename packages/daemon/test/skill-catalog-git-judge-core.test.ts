@@ -1,0 +1,185 @@
+// workspaces-7c2: the catalog git judgement (workspaces-g9q) as a domain core, driven only through in-memory fakes of its two outbound
+// ports: the path judge (PathJudgeIo) and CatalogGitReads (git's answer, real paths, entries, listings, file text). Every path lives
+// under /fake-7c2, which exists on no host, so a read that bypassed a port would fail or answer differently; each row also records
+// the reads it saw. The real-git rows stay in skill-catalog-git-judged.test.ts.
+import { lstatSync, type Stats } from "node:fs";
+import { tmpdir } from "node:os";
+import { describe, expect, it } from "vitest";
+import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import type { CatalogGitReads, GitDirectoryAnswer } from "../src/domain/skill-catalog-git-judge.js";
+import { catalogGitDirs, catalogGitProblem } from "../src/domain/skill-catalog.js";
+
+const ME = 1000;
+const OTHER = 4242;
+const S_IFDIR = 0o040000;
+const S_IFREG = 0o100000;
+const S_IFLNK = 0o120000;
+
+interface FakeEntry { kind: "dir" | "file" | "link"; mode?: number; uid?: number; text?: string }
+
+/** A real Stats object (its isDirectory and the like read `mode`), carrying the fake entry's type, mode and owner. */
+function statsOf(entry: FakeEntry): Stats {
+  const st = lstatSync(tmpdir());
+  const type = entry.kind === "dir" ? S_IFDIR : entry.kind === "file" ? S_IFREG : S_IFLNK;
+  st.mode = type | (entry.mode ?? (entry.kind === "dir" ? 0o755 : 0o644));
+  st.uid = entry.uid ?? ME;
+  return st;
+}
+
+function enoent(p: string): Error {
+  return Object.assign(new Error(`ENOENT: no such file or directory, '${p}'`), { code: "ENOENT" });
+}
+
+/** An in-memory world: `tree` maps absolute paths to entries (every folder up to `/` must be named); `git` is git's answer. */
+function world(tree: Record<string, FakeEntry>, git: GitDirectoryAnswer, opts: { realpaths?: Record<string, string> } = {}) {
+  const seen: string[] = [];
+  const entry = (p: string): FakeEntry => {
+    const e = tree[p];
+    if (!e) throw enoent(p);
+    return e;
+  };
+  const real = (p: string): string => {
+    const mapped = opts.realpaths?.[p];
+    if (mapped !== undefined) return mapped;
+    entry(p);
+    return p;
+  };
+  const io: PathJudgeIo = {
+    lstat: (p) => { seen.push(`lstat ${p}`); return statsOf(entry(p)); },
+    stat: (p) => { seen.push(`stat ${p}`); return statsOf(entry(real(p))); },
+    realpath: (p) => { seen.push(`realpath ${p}`); return real(p); },
+    uid: () => ME,
+    tempRoots: () => [],
+  };
+  const reads: CatalogGitReads = {
+    gitDirectories: (root) => { seen.push(`git ${root}`); return git; },
+    realpath: (p) => { seen.push(`reads.realpath ${p}`); return real(p); },
+    hasEntry: (p) => { seen.push(`reads.hasEntry ${p}`); return tree[p] !== undefined; },
+    listFolder: (p) => {
+      seen.push(`reads.listFolder ${p}`);
+      if (entry(p).kind !== "dir") throw enoent(p);
+      const prefix = p === "/" ? "/" : `${p}/`;
+      return Object.keys(tree).filter((k) => k.startsWith(prefix) && k !== p && !k.slice(prefix.length).includes("/")).map((k) => k.slice(prefix.length)).sort();
+    },
+    readText: (p) => { seen.push(`reads.readText ${p}`); const e = entry(p); if (e.kind !== "file") throw enoent(p); return e.text ?? ""; },
+  };
+  return { io, reads, seen };
+}
+
+/** The folders from `/` down to /fake-7c2/repo, all protected, and a protected repository at /fake-7c2/repo/.git. */
+function repoTree(extra: Record<string, FakeEntry> = {}): Record<string, FakeEntry> {
+  return {
+    "/": { kind: "dir" },
+    "/fake-7c2": { kind: "dir" },
+    "/fake-7c2/repo": { kind: "dir" },
+    "/fake-7c2/repo/skills": { kind: "dir" },
+    "/fake-7c2/repo/.git": { kind: "dir" },
+    "/fake-7c2/repo/.git/config": { kind: "file" },
+    "/fake-7c2/repo/.git/HEAD": { kind: "file" },
+    "/fake-7c2/repo/.git/objects": { kind: "dir" },
+    "/fake-7c2/repo/.git/objects/ab": { kind: "dir" },
+    "/fake-7c2/repo/.git/objects/ab/cdef": { kind: "file" },
+    ...extra,
+  };
+}
+
+const CATALOG = "/fake-7c2/repo/skills";
+const GIT_DIR = "/fake-7c2/repo/.git";
+const ANSWERED: GitDirectoryAnswer = { kind: "answered", stdout: `${GIT_DIR}\n${GIT_DIR}\n` };
+const REPOSITORY = { kind: "repository", gitDir: GIT_DIR, commonDir: GIT_DIR } as const;
+
+describe("the catalog git judgement reads only through its ports (workspaces-7c2)", () => {
+  describe("where the git directory is: git's answer, judged", () => {
+    it("git's two lines name the git directory and the common directory; git is asked once, in the catalog root", () => {
+      const w = world(repoTree(), ANSWERED);
+      expect(catalogGitDirs(CATALOG, w.reads)).toEqual(REPOSITORY);
+      expect(w.seen).toEqual([`git ${CATALOG}`]);
+    });
+
+    it("an answer that names no git directory is unresolved, not a repository", () => {
+      const w = world(repoTree(), { kind: "answered", stdout: `${GIT_DIR}\n` });
+      expect(catalogGitDirs(CATALOG, w.reads)).toEqual({ kind: "unresolved", why: "git named no git directory" });
+    });
+
+    it("'not a git repository' with no .git entry from the root up is none", () => {
+      const tree = repoTree();
+      delete tree[GIT_DIR];
+      const w = world(tree, { kind: "failed", stderr: "fatal: not a git repository (or any of the parent directories): .git\n", message: "Command failed" });
+      expect(catalogGitDirs(CATALOG, w.reads)).toEqual({ kind: "none" });
+      expect(w.seen.filter((s) => s.startsWith("reads.hasEntry"))).toEqual([
+        "reads.hasEntry /fake-7c2/repo/skills/.git", "reads.hasEntry /fake-7c2/repo/.git", "reads.hasEntry /fake-7c2/.git", "reads.hasEntry /.git",
+      ]);
+    });
+
+    it("'not a git repository' with a .git entry above the root is unresolved, naming git's first line (verify-sec2 F2)", () => {
+      const w = world(repoTree(), { kind: "failed", stderr: "fatal: not a git repository: /fake-7c2/repo/.git\nmore\n", message: "Command failed" });
+      expect(catalogGitDirs(CATALOG, w.reads)).toEqual({ kind: "unresolved", why: "fatal: not a git repository: /fake-7c2/repo/.git" });
+    });
+
+    it("any other failure is unresolved, named by git's first line, or by the failure's message when git wrote nothing", () => {
+      const w1 = world(repoTree(), { kind: "failed", stderr: "fatal: bad config line 7 in file .git/config\n", message: "Command failed" });
+      expect(catalogGitDirs(CATALOG, w1.reads)).toEqual({ kind: "unresolved", why: "fatal: bad config line 7 in file .git/config" });
+      const w2 = world(repoTree(), { kind: "failed", stderr: "", message: "spawn git ENOENT" });
+      expect(catalogGitDirs(CATALOG, w2.reads)).toEqual({ kind: "unresolved", why: "spawn git ENOENT" });
+    });
+  });
+
+  describe("whether another user could change it: the tree, judged", () => {
+    it("control: a protected git directory is no problem, and every listing went through the port", () => {
+      const w = world(repoTree(), ANSWERED);
+      expect(catalogGitProblem(CATALOG, w.io, undefined, undefined, w.reads)).toBeNull();
+      expect(w.seen).toContain(`git ${CATALOG}`);
+      expect(w.seen).toContain("reads.listFolder /fake-7c2/repo/.git/objects/ab");
+      expect(w.seen).toContain("reads.readText /fake-7c2/repo/.git/objects/info/alternates");
+    });
+
+    it("a file deep in the object store writable by its group is named", () => {
+      const w = world(repoTree({ "/fake-7c2/repo/.git/objects/ab/cdef": { kind: "file", mode: 0o664 } }), ANSWERED);
+      expect(catalogGitProblem(CATALOG, w.io, undefined, REPOSITORY, w.reads))
+        .toBe(`the managed skill catalog's git directory ${GIT_DIR} is not protected: /fake-7c2/repo/.git/objects/ab/cdef is writable by group or others`);
+    });
+
+    it("an entry owned by another user, and a link, are each named", () => {
+      const owned = world(repoTree({ "/fake-7c2/repo/.git/HEAD": { kind: "file", uid: OTHER } }), ANSWERED);
+      expect(catalogGitProblem(CATALOG, owned.io, undefined, REPOSITORY, owned.reads)).toContain(`/fake-7c2/repo/.git/HEAD is owned by uid ${OTHER}`);
+      const linked = world(repoTree({ "/fake-7c2/repo/.git/hooks": { kind: "link" } }), ANSWERED);
+      expect(catalogGitProblem(CATALOG, linked.io, undefined, REPOSITORY, linked.reads)).toContain("/fake-7c2/repo/.git/hooks is a link");
+    });
+
+    it("a store borrowed through objects/info/alternates is judged too", () => {
+      const w = world(repoTree({
+        "/fake-7c2/repo/.git/objects/info": { kind: "dir" },
+        "/fake-7c2/repo/.git/objects/info/alternates": { kind: "file", text: "# borrowed\n/fake-7c2/lender/objects\n" },
+        "/fake-7c2/lender": { kind: "dir" },
+        "/fake-7c2/lender/objects": { kind: "dir" },
+        "/fake-7c2/lender/objects/pack": { kind: "dir", mode: 0o757 },
+      }), ANSWERED);
+      expect(catalogGitProblem(CATALOG, w.io, undefined, REPOSITORY, w.reads)).toBe(
+        "an object store the managed skill catalog's repository borrows (objects/info/alternates) /fake-7c2/lender/objects is not protected:"
+        + " /fake-7c2/lender/objects/pack is writable by group or others");
+    });
+
+    it("inside the OpenRig home the git directory's own tree is waived, but a store outside it that it borrows is judged (verify-sec2 F3)", () => {
+      const home = "/fake-7c2/repo";
+      const waived = world(repoTree({ "/fake-7c2/repo/.git/objects/ab/cdef": { kind: "file", mode: 0o666 } }), ANSWERED);
+      expect(catalogGitProblem(CATALOG, waived.io, home, REPOSITORY, waived.reads)).toBeNull();
+      const borrowed = world(repoTree({
+        "/fake-7c2/repo/.git/objects/info": { kind: "dir" },
+        "/fake-7c2/repo/.git/objects/info/alternates": { kind: "file", text: "/fake-7c2/lender/objects\n" },
+        "/fake-7c2/lender": { kind: "dir" },
+        "/fake-7c2/lender/objects": { kind: "dir", mode: 0o775 },
+      }), ANSWERED);
+      expect(catalogGitProblem(CATALOG, borrowed.io, home, REPOSITORY, borrowed.reads)).toContain("/fake-7c2/lender/objects is writable by group or others");
+    });
+
+    it("a repository git could not resolve is a problem; one git says does not exist is not", () => {
+      const unresolved = world(repoTree(), { kind: "failed", stderr: "fatal: bad config line 7\n", message: "Command failed" });
+      expect(catalogGitProblem(CATALOG, unresolved.io, undefined, undefined, unresolved.reads))
+        .toBe(`the managed skill catalog root ${CATALOG} is in a git repository git could not resolve (fatal: bad config line 7), so it cannot be judged`);
+      const tree = repoTree();
+      delete tree[GIT_DIR];
+      const none = world(tree, { kind: "failed", stderr: "fatal: not a git repository\n", message: "Command failed" });
+      expect(catalogGitProblem(CATALOG, none.io, undefined, undefined, none.reads)).toBeNull();
+    });
+  });
+});

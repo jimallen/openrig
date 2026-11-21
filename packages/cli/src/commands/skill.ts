@@ -6,6 +6,7 @@ import type { StatusDeps } from "./status.js";
 import nodePath from "node:path";
 import { ConfigStore } from "../config-store.js";
 import {
+  NODE_CATALOG_GIT_READS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
   type SkillRuntime,
@@ -79,7 +80,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
         .map((id) => id.trim())
         .filter(Boolean);
       const catalogRoot = String(new ConfigStore().resolveWithSource("skills.root").value);
-      const resolved = resolveSkillLoadout({ catalogRoot, topologySkills, projectRoot, openrigHome: OPENRIG_HOME, ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}) });
+      const resolved = resolveSkillLoadout({ catalogRoot, topologySkills, projectRoot, openrigHome: OPENRIG_HOME, catalogGitReads: NODE_CATALOG_GIT_READS, ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}) });
       if (!resolved.ok) {
         if (opts.json) console.log(JSON.stringify(resolved, null, 2));
         else for (const error of resolved.errors) console.error(`${error.code}: ${error.message}`);

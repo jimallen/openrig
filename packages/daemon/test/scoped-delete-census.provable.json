@@ -618,6 +618,7 @@
     "daemon/test/skill-audit.test.ts": 1,
     "daemon/test/skill-catalog-exclusive-writes.test.ts": 1,
     "daemon/test/skill-catalog-git-judged.test.ts": 1,
+    "daemon/test/skill-catalog-git-reads-adapter.test.ts": 1,
     "daemon/test/skill-catalog-gitignore-temp-swap.test.ts": 1,
     "daemon/test/skill-catalog-loadout.test.ts": 6,
     "daemon/test/skill-catalog-projection-port.test.ts": 1,

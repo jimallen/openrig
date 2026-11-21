@@ -33,6 +33,7 @@ import { enumArg } from "../cli-error.js";
 import { getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from "../daemon-lifecycle.js";
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
+  NODE_CATALOG_GIT_READS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
   type ReconcileSkillLoadoutResult,
@@ -318,6 +319,7 @@ Examples:
         const resolvedSkills = resolveSkillLoadout({
           ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}),
           openrigHome: OPENRIG_HOME, // workspaces-n31: a catalog root inside the OpenRig home is not judged
+          catalogGitReads: NODE_CATALOG_GIT_READS, // workspaces-7c2: the catalog git judgement's reads, through the adapter
           catalogRoot: String(store.resolveWithSource("skills.root").value),
           systemSkills: result.systemWorld.skills,
           topologySkills,

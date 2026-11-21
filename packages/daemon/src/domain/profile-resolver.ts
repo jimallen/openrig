@@ -12,7 +12,7 @@ import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
-import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type SkillLoadout } from "./skill-catalog.js";
+import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogGitReads, type SkillLoadout } from "./skill-catalog.js";
 import { resolvePluginPath } from "./projection-planner.js";
 
 // -- Types --
@@ -81,6 +81,8 @@ export interface ResolutionContext {
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
+  /** The catalog git judgement's reads (workspaces-7c2): the daemon passes the adapter; absent, only in a test. */
+  catalogGitReads?: CatalogGitReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
   /** System World-owned managed skill identities. When absent, the legacy
@@ -172,7 +174,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     return { ok: false, errors: [`${refusal.code}: ${refusal.message}`] };
   }
   // workspaces-g9q: and its git directory, which the catalog's reads run git in (an absent root is read by nothing, so has none to judge).
-  const unprotectedCatalogGit = rootVerdict.kind === "absent" ? null : catalogGitProblem(catalogRoot, ctx.catalogPathJudgeIo, ctx.openrigHome);
+  const unprotectedCatalogGit = rootVerdict.kind === "absent" ? null : catalogGitProblem(catalogRoot, ctx.catalogPathJudgeIo, ctx.openrigHome, undefined, ctx.catalogGitReads);
   if (unprotectedCatalogGit) return { ok: false, errors: [`catalog_git_unprotected: ${unprotectedCatalogGit}. ${CATALOG_GIT_FIX}`] };
 
   // 2b. Augment the pool with filesystem-discovered skills. Rig-local
@@ -224,6 +226,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     allowMissingTopology: true,
     rootVerdict,
     gitProblem: unprotectedCatalogGit,   // workspaces-g9q: decided once above, with the same judge and home
+    ...(ctx.catalogGitReads ? { catalogGitReads: ctx.catalogGitReads } : {}),
   });
   // Discovery reads only the working tree, so it can't find a catalog skill whose folder or SKILL.md was deleted or
   // whose name was edited. A profile skill the catalog skipped for uncommitted content is named below, not missing.
