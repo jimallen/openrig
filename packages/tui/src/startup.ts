@@ -251,6 +251,18 @@ function seatStateWord(state: string): string {
   return state === "attention_required" ? "needs you" : plainWords(state);
 }
 
+const INTENDED_ACTION_WORDS: Readonly<Record<string, string>> = {
+  "resume-original": "ready to resume",
+  "fresh-primed": "fresh start",
+  "awaiting-decision": "will ask before fresh",
+};
+
+/** workspaces-0q2g review N1: what startup intends for a seat with history (restore-plan-preview.ts intendedAction), in the
+ * words `rig start` uses for the same plan (cli start.ts). An action the daemon adds later reads with spaces. */
+function intendedActionWords(action: string): string {
+  return INTENDED_ACTION_WORDS[action] ?? action.replaceAll("-", " ");
+}
+
 export function startupLines(s: StartupState, timeZone?: string): Array<{ text: string; action?: Action }> {
   const button = (text: string, key: string) => ({ text, action: { type: "startup" as const, key } });
   const lines: Array<{ text: string; action?: Action }> = [
@@ -274,7 +286,7 @@ export function startupLines(s: StartupState, timeZone?: string): Array<{ text: 
   }
   if (s.page === "seats" && s.rig) {
     lines.push({ text: `${s.rig.rigName} · choose one seat; unselected seats remain unchanged` });
-    s.rig.seats.forEach((seat, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${seat.logicalId} · ${seatStateWord(seat.observed.state)} · ${seat.hasHistory ? seat.intendedAction : "new seat"}`, `select:${i}`)));
+    s.rig.seats.forEach((seat, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${seat.logicalId} · ${seatStateWord(seat.observed.state)} · ${seat.hasHistory ? intendedActionWords(seat.intendedAction) : "new seat"}`, `select:${i}`)));
     if (s.rig.seats.some((seat) => seat.observed.state === "transport_unavailable")) lines.push(button("t  Start terminal service (no seats); then inspect recovery choices", "t"));
     const seat = s.rig.seats[s.selected];
     if (seat) {

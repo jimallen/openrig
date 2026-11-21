@@ -12,17 +12,24 @@ import { stripAnsi } from "../src/theme.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
 
 const SNAKE = /\b[a-z]+(?:_[a-z]+)+\b/;
+// review N1: the startup list's tokens may also be kebab (resume-original); a word joined by "-" or "_" is a token there
+const TOKEN = /\b[a-z]+(?:[_-][a-z]+)+\b/;
 
-function specScreen(sourceState: "draft" | "file_preview" | "library_item"): string[] {
+function specScreen(sourceState: "draft" | "file_preview" | "library_item" | undefined): string[] {
   const snap: FleetSnapshot = {
     ...emptySnapshot(), specsLoaded: true,
-    specs: [{ name: "asker", kind: "agent", version: "0.1.0", sourceType: "user_file", sourceState, sourcePath: "/s/asker.yaml", relativePath: "agents/asker.yaml" }],
+    specs: [{ name: "asker", kind: "agent", version: "0.1.0", sourceType: "user_file", ...(sourceState ? { sourceState } : {}), sourcePath: "/s/asker.yaml", relativePath: "agents/asker.yaml" }],
   };
   const state: ViewState = { ...createViewState({ instanceId: "fixture", getSnapshot: () => snap }).get(), section: "specs", drill: [{ kind: "spec", name: "asker", specKind: "agent" }] };
   return renderScreen(state, snap, { cols: 160, rows: 60 }).lines.map(stripAnsi);
 }
 
 describe("a spec's provenance reads in words (workspaces-0q2g, render.ts provenance line)", () => {
+  it("review N3: a library read that serves no sourceState says so in words", () => {
+    const lines = specScreen(undefined);
+    expect(lines.filter((l) => /provenance/.test(l))).toEqual([expect.stringMatching(/provenance:?\s+user library · source state not served\s*(┃|$)/)]);
+  });
+
   it.each([
     ["library_item", "library item"],
     ["file_preview", "file preview"],
@@ -36,10 +43,10 @@ describe("a spec's provenance reads in words (workspaces-0q2g, render.ts provena
   });
 });
 
-function startupWith(states: string[]) {
-  const seats: StartupSeat[] = states.map((state, i) => ({
+function startupWith(seatsServed: Array<[state: string, intendedAction: string]>) {
+  const seats: StartupSeat[] = seatsServed.map(([state, intendedAction], i) => ({
     nodeId: `n${i}`, logicalId: `dev.s${i}`, runtime: "claude-code", model: null, revision: `rev${i}`, hasHistory: true,
-    intendedAction: "resume-original", freshRequired: false, tokenState: "present",
+    intendedAction, freshRequired: false, tokenState: "present",
     observed: { state, detail: `detail ${i}`, sessionName: `dev-s${i}@fixture` },
   }));
   const fetchImpl: typeof fetch = (input) => {
@@ -55,16 +62,20 @@ function startupWith(states: string[]) {
 
 describe("the startup seat list names each seat's state in words (workspaces-0q2g, startup.ts seat line)", () => {
   it("needs you for a seat that needs a person; every other observed state in plain words", async () => {
-    const controller = startupWith(["running", "stopped", "unverified", "transport_unavailable", "attention_required"]);
+    const controller = startupWith([["running", "resume-original"], ["stopped", "fresh-primed"], ["unverified", "awaiting-decision"],
+      ["transport_unavailable", "resume-original"], ["attention_required", "some-new-action"]]);
     await controller.open(); await controller.key("enter");
-    const rows = startupLines(controller.state).map((l) => l.text).filter((t) => /dev\.s\d/.test(t) && t.includes(" · resume-original"));
+    const rows = startupLines(controller.state).map((l) => l.text).filter((t) => /^[▶ ] dev\.s\d · /.test(t));
+    // review N1: what startup intends for a seat with history reads as `rig start` words it (cli start.ts)
     expect(rows.map((t) => t.replace(/^[▶ ] /, ""))).toEqual([
-      "dev.s0 · running · resume-original",
-      "dev.s1 · stopped · resume-original",
-      "dev.s2 · unverified · resume-original",
-      "dev.s3 · transport unavailable · resume-original",
-      "dev.s4 · needs you · resume-original",
+      "dev.s0 · running · ready to resume",
+      "dev.s1 · stopped · fresh start",
+      "dev.s2 · unverified · will ask before fresh",
+      "dev.s3 · transport unavailable · ready to resume",
+      "dev.s4 · needs you · some new action",
     ]);
+    expect(rows.filter((t) => TOKEN.test(t)), "no snake or kebab token on a seat row").toEqual([]);
+    // the whole screen: no snake_case token (a runtime's name, claude-code, is a name and stays)
     expect(startupLines(controller.state).map((l) => l.text).filter((t) => SNAKE.test(t))).toEqual([]);
   });
 });
