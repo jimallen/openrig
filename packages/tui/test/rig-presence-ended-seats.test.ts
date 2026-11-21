@@ -24,10 +24,11 @@ describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, thr
       rigWith("detached-seat", "detached");
       rigWith("unknown-seat", "unknown");
       rigWith("live-seat", "running");
-      const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-        const u = new URL(String(url));
+      const fetchImpl: typeof fetch = async (input, init) => {
+        const u = new URL(input instanceof Request ? input.url : input);
         return app.request(u.pathname + u.search, init);
-      }) as typeof fetch });
+      };
+      const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
       let snap = emptySnapshot();
       const view = createViewState({ instanceId: "fixture", getSnapshot: () => snap });
       snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
