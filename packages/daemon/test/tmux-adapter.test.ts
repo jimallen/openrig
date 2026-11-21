@@ -1188,7 +1188,10 @@ describe("TmuxAdapter", () => {
   // Seat-handover cutover (plan 411c43de): the successor RESUMES INTO THE SAME PANE via respawn-pane,
   // so native scrollback survives (predecessor history stays above the successor boot).
   describe("parent-session identity on a tmux server that already carries it", () => {
-    const POLLUTED = "CLAUDECODE=1\nCLAUDE_EFFORT=max\nHERDR_PANE_ID=p9\nCLAUDE_CODE_USE_BEDROCK=1\nPATH=/usr/bin\n-REMOVED\n";
+    // workspaces-7d4q (cn79 review): the starting hc terminal's HC_SCOPE, HC_TERMINAL_ID and HC_TERMINAL_SOCKET are identity and are
+    // marked removed; HC_SESSION and HC_SOCKET only pick the core, so they stay.
+    const POLLUTED = "CLAUDECODE=1\nCLAUDE_EFFORT=max\nHERDR_PANE_ID=p9\nCLAUDE_CODE_USE_BEDROCK=1\nPATH=/usr/bin\n-REMOVED\n"
+      + "HC_SCOPE=129-ab\nHC_TERMINAL_ID=t1\nHC_TERMINAL_SOCKET=/r/t1.sock\nHC_SESSION=default\nHC_SOCKET=/r/default.sock\n";
     // new-session reports the pane it created (-P -F '#{pane_id}'); only that pane is restarted.
     const execWithGlobal = (global: string) =>
       vi.fn<ExecFn>(async (cmd: string) => (cmd === "tmux show-environment -g" ? global : cmd.startsWith("tmux new-session") ? "%9\n" : ""));
@@ -1203,6 +1206,9 @@ describe("TmuxAdapter", () => {
         "tmux source-file /tmp/seat-env",
         "tmux show-environment -g",
         "tmux set-environment -t =dev-impl@rig -r CLAUDECODE",
+        "tmux set-environment -t =dev-impl@rig -r HC_SCOPE",
+        "tmux set-environment -t =dev-impl@rig -r HC_TERMINAL_ID",
+        "tmux set-environment -t =dev-impl@rig -r HC_TERMINAL_SOCKET",
         "tmux set-environment -t =dev-impl@rig -r CLAUDE_EFFORT",
         "tmux respawn-pane -k -t %9 -c /w",
       ]);
@@ -1231,6 +1237,9 @@ describe("TmuxAdapter", () => {
         "tmux show-environment -g",
         "tmux set-environment -t %3 -r CLAUDECODE",
         "tmux set-environment -t %3 -r HERDR_PANE_ID",
+        "tmux set-environment -t %3 -r HC_SCOPE",
+        "tmux set-environment -t %3 -r HC_TERMINAL_ID",
+        "tmux set-environment -t %3 -r HC_TERMINAL_SOCKET",
         "tmux set-environment -t %3 -r CLAUDE_EFFORT",
         "tmux respawn-pane -t '%3' -e 'OPENRIG_NODE_ID=n' 'codex'",
       ]);

@@ -16,10 +16,11 @@ const runLog = join(dir, "systemd-run.txt");
 const fakeHc = join(dir, "hc");
 writeFileSync(fakeHc, `#!/bin/sh\necho "hc $*" >> ${hcLog}\n`);
 chmodSync(fakeHc, 0o755);
-/** A fake systemd-run: records its argv; refuses an option when told to (REFUSE), fails outright (FAIL), else runs after `--`. */
+/** A fake systemd-run: records its argv, one invocation per line with its arguments joined by tabs (so an argument that holds a
+ *  space stays one argument; workspaces-7d4q), refuses an option when told to (REFUSE), fails outright (FAIL), else runs after `--`. */
 const fakeRun = join(dir, "systemd-run");
 writeFileSync(fakeRun, `#!/bin/sh
-echo "$*" >> ${runLog}
+(IFS="$(printf '\t')"; echo "$*") >> ${runLog}
 case "$*" in
   *--expand-environment=no*) if [ "$REFUSE" = expand ]; then echo "systemd-run: unrecognized option '--expand-environment=no'" >&2; exit 1; fi ;;
 esac
@@ -51,8 +52,9 @@ describe("a daemon that is a systemd user service starts the seats' core in a sc
   it("systemd-run --user --scope runs `hc server start`, literal argv, OOMPolicy=continue, a unit name of its own", async () => {
     const { logged } = await start(SERVICE);
     const [run] = lines(runLog);
-    expect(run).toMatch(new RegExp(`^--user --scope --quiet --collect --unit openrig-hc-core-[0-9a-f]{8} --description OpenRig seat terminal core `
-      + `--expand-environment=no -p OOMPolicy=continue -- ${fakeHc} server start$`));
+    // The argv as systemd-run received it, argument by argument: the description is ONE argument.
+    expect(run?.split("\t")).toEqual(["--user", "--scope", "--quiet", "--collect", "--unit", expect.stringMatching(/^openrig-hc-core-[0-9a-f]{8}$/),
+      "--description", "OpenRig seat terminal core", "--expand-environment=no", "-p", "OOMPolicy=continue", "--", fakeHc, "server", "start"]);
     expect(lines(hcLog)).toEqual(["hc server start"]);
     expect(logged).toEqual([]);
   });
@@ -117,7 +119,7 @@ describe("everywhere else the start is today's, and why no scope was tried is sa
     expect(logged).toHaveLength(1);
   });
 
-  it("the core keeps the env it is given either way (the scope adds nothing to it, removes nothing but the operator secrets)", async () => {
+  it("the core keeps the env it is given either way (the scope adds nothing to it; the start removes only the operator secrets and the starting hc terminal's identity)", async () => {
     const recorder = join(dir, "hc-env");
     const envOut = join(dir, "env.txt");
     writeFileSync(recorder, `#!/bin/sh\nenv > ${envOut}\n`);
