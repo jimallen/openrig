@@ -28,7 +28,11 @@ const SEATS: [string, Record<string, unknown>, string, string][] = [
   ["dev.holdgone", { heldReason: REASON, sessionStatus: "detached", identityVerdict: MISSING }, "◐", "held"],
   // controls: the graph's ✕ wins over held (a launch that failed or did not complete), so the table's does too
   ["dev.holdfail", { heldReason: REASON, startupStatus: "failed" }, "✕", "failed"],
-  ["dev.holdblock", { heldReason: REASON, startupStatus: "attention_required", lifecycleState: "attention_required" }, "✕", "blocked"],
+  // a launch that did not complete is the RECORDED attention_required (workspaces-k3qe, seat-launch.ts launchDidNotComplete)
+  ["dev.holdblock", { heldReason: REASON, startupStatus: "attention_required", storedStartupStatus: "attention_required", lifecycleState: "attention_required" }, "✕", "blocked"],
+  // served attention_required by the daemon's identity down-rank, recorded ready: not a blocked launch, so the hold shows (the
+  // graph reads the same predicate)
+  ["dev.holddown", { heldReason: REASON, startupStatus: "attention_required", storedStartupStatus: "ready", lifecycleState: "attention_required" }, "◐", "held"],
   // a seat stopped on purpose stays stopped
   ["dev.holdstop", { heldReason: REASON, intentionallyStopped: true }, "○", "stopped"],
   // no reason: a missing session reads detached, as before
@@ -84,7 +88,8 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
     // reason, an existing difference the hand-back names)
     for (const node of NODES.filter((n) => n.intentionallyStopped !== true)) {
       const data: GraphNodeData = { logicalId: node.logicalId, runtime: node.runtime, model: null, status: node.sessionStatus, nodeKind: "agent",
-        startupStatus: node.startupStatus as GraphNodeData["startupStatus"], contextUsedPercentage: null, heldReason: node.heldReason };
+        startupStatus: node.startupStatus as GraphNodeData["startupStatus"], contextUsedPercentage: null, heldReason: node.heldReason,
+        ...("storedStartupStatus" in node ? { storedStartupStatus: node.storedStartupStatus as GraphNodeData["storedStartupStatus"] } : {}) };
       const graph = statusGlyph(data).glyph;
       const table = SEATS.find(([id]) => id === node.logicalId)![2];
       // the graph has no "?" (its honest-unknown is ○)
@@ -105,16 +110,18 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
   it("the seat detail: the header reads ◐ held, and NEEDS YOU names why the daemon holds it", async () => {
     const text = (await viewed([host, rig, { kind: "agent", name: "dev.hold" }])).lines.join("\n");
     expect(text).toMatch(/agent dev\.hold · ◐ held/);
-    expect(text).toMatch(/held:?\s+waiting for operator/);
+    // verify-screen3: the section's count says there is one thing to answer, and the hold is that thing
+    expect(text).toMatch(/NEEDS YOU · 1\b[^\n]*\n[^\n]*held:?\s+waiting for operator/);
+    expect(text).not.toMatch(/NEEDS YOU · 0/);
     const control = (await viewed([host, rig, { kind: "agent", name: "dev.gone" }])).lines.join("\n");
     expect(control, "control: a seat with no reason names no hold").not.toMatch(/waiting for operator/);
   });
 
   it("the rig table counts held seats among those that need attention", async () => {
     const { lines } = await viewed([host, rig]);
-    // held 3, failed 1, blocked 1 need a person; stopped and detached do not (no seat is unknown, so no unknown count shows)
-    expect(lines.join("\n")).toMatch(/7 seats · 0 working · 5 need attention · 0 open rows/);
+    // held 4, failed 1, blocked 1 need a person; stopped and detached do not (no seat is unknown, so no unknown count shows)
+    expect(lines.join("\n")).toMatch(/8 seats · 0 working · 6 need attention · 0 open rows/);
     const hostLines = (await viewed([host])).lines.join("\n");
-    expect(hostLines).toMatch(/7 seats · 0 working · 5 need attention · /);
+    expect(hostLines).toMatch(/8 seats · 0 working · 6 need attention · /);
   });
 });

@@ -469,7 +469,8 @@ function agentDetailLines(
         ],
       },
       { title: `UP NEXT · ${pending}${queueIncomplete(snap) ? " · sampled rows" : ""}`, lines: workRows(pendingRows, contentWidth, queueIncomplete(snap)) },
-      { title: `NEEDS YOU · ${needs.length || (waitingOnInput ? agent.activity?.needsInput?.count || 1 : tableNeedsYou ? 1 : 0)}`, lines: needsRows },
+      // workspaces-0xml (verify-screen3): the count follows the rows: a hold is one thing to answer, as a blocked launch is
+      { title: `NEEDS YOU · ${needs.length || (heldFor != null || tableNeedsYou ? 1 : waitingOnInput ? agent.activity?.needsInput?.count || 1 : 0)}`, lines: needsRows },
       ...(recentRows.length ? [{ title: "RECENTLY FINISHED · bounded window", lines: workRows(recentRows, contentWidth) }] : []),
       {
         title: "SEAT",
