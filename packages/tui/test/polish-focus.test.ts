@@ -33,6 +33,10 @@ describe("content selection bar", () => {
     const pre = renderScreen(s.get(), snap, { cols: 140, rows: 34 });
     s.dispatch({ type: "layout", contentMaxOffset: pre.contentMaxOffset, contentTargetCount: pre.contentTargets.length });
     s.dispatch({ type: "focus", pane: "content" });
+    // workspaces-eo3: the first target is now a tab zone, whose marker sits inside its label; the bar belongs to a whole-row target
+    const row = pre.contentTargets.findIndex((t) => t.action.type === "drill");
+    expect(row, "a whole-row target on the rig view").toBeGreaterThan(0);
+    s.dispatch({ type: "content-select", index: row });
     const screen = renderScreen(s.get(), snap, { cols: 140, rows: 34 });
     const styled = stylizeLines(screen, createStyle("truecolor"));
     const barIndex = screen.lines.findIndex((l) => l.includes("┃›"));

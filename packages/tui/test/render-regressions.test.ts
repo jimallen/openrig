@@ -53,7 +53,8 @@ describe("live visual regressions", () => {
     // pane delimiter located by its FIXED boundary (EXPL_W=30 → content at 31):
     // the slice-17 navigator's │ rails would shadow a first-│ split (guard-
     // sanctioned truthful floor update; the assertion is unchanged)
-    expect(screen.lines[screen.contentTargets[tabIndex]!.y - 1]!.slice(screen.explorerWidth + 1)).toMatch(/^›/);
+    // workspaces-eo3 (CoS ruling): a tab zone's marker sits inside the label, at its letter, never in the margin slot
+    expect(screen.lines[screen.contentTargets[tabIndex]!.y - 1]!.slice(screen.explorerWidth + 1)).toMatch(/^ \[›TABLE \]/);
 
     // The rig terminal field is one whole-row action; seat rows have inline action zones.
     view.dispatch({ type: "content-select", index: rigTermIndex });
