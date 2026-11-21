@@ -14,7 +14,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 const RIG = "stopped-review";
 
-function fixture() {
+function fixture(opts: { workerToken?: boolean } = {}) {
   const db = createFullTestDb(); databases.push(db);
   const live = new Set<string>();
   // The terminal effects the rows assert on, kept as plain mocks (not read back off the adapter).
@@ -50,7 +50,7 @@ function fixture() {
     const row = sessionRegistry.registerSession(node.id, name);
     sessionRegistry.updateStatus(row.id, status);
     sessionRegistry.updateStartupStatus(row.id, "ready");
-    sessionRegistry.updateResumeToken(row.id, "claude_id", logicalId === "dev.worker" ? "00000000-0000-4000-8000-000000000005" : "00000000-0000-4000-8000-000000000006", "hook");
+    if (logicalId !== "dev.worker" || opts.workerToken !== false) sessionRegistry.updateResumeToken(row.id, "claude_id", logicalId === "dev.worker" ? "00000000-0000-4000-8000-000000000005" : "00000000-0000-4000-8000-000000000006", "hook");
     if (status === "running") live.add(name);
     return { node, row, name };
   };
@@ -91,6 +91,17 @@ describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken do
     const written = (h.db.prepare("SELECT type FROM events WHERE seq > ? ORDER BY seq").all(eventsBefore) as Array<{ type: string }>).map((e) => e.type);
     expect(written).toContain("snapshot.created");
     expect(written.every((type) => type.startsWith("snapshot.") || type.startsWith("restore."))).toBe(true);
+  });
+
+  it("a stopped seat whose resume token was never captured starts fresh, as restore does for it under #1141 (201 fresh-primed)", async () => {
+    const h = fixture({ workerToken: false });
+    await h.post(`/api/seat/stop/${encodeURIComponent(h.worker.name)}`, { reason: "workspaces-sue fixture" });
+    h.effects.createSession.mockClear();
+    const res = await h.launch();
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ ok: true, launched: [{ logicalId: "dev.worker", status: "fresh-primed" }] });
+    expect(JSON.stringify(h.effects.createSession.mock.calls)).toContain(h.worker.name);
+    expect(h.live.has(h.other.name), "the other seat is untouched").toBe(true);
   });
 
   it("a seat whose runner exited on its own (no stop) is handled the same: the decision, never a 404", async () => {
