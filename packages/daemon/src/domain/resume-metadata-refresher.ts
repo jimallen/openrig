@@ -184,7 +184,9 @@ export class ResumeMetadataRefresher {
             this.sessionRegistry.markResumeProbeResult(session.sessionId, "resumable");
             continue;
           }
-          if (current && this.sessionRegistry.updateResumeToken(session.sessionId, "claude_id", current, "scrape")) {
+          // workspaces-kpp: the fork-only rule, as at the Codex write above: a fork never fills its id with one another row holds.
+          if (current && !this.sessionRegistry.isForkClaimingHeldToken(session.sessionId, "claude_id", current)
+            && this.sessionRegistry.updateResumeToken(session.sessionId, "claude_id", current, "scrape")) {
             continue;
           }
         }
@@ -197,7 +199,7 @@ export class ResumeMetadataRefresher {
           if (sidecar?.ok) {
             const token = sidecar.data.session_id;
             const writable = typeof token === "string" ? observedResumeTokenToWrite("claude-code", token) : null;
-            if (writable
+            if (writable && !this.sessionRegistry.isForkClaimingHeldToken(session.sessionId, "claude_id", writable)
               && (await claudeSidecarAge(sidecar.data.sampled_at, session.sessionName, this.claudeProcessStartedAt)) === "current_or_unknown") {
               this.sessionRegistry.updateResumeToken(session.sessionId, "claude_id", writable, "scrape");
             }

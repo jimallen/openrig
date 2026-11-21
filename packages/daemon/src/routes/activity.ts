@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { Hono, type Context } from "hono";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
-import type { SessionRegistry } from "../domain/session-registry.js";
+import type { RunnerIdentityRefusal, SessionRegistry } from "../domain/session-registry.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { verifyStartupProof } from "../domain/startup-proof.js";
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
@@ -404,37 +404,23 @@ activityRoutes.post("/hooks", async (c) => {
       if (runtime !== resolved.runtime) {
         return c.json({ ok: false, code: "runtime_mismatch", tokenPersisted: false, error: "Session identity runtime does not match the managed seat." }, 409);
       }
-      // Same occupant-generation gate as Pi below, before any file eligibility.
-      const generation = stringOrNull(body.generation);
-      let reason: string | null = null;
-      try {
-        const current = sessionRegistry.currentOccupantTenure(resolved.nodeId);
-        if (!generation) reason = "generation_unverifiable";
-        else if (!current || !sessionRegistry.isOccupantGenerationRegistered(resolved.nodeId, generation)) {
-          reason = "generation_unresolvable";
-        } else if (current.generationUuid !== generation) reason = "generation_mismatch";
-      } catch {
-        return c.json({
-          ok: false, code: "generation_resolver_error", tokenPersisted: false,
-          error: "OMP session identity ignored: occupant generation is unavailable.",
-        }, 503);
-      }
-      if (reason) {
-        return c.json({
-          ok: false, code: reason, tokenPersisted: false,
-          error: "OMP session identity ignored: emitter is not the registered current occupant.",
-        }, 409);
-      }
       const validation = validateResumeToken("omp", stringOrNull(body.sessionFile));
       // OMP reports a path before its first turn is written. Persist only
       // materialized history; the runner can re-announce identity later.
       const adapters = c.get("runtimeAdapters" as never) as Record<string, unknown> | undefined;
       const omp = adapters?.["omp"] as { readSessionFile?: (sessionName: string) => { ok: true; sessionFile: string } | { ok: false; reason: string } } | undefined;
       const ownFile = typeof omp?.readSessionFile === "function" ? omp.readSessionFile(resolved.sessionName) : null;
-      const tokenPersisted = validation.ok && ownFile?.ok === true && ownFile.sessionFile === validation.token && existsSync(validation.token)
-        ? sessionRegistry.updateResumeToken(resolved.sessionId, validation.resumeType, validation.token, "hook")
-          || sessionRegistry.resumeTokenMatches(resolved.sessionId, validation.resumeType, validation.token)
-        : false;
+      const materialized = validation.ok && ownFile?.ok === true && ownFile.sessionFile === validation.token && existsSync(validation.token)
+        ? validation.token : null;
+      // workspaces-kpp: the registry decides, under the runner policy: the occupant-generation gate first (its refusal wins over
+      // any file eligibility), then sl1's fork-only rule, then the write. tokenPersisted reports the stored state.
+      const decision = sessionRegistry.decideResumeIdentity({
+        sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "omp", type: "omp_session_file", token: materialized,
+        generation: stringOrNull(body.generation),
+      });
+      if (decision.refused) return runnerIdentityRefusal(c, "OMP", decision.refused);
+      const tokenPersisted = materialized !== null
+        && (decision.written || sessionRegistry.resumeTokenMatches(resolved.sessionId, "omp_session_file", materialized));
       eventBus.emit({
         type: "agent.session_identity",
         rigId: resolved.rigId,
@@ -455,31 +441,17 @@ activityRoutes.post("/hooks", async (c) => {
       // A delayed get_state from a retired runner must not replace the successor's
       // resume token or publish a current identity. Keep resolution, this check
       // and both effects synchronous so renewal cannot interleave at an await.
-      const generation = stringOrNull(body.generation);
-      let reason: string | null = null;
-      try {
-        const current = sessionRegistry.currentOccupantTenure(resolved.nodeId);
-        if (!generation) reason = "generation_unverifiable";
-        else if (!current || !sessionRegistry.isOccupantGenerationRegistered(resolved.nodeId, generation)) {
-          reason = "generation_unresolvable";
-        } else if (current.generationUuid !== generation) reason = "generation_mismatch";
-      } catch {
-        return c.json({
-          ok: false, code: "generation_resolver_error", tokenPersisted: false,
-          error: "Pi session identity ignored: occupant generation is unavailable.",
-        }, 503);
-      }
-      if (reason) {
-        return c.json({
-          ok: false, code: reason, tokenPersisted: false,
-          error: "Pi session identity ignored: emitter is not the registered current occupant.",
-        }, 409);
-      }
-      const sessionFile = stringOrNull(body.sessionFile);
-      const validation = validateResumeToken("pi", sessionFile);
-      if (validation.ok) {
-        sessionRegistry.updateResumeToken(resolved.sessionId, "pi_session_file", validation.token, "hook");
-      }
+      // workspaces-kpp: the registry decides, under the runner policy (generation gate, then sl1's fork-only rule, then the write).
+      const validation = validateResumeToken("pi", stringOrNull(body.sessionFile));
+      const token = validation.ok ? validation.token : null;
+      const decision = sessionRegistry.decideResumeIdentity({
+        sessionId: resolved.sessionId, nodeId: resolved.nodeId, runtime: "pi", type: "pi_session_file", token,
+        generation: stringOrNull(body.generation),
+      });
+      if (decision.refused) return runnerIdentityRefusal(c, "Pi", decision.refused);
+      // workspaces-kkrz: the stored state, as for OMP, never format validity alone (a write the registry refused is not persisted).
+      const tokenPersisted = token !== null
+        && (decision.written || sessionRegistry.resumeTokenMatches(resolved.sessionId, "pi_session_file", token));
       eventBus.emit({
         type: "agent.session_identity",
         rigId: resolved.rigId,
@@ -489,7 +461,7 @@ activityRoutes.post("/hooks", async (c) => {
         sessionId,
         provenance: "rpc",
       });
-      return c.json({ ok: true, sessionId, provenance: "rpc", tokenPersisted: validation.ok });
+      return c.json({ ok: true, sessionId, provenance: "rpc", tokenPersisted });
     }
 
     // The resume-type label derives from the RUNTIME, never a fixed default: this line used to stamp
@@ -772,6 +744,14 @@ activityRoutes.get("/parked", (c) => {
     },
   });
 });
+
+/** The Pi and OMP routes' answer to a session identity the registry refused (workspaces-kpp: the words and statuses they gave before
+ *  the decision moved into the registry, byte for byte). */
+function runnerIdentityRefusal(c: Context, label: "Pi" | "OMP", code: RunnerIdentityRefusal): Response {
+  return code === "generation_resolver_error"
+    ? c.json({ ok: false, code, tokenPersisted: false, error: `${label} session identity ignored: occupant generation is unavailable.` }, 503)
+    : c.json({ ok: false, code, tokenPersisted: false, error: `${label} session identity ignored: emitter is not the registered current occupant.` }, 409);
+}
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;

@@ -31,6 +31,18 @@ export interface HookResumeIdentity {
   claude?: ClaudeHookEvidence;
 }
 
+/** workspaces-kpp: the runtimes whose session identity comes from OpenRig's own runner (RPC get_state), which always carries the
+ *  occupant generation it was launched with. Their identity is written only for the node's registered current occupant: none is
+ *  held for a launch in flight and none is written for a seat with no tenure, unlike a Claude or Codex hook. */
+const RUNNER_REPORTED_RUNTIMES: ReadonlySet<string> = new Set(["pi", "omp"]);
+
+/** Why a runner's session identity was refused before any write (the route answers each with its own status and words). */
+export type RunnerIdentityRefusal = "generation_unverifiable" | "generation_unresolvable" | "generation_mismatch" | "generation_resolver_error";
+
+/** workspaces-kpp: the one resume-identity decision's answer. `refused` only under the runner policy; otherwise the identity was
+ *  accepted and `written` says whether this row's token now came from it. */
+export type ResumeIdentityDecision = { refused: RunnerIdentityRefusal } | { refused: null; written: boolean };
+
 export type OccupantKind = "initial" | "handover" | "adopt" | "fresh";
 export interface OccupantTenure {
   id: string;
@@ -664,19 +676,57 @@ export class SessionRegistry {
    * - unknown (no tenure row: a first-ever launch, or a node whose history predates the ledger; or a ledger read that errors on a
    *   node whose only row is the hook's own): written as today.
    * And whatever the standing, a forked seat never takes an id another row holds. A fork state that cannot be read fails closed:
-   * an id another row holds is refused all the same (forkClaimsHeldToken). Pi and OMP keep their stricter route gates (workspaces-kpp). */
+   * an id another row holds is refused all the same (forkClaimsHeldToken).
+   * workspaces-kpp: Pi and OMP (RUNNER_REPORTED_RUNTIMES) go through the same decision under the runner policy
+   * (decideResumeIdentity). True when an id was written. */
   recordHookResumeIdentity(input: HookResumeIdentity & { sessionId: string; nodeId: string; generation: string | null }): boolean {
-    const standing = input.generation ? this.generationStanding(input.nodeId, input.generation, input.sessionId) : "unknown";
-    if (standing === "launching") {
-      // Not a row yet: held for the registration that consumes the launch (applyHeldLaunchIdentity). Not persisted.
-      this.launches.get(input.nodeId)!.held = { runtime: input.runtime, type: input.type, token: input.token, ...(input.claude ? { claude: input.claude } : {}) };
-      return false;
+    const decision = this.decideResumeIdentity(input);
+    return decision.refused === null && decision.written;
+  }
+
+  /** workspaces-kpp: the resume-identity decision for every runtime, by policy:
+   * - hook policy (Claude, Codex and the rest): by generationStanding, as recordHookResumeIdentity describes; never refused;
+   * - runner policy (Pi, OMP): only the node's registered CURRENT occupant is accepted, and anything else is refused before any
+   *   write: no generation (generation_unverifiable); no current tenure, or a generation the node never registered, a launch in
+   *   flight included (generation_unresolvable); a registered generation that is not current (generation_mismatch); a ledger that
+   *   cannot be read (generation_resolver_error).
+   * Accepted under either policy, the fork-only rule then applies (a forked seat never takes an id another row holds; measured for
+   * Pi on pi 1.4.0: `--fork` writes a new session file, so a fork reporting its parent's file reports a conversation not its own).
+   * `token: null` is an accepted identity with nothing to record (an OMP file not materialized yet): judged, written nowhere. */
+  decideResumeIdentity(input: Omit<HookResumeIdentity, "token"> & { token: string | null; sessionId: string; nodeId: string; generation: string | null }): ResumeIdentityDecision {
+    if (input.runtime !== null && RUNNER_REPORTED_RUNTIMES.has(input.runtime)) {
+      const refused = this.runnerGenerationRefusal(input.nodeId, input.generation);
+      if (refused) return { refused };
+    } else {
+      const standing = input.generation ? this.generationStanding(input.nodeId, input.generation, input.sessionId) : "unknown";
+      if (standing === "launching") {
+        // Not a row yet: held for the registration that consumes the launch (applyHeldLaunchIdentity). Not persisted.
+        if (input.token !== null) {
+          this.launches.get(input.nodeId)!.held = { runtime: input.runtime, type: input.type, token: input.token, ...(input.claude ? { claude: input.claude } : {}) };
+        }
+        return { refused: null, written: false };
+      }
+      if (standing === "superseded" || standing === "foreign") return { refused: null, written: false };
     }
-    if (standing === "superseded" || standing === "foreign") return false;
-    if (this.forkClaimsHeldToken(input.sessionId, input.type, input.token)) return false;
-    return input.runtime === "claude-code" && input.claude
+    if (input.token === null || this.forkClaimsHeldToken(input.sessionId, input.type, input.token)) return { refused: null, written: false };
+    const written = input.runtime === "claude-code" && input.claude
       ? this.recordHookSessionIdentity(input.sessionId, input.type, input.token, input.claude)
       : this.updateResumeToken(input.sessionId, input.type, input.token, "hook");
+    return { refused: null, written };
+  }
+
+  /** The runner policy's generation check (the Pi and OMP routes' gate before workspaces-kpp, kept in its order: the ledger is read
+   *  first, so an unreadable one answers generation_resolver_error even for a post that names no generation). */
+  private runnerGenerationRefusal(nodeId: string, generation: string | null): RunnerIdentityRefusal | null {
+    try {
+      const current = this.currentOccupantTenure(nodeId);
+      if (!generation) return "generation_unverifiable";
+      if (!current || !this.isOccupantGenerationRegistered(nodeId, generation)) return "generation_unresolvable";
+      if (current.generationUuid !== generation) return "generation_mismatch";
+      return null;
+    } catch {
+      return "generation_resolver_error";
+    }
   }
 
   /** isForkClaimingHeldToken for the write decision. A fork state that cannot be read (an older schema without
