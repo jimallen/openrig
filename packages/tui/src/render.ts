@@ -1,5 +1,5 @@
 import { damagedPhrase } from "./damaged.js";
-import { count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord } from "./words.js";
+import { count, decidedByWord, evidenceSourceWord, noun, plainWords, rigStateWord, seatStateWord, seatsOf } from "./words.js";
 import { helpScreen } from "./commands/help.js";
 import { commandFocusVisible } from "./motion.js";
 import { attentionLines } from "./attention/attention-model.js";
@@ -193,31 +193,36 @@ function terminalCount(rigs: readonly RigNode[]): string {
 }
 
 function operationalState(status: string, motion: MotionCtx): { mark: string; word: string } {
+  // workspaces-yqr2: the words are seatStateWord's (words.ts), so the rig's word reads the same ones; the marks stay here
   const key = status.toLowerCase().replaceAll("_", "-");
+  const word = seatStateWord(status);
   if (key === "active" || key === "working" || key === "running") {
     if (!motion.reduced) motion.used = true;
-    return { mark: motion.reduced ? "●" : motion.frame, word: "working" };
+    return { mark: motion.reduced ? "●" : motion.frame, word };
   }
-  if (key === "attention-required" || key === "needs-attention" || key === "needs-input")
-    return { mark: "◐", word: "needs you" };
-  if (key === "blocked") return { mark: "⚑", word: "blocked" };
+  if (key === "attention-required" || key === "needs-attention" || key === "needs-input") return { mark: "◐", word };
+  if (key === "blocked") return { mark: "⚑", word };
   // workspaces-f4v: a launch that did not complete. ✕ (the launch stopped), never ◐ (a seat asking a question); the seat
   // detail's LAUNCH section carries the daemon's reason and fix.
-  if (key === "launch-blocked") return { mark: "✕", word: "blocked" };
-  if (key === "failed" || key === "down") return { mark: "✕", word: "failed" };
-  if (key === "idle") return { mark: "·", word: "idle" };
-  if (key === "detached") return { mark: "○", word: "detached" };
+  if (key === "launch-blocked") return { mark: "✕", word };
+  if (key === "failed" || key === "down") return { mark: "✕", word };
+  if (key === "idle") return { mark: "·", word };
+  if (key === "detached") return { mark: "○", word };
   // workspaces-7nh: stopped on purpose (rig down); neutral ○, named for what it is.
-  if (key === "stopped") return { mark: "○", word: "stopped" };
-  return { mark: "?", word: "unknown" };
+  if (key === "stopped") return { mark: "○", word };
+  return { mark: "?", word };
 }
 
 /** workspaces-m4z: text outside the animated tables reads a seat's state still: reduced motion, so the mark never spins. */
 const STILL: MotionCtx = { frame: "●", reduced: true, used: false, loading: false, unreachable: false, nowMs: 0 };
 
-/** workspaces-m4z: a seat state in the rig table's words (operationalState), for text that carries no mark of its own. */
-function seatStateWord(status: string): string {
-  return operationalState(status, STILL).word;
+
+/** workspaces-yqr2: a spec consumer's rig's seats, from the snapshot (its host's rig of that name, else any rig of that name);
+ * none when the snapshot loaded no seats for it, so rigStateWord falls back to the daemon's word. */
+function consumerRigSeats(snap: FleetSnapshot, consumer: { rig: string; host?: string | null }): { status: string }[] {
+  const rigs = snap.hosts.flatMap((h) => h.rigs.filter((r) => r.name === consumer.rig).map((r) => ({ host: h.name, rig: r })));
+  const found = rigs.find((r) => r.host === consumer.host) ?? rigs[0];
+  return found ? seatsOf(found.rig) : [];
 }
 
 /** workspaces-dcz8: the activity oracle's values (ActivityValue, and the served display's needs-input) in words. They are not the
@@ -802,7 +807,7 @@ function instanceContentLines(
           title: "rigs",
           lines: host.rigs.length > 0
             ? host.rigs.map((rig) => listItem(
-                alignedRow([[rig.name, 20], [rigStateWord(rig.lifecycleState ?? "unknown"), 20], [rig.inventoryUnavailable ? "inventory unavailable" : `${count(rig.pods.length, "pod")} · ${count(rig.pods.reduce((n, pod) => n + pod.agents.length, 0), "seat")}${terminalCount([rig])}`, 24]]),
+                alignedRow([[rig.name, 20], [rigStateWord(rig.lifecycleState ?? "unknown", seatsOf(rig)), 20], [rig.inventoryUnavailable ? "inventory unavailable" : `${count(rig.pods.length, "pod")} · ${count(rig.pods.reduce((n, pod) => n + pod.agents.length, 0), "seat")}${terminalCount([rig])}`, 24]]),
                 { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } },
               ))
             : [{ text: "  (no local rigs served — proven empty)" }],
@@ -812,7 +817,7 @@ function instanceContentLines(
   }
   if (state.viewTab === "graph") {
     for (const rig of host.rigs) {
-      lines.push({ text: "" }, sectionRule(`rig ${rig.name} · ${rigStateWord(rig.lifecycleState ?? "unknown")}`, contentWidth));
+      lines.push({ text: "" }, sectionRule(`rig ${rig.name} · ${rigStateWord(rig.lifecycleState ?? "unknown", seatsOf(rig))}`, contentWidth));
       if (!rig.graph) {
         if (motion.loading) {
           if (!motion.reduced) motion.used = true;
@@ -861,7 +866,7 @@ function instanceContentLines(
     const rigAction: Action = { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } };
     if (agents.length === 0) {
       lines.push({
-        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : rig.terminals?.length ? `(${rig.terminals.length} ${rig.terminals.length === 1 ? "terminal" : "terminals"})` : "(no seats)", status: rigStateWord(rig.lifecycleState ?? "unknown") }),
+        text: tableRow(columns, { rig: rig.name, pod: "—", seat: rig.inventoryUnavailable ? "(read failed)" : rig.terminals?.length ? `(${rig.terminals.length} ${rig.terminals.length === 1 ? "terminal" : "terminals"})` : "(no seats)", status: rigStateWord(rig.lifecycleState ?? "unknown", seatsOf(rig)) }),
         action: rigAction,
       });
       continue;
@@ -1054,7 +1059,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
             fields: [
               { label: "host", value: host.name },
               { label: "shape", value: `${count(rig.pods.length, "pod")} · ${count(all.length, "seat")}${terminalCount([rig])}` },
-              ...(rig.lifecycleState ? [{ label: "state", value: rigStateWord(rig.lifecycleState) }] : []),
+              ...(rig.lifecycleState ? [{ label: "state", value: rigStateWord(rig.lifecycleState, seatsOf(rig)) }] : []),
             ],
           },
           {
@@ -1199,7 +1204,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       lines.push(sectionRule("Observed consumers · open for effective runtime/configuration", contentWidth));
       for (const consumer of spec.consumers ?? []) {
         const resource = consumer.agent ? "agent" : "rig";
-        lines.push(listItem(`${consumer.agent ?? consumer.rig} · ${consumer.agent ? seatStateWord(consumer.status ?? "unknown") : rigStateWord(consumer.status ?? "unknown")}${consumer.runtime ? ` · ${consumer.runtime}` : ""}${consumer.model ? ` · ${consumer.model}` : ""}`, { type: "drill", resource, name: consumer.agent ?? consumer.rig, target: { host: consumer.host, rig: consumer.rig } }));
+        lines.push(listItem(`${consumer.agent ?? consumer.rig} · ${consumer.agent ? seatStateWord(consumer.status ?? "unknown") : rigStateWord(consumer.status ?? "unknown", consumerRigSeats(snap, consumer))}${consumer.runtime ? ` · ${consumer.runtime}` : ""}${consumer.model ? ` · ${consumer.model}` : ""}`, { type: "drill", resource, name: consumer.agent ?? consumer.rig, target: { host: consumer.host, rig: consumer.rig } }));
       }
       if (spec.consumers && !spec.consumers.length) lines.push({ text: "  No consumers observed in the available local inventory (remote seats are not enumerated)." });
       if (spec.consumers === undefined) lines.push({ text: "  Consumer projection unavailable." });

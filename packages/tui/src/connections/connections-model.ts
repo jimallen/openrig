@@ -2,7 +2,7 @@ import { displayTime, hostTimeZone } from "../time.js";
 import { fieldLine, listItem, sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { FleetSnapshot } from "../types.js";
 import { damagedPhrase } from "../damaged.js";
-import { count, rigStateWord } from "../words.js";
+import { count, rigStateWord, seatsOf } from "../words.js";
 
 /** Selected, value-safe daemon projection; raw config and connector errors never enter the TUI. */
 export interface ConnectionsRead {
@@ -123,7 +123,7 @@ export function connectionsLines(snap: FleetSnapshot, width: number, timeZone = 
   lines.push({ text: "  Primary is the declared default binding; registration alone assigns no rig and proves no reachability." },
     sectionRule("Work and configuration", width));
   for (const host of snap.hosts) for (const rig of host.rigs) {
-    lines.push(listItem(`${rig.name} · observed ${rigStateWord(rig.lifecycleState ?? "unknown")} · ${snap.readErrors.some((e) => e.startsWith(`nodes(${rig.name}):`)) ? "seat inventory unavailable" : count(rig.pods.reduce((n, p) => n + p.agents.length, 0), "seat")}`, { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } }));
+    lines.push(listItem(`${rig.name} · observed ${rigStateWord(rig.lifecycleState ?? "unknown", seatsOf(rig))} · ${snap.readErrors.some((e) => e.startsWith(`nodes(${rig.name}):`)) ? "seat inventory unavailable" : count(rig.pods.reduce((n, p) => n + p.agents.length, 0), "seat")}`, { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } }));
     if (rig.authoredSpecName) lines.push(listItem(`Authored spec: ${rig.authoredSpecName}`, snap.specs.some((s) => s.name === rig.authoredSpecName) ? { type: "drill", resource: "spec", name: rig.authoredSpecName } : undefined));
   }
   lines.push(listItem("Open work and workflows", { type: "jump", section: "scopes" }), listItem("Human requests and waits", { type: "jump", section: "needs" }), listItem("Return to previous view", { type: "back" }));

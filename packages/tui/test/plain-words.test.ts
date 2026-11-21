@@ -78,7 +78,7 @@ describe("words for the daemon's tokens (workspaces-m4z)", () => {
   });
 
   it("a rig that needs a person reads 'needs you'; every other state reads in plain words", () => {
-    expect(["running", "recoverable", "stopped", "degraded", "attention_required"].map(rigStateWord))
+    expect(["running", "recoverable", "stopped", "degraded", "attention_required"].map((state) => rigStateWord(state)))  // yqr2: rigStateWord takes the rig's seats second; a bare .map would pass the index there
       .toEqual(["running", "recoverable", "stopped", "degraded", "needs you"]);
   });
 

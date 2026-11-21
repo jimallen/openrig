@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### A rig's state reads what its seats say (workspaces-yqr2)
+
+- Symptom: a rig whose seats were blocked launches read `(needs you)` in the Explorer while each of its seats read `✕ blocked`. The daemon serves a rig `attention_required` when any of its seats is, and the TUI gave that one word, `needs you`.
+- Now a rig in that state reads its seats' word: `needs you` when any seat needs you, else `blocked` when a launch is blocked, else `failed` when a seat failed, in the Explorer, the host table and OVERVIEW, the rig OVERVIEW, the GRAPH section rule, a spec's consumers and Connections. With no seats loaded it reads `needs you`, as before. The seat words have one source, which the rig table's states and the rig's word both read.
+
 ### An approved permission prompt on a Codex hc seat clears when the call runs, not at the turn's end (workspaces-bode)
 
 - Symptom: after about an hour of agreement, a Codex hc seat's hooks are promoted to authoritative, and hooks outranked Codex's own status for needs-input. Codex posts no hook when an approved call starts, so the PermissionRequest hook's count of one held until Stop: the seat read needs-input for the rest of the turn. A hook that said running could also hide a dialog Codex still reported as open.

@@ -1,0 +1,124 @@
+// workspaces-yqr2 (build-impl3, real TUI at 120x40, release-7 6ec248e16): a rig whose seats were blocked launches read
+// "(needs you)" in the Explorer while every seat of it read ✕ blocked. The daemon serves a rig attention_required when any of its
+// nodes is (ps-projection.ts deriveRigLifecycleState); m4z gave that one word, "needs you". A node in that state reaches the TUI
+// as a seat that reads ✕ blocked (a launch that did not complete: startupStatus attention_required), ✕ failed (startupStatus
+// failed) or ◐ needs you (an identity down-rank or a restore prompt), so the rig's word now follows its seats. The node records are
+// shaped as measured on a private daemon (fmfe probes, release-7 6ec248e16) and go through the TUI's real hydrate path.
+import { describe, expect, it } from "vitest";
+import { DaemonClient } from "../src/daemon-client.js";
+import { hydrateSnapshot } from "../src/hydrate.js";
+import { createViewState } from "../src/state.js";
+import { renderScreen } from "../src/render.js";
+import { stripAnsi } from "../src/theme.js";
+import { connectionsLines } from "../src/connections/connections-model.js";
+import { rigStateWord } from "../src/words.js";
+import type { FleetSnapshot, ViewState } from "../src/types.js";
+
+const REFUSED = "Harness launch requires attention: stub launch failed: the runner exited (code 1)";
+const seat = (rig: string, logicalId: string, served: Record<string, unknown>) => ({
+  logicalId, podNamespace: logicalId.split(".")[0], nodeKind: "agent", runtime: "stub", canonicalSessionName: `${logicalId.replace(".", "-")}@${rig}`,
+  resolvedSpecName: null, terminalActive: null, intentionallyStopped: false, identityVerdict: null, latestError: null, ...served,
+});
+// a launch whose runner exited before ready, and one held short of ready: both blocked (startupStatus attention_required)
+const refused = (rig: string, id: string) => seat(rig, id, { sessionStatus: "detached", lifecycleState: "attention_required", startupStatus: "attention_required", latestError: REFUSED });
+const held = (rig: string, id: string) => seat(rig, id, { sessionStatus: "running", lifecycleState: "attention_required", startupStatus: "attention_required", latestError: "Harness launch requires attention: timed out waiting for the runner to report ready" });
+const fine = (rig: string, id: string) => seat(rig, id, { sessionStatus: "running", lifecycleState: "running", startupStatus: "ready",
+  activityState: { activity: "working", display: "working", needsInput: { count: 0, reason: null }, decidedBy: "window-sampling" } });
+// a seat at a restore prompt (lifecycleState attention_required, its launch ready): ◐ needs you
+const prompted = (rig: string, id: string) => seat(rig, id, { sessionStatus: "running", lifecycleState: "attention_required", startupStatus: "ready", restoreOutcome: "attention_required" });
+const crashed = (rig: string, id: string) => seat(rig, id, { sessionStatus: "running", lifecycleState: "attention_required", startupStatus: "failed" });
+
+const RIGS: Record<string, unknown[]> = {
+  "blocked-rig": [refused("blocked-rig", "dev.refused"), held("blocked-rig", "dev.held"), fine("blocked-rig", "dev.fine")],
+  "mixed-rig": [refused("mixed-rig", "ops.refused"), prompted("mixed-rig", "ops.asks")],
+  "failed-rig": [crashed("failed-rig", "qa.crash")],
+};
+
+type Where = { drill: ViewState["drill"]; viewTab?: string };
+async function hydrated(where: Where) {
+  const route = (u: URL): Response => {
+    if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
+    if (u.pathname === "/api/rigs/summary") return Response.json(Object.keys(RIGS).map((name) => ({ id: `${name}-id`, name, lifecycleState: "attention_required" })));
+    const nodes = /^\/api\/rigs\/(.+)-id\/nodes$/.exec(u.pathname);
+    if (nodes) return Response.json(RIGS[nodes[1]!] ?? []);
+    if (/^\/api\/rigs\/.+-id\/graph$/.test(u.pathname)) return Response.json({ nodes: [], edges: [] });
+    if (/^\/api\/rigs\/.+-id\/status$/.test(u.pathname)) return Response.json({});
+    if (u.pathname === "/api/queue/list" || u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/specs/library") return Response.json([]);
+    if (u.pathname === "/api/queue/human-updates") return Response.json({ items: [], limit: 20, truncated: false });
+    if (u.pathname === "/api/health") return Response.json({ schema: "openrig.health-list/v0alpha1", total: 0, limit: 200, records: [], truncated: false, evaluatedAt: null });
+    throw Error(`Unexpected fixture route ${u.pathname}`);
+  };
+  const fetchImpl: typeof fetch = (input) => {
+    try { return Promise.resolve(route(new URL(input instanceof Request ? input.url : input.toString()))); } catch (err) { return Promise.reject(err instanceof Error ? err : new Error(String(err))); }
+  };
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
+  const context = { section: "topology", viewTab: where.viewTab ?? "table", drill: where.drill } as ViewState;
+  return { context, snap: await hydrateSnapshot(client, undefined, null, null, "blocked-rig", context) };
+}
+async function screen(where: Where, cols = 160): Promise<string[]> {
+  const { context, snap } = await hydrated(where);
+  const state = { ...createViewState({ instanceId: "fixture", getSnapshot: () => snap }).get(), ...context };
+  return renderScreen(state, snap, { cols, rows: 80, nowMs: Date.parse("2031-03-04T16:06:00Z") }).lines.map(stripAnsi);
+}
+const host = { kind: "host", name: "fixture" } as const;
+const pane = (l: string) => l.split("┃").at(-1) ?? "";
+
+describe("a rig's word follows its seats (workspaces-yqr2)", () => {
+  it("unit: blocked launches read blocked; a seat that needs you wins; failed seats read failed; no seats keeps 'needs you'", () => {
+    const st = (...statuses: string[]) => statuses.map((status) => ({ status }));
+    expect(rigStateWord("attention_required", st("launch_blocked", "launch_blocked", "active"))).toBe("blocked");
+    expect(rigStateWord("attention_required", st("launch_blocked", "attention_required"))).toBe("needs you");
+    expect(rigStateWord("attention_required", st("launch_blocked", "needs_input"))).toBe("needs you");
+    expect(rigStateWord("attention_required", st("failed", "idle"))).toBe("failed");
+    expect(rigStateWord("attention_required", st("launch_blocked", "failed"))).toBe("blocked");
+    expect(rigStateWord("attention_required", [])).toBe("needs you");
+    expect(rigStateWord("attention_required")).toBe("needs you");
+    // every other rig state keeps its m4z word, whatever its seats say
+    expect(rigStateWord("degraded", st("launch_blocked"))).toBe("degraded");
+    expect(rigStateWord("stopped", st("failed"))).toBe("stopped");
+  });
+
+  it("the seats read as the fixture intends: ✕ blocked, ◐ needs you, ✕ failed (positive control for the rig rows)", async () => {
+    const table = await screen({ drill: [host] });
+    const mark = (name: string) => table.map(pane).find((l) => new RegExp(`[✕◐●⠋?○·] ${name}\\b`).test(l))?.match(new RegExp(`([✕◐●⠋?○·]) ${name}\\b`))?.[1];
+    expect([mark("refused"), mark("held"), mark("asks"), mark("crash")], table.join("\n")).toEqual(["✕", "✕", "◐", "✕"]);
+  });
+
+  it("the Explorer names each rig by what its seats say: blocked, needs you, failed", async () => {
+    const lines = await screen({ drill: [host] });
+    expect(lines.some((l) => l.includes("blocked-rig (blocked)")), lines.join("\n")).toBe(true);
+    expect(lines.some((l) => l.includes("mixed-rig (needs you)")), lines.join("\n")).toBe(true);
+    expect(lines.some((l) => l.includes("failed-rig (failed)")), lines.join("\n")).toBe(true);
+  });
+
+  it("the rig OVERVIEW says blocked, and the seat table beside it says ✕ blocked for the blocked seats", async () => {
+    const overview = await screen({ drill: [host, { kind: "rig", name: "blocked-rig" }], viewTab: "overview" });
+    expect(overview.join("\n")).toMatch(/state:?\s+blocked\b/);
+    const table = await screen({ drill: [host, { kind: "rig", name: "blocked-rig" }] });
+    expect(table.filter((l) => /✕ (refused|held)\b/.test(pane(l))).length, table.join("\n")).toBe(2);
+  });
+
+  it("the host OVERVIEW and GRAPH name the rig's state the same way", async () => {
+    const overview = await screen({ drill: [host], viewTab: "overview" });
+    expect(overview.some((l) => pane(l).includes("blocked-rig") && /\bblocked\b/.test(pane(l)) && !/needs you/.test(pane(l))), overview.join("\n")).toBe(true);
+    expect(overview.some((l) => pane(l).includes("failed-rig") && /\bfailed\b/.test(pane(l))), overview.join("\n")).toBe(true);
+    const graph = await screen({ drill: [host], viewTab: "graph" });
+    expect(graph.some((l) => l.includes("rig blocked-rig · blocked")), graph.join("\n")).toBe(true);
+  });
+
+  it("Connections names it the same way", async () => {
+    const { snap } = await hydrated({ drill: [host] });
+    // the connections reading in the snapshot's own form (as slack-print-link.test.ts builds it)
+    const connections: FleetSnapshot["connections"] = {
+      observedAt: "2031-03-04T16:00:00Z", home: "/fixture-home", pid: 1, settingsSource: null, settings: [],
+      configSource: { state: "default", path: null },
+      configuration: { enabled: false, channel: null, inboundDestination: null, outboundDestinations: [], postLevel: "NOTICE", interruptLevel: "ALERT", botToken: "missing", appToken: "missing" },
+      running: { state: "active", activatedAt: null, outboundReady: false, inboundReady: false, inboundState: "idle", applied: "matching" },
+      state: "disabled", nextAction: "rig slack manifest --url",
+      verification: { state: "none", at: null, actor: null }, registry: { state: "available", path: null }, humans: [],
+    };
+    const text = connectionsLines({ ...snap, connections }, 160).map((l) => l.text).join("\n");
+    expect(text).toMatch(/blocked-rig · observed blocked · 3 seats/);
+    expect(text).toMatch(/mixed-rig · observed needs you · 2 seats/);
+  });
+});

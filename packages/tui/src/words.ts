@@ -17,10 +17,29 @@ export function plainWords(token: string): string {
   return token.replaceAll("_", " ");
 }
 
-/** A rig's lifecycle state (RigLifecycleState: running, recoverable, stopped, degraded, attention_required). A rig that
- * needs a person reads "needs you", the word the rig table uses for a seat in the same state. */
-export function rigStateWord(state: string): string {
-  return state === "attention_required" ? "needs you" : plainWords(state);
+/** A seat's state in the rig table's words (the served AgentRow status: active, idle, needs_input, attention_required,
+ * launch_blocked, failed, detached, stopped, ...). The table's marks live with it in render.ts (operationalState); the words live
+ * here, so the rig's word below reads the same ones (workspaces-yqr2). */
+export function seatStateWord(status: string): string {
+  const key = status.toLowerCase().replaceAll("_", "-");
+  if (key === "active" || key === "working" || key === "running") return "working";
+  if (key === "attention-required" || key === "needs-attention" || key === "needs-input") return "needs you";
+  // workspaces-f4v: a launch that did not complete reads blocked, as a blocked seat does (its mark differs: ✕, not ⚑)
+  if (key === "blocked" || key === "launch-blocked") return "blocked";
+  if (key === "failed" || key === "down") return "failed";
+  if (key === "idle" || key === "detached" || key === "stopped") return key;
+  return "unknown";
+}
+
+/** A rig's lifecycle state (RigLifecycleState: running, recoverable, stopped, degraded, attention_required), in plain words.
+ * attention_required (the daemon: any of its nodes is) reads what its seats say (workspaces-yqr2): "needs you" if any seat needs
+ * you, else "blocked" if a launch is blocked, else "failed" if a seat failed. With no loaded seat that explains it (a read that
+ * loads no seats) it reads "needs you", the word the rig table uses for a seat in that state. */
+export function rigStateWord(state: string, seats: readonly { status: string }[] = []): string {
+  if (state !== "attention_required") return plainWords(state);
+  const words = new Set(seats.map((seat) => seatStateWord(seat.status)));
+  for (const word of ["needs you", "blocked", "failed"]) if (words.has(word)) return word;
+  return "needs you";
 }
 
 const EVIDENCE_SOURCE_WORDS: Readonly<Record<string, string>> = {
@@ -53,4 +72,9 @@ const DECIDED_BY_WORDS: Readonly<Record<string, string>> = {
  * activity). An id the daemon adds later reads with spaces. */
 export function decidedByWord(rung: string): string {
   return DECIDED_BY_WORDS[rung] ?? plainWords(rung.replaceAll("-", "_"));
+}
+
+/** A rig's seats, for rigStateWord (workspaces-yqr2): every agent seat of every pod. */
+export function seatsOf(rig: { pods: readonly { agents: readonly { status: string }[] }[] }): { status: string }[] {
+  return rig.pods.flatMap((pod) => pod.agents);
 }

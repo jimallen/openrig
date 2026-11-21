@@ -26,7 +26,7 @@ import { SECTION_REGISTRY, SYSTEM_SECTIONS } from "./sections.js";
 import { scopesExplorerRows } from "./scopes/scopes-model.js";
 import { GRAPH_STYLE_NAMES } from "./topology/render-graph.js";
 import { rowStatusGlyph } from "./topology/glyphs.js";
-import { rigStateWord } from "./words.js";
+import { rigStateWord, seatsOf } from "./words.js";
 import { agentMatches, agentsNamedBy, qualifiedAgentForms } from "./seat-names.js";
 
 export function defaultSections(): SectionDef[] {
@@ -691,7 +691,7 @@ export function computeExplorerRows(state: ViewState, snap: FleetSnapshot): Expl
           key: `host:${host.name}`,
         });
         for (const rig of host.rigs) {
-          const stateSuffix = rig.lifecycleState && rig.lifecycleState !== "running" ? ` (${rigStateWord(rig.lifecycleState)})` : "";
+          const stateSuffix = rig.lifecycleState && rig.lifecycleState !== "running" ? ` (${rigStateWord(rig.lifecycleState, seatsOf(rig))})` : "";
           rows.push({
             label: `    ▾ ${rig.name}${stateSuffix}`,
             action: { type: "drill", resource: "rig", name: rig.name, target: { host: host.name } },
