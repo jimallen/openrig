@@ -185,7 +185,10 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     const p = pda();
     const resume = new PdaResumeAdapter(p.adapter);
     // B restores from a token that names X (its own column agrees); A's token holds X.
-    sessions.updateResumeToken(b.sessionId, "pda_agent", X_TOKEN, "scrape");
+    // workspaces-dnec: B's column is written by SQL: the registry now refuses a token A (another live node) holds, so this shared state
+    // is data from before the rule, which is what the legacy door must still refuse to act on.
+    db.prepare("UPDATE sessions SET resume_type = 'pda_agent', resume_token = ?, resume_provenance = 'scrape' WHERE id = ?").run(X_TOKEN, b.sessionId);
+    expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(b.sessionId)).toEqual({ resume_token: X_TOKEN });
     const before = snapshot();
     const result = await resume.resume(b.nodeId, SESSION_B, "pda_agent", X_TOKEN, "/work");
     expect(result).toMatchObject({ ok: false, code: "resume_failed", message: expect.stringContaining('seat "dev.a" in rig "rig-a"') });

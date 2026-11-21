@@ -20,6 +20,9 @@ function fixture() {
   databases.push(db);
   db.exec(`
     CREATE TABLE nodes (id TEXT, rig_id TEXT, runtime TEXT);
+    -- workspaces-dnec: every token write asks whether another node's row in a rig that is not archived holds it.
+    CREATE TABLE rigs (id TEXT, archived_at TEXT);
+    INSERT INTO rigs VALUES ('rig', NULL);
     CREATE TABLE sessions (id INTEGER, node_id TEXT, session_name TEXT, resume_type TEXT,
       resume_token TEXT, resume_provenance TEXT, resume_last_verified TEXT, resume_last_probe_status TEXT,
       resume_rotated_from TEXT, resume_rotated_process TEXT, resume_launch_token TEXT);

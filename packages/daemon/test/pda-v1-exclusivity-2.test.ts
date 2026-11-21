@@ -561,9 +561,10 @@ describe("OF-109: the runner's own word about its agent, and the archived rig's 
     const a = seat("rig-a", "dev.a", "dev-a@rig-a", { agent: "own-a", baseUrl: PORT });
     const other = seat("rig-b", "dev.b", "dev-b@rig-b", { agent: "own-b", baseUrl: PORT });
     // A's operator-set token names Y; B (a live rig) holds Y through its own binding... via its token
+    // workspaces-dnec: B can take a token A holds only once A's rig is archived (two live seats never share one), so A is archived first.
     sessions.updateResumeToken(a.sessionId, "pda_agent", Y_TOKEN, "operator");
-    sessions.updateResumeToken(other.sessionId, "pda_agent", Y_TOKEN, "scrape");
     repo.archiveRig(a.rigId);
+    expect(sessions.updateResumeToken(other.sessionId, "pda_agent", Y_TOKEN, "scrape")).toBe(true);
     const result = repo.unarchiveRigUnlessPdaConflict(a.rigId);
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -575,13 +576,14 @@ describe("OF-109: the runner's own word about its agent, and the archived rig's 
   it("unarchive reads each own seat's CURRENT token only: a superseded session's token names nothing", () => {
     const a = seat("rig-a", "dev.a", "dev-a@rig-a", { agent: "own-a", baseUrl: PORT });
     const other = seat("rig-b", "dev.b", "dev-b@rig-b", { agent: "own-b", baseUrl: PORT });
-    sessions.updateResumeToken(other.sessionId, "pda_agent", Y_TOKEN, "scrape"); // B holds Y
-    sessions.updateResumeToken(a.sessionId, "pda_agent", Y_TOKEN, "scrape");      // A's OLD session named Y
+    // workspaces-dnec: two live seats never share a token, so A's old session names Y first and B takes Y once A is archived.
+    expect(sessions.updateResumeToken(a.sessionId, "pda_agent", Y_TOKEN, "scrape")).toBe(true); // A's OLD session named Y
     db.prepare("UPDATE sessions SET created_at = '2031-01-01 00:00:00' WHERE id = ?").run(a.sessionId);
     const newer = sessions.registerSession(a.nodeId, "dev-a@rig-a");
     sessions.updateResumeToken(newer.id, "pda_agent", `${PORT}/agents/free`, "scrape"); // A's current token names a free agent
     db.prepare("UPDATE sessions SET created_at = '2031-02-01 00:00:00' WHERE id = ?").run(newer.id);
     repo.archiveRig(a.rigId);
+    expect(sessions.updateResumeToken(other.sessionId, "pda_agent", Y_TOKEN, "scrape")).toBe(true); // B holds Y
     expect(repo.findPdaBindingConflictsForRig(a.rigId)).toEqual([]);
   });
 
@@ -589,8 +591,9 @@ describe("OF-109: the runner's own word about its agent, and the archived rig's 
     const a = seat("rig-a", "dev.a", "dev-a@rig-a", { agent: "own-a", baseUrl: PORT });
     const b = seat("rig-b", "dev.b", "dev-b@rig-b", { agent: "own-b", baseUrl: PORT });
     sessions.updateResumeToken(a.sessionId, "pda_agent", `${PORT}/agents/own-a`, "scrape"); // same as its binding
-    sessions.updateResumeToken(b.sessionId, "pda_agent", `${PORT}/agents/own-a`, "scrape"); // B holds A's binding agent
+    // workspaces-dnec: B takes the token A holds only once A's rig is archived (two live seats never share one).
     repo.archiveRig(a.rigId);
+    expect(sessions.updateResumeToken(b.sessionId, "pda_agent", `${PORT}/agents/own-a`, "scrape")).toBe(true); // B holds A's binding agent
     const refused = repo.findPdaBindingConflictsForRig(a.rigId);
     expect(refused).toHaveLength(1); // once, not twice
     expect(refused[0]).toMatchObject({ seat: "dev.a", holder: { logicalId: "dev.b" } });

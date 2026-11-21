@@ -624,8 +624,28 @@ sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async
     return c.json({ error: "invalid_token", message: validation.error }, 422);
   }
 
+  // workspaces-dnec: a token another seat holds (another node's row, in a rig that is not archived) is refused unless the operator
+  // overrides it, exactly `allowHeldByOtherSeat: true` (the CLI's --allow-held-by-other-seat); the override and the seats that held
+  // it ride the audit event with the operator's reason. An unreadable holder check refuses (the registry would refuse the write).
+  let heldBy: string[];
+  try {
+    heldBy = sessionRegistry.resumeTokenHoldersElsewhere(ctx.sessionId, validation.resumeType, validation.token);
+  } catch {
+    return c.json({ error: "resume_token_holders_unreadable", message: "Resume token not set: could not check whether another seat holds it." }, 503);
+  }
+  const override = body["allowHeldByOtherSeat"] === true && heldBy.length > 0;
+  if (heldBy.length > 0 && !override) {
+    return c.json({
+      error: "resume_token_held_elsewhere",
+      holders: heldBy,
+      message: `Resume token not set: another seat already holds it (${heldBy.join(", ")}), in a rig that is not archived. Two seats`
+        + " resuming one conversation would both write to it. To give it to this seat anyway, run again with"
+        + " --allow-held-by-other-seat; your --reason is recorded with the override.",
+    }, 409);
+  }
+
   // FR-1: operator/attested provenance OUTRANKS hook/scrape.
-  sessionRegistry.updateResumeToken(ctx.sessionId, validation.resumeType, validation.token, "operator");
+  sessionRegistry.updateResumeToken(ctx.sessionId, validation.resumeType, validation.token, "operator", { allowHeldByOtherSeat: override });
 
   // FR-5: append-only audit event — NO raw token.
   if (eventBus) {
@@ -640,6 +660,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", terminalAuthGuard(), async
       newProvenance: "operator",
       source: "operator_set",
       reason,
+      ...(override ? { heldByOtherSeatOverride: true, heldBy } : {}),
       redacted: true,
     });
   }

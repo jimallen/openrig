@@ -30,6 +30,8 @@ const SEAT = "cx1@o31-rig";
 /** o9o.31 review FIX 1: a seat relaunched fresh. Its earlier session's token names the thread with the open exec; its current one has none yet. */
 const FRESH_SEAT = "cx2@o31-rig";
 const THREAD = "019a0000-0000-7000-8000-00000000o931";
+/** workspaces-dnec: FRESH_SEAT's earlier thread, its own (two live seats never share a token), whose rollout is the same open exec. */
+const FRESH_THREAD = "019a0000-0000-7000-8000-00000000o932";
 
 interface Answers { viaTransport: { kind: string; tool: string | null; line: string } | null; viaRoute: { kind: string; tool: string | null } | null }
 
@@ -55,6 +57,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const state = new Database(join(codexHome, "state_5.sqlite"));
     state.exec("CREATE TABLE threads (id TEXT PRIMARY KEY, rollout_path TEXT, source TEXT)");
     state.prepare("INSERT INTO threads (id, rollout_path, source) VALUES (?, ?, 'cli')").run(THREAD, rollout);
+    state.prepare("INSERT INTO threads (id, rollout_path, source) VALUES (?, ?, 'cli')").run(FRESH_THREAD, rollout);
     state.close();
 
     db = join(dir, "d.sqlite");
@@ -83,7 +86,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
       expect(store.recordHookEvent({ sessionName: seat, runtime: "codex", hookEvent: "UserPromptSubmit", subtype: null, occurredAt: new Date(now - 90_000).toISOString(), generation }).ok).toBe(true);
     };
     await codexSeat("cx1", SEAT, [THREAD]);
-    await codexSeat("cx2", FRESH_SEAT, [THREAD, null]);
+    await codexSeat("cx2", FRESH_SEAT, [FRESH_THREAD, null]);
     handle.close();
   }, 60_000);
   afterAll(() => core.stop());

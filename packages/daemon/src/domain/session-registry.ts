@@ -627,8 +627,13 @@ export class SessionRegistry {
   // names no row (workspaces-dgrz). Callers that only set-and-forget can
   // ignore it; the adoption-capture path uses it so its audit event never
   // falsely claims a captured write when the provenance guard refused it.
-  updateResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption"): boolean {
+  //
+  // workspaces-dnec: and never a token another node's row holds in a rig that is not archived (resumeTokenHeldElsewhere). Only the
+  // operator route may pass `allowHeldByOtherSeat`, after its own refusal names the holders and the operator overrides it.
+  updateResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption",
+    opts?: { allowHeldByOtherSeat?: boolean }): boolean {
     if (typeof token !== "string" || token.trim().length === 0) return false;
+    if (opts?.allowHeldByOtherSeat !== true && this.resumeTokenHeldElsewhere(sessionId, type, token)) return false;
     if (provenance) {
       const existing = this.db.prepare(
         "SELECT resume_provenance FROM sessions WHERE id = ?"
@@ -867,6 +872,29 @@ export class SessionRegistry {
     ).get(sessionId, type, token));
   }
 
+  /** workspaces-dnec: the seats (session names, sorted, each once) of the rows of OTHER nodes, in rigs that are not archived, that
+   *  hold this resume token. Two seats resuming one conversation would both write to it, so the write primitives refuse such a
+   *  token. Not counted: the row's own node (a continuation onto a new row) and an archived rig (an old generation's history).
+   *  Names only: the token is never returned. Throws when it cannot be read (the write primitives fail closed). */
+  resumeTokenHoldersElsewhere(sessionId: string, type: string, token: string): string[] {
+    const rows = this.db.prepare(
+      "SELECT DISTINCT o.session_name AS session_name FROM sessions o /* dnec: held by another node */ " +
+        "JOIN nodes n ON n.id = o.node_id JOIN rigs r ON r.id = n.rig_id " +
+        "WHERE o.resume_type = ? AND trim(o.resume_token) = ? AND r.archived_at IS NULL " +
+        "AND o.node_id != (SELECT s.node_id FROM sessions s WHERE s.id = ?) ORDER BY o.session_name",
+    ).all(type, token.trim(), sessionId) as Array<{ session_name: string }>;
+    return rows.map((row) => row.session_name);
+  }
+
+  /** The write primitives' check: held elsewhere, or unreadable (refused: fail closed, as sl1's forkClaimsHeldToken). */
+  private resumeTokenHeldElsewhere(sessionId: string, type: string, token: string): boolean {
+    try {
+      return this.resumeTokenHoldersElsewhere(sessionId, type, token).length > 0;
+    } catch {
+      return true;
+    }
+  }
+
   /** Preserve a resume target that was attempted but not verified.
    *
    * Attention outcomes include live chooser prompts, runner exits, and
@@ -877,6 +905,7 @@ export class SessionRegistry {
     const normalizedType = type.trim();
     const normalizedToken = token.trim();
     if (!normalizedType || !normalizedToken) return false;
+    if (this.resumeTokenHeldElsewhere(sessionId, normalizedType, normalizedToken)) return false; // workspaces-dnec
     const result = this.db
       .prepare(
         "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = NULL, " +

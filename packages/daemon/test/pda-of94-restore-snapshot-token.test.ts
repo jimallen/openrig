@@ -82,7 +82,11 @@ describe("OF-94: a restore whose snapshot token differs from the live sessions r
     const node = h.rigRepo.addNode(rig.id, "dev.holder", { runtime: "pda", pda: { agent: "parked", baseUrl: PORT } });
     const session = h.sessionRegistry.registerSession(node.id, "dev-holder@rig-holder");
     h.sessionRegistry.updateStatus(session.id, "running");
-    h.sessionRegistry.updateResumeToken(session.id, "pda_agent", tok(agent), "scrape");
+    // workspaces-dnec: by SQL, not through the registry. Since dnec the registry refuses a token another live node's row holds, so a
+    // holder of the restoring seat's own live token can only be data written before the rule or by an operator override; these rows
+    // are about restore's reaction to such a holder, so the state is written as it would be found.
+    h.db.prepare("UPDATE sessions SET resume_type = 'pda_agent', resume_token = ?, resume_provenance = 'scrape' WHERE id = ?").run(tok(agent), session.id);
+    expect(h.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(session.id)).toEqual({ resume_token: tok(agent) });
     return node.id;
   }
 

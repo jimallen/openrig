@@ -1297,14 +1297,19 @@ earlier attempt that never answered, it may be delivered twice. Example:
     .argument("<session>", "Canonical session name (e.g. dev-impl@my-rig)")
     .option("--token-stdin", "Read the resume token from STDIN (the only supported input path)")
     .requiredOption("--reason <text>", "Operator attestation recorded in the append-only audit event")
+    .option("--allow-held-by-other-seat", "Set it even though another seat (in a rig that is not archived) already holds this token; the override and those seats are recorded with --reason")
     .option("--json", "JSON output for agents")
     .description("Set a managed seat's durable resume token (token read from stdin; attested + audited)")
     .addHelpText("after", `
 The token is read from STDIN only (never an argument). Examples:
   printf '%s' "$RESUME_TOKEN" | rig seat set-resume-token dev-impl@my-rig --token-stdin --reason "founder re-authed"
   pbpaste | rig seat set-resume-token dev-qa@my-rig --token-stdin --reason "manual codex thread id" --json
+
+A token another seat already holds (in a rig that is not archived) is refused: two seats resuming one conversation would
+both write to it. --allow-held-by-other-seat sets it anyway; the override and the seats that held it are recorded with
+--reason in the audit event.
 `)
-    .action(async (session: string, opts: { tokenStdin?: boolean; reason: string; json?: boolean }) => {
+    .action(async (session: string, opts: { tokenStdin?: boolean; reason: string; allowHeldByOtherSeat?: boolean; json?: boolean }) => {
       const deps = getDeps();
       if (!opts.tokenStdin) {
         console.error("set-resume-token requires --token-stdin: the token is read from stdin, never passed as an argument (it would leak via shell history / ps). Pipe it in, e.g. printf '%s' \"$TOKEN\" | rig seat set-resume-token <session> --token-stdin --reason \"...\".");
@@ -1322,7 +1327,7 @@ The token is read from STDIN only (never an argument). Examples:
       const client = deps.clientFactory(getDaemonUrl(status));
       const res = await client.post<Record<string, unknown>>(
         `/api/sessions/${encodeURIComponent(session)}/resume-token`,
-        { token, reason: opts.reason },
+        { token, reason: opts.reason, ...(opts.allowHeldByOtherSeat ? { allowHeldByOtherSeat: true } : {}) },
         { headers: terminalAuthHeaders() },
       );
       // The token is NEVER echoed in either output mode (the daemon response is

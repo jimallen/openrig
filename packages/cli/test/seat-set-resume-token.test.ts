@@ -90,4 +90,23 @@ describe("rig seat set-resume-token", () => {
     expect(errors.join("\n")).toContain("disallowed characters");
     expect(errors.join("\n")).not.toContain("bad tok");
   });
+
+  // workspaces-dnec: a token another seat holds is refused by the daemon unless the operator overrides it.
+  it("--allow-held-by-other-seat sends allowHeldByOtherSeat: true with the reason", async () => {
+    const postCalls: PostCall[] = [];
+    const deps = makeDeps({ stdin: "held-tok-1\n", postCalls });
+    await seatCommand(deps).parseAsync(["node", "rig", "set-resume-token", "dev-impl@my-rig", "--token-stdin", "--reason", "moving it", "--allow-held-by-other-seat"]);
+    expect(postCalls.map((call) => call.body)).toEqual([{ token: "held-" + "tok-1", reason: "moving it", allowHeldByOtherSeat: true }]);
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("the daemon's held-elsewhere refusal (409) is printed in its words, exit 1, the token never echoed", async () => {
+    const postCalls: PostCall[] = [];
+    const message = "Resume token not set: another seat already holds it (dev-qa@my-rig), in a rig that is not archived.";
+    const deps = makeDeps({ stdin: "held-tok-2", response: { status: 409, data: { error: "resume_token_held_elsewhere", holders: ["dev-qa@my-rig"], message } }, postCalls });
+    await seatCommand(deps).parseAsync(["node", "rig", "set-resume-token", "dev-impl@my-rig", "--token-stdin", "--reason", "x"]);
+    expect(process.exitCode).toBe(1);
+    expect(errors.join("\n")).toContain(message);
+    expect(`${errors.join("\n")}${logs.join("\n")}`).not.toContain("held-tok-2");
+  });
 });

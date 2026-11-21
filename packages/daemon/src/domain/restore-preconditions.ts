@@ -1,6 +1,7 @@
 import type { SnapshotData, RestoreValidationBlocker, RigServicesRecord, NodeStartupSnapshot } from "./types.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { decideSeatLaunchOutcome, type SeatGateInputs } from "./restore-seat-gates.js";
+import { resolveActiveSnapshotSession } from "./active-occupant.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 
 /** OF-32/OF-36: what a seat this restore starts fresh replays, when that is not simply the snapshot's copy
@@ -108,6 +109,9 @@ export function validatePreRestore(
     });
   }
 
+  // workspaces-dnec: the seats each resumed token would be resumed by. Two seats resuming one conversation would both write to it,
+  // so such a snapshot is refused before any launch, naming the seats (keyed by resume type and token; the token is never shown).
+  const resumedBy = new Map<string, string[]>();
   for (const node of topology.intendedNodes) {
     const snapshotCtx = data.nodeStartupContext?.[node.id] ?? null;
     const gateInputs = opts.seatGateInputs?.(node);
@@ -117,6 +121,15 @@ export function validatePreRestore(
       ...(gateInputs ?? { live: { runtime: snapshotCtx?.runtime ?? null }, continuityStatus: null, rigName: data.rig?.name ?? "" }),
     });
     const startsNothing = outcome.kind === "stop" || outcome.kind === "skip_restoring";
+    if (outcome.kind === "resume") {
+      const occupant = resolveActiveSnapshotSession(data, node.id);
+      const session = occupant.kind === "resolved" ? occupant.session : null;
+      const token = session?.resumeToken?.trim();
+      if (session?.resumeType && token) {
+        const key = `${session.resumeType}\u0000${token}`;
+        resumedBy.set(key, [...(resumedBy.get(key) ?? []), node.logicalId]);
+      }
+    }
 
     const checkpoint = checkpoints[node.id] ?? null;
     // OF-25: restore delivers a checkpoint into the cwd the seat has NOW (the live node's). OF-128 L7: a seat with no live cwd
@@ -155,6 +168,19 @@ export function validatePreRestore(
     const findings = startupInputFindings(node, startupCtx, exists, consumesReplay);
     blockers.push(...findings.blockers);
     warnings.push(...findings.warnings);
+  }
+
+  for (const seats of resumedBy.values()) {
+    if (seats.length < 2) continue;
+    const named = `${seats.slice(0, -1).join(", ")} and ${seats[seats.length - 1]}`;
+    add({
+      code: "shared_resume_token",
+      severity: "critical",
+      target: "snapshot.sessions",
+      message: `Restore refused: seats ${named} would resume the same conversation (they share one resume token).`,
+      remediation: "Give all but one of them their own resume token with 'rig seat set-resume-token <seat> --token-stdin --reason \"...\"',"
+        + " or restore them fresh with --fresh <seat>.",
+    });
   }
 
   const servicesRecord = opts.servicesRecord ?? null;

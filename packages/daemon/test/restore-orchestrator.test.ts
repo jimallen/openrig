@@ -111,6 +111,18 @@ function nativeLineage(runtime: "claude-code" | "codex", token: string) {
   ];
 }
 
+/** workspaces-dnec: the seat's own token for a fixture of several resumed seats (seedRigAndSnapshot's `tokenPerSeat`): two seats
+ *  sharing one would be refused before any launch (shared_resume_token), which is not what these rows are about. */
+const seatToken = (token: string, logicalId: string) => `${token}-${logicalId}`;
+/** nativeLineage for several seats, each resumed on its own token, every process a child of the pane shell. */
+function nativeLineageOfSeats(runtime: "claude-code" | "codex", token: string, logicalIds: string[]) {
+  return () => Promise.resolve([
+    { pid: 1234, ppid: 1, command: "zsh" },
+    ...logicalIds.map((id, i) => ({ pid: 1235 + i, ppid: 1234,
+      command: runtime === "claude-code" ? `claude --resume ${seatToken(token, id)}` : `codex resume ${seatToken(token, id)}` })),
+  ]);
+}
+
 // Synthetic managed Claude tree: a foreground native child of the pane shell.
 function managedClaudeRows(token: string) {
   const startedAt = "Sat Jan  1 12:00:00 2000";
@@ -175,6 +187,8 @@ describe("RestoreOrchestrator", () => {
     restorePolicy?: string;
     withCheckpoint?: string; // node logicalId to add checkpoint to
     withBinding?: string; // node logicalId to add binding to
+    /** workspaces-dnec: each seat gets its own token (seatToken), so no two seats share one. */
+    tokenPerSeat?: boolean;
   }): Snapshot {
     const nodes = opts?.nodes ?? [
       { logicalId: "orchestrator", role: "orchestrator", runtime: "claude-code" },
@@ -201,7 +215,8 @@ describe("RestoreOrchestrator", () => {
       for (const n of nodes) {
         const sess = sessionRegistry.registerSession(nodeMap[n.logicalId]!, `r99-${n.logicalId}`);
         db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
-          .run(opts.resumeType, opts.resumeToken ?? null, opts.restorePolicy ?? "resume_if_possible", sess.id);
+          .run(opts.resumeType, opts.resumeToken && opts.tokenPerSeat ? seatToken(opts.resumeToken, n.logicalId) : opts.resumeToken ?? null,
+            opts.restorePolicy ?? "resume_if_possible", sess.id);
         // OPR.0.5.7.1 repair child (desk ruling on 0ecd79a3): occupancy is a
         // premise the fixture STATES — registerSession's default 'unknown' is
         // not an occupant, and capture records the exactly-one-RUNNING row.
@@ -1419,6 +1434,7 @@ describe("RestoreOrchestrator", () => {
       withBinding: "orchestrator",
       resumeType: "claude_name",
       resumeToken: "tok",
+      tokenPerSeat: true,
     });
 
     const orch = createOrchestrator();
@@ -4505,11 +4521,12 @@ describe("RestoreOrchestrator", () => {
       edges: [],
       resumeType: "claude_name",
       resumeToken: "token-123",
+      tokenPerSeat: true,
       restorePolicy: "resume_if_possible",
     });
 
     const orchestrator = createOrchestrator({
-      listProcesses: nativeLineage("claude-code", "token-123"),
+      listProcesses: nativeLineageOfSeats("claude-code", "token-123", ["agent-a", "agent-b"]),
     });
     const result = await orchestrator.restore(snapshot.id);
 
@@ -4528,6 +4545,7 @@ describe("RestoreOrchestrator", () => {
       edges: [],
       resumeType: "claude_name",
       resumeToken: "token-123",
+      tokenPerSeat: true,
       restorePolicy: "resume_if_possible",
     });
 
@@ -4540,7 +4558,7 @@ describe("RestoreOrchestrator", () => {
         : { ok: false, code: "resume_failed", message: "Session expired" }),   // a real ResumeResult failure (o9o.162)
     });
 
-    const orchestrator = createOrchestrator({ claude: claudeResume, listProcesses: nativeLineage("claude-code", "token-123") });
+    const orchestrator = createOrchestrator({ claude: claudeResume, listProcesses: nativeLineageOfSeats("claude-code", "token-123", ["agent-ok", "agent-fail"]) });
     const result = await orchestrator.restore(snapshot.id);
 
     expect(result.ok).toBe(true);
@@ -4558,12 +4576,13 @@ describe("RestoreOrchestrator", () => {
       edges: [],
       resumeType: "claude_name",
       resumeToken: "token-123",
+      tokenPerSeat: true,
       restorePolicy: "resume_if_possible",
     });
 
     const claudeResume = mockClaudeResume({ ok: false, code: "resume_failed", message: "All expired" });   // a real ResumeResult failure (o9o.162)
     // workspaces-o9o.168: with the native lineage a resume that succeeded counts as resumed, so only the failure keeps every seat waiting.
-    const orchestrator = createOrchestrator({ claude: claudeResume, listProcesses: nativeLineage("claude-code", "token-123") });
+    const orchestrator = createOrchestrator({ claude: claudeResume, listProcesses: nativeLineageOfSeats("claude-code", "token-123", ["agent-a", "agent-b"]) });
     const result = await orchestrator.restore(snapshot.id);
 
     expect(result.ok).toBe(true);

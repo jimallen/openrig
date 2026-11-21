@@ -85,7 +85,6 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const rig = repo.createRig("o87-rig");
     const node = repo.addNode(rig.id, "cx1", { role: "worker", runtime: "codex", cwd: dir });
     const previous = sessions.registerSession(node.id, SEAT);
-    expect(sessions.updateResumeToken(previous.id, "codex", OLD_THREAD, "operator")).toBe(true);
     sessions.updateStatus(previous.id, "exited");
     const current = sessions.registerSession(node.id, SEAT, "fresh");
     sessions.updateStatus(current.id, "running");
@@ -114,6 +113,9 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const archivedRow = sessions.registerSession(oldNode.id, LIVE_FIRST_SEAT);
     expect(sessions.updateResumeToken(archivedRow.id, "codex", OLD_THREAD, "operator")).toBe(true);
     expect(repo.archiveRig(oldRig.id)).toBe(true);
+    // workspaces-dnec: a live seat takes a token another node holds only once that node's rig is archived, so cx1's previous
+    // session records the old thread here, after the old rig's archive (written earlier, the archived row's write was refused).
+    expect(sessions.updateResumeToken(previous.id, "codex", OLD_THREAD, "operator")).toBe(true);
     expect(archivedRow.id > live3.id).toBe(true);  // fixture control: by name alone, the archived row is the newest
     // Each message, already ended (so the daemon's pump leaves it alone), with the nonce its marker carries.
     const store = new MessageStore(handle);
