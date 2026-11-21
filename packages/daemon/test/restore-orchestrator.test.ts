@@ -3377,6 +3377,22 @@ describe("RestoreOrchestrator", () => {
     } finally { start.mockRestore(); }
   });
 
+  it("workspaces-mo3k: the rolled-back fresh launch's continuity outcome is cleared, so no label describes a session that is not running", async () => {
+    const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-freshcont-label-rig", { podId: "pod-freshcont-label" });
+    sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
+    const { StartupOrchestrator } = await import("../src/domain/startup-orchestrator.js");
+    // What the real orchestrator records for a launch that concluded fresh (the restore asked to resume).
+    const start = vi.spyOn(StartupOrchestrator.prototype, "startNode").mockImplementation((input) => {
+      db.prepare("UPDATE nodes SET continuity_outcome = 'fresh' WHERE id = ?").run(input.nodeId);
+      return Promise.resolve({ ok: true, startupStatus: "ready", continuityOutcome: "fresh" });
+    });
+    try {
+      const result = await createOrchestrator().restore(snap.id, { adapters: { "claude-code": stubAdapter } });
+      expect(result.ok && result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "awaiting-decision" })]);
+      expect(db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(newNode.id)).toEqual({ continuity_outcome: null });
+    } finally { start.mockRestore(); }
+  });
+
   it("pod-aware: a regrown seat whose saved conversation is gone is rolled back to its prior binding on the NEW node id", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-gone-rig", { podId: "pod-gone" });
     sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });

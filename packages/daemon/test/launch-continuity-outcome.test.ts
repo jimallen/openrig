@@ -1,0 +1,144 @@
+// workspaces-mo3k (sl1 regression, P1): nodes.continuity_outcome was written only by the handover service (fork -> 'forked') and the
+// lifecycle service ('fresh'/'failed'), never by restore or launch. A seat forked by a handover and later restored onto its own id
+// then still read 'forked', and sl1's fork-only rule refused that id, because its previous row on the same node holds it.
+// CoS ruling (option A): every harness launch that is not a fork rewrites nodes.continuity_outcome to the value the startup
+// orchestrator computes (resumed / fresh / rebuilt), so 'forked' means the CURRENT occupant was forked. The column is cleared when
+// the launch begins, so a launch that fails leaves no stale stamp (node-inventory then derives the label from the restore, as for a
+// node that never had one). A fork launch, and a startup that launches nothing (adoption, continuing a started launch), leave it.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type Database from "better-sqlite3";
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { tmuxStub } from "./helpers/tmux-stub.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { getNodeInventory } from "../src/domain/node-inventory.js";
+import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
+import type { HarnessLaunchResult, NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
+
+const T0 = "Wed Oct 28 08:00:00 2026";
+const PANE: NativeProcessRow[] = [
+  { pid: 100, ppid: 1, pgid: 100, tpgid: 102, executableName: "zsh", command: "-zsh", startedAt: T0 },
+  { pid: 102, ppid: 100, pgid: 102, tpgid: 102, executableName: "claude", command: "claude --resume tok", startedAt: T0 },
+];
+const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
+const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
+
+let db: Database.Database;
+beforeEach(() => { db = createFullTestDb(); });
+afterEach(() => { db.close(); });
+
+function adapter(launch: (opts: Parameters<RuntimeAdapter["launchHarness"]>[1]) => HarnessLaunchResult): RuntimeAdapter {
+  return {
+    runtime: "claude-code",
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn((_binding: NodeBinding, opts: Parameters<RuntimeAdapter["launchHarness"]>[1]) => Promise.resolve(launch(opts))),
+  };
+}
+const resumes = adapter((opts) => ({ ok: true, ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
+
+/** A seat forked by a handover: the parent's row holds PARENT, the fork's occupant recorded OWN; now the fork's row has ended and a
+ *  new occupant's row is registered for the next launch. The node reads 'forked', as the handover service leaves it. */
+function forkedThenEnded() {
+  const rigRepo = new RigRepository(db);
+  const registry = new SessionRegistry(db);
+  const rig = rigRepo.createRig("mo3k");
+  const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+  const parent = registry.registerSession(node.id, "impl@mo3k");
+  registry.updateResumeToken(parent.id, "claude_id", PARENT, "hook");
+  registry.updateStatus(parent.id, "superseded");
+  const fork = registry.registerSession(node.id, "impl@mo3k");
+  registry.updateResumeToken(fork.id, "claude_id", OWN, "hook");
+  registry.updateStatus(fork.id, "exited");
+  db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
+  const next = registry.registerSession(node.id, "impl@mo3k");
+  registry.updateStatus(next.id, "running");
+  const orchestrator = new StartupOrchestrator({
+    guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: new EventBus(db),
+    tmuxAdapter: tmuxStub({
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      hasSession: vi.fn(() => Promise.resolve(true)),
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+      getPanePid: vi.fn(() => Promise.resolve(100)),
+      capturePaneContent: vi.fn(() => Promise.resolve("❯ \n")),
+    }),
+    sleep: () => Promise.resolve(),
+    listProcesses: () => Promise.resolve(PANE),
+  });
+  const input = (overrides: Partial<StartupInput>): StartupInput => ({
+    rigId: rig.id, nodeId: node.id, sessionId: next.id,
+    binding: { id: "b1", nodeId: node.id, tmuxSession: "impl@mo3k", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+    adapter: resumes, plan: { runtime: "claude-code", cwd: ".", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
+    resolvedStartupFiles: [], startupActions: [], isRestore: true, ...overrides,
+  });
+  const continuity = () => (db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(node.id) as { continuity_outcome: string | null }).continuity_outcome;
+  return { rig, node, registry, orchestrator, input, continuity, nextId: next.id };
+}
+
+describe("workspaces-mo3k: a launch that is not a fork rewrites the node's continuity outcome", () => {
+  it("a seat forked earlier, restored onto its own id: the node reads 'resumed', and the occupant's hook records its own id", async () => {
+    const f = forkedThenEnded();
+    const result = await f.orchestrator.startNode(f.input({ resumeToken: OWN }));
+    expect(result.ok).toBe(true);
+    expect(f.continuity()).toBe("resumed");
+    // The restored occupant's SessionStart hook (no generation named: an adopted-style post) records the id it resumed.
+    f.registry.clearResumeToken(f.nextId);
+    expect(f.registry.recordHookResumeIdentity({ sessionId: f.nextId, nodeId: f.node.id, runtime: "claude-code", type: "claude_id", token: OWN, generation: null })).toBe(true);
+  });
+
+  it("a launch rewrites only its own node: another forked seat in the rig keeps 'forked'", async () => {
+    const f = forkedThenEnded();
+    const other = new RigRepository(db).addNode(f.rig.id, "other", { runtime: "claude-code" });
+    db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(other.id);
+    expect((await f.orchestrator.startNode(f.input({ resumeToken: OWN }))).ok).toBe(true);
+    expect(db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(other.id)).toEqual({ continuity_outcome: "forked" });
+  });
+
+  it("a fresh launch reads 'fresh'", async () => {
+    const f = forkedThenEnded();
+    expect((await f.orchestrator.startNode(f.input({}))).ok).toBe(true);
+    expect(f.continuity()).toBe("fresh");
+  });
+
+  it("a rebuild reads 'rebuilt'", async () => {
+    const f = forkedThenEnded();
+    const rebuildArtifacts = [{ path: "/fixture/rebuild.md", absolutePath: "/fixture/rebuild.md", ownerRoot: "/fixture", deliveryHint: "send-text" as const, required: false, appliesOn: ["restore" as const] }];
+    expect((await f.orchestrator.startNode(f.input({ rebuildArtifacts }))).ok).toBe(true);
+    expect(f.continuity()).toBe("rebuilt");
+  });
+
+  it("a resume that falls back to a fresh start reads 'fresh'", async () => {
+    const f = forkedThenEnded();
+    let calls = 0;
+    const fallsBack = adapter((opts) => (calls++ === 0 && opts.resumeToken ? { ok: false, error: "stale", recovery: "retry_fresh" } : { ok: true }));
+    expect((await f.orchestrator.startNode(f.input({ adapter: fallsBack, resumeToken: OWN }))).ok).toBe(true);
+    expect(f.continuity()).toBe("fresh");
+  });
+
+  it("a launch that fails leaves no stamp: the column is cleared, and the inventory label comes from the restore", async () => {
+    const f = forkedThenEnded();
+    const fails = adapter(() => ({ ok: false, error: "fixture: launch failed" }));
+    expect((await f.orchestrator.startNode(f.input({ adapter: fails, resumeToken: OWN }))).ok).toBe(false);
+    expect(f.continuity()).toBeNull();
+    expect(getNodeInventory(db, f.rig.id).find((n) => n.nodeId === f.node.id)?.continuityOutcome).not.toBe("forked");
+  });
+
+  it("a fork launch leaves the column to the handover that records it", async () => {
+    const f = forkedThenEnded();
+    const forks = adapter(() => ({ ok: true, resumeToken: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e003", resumeType: "claude_id" }));
+    expect((await f.orchestrator.startNode(f.input({ adapter: forks, forkSource: { kind: "native_id", value: OWN } }))).ok).toBe(true);
+    expect(f.continuity()).toBe("forked");
+  });
+
+  it("a startup that launches nothing (adoption) leaves the column alone", async () => {
+    const f = forkedThenEnded();
+    expect((await f.orchestrator.startNode(f.input({ skipHarnessLaunch: true }))).ok).toBe(true);
+    expect(f.continuity()).toBe("forked");
+  });
+});

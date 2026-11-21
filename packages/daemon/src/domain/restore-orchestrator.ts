@@ -1437,6 +1437,8 @@ export class RestoreOrchestrator {
     if (launchedSessionId) {
       try { this.sessionRegistry.updateStatus(launchedSessionId, "superseded"); } catch { /* best-effort */ }
     }
+    // workspaces-mo3k: the launch recorded its continuity outcome; no session runs now, so none is left describing one.
+    try { this.rigRepo.recordNodeContinuityOutcome(nodeId, null); } catch { /* best-effort */ }
     if (priorState) {
       this.restoreNodeState(nodeId, priorState);
     }

@@ -447,6 +447,18 @@ export class StartupOrchestrator {
       return this.fail(input, "failed", [`Startup context persistence failed: ${String(error)}`]);
     }
 
+    // workspaces-mo3k: a harness launch that is not a fork replaces the node's occupant, so the previous occupant's continuity
+    // (a fork's 'forked' above all, which sl1's fork-only rule reads) must not outlive it. Cleared before the harness starts (its
+    // first hook can land before launchHarness returns) and recorded once the launch is ready, below.
+    const rewritesContinuity = !input.skipHarnessLaunch && !input.forkSource;
+    if (rewritesContinuity) {
+      try {
+        rigRepo.recordNodeContinuityOutcome(input.nodeId, null);
+      } catch (error) {
+        warnings.push(`${input.sessionName ?? input.nodeId}: the previous occupant's continuity outcome was not cleared: ${String(error)}`);
+      }
+    }
+
     // 5. Launch harness (unless skipped for legacy nodes)
     if (!input.skipHarnessLaunch) {
       try {
@@ -787,6 +799,13 @@ export class StartupOrchestrator {
     // stored (launch scrape or SessionStart hook) must not be offered as a resume target until a prompt proves it.
     if (submission && continuityOutcome === "fresh" && input.adapter.runtime === "claude-code") {
       try { this.sessionRegistry.markResumeUnproven(input.sessionId); } catch { /* best-effort: the submission warning still stands */ }
+    }
+    if (rewritesContinuity && continuityOutcome !== "forked") {
+      try {
+        rigRepo.recordNodeContinuityOutcome(input.nodeId, continuityOutcome);
+      } catch (error) {
+        warnings.push(`${input.sessionName ?? input.nodeId}: the launch's continuity outcome was not recorded: ${String(error)}`);
+      }
     }
     this.eventBus.emit({ type: "node.startup_ready", rigId: input.rigId, nodeId: input.nodeId, ...(submission ? { submission } : {}) });
 
