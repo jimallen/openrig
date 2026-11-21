@@ -77,10 +77,10 @@ describe("words for the daemon's tokens (workspaces-m4z)", () => {
       .toEqual(["0 seats", "1 seat", "2 seats", "1 entry", "row", "rows"]);
   });
 
-  // yqr2 (CoS ruling 2026-11-21): with no seat that says a person is needed, an attention rig reads the neutral "needs attention"
-  it("a rig in attention with no seats to say why reads 'needs attention'; every other state reads in plain words", () => {
+  // yqr2 (CoS ruling 2026-11-21): with no seat that says a person is needed, an attention rig reads the neutral "attention"
+  it("a rig in attention with no seats to say why reads 'attention'; every other state reads in plain words", () => {
     expect(["running", "recoverable", "stopped", "degraded", "attention_required"].map((state) => rigStateWord(state)))  // yqr2: rigStateWord takes the rig's seats second; a bare .map would pass the index there
-      .toEqual(["running", "recoverable", "stopped", "degraded", "needs attention"]);
+      .toEqual(["running", "recoverable", "stopped", "degraded", "attention"]);
   });
 
   it("each evidence source has a name, and a token the daemon adds later still reads in words", () => {
@@ -136,8 +136,8 @@ describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", 
   it("the host table: a rig with no agent seats reads its state in words, and the summary agrees with its numbers", async () => {
     const lines = await screen({ drill: [host] }, 160, [HELD, BARE]);
     // the content pane only: the Explorer's bare-rig row shares a screen line with another seat's table row
-    // yqr2: the neutral word; the table's 10-cell STATE column clips it with its ellipsis ("needs att…")
-    expect(lines.some((l) => { const pane = l.split("┃").at(-1) ?? ""; return pane.includes(BARE) && /\bneeds att(?:ention\b|…)/.test(pane) && !/needs you/.test(pane); }), lines.join("\n")).toBe(true);
+    // yqr2: the neutral word, which fits the table's 10-cell STATE column
+    expect(lines.some((l) => { const pane = l.split("┃").at(-1) ?? ""; return pane.includes(BARE) && /\battention\b/.test(pane) && !/needs attention|…/.test(pane) && !/needs you/.test(pane); }), lines.join("\n")).toBe(true);
     expect((await screen({ drill: [host] }, 160, [HELD])).join("\n")).toMatch(/1 rig · 3 seats · 1 working · 1 needs attention/);
   });
 
@@ -153,7 +153,7 @@ describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", 
   it("a spec's observed consumer rigs and the seats running a spec name each state in words", async () => {
     const rigSpec = await screen({ section: "specs", drill: [{ kind: "spec", name: "held-spec" }], hydrateAs: "connections" });
     // a connections-scoped read loads no seats for held-rig, so its consumer row reads the neutral word (yqr2)
-    expect(rigSpec.some((l) => /\bheld-rig · needs attention\b/.test(l))).toBe(true);
+    expect(rigSpec.some((l) => /\bheld-rig · attention\b/.test(l))).toBe(true);
     const running = await screen({ drill: [], runningOf: "asker" });
     expect(running.some((l) => /dev\.ask\s+·\s+held-rig \/ dev\s+·\s+needs you/.test(l))).toBe(true);
   });
@@ -172,6 +172,6 @@ describe("the operator sees words, never the daemon's tokens (workspaces-m4z)", 
     };
     const text = connectionsLines({ ...snap, connections }, 160).map((l) => l.text).join("\n");
     expect(text).toMatch(/held-rig · observed needs you · 3 seats/);
-    expect(text).toMatch(/bare-rig · observed needs attention · 0 seats/);
+    expect(text).toMatch(/bare-rig · observed attention · 0 seats/);
   });
 });
