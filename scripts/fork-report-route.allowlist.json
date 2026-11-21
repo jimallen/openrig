@@ -420,6 +420,11 @@
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },
  {
+  "file": "packages/cli/src/daemon-lifecycle.ts",
+  "sentence": "// workspaces-cn79 (upstream #2737): the hc terminal this command runs in. hc ends every process whose START environment",
+  "reason": "read-only provenance of a ported upstream fix; not a report route"
+ },
+ {
   "file": "packages/cli/src/daemon-reachability.ts",
   "sentence": ": `the help guide (https://www.openrig.dev/help/agents), section \"${HELP_SECTION}\"`;",
   "reason": "A read-only link to the upstream site (its help guide, its getting-started docs, or a bundle's listing to install from): read for reference; nothing is sent there."
@@ -800,6 +805,11 @@
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
  },
  {
+  "file": "packages/daemon/src/adapters/hc-core-watch.ts",
+  "sentence": "* workspaces-cn79 (upstream #2749, re-authored for hc): a daemon that is a systemd user service starts the core inside a transient",
+  "reason": "read-only provenance of a ported upstream fix; not a report route"
+ },
+ {
   "file": "packages/daemon/src/adapters/tmux.ts",
   "sentence": "* after the `$`); tmux 3.7c prints the value as it is; upstream 3.4 and 3.5a read as printing it as it is. The build is not",
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
@@ -833,6 +843,11 @@
   "file": "packages/daemon/src/domain/node-inventory.ts",
   "sentence": "* Permission/IO failures upstream (L1 fail-closed) leave sessionStatus unchanged, so",
   "reason": "Uses 'upstream' in its general sense (an earlier stage of a pipeline, a git tracking branch, or a vendored skill's source project), not the OpenRig project; nothing is sent anywhere."
+ },
+ {
+  "file": "packages/daemon/src/domain/parent-session-env.ts",
+  "sentence": "/** workspaces-cn79 (upstream #2737): the hc terminal a process was started in. When that terminal closes, hc ends every process",
+  "reason": "read-only provenance of a ported upstream fix; not a report route"
  },
  {
   "file": "packages/daemon/src/domain/plugin-vendor-service.ts",
