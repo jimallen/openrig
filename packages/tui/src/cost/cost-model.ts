@@ -1,12 +1,14 @@
 import { sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { CostBody, CostRead } from "./cost-read.js";
 import { noun } from "../words.js";
+import { servedTime } from "../time.js";
 
 // Slice 02 — System → Cost: what each seat's harness reports about cost, beside its tokens, from the daemon's cost
-// view (the same body `rig usage cost` prints). Each seat's first line is the line `rig usage cost` prints for it;
-// the lines under it spell out the served kind, source, window and coverage, and every count and reason the daemon
-// served. A provider charge sits beside the estimate it matches and is never added to it. Nothing is summed across
-// seats, matched, or re-timed here, and a missing figure reads as missing, never as $0.
+// view (the same body `rig usage cost` prints). Each seat's first line is the line `rig usage cost` prints for it, with
+// its times in the TUI's one local form, in the view's zone (workspaces-9fa): the same fields, local stamps. The lines
+// under it spell out the served kind, source, window and coverage, and every count and reason the daemon served. A
+// provider charge sits beside the estimate it matches and is never added to it. Nothing is summed across seats or
+// matched here, and a missing figure reads as missing, never as $0.
 
 type Row = Record<string, unknown>;
 type Seat = CostBody["seats"][number];
@@ -50,7 +52,7 @@ function providerChargeText(raw: unknown): string {
   }
 }
 
-function piHeadLine(seat: Seat): string {
+function piHeadLine(seat: Seat, timeZone: string): string {
   const w = (seat["window"] ?? {}) as { piSessionId?: string; since?: string | null; asOf?: string | null };
   const e = (seat["entries"] ?? {}) as { own?: number; ownWithoutCost?: number; errorOrAborted?: number;
     inherited?: { count: number; costUsd: number | null }; unknownOrigin?: { count: number; costUsd: number | null } };
@@ -62,14 +64,14 @@ function piHeadLine(seat: Seat): string {
     e.unknownOrigin?.count ? `${e.unknownOrigin.count} of unknown origin, not counted${e.unknownOrigin.costUsd !== null ? ` (${formatUsd(e.unknownOrigin.costUsd)})` : ""}` : "",
   ].filter(Boolean).join("; ");
   const head = seat.status === "reported"
-    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${e.own ?? 0} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${w.since}` : ""}${w.asOf ? `, last ${w.asOf}` : ""}`
+    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${e.own ?? 0} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${servedTime(w.since, timeZone)}` : ""}${w.asOf ? `, last ${servedTime(w.asOf, timeZone)}` : ""}`
     : `cost: not reported (${seat["reason"]}) for Pi session ${w.piSessionId}`;
   const charge = providerChargeText(seat["providerCharge"]);
   return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${t.input ?? "?"} / out ${t.output ?? "?"}`;
 }
 
 /** A pda seat, as `rig usage cost` words it: runs this seat took part in; other and unknown entries not counted. */
-function pdaHeadLine(seat: Seat): string {
+function pdaHeadLine(seat: Seat, timeZone: string): string {
   const w = (seat["window"] ?? {}) as { conversationId?: string; since?: string | null; asOf?: string | null };
   const e = (seat["entries"] ?? {}) as { own?: number; ownWithoutCost?: { declaredZeroPrice?: number; absent?: number }; errorOrAborted?: number;
     other?: { count: number; costUsd: number | null }; unknownOrigin?: { count: number; costUsd: number | null } };
@@ -83,20 +85,20 @@ function pdaHeadLine(seat: Seat): string {
     e.unknownOrigin?.count ? `${e.unknownOrigin.count} of unknown origin, not counted${e.unknownOrigin.costUsd !== null ? ` (${formatUsd(e.unknownOrigin.costUsd)})` : ""}` : "",
   ].filter(Boolean).join("; ");
   const head = seat.status === "reported"
-    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (pda assistant entries: ${e.own ?? 0} in runs this seat took part in; a run that also took another client's input counts in full) for pda conversation ${w.conversationId}${w.since ? ` since ${w.since}` : ""}${w.asOf ? `, last ${w.asOf}` : ""}`
+    ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (pda assistant entries: ${e.own ?? 0} in runs this seat took part in; a run that also took another client's input counts in full) for pda conversation ${w.conversationId}${w.since ? ` since ${servedTime(w.since, timeZone)}` : ""}${w.asOf ? `, last ${servedTime(w.asOf, timeZone)}` : ""}`
     : `cost: not reported (${seat["reason"]}) for pda conversation ${w.conversationId}`;
   return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}; excludes compaction and tool usage  tokens in ${t.input ?? "?"} / out ${t.output ?? "?"}`;
 }
 
 /** The line `rig usage cost` prints for this seat. */
-export function costHeadLine(seat: Seat): string {
-  if (seat["runtime"] === "pda") return pdaHeadLine(seat);
-  if (seat["runtime"] === "pi") return piHeadLine(seat);
+export function costHeadLine(seat: Seat, timeZone: string): string {
+  if (seat["runtime"] === "pda") return pdaHeadLine(seat, timeZone);
+  if (seat["runtime"] === "pi") return piHeadLine(seat, timeZone);
   const w = (seat["window"] ?? {}) as { nativeSessionId?: string | null; since?: string; asOf?: string | null };
   if (seat.status === "reported") {
     const stale = seat["stale"] ? `, STALE (${seat["ageSeconds"] ?? "?"}s old; kept as history)` : "";
     const resets = Number(seat["resets"]) > 0 ? `, ${seat["resets"]} reset${seat["resets"] === 1 ? "" : "s"}` : "";
-    return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId} since ${w.since}, as of ${w.asOf}${resets}${stale}  ${tok(seat["tokens"])}`;
+    return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId} since ${servedTime(w.since, timeZone)}, as of ${servedTime(w.asOf, timeZone)}${resets}${stale}  ${tok(seat["tokens"])}`;
   }
   if (seat.status === "absent") return `${seat.seatSession}  cost: not reported (${seat["reason"]})  ${tok(seat["tokens"])}`;
   if (seat.status === "no-cost-method") return `${seat.seatSession}  ${tok(seat["tokens"])}  cost: ${seat["note"]}`;
@@ -130,12 +132,12 @@ function chargeLines(raw: unknown): ContentLine[] {
 }
 
 /** Everything the daemon served for this seat beyond its `rig usage cost` line. */
-function detailLines(seat: Seat): ContentLine[] {
+function detailLines(seat: Seat, timeZone: string): ContentLine[] {
   const lines: ContentLine[] = [];
   const w = (seat["window"] ?? {}) as Row;
   if (seat["kind"] || seat["source"]) lines.push({ text: `    ${str(seat["kind"])} · source: ${str(seat["source"])}` });
   if (seat["runtime"] === "pi") {
-    lines.push({ text: `    window: Pi session ${str(w["piSessionId"])} · first own entry ${str(w["since"], "none")} · last ${str(w["asOf"], "none")}` });
+    lines.push({ text: `    window: Pi session ${str(w["piSessionId"])} · first own entry ${servedTime(w["since"], timeZone, "none")} · last ${servedTime(w["asOf"], timeZone, "none")}` });
     const k = (seat["kinds"] ?? {}) as Record<string, number>;
     if (Object.keys(k).length) lines.push({ text: `    own entries by kind: ${Object.entries(k).map(([kind, n]) => `${kind} ${n}`).join(" · ")}` });
     const e = (seat["entries"] ?? {}) as { own?: number; ownWithoutCost?: number; errorOrAborted?: number;
@@ -146,8 +148,8 @@ function detailLines(seat: Seat): ContentLine[] {
     const t = (seat["tokens"] ?? {}) as Row;
     lines.push({ text: `    tokens: in ${str(t["input"], "?")} · out ${str(t["output"], "?")} · cache read ${str(t["cacheRead"], "?")} · cache write ${str(t["cacheWrite"], "?")}` });
   } else if (seat["runtime"] === "claude-code" || seat["runtime"] === "codex") {
-    const since = w["since"] ? ` · since ${w["since"]}` : "";
-    lines.push({ text: `    window: native session ${str(w["nativeSessionId"], "not reported")}${since} · as of ${str(w["asOf"], "not reported")}` });
+    const since = w["since"] ? ` · since ${servedTime(w["since"], timeZone)}` : "";
+    lines.push({ text: `    window: native session ${str(w["nativeSessionId"], "not reported")}${since} · as of ${servedTime(w["asOf"], timeZone, "not reported")}` });
     if (seat["status"] === "reported") {
       lines.push({ text: `    resets in this session: ${str(seat["resets"], "0")} · ${seat["stale"] ? `stale: ${str(seat["ageSeconds"], "?")}s old, kept as history` : `fresh (${str(seat["ageSeconds"], "?")}s old)`}` });
     }
@@ -157,7 +159,7 @@ function detailLines(seat: Seat): ContentLine[] {
   return lines;
 }
 
-export function costLines(read: CostRead | undefined, width: number): ContentLine[] {
+export function costLines(read: CostRead | undefined, width: number, timeZone: string): ContentLine[] {
   const lines: ContentLine[] = [{ text: "System · Cost beside tokens" }, { text: `  ${COST_HEADER}` }, { text: `  ${COST_READ_HINT}` }];
   if (!read) return wrapDetailLines([...lines, { text: "" }, { text: "  Not read yet." }], width);
   if (!("body" in read.status)) {
@@ -170,7 +172,7 @@ export function costLines(read: CostRead | undefined, width: number): ContentLin
   const body = read.status.body;
   lines.push(sectionRule(`Seats · ${count(body.seats.length, "seat")}`, width));
   if (body.seats.length === 0) lines.push({ text: "  no usage samples yet: no seat has reported tokens or cost" });
-  for (const seat of body.seats) lines.push({ text: `  ${costHeadLine(seat)}` }, ...detailLines(seat));
+  for (const seat of body.seats) lines.push({ text: `  ${costHeadLine(seat, timeZone)}` }, ...detailLines(seat, timeZone));
   if (body.note) lines.push({ text: "" }, { text: `  ${body.note}` });
   return wrapDetailLines(lines, width);
 }

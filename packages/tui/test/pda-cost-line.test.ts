@@ -4,6 +4,9 @@ import { describe, expect, it } from "vitest";
 import { costLine } from "../../cli/src/commands/usage.js";
 import { costHeadLine, costLines } from "../src/cost/cost-model.js";
 import { configLabel, type ConfigEntry } from "../src/config/config-model.js";
+import { withLocalStamps } from "./helpers/local-stamps.js";
+
+const ZONE = "Europe/London";
 
 const reported = { seatSession: "research@r", runtime: "pda", status: "reported", kind: "model-priced estimate", source: "pda assistant entries (usage.cost.total)",
   costUsd: 0.75, window: { conversationId: "conv-1", agent: "research", since: "2026-10-23T09:00:01.000Z", asOf: "2026-10-23T09:00:04.000Z" },
@@ -13,14 +16,14 @@ const reported = { seatSession: "research@r", runtime: "pda", status: "reported"
 const absent = { ...reported, status: "absent", costUsd: undefined, reason: "pda's provider declares a zero price table, so its entries carry no cost (tokens are shown)" };
 
 describe("System → Cost: pda seats", () => {
-  it.each([["reported", reported], ["absent", absent]])("the %s head line is the line rig usage cost prints, and never the Claude wording", (_name, seat) => {
-    expect(costHeadLine(seat as never)).toBe(costLine(seat as never));
-    expect(costHeadLine(seat as never)).toContain("pda conversation conv-1");
-    expect(costHeadLine(seat as never)).not.toContain("Claude statusline");
+  it.each([["reported", reported], ["absent", absent]])("the %s head line is the line rig usage cost prints (its times local), and never the Claude wording", (_name, seat) => {
+    expect(costHeadLine(seat as never, ZONE)).toBe(withLocalStamps(costLine(seat as never), ZONE));
+    expect(costHeadLine(seat as never, ZONE)).toContain("pda conversation conv-1");
+    expect(costHeadLine(seat as never, ZONE)).not.toContain("Claude statusline");
   });
 
   it("the view shows the served coverage, so the exclusions are readable beside the figure", () => {
-    const text = costLines({ status: { body: { seats: [reported], note: "n" } } } as never, 400).map((l) => l.text).join("\n");
+    const text = costLines({ status: { body: { seats: [reported], note: "n" } } } as never, 400, ZONE).map((l) => l.text).join("\n");
     expect(text).toContain("excludes compaction and tool usage");
     expect(text).toContain("coverage: spend in runs this seat took part in");
   });

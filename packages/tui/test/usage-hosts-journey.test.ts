@@ -1,7 +1,8 @@
 // Slice 01 — System → Usage across hosts through the actual TUI path (explorer click → hydrate → render), with a real
 // DaemonClient against a loopback hub daemon that reads loopback hosts: the daemon's real provider and config routes
 // over real provider services, with scripted native readers that count their reads (usage-hosts-harness.ts). Proves
-// every state draws from the served fields verbatim, the same facts as `rig provider status --all-hosts`, and that
+// every state draws from the served fields verbatim (served times in the view's local form, workspaces-9fa), the same
+// facts as `rig provider status --all-hosts`, and that
 // the view only ever GETs the served view: no refresh, no native read anywhere.
 import { afterEach, describe, expect, it } from "vitest";
 import { DaemonClient } from "../src/daemon-client.js";
@@ -14,6 +15,8 @@ import { createLiveRefresh } from "../src/live.js";
 import { pageReadKey } from "../src/page-read.js";
 import { USAGE_HOSTS_HEADER, USAGE_HOSTS_HINT } from "../src/usage/usage-hosts-model.js";
 import type { FleetSnapshot, Screen, ViewStateStore } from "../src/types.js";
+import { localTime } from "../src/time.js";
+import { localIfStamp } from "./helpers/local-stamps.js";
 import { closedPortUrl, redirectingRelay, SEAT_SHAPES, UsageHost, usageAcrossHostsFacts, type UsageHostOptions } from "../../daemon/test/helpers/usage-hosts-harness.js";
 
 const NOW = "2026-10-13T23:30:00.000Z";
@@ -91,7 +94,8 @@ describe("System → Usage across hosts", () => {
     const tui = tuiOn(hub);
     await tui.openView();
     const text = tui.text();
-    const facts = usageAcrossHostsFacts(served);
+    // workspaces-9fa: a served time draws in the view's zone; the daemon's own sentences keep theirs.
+    const facts = usageAcrossHostsFacts(served).map((f) => localIfStamp(f, "Europe/London"));
     expect(facts.length).toBeGreaterThan(30);
     expect(facts.filter((f) => !text.includes(f))).toEqual([]);
     expect(facts).toEqual(expect.arrayContaining(["seat-withheld-differs@r", "differs from peer-b@r", "differs from peer-c@r, peer-d@r", "differs from peer-e@r"]));
@@ -310,8 +314,8 @@ describe("System → Usage across hosts: what #1246 serves since the plan", () =
     const text = lines.join("\n");
     expect(text).not.toContain("undefined");
     expect(text).not.toMatch(/failed at [^:]*: unknown/);
-    expect(text).toContain(`    refresh from here (codex) failed at ${NOW}: no reason given; this host's earlier observations are kept`);
-    expect(text).toContain(`refresh failed at ${NOW}: no reason given; last reading kept, marked old`);
+    expect(text).toContain(`    refresh from here (codex) failed at ${localTime(NOW, "Europe/London")}: no reason given; this host's earlier observations are kept`);
+    expect(text).toContain(`refresh failed at ${localTime(NOW, "Europe/London")}: no reason given; last reading kept, marked old`);
     expect(lines.some((l) => l.endsWith("observed: differs from dev-b@r"))).toBe(true);
   });
 
@@ -331,7 +335,7 @@ describe("System → Usage across hosts: what #1246 serves since the plan", () =
     expect(observed("seat-absent-differs@r")).toEqual(["    observed: differs from peer-c@r, peer-d@r"]);
     expect(observed("seat-withheld-differs@r")).toEqual(["    observed: differs from peer-e@r (withheld-differs note)"]);
     expect(observed("seat-differs@r")).toEqual(["    observed: differs from peer-a@r (possibly a different login)"]);
-    expect(observed("seat-sampled@r")).toEqual(["    observed: this seat's status line last reported windows at 2026-10-13T23:01:00Z"]);
+    expect(observed("seat-sampled@r")).toEqual(["    observed: this seat's status line last reported windows at 2026-10-14 00:01:00 GMT+1"]);
     expect(observed("seat-unsampled@r")).toEqual(["    observed: no status-line windows from this seat yet"]);
     expect(observed("seat-withheld@r")).toEqual(["    observed: observation withheld: 2 seats share it"]);
   });

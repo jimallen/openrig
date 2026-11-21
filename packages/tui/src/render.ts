@@ -922,9 +922,9 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
   if (state.section === "terminals") return terminalLines(state, snap, contentWidth);
   if (state.section === "config") return configLines(state, snap, contentWidth);
   if (state.section === "connections") return connectionsLines(snap, contentWidth, state.timeZone, state.expanded);
-  if (state.section === "usage") return usageLines(snap, contentWidth);
-  if (state.section === "usage-hosts") return usageHostsLines(snap, contentWidth);
-  if (state.section === "cost") return costLines(snap.cost, contentWidth);
+  if (state.section === "usage") return usageLines(snap, contentWidth, state.timeZone);
+  if (state.section === "usage-hosts") return usageHostsLines(snap, contentWidth, state.timeZone);
+  if (state.section === "cost") return costLines(snap.cost, contentWidth, state.timeZone);
   if (state.healthOpen) return healthDetailLines(snap, state.healthOpen, contentWidth, state.timeZone);
   if (state.section === "system") return [{ text: "System · Instance health" }, { text: "" }, ...healthListLines(snap, { kind: "instance", local: true }, contentWidth)];
   // PULSE is a FULL-WIDTH view handled by an early return in renderScreen

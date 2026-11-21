@@ -1,10 +1,13 @@
 import { sectionRule, wrapDetailLines, type ContentLine } from "../detail.js";
 import type { FleetSnapshot } from "../types.js";
+import { servedTime } from "../time.js";
 
 // Slice 01 — System → Usage: this daemon's usage windows and configured seat accounts, from the provider read
 // model the daemon serves (the same body `rig provider status --json` prints). Passive: the daemon answers that
 // read from memory, and this view never asks for a refresh. Fields and the daemon's own strings (notes, reasons,
-// levelReason, freshnessReason, times) are shown as served; nothing is matched, summed, thresholded or re-timed here.
+// levelReason, freshnessReason) are shown as served; nothing is matched, summed or thresholded here. A served time field
+// shows in the TUI's one local form, in the view's zone (workspaces-9fa), so it matches the CLI's field, not its bytes; a
+// time inside the daemon's own sentence (levelReason, freshnessReason) stays as the daemon wrote it.
 
 export type Row = Record<string, unknown>;
 
@@ -45,13 +48,13 @@ export function identityLabel(id: Row): string {
 }
 
 /** One served allowance row, as served (also drawn per host by System → Usage across hosts). */
-export function allowanceLines(r: Row): ContentLine[] {
+export function allowanceLines(r: Row, timeZone: string): ContentLine[] {
   const lines: ContentLine[] = [];
   const id = r["identity"] as Row | null | undefined;
   if (!id) {
     lines.push({ text: `  ${str(r["provider"])}  unavailable: ${str(r["unavailableReason"], "no reading")}` });
     const last = r["lastRefresh"] as Row | null | undefined;
-    if (last?.["outcome"] === "failed") lines.push({ text: `    refresh failed at ${str(last["at"])}: ${failureText(last)}` });
+    if (last?.["outcome"] === "failed") lines.push({ text: `    refresh failed at ${servedTime(last["at"], timeZone, "unknown")}: ${failureText(last)}` });
     return lines;
   }
   const labels = [identityLabel(id), `bucket ${str(id["limitId"])}`, id["email"] ?? "email not reported", id["planType"], id["subscriptionType"], `seats ${str(r["seats"])}`]
@@ -75,9 +78,9 @@ export function allowanceLines(r: Row): ContentLine[] {
     lines.push({ text: `    ${windowName(w)}  ${left}` },
       { text: `      level: ${level}` },
       { text: `      freshness: ${fresh}` },
-      { text: `      resets ${str(w["resetsAt"])} · observed ${str(w["observedAt"])}${seat}` });
+      { text: `      resets ${servedTime(w["resetsAt"], timeZone, "unknown")} · observed ${servedTime(w["observedAt"], timeZone, "unknown")}${seat}` });
     for (const d of (w["disagreeingSeats"] as Row[] | undefined) ?? []) {
-      lines.push({ text: `      seat ${str(d["seatSession"])} reports ${str(d["usedPercent"])}% used · resets ${str(d["resetsAt"])} · observed ${str(d["observedAt"])}` });
+      lines.push({ text: `      seat ${str(d["seatSession"])} reports ${str(d["usedPercent"])}% used · resets ${servedTime(d["resetsAt"], timeZone, "unknown")} · observed ${servedTime(d["observedAt"], timeZone, "unknown")}` });
     }
   }
   if (((r["windows"] as unknown[] | undefined) ?? []).length === 0 && r["unavailableReason"]) lines.push({ text: `    ${r["unavailableReason"]}` });
@@ -85,8 +88,8 @@ export function allowanceLines(r: Row): ContentLine[] {
   const last = r["lastRefresh"] as Row | null | undefined;
   if (last?.["outcome"] === "failed") {
     lines.push({ text: r["provider"] === "claude"
-      ? `    identity refresh failed at ${str(last["at"])}: ${failureText(last)}; the identity shown is from the last refresh that worked, if any`
-      : `    refresh failed at ${str(last["at"])}: ${failureText(last)}; last reading kept, marked old` });
+      ? `    identity refresh failed at ${servedTime(last["at"], timeZone, "unknown")}: ${failureText(last)}; the identity shown is from the last refresh that worked, if any`
+      : `    refresh failed at ${servedTime(last["at"], timeZone, "unknown")}: ${failureText(last)}; last reading kept, marked old` });
   }
   lines.push({ text: `    current availability: ${str(r["currentAvailability"])}` });
   return lines;
@@ -95,10 +98,10 @@ export function allowanceLines(r: Row): ContentLine[] {
 /** One served seat account, as served (also drawn per host by System → Usage across hosts). `differsFirst` (only the
  *  all-hosts page passes it) draws a seat's difference under the CLI's condition: whenever one is served, whatever
  *  `windowsSampled` or `withheld` say. Without it the single-host page draws as before. */
-export function seatLines(r: Row, opts: { differsFirst?: boolean } = {}): ContentLine[] {
+export function seatLines(r: Row, timeZone: string, opts: { differsFirst?: boolean } = {}): ContentLine[] {
   const c = (r["configured"] ?? {}) as Row;
   const configured = c["source"] === "registry"
-    ? `configured: profile ${str(c["profileRef"])} (registry, recorded ${str(c["recordedAt"])}${c["profileSaved"] === false ? "; profile not saved on this host" : c["profileSaved"] === null ? "; whether the profile is saved: unknown" : ""})`
+    ? `configured: profile ${str(c["profileRef"])} (registry, recorded ${servedTime(c["recordedAt"], timeZone, "unknown")}${c["profileSaved"] === false ? "; profile not saved on this host" : c["profileSaved"] === null ? "; whether the profile is saved: unknown" : ""})`
     : c["source"] === "default_login"
       ? `configured: default login${c["home"] ? ` (${c["home"]})` : ""}`
       : `configured: unknown (${str(c["reason"])})`;
@@ -111,7 +114,7 @@ export function seatLines(r: Row, opts: { differsFirst?: boolean } = {}): Conten
   if (opts.differsFirst && differs.length) lines.push(differsLine());
   else if (observed?.["withheld"] === true) lines.push({ text: `    observed: ${str(observed["note"], "withheld")}` });
   else if (observed?.["windowsSampled"] === true) {
-    lines.push({ text: `    observed: this seat's status line last reported windows at ${str(observed["lastSampledAt"], "an unknown time")}` });
+    lines.push({ text: `    observed: this seat's status line last reported windows at ${servedTime(observed["lastSampledAt"], timeZone, "an unknown time")}` });
     if (differs.length) lines.push(differsLine());
   } else if (observed?.["windowsSampled"] === false) lines.push({ text: "    observed: no status-line windows from this seat yet" });
   else if (observed?.["note"]) lines.push({ text: `    observed: ${observed["note"]}` });
@@ -130,7 +133,7 @@ function absentLines(read: UsageRead): ContentLine[] {
     { text: "  Turn them on with: rig config set provider.usage_windows true" }];
 }
 
-export function usageLines(snap: FleetSnapshot, width: number): ContentLine[] {
+export function usageLines(snap: FleetSnapshot, width: number, timeZone: string): ContentLine[] {
   const lines: ContentLine[] = [{ text: "System · Usage windows and seat accounts" }, { text: `  ${USAGE_HEADER}` }, { text: `  ${USAGE_REFRESH_HINT}` }];
   const read = snap.usage;
   if (!read) return wrapDetailLines([...lines, { text: "" }, { text: "  Not read yet." }], width);
@@ -146,7 +149,7 @@ export function usageLines(snap: FleetSnapshot, width: number): ContentLine[] {
   if (Array.isArray(model["usage"])) {
     const rows = model["usage"] as Row[];
     if (rows.length === 0) lines.push({ text: "  No usage rows served." });
-    for (const r of rows) lines.push(...allowanceLines(r));
+    for (const r of rows) lines.push(...allowanceLines(r, timeZone));
     const saved = rows.find((r) => r["savedProfiles"])?.["savedProfiles"] as Row | undefined;
     if (saved) lines.push({ text: `  ${str(saved["note"])}: ${((saved["names"] as string[] | undefined) ?? []).join(", ")}` });
   } else {
@@ -156,7 +159,7 @@ export function usageLines(snap: FleetSnapshot, width: number): ContentLine[] {
   if (Array.isArray(model["seatAccounts"])) {
     const seats = model["seatAccounts"] as Row[];
     if (seats.length === 0) lines.push({ text: "  No seats served." });
-    for (const r of seats) lines.push(...seatLines(r));
+    for (const r of seats) lines.push(...seatLines(r, timeZone));
   } else if (Array.isArray(model["usage"])) {
     lines.push({ text: "  This daemon doesn't serve seat accounts." });
   } else {

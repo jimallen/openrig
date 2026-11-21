@@ -1,6 +1,6 @@
 // Slice 01 — System → Usage through the actual TUI path: explorer click → hydrate → render, against the daemon's own
 // provider and config routes serving fixture read models (plain served JSON). Proves every state renders from the
-// served fields verbatim, "off" and "older" are told apart without a probe, a failed or absent route leaves the other
+// served fields verbatim (served times in the view's local form, workspaces-9fa), "off" and "older" are told apart without a probe, a failed or absent route leaves the other
 // sections working, and the view only ever GETs the read model: never the refresh route, never a POST.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
@@ -22,6 +22,7 @@ import { resolveEscapeAction } from "../src/input.js";
 import { createLiveRefresh } from "../src/live.js";
 import { pageReadKey } from "../src/page-read.js";
 import type { FleetSnapshot, ViewStateStore, Screen } from "../src/types.js";
+import { localIfStamp } from "./helpers/local-stamps.js";
 
 const BASE = { accounts: [], bindings: [], signals: [], asOf: "2026-10-13T18:00:00.000Z", hostUsage: [] };
 
@@ -178,7 +179,7 @@ describe("System → Usage in the normal TUI journey", () => {
     expect(out).toContain("level: nearing (80% or more used)");
     expect(out).toContain("level: exhausted (at the limit)");
     expect(out).toContain("freshness: stale: refresh failed at 2026-10-13T17:58:00.000Z; this reading is older");
-    expect(out).toContain("refresh failed at 2026-10-13T17:58:00.000Z: timeout (no answer within 35 s); last reading kept, marked old");
+    expect(out).toContain("refresh failed at 2026-10-13 18:58:00 GMT+1: timeout (no answer within 35 s); last reading kept, marked old");
     expect(out).toContain("codex  unavailable: no reading yet: read on request with rig provider status --refresh");
     expect(out).toContain("claude  identity unresolved · bucket all models · email not reported · seats unknown");
     expect(out).toContain("identity not read yet: not matched to, merged with or replacing any other row");
@@ -189,23 +190,23 @@ describe("System → Usage in the normal TUI journey", () => {
     expect(out).toContain("account acct-0 · bucket codex · a@x.example · plus · seats unknown  [from an earlier read; the latest read didn't match this row]");
     expect(out).toContain("freshness: stale: a later read exists");
     // Seats: configured, can't-tell, unknown, mismatched, withheld, never linked.
-    expect(out).toContain("dev-qa@r  codex  configured: profile work-a (registry, recorded 2026-10-12T10:00:00Z; whether the profile is saved: unknown) · allowance not linked");
+    expect(out).toContain("dev-qa@r  codex  configured: profile work-a (registry, recorded 2026-10-12 11:00:00 GMT+1; whether the profile is saved: unknown) · allowance not linked");
     expect(out).not.toContain("not saved");
     expect(out).toContain("dev-cx@r  codex  configured: unknown (the seat registry exists but couldn't be read (EACCES)) · allowance not linked");
-    expect(out).toContain("observed: this seat's status line last reported windows at 2026-10-13T17:59:30.000Z");
+    expect(out).toContain("observed: this seat's status line last reported windows at 2026-10-13 18:59:30 GMT+1");
     expect(out).toContain("observed: differs from dev-r1@r (possibly a different login:");
     expect(out).toContain("t@r  terminal  configured: unknown (no account configuration is known for runtime terminal) · allowance not linked");
     expect((out.match(/allowance not linked/g) ?? []).length).toBeGreaterThanOrEqual(SEATS.length);
   });
 
-  it("shows every served reason, note and time verbatim: the same facts rig provider status prints", async () => {
+  it("shows every served reason and note verbatim and every served time local (workspaces-9fa): the same facts rig provider status prints", async () => {
     await openUsage();
     const out = text();
     const keys = new Set(["levelReason", "freshnessReason", "resetsAt", "observedAt", "identityNote", "unavailableReason", "note", "reason", "detail",
       "homeNote", "registryNotes", "lastSampledAt", "recordedAt", "profileRef", "home", "accountId", "email", "planType", "seatSession", "at"]);
     const facts = servedStrings({ usage: model["usage"], seatAccounts: model["seatAccounts"] }, keys);
     expect(facts.length).toBeGreaterThan(40);
-    for (const fact of facts) expect(out, fact).toContain(fact);
+    for (const fact of facts) expect(out, fact).toContain(localIfStamp(fact, "Europe/London"));
   });
 
   it("reads only GET /api/provider/status across navigation and re-renders: no refresh, no POST, no other provider route", async () => {

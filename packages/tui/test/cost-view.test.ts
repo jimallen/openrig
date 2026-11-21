@@ -1,6 +1,6 @@
 // Slice 02 — System → Cost: the read and the presenter, against the daemon's own cost route over a real store (and
 // plain served JSON for states that store can't hold). Every seat's first line is the line `rig usage cost` prints
-// for the same response; every served kind, source, window, coverage, count and reason shows; a charge sits beside
+// for the same response, its times local (workspaces-9fa); every served kind, source, window, coverage, count and reason shows; a charge sits beside
 // its estimate and is never added; tiny money never reads as zero; failures and absence say so; and the read is one
 // GET of one route, starting nothing.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,8 +10,11 @@ import { DaemonClient } from "../src/daemon-client.js";
 import type { CostRead } from "../src/cost/cost-read.js";
 import { costLines, costHeadLine, formatUsd } from "../src/cost/cost-model.js";
 import { at, costApp, seededDb } from "./helpers/cost-fixture.js";
+import { localIfStamp, withLocalStamps } from "./helpers/local-stamps.js";
+import { localTime } from "../src/time.js";
 
 const COST_ROUTE = "/api/telemetry/usage/cost";
+const ZONE = "Europe/London";
 
 let db: Database.Database;
 let trace: string[];
@@ -38,27 +41,27 @@ function daemonFetch(): typeof fetch {
   }) as unknown as typeof fetch;
 }
 async function read(): Promise<CostRead> { return { status: await new DaemonClient({ baseUrl: "http://fixture", fetchImpl: daemonFetch(), headers: { authorization: "Bearer t" } }).usageCost() }; }
-const text = (r: CostRead, width = 4000) => costLines(r, width).map((l) => l.text).join("\n");
+const text = (r: CostRead, width = 4000) => costLines(r, width, ZONE).map((l) => l.text).join("\n");
 const served = async () => (await (await daemonFetch()("http://fixture" + COST_ROUTE)).json()) as { seats: Array<Record<string, any>>; note: string };
 
 describe("System → Cost: the presenter over the daemon's cost route", () => {
-  it("each seat's first line is the line rig usage cost prints for the same response", async () => {
+  it("each seat's first line is the line rig usage cost prints for the same response, its times local (workspaces-9fa)", async () => {
     const body = await served();
     expect(body.seats.map((s) => s.seatSession).sort()).toEqual(["dev-claude@r", "dev-codex@r", "dev-pi@r", "misc@r", "old-claude@r", "quiet-claude@r", "tiny-claude@r"]);
     const out = text(await read()).split("\n").map((l) => l.trim());
     for (const seat of body.seats) {
-      expect(costHeadLine(seat as never)).toBe(costLine(seat as never));
-      expect(out).toContain(costLine(seat as never));
+      expect(costHeadLine(seat as never, ZONE)).toBe(withLocalStamps(costLine(seat as never), ZONE));
+      expect(out).toContain(withLocalStamps(costLine(seat as never), ZONE));
     }
     expect(out).toContain(body.note);
   });
 
-  it("shows every served kind, source, coverage, reason and note verbatim, and each window", async () => {
+  it("shows every served kind, source, coverage, reason and note verbatim, and each window (its times local, workspaces-9fa)", async () => {
     const body = await served();
     const out = text(await read());
     const strings: string[] = [];
     const walk = (v: unknown, k = "") => {
-      if (typeof v === "string" && ["kind", "source", "coverage", "reason", "note", "nativeSessionId", "piSessionId", "since", "asOf"].includes(k)) strings.push(v);
+      if (typeof v === "string" && ["kind", "source", "coverage", "reason", "note", "nativeSessionId", "piSessionId", "since", "asOf"].includes(k)) strings.push(localIfStamp(v, ZONE));
       else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
       else if (v && typeof v === "object") for (const [kk, vv] of Object.entries(v)) walk(vv, kk);
     };
@@ -72,7 +75,7 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
 
   it("Claude: the cumulative estimate for its native session, with its reset count, and an old one marked stale, never $0", async () => {
     const out = text(await read());
-    expect(out).toContain(`dev-claude@r  $0.45 client-side estimate (Claude statusline) for session s1 since ${at(52)}, as of ${at(58)}, 1 reset`);
+    expect(out).toContain(`dev-claude@r  $0.45 client-side estimate (Claude statusline) for session s1 since ${localTime(at(52), ZONE)}, as of ${localTime(at(58), ZONE)}, 1 reset`);
     expect(out).toContain("tiny-claude@r  <$0.01 client-side estimate (Claude statusline) for session s2");
     expect(out).toContain("resets in this session: 1 · fresh (");
     expect(out).toMatch(/old-claude@r {2}\$1\.50 client-side estimate .*STALE \(\d+s old; kept as history\)/);
@@ -112,7 +115,7 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     ], note: "n" };
     override = (p) => (p === COST_ROUTE ? Response.json(body) : null);
     const out = text(await read());
-    for (const s of body.seats) expect(out.split("\n").map((l) => l.trim())).toContain(costLine(s as never));
+    for (const s of body.seats) expect(out.split("\n").map((l) => l.trim())).toContain(withLocalStamps(costLine(s as never), ZONE));
     expect(out).toContain("never added to it: pending · no charge established");
     expect(out).toContain("never added to it: unavailable · no charge established");
     expect(out).toContain("unavailable: the generating credential isn't established: x (1)");
@@ -138,7 +141,7 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
       override = (p) => (p === COST_ROUTE ? Response.json({ seats: [{ seatSession: "ok@r", status: "absent", reason: "r" }, bad], note: "n" }) : null);
       const r = await read();
       expect(r.status).toEqual({ status: 200, error: "the response was not a cost view" });
-      expect(() => costLines(r, 120)).not.toThrow();
+      expect(() => costLines(r, 120, ZONE)).not.toThrow();
       expect(text(r)).toContain("Cost unavailable: the response was not a cost view.");
       expect(text(r)).not.toContain("ok@r");
     }
@@ -152,7 +155,7 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
   });
 
   it("wraps to narrow terminals without losing a fact", async () => {
-    const narrow = costLines(await read(), 60).map((l) => l.text);
+    const narrow = costLines(await read(), 60, ZONE).map((l) => l.text);
     expect(narrow.every((l) => l.length <= 60)).toBe(true);
     expect(narrow.join(" ").replace(/\s+/g, " ")).toContain("not covered: Pi's anthropic-messages API");
   });

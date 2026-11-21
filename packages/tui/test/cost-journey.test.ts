@@ -1,6 +1,7 @@
 // Slice 02 — System → Cost through the actual TUI path (explorer click or command → hydrate → render), with a real
 // DaemonClient against the daemon's own cost route over a real seeded store (helpers/cost-fixture.ts). Proves every
-// seat draws the line `rig usage cost` prints for the same response, the view only ever GETs that one route and
+// seat draws the line `rig usage cost` prints for the same response (the same fields, its times local: workspaces-9fa), the
+// view only ever GETs that one route and
 // writes nothing to the store, an older or failing daemon reads honestly (503 keeps the last view, marked retained;
 // 404 drops it), and the other pages read and draw as before.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,7 @@ import { COST_HEADER, COST_READ_HINT } from "../src/cost/cost-model.js";
 import { costLine } from "../../cli/src/commands/usage.js";
 import type { FleetSnapshot, Screen, ViewStateStore } from "../src/types.js";
 import { costApp, seededDb } from "./helpers/cost-fixture.js";
+import { localIfStamp, withLocalStamps } from "./helpers/local-stamps.js";
 
 const COST_ROUTE = "/api/telemetry/usage/cost";
 
@@ -76,17 +78,17 @@ const storeState = () => (db.prepare("SELECT name FROM sqlite_master WHERE type 
   .map(({ name }) => [name, db.prepare(`SELECT * FROM "${name}"`).all()]);
 
 describe("System → Cost through the TUI", () => {
-  it("draws each seat as rig usage cost prints it, with every served kind, source, window, coverage and reason", async () => {
+  it("draws each seat as rig usage cost prints it (its times local, workspaces-9fa), with every served kind, source, window, coverage and reason", async () => {
     const body = await served();
     const t = tui();
     await t.openView();
     const lines = t.draw().lines.map((l) => l.slice(l.indexOf("┃") + 1).trim());
     expect(body.seats.length).toBe(7);
-    for (const seat of body.seats) expect(lines).toContain(costLine(seat as never));
+    for (const seat of body.seats) expect(lines).toContain(withLocalStamps(costLine(seat as never), "Europe/London"));
     expect(lines).toContain(body.note);
     const strings: string[] = [];
     const walk = (v: unknown, k = "") => {
-      if (typeof v === "string" && ["kind", "source", "coverage", "reason", "note", "nativeSessionId", "piSessionId", "since", "asOf"].includes(k)) strings.push(v);
+      if (typeof v === "string" && ["kind", "source", "coverage", "reason", "note", "nativeSessionId", "piSessionId", "since", "asOf"].includes(k)) strings.push(localIfStamp(v, "Europe/London"));
       else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
       else if (v && typeof v === "object") for (const [kk, vv] of Object.entries(v)) walk(vv, kk);
     };

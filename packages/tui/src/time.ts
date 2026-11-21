@@ -40,6 +40,13 @@ export function localTime(value: string, timeZone: string): string {
   return shown === "time unknown" ? value : shown;
 }
 
+/** workspaces-9fa: a served field that holds a time, in the one local form. A value that is not a time shows as served; an absent
+ *  one (null, undefined, "") shows `missing` when the caller names a word for it, else as served. */
+export function servedTime(value: unknown, timeZone: string, missing?: string): string {
+  if (missing !== undefined && (value === null || value === undefined || value === "")) return missing;
+  return typeof value === "string" ? localTime(value, timeZone) : String(value);
+}
+
 /**
  * workspaces-9z6: the compact form of the daemon's posture line (seat-posture.ts formatPostureTime, "16:05Z" or "03-04 16:05Z"), in
  * `timeZone`: "08:05 PST" on the clock's own local day, else "03-04 08:05 PST"; with no clock (0) the date is always given. Minute

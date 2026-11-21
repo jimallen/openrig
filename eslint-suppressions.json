@@ -15752,13 +15752,13 @@
   },
   "packages/tui/src/cost/cost-model.ts": {
     "@typescript-eslint/no-base-to-string": {
-      "count": 5
+      "count": 4
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 10
+      "count": 9
     }
   },
   "packages/tui/src/daemon-client.ts": {
@@ -15958,10 +15958,10 @@
   },
   "packages/tui/src/usage/usage-hosts-model.ts": {
     "@typescript-eslint/no-base-to-string": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 4
+      "count": 3
     }
   },
   "packages/tui/src/usage/usage-model.ts": {
