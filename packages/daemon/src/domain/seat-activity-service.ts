@@ -625,22 +625,29 @@ export class SeatActivityService {
       }
     }
 
-    // needs-input: visible chrome outranks hook-carried evidence; hooks carry it when a
-    // PermissionRequest-class event fired and the next turn boundary clears it. NOT
-    // time-bounded like working/idle hook authority — an unanswered block persisting is
-    // exactly the founder-observed park cause and must stay visible.
+    // needs-input: visible chrome, then self-report while it is live, then hooks.
+    // Hooks carry it when a PermissionRequest-class event fired and the next turn boundary
+    // clears it. NOT time-bounded like working/idle hook authority — an unanswered block
+    // persisting is exactly the founder-observed park cause and must stay visible.
+    // workspaces-bode: a live self-report claim outranks hooks, as it does for working/idle.
+    // A runtime that reports its own dialog state observes the approval clear the moment the
+    // call runs; a hook rung with no per-tool event (Codex) would hold the count until Stop.
+    // Live: the latest self-report evidence makes a needs-input claim and is inside its own
+    // bound (staleAfterMs). An answer without a claim (Claude's pid.json busy) leaves hooks deciding.
     // The answer records which evidence supplied it: a default zero (no authoritative rung
     // reported needs-input) is not an observed clear.
     const chrome = this.latestByRung(seat, "needs-input-chrome");
     const hooksEv = this.latestByRung(seat, "lifecycle-hooks");
     const selfEv = this.latestByRung(seat, "self-report");
+    const selfLive = selfEv?.needsInput !== undefined
+      && (selfEv.staleAfterMs === undefined || nowMs - Date.parse(selfEv.observedAt) <= selfEv.staleAfterMs);
     const decider =
       chrome?.needsInput && this.rungTrust(seat, "needs-input-chrome") === "authoritative"
         ? chrome
-        : hooksEv?.needsInput && this.rungTrust(seat, "lifecycle-hooks") === "authoritative"
-          ? hooksEv
-          : selfEv?.needsInput && this.rungTrust(seat, "self-report") === "authoritative"
-            ? selfEv
+        : selfLive && this.rungTrust(seat, "self-report") === "authoritative"
+          ? selfEv
+          : hooksEv?.needsInput && this.rungTrust(seat, "lifecycle-hooks") === "authoritative"
+            ? hooksEv
             : null;
     const needsInput: NeedsInputShape = decider?.needsInput ?? { count: 0, reason: null };
     const needsInputEvidence = decider ? { rung: decider.rung, observedAt: decider.observedAt } : null;

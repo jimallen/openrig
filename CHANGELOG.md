@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### An approved permission prompt on a Codex hc seat clears when the call runs, not at the turn's end (workspaces-bode)
+
+- Symptom: after about an hour of agreement, a Codex hc seat's hooks are promoted to authoritative, and hooks outranked Codex's own status for needs-input. Codex posts no hook when an approved call starts, so the PermissionRequest hook's count of one held until Stop: the seat read needs-input for the rest of the turn. A hook that said running could also hide a dialog Codex still reported as open.
+- Now a live self-report decides needs-input above hooks, as it already does for working and idle; visible chrome stays on top. Live means its latest answer makes a needs-input claim and is inside its own bound. A self-report answer that makes no claim (Claude's `busy`, `idle`) leaves the hooks deciding, so Claude seats keep their hook-carried prompts. One Claude change: while Claude's own pid.json says `waiting`, the seat reads needs-input even if a later hook said running.
+
 ### A Codex seat in an hc terminal shows working, idle and needs-input instead of unknown (workspaces-oqvx)
 
 - Symptom: a Codex seat held as an hc terminal read `unknown` for its whole life. hc has no activity clock, so it had no sampling, and Codex's hooks enter at trial and are promoted only by agreeing with another trusted source, of which it had none. Its permission prompts were visible only through the TUI's hook fallback.

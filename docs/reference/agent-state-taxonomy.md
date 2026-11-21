@@ -84,6 +84,11 @@ time-bounded evidence. Rungs, top down, with each rung's retirement condition:
   and clears when the dialog is answered; a terminal that has finished (a Codex that exited or was
   killed) reads `unknown` at once. A Codex seat in tmux has no such status, so its hooks and
   sampling decide as before.
+  For needs-input, a live self-report outranks hooks (only visible chrome is above it): its
+  latest answer makes a needs-input claim and is inside its own bound. Once a Codex seat's
+  hooks are promoted, an approved permission prompt therefore clears when Codex's status
+  leaves `blocked`, not at the turn's Stop. A self-report answer with no needs-input claim
+  (Claude's `busy`) leaves the hooks' claim deciding.
 - **r2 — lifecycle hooks** (Claude SessionStart/UserPromptSubmit/Stop/Notification;
   Codex SessionStart/UserPromptSubmit/Stop/PermissionRequest): standing for Claude; Codex's
   hook rung starts at trial and is promoted after 50 agreeing observations over at least an

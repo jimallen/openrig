@@ -13,8 +13,8 @@ import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js";
 
 /** The rungs that can answer the needs-input signal (the ones `arbitrate` consults,
- *  chrome > hooks > self-report). Sampling carries no needs-input evidence. */
-const NEEDS_INPUT_RUNGS: readonly EvidenceRungId[] = ["needs-input-chrome", "lifecycle-hooks", "self-report"];
+ *  chrome > self-report while live > hooks; workspaces-bode). Sampling carries no needs-input evidence. */
+const NEEDS_INPUT_RUNGS: readonly EvidenceRungId[] = ["needs-input-chrome", "self-report", "lifecycle-hooks"];
 
 export interface PsEntry {
   rigId: string;
