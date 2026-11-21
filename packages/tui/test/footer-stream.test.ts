@@ -72,7 +72,7 @@ describe("the stream tail is the live loop's read, carried across pages", () => 
     const timers: Array<() => void> = [];
     const live = createLiveRefresh({
       scopeKey: () => scope,
-      hydrate: async () => { pages.push(scope); return { ...emptySnapshot(), stream: [] }; },
+      hydrate: () => { pages.push(scope); return Promise.resolve({ ...emptySnapshot(), stream: [] }); },
       streamTail: async () => { tails += 1; return tail(); },
       onFrame: () => {},
       now: () => 0,
@@ -83,7 +83,7 @@ describe("the stream tail is the live loop's read, carried across pages", () => 
   }
 
   it("a page that reads no stream still carries the tail, before and after its own read", async () => {
-    const h = harness(async () => [ITEM]);
+    const h = harness(() => Promise.resolve([ITEM]));
     await h.live.refresh();
     expect(h.live.snapshot().stream).toEqual([ITEM]);
     expect(h.live.snapshot().streamStatus).toBe("read");
@@ -97,7 +97,7 @@ describe("the stream tail is the live loop's read, carried across pages", () => 
 
   it("a failed tail read is said, not filled with old rows", async () => {
     let fail = false;
-    const h = harness(async () => { if (fail) throw new Error("503"); return [ITEM]; });
+    const h = harness(() => (fail ? Promise.reject(new Error("503")) : Promise.resolve([ITEM])));
     await h.live.refresh();
     fail = true;
     await h.live.invalidate();

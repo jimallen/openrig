@@ -16169,10 +16169,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 12
-    },
-    "no-useless-assignment": {
-      "count": 1
+      "count": 11
     }
   },
   "packages/tui/test/instance-mission-control.test.ts": {
