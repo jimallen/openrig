@@ -2,6 +2,7 @@ import { DaemonClient, StartupRequestError } from "./daemon-client.js";
 import { probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit.js";
 import { LocalReadingController, localLines, type LocalReadingState, type LocalRequest, type LocalResult } from "./local-reading.js";
 import type { Action } from "./types.js";
+import { plainWords } from "./words.js";
 
 export interface StartupSeat {
   logicalId: string; nodeId: string; runtime: string; model: string | null;
@@ -244,6 +245,12 @@ export class StartupController {
   }
 }
 
+/** workspaces-0q2g: a seat's observed startup state (routes/startup.ts observeSeat: running, stopped, unverified,
+ * transport_unavailable, attention_required) in words. A seat that needs a person reads "needs you", as on every other screen. */
+function seatStateWord(state: string): string {
+  return state === "attention_required" ? "needs you" : plainWords(state);
+}
+
 export function startupLines(s: StartupState, timeZone?: string): Array<{ text: string; action?: Action }> {
   const button = (text: string, key: string) => ({ text, action: { type: "startup" as const, key } });
   const lines: Array<{ text: string; action?: Action }> = [
@@ -267,7 +274,7 @@ export function startupLines(s: StartupState, timeZone?: string): Array<{ text: 
   }
   if (s.page === "seats" && s.rig) {
     lines.push({ text: `${s.rig.rigName} · choose one seat; unselected seats remain unchanged` });
-    s.rig.seats.forEach((seat, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${seat.logicalId} · ${seat.observed.state} · ${seat.hasHistory ? seat.intendedAction : "new seat"}`, `select:${i}`)));
+    s.rig.seats.forEach((seat, i) => lines.push(button(`${i === s.selected ? "▶" : " "} ${seat.logicalId} · ${seatStateWord(seat.observed.state)} · ${seat.hasHistory ? seat.intendedAction : "new seat"}`, `select:${i}`)));
     if (s.rig.seats.some((seat) => seat.observed.state === "transport_unavailable")) lines.push(button("t  Start terminal service (no seats); then inspect recovery choices", "t"));
     const seat = s.rig.seats[s.selected];
     if (seat) {

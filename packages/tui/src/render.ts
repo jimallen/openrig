@@ -1201,7 +1201,7 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
       }
       lines.push({ text: `${spec.kind} spec ${spec.name}` });
       lines.push(fieldLine({ label: "purpose", value: spec.description ?? "not declared in the available source" }));
-      lines.push(fieldLine({ label: "provenance", value: `${sourceProvenance(spec)} · ${spec.sourceState ?? "source state not served"}` }));
+      lines.push(fieldLine({ label: "provenance", value: `${sourceProvenance(spec)} · ${spec.sourceState ? plainWords(spec.sourceState) : "source state not served"}` }));
       lines.push(...specSourceLines(spec, snap));
       lines.push({ text: "  Authored declaration. Resource availability is not the effective loadout of a running seat." });
       lines.push(sectionRule("Observed consumers · open for effective runtime/configuration", contentWidth));
