@@ -17,6 +17,7 @@ import type { AttentionRead } from "../src/attention-surface.js";
 import type { RigEvent } from "../src/domain/types.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { getNodeInventory } from "../src/domain/node-inventory.js";
+import { seatsWaitingOnInput } from "../src/domain/seats-waiting-on-input.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -158,7 +159,35 @@ describe("GET /api/attention: seats waiting on input", () => {
       .run(restored.rigId, restored.nodeId, JSON.stringify({ rigId: restored.rigId, nodeId: restored.nodeId, from: "failed", to: "attention_required" }));
     hook(restored, "needs_input", "permission_prompt");
     const items = seatItems(await app()());
-    expect(items.map((i) => [i.urgency, i.summary])).toEqual([["attention-required", "verify-qa@acme-team needs attention: its lifecycle state is attention_required"]]);
+    // workspaces-4qqc: the reason reads in words, attention_required as "needs you" (CoS ruling), in the summary and the detail.
+    expect(items.map((i) => [i.urgency, i.summary])).toEqual([["attention-required", "verify-qa@acme-team needs attention: its lifecycle state says it needs you"]]);
+    const lines = (await app()(`seat:${restored.nodeId}`)).detail?.lines ?? [];
+    expect(lines).toContain("State: its lifecycle state says it needs you");
+    expect(lines).toContain("Decided by: the seat's lifecycle state (needs you)");
+    expect(lines.join("\n")).not.toContain("attention_required");
+  });
+
+  it("workspaces-4qqc: a launch held short of ready says why in words: its startup status needs you, never attention_required", async () => {
+    const held = seat("acme-team", "verify.qa", "running", "stub", "attention_required");
+    hook(held, "needs_input", "permission_prompt");
+    const items = seatItems(await app()());
+    expect(items.map((i) => i.urgency)).toEqual(["blocked"]);
+    const lines = (await app()(`seat:${held.nodeId}`)).detail?.lines ?? [];
+    expect(lines).toContain("Decided by: the seat's startup status (needs you)");
+    expect([items[0]?.summary ?? "", ...lines].join("\n")).not.toContain("attention_required");
+  });
+
+  it("workspaces-4qqc: a seat its identity check downranks gives the verdict and its reason in words", () => {
+    // Through the route such a seat is served launch-blocked today (the inventory's startup status reads attention_required, as
+    // the mismatch row above shows), so this drives the ranking directly: the daemon's own inventory entry for the seat, with a
+    // startup status that does not outrank the identity check.
+    const odd = seat("acme-team", "verify.qa");
+    verdict(odd, "pane_missing", "process_identity_mismatch");
+    const entry = getNodeInventory(db, odd.rigId).find((n) => n.nodeId === odd.nodeId);
+    expect(entry?.identityVerdict?.verdict, "premise: the inventory serves the verdict").toBe("pane_missing");
+    const [waiting] = seatsWaitingOnInput([{ ...entry!, startupStatus: "ready" }], {}, new Date());
+    expect([waiting?.kind, waiting?.reason]).toEqual(["attention-required", "its identity check reads pane missing (process identity mismatch)"]);
+    expect(waiting?.decidedBy).toBe("the seat's identity verdict");
   });
 
   it("verify-screen (2nd review): a seat stopped on purpose (rig down) is not listed, however fresh its last needs_input hook", async () => {
