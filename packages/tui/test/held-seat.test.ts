@@ -57,8 +57,8 @@ function client(): DaemonClient {
   return new DaemonClient({ baseUrl: "http://fixture", fetchImpl });
 }
 /** Hydrate and render as main.ts does for a view: the whole view state, the rig named by its drill. */
-async function viewed(drill: ViewState["drill"], cols = 160) {
-  const view: ViewState = { ...createViewState({ instanceId: "fixture" }).get(), section: "topology", viewTab: "table", drill };
+async function viewed(drill: ViewState["drill"], cols = 160, expanded: string[] = []) {
+  const view: ViewState = { ...createViewState({ instanceId: "fixture" }).get(), section: "topology", viewTab: "table", drill, expanded };
   const snap = await hydrateSnapshot(client(), undefined, null, null, drill.find((p) => p.kind === "rig")?.name ?? null, view);
   const lines = renderScreen({ ...createViewState({ instanceId: "fixture", getSnapshot: () => snap }).get(), ...view }, snap, { cols, rows: 80, nowMs: Date.parse("2031-03-04T16:06:00Z") }).lines.map(stripAnsi);
   return { snap, lines };
@@ -93,9 +93,13 @@ describe("a held seat reads held, with the graph's ◐ (workspaces-0xml)", () =>
   });
 
   it("the Explorer marks a held seat ◐", async () => {
-    const { lines } = await viewed([host, rig, { kind: "pod", name: "dev" }]);
-    expect(lines.some((l) => /◐ dev\.hold\b/.test(l) || /◐ hold\b/.test(l)), lines.join("\n")).toBe(true);
-    expect(lines.some((l) => /◐ (dev\.)?gone\b/.test(l)), "control: the seat with no reason is not ◐").toBe(false);
+    // the pod open in the Explorer (drilling a pod expands it: its key in state.expanded)
+    const { lines } = await viewed([host, rig, { kind: "pod", name: "dev" }], 160, [`pod:fixture/${RIG}/dev`]);
+    // the Explorer column only (left of the divider): the table beside it draws the same mark
+    const explorer = lines.map((l) => l.split("┃")[0] ?? "");
+    // a seat row (┣━/┗━), named within its pod (hold, not dev.hold); the rig row hold-rig must not match
+    const mark = (name: string) => explorer.map((l) => new RegExp(`━ ([✕◐○●·?]) ${name}(?![\\w-])`).exec(l)?.[1]).find(Boolean);
+    expect(["hold", "holdgone", "holdfail", "gone"].map(mark), explorer.join("\n")).toEqual(["◐", "◐", "✕", "○"]);
   });
 
   it("the seat detail: the header reads ◐ held, and NEEDS YOU names why the daemon holds it", async () => {
