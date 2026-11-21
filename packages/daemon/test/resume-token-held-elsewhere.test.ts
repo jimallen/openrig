@@ -151,6 +151,24 @@ describe("the registry: a token another live node's row holds is never written",
   });
 });
 
+describe("writeResumeToken says why a write did not happen (workspaces-dnec, verify-qa2 nit)", () => {
+  it("a session id that names no row: not written, reason no_row (and updateResumeToken is false)", () => {
+    const w = world();
+    expect(w.reg.writeResumeToken("no-such-session", "codex_id", T, "hook")).toEqual({ written: false, reason: "no_row" });
+    expect(w.reg.updateResumeToken("no-such-session", "codex_id", T, "hook")).toBe(false);
+  });
+
+  it("each other refusal by its reason, and a write that lands is written", () => {
+    const w = world();
+    expect(w.reg.writeResumeToken(w.b.sessionId, "codex_id", "   ", "hook")).toEqual({ written: false, reason: "empty_token" });
+    expect(w.reg.writeResumeToken(w.a.sessionId, "codex_id", T, "operator")).toEqual({ written: true });
+    expect(w.reg.writeResumeToken(w.c.sessionId, "codex_id", T, "hook")).toEqual({ written: false, reason: "held_by_other_seat", heldBy: [w.a.name] });
+    expect(w.reg.writeResumeToken(w.a.sessionId, "codex_id", "0199c0de-0000-7000-8000-00000000d1e2", "scrape")).toEqual({ written: false, reason: "lower_rank" });
+    vi.spyOn(w.reg, "resumeTokenHoldersElsewhere").mockImplementation(() => { throw new Error("unreadable (fixture)"); });
+    expect(w.reg.writeResumeToken(w.b.sessionId, "codex_id", "0199c0de-0000-7000-8000-00000000d1e3", "hook")).toEqual({ written: false, reason: "holders_unreadable" });
+  });
+});
+
 describe("the writers: each reaches the rule through the primitive", () => {
   it.each(["codex", "claude-code"] as const)("a %s seat's session-identity hook naming another seat's conversation persists nothing", async (runtime) => {
     const w = world(runtime);
