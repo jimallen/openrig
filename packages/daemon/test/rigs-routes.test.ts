@@ -243,6 +243,28 @@ describe("Rig CRUD routes", () => {
     expect(nodeData.data.status).toBe("running");
   });
 
+  // workspaces-fmfe: the two routes read one seat the same way. A seat whose session is confirmed missing read detached on the
+  // node route and "running" + a re-derived attention_required on the graph route (a blocked launch, ✕ on the TUI's graph).
+  it("GET /api/rigs/:id/graph -> a seat whose session is gone carries the node route's session and startup status", async () => {
+    const rig = repo.createRig("gone-rig");
+    const node = repo.addNode(rig.id, "dev.gone", { runtime: "codex" });
+    const session = sessionRegistry.registerSession(node.id, "dev-gone@gone-rig");
+    sessionRegistry.updateStatus(session.id, "running");
+    sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+    new SeatIdentityStore(db).upsert({
+      nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
+      evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
+      observedAt: new Date(Date.now() + 1).toISOString(),
+    });
+
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ logicalId: string; sessionStatus: string | null; startupStatus: string | null }>)
+      .find((n) => n.logicalId === "dev.gone");
+    const graph = ((await (await app.request(`/api/rigs/${rig.id}/graph`)).json()) as { nodes: Array<{ data: { logicalId: string; status: string | null; startupStatus: string | null } }> })
+      .nodes.find((n) => n.data.logicalId === "dev.gone");
+    expect(seat?.sessionStatus, "positive control: the node route reads the seat detached").toBe("detached");
+    expect({ status: graph?.data.status, startupStatus: graph?.data.startupStatus }).toEqual({ status: seat?.sessionStatus, startupStatus: seat?.startupStatus });
+  });
+
   it("GET /api/rigs/:id/graph -> node.data carries the honest assigned-work breakdown", async () => {
     const rig = repo.createRig("r01");
     const node = repo.addNode(rig.id, "dev.impl", { role: "worker" });

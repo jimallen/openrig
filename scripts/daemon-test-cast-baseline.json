@@ -178,7 +178,7 @@
   "test/launch-exited-agent.integration.test.ts": 1,
   "test/launch-node-subset.test.ts": 12,
   "test/lifecycle-scenario-matrix.test.ts": 7,
-  "test/liveness-identity-verify.test.ts": 14,
+  "test/liveness-identity-verify.test.ts": 11,
   "test/message-hand-off.test.ts": 1,
   "test/migration-fixture-parity.test.ts": 1,
   "test/mission-control-action-log.test.ts": 1,

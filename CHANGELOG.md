@@ -15,6 +15,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 - Symptom: a Codex seat held as an hc terminal read `unknown` for its whole life. hc has no activity clock, so it had no sampling, and Codex's hooks enter at trial and are promoted only by agreeing with another trusted source, of which it had none. Its permission prompts were visible only through the TUI's hook fallback.
 - Now Codex's own status, which it writes to its terminal and herdr-core keeps (read from the daemon's live view of the core, with no extra call), is the seat's self-report: `working` through a silent tool call, `idle` or `done` at the prompt, `blocked` as one needing input that clears when the dialog is answered, and a finished terminal (Codex exited or was killed) as `unknown` at once. Measured on a real Codex 0.166.0 in a private hc core. A Codex seat in tmux is unchanged.
 
+### The graph route serves the seat state the node route serves (workspaces-fmfe)
+
+- Symptom: a seat whose session was gone read `○ detached` in the TUI's rig table and `✕` on its graph tab. The node route (`GET /api/rigs/:id/nodes`) served `sessionStatus: detached`; the graph route (`GET /api/rigs/:id/graph`) served the raw session row (`status: running`) with its own re-derived identity down-rank (`startupStatus: attention_required`), which the graph reads as a blocked launch.
+- Now the graph route serves each seat's session status and startup status as the node route computes them (`getNodeInventory`, one derivation): a session confirmed missing reads `detached`, and a running session with a mismatched or missing pane still reads `attention_required` (no false green). The TUI's graph card and table row agree.
+- Changed for the web UI, accepted: the graph route no longer clears `startupStatus` for a seat that is not running, so the web UI's detail panel can show the stored startup label (for example `Ready`) beside a non-running status. The web UI's code is unchanged.
+
 ### The TUI says states, evidence and counts in words, not the daemon's tokens (workspaces-m4z)
 
 - Symptom: the Explorer read `held-rig (attention_required)` where the rig table says `needs you`; a seat detail header read `agent verify.qa · needs_input`, its activity line `needs_input`, its reason `permission_prompt` and its signal `tmux_session · session_missing`; the rig OVERVIEW listed pods as `idle · needs_input` and `active`; counts read `1 seats`, `1 agents`, `1 rigs` and `1 need attention`.

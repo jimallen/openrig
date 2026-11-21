@@ -186,7 +186,13 @@ describe("projectRigToGraph", () => {
     expect(result.nodes[0]!.data.status).toBeNull();
   });
 
-  it("non-running latest session clears startupStatus so graph does not show stale READY", () => {
+  // workspaces-fmfe (CoS, 2026-11-21: "one state for one seat"): this row used to pin startupStatus null for a non-running
+  // session, so the web UI would not show a stale READY. The node route (GET /api/rigs/:id/nodes) never cleared it, so the two
+  // routes disagreed about one seat, and the graph re-derived its own down-rank on the raw registry row: a seat whose session
+  // was gone read "running" + attention_required (a blocked launch, ✕) on the graph and detached (○) in the TUI's table. The
+  // graph now serves the node route's state as given (the overlay is getNodeInventory's entries). The cost, accepted by the
+  // CoS: the web UI's detail panel can show the stored startup label (e.g. "Ready") beside a non-running status.
+  it("a non-running seat's startupStatus and session status are the node route's, as given (one state for one seat)", () => {
     const input = makeRig(
       [{ id: "n1", logicalId: "worker", runtime: "claude-code" }],
       [],
@@ -194,12 +200,26 @@ describe("projectRigToGraph", () => {
     );
 
     const overlay = [
-      { logicalId: "worker", startupStatus: "ready" as const, canonicalSessionName: "worker@test-rig", restoreOutcome: "n-a" },
+      { logicalId: "worker", startupStatus: "ready" as const, sessionStatus: "exited", canonicalSessionName: "worker@test-rig", restoreOutcome: "n-a" },
     ];
 
     const result = projectRigToGraph(input, overlay);
     expect(result.nodes[0]!.data.status).toBe("exited");
-    expect(result.nodes[0]!.data.startupStatus).toBeNull();
+    expect(result.nodes[0]!.data.startupStatus).toBe("ready");
+  });
+
+  it("the session status is the node route's, not the registry row: a confirmed-missing session reads detached (workspaces-fmfe)", () => {
+    const input = makeRig(
+      [{ id: "n1", logicalId: "worker", runtime: "claude-code" }],
+      [],
+      [makeSession("n1", "running", "2026-03-23T02:00:00")]
+    );
+    const overlay = [
+      { logicalId: "worker", startupStatus: "ready" as const, sessionStatus: "detached", canonicalSessionName: "worker@test-rig", restoreOutcome: "n-a" },
+    ];
+    const result = projectRigToGraph(input, overlay);
+    expect(result.nodes[0]!.data.status).toBe("detached");
+    expect(result.nodes[0]!.data.startupStatus).toBe("ready");
   });
 
   // NS-T12: enriched fields

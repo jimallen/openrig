@@ -420,46 +420,51 @@ describe("graph projection consumes the identity verdict (no false-green)", () =
   // node non-green. The daemon synthesizes graph startupStatus=attention_required
   // so every UI ring (getBaselineActivityState checks attention_required BEFORE
   // terminalActive) renders non-green.
-  function projectMismatchNode() {
-    const overlay: InventoryOverlay[] = [{
-      logicalId: "dev.impl",
-      startupStatus: "ready", // startup says ready...
-      canonicalSessionName: "dev-impl@rig",
-      restoreOutcome: "n-a",
-      terminalActive: true, // ...and the (orphan's) tmux output is active...
-      identityVerdict: verdict("mismatch", "process_identity_mismatch"), // ...but identity mismatches.
-    }];
-    const graph = projectRigToGraph({
+  // workspaces-fmfe: the graph's seat state is the node route's (the overlay IS getNodeInventory's entries, rigs.ts), so these
+  // rows build the overlay from the inventory over a seeded db, never by hand: the graph no longer keeps its own copy of the
+  // down-rank rule, and a hand overlay would test a rule that is no longer there.
+  function graphOf(overlay: InventoryOverlay[]) {
+    return projectRigToGraph({
       rig: { id: "rig-1", name: "test-rig" } as never,
       nodes: [{ id: "n1", rigId: "rig-1", logicalId: "dev.impl", runtime: "claude-code" } as never],
       edges: [],
       sessions: [{ id: "sess1", nodeId: "n1", sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
       pods: [],
-    }, overlay);
-    return graph.nodes.find((n) => n.id === "n1");
+    }, overlay).nodes.find((n) => n.id === "n1");
+  }
+  function seatWith(v: SeatIdentityVerdict | null) {
+    const db = createFullTestDb();
+    try {
+      seedRunningSeat(db);
+      if (v) new SeatIdentityStore(db).upsert(v);
+      const inventory = getNodeInventory(db, "rig-1");
+      return { entry: inventory[0]!, graph: graphOf(inventory) };
+    } finally { db.close(); }
+  }
+  function projectMismatchNode() {
+    return seatWith(verdict("mismatch", "process_identity_mismatch")).graph;
   }
 
-  it("PRIMARY — mismatch + running + ready + terminalActive=true → graph node is NON-GREEN (startupStatus attention_required)", () => {
+  it("PRIMARY — mismatch + running + ready → graph node is NON-GREEN (startupStatus attention_required), through the inventory's down-rank", () => {
     const node = projectMismatchNode();
     // The no-green assertion: the effective graph startup status is
     // attention_required, which the UI ring treats as needs_input BEFORE it
     // ever consults terminalActive. So a mismatched seat cannot paint green.
     expect(node?.data.startupStatus).toBe("attention_required");
+    expect(node?.data.status).toBe("running");
   });
 
   it("verified verdict leaves the graph node ready (no-regression)", () => {
-    const overlay: InventoryOverlay[] = [{
-      logicalId: "dev.impl", startupStatus: "ready", canonicalSessionName: "dev-impl@rig",
-      restoreOutcome: "n-a", terminalActive: true, identityVerdict: verdict("verified"),
-    }];
-    const graph = projectRigToGraph({
-      rig: { id: "rig-1", name: "test-rig" } as never,
-      nodes: [{ id: "n1", rigId: "rig-1", logicalId: "dev.impl", runtime: "claude-code" } as never],
-      edges: [],
-      sessions: [{ id: "sess1", nodeId: "n1", sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
-      pods: [],
-    }, overlay);
-    expect(graph.nodes.find((n) => n.id === "n1")?.data.startupStatus).toBe("ready");
+    expect(seatWith(verdict("verified")).graph?.data.startupStatus).toBe("ready");
+  });
+
+  it("workspaces-fmfe: a seat whose session is gone reads the same on the graph as on the node route (detached, its startup status as stored)", () => {
+    const { entry, graph } = seatWith(verdict("pane_missing", "session_missing"));
+    // the node route's read (positive control: the inventory itself says detached, not running)
+    expect({ sessionStatus: entry.sessionStatus, startupStatus: entry.startupStatus, lifecycleState: entry.lifecycleState })
+      .toEqual({ sessionStatus: "detached", startupStatus: "ready", lifecycleState: "detached" });
+    // the graph's read of the same seat: the same state, not the raw registry row ("running") plus a re-derived down-rank
+    expect({ status: graph?.data.status, startupStatus: graph?.data.startupStatus }).toEqual({ status: entry.sessionStatus, startupStatus: entry.startupStatus });
   });
 
   it("SECONDARY — the verdict is still exposed on the graph node data (evidence)", () => {

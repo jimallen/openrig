@@ -1,5 +1,4 @@
 import type { RigWithRelations, Session, Binding, Pod, AgentActivity, SeatIdentityVerdict } from "./types.js";
-import { identityVerdictDownranksRunning } from "./types.js";
 
 export interface RigGraphInput extends RigWithRelations {
   sessions: Session[];
@@ -76,6 +75,9 @@ const VERTICAL_SPACING = 200;
 
 export interface InventoryOverlay {
   logicalId: string;
+  /** workspaces-fmfe: the node route's session status (getNodeInventory's sessionStatus: "detached" for a session confirmed
+   *  missing). Absent = the registry row's status. */
+  sessionStatus?: string | null;
   startupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
   canonicalSessionName: string | null;
   restoreOutcome: string;
@@ -114,22 +116,16 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
       : null;
 
     const overlay = overlayMap.get(node.logicalId);
-    // OPR.0.4.3.19 forward-fix — a down-ranking identity verdict
-    // (mismatch/pane_missing) makes the graph node's effective startup status
-    // `attention_required`, so every UI surface that already treats
-    // startupStatus==="attention_required" as non-green (the activity ring via
-    // getBaselineActivityState, the ATTN badge) renders non-green WITHOUT a new
-    // vocabulary. `getBaselineActivityState` checks attention_required BEFORE
-    // terminalActive, so an orphan's tmux output can no longer paint the ring
-    // active. The raw `status` stays the honest session-row value; the dot
-    // (getActivityStateWithSource, which ignores startupStatus) is gated
-    // separately in the UI via `identityVerdict`.
-    const identityDownranked = identityVerdictDownranksRunning(overlay?.identityVerdict?.verdict);
-    const effectiveStartupStatus: RFNodeData["startupStatus"] = latestSession?.status === "running"
-      ? (identityDownranked
-        ? "attention_required"
-        : (overlay?.startupStatus ?? (latestSession.startupStatus as RFNodeData["startupStatus"]) ?? null))
-      : null;
+    // workspaces-fmfe (CoS: one state for one seat): the seat's session and startup status are the node route's, taken from
+    // the overlay as given. The overlay IS getNodeInventory's entries (rigs.ts), whose derivation already turns a confirmed-
+    // missing session into "detached" and down-ranks a running session with a mismatch/pane_missing verdict to
+    // attention_required (OPR.0.4.3.19: the UI ring stays non-green). This projection used to keep its own copy of that
+    // down-rank, applied to the raw registry row, so a seat whose session was gone read "running" + attention_required here
+    // and detached on the node route. With no overlay (no inventory read) the registry row is all there is, as before.
+    const sessionStatus = overlay?.sessionStatus !== undefined ? overlay.sessionStatus : (latestSession ? latestSession.status : null);
+    const effectiveStartupStatus: RFNodeData["startupStatus"] = overlay
+      ? overlay.startupStatus
+      : latestSession?.status === "running" ? ((latestSession.startupStatus as RFNodeData["startupStatus"]) ?? null) : null;
 
     // Track pods
     if (node.podId) {
@@ -151,7 +147,7 @@ export function projectRigToGraph(input: RigGraphInput, inventoryOverlay?: Inven
         runtime: node.runtime,
         model: node.model,
         effort: node.effort ?? null,
-        status: latestSession ? latestSession.status : null,
+        status: sessionStatus,
         binding: node.binding,
         nodeKind: node.runtime === "terminal" ? "infrastructure" : "agent",
         startupStatus: effectiveStartupStatus,
