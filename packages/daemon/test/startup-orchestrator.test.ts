@@ -244,6 +244,19 @@ describe("StartupOrchestrator", () => {
     expect(JSON.stringify(result)).not.toContain(held);
   });
 
+  // workspaces-dnec battery B8: only a refusal that leaves the token unrecorded is said. A lower-rank write keeps the stronger
+  // source's token (a hook's, here), which is the rank guard working, not a lost token: no warning.
+  it("a launch token below a stored hook token's rank keeps the hook's token and warns nothing", async () => {
+    const seed = seedSession();
+    const hookTok = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e60", launchTok = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e61";
+    expect(sessionRegistry.updateResumeToken(seed.sessionId, "claude_id", hookTok, "hook")).toBe(true);
+    const launchHarness = vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, resumeToken: launchTok, resumeType: "claude_id" }));
+    const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: "r01-impl" }));
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+    expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(seed.sessionId) as { resume_token: string | null }).resume_token).toBe(hookTok);
+    expect(((result as { warnings?: string[] }).warnings ?? []).filter((w) => w.includes("not recorded"))).toEqual([]);
+  });
+
   it("keeps a challenge-only transport failure best-effort", async () => {
     const seed = seedSession();
     const tmux = mockTmux({ sendText: vi.fn(async (): Promise<TmuxResult> => ({ ok: false, code: "send_failed", message: "fixture transport failure" })) });
