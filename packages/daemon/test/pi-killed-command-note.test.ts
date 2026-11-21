@@ -38,6 +38,16 @@ describe("the killed-command note: which results it touches (the rule)", () => {
   it("an aborted bash command gets it too", () => {
     expect(extension.killedCommandNote(bash("partial\n\nCommand aborted"))).toEqual([text("partial\n\nCommand aborted"), NOTE]);
   });
+  it("verify-sec: an abort before any shell started gets the note too, and the note does not claim a shell was killed", () => {
+    // Pi's bash tool throws "aborted" before spawning when the signal is already aborted; the result text is the status alone.
+    expect(extension.killedCommandNote(bash("Command aborted"))).toEqual([text("Command aborted"), NOTE]);
+    expect(extension.KILLED_COMMAND_NOTE).toMatch(/^OpenRig: if the shell had started, it was killed at that point/);
+    expect(extension.KILLED_COMMAND_NOTE).not.toMatch(/^OpenRig: the shell was killed/);
+  });
+  it("verify-sec: an ordinary error that happens to end in the same words gets the conditional note, which stays true for it", () => {
+    expect(extension.killedCommandNote(bash("spawn sh ENOENT: Command aborted"))).toEqual([text("spawn sh ENOENT: Command aborted"), NOTE]);
+    expect(extension.KILLED_COMMAND_NOTE).toContain("if the shell had started");
+  });
   it("the note says the work may still run or have completed, and to check before reporting it as not run", () => {
     expect(extension.KILLED_COMMAND_NOTE).toContain("may still be running or may have completed");
     expect(extension.KILLED_COMMAND_NOTE).toContain("before reporting the action as not run");

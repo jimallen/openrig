@@ -86,7 +86,7 @@ describe.skipIf(PI_SDK_ROOT === null)("a Pi seat whose bash command is killed by
     expect(turn.results[0]!.text).toContain("Command timed out after 1 seconds");
     expect([turn.step1, turn.handedOffWhenTheToolReturned, turn.handedOffLater]).toEqual([true, false, true]);
     // What a seat's extensions add: the model is told the work may still complete, and to check before saying it did not run.
-    expect(turn.results[0]!.text).toContain("OpenRig: the shell was killed at that point, not the work it started.");
+    expect(turn.results[0]!.text).toContain("OpenRig: if the shell had started, it was killed at that point, not the work it started.");
     expect(turn.results[0]!.text).toContain("before reporting the action as not run");
   }, 200_000);
 });

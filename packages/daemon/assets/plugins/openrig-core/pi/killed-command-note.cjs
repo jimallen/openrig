@@ -14,7 +14,9 @@
 /** The ending Pi 1.4's bash tool writes for a killed command (dist/core/tools/bash.js), timed out or aborted. */
 const KILLED = /(?:Command timed out after \d+(?:\.\d+)? seconds|Command aborted)\s*$/;
 
-const NOTE = "OpenRig: the shell was killed at that point, not the work it started. What the command had already done stays done, "
+// Conditional (verify-sec, tafm review): Pi also says "Command aborted" when the abort came before any shell started, and an ordinary
+// error can end in the same words, so the note never states that a shell was killed.
+const NOTE = "OpenRig: if the shell had started, it was killed at that point, not the work it started. What the command had already done stays done, "
   + "and anything it handed to another process (systemd, the OpenRig daemon, a detached or setsid job) may still be running "
   + "or may have completed. Check the effect (its log, the target's state) before reporting the action as not run.";
 
