@@ -9,7 +9,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
-import { HcCoreWatch } from "../src/adapters/hc-core-watch.js";
+import { HC_HEARTBEAT_TIMEOUT_MS, HcCoreWatch } from "../src/adapters/hc-core-watch.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { createCodexHcSelfReportReader } from "../src/adapters/codex-hc-self-report.js";
 import type { ActivityEvidence } from "../src/domain/activity-taxonomy.js";
@@ -38,9 +38,17 @@ describe.skipIf(!findHc())("a Codex seat's self-report read from a real HcCoreWa
     scratch = startHcScratch();
     watch = new HcCoreWatch({ socketPath: scratch.socketPath });
     await watch.start();
-    read = createCodexHcSelfReportReader(() => watch.view(), () => ({ attachmentType: "hc", terminalAddress: boundAddress }));
+    read = createCodexHcSelfReportReader(() => watch.view(), () => ({ attachmentType: "hc", terminalAddress: boundAddress }), () => watch.heardAt());
   }, 60_000);
   afterAll(() => { watch?.stop(); scratch?.cleanup(); });
+
+  // workspaces-ljrm: the clock that bounds every answer is the watch's own: when it last heard the core on this connection.
+  it("the watch's heard clock: set while it streams from the core, recent, and never ahead of now", () => {
+    const heard = watch.heardAt();
+    if (heard === null) throw new Error("a streaming watch has heard the core: heardAt() is null");
+    expect(Date.now() - heard).toBeGreaterThanOrEqual(0);
+    expect(Date.now() - heard, "heard within the heartbeat timeout").toBeLessThan(HC_HEARTBEAT_TIMEOUT_MS);
+  });
 
   it("follows the program's own status through the watch: working, blocked (needs input), done, then finished on exit", async () => {
     const dir = fs.mkdtempSync(path.join(scratch.root, "oqvx-"));

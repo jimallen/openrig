@@ -630,10 +630,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         return readClaudeSelfReportEvidence({ sessionsDir, sessionName, seatNodeId });
       },
       // workspaces-oqvx: a Codex seat's own hc status, read from the watch's view (no RPC). No hc core: no answer.
+      // workspaces-ljrm: bounded by when the watch last heard the core, since the view outlives a dead stream.
       ...(hcCoreWatch ? { codex: createCodexHcSelfReportReader(() => hcCoreWatch.view(), (seatNodeId) => {
         const row = seatBindingQuery.get(seatNodeId);
         return row ? { attachmentType: row.attachment_type, terminalAddress: row.terminal_address } : null;
-      }) } : {}),
+      }, () => hcCoreWatch.heardAt()) } : {}),
     }),
     // workspaces-knd: the stub's hooks hold while its runner's alive stamp (its own alive record in the seat's folder) is fresh.
     runnerLivenessReader: createStubRunnerLivenessReader({

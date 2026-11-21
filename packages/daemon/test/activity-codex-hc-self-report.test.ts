@@ -10,9 +10,10 @@ import { HOOK_AUTHORITY_WINDOW_MS } from "../src/domain/seat-activity-service.js
 import type { ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { createSeatSelfReportReader } from "../src/adapters/runner-self-report.js";
 import {
-  CODEX_HC_STATUS_SOURCE_ID, codexSeatTerminal, createCodexHcSelfReportReader, readCodexHcSelfReportEvidence, type CodexSeatBinding,
+  CODEX_HC_LIVENESS_WINDOW_MS, CODEX_HC_STATUS_SOURCE_ID, codexSeatTerminal, createCodexHcSelfReportReader, readCodexHcSelfReportEvidence,
+  type CodexSeatBinding,
 } from "../src/adapters/codex-hc-self-report.js";
-import type { HcView, HcViewTerminal } from "../src/adapters/hc-core-watch.js";
+import { HC_HEARTBEAT_TIMEOUT_MS, type HcView, type HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 
 const SEAT = "node-codex-hc-1";
@@ -47,7 +48,9 @@ function viewOf(...terminals: HcViewTerminal[]): HcView {
 /** The real service and the real dispatch; `view` is what the watch currently holds, `binding` the seat's current binding. */
 function harness(runtime = "codex", opts: { windowActivity?: (nowMs: number) => number } = {}) {
   const clock = { now: 5_000_000 };
-  const state: { view: HcView; binding: CodexSeatBinding | null } = { view: viewOf(), binding: { attachmentType: "hc", terminalAddress: "t-0001" } };
+  // heard: when the watch last heard the core (workspaces-ljrm). By default it hears it continuously (heartbeats arrive).
+  const state: { view: HcView; binding: CodexSeatBinding | null; heard: () => number | null } = {
+    view: viewOf(), binding: { attachmentType: "hc", terminalAddress: "t-0001" }, heard: () => clock.now };
   const claude = vi.fn((): ActivityEvidence | null => null);
   const svc = new SeatActivityService({
     tmux: {
@@ -62,7 +65,7 @@ function harness(runtime = "codex", opts: { windowActivity?: (nowMs: number) => 
       runtimeOf: () => runtime,
       readFile: () => { throw new Error("no sidecar for a codex seat"); },
       claude,
-      codex: createCodexHcSelfReportReader(() => state.view, () => state.binding),
+      codex: createCodexHcSelfReportReader(() => state.view, () => state.binding, () => state.heard()),
       now: () => clock.now,
     }),
   });
@@ -196,7 +199,7 @@ describe("workspaces-oqvx (verify-qa F1, F2): only the seat's own, currently bou
   });
 
   it("control: a seat with no binding row has no hc answer", () => {
-    const read = createCodexHcSelfReportReader(() => viewOf(terminal({ status: { state: "working", kind: null } })), () => null);
+    const read = createCodexHcSelfReportReader(() => viewOf(terminal({ status: { state: "working", kind: null } })), () => null, () => 1);
     expect(read(NAME, SEAT, 1)).toBeNull();
   });
 });
@@ -211,19 +214,24 @@ describe("workspaces-oqvx: the daemon wires the Codex reader to its own hc watch
     expect(block).toContain("      ...(hcCoreWatch ? { codex: createCodexHcSelfReportReader(() => hcCoreWatch.view(), (seatNodeId) => {\n");
     expect(block).toContain("        const row = seatBindingQuery.get(seatNodeId);\n");
     expect(block).toContain("        return row ? { attachmentType: row.attachment_type, terminalAddress: row.terminal_address } : null;\n");
+    // workspaces-ljrm: and when the watch last heard the core, which bounds every answer (the block's last line: it is cut before
+    // the newline that ends it)
+    expect(block.endsWith("\n      }, () => hcCoreWatch.heardAt()) } : {}),"), `the reader's last argument\n${block}`).toBe(true);
     expect(startup).toContain(`"SELECT attachment_type, terminal_address FROM bindings WHERE node_id = ?"`);
   });
 });
 
 describe("workspaces-oqvx: the adapter's translation of one hc terminal", () => {
-  const read = (t: HcViewTerminal | null, nowMs = 9_000_000) => readCodexHcSelfReportEvidence({ terminal: t, sessionName: NAME, seatNodeId: SEAT, nowMs });
+  const read = (t: HcViewTerminal | null, nowMs = 9_000_000) => readCodexHcSelfReportEvidence({ terminal: t, sessionName: NAME, seatNodeId: SEAT, nowMs, heardAtMs: nowMs });
 
   it("is self-dated: observedAt is when the status began (status_ms), and the source names hc status", () => {
     const evd = read(terminal({ status: { state: "working", kind: null }, status_ms: 4_200_000 }))!;
     expect(evd.observedAt).toBe(new Date(4_200_000).toISOString());
     expect(evd.sourceId).toBe(CODEX_HC_STATUS_SOURCE_ID);
     expect(evd.rung).toBe("self-report");
-    expect(evd.staleAfterMs, "no age bound: status_ms does not move during a silent call").toBeUndefined();
+    // workspaces-ljrm: no bound on the status's AGE (status_ms does not move during a silent call): the bound runs from when the
+    // watch last heard the core, so it holds exactly while the watch would still call the stream alive.
+    expect(evd.staleAfterMs).toBe((9_000_000 - 4_200_000) + CODEX_HC_LIVENESS_WINDOW_MS);
   });
 
   it("a blocked dialog of no named kind still owns the input", () => {
@@ -255,5 +263,113 @@ describe("workspaces-oqvx: the adapter's translation of one hc terminal", () => 
     expect(codexSeatTerminal(view, NAME, { attachmentType: "tmux", terminalAddress: "t-mine" }), "a tmux binding never reads hc").toBeNull();
     expect(codexSeatTerminal(view, NAME, { attachmentType: "hc", terminalAddress: null })).toBeNull();
     expect(codexSeatTerminal(view, NAME, null)).toBeNull();
+  });
+});
+
+// workspaces-ljrm: the bound on a Codex hc self-report. The reader answers from HcCoreWatch's view, which the watch keeps as it was when
+// its stream ends (a core that hangs or dies stops sending heartbeats). Before this bound every read of that frozen view renewed the
+// last claim with no staleAfterMs, so "working" (or a needs-input dialog) stood indefinitely. Now an answer holds only while the
+// watch has heard the core within CODEX_HC_LIVENESS_WINDOW_MS (the watch's own heartbeat timeout), in the adn/Pi shape: the claim
+// carries its bound (staleAfterMs) and expires on it, since a no-answer cannot retract it.
+/** The value, or a failure naming what was missing (no non-null assertion: a missing value must fail the row, never pass it). */
+function must<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) throw new Error(`missing: ${what}`);
+  return value;
+}
+
+describe("workspaces-ljrm: a Codex hc self-report holds only while the watch hears the core", () => {
+  it("RED: the core goes silent (no heartbeat): working stops deciding once the watch's window passes", async () => {
+    const { svc, db, clock, state } = harness();
+    state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(must(svc.getSeatState(SEAT), "the seat's state").decidedBy).toBe("self-report");
+    const lastHeard = clock.now;
+    state.heard = () => lastHeard;                 // the watch hears nothing more; its view stays as it was
+    clock.now += CODEX_HC_LIVENESS_WINDOW_MS + 1_000;
+    await svc.pollAllRunningTmuxSeats(db);
+    const s = must(svc.getSeatState(SEAT), "the seat's state");
+    expect(s.decidedBy, "a frozen view no longer decides").not.toBe("self-report");
+    expect(s.activity).not.toBe("working");
+  });
+
+  it("RED: the stream has ended (nothing heard): the last claim expires on its own bound", async () => {
+    const { svc, db, clock, state } = harness();
+    state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    state.heard = () => null;                      // the watch's connection ended
+    clock.now += CODEX_HC_LIVENESS_WINDOW_MS + 1_000;
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(must(svc.getSeatState(SEAT), "the seat's state").decidedBy).not.toBe("self-report");
+  });
+
+  it("control: while heartbeats arrive, working holds through a long silent call, decided by self-report", async () => {
+    const { svc, db, clock, state } = harness();
+    state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
+    for (let i = 0; i < 10; i++) { await svc.pollAllRunningTmuxSeats(db); clock.now += CODEX_HC_LIVENESS_WINDOW_MS / 2; }
+    await svc.pollAllRunningTmuxSeats(db);
+    const s = must(svc.getSeatState(SEAT), "the seat's state");
+    expect(s.activity).toBe("working");
+    expect(s.decidedBy).toBe("self-report");
+  });
+
+  it("inside the window the claim still decides; one millisecond past it, it does not", async () => {
+    const { svc, db, clock, state } = harness();
+    state.view = viewOf(terminal({ status: { state: "working", kind: null }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    const lastHeard = clock.now;
+    state.heard = () => lastHeard;
+    clock.now = lastHeard + CODEX_HC_LIVENESS_WINDOW_MS;
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(must(svc.getSeatState(SEAT), "the seat's state").decidedBy, "at the window's edge").toBe("self-report");
+    clock.now += 1;
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(must(svc.getSeatState(SEAT), "the seat's state").decidedBy, "past it").not.toBe("self-report");
+  });
+
+  // After bode (selfLive: a self-report decides needs-input only inside its own bound), the bound reaches needs-input too.
+  it("RED: an approval prompt (blocked) stops counting as needing input once the silent core's window passes", async () => {
+    const { svc, db, clock, state } = harness();
+    state.view = viewOf(terminal({ status: { state: "blocked", kind: "permission" }, status_ms: clock.now }));
+    await svc.pollAllRunningTmuxSeats(db);
+    const held = must(svc.getSeatState(SEAT), "the seat's state");
+    expect(held.needsInput, "control: the dialog counts while the core is heard").toEqual({ count: 1, reason: "permission dialog owns input" });
+    expect(held.needsInputEvidence?.rung).toBe("self-report");
+    const lastHeard = clock.now;
+    state.heard = () => lastHeard;                 // the core goes silent; the view still shows the dialog
+    clock.now = lastHeard + CODEX_HC_LIVENESS_WINDOW_MS;
+    await svc.pollAllRunningTmuxSeats(db);
+    expect(must(svc.getSeatState(SEAT), "the seat's state").needsInput.count, "at the window's edge it still counts").toBe(1);
+    clock.now += 1;
+    await svc.pollAllRunningTmuxSeats(db);
+    const past = must(svc.getSeatState(SEAT), "the seat's state");
+    expect(past.needsInput, "a frozen dialog no longer needs input").toEqual({ count: 0, reason: null });
+    expect(past.needsInputEvidence?.rung ?? null, "and self-report no longer answers it").not.toBe("self-report");
+  });
+
+  describe("the evidence itself", () => {
+    const read = (t: HcViewTerminal, heardAtMs: number | null, nowMs = 9_000_000) =>
+      readCodexHcSelfReportEvidence({ terminal: t, sessionName: NAME, seatNodeId: SEAT, nowMs, heardAtMs });
+
+    it("every answer from a live terminal carries a bound that ends the window after the watch last heard the core", () => {
+      for (const state of ["working", "idle", "done", "blocked", "something-new"]) {
+        const evd = must(read(terminal({ status: { state, kind: null }, status_ms: 4_000_000 }), 8_000_000), "an answer");
+        expect(Date.parse(evd.observedAt) + must(evd.staleAfterMs, "its bound"), state).toBe(8_000_000 + CODEX_HC_LIVENESS_WINDOW_MS);
+      }
+    });
+
+    it("a status that began after the last heartbeat (clocks apart) is bounded by the window alone, never a negative bound", () => {
+      const evd = must(read(terminal({ status: { state: "working", kind: null }, status_ms: 8_500_000 }), 8_000_000), "an answer");
+      expect(evd.staleAfterMs).toBe(CODEX_HC_LIVENESS_WINDOW_MS);
+    });
+
+    it("nothing heard: a live terminal is no answer (null); a finished one still retracts (unknown)", () => {
+      expect(read(terminal({ status: { state: "working", kind: null } }), null)).toBeNull();
+      const finished = must(read(terminal({ state: "finished", finished_ms: 8_900_000 }), null), "an answer");
+      expect(finished.activity).toBe("unknown");
+    });
+
+    it("the window is the watch's own heartbeat timeout", () => {
+      expect(CODEX_HC_LIVENESS_WINDOW_MS).toBe(HC_HEARTBEAT_TIMEOUT_MS);
+    });
   });
 });

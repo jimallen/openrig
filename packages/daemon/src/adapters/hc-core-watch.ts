@@ -522,6 +522,8 @@ export interface HcCoreWatchOptions {
   reconnectDelaysMs?: readonly number[];
   /** How long after `startCore` the socket may take to answer. */
   startSettleMs?: number;
+  /** The clock heardAt() reads (workspaces-ljrm); Date.now unless a test sets it. */
+  now?: () => number;
 }
 
 export type HcWatchState = "idle" | "connecting" | "streaming" | "reconnecting" | "refused" | "stopped";
@@ -536,6 +538,7 @@ export class HcCoreWatch {
   private stopped = false;
   private wake: (() => void) | null = null;
   private first: { resolve: (state: HcWatchState) => void; reject: (err: unknown) => void } | null = null;
+  private heard: number | null = null;
 
   constructor(private readonly options: HcCoreWatchOptions) {
     // workspaces-o9o.165: pin the core this instance's state dir names from the start, not the first core that answers, so the
@@ -545,6 +548,10 @@ export class HcCoreWatch {
   }
 
   view(): HcView { return this.current; }
+  /** workspaces-ljrm: when the watch last heard the core on its current connection (any line, heartbeats included: the watchdog's
+   *  own clock); null before the first line and once the connection ends. The view is kept as it was when a stream ends, so a reader
+   *  of it bounds its answers by this, not by the view. */
+  heardAt(): number | null { return this.heard; }
   state(): HcWatchState { return this.watchState; }
   /** The core id the first successful `hello` pinned. */
   pinnedCoreId(): string | undefined { return this.coreId; }
@@ -569,6 +576,7 @@ export class HcCoreWatch {
   stop(): void {
     this.stopped = true;
     this.watchState = "stopped";
+    this.heard = null;
     this.stream?.close();
     this.wake?.();
   }
@@ -682,6 +690,7 @@ export class HcCoreWatch {
       if (ended) return;
       ended = true;
       if (watchdog) clearTimeout(watchdog);
+      if (generation === this.generation) this.heard = null;
       resolveClosed(why);
     };
     const handlers: StreamHandlers = {
@@ -691,6 +700,7 @@ export class HcCoreWatch {
       },
       onNotification: (method, params) => this.onNotification(generation, method, params),
       onActivity: () => {
+        if (!ended && generation === this.generation) this.heard = (this.options.now ?? Date.now)();
         if (watchdog) clearTimeout(watchdog);
         watchdog = setTimeout(() => {
           this.notify({ kind: "stream_dead", why: `no heartbeat or event in ${heartbeatMs} ms` });

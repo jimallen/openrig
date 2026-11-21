@@ -283,6 +283,34 @@ describe("HcCoreWatch against a scripted core", () => {
     expect(core.subscribes).toBe(1);
     expect(notices.some((n) => n.kind === "stream_dead")).toBe(false);
   });
+  // workspaces-ljrm: heardAt() bounds the Codex self-report (codex-hc-self-report.ts), since the view outlives a dead stream.
+  it("heardAt: null before a connection; the time of the last line while streaming, moved by a heartbeat", async () => {
+    const clock = { t: 1_000 };
+    const { core, watch } = await setup({ now: () => clock.t });
+    expect(watch.heardAt(), "before any connection").toBeNull();
+    await watch.start();
+    expect(watch.heardAt(), "the snapshot was heard").toBe(1_000);
+    clock.t = 2_000;
+    expect(watch.heardAt(), "the clock moving is not hearing").toBe(1_000);
+    core.push({ method: "heartbeat", params: { seq: 0 } });
+    await until(() => watch.heardAt() === 2_000, "the heartbeat heard");
+  });
+  it("heardAt: null once the stream dies of silence (the view stays as it was), and after stop", async () => {
+    const clock = { t: 5_000 };
+    const { core, notices, watch } = await setup({ now: () => clock.t, heartbeatTimeoutMs: 150 });
+    core.snapshot = () => ({ seq: 3, terminals: [T("t1")] });
+    await watch.start();
+    expect(watch.heardAt()).toBe(5_000);
+    core.silent = true;  // no heartbeat, and no answer to the reconnect: nothing more is heard
+    await until(() => notices.some((n) => n.kind === "stream_dead"), "the stream declared dead");
+    expect(watch.heardAt(), "a dead stream is not heard").toBeNull();
+    expect([...watch.view().terminals.keys()], "the view is kept as it was").toEqual(["t1"]);
+    const live = await setup({ now: () => clock.t });
+    await live.watch.start();
+    expect(live.watch.heardAt(), "control: a streaming watch has heard").toBe(5_000);
+    live.watch.stop();
+    expect(live.watch.heardAt(), "a stopped watch hears nothing").toBeNull();
+  });
   it("applies `missed` as a replacement mid-stream", async () => {
     const { core, notices, watch } = await setup();
     core.snapshot = () => ({ seq: 1, terminals: [T("t1"), T("t2")] });

@@ -12,6 +12,12 @@
 // So the bound on a `working` read is the terminal's own state, not an age: status_ms is a change time, not a heartbeat, and it
 // does not move during exactly the long silent call this rung exists to cover.
 //
+// workspaces-ljrm: but the terminal's state is only as current as the watch's view, and the watch keeps its view as it was when its
+// stream ends (a core that hangs or dies sends nothing more). A no-answer cannot retract a claim, so, in the shape of the pi rung
+// (adn), every answer from a live terminal carries its own bound: it holds while the watch would still call the stream alive, that is
+// until CODEX_HC_LIVENESS_WINDOW_MS (the watch's own heartbeat timeout) after the watch last heard the core (heardAt). With nothing
+// heard (no connection) a live terminal is no answer; a finished terminal still answers `unknown`, which retracts.
+//
 // Which terminal (verify-qa F1, F2 on 44dcec1e9): only the one the seat's CURRENT binding names. The binding must be an hc
 // attachment, its terminal address is the view's key, and that terminal must be this seat's by name AND label (isSeatTerminal,
 // the rule HcLifecycle uses). A seat bound to tmux never reads hc, even when hc still holds a finished record of the seat (hc keeps
@@ -26,10 +32,12 @@
 //     dialog owns the input); a status this map does not know → unknown, with no needs-input claim.
 // Every answer from a live, reporting terminal carries its needs-input count, so leaving `blocked` is an observed clear.
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
-import type { HcView, HcViewTerminal } from "./hc-core-watch.js";
+import { HC_HEARTBEAT_TIMEOUT_MS, type HcView, type HcViewTerminal } from "./hc-core-watch.js";
 import { isSeatTerminal, SEAT_LABEL } from "./hc-seat.js";
 
 export const CODEX_HC_STATUS_SOURCE_ID = "codex:hc-status";
+/** How long after the watch last heard the core a live terminal's answer holds: exactly while the watch would call its stream alive. */
+export const CODEX_HC_LIVENESS_WINDOW_MS = HC_HEARTBEAT_TIMEOUT_MS;
 
 /** What the reader needs of the seat's current binding: how it is attached, and (for hc) its terminal's address. */
 export interface CodexSeatBinding {
@@ -50,6 +58,8 @@ export function readCodexHcSelfReportEvidence(input: {
   sessionName: string;
   seatNodeId: string;
   nowMs: number;
+  /** When the watch last heard the core (HcCoreWatch.heardAt); null when it has not on its current connection. */
+  heardAtMs: number | null;
 }): ActivityEvidence | null {
   const { terminal } = input;
   if (!terminal) return null;
@@ -59,33 +69,35 @@ export function readCodexHcSelfReportEvidence(input: {
     return { ...base, observedAt: new Date(at).toISOString(), activity: "unknown", needsInput: { count: 0, reason: null } };
   }
   const state = terminal.status?.state;
-  if (typeof state !== "string") return null;
+  if (typeof state !== "string" || input.heardAtMs === null) return null;
   const since = typeof terminal.status_ms === "number" && Number.isFinite(terminal.status_ms) ? terminal.status_ms : input.nowMs;
-  const observedAt = new Date(since).toISOString();
+  const live = { ...base, observedAt: new Date(since).toISOString(), staleAfterMs: Math.max(0, input.heardAtMs - since) + CODEX_HC_LIVENESS_WINDOW_MS };
   switch (state) {
     case "working":
-      return { ...base, observedAt, activity: "working", needsInput: { count: 0, reason: null } };
+      return { ...live, activity: "working", needsInput: { count: 0, reason: null } };
     case "idle":
     case "done":
-      return { ...base, observedAt, activity: "idle-at-prompt", needsInput: { count: 0, reason: null } };
+      return { ...live, activity: "idle-at-prompt", needsInput: { count: 0, reason: null } };
     case "blocked": {
       const kind = terminal.status?.kind;
-      return { ...base, observedAt, activity: "working", needsInput: { count: 1, reason: kind ? `${kind} dialog owns input` : "dialog owns input" } };
+      return { ...live, activity: "working", needsInput: { count: 1, reason: kind ? `${kind} dialog owns input` : "dialog owns input" } };
     }
     default:
-      return { ...base, observedAt, activity: "unknown" };
+      return { ...live, activity: "unknown" };
   }
 }
 
-/** The Codex reader the daemon's self-report dispatch calls: it closes over the watch's view and the seat's current binding, so it
- *  imports neither the watch nor the store. */
+/** The Codex reader the daemon's self-report dispatch calls: it closes over the watch's view, the seat's current binding and when the
+ *  watch last heard the core, so it imports neither the watch nor the store. */
 export function createCodexHcSelfReportReader(
   view: () => HcView,
   bindingOf: (seatNodeId: string) => CodexSeatBinding | null,
+  heardAt: () => number | null,
 ): (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null {
   return (sessionName, seatNodeId, nowMs) => {
     let terminal: HcViewTerminal | null;
-    try { terminal = codexSeatTerminal(view(), sessionName, bindingOf(seatNodeId)); } catch { return null; }
-    return readCodexHcSelfReportEvidence({ terminal, sessionName, seatNodeId, nowMs });
+    let heardAtMs: number | null;
+    try { terminal = codexSeatTerminal(view(), sessionName, bindingOf(seatNodeId)); heardAtMs = heardAt(); } catch { return null; }
+    return readCodexHcSelfReportEvidence({ terminal, sessionName, seatNodeId, nowMs, heardAtMs });
   };
 }
