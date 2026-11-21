@@ -610,8 +610,9 @@ export class SessionRegistry {
   // adoption capture, or scrape) can ever replace a valid stored token with an
   // empty one, even from a higher-provenance source.
   //
-  // Returns whether a write actually happened: `true` on UPDATE, `false` on an
-  // empty-token skip or a lower-rank no-op. Callers that only set-and-forget can
+  // Returns whether a write actually happened: `true` when the UPDATE changed a
+  // row, `false` on an empty-token skip, a lower-rank no-op, or a session id that
+  // names no row (workspaces-dgrz). Callers that only set-and-forget can
   // ignore it; the adoption-capture path uses it so its audit event never
   // falsely claims a captured write when the provenance guard refused it.
   updateResumeToken(sessionId: string, type: string, token: string, provenance?: "hook" | "scrape" | "operator" | "adoption"): boolean {
@@ -628,12 +629,14 @@ export class SessionRegistry {
       }
     }
     const prov = provenance ?? null;
+    // workspaces-dgrz: true only when the UPDATE changed a row; a session id that names no row is no write. An unchanged token
+    // re-written on a real row still changes it (the stamps below), so it stays a write.
     // OPR.0.4.3.20 FR-6 — stamp-on-verify (+ equal-value-refresh): a token
     // (re-)derived from live state IS a verification, so refresh the freshness
     // marker + mark the last probe `resumable` on EVERY successful write, even
     // when the token value is unchanged (a re-verified-but-unchanged token must
     // not look untouched). The plan reads these to compute present/stale.
-    this.db
+    return this.db
       .prepare(
         "UPDATE sessions SET resume_type = ?, resume_token = ?, resume_provenance = COALESCE(?, resume_provenance), " +
           // OF-162: re-writing the SAME token (a late SessionStart hook) must not certify a conversation that was never
@@ -642,8 +645,7 @@ export class SessionRegistry {
           `resume_last_probe_status = CASE WHEN resume_token IS ? AND resume_last_probe_status = '${UNPROVEN_RESUME_STATUS}' THEN '${UNPROVEN_RESUME_STATUS}' ELSE 'resumable' END, ` +
           `${CLEAR_ROTATION_ON_TOKEN_CHANGE} WHERE id = ?`,
       )
-      .run(type, token, prov, token, token, token, token, sessionId);
-    return true;
+      .run(type, token, prov, token, token, token, token, sessionId).changes > 0;
   }
 
   /**
