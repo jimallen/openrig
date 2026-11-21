@@ -14,8 +14,9 @@ export interface SeatWaitingOnInput {
    *  ranks above needs-input wins, whatever the runtime reports: "failed" (startupStatus failed), "launch-blocked" (a launch held
    *  short of ready, workspaces-f4v), "attention-required" (lifecycle attention_required, or an identity verdict that downranks it),
    *  "held" (a non-running seat the daemon deliberately held, `heldReason` from a node.held event, workspaces-5pis — the rig
-   *  attention count already counts it, seatNeedsAttention, so the Feed must list it too). */
-  kind: "needs-input" | "failed" | "launch-blocked" | "attention-required" | "held";
+   *  attention count already counts it, seatNeedsAttention, so the Feed must list it too), "model-error" (a running Pi/OMP seat
+   *  whose model requests keep failing, OF-286/workspaces-icgv — also counted by seatNeedsAttention, so also listed; above needs-input). */
+  kind: "needs-input" | "failed" | "launch-blocked" | "attention-required" | "held" | "model-error";
   /** The daemon's latest launch error, verbatim (cause and fix); null when none was recorded or the kind is needs-input. */
   latestError: string | null;
   nodeId: string;
@@ -37,6 +38,9 @@ export interface SeatWaitingOnInput {
 export interface SeatInputReaders {
   arbitrated?: (sessionName: string) => Pick<ArbitratedSeatState, "needsInput" | "needsInputEvidence" | "decidedBy" | "changedAt"> | null;
   hook?: (sessionName: string, now: Date) => AgentActivity | null;
+  /** OF-286 (workspaces-icgv): the model-error-loop flag for a running Pi/OMP seat, or null. Only `.line` is read, so this stays
+   *  decoupled from seat-model-error-loop; the caller (attention route) supplies store.modelErrorLoopFor, which already guards runtime. */
+  modelErrorLoop?: (sessionName: string, runtime: string | null, now: Date) => { line: string } | null;
 }
 
 export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], readers: SeatInputReaders, now: Date): SeatWaitingOnInput[] {
@@ -49,6 +53,13 @@ export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], reader
     if (ranked === "not-listed") continue;
     if (ranked) {
       waiting.push({ ...base, kind: ranked.kind, latestError: seat.latestError, question: false, reason: ranked.reason, since: null, decidedBy: ranked.decidedBy });
+      continue;
+    }
+    // OF-286 (workspaces-icgv): a running Pi/OMP seat looping on model errors is counted by seatNeedsAttention but is not a
+    // not-running state (above) nor a needs-input prompt (below). It ranks above needs-input. Running guard mirrors ps-projection.ts.
+    const loop = seat.sessionStatus === "running" ? readers.modelErrorLoop?.(session, seat.runtime, now) ?? null : null;
+    if (loop) {
+      waiting.push({ ...base, kind: "model-error", latestError: null, question: false, reason: loop.line, since: null, decidedBy: "the seat's model-error-loop detector (OF-286)" });
       continue;
     }
     const arbitrated = readers.arbitrated?.(session) ?? null;

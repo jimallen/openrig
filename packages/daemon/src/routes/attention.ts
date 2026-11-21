@@ -75,11 +75,19 @@ export function attentionRoutes(): Hono {
       const waiting = seatsWaitingOnInput(seats, {
         arbitrated: oracle && typeof oracle.getSeatStateBySession === "function" ? s => oracle.getSeatStateBySession(s) : undefined,
         hook: hooks ? (s, at) => hooks.getLatestForNode({ sessionName: s, now: at }) : undefined,
+        modelErrorLoop: hooks ? (s, rt, at) => hooks.modelErrorLoopFor(s, rt, at) : undefined,
       }, now);
       const missing = [...(oracle ? [] : ["the arbitrated seat state"]), ...(hooks ? [] : ["the runtime hook record"])];
       result.sources.push({ source: "seats", state: missing.length ? "partial" : "available",
-        detail: `Seats of current rigs in a state the rig table ranks above needs-input (failed, launch blocked, attention required, held), listed as that state, and seats stopped waiting on input (a permission prompt, a question): the arbitrated seat state first, the seat's fresh runtime hook otherwise.${missing.length ? ` Not read: ${missing.join(", ")}.` : ""}` });
+        detail: `Seats of current rigs in a state the rig table ranks above needs-input (failed, launch blocked, attention required, held, model-error), listed as that state, and seats stopped waiting on input (a permission prompt, a question): the arbitrated seat state first, the seat's fresh runtime hook otherwise.${missing.length ? ` Not read: ${missing.join(", ")}.` : ""}` });
       for (const w of waiting) {
+        if (w.kind === "model-error") {
+          // reason is the detector's self-describing line ("looping on model errors: N failed requests since …"), so it reads as "<seat> is <line>".
+          const item: AttentionItem = { id: `seat:${w.nodeId}`, kind: "action", recipient: null, summary: `${w.sessionName} is ${w.reason}`,
+            urgency: "model-error", unblocks: `${w.sessionName}'s model requests keep failing until its provider or account is fixed.`, at: w.since, scope: `rig ${w.rigName}`, project: null, source: `/api/rigs/${encodeURIComponent(w.rigId)}/nodes` };
+          add(item, () => [`Seat: ${w.sessionName} (${w.logicalId}, runtime ${w.runtime ?? "unknown"})`, `State: ${w.reason}`, `Decided by: ${w.decidedBy}`, `Inspect: rig capture ${w.sessionName}`]);
+          continue;
+        }
         if (w.kind !== "needs-input") {
           const error = w.latestError?.trim() || null;
           const said = {

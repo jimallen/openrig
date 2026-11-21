@@ -293,4 +293,27 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(feed).toBe(1);
     expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
   });
+
+  it("icgv: a running Pi seat looping on model errors (OF-286) is listed as model-error with its line, the row the count had but the Feed dropped", async () => {
+    const s = seat("acme-team", "verify.qa", "running", "pi");
+    const loop = { count: 3, total: 11, since: new Date(Date.now() - 52 * 60_000).toISOString(), lastAt: new Date(Date.now() - 3 * 60_000).toISOString(), lastError: "terminated" };
+    store = new AgentActivityStore({ db, eventBus, modelErrorLoop: (sess, rt) => (sess === s.session && rt === "pi" ? loop : null) });
+    const read = await app()();
+    const items = seatItems(read);
+    expect(items.map((i) => [i.id, i.urgency]), "listed as model-error").toEqual([[`seat:${s.nodeId}`, "model-error"]]);
+    expect(items[0]!.summary).toMatch(/^verify-qa@acme-team is looping on model errors: 11 failed requests since /);
+    expect(items[0]!.summary).toContain('last "terminated"');
+    expect(seatsSourceAvailable(read)).toBe(true);
+    // same count/Feed agreement held closed, now for model-error
+    const ps = new PsProjectionService({ db, agentActivity: store }).getEntries();
+    expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(items.length);
+  });
+
+  it("icgv: a running CLAUDE seat is never a model-error item (the loop is Pi/OMP only), and a non-running Pi seat is not read for it", async () => {
+    seat("acme-team", "verify.qa", "running", "claude-code"); // running, but claude: modelErrorLoopFor guards pi/omp
+    seat("acme-team", "verify.ops", "exited", "pi"); // pi, but not running: the running guard skips it
+    const loop = { count: 3, total: 3, since: new Date().toISOString(), lastAt: new Date().toISOString(), lastError: "429" };
+    store = new AgentActivityStore({ db, eventBus, modelErrorLoop: () => loop });
+    expect(seatItems(await app()())).toEqual([]);
+  });
 });
