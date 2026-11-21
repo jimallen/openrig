@@ -14,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ActivityEvidence, RungHealthEvent } from "../src/domain/activity-taxonomy.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { createStubRunnerLivenessReader, readStubRunnerLiveness, STUB_RUNNER_ALIVE_SOURCE_ID } from "../src/adapters/stub-runner-alive.js";
+import { STUB_MID_TURN_DEATH_EXIT_CODE } from "../src/adapters/stub-runner.js";
 import {
   parseStubRunnerAlive, STUB_RUNNER_ALIVE_WINDOW_MS, STUB_RUNNER_TICK_MS, stubSeatAlivePath,
 } from "../src/adapters/stub-runner-protocol.js";
@@ -312,6 +313,20 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     await readJson(statePath(), (s) => s.ready === false && s.launchId === "knd-held", "the held record");
     const first = await readJson(alivePath("dev-held@t"), stamped, "the held runner's first stamp");
     await readJson(alivePath("dev-held@t"), after(Date.parse(String(first.aliveAt))), "a held runner's tick");
+  }, RUNNER_ROW_MS);
+
+  it("a seat that dies mid-turn (mid_turn_death) records the exit in its own record, which the daemon's reader answers as exited", async () => {
+    dir = mkdtempSync(join(tmpdir(), "stub-alive-"));
+    mkdirSync(join(dir, ".openrig", "stub"), { recursive: true });
+    writeFileSync(join(dir, ".openrig", "stub", "script.json"), '{"steps":[{"kind":"emit","behavior":"mid_turn_death"}]}');
+    const child = spawnRunner("dev-dies@t", "knd-dies");
+    const code = await new Promise<number | null>((done) => child.on("exit", (c) => done(c)));
+    expect(code).toBe(STUB_MID_TURN_DEATH_EXIT_CODE);
+    expect((JSON.parse(readFileSync(statePath(), "utf8")) as Record<string, unknown>).exited).toBeDefined();
+    const record = JSON.parse(readFileSync(alivePath("dev-dies@t"), "utf8")) as Record<string, unknown>;
+    expect(record).toMatchObject({ launchId: "knd-dies", exited: { code: STUB_MID_TURN_DEATH_EXIT_CODE } });
+    const reader = createStubRunnerLivenessReader({ cwdOf: () => dir!, readFile: (p) => readFileSync(p, "utf8") });
+    expect(reader("dev-dies@t", "node-dies")?.exited).toBe(true);
   }, RUNNER_ROW_MS);
 
   it("aliveAt is the wall clock even under OPENRIG_TEST_CLOCK_NOW (it is read against the daemon's clock); updatedAt keeps the injected one", async () => {

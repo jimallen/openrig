@@ -424,12 +424,10 @@ export async function runStubRunner(args: StubRunnerArgs): Promise<void> {
       }).catch(() => { /* best-effort — never blocks the loop */ }).finally(() => clearTimeout(timeout));
     },
     die: (code) => {
-      // Record the honest exited sidecar so the daemon sees the seat die (never a stale
-      // ready), print the EXIT marker, then terminate — no graceful idle, no Stop.
-      try {
-        writeSidecar(args.cwd, { ready: false, launchId: args.launchId, exited: { code, at: nowIso() }, updatedAt: nowIso() });
-      } catch { /* best-effort on the way out */ }
-      console.log(STUB_RUNNER_EXIT_MARKER);
+      // Record the honest exit, as every stop does: the exited sidecar (never a stale ready), the exit in this seat's
+      // alive record (workspaces-knd: else its last stamp reads alive for up to 20 s), and the EXIT marker. Then
+      // terminate: no graceful idle, no Stop.
+      recordExit(code);
       process.exit(code);
     },
     now: nowIso,
