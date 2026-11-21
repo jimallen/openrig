@@ -327,6 +327,9 @@ function stageFixture(name: string, dest: string): string {
  * carrying both shapes, or neither, is a failed start. And (verify-sec, q6h1 review; CoS ruling) import_rig must be the answer's
  * SOLE blocked stage and every other stage "ok": another blocked or failed stage (verify_runtimes' runtime_missing, say) is a
  * startup failure of its own, never read as started.
+ *
+ * workspaces-e8r5: the same rule holds for the mixed answer (some seats launched): its nodes come from the one import_rig stage,
+ * and every other stage is "ok".
  */
 export function onlyStagedBlocked(stdout: string, members: readonly string[], roster: readonly string[]): boolean {
   if (members.length === 0) return false;
@@ -335,7 +338,9 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
   if (!isRecord(parsed) || parsed.status !== "partial" || !Array.isArray(parsed.stages)) return false;
   const nodes: unknown[] = [];
   const allAttention: unknown[] = [];
-  let attentionStages = 0;
+  // workspaces-e8r5 (CoS ruling): in either shape exactly one stage, import_rig, carries the seats, and every other stage is "ok". A
+  // second blocked stage (verify_runtimes' runtime_missing, say), a skipped or failed one, or seats on any other stage is a failed start.
+  let importStages = 0;
   let othersOk = true;
   for (const stage of parsed.stages) {
     if (!isRecord(stage)) return false;
@@ -343,17 +348,22 @@ export function onlyStagedBlocked(stdout: string, members: readonly string[], ro
     const detail = isRecord(stage.detail) ? stage.detail : undefined;
     const detailNodes: unknown = detail?.nodes;
     const attentionNodes: unknown = detail?.attentionNodes;
-    if (Array.isArray(detailNodes)) { const list: readonly unknown[] = detailNodes; nodes.push(...list); }
-    else if (stage.stage === "import_rig" && stage.status === "blocked" && detail?.code === "attention_required" && Array.isArray(attentionNodes)) {
-      const list: readonly unknown[] = attentionNodes;
-      allAttention.push(...list);
-      attentionStages += 1;
+    if (stage.stage === "import_rig" && Array.isArray(detailNodes)) {
+      const list: readonly unknown[] = detailNodes;
+      nodes.push(...list);
+      importStages += 1;
       continue;
     }
-    if (stage.status !== "ok") othersOk = false;
+    if (stage.stage === "import_rig" && stage.status === "blocked" && detail?.code === "attention_required" && Array.isArray(attentionNodes)) {
+      const list: readonly unknown[] = attentionNodes;
+      allAttention.push(...list);
+      importStages += 1;
+      continue;
+    }
+    if (stage.status !== "ok" || detailNodes !== undefined) othersOk = false;
   }
+  if (importStages !== 1 || !othersOk) return false;
   if (allAttention.length > 0) {
-    if (nodes.length > 0 || attentionStages !== 1 || !othersOk) return false;
     // A seat with no string id reads "?", which no member is; members is not empty (above), so neither is a matching roster.
     const ids = allAttention.map((n) => (isRecord(n) && typeof n.logicalId === "string" ? n.logicalId : "?"));
     const same = (a: readonly string[], b: readonly string[]): boolean => [...a].sort().join("\n") === [...b].sort().join("\n");

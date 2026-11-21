@@ -305,6 +305,21 @@ describe("the harness's staged fixture and stub scripts (workspaces-h896)", () =
     expect(onlyStagedBlocked(up([["dev.held", "attention_required"], ["dev.refused", "attention_required"]], "partial", "failed"), staged, roster), "a failed stage").toBe(false);
     expect(onlyStagedBlocked("not json", staged, roster)).toBe(false);
     expect(onlyStagedBlocked(up([["dev.fine", "launched"]]), [], roster), "no scripts: any non-zero up fails").toBe(false);
+    // workspaces-e8r5 (CoS ruling, as q6h1's for the all-attention answer): the seats come from the one import_rig stage, every
+    // other stage is "ok".
+    const node = (logicalId: string, status: string) => ({ logicalId, status });
+    const mixed = (seats = [node("dev.fine", "launched"), node("dev.held", "attention_required"), node("dev.refused", "attention_required")]) =>
+      ({ stage: "import_rig", status: "blocked", detail: { code: "attention_required", nodes: seats } });
+    const answer = (...stages: unknown[]): string => JSON.stringify({ status: "partial", stages });
+    expect(onlyStagedBlocked(answer({ stage: "resolve_spec", status: "ok", detail: {} }, mixed()), staged, roster), "positive control: an ok stage beside it").toBe(true);
+    expect(onlyStagedBlocked(answer(mixed(), { stage: "verify_runtimes", status: "blocked", detail: { code: "runtime_missing" } }), staged, roster),
+      "another blocked stage (a missing runtime) beside it").toBe(false);
+    expect(onlyStagedBlocked(answer({ stage: "probe_requirements", status: "skipped", detail: {} }, mixed()), staged, roster), "a skipped stage beside it").toBe(false);
+    expect(onlyStagedBlocked(answer({ ...mixed(), stage: "verify_runtimes" }), staged, roster), "the seats on a stage that is not import_rig").toBe(false);
+    expect(onlyStagedBlocked(answer(mixed([node("dev.fine", "launched")]), mixed([node("dev.held", "attention_required"), node("dev.refused", "attention_required")])), staged, roster),
+      "two import_rig stages, together every seat").toBe(false);
+    expect(onlyStagedBlocked(answer(mixed(), { stage: "other", status: "ok", detail: { nodes: [node("dev.extra", "launched")] } }), staged, roster),
+      "seats on an ok stage that is not import_rig").toBe(false);
   });
 
   // workspaces-q6h1: no seat launched, so the daemon reports its all-attention shape: a blocked import_rig stage with attentionNodes
