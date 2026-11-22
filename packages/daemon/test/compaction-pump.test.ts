@@ -86,7 +86,7 @@ describe("compaction through the pump", () => {
   }
 
   function enforcer(opts: { lapse?: number; receipts?: unknown[]; manualWait?: number } = {}): ClaudeCompactionEnforcer {
-    const made = new ClaudeCompactionEnforcer(settings, transport, {
+    const made = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
       openrigHome: home, now: () => clock, sleep: async () => { await new Promise((r) => setTimeout(r, 5)); }, resolveOccupantGeneration: () => generation, stageStore: stages(), dedupWindowMs: 0,
       stageContentHoldLapseMs: opts.lapse ?? 60_000, manualPrepWaitMs: opts.manualWait ?? 400, onPostRestoreComplete: (receipt) => { opts.receipts?.push(receipt); },
     });

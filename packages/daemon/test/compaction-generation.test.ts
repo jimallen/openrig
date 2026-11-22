@@ -82,7 +82,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
   (transport as any).diagnoseProducerLink = async () => "offline fixture";
   const policy = { enabled: true, thresholdPercent: 80, preCompactInstruction: "Write a restore map.",
     compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" };
-  const enforcer = new ClaudeCompactionEnforcer({ resolveClaudeCompactionPolicy: () => policy } as any, transport, {
+  const enforcer = new ClaudeCompactionEnforcer({ resolveClaudeCompactionPolicy: () => policy } as any, transport, fixedHostEnvironment(), {
     openrigHome: home, now: () => clock,
     sleep: async ms => { clock += ms; await onSleep?.(); },
     resolveOccupantGeneration: s => primaryMiss ? null : registry.currentOccupantGenerationForSession(s),

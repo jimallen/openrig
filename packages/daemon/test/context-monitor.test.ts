@@ -19,6 +19,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
 type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[2]>;
 
@@ -169,7 +170,7 @@ describe("ContextMonitor", () => {
       return { ok: true };
     });
     const transport = { send } as unknown as SessionTransport;
-    const enforcer = new ClaudeCompactionEnforcer(settings, transport, { openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
+    const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
     monitor = new ContextMonitor(db, store, undefined, enforcer);
     return send;
   }

@@ -12,6 +12,7 @@ import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -27,7 +28,7 @@ describe("compaction stages across a restart", () => {
   const send = vi.fn();
   const settings = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: true, thresholdPercent: 80, preCompactInstruction: "", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" }) });
 
-  const enforcer = () => new ClaudeCompactionEnforcer(settings, view<SessionTransport>({ send }), {
+  const enforcer = () => new ClaudeCompactionEnforcer(settings, view<SessionTransport>({ send }), fixedHostEnvironment(), {
     openrigHome: home, now: () => clock, sleep: async () => {}, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), dedupWindowMs: 0,
   });
   const ids = () => send.mock.calls.map((c) => (c[2] as { deliveryId?: string })?.deliveryId);
@@ -76,7 +77,7 @@ describe("compaction stages across a restart", () => {
   it("an operator's manual sequence keeps its exemption from the disabled policy across the restart", async () => {
     seed("restore_prompt", { stage: "compact-sent", updatedAt: 1, operatorInitiated: true });
     const off = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: false, thresholdPercent: 80 }) });
-    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), { openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), sleep: async () => {} });
+    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), fixedHostEnvironment(), { openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), sleep: async () => {} });
     await e.drainPendingPostCompactStage(tick);
     expect(send).toHaveBeenCalledTimes(1);
   });

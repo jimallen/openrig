@@ -471,7 +471,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
     resolveClaudeCompactionPolicy:()=>({enabled:true,thresholdPercent:80,preCompactInstruction:"prep",compactInstruction:"",messageInline:"",messageFilePath:"",postRestoreAuditInstruction:"audit"}),
     resolveOne:()=>{throw Error("unexpected individual setting read while guarded");},
   } as never;
-  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,{openrigHome:process.env.OPENRIG_HOME});
+  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,fixedHostEnvironment(), {openrigHome:process.env.OPENRIG_HOME});
   const input={sessionName:"worker@test",runtime:"claude-code",usedPercentage:99};
   expect(await enforcer.maybeAutoCompact(input)).toMatchObject({triggered:false,reason:"typing_guard_enabled"});
   expect(await enforcer.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:"typing_guard_enabled"});

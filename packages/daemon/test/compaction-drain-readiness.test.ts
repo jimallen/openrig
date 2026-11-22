@@ -148,7 +148,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     const settings = openSettingsStore(join(home, "settings.json"));
     settings.set("policies.claude_compaction.enabled", "true");
     settings.set("policies.claude_compaction.threshold_percent", "80");
-    enforcer = new ClaudeCompactionEnforcer(settings, transport, {
+    enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
       openrigHome: home, resolveOccupantGeneration: () => "gen-1", postCompactSendWaitMs: 40,
     });
     monitor = new ContextMonitor(db, new ContextUsageStore(db, { stateDir: home, codexHomeDir: home }), undefined, enforcer);

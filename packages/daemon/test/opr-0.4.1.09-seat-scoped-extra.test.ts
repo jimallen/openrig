@@ -12,6 +12,7 @@ import * as path from "node:path";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function makeSettingsStore(policy: ClaudeCompactionPolicy): SettingsStore {
   return { resolveClaudeCompactionPolicy: vi.fn(() => policy) } as unknown as SettingsStore;
@@ -41,7 +42,7 @@ afterEach(() => { vi.restoreAllMocks(); try { fs.rmSync(home, { recursive: true,
 async function restorePromptFor(messageFilePath: string, seat: string): Promise<string> {
   const settings = makeSettingsStore(policyWithExtra(messageFilePath));
   const { transport, send } = makeSessionTransport();
-  const enforcer = new ClaudeCompactionEnforcer(settings, transport, {
+  const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
     dedupWindowMs: 60_000, postCompactRestoreCooldownMs: 0, openrigHome: home,
     resolveOccupantGeneration: () => "test-generation",
   });

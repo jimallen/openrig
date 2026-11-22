@@ -19,12 +19,13 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 const fixtureHomes: string[] = [];
 afterEach(() => { for (const home of fixtureHomes.splice(0)) rmSync(home, { recursive: true, force: true }); });
 // These existing back-half/policy controls model a seat that completes preparation.
 // Missing/partial/late/wrong-occupant maps are exercised separately against actual transport.
 class ClaudeCompactionEnforcer extends ActualEnforcer {
-  constructor(settings: SettingsStore, transport: SessionTransport, opts?: ConstructorParameters<typeof ActualEnforcer>[2]) {
+  constructor(settings: SettingsStore, transport: SessionTransport, opts?: ConstructorParameters<typeof ActualEnforcer>[3]) {
     const home = mkdtempSync(join(tmpdir(), "compaction-existing-")); fixtureHomes.push(home);
     const send = transport.send.bind(transport);
     transport.send = async (session, text, options) => {
@@ -38,7 +39,7 @@ class ClaudeCompactionEnforcer extends ActualEnforcer {
       return result;
     };
     transport.waitUntilIdle = async () => ({ok: true, activity: {state: "idle", reason: "fixture", evidenceSource: "fixture"} as any, waitedMs: 0, attempts: 1});
-    super(settings, transport, { openrigHome: home, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation", ...opts });
+    super(settings, transport, fixedHostEnvironment(), { openrigHome: home, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation", ...opts });
   }
 }
 
