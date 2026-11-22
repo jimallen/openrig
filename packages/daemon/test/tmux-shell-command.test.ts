@@ -6,6 +6,15 @@ import { join } from "node:path";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 
+/** workspaces-sgoa: a typed shell line leads with exactly one space (a startup still reading the terminal eats it instead of
+ *  the launch's first character); the rest is the line these rows pin. */
+function typed(line: unknown): string {
+  if (typeof line !== "string") throw new Error(`not a typed line: ${String(line)}`);
+  expect(line).toMatch(/^ \S/);
+  return line.slice(1);
+}
+
+
 function fixture(fail?: string, scriptPath = "/tmp/launch 'quoted'.sh") {
   const files = new Map<string, string>();
   let names = 0;
@@ -31,7 +40,7 @@ describe("shell launch transport", () => {
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue(shell);
     const command = `OPENRIG_HOME='/instance' PATH='/rig/bin':"$PATH" claude --model '${"m".repeat(4096)}'`;
     expect(await f.adapter.sendShellCommand("pane", command, undefined, { sourceInPane: true })).toEqual({ ok: true });
-    const invocation = vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1];
+    const invocation = typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]);
     const quotedPath = shellQuote(f.scriptPath);
     expect(invocation).toBe(`if eval 'OPENRIG_FISH_ASSIGNMENT_PROBE=1 /bin/sh -c :'; source ${quotedPath}; else; /bin/sh ${quotedPath}; end`);
     expect(Buffer.byteLength(invocation)).toBeLessThan(512);
@@ -43,21 +52,23 @@ describe("shell launch transport", () => {
     const f = fixture();
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("fish");
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    const invocation = vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1];
+    const invocation = typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]);
     const probe = invocation.match(/^if eval '([^']+)';/)?.[1];
     expect(probe).toBe("OPENRIG_FISH_ASSIGNMENT_PROBE=1 /bin/sh -c :");
     expect(execFileSync("/bin/sh", ["-c", probe!], { encoding: "utf8" })).toBe("");
   });
 
-  it.each([214, 215])("respects the input bound at a %i-byte quoted fish staging path", async quotedBytes => {
+  // workspaces-sgoa: the bound counts the typed line's leading space, so the fish boundary sits one byte lower than before.
+  it.each([213, 214])("respects the input bound at a %i-byte quoted fish staging path", async quotedBytes => {
     const f = fixture(undefined, "/tmp/" + "p".repeat(quotedBytes - 7));
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("fish");
     expect(Buffer.byteLength(shellQuote(f.scriptPath))).toBe(quotedBytes);
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    const invocation = vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1];
-    if (quotedBytes === 214) {
+    const invocation = typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]);
+    if (quotedBytes === 213) {
       expect(invocation).toContain("OPENRIG_FISH_ASSIGNMENT_PROBE=1 /bin/sh -c :");
-      expect(Buffer.byteLength(invocation)).toBe(512);
+      // The quoted path is in the fish line twice: one more path byte is two more line bytes, so 214 would type 513.
+      expect(Buffer.byteLength(` ${invocation}`)).toBe(511);
     } else {
       expect(invocation).toBe(`/bin/sh ${shellQuote(f.scriptPath)}`);
       expect(Buffer.byteLength(invocation)).toBeLessThan(512);
@@ -71,7 +82,7 @@ describe("shell launch transport", () => {
       vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("fish");
       const command = `VALUE=${shellQuote(value)} /bin/sh -c 'printf %s "$VALUE"'`;
       expect(await f.adapter.sendShellCommand("pane", command, undefined, { sourceInPane: true })).toEqual({ ok: true });
-      expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`/bin/sh ${shellQuote(f.scriptPath)}`);
+      expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`/bin/sh ${shellQuote(f.scriptPath)}`);
       // Execute the selected POSIX payload with a real shell, not a quoting model.
       expect(execFileSync("/bin/sh", ["-c", f.files.get(f.scriptPath)!], { encoding: "utf8" })).toBe(value);
     } finally { rmSync(root, { recursive: true, force: true }); }
@@ -81,7 +92,7 @@ describe("shell launch transport", () => {
     const f = fixture(undefined, "/tmp/launch\\\\tail\\");
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("fish");
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`/bin/sh ${shellQuote(f.scriptPath)}`);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`/bin/sh ${shellQuote(f.scriptPath)}`);
     expect(f.files.get(f.scriptPath)).toBe(`/bin/rm -f -- ${shellQuote(f.scriptPath)}\nclaude\n`);
   });
 
@@ -89,7 +100,7 @@ describe("shell launch transport", () => {
     const f = fixture(undefined, "/tmp/" + "p".repeat(240));
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("fish");
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    const invocation = vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1];
+    const invocation = typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]);
     expect(invocation).toBe(`/bin/sh ${shellQuote(f.scriptPath)}`);
     expect(Buffer.byteLength(invocation)).toBeLessThan(512);
   });
@@ -99,27 +110,27 @@ describe("shell launch transport", () => {
     const paneCommand = vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("fish");
     expect(await f.adapter.sendShellCommand("pane", "codex")).toEqual({ ok: true });
     expect(paneCommand).not.toHaveBeenCalled();
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`/bin/sh '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`/bin/sh '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
   });
 
   it.each(["nu", "unknown", "pwsh", null])("retains /bin/sh staging when the pane reports %s", async shell => {
     const f = fixture();
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue(shell);
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`/bin/sh '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`/bin/sh '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
   });
 
   it("retains /bin/sh staging when the pane command read fails", async () => {
     const f = fixture("display-message");
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`/bin/sh '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`/bin/sh '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
   });
 
   it.each(["bash", "zsh", "sh", "dash", "ksh", "-bash"])("retains subshell sourcing for a reported POSIX shell (%s)", async shell => {
     const f = fixture();
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue(shell);
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`. '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`. '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
   });
 
   // OF-64: the launch line is typed into an interactive shell whose line editor may rewrite it.
@@ -129,9 +140,9 @@ describe("shell launch transport", () => {
     const f = fixture(undefined, "/tmp/openrig-tmux-send-1234-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee.txt");
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue(shell);
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    const typed = vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1];
-    expect(typed).toBe(`. ${f.scriptPath}`);
-    expect(typed.slice(2)).not.toMatch(LINE_EDITOR_SENSITIVE);
+    const line = typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]);
+    expect(line).toBe(`. ${f.scriptPath}`);
+    expect(line.slice(2)).not.toMatch(LINE_EDITOR_SENSITIVE);
   });
 
   it("keeps subshell isolation inside the staged script instead of typed parentheses", async () => {
@@ -146,7 +157,7 @@ describe("shell launch transport", () => {
   it("types the /bin/sh launch line without quotes when the staging path is plain", async () => {
     const f = fixture(undefined, "/tmp/openrig-tmux-send-1.txt");
     expect(await f.adapter.sendShellCommand("pane", "codex")).toEqual({ ok: true });
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe("/bin/sh /tmp/openrig-tmux-send-1.txt");
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe("/bin/sh /tmp/openrig-tmux-send-1.txt");
   });
 
   // NIT-2: every character class the plain-path charset must exclude, plus the absolute-path anchor.
@@ -154,7 +165,7 @@ describe("shell launch transport", () => {
     const f = fixture(undefined, scriptPath);
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("zsh");
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`. ${shellQuote(scriptPath)}`);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`. ${shellQuote(scriptPath)}`);
   });
 
   // NIT-1: a stray `)` in the command must not be able to close the subshell wrapper.
@@ -181,7 +192,7 @@ describe("shell launch transport", () => {
     const f = fixture(undefined, scriptPath);
     vi.spyOn(f.adapter, "getPaneCommand").mockResolvedValue("zsh");
     expect(await f.adapter.sendShellCommand("pane", "claude", undefined, { sourceInPane: true })).toEqual({ ok: true });
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]).toBe(`. ${shellQuote(scriptPath)}`);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1])).toBe(`. ${shellQuote(scriptPath)}`);
   });
 
   it("keeps long PATH/quoted arguments out of terminal input and retains script until consumption", async () => {
@@ -190,7 +201,7 @@ describe("shell launch transport", () => {
     expect(await f.adapter.sendShellCommand("pane", command)).toEqual({ ok: true });
     expect(f.fileOps.writeFile).toHaveBeenNthCalledWith(1, f.scriptPath,
       `/bin/rm -f -- '/tmp/launch '\"'\"'quoted'\"'\"'.sh'\n${command}\n`, { mode: 0o600, flag: "wx" });
-    const invocation = vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1];
+    const invocation = typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]);
     expect(Buffer.byteLength(invocation)).toBeLessThan(512);
     expect(invocation).toBe(`/bin/sh '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
     expect(f.files.get(f.scriptPath)).toContain(command);
@@ -202,7 +213,7 @@ describe("shell launch transport", () => {
     const f = fixture();
     const command = `OPENRIG_HOME='/instance' claude --model '${"m".repeat(4096)}'`;
     expect(await f.adapter.sendShellCommand("pane", command, undefined, { sourceInPane: true })).toEqual({ ok: true });
-    const invocation = vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1];
+    const invocation = typed(vi.mocked(f.fileOps.writeFile).mock.calls.at(-1)![1]);
     expect(invocation).toBe(`. '/tmp/launch '\"'\"'quoted'\"'\"'.sh'`);
     expect(Buffer.byteLength(invocation)).toBeLessThan(512);
     expect(f.files.get(`${f.scriptPath}.cmd`)).toBe(`/bin/rm -f -- '/tmp/launch '\"'\"'quoted'\"'\"'.sh.cmd'\n${command}\n`);
@@ -234,7 +245,7 @@ describe("shell launch transport", () => {
     expect(await f.adapter.sendShellCommand("pane", command, undefined, { stageIfLong: true, execInScript: true }))
       .toEqual({ ok: true });
     expect(f.fileOps.writeFile).toHaveBeenCalledOnce();
-    expect(vi.mocked(f.fileOps.writeFile).mock.calls[0]![1]).toBe(command);
+    expect(typed(vi.mocked(f.fileOps.writeFile).mock.calls[0]![1])).toBe(command);
     expect(f.commands.at(-1)).toBe("tmux send-keys -t 'pane' 'Enter'");
   });
 
@@ -256,5 +267,36 @@ describe("shell launch transport", () => {
     expect(f.files.get(f.scriptPath)).toBe("retained bytes");
     expect(f.fileOps.unlink).not.toHaveBeenCalled();
     expect(f.commands).toEqual([]);
+  });
+});
+
+// workspaces-sgoa: a launch line a shell's startup ate leaves its staged script behind (the script removes itself when run).
+describe("TmuxAdapter.launchLineUnrun", () => {
+  it("is true while the staged launch script is still there, and false once the shell has run it (the script removed itself)", async () => {
+    const f = fixture();
+    f.fileOps.exists = async (path) => f.files.has(path);
+    expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
+    expect(await f.adapter.launchLineUnrun("pane")).toBe(true);
+    f.files.delete(f.scriptPath);
+    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
+  });
+  it("is false for a target nothing was staged for", async () => {
+    const f = fixture();
+    f.fileOps.exists = async () => true;
+    expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
+    expect(await f.adapter.launchLineUnrun("another-pane")).toBe(false);
+  });
+  it("records nothing when the send failed (it removed its own script), however the file check answers", async () => {
+    const f = fixture("paste-buffer");
+    f.fileOps.exists = async () => true;
+    expect((await f.adapter.sendShellCommand("pane", "claude")).ok).toBe(false);
+    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
+  });
+  it("is false when it cannot be told: no file check wired, or the check throws", async () => {
+    const f = fixture();
+    expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
+    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
+    f.fileOps.exists = async () => { throw new Error("EACCES"); };
+    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
   });
 });

@@ -17,6 +17,11 @@
 
 import { redactTranscriptContent } from "./transcript-redaction.js";
 
+/** workspaces-sgoa: why a launch whose staged script was never run did not start. The shell the launch typed into never ran
+ *  the line: its startup was still reading the terminal (oh-my-zsh's update prompt, compinit's [y/n] question) and ate it. */
+export const LAUNCH_LINE_UNRUN = "the shell never ran the launch line: its startup may have been reading the terminal "
+  + "(an update or [y/n] prompt). Answer it in the pane or make the shell's startup quiet, then launch again";
+
 /** The durable suffix when the pane showed something but no runner ERROR line: the tail is withheld from every store. */
 export const PANE_TAIL_NOT_STORED = " — pane tail not stored";
 

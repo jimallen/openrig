@@ -98,6 +98,7 @@ export class HcAdapter extends TmuxAdapter {
   override sendText(...a: Parameters<HcInput["sendText"]>): ReturnType<HcInput["sendText"]> { return this.parts().input.sendText(...a) as ReturnType<HcInput["sendText"]>; }
   override sendKeys(...a: Parameters<HcInput["sendKeys"]>): ReturnType<HcInput["sendKeys"]> { return this.parts().input.sendKeys(...a) as ReturnType<HcInput["sendKeys"]>; }
   override sendShellCommand(...a: Parameters<HcInput["sendShellCommand"]>): ReturnType<HcInput["sendShellCommand"]> { return this.parts().input.sendShellCommand(...a) as ReturnType<HcInput["sendShellCommand"]>; }
+  override launchLineUnrun(...a: Parameters<HcInput["launchLineUnrun"]>): ReturnType<HcInput["launchLineUnrun"]> { return this.parts().input.launchLineUnrun(...a); }
   submitText(...a: Parameters<HcInput["submitText"]>): ReturnType<HcInput["submitText"]> { return this.parts().input.submitText(...a) as ReturnType<HcInput["submitText"]>; }
 
   // Capture

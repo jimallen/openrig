@@ -1,5 +1,5 @@
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
-import { writeFile as fsWriteFile, unlink as fsUnlink } from "node:fs/promises";
+import { access as fsAccess, writeFile as fsWriteFile, unlink as fsUnlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
 import { randomUUID } from "node:crypto";
@@ -46,6 +46,15 @@ export interface TmuxFileOps {
   tmpName(): string;
   /** Unique tmux buffer name per call - a fixed name would collide under concurrency. */
   bufferName(): string;
+  /** Whether a path exists (workspaces-sgoa: a staged launch script still there was never run). Absent: not known. */
+  exists?(path: string): Promise<boolean>;
+}
+
+/** workspaces-sgoa: a typed shell line starts with a space. A shell's startup can still be reading the terminal when the line
+ *  arrives (oh-my-zsh's update prompt reads one key): it eats the space, not the `.` of `. <script>`, which would leave the bare
+ *  0600 path to run ("permission denied") and no launch. zsh, bash and fish also keep a space-led line out of history. */
+export function typedShellLine(invocation: string): string {
+  return ` ${invocation}`;
 }
 
 // One source for the staged script's name: the generator (defaultTmuxFileOps) and the matcher
@@ -85,6 +94,7 @@ export function defaultTmuxFileOps(): TmuxFileOps {
     unlink: (p) => fsUnlink(p),
     tmpName: () => pathJoin(tmpdir(), `${SEND_SCRIPT_PREFIX}${process.pid}-${randomUUID()}${SEND_SCRIPT_SUFFIX}`),
     bufferName: () => `openrig_${process.pid}_${randomUUID().replace(/-/g, "")}`,
+    exists: (p) => fsAccess(p).then(() => true, () => false),
   };
 }
 
@@ -400,6 +410,8 @@ export class TmuxAdapter {
   /** The latest window listing, shared by the poll loops (OF-176): a read in flight is joined, a recent one reused. */
   private windowSnapshot: { at: number; settled: boolean; value: SessionWindowSnapshot | null; result: Promise<SessionWindowSnapshot | null> } | null = null;
   private readonly freshProbes = new Map<string, string>();
+  /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
+  private readonly stagedLaunches = new Map<string, string>();
   private readonly freshManaged = new Map<string, {nodeId: string; pane: string}>();
 
   /** Only the private probes use this door: the metadata probe and `rig doctor`'s seat-shell probe. Success proves allocation,
@@ -861,14 +873,15 @@ export class TmuxAdapter {
         // status: even failed cleanup must not turn a later exit into a retry.
         const sourced = `if eval 'OPENRIG_FISH_ASSIGNMENT_PROBE=1 /bin/sh -c :'; source ${quotedPath}; else; /bin/sh ${quotedPath}; end`;
         // Repeating the path must not add a refusal for previously valid TMPDIRs.
-        if (Buffer.byteLength(sourced, "utf8") <= 512) invocation = sourced;
+        if (Buffer.byteLength(typedShellLine(sourced), "utf8") <= 512) invocation = sourced;
       }
     }
+    invocation = typedShellLine(invocation);
     if (Buffer.byteLength(invocation, "utf8") > 512) {
       // Pi commands below the canonical tty limit still fit when staging cannot.
       if (options.stageIfLong && commandBytes < 1024) {
         path = undefined;
-        invocation = command;
+        invocation = typedShellLine(command);
       } else {
         return { ok: false, code: "launch_path_too_long", message: "Temporary launch-script path exceeds the safe terminal input bound" };
       }
@@ -902,6 +915,7 @@ export class TmuxAdapter {
       }
       // The receiver now owns removal. Unlinking here races shell startup.
       created = false;
+      if (path) this.stagedLaunches.set(target, path);
       return { ok: true };
     } catch (err) {
       return classifyWriteError(err);
@@ -911,6 +925,14 @@ export class TmuxAdapter {
         if (commandFile) { try { await this.fileOps.unlink(commandFile); } catch { /* best-effort cleanup */ } }
       }
     }
+  }
+
+  /** workspaces-sgoa: true when the last launch script staged for `target` is still there, i.e. its shell never ran the typed
+   *  line (a startup reading the terminal ate it). False when nothing was staged, the script is gone, or it cannot be told. */
+  async launchLineUnrun(target: string): Promise<boolean> {
+    const path = this.stagedLaunches.get(target);
+    if (!path || !this.fileOps.exists) return false;
+    try { return await this.fileOps.exists(path); } catch { return false; }
   }
 
   async sendKeys(target: string, keys: string[], beforeInput?: () => void): Promise<TmuxResult> {

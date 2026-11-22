@@ -5,7 +5,7 @@ import type { HcLifecycle } from "./hc-lifecycle.js";
 import { hcTerminalName } from "./hc-seat.js";
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import { shellQuote } from "./shell-quote.js";
-import { defaultTmuxFileOps, isTypedLineWidgetSafe, type TmuxFileOps, type TmuxResult } from "./tmux.js";
+import { defaultTmuxFileOps, isTypedLineWidgetSafe, typedShellLine, type TmuxFileOps, type TmuxResult } from "./tmux.js";
 
 /** The part of the delivery guard an input needs: the serial lease and the synchronous last check before a write. */
 export type HcInputGuard = Pick<SeatDeliveryGuard, "input" | "checkInput">;
@@ -142,6 +142,8 @@ export function paneShellOf(terminal: Pick<HcTerminal, "foreground" | "argv">): 
 
 export class HcInput {
   private readonly fileOps: TmuxFileOps;
+  /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
+  private readonly stagedLaunches = new Map<string, string>();
   private readonly timing: Required<Pick<HcInputOptions, "deliveryTimeoutMs" | "paintSettleMs" | "paintMaxMs" | "paintFirstMs">>;
 
   constructor(
@@ -207,11 +209,12 @@ export class HcInput {
       const typedCommand = asProgram ? `exec ${command}` : command;
       const typedDirect = !!options.stageIfLong && typedAsIs && commandBytes <= MAX_TYPED_BYTES && isTypedLineWidgetSafe(typedCommand) && !CONTROL_CHARACTER.test(command);
       let path: string | undefined = typedDirect ? undefined : this.fileOps.tmpName();
-      let invocation = path ? `${sourceInPane ? "." : asProgram ? "exec /bin/sh" : "/bin/sh"} ${typedPathArg(path)}` : typedCommand;
+      // workspaces-sgoa: typedShellLine leads with a space, which a startup still reading the terminal eats instead of the `.`.
+      let invocation = typedShellLine(path ? `${sourceInPane ? "." : asProgram ? "exec /bin/sh" : "/bin/sh"} ${typedPathArg(path)}` : typedCommand);
       if (Buffer.byteLength(invocation, "utf8") > MAX_TYPED_BYTES) {
         if (options.stageIfLong && typedAsIs && commandBytes < 1024 && !CONTROL_CHARACTER.test(command)) {
           path = undefined;
-          invocation = typedCommand;
+          invocation = typedShellLine(typedCommand);
         } else {
           return { ok: false, code: "launch_path_too_long", message: "Temporary launch-script path exceeds the safe terminal input bound" };
         }
@@ -235,11 +238,20 @@ export class HcInput {
         beforeInput?.();
         await this.client.call("terminal.send", { terminal: hcTerminalName(target), text: invocation }, { timeoutMs: this.timing.deliveryTimeoutMs });
         consumed = true;  // The receiver now owns removal; unlinking here races shell startup.
+        if (path) this.stagedLaunches.set(target, path);
         return { ok: true };
       } finally {
         if (!consumed) for (const file of staged) { try { await this.fileOps.unlink(file); } catch { /* best effort */ } }
       }
     });
+  }
+
+  /** workspaces-sgoa: true when the last launch script staged for `target` is still there, i.e. its shell never ran the typed
+   *  line. False when nothing was staged, the script is gone, or it cannot be told. */
+  async launchLineUnrun(target: string): Promise<boolean> {
+    const path = this.stagedLaunches.get(target);
+    if (!path || !this.fileOps.exists) return false;
+    try { return await this.fileOps.exists(path); } catch { return false; }
   }
 
   /** The submit path: paste the text and press Enter as one `terminal.send`. hc waits until nobody has typed for ~3 s and

@@ -35,7 +35,7 @@ import { isResumeGoneCode, paneForegroundState, RESUME_SETTLE_MS, type PaneForeg
 import { readStoredJsonObject } from "./stored-json.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { runnerTerminalEnded } from "../adapters/runner-terminal-ended.js";
-import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
+import { durableLaunchFailureSuffix, LAUNCH_LINE_UNRUN, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
 import { startupTextId } from "./seat-messaging/long-message.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
 
@@ -601,7 +601,9 @@ export class StartupOrchestrator {
         // error is persisted (node.startup_failed), so it names only the runner's ERROR line, else says the tail is not
         // stored; the tail itself rides the transient paneTail.
         const content = await this.paneContent(input.binding.tmuxSession);
-        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive: ${readiness.reason ?? "unknown"}${durableLaunchFailureSuffix(content)}`);
+        // workspaces-sgoa: the launch's staged script still there means its shell never ran the typed line.
+        const unrun = await this.launchLineUnrun(input.binding.tmuxSession);
+        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive: ${readiness.reason ?? "unknown"}${unrun ? `; ${LAUNCH_LINE_UNRUN}` : ""}${durableLaunchFailureSuffix(content)}`);
         return this.fail(input, "failed", errors, undefined, false, undefined, false, paneTailQuote(content) || undefined);
       }
     } catch (err) {
@@ -893,6 +895,12 @@ export class StartupOrchestrator {
       // Soft-wrapped lines joined (workspaces-o9o.3 review): a token wider than the pane must reach redaction whole.
       return (await this.tmuxAdapter.capturePaneContent(session, 40, { joinWrappedLines: true })) ?? "";
     } catch { return ""; }
+  }
+
+  /** workspaces-sgoa: the launch typed into this session was never run by its shell. A check that cannot answer: false. */
+  private async launchLineUnrun(session: string | null | undefined): Promise<boolean> {
+    if (!session) return false;
+    try { return await this.tmuxAdapter.launchLineUnrun(session); } catch { return false; }
   }
 
   /** workspaces-dln: the seat's terminal has ended (observed). A check that cannot answer is not an answer: false. */
