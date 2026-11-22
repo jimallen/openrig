@@ -11,11 +11,11 @@
 
 import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
+import type { NativeRuntime } from "../runtime.js";
 
-export type DiscoveryRuntime = "claude-code" | "codex";
 
 export interface DiscoveryResult {
-  runtime: DiscoveryRuntime;
+  runtime: NativeRuntime;
   /** Native conversation id (Claude resume_token / Codex thread_id /
    *  external_session_name for external-CLI Codex seats). null when
    *  the daemon can't surface one yet. */

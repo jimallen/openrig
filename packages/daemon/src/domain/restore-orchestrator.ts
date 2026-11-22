@@ -101,6 +101,7 @@ import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { isNativeRuntime, vendorOf } from "./runtime.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -2424,7 +2425,7 @@ export class RestoreOrchestrator {
       // as the resume adapter; a token-bearing descendant alone is insufficient.
       ...(runtime === "claude-code" ? { claudeResumeIdentityVerified } : {}),
     });
-    const fgProcess = runtime === "claude-code" ? "claude" as const : runtime === "codex" ? "codex" as const : null;
+    const fgProcess = isNativeRuntime(runtime) ? vendorOf(runtime) : null;
     if (!fgProcess) {
       return { ok: false, code: "fg_process_not_runtime", detail: `Node runtime is ${runtime ?? "unknown"}, not claude/codex.` };
     }

@@ -25,6 +25,7 @@ import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexRes
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { isVendor, type NativeRuntime, nativeRuntimeOf } from "./runtime.js";
 
 // -- Row types for SQL results --
 
@@ -322,7 +323,7 @@ function deriveContinuityOutcome(
 
 interface RestoreProjection {
   outcome: NodeRestoreOutcome;
-  resumedRuntime?: "claude-code" | "codex";
+  resumedRuntime?: NativeRuntime;
 }
 
 function restoreKey(rigId: RigId, nodeId: string): string {
@@ -397,10 +398,11 @@ function buildRestoreOutcomeMap(db: Database.Database, rigId?: RigId): Map<strin
         && event.to === "operator_recovered" && (event.from === "failed" || event.from === "attention_required")
         && !!attempt && attempt.seq === event.attemptId && attempt.outcomes.get(event.nodeId) === event.from
         && evidence?.tmux === true && evidence.resumeTokenUsed === true && evidence.paneState === "usable"
-        && (evidence.fgProcess === "claude" || evidence.fgProcess === "codex");
+        && isVendor(evidence.fgProcess);
+      const resumedVendor: unknown = evidence?.fgProcess;
       map.set(restoreKey(row.rig_id, event.nodeId), {
         outcome: mapStatus(event.to),
-        ...(strict ? { resumedRuntime: evidence!.fgProcess === "claude" ? "claude-code" : "codex" } : {}),
+        ...(strict && isVendor(resumedVendor) ? { resumedRuntime: nativeRuntimeOf(resumedVendor) } : {}),
       });
       continue;
     }

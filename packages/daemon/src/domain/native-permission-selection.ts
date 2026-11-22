@@ -1,6 +1,7 @@
+import type { NativeRuntime } from "./runtime.js";
 /** Native permission choices are future-launch settings, not work posture. */
 export interface NativePermissionSelection {
-  runtime: "codex" | "claude-code";
+  runtime: NativeRuntime;
   mode: string;
 }
 

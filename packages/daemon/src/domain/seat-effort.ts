@@ -2,6 +2,7 @@ import { setOff } from "./active-occupant.js";
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import type Database from "better-sqlite3";
 import { lstartToMinTs } from "./codex-thread-id.js";
+import type { NativeRuntime } from "./runtime.js";
 
 /**
  * OPR.0.7.0.7 — one seat's reasoning effort, from the saved choice to what the native session runs.
@@ -112,24 +113,23 @@ export const LATEST_WINS_EFFORT_PRECEDENCE: EffortPrecedenceRule = {
 
 export const effortPrecedence: EffortPrecedenceRule = LATEST_WINS_EFFORT_PRECEDENCE;
 
-export type EffortRuntime = "claude-code" | "codex";
 
 /** Levels each runtime is known to accept (Codex 0.153.4's service lists these when it rejects one;
  *  Claude Code's --effort levels). A level outside the list is saved with a warning, never refused:
  *  versions and models move, and the runtime's own answer is what the report shows. */
-export const KNOWN_EFFORT_LEVELS: Record<EffortRuntime, readonly string[]> = {
+export const KNOWN_EFFORT_LEVELS: Record<NativeRuntime, readonly string[]> = {
   codex: ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
   "claude-code": ["low", "medium", "high", "xhigh", "max"],
 };
 
-export function unknownLevelWarning(runtime: EffortRuntime, level: string | null): string | undefined {
+export function unknownLevelWarning(runtime: NativeRuntime, level: string | null): string | undefined {
   if (level === null || KNOWN_EFFORT_LEVELS[runtime].includes(level)) return undefined;
   const name = runtime === "codex" ? "Codex" : "Claude Code";
   return `"${level}" isn't a level ${name} is known to accept (${KNOWN_EFFORT_LEVELS[runtime].join(", ")}); the next managed continuation sends it anyway, and the runtime may reject every turn until it is changed.`;
 }
 
 /** The effort a launch command line carries. "none": parsed, and it sends no effort flag. */
-export function emittedEffortFromArgv(runtime: EffortRuntime, argv: string[]): { flag: "present"; value: string } | { flag: "none" } {
+export function emittedEffortFromArgv(runtime: NativeRuntime, argv: string[]): { flag: "present"; value: string } | { flag: "none" } {
   let found: string | null = null;
   for (let index = 1; index < argv.length; index += 1) {
     const arg = argv[index]!;
@@ -171,7 +171,7 @@ const TAIL_BYTES = 4_000_000;
  * rollout. A turn before the process started belongs to an earlier launch of the same conversation,
  * so it is never reported as this launch's effort.
  */
-export function readNativeEffort(runtime: EffortRuntime, transcriptPath: string | null, processStartedAt: string | null): NativeEffortObservation {
+export function readNativeEffort(runtime: NativeRuntime, transcriptPath: string | null, processStartedAt: string | null): NativeEffortObservation {
   if (!transcriptPath) return { state: "not_verified", detail: "The native transcript for this session isn't known to OpenRig." };
   const since = lstartToMinTs(processStartedAt ?? undefined);
   if (since === undefined) return { state: "not_verified", detail: "The running process's start time could not be read, so a turn can't be tied to this launch." };

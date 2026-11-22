@@ -4,7 +4,7 @@
 // additive evolution only after schema lock. BR-6: accountId/profileRef are opaque refs,
 // NEVER a token/header/auth-file content.
 
-export type ProviderKind = "codex" | "claude";
+export type ProviderKind = Vendor;
 export type AccountAuthState = "active" | "needs_reauth" | "unknown";
 
 /** accounts[] — one row per known provider account. */
@@ -18,6 +18,7 @@ export interface ProviderAccount {
 }
 
 import type { HostUsageRow } from "./host-usage-rollup.js";
+import type { Vendor } from "../runtime.js";
 
 export type BindingAnomalyKind = "same_account_on_n_seats" | "seat_with_no_account";
 

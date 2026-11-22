@@ -1,5 +1,6 @@
 /** Runtime hint from fingerprinting */
-export type RuntimeHint = "claude-code" | "codex" | "pi" | "omp" | "terminal" | "unknown";
+import type { RuntimeHint } from "./runtime.js";
+export type { RuntimeHint };
 
 /** Confidence level of the runtime detection */
 export type Confidence = "highest" | "high" | "medium" | "low";

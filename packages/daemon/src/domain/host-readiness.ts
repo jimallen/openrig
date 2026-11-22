@@ -15,6 +15,7 @@ import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, c
  *  (workspaces-c2w). */
 export type SpecRootsTrust = Pick<SpecSourceTrust, "roots" | "exactDepthRoot" | "runningInstall">;
 import type { SeatRuntimeProbe } from "./rigspec-preflight.js";
+import { programOf, RUNTIMES } from "./runtime.js";
 
 /** One row, in `rig doctor`'s shape. */
 export interface HostReadinessRow {
@@ -26,12 +27,9 @@ export interface HostReadinessRow {
 }
 
 /** The program each runtime launches. One home: spec preflight builds its `--version` probes from this. */
-export const RUNTIME_BINARIES: Readonly<Record<string, string>> = {
-  "claude-code": "claude",
-  codex: "codex",
-  pi: "pi",
-  omp: "omp",
-};
+export const RUNTIME_BINARIES: Readonly<Record<string, string>> = Object.fromEntries(
+  RUNTIMES.flatMap((runtime) => { const program = programOf(runtime); return program === null ? [] : [[runtime, program]]; }),
+);
 
 /** Where one shell found one runtime's program. `found` is what `command -v` printed: a path, an alias or function
  *  description, or "" when it found nothing. `version` is the first line of `<path> --version`, or "" when not run. */

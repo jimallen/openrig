@@ -199,7 +199,7 @@ export type AgentsScope = `slice:${string}` | `mission:${string}` | "rig";
 
 export interface AgentRow {
   agentName: string;
-  runtime: "claude-code" | "codex" | "terminal" | "unknown";
+  runtime: NativeRuntime | "terminal" | "unknown";
   /** Honest-unknown when telemetry is down — never guessed. Parked is queue-proven. */
   stateGlyph: "active" | "parked" | "idle" | "unknown";
   /** The C6 plain-language "doing" line. */
@@ -259,6 +259,7 @@ export interface ComposedRigAgents {
 
 import type { PerHostStatus } from "../hosts/fanout-contract.js";
 import type { QitemId } from "../qitem-id.js";
+import type { NativeRuntime } from "../runtime.js";
 
 /** One fleet NEEDS-YOU row: the per-host row carried VERBATIM (kind-agnostic
  *  — whatever DerivedException the host composed flows through; the WF-4 Q6

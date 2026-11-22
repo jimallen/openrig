@@ -40,6 +40,7 @@ const VALID_RESTORE_POLICIES = new Set(["resume_if_possible", "relaunch_fresh", 
 
 import { validateSafePath } from "./path-safety.js";
 import { parseAgentRef } from "./agent-ref-grammar.js";
+import { isPluginType, PLUGIN_TYPES } from "./runtime.js";
 
 // -- Import validation --
 
@@ -474,7 +475,7 @@ function normalizePluginResource(raw: Record<string, unknown>): PluginResource {
     source,
   };
   const pluginType = raw["plugin_type"] ?? raw["pluginType"];
-  if (pluginType === "claude" || pluginType === "codex" || pluginType === "auto") {
+  if (isPluginType(pluginType)) {
     result.pluginType = pluginType;
   }
   return result;
@@ -513,8 +514,8 @@ function validatePluginResources(entries: Array<Record<string, unknown>>): strin
     }
 
     const pluginType = entry["plugin_type"] ?? entry["pluginType"];
-    if (pluginType !== undefined && pluginType !== "claude" && pluginType !== "codex" && pluginType !== "auto") {
-      errors.push(`resources.plugins[${i}].plugin_type: must be "claude" | "codex" | "auto" (got "${String(pluginType)}")`);
+    if (pluginType !== undefined && !isPluginType(pluginType)) {
+      errors.push(`resources.plugins[${i}].plugin_type: must be ${PLUGIN_TYPES.map((type) => `"${type}"`).join(" | ")} (got "${String(pluginType)}")`);
     }
   }
   return errors;

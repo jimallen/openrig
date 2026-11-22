@@ -4,6 +4,7 @@
 // lays panes out with rig-here's balanced splits, not this grid; this describes the page, it does not drive the app.
 
 import type { ComposedPane } from "./terminal-provider.js";
+import { isNativeRuntime, vendorOf } from "../runtime.js";
 
 /** A herdr layout-tree pane leaf — `command` is an ARGV array (capture-verified). */
 export interface HerdrPaneNode {
@@ -56,7 +57,7 @@ function blankPane(): HerdrPaneNode {
 }
 
 function herdrPaneCommand(pane: ComposedPane): string {
-  const agent = pane.runtime === "claude-code" ? "claude" : pane.runtime === "codex" ? "codex" : null;
+  const agent = isNativeRuntime(pane.runtime) ? vendorOf(pane.runtime) : null;
   return agent ? `env HERDR_AGENT=${agent} ${pane.paneCommand}` : pane.paneCommand;
 }
 

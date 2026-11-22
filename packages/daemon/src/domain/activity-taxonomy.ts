@@ -1,3 +1,4 @@
+import type { NativeRuntime } from "./runtime.js";
 // OPR.0.5.5.19 — THE FORMAL ACTIVITY TAXONOMY: the declared state language every surface
 // renders from (TUI, `rig ps`, node-inventory). Three orthogonal axes plus derived
 // diagnoses, ratified at product/from-openrig.dev/taxonomy-agent-state-ADDENDUM-2026-08-26.md
@@ -117,7 +118,7 @@ export interface RunnerLiveness {
  *  never inherits its predecessor's rung authority. */
 export interface AdapterRungInventory {
   adapterId: string;
-  runtime: "claude-code" | "codex" | "openrig-runner" | "tmux-generic";
+  runtime: NativeRuntime | "openrig-runner" | "tmux-generic";
   rungs: RungDeclaration[];
 }
 

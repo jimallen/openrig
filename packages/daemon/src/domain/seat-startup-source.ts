@@ -17,12 +17,14 @@ import type { StartupAction } from "./types.js";
 import { resolveStartupProof } from "./startup-resolver.js";
 import { serializeStartupContext } from "./startup-orchestrator.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
-import type { SkillLoadout, SkillRuntime } from "./skill-catalog.js";
+import type { SkillLoadout } from "./skill-catalog.js";
+import type { NativeRuntime } from "./runtime.js";
 import { newestUsableSnapshotCopy, startupContextUnusable, unreadableSnapshotsNote, type UsableSnapshotCopy } from "./own-startup-replay.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { compareSeatSkillSelection, seatSkillDriftFix, seatSkillDriftUncheckedWarning, seatSkillDriftWarning, type ReplayedStartup, type SeatSkillDriftObservation, type SkillsAfterLaunch } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { PLUGIN_TYPES } from "./runtime.js";
 
 /** What the operator asked a fresh launch to start from. `snapshot:<id>` (OF-36 Q2, Jim 2026-10-20): that snapshot's
  *  copy of the seat's startup context, held to the same rule as the seat's own row before anything is stopped. */
@@ -73,7 +75,7 @@ export type SeatStartupRead =
 /** One seat's S04 managed-skill loadout as a launch reconciles it: first launch, and a fresh re-read of its spec. */
 export interface SeatSkillProjection {
   loadout: SkillLoadout;
-  runtime: SkillRuntime;
+  runtime: NativeRuntime;
   cwd: string;
   /** The seat's canonical session name: one owner across first launch and every re-read. */
   topologyOwner: string;
@@ -553,7 +555,7 @@ export function parseStartupContextShape(raw: { projectionEntries: unknown; reso
       || !isOptionalString(raw["resourceType"])
       || !isOptionalString(raw["target"])
       || !isOptionalOneOf(raw["mergeStrategy"], ["managed_block", "append"] as const)
-      || !isOptionalOneOf(raw["pluginType"], ["claude", "codex", "auto"] as const)) {
+      || !isOptionalOneOf(raw["pluginType"], PLUGIN_TYPES)) {
       return { ok: false, detail: "projection_entries_json contains an invalid entry" };
     }
     // S04 owns the live ambient skill set. Replaying the older catalog

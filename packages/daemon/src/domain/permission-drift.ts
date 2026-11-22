@@ -1,4 +1,5 @@
 import nodePath from "node:path";
+import { isRuntime, programOf } from "./runtime.js";
 
 export type AppliedLaunchAxis = "permission" | "sandbox" | "resource_trust" | "not_applicable";
 export type AppliedLaunchState = "observed" | "unknown";
@@ -113,11 +114,7 @@ export function observeOmpApprovalMode(arg: string): AppliedLaunchObservation {
 }
 
 function runtimeCommand(runtime: string): string | null {
-  if (runtime === "claude-code") return "claude";
-  if (runtime === "codex") return "codex";
-  if (runtime === "pi") return "pi";
-  if (runtime === "omp") return "omp";
-  return null;
+  return isRuntime(runtime) ? programOf(runtime) : null;
 }
 
 function cwdReadState(fs: PermissionDriftFs, cwd: string | null): CwdReadState {

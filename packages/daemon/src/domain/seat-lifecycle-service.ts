@@ -374,6 +374,7 @@ import { type PaneObservation, type SeatDelivery, type SessionControl, type Sess
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle & SessionControl;
+import type { NativeRuntime } from "./runtime.js";
 export type { FreshStartupSource };
 
 type ParsedStartupContext = FreshStartupContext;
@@ -880,7 +881,7 @@ export class SeatLifecycleService {
   /** The transcript of the conversation the observed process is on, or why that join can't be made.
    *  The recorded conversation (Codex: the session's resume token; Claude: the status sidecar's session)
    *  must be the one the process itself names, by argv or, for a Codex that names none, by its own logs. */
-  private async joinedTranscript(runtime: "claude-code" | "codex", session: LatestSessionRow, process: { pid: number; command: string; startedAt?: string }):
+  private async joinedTranscript(runtime: NativeRuntime, session: LatestSessionRow, process: { pid: number; command: string; startedAt?: string }):
     Promise<{ path: string | null } | { detail: string }> {
     if (!this.transcripts) return { detail: "The native transcript for this session isn't known to OpenRig." };
     const mismatch = "The process in the pane isn't on the conversation recorded for this seat (or its conversation couldn't be read), so no native turn can be attributed to it.";

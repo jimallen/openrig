@@ -11,7 +11,7 @@ import {
   NODE_PROJECTION_FILE_OPS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
-  type SkillRuntime,
+  type NativeRuntime,
 } from "@openrig/daemon/skill-loadout";
 import type { PathJudgeIo } from "@openrig/daemon/skill-loadout";
 import { OPENRIG_HOME } from "../openrig-compat.js";
@@ -74,7 +74,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
         process.exitCode = 1;
         return;
       }
-      const runtime = opts.runtime as SkillRuntime;
+      const runtime = opts.runtime as NativeRuntime;
       const cwd = nodePath.resolve(opts.cwd ?? process.cwd());
       const projectRoot = nodePath.resolve(opts.projectRoot ?? cwd);
       const topologySkills = (opts.topology ?? "")

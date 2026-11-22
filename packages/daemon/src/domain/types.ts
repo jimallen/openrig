@@ -2,6 +2,7 @@ import type { StartupSubmissionDiagnostic } from "./startup-submission-evidence.
 import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
+import type { PluginType } from "./runtime.js";
 
 export interface Rig {
   id: RigId;
@@ -1051,7 +1052,7 @@ export type PluginSource =
 export interface PluginResource {
   id: string;
   source: PluginSource;
-  pluginType?: "claude" | "codex" | "auto";
+  pluginType?: PluginType;
 }
 
 export interface AgentResources {

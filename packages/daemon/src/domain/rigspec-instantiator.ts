@@ -332,7 +332,8 @@ import type {
   ContinuityPolicyMaterializer,
 } from "./continuity-policy-materializer.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
-import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout, type SkillRuntime } from "./skill-catalog.js";
+import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout } from "./skill-catalog.js";
+import type { NativeRuntime } from "./runtime.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
@@ -406,7 +407,7 @@ interface PodInstantiatorDeps {
    *  check a fresh re-read runs before it stops anything (OF-32 N6); it writes nothing. */
   skillReconciler?: (input: {
     loadout: SkillLoadout;
-    runtime: SkillRuntime;
+    runtime: NativeRuntime;
     cwd: string;
     apply: boolean;
     topologyOwner?: string;

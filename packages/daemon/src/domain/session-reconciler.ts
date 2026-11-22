@@ -17,6 +17,7 @@ import { paneBindingFields } from "./binding-pane.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { isRuntime, type Runtime } from "./runtime.js";
 
 /**
  * OPR.0.3.4.3 — outcome of the no-launch reconcile (adopt a hand-resumed
@@ -366,12 +367,12 @@ export class SessionReconciler {
       );
     } catch { paneCommand = null; }
     if (nodeRow.runtime) {
-      const expectation: Record<string, string[]> = {
+      const expectation: Partial<Record<Runtime, string[]>> = {
         "claude-code": ["claude", "node"],
         codex: ["codex", "node"],
         terminal: [],
       };
-      const expected = expectation[nodeRow.runtime];
+      const expected = isRuntime(nodeRow.runtime) ? expectation[nodeRow.runtime] : undefined;
       if (!paneCommand) {
         projectionDrift.push(`runtime unverified: pane command unreadable; node declares runtime "${nodeRow.runtime}"`);
       } else if (expected && expected.length > 0 && !expected.includes(paneCommand)) {

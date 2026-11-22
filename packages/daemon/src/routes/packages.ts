@@ -12,6 +12,7 @@ import type { FsOps } from "../domain/package-resolver.js";
 import type { EngineFsOps } from "../domain/install-engine.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
+import { isNativeRuntime } from "../domain/runtime.js";
 
 export const packagesRoutes = new Hono();
 
@@ -109,10 +110,10 @@ packagesRoutes.post("/plan", async (c) => {
   const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
   const targetRoot = typeof body["targetRoot"] === "string" ? body["targetRoot"] : "";
   const runtimeInput = typeof body["runtime"] === "string" ? body["runtime"] : "claude-code";
-  if (runtimeInput !== "claude-code" && runtimeInput !== "codex") {
+  if (!isNativeRuntime(runtimeInput)) {
     return c.json({ error: `Unknown runtime: '${runtimeInput}'. Must be 'claude-code' or 'codex'` }, 400);
   }
-  const runtime = runtimeInput as "claude-code" | "codex";
+  const runtime = runtimeInput;
   const roleName = typeof body["roleName"] === "string" ? body["roleName"] : undefined;
   const allowMerge = body["allowMerge"] === true;
 
@@ -186,10 +187,10 @@ packagesRoutes.post("/install", async (c) => {
   const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
   const targetRoot = typeof body["targetRoot"] === "string" ? body["targetRoot"] : "";
   const installRuntimeInput = typeof body["runtime"] === "string" ? body["runtime"] : "claude-code";
-  if (installRuntimeInput !== "claude-code" && installRuntimeInput !== "codex") {
+  if (!isNativeRuntime(installRuntimeInput)) {
     return c.json({ error: `Unknown runtime: '${installRuntimeInput}'. Must be 'claude-code' or 'codex'` }, 400);
   }
-  const runtime = installRuntimeInput as "claude-code" | "codex";
+  const runtime = installRuntimeInput;
   const roleName = typeof body["roleName"] === "string" ? body["roleName"] : undefined;
   const allowMerge = body["allowMerge"] === true;
 

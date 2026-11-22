@@ -14,6 +14,7 @@ import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogRepositoryReads, type SkillLoadout } from "./skill-catalog.js";
+import { isNativeRuntime, isSkillRuntime } from "./runtime.js";
 import { resolvePluginPath } from "./projection-planner.js";
 
 // -- Types --
@@ -189,9 +190,9 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // skill-discovery.listScanRoots; here we only enforce that
   // rig-local declarations are not overwritten by discovery.
   let rejectedSkillsByBasename: Map<string, { path: string; reason: string }> = new Map();
-  if (runtime === "claude-code" || runtime === "codex" || runtime === "pi") {
+  if (isSkillRuntime(runtime)) {
     const discovery = discoverSkillsForRuntime({
-      runtime: runtime as SkillRuntime,
+      runtime,
       homedir: ctx.homedir ?? osHomedir(),
       cwd,
       specInstallDir: ctx.specRoot,
@@ -444,7 +445,7 @@ function resolvePluginSkillSelection(
     }
     const resource = plugin.resource as PluginResource;
     const pluginRoot = resolvePluginPath(resource.source.path, plugin.sourcePath);
-    const available = listPluginSkillNames(tree, pluginRoot, runtime === "codex" ? "codex" : "claude-code");
+    const available = listPluginSkillNames(tree, pluginRoot, isNativeRuntime(runtime) ? runtime : "claude-code");
     const unknown = names.filter((name) => !available.includes(name));
     if (unknown.length > 0) {
       errors.push(`${field}: plugin "${ref}" has no skill named ${unknown.map((name) => `"${name}"`).join(", ")}; its skills (at ${pluginRoot}) are: ${available.join(", ") || "none"}`);

@@ -17,6 +17,7 @@ import { partId, pastesWhole, splitLongMessage } from "../domain/seat-messaging/
 import { PREVIOUS_OCCUPANT_LABEL } from "../domain/seat-messaging/message-label.js";
 import type { LastHop, LastHopResult, MessageId, SeatMessage } from "../domain/seat-messaging/ports.js";
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
+import type { NativeRuntime, SkillRuntime } from "../domain/runtime.js";
 
 export interface HopRows {
   nonceOf(id: MessageId): string | null;
@@ -134,7 +135,7 @@ export function guarded(guard: HopGuard, seat: string, fn: () => Promise<LastHop
 /** The processes in a terminal's foreground group, led by `pgid`. Empty when it is not the foreground group now, or it cannot be read. */
 export type ForegroundGroupOf = (pgid: number) => Promise<readonly ForegroundProgram[]>;
 
-async function readSeat(client: HopClient, seat: string, runtime: SeatRuntime, groupOf?: ForegroundGroupOf): Promise<{ status: string | null; screen: string; argv: readonly string[] } | LastHopResult> {
+async function readSeat(client: HopClient, seat: string, runtime: SkillRuntime, groupOf?: ForegroundGroupOf): Promise<{ status: string | null; screen: string; argv: readonly string[] } | LastHopResult> {
   const terminal = hcTerminalName(seat);
   try {
     const found = await client.call<HcTerminal>("terminal.get", { terminal });
@@ -163,12 +164,10 @@ function sentOrRefused(sent: { ok: true } | { ok: false; code: string; message: 
   return sent.code === "seat_blocked" ? { kind: "paused", reason: "blocked" } : { kind: "refused", reason: sent.code };
 }
 
-type SeatRuntime = "claude-code" | "codex" | "pi";
-
 /** A process in the terminal's foreground group: its OS name and its argv[0]. */
 export interface ForegroundProgram { readonly name: string; readonly argv0: string }
 
-function isAgentProgram(program: ForegroundProgram, runtime: "claude-code" | "codex"): boolean {
+function isAgentProgram(program: ForegroundProgram, runtime: NativeRuntime): boolean {
   const names = [program.name, program.argv0].map((name) => name.replace(/^-/, "").split("/").pop() ?? "");
   // Claude's binary can show as a bare version (`2.1.303`, measured on Sparky).
   return runtime === "codex" ? names.includes("codex") : names.includes("claude") || names.some((name) => /^\d+\.\d+\.\d+$/.test(name));
@@ -179,7 +178,7 @@ function isAgentProgram(program: ForegroundProgram, runtime: "claude-code" | "co
  *   - Codex, and Claude launched the same way: `/bin/sh <...>/openrig-tmux-send-<...>`, our launch script, with the agent its child.
  *   - Claude and Codex otherwise: the program itself, by name or argv[0] alone. An argument is not a program: `vi codex.txt` is `vi`.
  *  False here is not the end: see `foregroundHoldsAgent`. */
-export function isSeatAgent(terminal: Pick<HcTerminal, "foreground">, runtime: SeatRuntime, seat: string): boolean {
+export function isSeatAgent(terminal: Pick<HcTerminal, "foreground">, runtime: SkillRuntime, seat: string): boolean {
   const foreground = terminal.foreground;
   if (!foreground) return false;
   const argv = foreground.argv;
@@ -194,7 +193,7 @@ export function isSeatAgent(terminal: Pick<HcTerminal, "foreground">, runtime: S
 /** hc names the foreground group's leader. A sourced launch runs the agent inside a forked subshell, so the leader carries the login shell's own
  *  name and argv while the agent is its child (Sparky: claude pgid 2149701, tpgid 2149701, under a zsh of that pid). So the group is read: is the
  *  agent in it? At a bare prompt the group is the shell alone, and an agent left running in the background is in a group of its own. */
-export function foregroundHoldsAgent(group: readonly ForegroundProgram[], runtime: "claude-code" | "codex"): boolean {
+export function foregroundHoldsAgent(group: readonly ForegroundProgram[], runtime: NativeRuntime): boolean {
   return group.some((program) => isAgentProgram(program, runtime));
 }
 

@@ -1,3 +1,4 @@
+import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
 /**
  * L3b — resolve a seat[@generation] to a resume token for a wake, on the stores
  * that exist TODAY (ruling A): the `sessions` rows for the seat's session_name,
@@ -29,7 +30,7 @@ export interface KnownTenure {
 }
 
 export type WakeResolution =
-  | { resolved: true; token: string; runtime: "claude" | "codex"; sessionId: number }
+  | { resolved: true; token: string; runtime: Vendor; sessionId: number }
   | { resolved: false; reason: string; known: KnownTenure[] };
 
 /**
@@ -69,6 +70,6 @@ export function resolveWakeTarget(rows: WakeSessionRow[], input: WakeResolveInpu
     };
   }
 
-  const runtime: "claude" | "codex" = row.runtime === "codex" ? "codex" : "claude";
+  const runtime: Vendor = isNativeRuntime(row.runtime) ? vendorOf(row.runtime) : "claude";
   return { resolved: true, token: row.resumeToken, runtime, sessionId: row.id };
 }

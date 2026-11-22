@@ -7,6 +7,7 @@ import { parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads, TreeDirent, TreeStat } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
+import { type NativeRuntime, type PluginType, vendorOf } from "./runtime.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
 const MANIFEST_SCHEMA = "openrig.skill-loadout/v1";
@@ -15,7 +16,6 @@ const SAFE_TOPOLOGY_OWNER = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/;
 const SHA256 = /^[a-f0-9]{64}$/;
 
 export type SkillSelectionSource = "system" | "topology" | "project";
-export type SkillRuntime = "claude-code" | "codex";
 
 export interface CatalogSkill {
   id: string;
@@ -89,7 +89,7 @@ interface OwnedSkill {
 
 interface OwnershipManifest {
   schema: typeof MANIFEST_SCHEMA;
-  runtime: SkillRuntime;
+  runtime: NativeRuntime;
   targetRoot: string;
   updatedAt: string;
   topologySelections: Record<string, string[]>;
@@ -109,7 +109,7 @@ export interface ReconcileSkillLoadoutResult {
   ok: boolean;
   applied: boolean;
   freshLaunchRequired: boolean;
-  runtime: SkillRuntime;
+  runtime: NativeRuntime;
   targetRoot: string;
   manifestPath: string;
   receipts: SkillProjectionReceipt[];
@@ -528,8 +528,8 @@ export function resolvePluginSkills(input: {
   tree: CatalogTreeReads;
   pluginId: string;
   pluginRoot: string;
-  runtime: SkillRuntime;
-  pluginType?: "claude" | "codex" | "auto";
+  runtime: NativeRuntime;
+  pluginType?: PluginType;
   include?: readonly string[];
 }): { entries: CatalogSkill[]; warnings: string[] } {
   const pluginRoot = nodePath.resolve(input.pluginRoot);
@@ -537,7 +537,7 @@ export function resolvePluginSkills(input: {
   const pluginType = input.pluginType ?? "auto";
   const applies = pluginType === "auto"
     ? input.tree.pathExists(nodePath.join(pluginRoot, manifestDir, "plugin.json"))
-    : pluginType === (input.runtime === "claude-code" ? "claude" : "codex");
+    : pluginType === vendorOf(input.runtime);
   if (!applies) return { entries: [], warnings: [] };
   const all = readPluginSkills(input.tree, input.pluginId, pluginRoot, manifestDir);
   if (!input.include) return all;
@@ -550,7 +550,7 @@ export function resolvePluginSkills(input: {
  *  manifest first (.codex-plugin for Codex, .claude-plugin otherwise), as resolvePluginSkills reads it, so the names
  *  checked are the ones that runtime would project. Runtimes that project no plugin skills (Pi, OMP) are checked
  *  against the Claude manifest. A skill folder the plugin can't supply is left out. */
-export function listPluginSkillNames(tree: CatalogTreeReads, pluginRoot: string, runtime: SkillRuntime = "claude-code"): string[] {
+export function listPluginSkillNames(tree: CatalogTreeReads, pluginRoot: string, runtime: NativeRuntime = "claude-code"): string[] {
   const manifestDir = runtime === "codex" ? ".codex-plugin" : ".claude-plugin";
   return readPluginSkills(tree, "", nodePath.resolve(pluginRoot), manifestDir).entries.map((entry) => entry.id);
 }
@@ -621,11 +621,11 @@ export function isKeptPluginSkill(receipt: SkillProjectionReceipt): boolean {
   return receipt.status === "shadowed" && receipt.detail.startsWith(KEPT_DETAIL);
 }
 
-function targetRootFor(runtime: SkillRuntime, cwd: string): string {
+function targetRootFor(runtime: NativeRuntime, cwd: string): string {
   return nodePath.join(cwd, runtime === "claude-code" ? ".claude" : ".agents", "skills");
 }
 
-function ownershipManifestPath(cwd: string, runtime: SkillRuntime): string {
+function ownershipManifestPath(cwd: string, runtime: NativeRuntime): string {
   return nodePath.join(cwd, ".openrig", "skill-loadouts", `${runtime}.json`);
 }
 
@@ -634,7 +634,7 @@ function ownershipManifestPath(cwd: string, runtime: SkillRuntime): string {
  *  only a name that is truly absent is an empty manifest. No mode rule: a manifest an older OpenRig wrote under umask 002 stays readable. */
 const OWNERSHIP_MANIFEST_POLICY: CredentialFilePolicy = { label: "the skill ownership manifest", kind: "user-config", maxBytes: 4 * 1024 * 1024 };
 
-function readOwnershipManifest(ops: ProjectionFileOps, path: string, runtime: SkillRuntime, targetRoot: string): OwnershipManifest {
+function readOwnershipManifest(ops: ProjectionFileOps, path: string, runtime: NativeRuntime, targetRoot: string): OwnershipManifest {
   const read = readCredentialFileWith(ops, path, OWNERSHIP_MANIFEST_POLICY);
   // Absent: no entry at the name, or its folder is a plain file (ENOTDIR, which the shared reader calls unreadable): nothing can be there,
   // and the projection then fails at its own write and rolls back. Anything else it could not read stays refused, named.
@@ -942,7 +942,7 @@ export function planGitIgnores(input: {
   catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
   cwd: string;
-  runtime: SkillRuntime;
+  runtime: NativeRuntime;
   targetRoot: string;
   manifestPath: string;
   owned: OwnedSkill[];
@@ -1064,7 +1064,7 @@ function classifySkillProjectionTarget(
 
 export function reconcileSkillLoadout(input: {
   loadout: SkillLoadout;
-  runtime: SkillRuntime;
+  runtime: NativeRuntime;
   cwd: string;
   apply?: boolean;
   /** Stable seat/session identity whose topology selector is being reconciled.

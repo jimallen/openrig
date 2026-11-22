@@ -34,8 +34,9 @@ import { join, basename, dirname, isAbsolute, relative, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { checkGuardedFileWith, PLUGIN_JSON_KIND, SPEC_FILE_KIND } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
+import type { Vendor } from "./runtime.js";
 
-export type PluginRuntime = "claude" | "codex";
+export type PluginRuntime = Vendor;
 // Slice 3.3 fix-C — `rig-cwd` source per DESIGN §5.4 union (4th category):
 // rig-bundled `<cwd>/.claude/plugins/*` + `<cwd>/.codex/plugins/*` (the
 // projection target from IMPL-PRD §1.2). velocity-qa VM verify failure #3.

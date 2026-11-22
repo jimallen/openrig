@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { ResolvedPackage, FsOps } from "./package-resolver.js";
 import { resolveExports, type ResolvedExports, type DeferredExport } from "./role-resolver.js";
+import type { NativeRuntime } from "./runtime.js";
 
 // --- Types ---
 
@@ -73,7 +74,7 @@ export class InstallPlanner {
   plan(
     resolved: ResolvedPackage,
     targetRoot: string,
-    runtime: "claude-code" | "codex",
+    runtime: NativeRuntime,
     options?: PlanOptions,
   ): InstallPlan {
     // R2-H2: Compatibility check — runtime must be in manifest's runtimes

@@ -23,6 +23,6 @@ export type {
   SkillLoadout,
   SkillProjectionReceipt,
   SkillProjectionStatus,
-  SkillRuntime,
   SkillSelectionSource,
 } from "./domain/skill-catalog.js";
+export type { NativeRuntime } from "./domain/runtime.js";

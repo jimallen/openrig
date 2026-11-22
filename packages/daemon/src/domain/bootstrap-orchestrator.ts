@@ -82,6 +82,7 @@ export interface BootstrapResult {
 import type { PodRigInstantiator } from "./rigspec-instantiator.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { RigId } from "./rig-id.js";
+import type { NativeRuntime } from "./runtime.js";
 
 interface BootstrapOrchestratorDeps {
   db: Database.Database;
@@ -630,7 +631,7 @@ export class BootstrapOrchestrator {
       // Install once per runtime that references this package
       const runtimes = runtimesForRef.size > 0 ? [...runtimesForRef] : ["claude-code"];
       for (const rt of runtimes) {
-        const runtime = rt as "claude-code" | "codex";
+        const runtime = rt as NativeRuntime;
         const outcome = this.deps.packageInstallService.install({
           resolved: resolved.resolved,
           targetRoot: opts.targetRoot ?? specDir,

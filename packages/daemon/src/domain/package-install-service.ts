@@ -6,6 +6,7 @@ import type { ResolvedPackage, FsOps } from "./package-resolver.js";
 import { InstallPlanner } from "./install-planner.js";
 import { detectConflicts } from "./conflict-detector.js";
 import { applyPolicy } from "./install-policy.js";
+import type { NativeRuntime } from "./runtime.js";
 
 export type PackageInstallOutcome =
   | { ok: true; installId: string; packageId: string; applied: number; deferred: number }
@@ -18,7 +19,7 @@ export type PackageInstallOutcome =
 interface PackageInstallOpts {
   resolved: ResolvedPackage;
   targetRoot: string;
-  runtime: "claude-code" | "codex";
+  runtime: NativeRuntime;
   roleName?: string;
   allowMerge?: boolean;
   bootstrapId?: string;

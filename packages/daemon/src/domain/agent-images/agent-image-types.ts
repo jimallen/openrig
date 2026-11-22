@@ -1,4 +1,5 @@
 // Fork Primitive + Starter Agent Images v0 (PL-016) — typed primitive
+import type { NativeRuntime } from "../runtime.js";
 // parallel to skills + workflow_specs + context_packs (PL-014).
 //
 // An agent_image is a snapshot bundle of a productive seat's
@@ -12,12 +13,11 @@
 // MVP single-host context: filesystem-canonical; NO new SQLite tables;
 // library cache is in-memory at the daemon scope.
 
-export type AgentImageRuntime = "claude-code" | "codex";
 
 export interface AgentImageManifest {
   name: string;
   version: string;
-  runtime: AgentImageRuntime;
+  runtime: NativeRuntime;
   /** Source seat's canonical session name, e.g. "dev-build@starter". */
   sourceSeat: string;
   /** Native conversation id captured at snapshot time. Claude: the
@@ -86,7 +86,7 @@ export interface AgentImageEntry {
   kind: "agent-image";
   name: string;
   version: string;
-  runtime: AgentImageRuntime;
+  runtime: NativeRuntime;
   sourceSeat: string;
   sourceSessionId: string;
   /** Source seat's cwd at snapshot time. null when the manifest predates

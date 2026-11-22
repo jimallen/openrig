@@ -10,10 +10,9 @@ import {
   AgentImageError,
   type AgentImageManifest,
   type AgentImageManifestFile,
-  type AgentImageRuntime,
 } from "./agent-image-types.js";
+import { isNativeRuntime, NATIVE_RUNTIMES } from "../runtime.js";
 
-const ALLOWED_RUNTIMES: ReadonlySet<AgentImageRuntime> = new Set(["claude-code", "codex"]);
 const ALLOWED_FILE_SUFFIXES = [".md", ".markdown", ".yaml", ".yml", ".txt", ".json"];
 
 export function parseAgentImageManifest(rawYaml: string, sourcePath: string): AgentImageManifest {
@@ -56,10 +55,10 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
   const version = String(versionRaw);
 
   const runtime = obj["runtime"];
-  if (typeof runtime !== "string" || !ALLOWED_RUNTIMES.has(runtime as AgentImageRuntime)) {
+  if (!isNativeRuntime(runtime)) {
     throw new AgentImageError(
       "manifest_invalid",
-      `manifest at ${sourcePath} has invalid runtime '${runtime}'; allowed: ${[...ALLOWED_RUNTIMES].join(", ")}`,
+      `manifest at ${sourcePath} has invalid runtime '${runtime}'; allowed: ${NATIVE_RUNTIMES.join(", ")}`,
       { sourcePath, runtime },
     );
   }
@@ -169,7 +168,7 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
   return {
     name,
     version,
-    runtime: runtime as AgentImageRuntime,
+    runtime,
     sourceSeat: sourceSeatRaw,
     sourceSessionId: sourceSessionIdRaw,
     sourceResumeToken: sourceResumeTokenRaw,

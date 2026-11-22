@@ -27,6 +27,7 @@ import type { ContextPackAtom, ContextPackProfile } from "./context-pack-types.j
 import { estimateTokensFromBytes } from "./token-estimate.js";
 import { AddressResolutionError, parseAddress, resolveAddress } from "../markdown-address.js";
 import { isSeatRecapAddress, SourceAbsentError } from "./profile-source-resolver.js";
+import type { Vendor } from "../runtime.js";
 
 export class ProfileComposeError extends Error {
   constructor(message: string) {
@@ -36,7 +37,7 @@ export class ProfileComposeError extends Error {
 }
 
 export type ComposeSituation = "fresh" | "handover" | "post-compaction";
-export type ComposeRuntime = "claude" | "codex";
+export type ComposeRuntime = Vendor;
 export type SourceKind = "library" | "project" | "seat" | "mission";
 
 export interface ComposeInput {

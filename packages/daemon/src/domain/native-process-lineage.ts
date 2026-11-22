@@ -3,6 +3,7 @@ import { isShellForeground } from "./shell-classifier.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
 import { readNativeExecutablePaths } from "./native-process-executable.js";
 import { sameProcessIdentity, withTrueStartTimes } from "./process-start-clock.js";
+import { type NativeRuntime, vendorOf } from "./runtime.js";
 
 /** The most `ps` output one process-table read accepts. A busy host printed 17.4 MB (85,038 lines; Sparky,
  *  2026-11-16, workspaces-o9o.67), past the 8 MiB buffer the listers had, and every row was lost at once; this bound is
@@ -101,7 +102,7 @@ export interface NativeProcessRow {
   startedAt?: string;
 }
 
-export type NativeRuntime = "claude-code" | "codex";
+export type { NativeRuntime };
 
 function tokens(command: string): string[] {
   // ps flattens argv: inline settings JSON retains its string delimiters.
@@ -195,7 +196,7 @@ function needsClaudeExecutablePath(row: NativeProcessRow): boolean {
 
 function commandUsesExpectedToken(command: string, runtime: NativeRuntime, expectedToken: string): boolean {
   const argv = tokens(command);
-  const executable = runtime === "claude-code" ? "claude" : "codex";
+  const executable = vendorOf(runtime);
   const executableIndex = argv.findIndex((token) => runtime === "claude-code" ? claudeExecutable(token) : executableName(token) === executable);
   if (executableIndex < 0) return false;
   const args = argv.slice(executableIndex + 1);
@@ -551,7 +552,7 @@ function nativeProcessCandidates(rows: NativeProcessRow[], panePid: number, runt
   const root = byPid.get(panePid);
   if (byPid.size !== rows.length || !root?.startedAt || !root.tpgid || root.tpgid <= 0) return [];
   const matches: { process: NativeProcessRow; chain: NativeProcessRow[] }[] = [];
-  const executable = runtime === "claude-code" ? "claude" : "codex";
+  const executable = vendorOf(runtime);
   for (const row of rows) {
     const osExecutable = runtime === "claude-code" ? executableName(row.executableName ?? "") : row.executableName;
     if ((runtime === "claude-code" ? !claudeProcess(row, selectedExecutable)

@@ -4936,9 +4936,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 5
     },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 5
     },
@@ -5091,9 +5088,6 @@
     }
   },
   "packages/daemon/src/domain/profile-resolver.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     },
@@ -6115,7 +6109,7 @@
   },
   "packages/daemon/src/routes/packages.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 11
+      "count": 9
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 3
