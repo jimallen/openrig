@@ -21,7 +21,7 @@
 // argv. The proof here is a fake `herdr-app` that records the calls, and a private hc core that runs the recorded argv.
 
 import { execFile } from "node:child_process";
-import type { AppLs, AppPort } from "../../adapters/hc-placement.js";
+import type { AppLs, AppPort } from "./herdr-app-port.js";
 import type {
   AbsentSeat, ComposedPane, ComposedView, DegradedSeat, OpenViewResult, ProviderLiveness, ProviderStatus, TerminalProvider,
 } from "./terminal-provider.js";

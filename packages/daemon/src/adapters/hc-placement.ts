@@ -1,5 +1,8 @@
 import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcTerminal } from "./hc-client.js";
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
+import { type AppPort } from "../domain/terminal/herdr-app-port.js";
+export { type AppPort, type AppLs } from "../domain/terminal/herdr-app-port.js";
+
 
 /**
  * Where a seat shows in the Herdr app, and how it is kept alive while that view changes.
@@ -141,17 +144,6 @@ export function planLabels(rig: string, tabs: readonly PlannedTab[]): Map<string
   const out = new Map<string, Record<string, string>>();
   for (const tab of tabs) for (const seat of tab.seats) out.set(seat, placementLabels(rig, tab.name));
   return out;
-}
-
-/** What `herdr-app ls` answers (rig-here reads exactly these fields; herdr-app 0.1.10). */
-export interface AppLs {
-  spaces: { id: string; name: string; tabs: { id: string; name: string; terminals: { terminal: string; pane: string }[] }[] }[];
-}
-
-/** The app, injected. The real one is `herdr-app do <command> <json>` and `herdr-app ls`; tests never run it. */
-export interface AppPort {
-  ls(): Promise<AppLs>;
-  do(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
 
 export interface PlacementOptions {
