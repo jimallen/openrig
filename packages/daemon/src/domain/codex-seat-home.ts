@@ -5,7 +5,7 @@ import * as path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "./codex-config-write-policy.js";
 import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, guardedFileOpsFrom, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type SeatCredentialLink } from "./credential-file.js";
-import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, lineStartsAtDocumentLevel, upsertCodexHookTrust, upsertVerifiedCodexHookTrust } from "../adapters/codex-runtime-adapter.js";
+import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, lineStartsAtDocumentLevel, upsertCodexHookTrust, upsertVerifiedCodexHookTrust } from "./codex-hook-trust.js";
 
 /**
  * OPR-fork: codex seats must NOT share one ~/.codex app-server environment.

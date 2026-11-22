@@ -17,7 +17,7 @@ import { CodexThreadIdResolver, resolveCodexDbPaths } from "./codex-thread-id.js
 import { isShellForeground } from "./shell-classifier.js";
 import { terminatePaneInPlace, type PaneCutoverTiming } from "./pane-cutover.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
-import type { RunningCodexLaunch } from "../adapters/codex-runtime-adapter.js";
+import type { RunningCodexLaunch } from "./running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./codex-network-default.js";
 import { readStoredJsonObject } from "./stored-json.js";

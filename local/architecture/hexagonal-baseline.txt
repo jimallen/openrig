@@ -55,7 +55,6 @@ src/domain/codex-mcp-servers.ts node:os value fork
 src/domain/codex-network-default.ts node:child_process value upstream
 src/domain/codex-seat-home.ts node:fs value fork
 src/domain/codex-seat-home.ts node:os value fork
-src/domain/codex-seat-home.ts src/adapters/codex-runtime-adapter.js value fork
 src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:child_process value upstream
@@ -259,7 +258,6 @@ src/domain/seat-messaging/seat-occupant.ts better-sqlite3 type fork
 src/domain/seat-restart-in-place.ts better-sqlite3 type upstream
 src/domain/seat-restart-in-place.ts better-sqlite3 value upstream
 src/domain/seat-restart-in-place.ts node:fs value upstream
-src/domain/seat-restart-in-place.ts src/adapters/codex-runtime-adapter.js type upstream
 src/domain/seat-startup-source.ts better-sqlite3 type fork
 src/domain/seat-structural-activity-service.ts better-sqlite3 type upstream
 src/domain/seat-switch-client-service.ts src/adapters/tmux.js type upstream
