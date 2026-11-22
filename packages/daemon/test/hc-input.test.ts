@@ -387,7 +387,7 @@ describe("HcInput.sendShellCommand", () => {
   it("launchLineUnrun: true while the staged script is still there, false once the shell has run it, false for another target", async () => {
     const f = files();
     const present = new Set<string>();
-    const ops: TmuxFileOps = { ...f.ops, writeFile: async (path, content, options) => { present.add(path); await f.ops.writeFile(path, content, options); }, exists: async (path) => present.has(path) };
+    const ops: TmuxFileOps = { ...f.ops, writeFile: async (path, content, options) => { present.add(path); await f.ops.writeFile(path, content, options); }, exists: (path) => Promise.resolve(present.has(path)) };
     const input = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: ops });
     await expect(input.sendShellCommand(SEAT, "claude")).resolves.toEqual({ ok: true });
     expect(await input.launchLineUnrun(SEAT)).toBe(true);
@@ -398,13 +398,13 @@ describe("HcInput.sendShellCommand", () => {
 
   it("launchLineUnrun: false when the line was typed as it stands (nothing staged), or when it cannot be told", async () => {
     const f = files();
-    const typedDirect = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: { ...f.ops, exists: async () => true } });
+    const typedDirect = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: { ...f.ops, exists: () => Promise.resolve(true) } });
     await typedDirect.sendShellCommand(SEAT, "pi --continue", undefined, { stageIfLong: true });
     expect(await typedDirect.launchLineUnrun(SEAT)).toBe(false);
     const unwired = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: f.ops });
     await unwired.sendShellCommand(SEAT, "claude");
     expect(await unwired.launchLineUnrun(SEAT)).toBe(false);
-    const throwing = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: { ...f.ops, exists: async () => { throw new Error("EACCES"); } } });
+    const throwing = new HcInput(fakeClient({ "terminal.send": { turn: 0 } }).client, fakeAttach(null).opener, { fileOps: { ...f.ops, exists: () => Promise.reject(new Error("EACCES")) } });
     await throwing.sendShellCommand(SEAT, "claude");
     expect(await throwing.launchLineUnrun(SEAT)).toBe(false);
   });

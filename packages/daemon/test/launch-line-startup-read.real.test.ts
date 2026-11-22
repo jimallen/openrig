@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { privateTmuxEnv } from "./helpers/private-tmux-env.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 
 const onPath = (name: string): string | null => {
@@ -29,10 +30,11 @@ afterAll(() => { for (const r of roots) rmSync(r, { recursive: true, force: true
 async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: () => Promise<boolean>; screen: string }> {
   const root = mkdtempSync(join(tmpdir(), "sgoa-"));
   roots.push(root);
-  const home = join(root, "home"), tmuxTmp = join(root, "tmux"), tmp = join(root, "tmp");
-  for (const d of [home, tmuxTmp, tmp]) mkdirSync(d, { mode: 0o700 });
-  writeFileSync(join(home, ".zshrc"), zshrc);
-  const env = { PATH: "/usr/bin:/bin", HOME: home, TMUX_TMPDIR: tmuxTmp, SHELL: ZSH!, TERM: "xterm-256color", LANG: "C.UTF-8" };
+  // The shared private env (workspaces-4bq): HOME, XDG_CONFIG_HOME and TMUX_TMPDIR inside this root, checked before any tmux.
+  const env = { ...privateTmuxEnv(root, { shell: ZSH! }), LANG: "C.UTF-8" };
+  const tmp = join(root, "tmp");
+  mkdirSync(tmp, { mode: 0o700 });
+  writeFileSync(join(root, ".zshrc"), zshrc);
   const sh = (cmd: string) => new Promise<string>((resolve, reject) =>
     execFile("/bin/sh", ["-c", cmd], { env }, (err, out, errOut) => (err ? reject(new Error(`${cmd}: ${errOut || err.message}`)) : resolve(out))));
   const session = "sgoa-seat";

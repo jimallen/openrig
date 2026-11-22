@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join as pathJoin } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parentSessionEnvKeys } from "../domain/parent-session-env.js";
+import { typedShellLine } from "../domain/typed-shell-line.js";
 import { partitionLaunchEnv, renderSecretEnvScript } from "./tmux-launch-env-channel.js";
 import type { SeatLaunchHints } from "./hc-remote-control-env.js";
 
@@ -50,12 +51,8 @@ export interface TmuxFileOps {
   exists?(path: string): Promise<boolean>;
 }
 
-/** workspaces-sgoa: a typed shell line starts with a space. A shell's startup can still be reading the terminal when the line
- *  arrives (oh-my-zsh's update prompt reads one key): it eats the space, not the `.` of `. <script>`, which would leave the bare
- *  0600 path to run ("permission denied") and no launch. zsh, bash and fish also keep a space-led line out of history. */
-export function typedShellLine(invocation: string): string {
-  return ` ${invocation}`;
-}
+// workspaces-sgoa: every typed shell line leads with a space (domain/typed-shell-line.ts says why).
+export { typedShellLine } from "../domain/typed-shell-line.js";
 
 // One source for the staged script's name: the generator (defaultTmuxFileOps) and the matcher
 // (isStagedSendScriptPath) are both built from it.

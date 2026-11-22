@@ -4,6 +4,7 @@ import fs from "node:fs";
 import nodePath from "node:path";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type ResumeTokenWrite, type SessionRegistry } from "./session-registry.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
+import { typedShellLine } from "./typed-shell-line.js";
 import {
   CodexThreadIdResolver,
   defaultResolveHomeDirByPid,
@@ -363,7 +364,9 @@ export class ResumeMetadataRefresher {
       // sourced subshell keeps the pane shell in front of claude, so every resumable session would
       // read as "returned to shell". The line holds only shell-quoted words, which an autopair
       // widget overtypes (OF-64 review, real zsh-autopair).
-      const send = await this.tmuxAdapter.sendText(probeSession, command);
+      // workspaces-sgoa: led by a space, like every typed shell line: a probe shell whose startup is still reading the terminal
+      // eats the space, not the `c` of claude.
+      const send = await this.tmuxAdapter.sendText(probeSession, typedShellLine(command));
       if (!send.ok) {
         return "inconclusive";
       }

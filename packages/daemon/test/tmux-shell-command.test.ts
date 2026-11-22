@@ -274,7 +274,7 @@ describe("shell launch transport", () => {
 describe("TmuxAdapter.launchLineUnrun", () => {
   it("is true while the staged launch script is still there, and false once the shell has run it (the script removed itself)", async () => {
     const f = fixture();
-    f.fileOps.exists = async (path) => f.files.has(path);
+    f.fileOps.exists = (path) => Promise.resolve(f.files.has(path));
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
     expect(await f.adapter.launchLineUnrun("pane")).toBe(true);
     f.files.delete(f.scriptPath);
@@ -282,13 +282,13 @@ describe("TmuxAdapter.launchLineUnrun", () => {
   });
   it("is false for a target nothing was staged for", async () => {
     const f = fixture();
-    f.fileOps.exists = async () => true;
+    f.fileOps.exists = () => Promise.resolve(true);
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
     expect(await f.adapter.launchLineUnrun("another-pane")).toBe(false);
   });
   it("records nothing when the send failed (it removed its own script), however the file check answers", async () => {
     const f = fixture("paste-buffer");
-    f.fileOps.exists = async () => true;
+    f.fileOps.exists = () => Promise.resolve(true);
     expect((await f.adapter.sendShellCommand("pane", "claude")).ok).toBe(false);
     expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
   });
@@ -296,7 +296,7 @@ describe("TmuxAdapter.launchLineUnrun", () => {
     const f = fixture();
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
     expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
-    f.fileOps.exists = async () => { throw new Error("EACCES"); };
+    f.fileOps.exists = () => Promise.reject(new Error("EACCES"));
     expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
   });
 });

@@ -18,6 +18,7 @@ export const REAL_ADAPTER_TESTS: Readonly<Record<string, number>> = {
   "packages/daemon/test/claude-home-tmux-respawn.real.test.ts": 1,
   "packages/daemon/test/host-readiness.real.test.ts": 2,
   "packages/daemon/test/launch-failure-pane-tail.real.test.ts": 1,
+  "packages/daemon/test/launch-line-startup-read.real.test.ts": 1,
   "packages/daemon/test/transcript-rotation-soft-wrap.real.test.ts": 1,
 };
 

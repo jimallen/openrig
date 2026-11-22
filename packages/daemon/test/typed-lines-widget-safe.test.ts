@@ -36,10 +36,14 @@ function harness(paneShell: string | ((typedSoFar: string[], scriptFor: (line: s
     return "";
   });
   const tmux = new TmuxAdapter(exec, fileOps);
-  /** The text each load-buffer put in front of the pane shell: the typed bytes. */
+  /** The text each load-buffer put in front of the pane shell: the typed bytes, after the one leading space every typed line
+   *  carries (workspaces-sgoa: a shell startup still reading the terminal eats it instead of the line's first character). */
   function typed(): string[] { return commands.flatMap(command => {
     const m = /load-buffer -b '[^']*' '([^']*)'/.exec(command);
-    return m ? [writes.find(w => w.path === m[1])!.content] : [];
+    if (!m) return [];
+    const line = writes.find(w => w.path === m[1])!.content;
+    if (!/^ \S/.test(line)) throw new Error(`a typed line must lead with exactly one space: ${JSON.stringify(line)}`);
+    return [line.slice(1)];
   }); }
   const sendKeysArgs = (): string[] => commands.flatMap(command => {
     const m = /send-keys -t '[^']*' (.*)$/.exec(command);

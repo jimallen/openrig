@@ -5,7 +5,8 @@ import type { HcLifecycle } from "./hc-lifecycle.js";
 import { hcTerminalName } from "./hc-seat.js";
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import { shellQuote } from "./shell-quote.js";
-import { defaultTmuxFileOps, isTypedLineWidgetSafe, typedShellLine, type TmuxFileOps, type TmuxResult } from "./tmux.js";
+import { defaultTmuxFileOps, isTypedLineWidgetSafe, type TmuxFileOps, type TmuxResult } from "./tmux.js";
+import { typedShellLine } from "../domain/typed-shell-line.js";
 
 /** The part of the delivery guard an input needs: the serial lease and the synchronous last check before a write. */
 export type HcInputGuard = Pick<SeatDeliveryGuard, "input" | "checkInput">;
