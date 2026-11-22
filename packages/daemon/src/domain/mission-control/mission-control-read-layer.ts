@@ -23,7 +23,7 @@
 
 import { loadHumanRegistry } from "../gateway/human-registry.js";
 import type Database from "better-sqlite3";
-import type { QueueRepository, QueueItem, QueueState } from "../queue-repository.js";
+import { TERMINAL_QUEUE_STATES, type QueueRepository, type QueueItem, type QueueState } from "../queue-repository.js";
 import type { ViewProjector } from "../view-projector.js";
 import type { StreamStore, StreamItem } from "../stream-store.js";
 import type { MissionControlFleetCliCapability, FleetRollupRow } from "./mission-control-fleet-cli-capability.js";
@@ -232,7 +232,7 @@ export class MissionControlReadLayer {
 
   private readRecentShips(): MissionControlReadResult {
     const done = this.queueRepo.list({
-      state: ["done", "handed-off"],
+      state: [...TERMINAL_QUEUE_STATES], // the queue owns the terminal set (workspaces-pocg.4, D3)
       limit: RECENT_SHIPS_LIMIT * 4,
     });
     done.sort((a, b) => b.tsUpdated.localeCompare(a.tsUpdated));

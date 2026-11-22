@@ -41,7 +41,7 @@
 
 import type Database from "better-sqlite3";
 import type { EventBus } from "../event-bus.js";
-import type { QueueRepository, QueueItem } from "../queue-repository.js";
+import { isTerminalState, type QueueRepository, type QueueItem } from "../queue-repository.js";
 import type { PersistedEvent } from "../types.js";
 import {
   MissionControlActionLog,
@@ -487,7 +487,8 @@ export class MissionControlWriteContract {
         { qitemId },
       );
     }
-    if (source.state === "done" || source.state === "handed-off") {
+    // the queue owns the terminal set (queue-repository TERMINAL_QUEUE_STATES); this guard asks it, it does not re-type it (workspaces-pocg.4, D3)
+    if (isTerminalState(source.state)) {
       throw new MissionControlWriteContractError(
         "qitem_already_terminal",
         `qitem ${qitemId} is already terminal (state=${source.state}); Mission Control cannot mutate terminal items`,
