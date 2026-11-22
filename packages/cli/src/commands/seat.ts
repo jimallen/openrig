@@ -375,7 +375,10 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
     if (!daemonStatusGuard(daemon)) return;
     const client = deps.clientFactory(getDaemonUrl(daemon));
-    const result = method === "GET" ? await client.get<Record<string, unknown>>(path) : await client.post<Record<string, unknown>>(path, body ?? {});
+    // workspaces-ulss: several of these verbs reach terminal-guarded routes (/api/transport: cancel-message, cancel-redeliveries,
+    // retire-unsettled); without the token a daemon that has one answered 401 "missing Authorization header" (stu, 2026-11-22).
+    const headers = { headers: terminalAuthHeaders() };
+    const result = method === "GET" ? await client.get<Record<string, unknown>>(path, headers) : await client.post<Record<string, unknown>>(path, body ?? {}, headers);
     console.log(JSON.stringify(result.data, null, json ? undefined : 2));
     // OF-136: held entries the daemon served flagged `unreadable`, and those it could not attribute to any seat.
     if (result.status < 400 && path.startsWith("/api/seat/held-messages/")) {
@@ -454,7 +457,7 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
     .description("End every open re-delivery a relaunch queued for a seat. Original messages are not touched.")
     .addHelpText("after", `
 <seat> is the exact session name, as rig seat queued lists it. A re-delivery is a message a fresh launch handed
-from the seat's stopped occupant to the new one (rig seat queued marks it [re-delivery of <id>]). Each one ended
+from the seat's stopped occupant to the new one; rig seat queued marks it [re-delivery of <id>]. Each one ended
 records who ended it and the reason. Allowed from a plain shell, from the operator seat, and from any seat of the
 destination seat's own rig. One re-delivery: rig seat cancel-message <seat> <id> --reason <text>, which a seat of
 the destination's rig may also use on a re-delivery.

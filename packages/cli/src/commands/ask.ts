@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import { DaemonClient } from "../client.js";
+import { DaemonClient, terminalAuthHeaders } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -206,7 +206,8 @@ Exit codes:
       sessionName: identity?.sessionName,
       seat: opts.seat,
       session: opts.session,
-    });
+    // workspaces-ulss: /api/ask takes the terminal guard (its answer carries transcript excerpts), so it needs the daemon's token.
+    }, { headers: terminalAuthHeaders() });
 
     if (res.status >= 400) {
       console.error(`Failed to query rig (HTTP ${res.status}). Check daemon status with: rig status`);

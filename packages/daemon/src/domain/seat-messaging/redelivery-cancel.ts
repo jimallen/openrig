@@ -1,6 +1,3 @@
-import type Database from "better-sqlite3";
-import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
-
 /**
  * workspaces-ulss, in the seat messaging context. Invariant, owned by the message (cancel-message, cancel-redeliveries):
  *
@@ -8,13 +5,11 @@ import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
  *   be ended by any seat of the destination seat's own rig: it keeps its original sender, so without this the rig that has to clear a failed
  *   launch's backlog cannot (exec-cos@eztrack, 61 queued, 2026-11-21). An original message never widens this way.
  *
- * Every close by hand records who and why on the row (MessageStore.cancel).
+ * Every close by hand records who and why on the row (MessageStore.cancel). Which rig a seat is in is the caller's lookup (the transport
+ * route resolves each name to its session row's rig); this module only judges it.
  */
 
-/** True when `actor` and `seat` are seats of one rig, each by the session row its name resolves to. An unknown name, or a schema with no
- *  topology to place it, is of no rig. */
-export function sameRigSeats(db: Database.Database, actor: string, seat: string): boolean {
-  const actorRig = findLatestSessionNameMatch(db, actor)?.rig_id ?? "";
-  const seatRig = findLatestSessionNameMatch(db, seat)?.rig_id ?? "";
-  return actorRig !== "" && actorRig === seatRig;
+/** True when the actor's rig and the destination seat's rig are one known rig. An unknown rig (null or empty) is of no rig. */
+export function seatsShareRig(actorRig: string | null, seatRig: string | null): boolean {
+  return !!actorRig && actorRig === seatRig;
 }

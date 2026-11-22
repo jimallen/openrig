@@ -43,7 +43,7 @@ function fixture(operatorSeat = "") {
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh'),('gb','b',1,'g2','fresh'),('gc','c',1,'g3','fresh');
     INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running'),('sc','c','stranger@other','running');`);
   const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-  const tmux = new TmuxAdapter(async () => "");
+  const tmux = new TmuxAdapter(() => Promise.resolve(""));
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
@@ -154,6 +154,13 @@ describe("workspaces-ulss: rig seat cancel-redeliveries ends a seat's open re-de
   it("the original sender of one re-delivery is not, by that, allowed to end the others: 403", async () => {
     const f = fixture(); const carry = f.taken("m1", "worker@test", "stranger@other");
     expect((await cancelAll(f, "stranger@other")).status).toBe(403);
+    expect(f.row(carry).state).toBe("accepted");
+    f.db.close();
+  });
+
+  it("a seat no session answers, on a seat no session answers, is of no rig: 403, and the re-delivery to it stays open", async () => {
+    const f = fixture(); const carry = f.taken("m1", "nobody@nowhere");
+    expect((await f.send(`/api/transport/cancel-redeliveries/${encodeURIComponent("nobody@nowhere")}`, "ghost@nowhere", { reason: "x" })).status).toBe(403);
     expect(f.row(carry).state).toBe("accepted");
     f.db.close();
   });

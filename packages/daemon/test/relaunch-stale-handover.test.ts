@@ -31,7 +31,7 @@ import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore, carryOriginOf } from "../src/domain/seat-messaging/message-store.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
-import { messageId, type GateLookup, type LastHop, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
+import { messageId, type GateLookup, type LastHop, type LastHopResult, type MessageId, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import type { RelaunchCheckPort } from "../src/domain/relaunch-checks.js";
 
 const SEAT = "build-ux2@ulss-rig";
@@ -43,14 +43,13 @@ class RecordingGate implements SeatGate {
   private readonly records = new Map<string, string>();
   constructor(private readonly store: MessageStore) {}
   take(id: string, atIso: string): void { this.records.set(`${id}:${this.store.nonceOf(messageId(id))}`, atIso); }
-  async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
+  lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const at = this.records.get(`${id}:${this.store.nonceOf(id)}`);
-    return at === undefined ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: at, nonce: this.store.nonceOf(id) } };
+    return Promise.resolve(at === undefined ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: at, nonce: this.store.nonceOf(id) } });
   }
 }
-class RecordingHop implements LastHop {
-  async attempt(_message: SeatMessage): Promise<LastHopResult> { return { kind: "sent" }; }
-}
+/** The last hop: every attempt lands. */
+const landingHop: LastHop = { attempt: (): Promise<LastHopResult> => Promise.resolve({ kind: "sent" }) };
 
 describe("workspaces-ulss: a handover file written more than a day before a fresh launch does not widen what the launch re-delivers", () => {
   let db: Database.Database;
@@ -72,30 +71,31 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     launchOk = false;
     now = Date.now();
     const alive = new Set<string>();
+    const ok = { ok: true as const };
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
-      createSession: vi.fn(async (name: string) => { alive.add(name); return { ok: true as const }; }),
-      killSession: vi.fn(async (name: string): Promise<TmuxResult> => { alive.delete(name); return { ok: true }; }),
-      probeSession: vi.fn(async (name: string) => (alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
-      hasSession: vi.fn(async (name: string) => alive.has(name)),
-      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
-      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async (name: string) => (alive.has(name) ? [{ id: "%1", index: 0, cwd: seatDir, width: 80, height: 24, active: true }] : [])),
-      getPanePid: vi.fn(async () => 4242),
-      getPaneCommand: vi.fn(async () => "claude"),
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
+      createSession: vi.fn((name: string) => { alive.add(name); return Promise.resolve(ok); }),
+      killSession: vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); return Promise.resolve(ok); }),
+      probeSession: vi.fn((name: string) => Promise.resolve(alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
+      hasSession: vi.fn((name: string) => Promise.resolve(alive.has(name))),
+      startServer: vi.fn((): Promise<TmuxResult> => Promise.resolve(ok)),
+      listSessions: vi.fn(() => Promise.resolve([...alive].map((name) => ({ name, windows: 1, created: "", attached: false })))),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn((name: string) => Promise.resolve(alive.has(name) ? [{ id: "%1", index: 0, cwd: seatDir, width: 80, height: 24, active: true }] : [])),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+      sendText: vi.fn(() => Promise.resolve(ok)),
+      sendKeys: vi.fn(() => Promise.resolve(ok)),
+      setSessionOption: vi.fn(() => Promise.resolve(ok)),
     });
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async () => (launchOk
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: () => Promise.resolve(launchOk
         ? { ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }
         : { ok: false, error: "the harness did not start" }),
-      checkReady: async () => ({ ready: true }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     const relaunchChecks: RelaunchCheckPort = {
       leases: () => [],
@@ -103,9 +103,9 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     };
     service = new SeatLifecycleService({
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
-      listProcesses: async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude", startedAt: "Sat Jan  1 12:00:00 2000" }],
+      listProcesses: () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude", startedAt: "Sat Jan  1 12:00:00 2000" }]),
       nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
+      startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve() }),
       runtimeAdapters: { "claude-code": adapter },
       relaunchChecks,
     });
@@ -122,10 +122,10 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
 
     store = new MessageStore(db);
     gate = new RecordingGate(store);
-    const hop = new RecordingHop();
+    const hop = landingHop;
     pump = new MessagePump({
       store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) },
+      senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: "q" }) },
       clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });

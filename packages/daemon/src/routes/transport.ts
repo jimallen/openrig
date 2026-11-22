@@ -5,7 +5,9 @@ import { requireSenderIdentity, transportSenderSession } from "./require-sender-
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxHandler } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import { MessageStore } from "../domain/seat-messaging/message-store.js";
-import { sameRigSeats } from "../domain/seat-messaging/redelivery-cancel.js";
+import { seatsShareRig } from "../domain/seat-messaging/redelivery-cancel.js";
+import { findLatestSessionNameMatch } from "../domain/latest-session-name-match.js";
+import type Database from "better-sqlite3";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
@@ -49,6 +51,11 @@ export const UNATTRIBUTED_OPERATOR = "operator (no seat identity)";
 function operatorSeatName(c: { get: (key: never) => unknown }): string | null {
   const value = (c.get("settingsStore" as never) as SettingsStore | undefined)?.resolveOne("workspace.operator_seat_name").value;
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+/** workspaces-ulss: whether two seat names are seats of one rig, each by the session row its name resolves to (redelivery-cancel.ts). */
+function sameRigSeats(db: Database.Database, actor: string, seat: string): boolean {
+  return seatsShareRig(findLatestSessionNameMatch(db, actor)?.rig_id ?? null, findLatestSessionNameMatch(db, seat)?.rig_id ?? null);
 }
 
 /** `hosts` names other hosts for a cross-host send that states its origin (workspaces-o9o.16); without it, text rides as the sender wrote it. */
@@ -240,7 +247,7 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
   router.post("/cancel-redeliveries/:seat", async (c) => {
     const outbox = c.get("outboxHandler" as never) as OutboxHandler | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
-    const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
+    const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
