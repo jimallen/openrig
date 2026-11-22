@@ -141,6 +141,7 @@ import { createApp, createAppWithWebSocket } from "../../src/server.js";
 import fs from "node:fs";
 import { lexicalAgentFs } from "./lexical-agent-fs.js";
 import { openSettingsStore } from "../../src/adapters/node-settings-file.js";
+import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -374,6 +375,7 @@ export function createTestApp(
     ...opts?.adapters,
   };
   const podInstantiator = new PodRigInstantiator({
+    catalogGitReads: NODE_CATALOG_GIT_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
     tmuxAdapter: tmux,

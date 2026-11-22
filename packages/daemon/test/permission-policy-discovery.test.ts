@@ -10,6 +10,7 @@ import { createFullTestDb, createTestApp as createBaseTestApp } from "./helpers/
 import { SystemPreflight } from "../../cli/src/system-preflight.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const RIG_ROOT = existingRigRoot("policy-discovery");
 const ORIGINAL_RIG_ROOT = existingRigRoot("original-rig");
@@ -119,6 +120,7 @@ describe("Seam C permission-policy discovery", () => {
 
   it("surfaces an attached builtin ref with honest origin and bound posture", async () => {
     const result = await rigPreflight({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:yolo" }),
       rigRoot: RIG_ROOT,
       fsOps: fsOps(),
@@ -133,6 +135,7 @@ describe("Seam C permission-policy discovery", () => {
 
   it("surfaces the per-member custom override instead of the rig-level policy", async () => {
     const result = await rigPreflight({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:standard", memberPolicy: "policies/operator-full.md" }),
       rigRoot: RIG_ROOT,
       fsOps: fsOps(),
@@ -146,7 +149,7 @@ describe("Seam C permission-policy discovery", () => {
   });
 
   it("surfaces honest absence as the floor without errors or blocking", async () => {
-    const result = await rigPreflight({ rigSpecYaml: rigYaml(), rigRoot: RIG_ROOT, fsOps: fsOps() });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml(), rigRoot: RIG_ROOT, fsOps: fsOps() });
 
     expect(result.ready).toBe(true);
     expect(result.errors).toEqual([]);
@@ -551,6 +554,7 @@ describe("Seam C permission-policy discovery", () => {
     expect(JSON.stringify(systemResult)).not.toContain("permission_policy");
 
     const lifecycleResult = await rigPreflight({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:standard" }),
       rigRoot: RIG_ROOT,
       fsOps: fsOps(),
@@ -560,6 +564,7 @@ describe("Seam C permission-policy discovery", () => {
 
   it("rejects an invalid ref upstream and never misreports it as floor discovery", async () => {
     const invalid = await rigPreflight({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:missing" }),
       rigRoot: RIG_ROOT,
       fsOps: fsOps(),
@@ -570,6 +575,7 @@ describe("Seam C permission-policy discovery", () => {
     expect(policyLines(invalid.warnings)).toEqual([]);
 
     const valid = await rigPreflight({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:standard" }),
       rigRoot: RIG_ROOT,
       fsOps: fsOps(),

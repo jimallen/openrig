@@ -9,6 +9,7 @@ import { rigspecImportRoutes } from "../../src/routes/rigspec.js";
 import { BootstrapOrchestrator } from "../../src/domain/bootstrap-orchestrator.js";
 import { bootstrapRoutes } from "../../src/routes/bootstrap.js";
 import { lexicalAgentFs } from "../helpers/lexical-agent-fs.js";
+import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");
@@ -34,7 +35,7 @@ edges: []
 `;
 const fsOps = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") };
 // The production startup executor, through the same core used by rig up.
-const core = await rigPreflight({ rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
+const core = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
 // The production synchronous executor, through the real route.
 const app = new Hono();
 app.use("*", async (c, next) => {

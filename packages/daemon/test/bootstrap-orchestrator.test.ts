@@ -28,6 +28,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 
 /** The seat host bootstrap verifies is hc: `hc --version` on the PATH and a core that answers `hello` (injected, so no
@@ -667,7 +668,7 @@ edges: []
       db,
       deps: { fsOps: realFsOps() },
       resolveSkillsRoot,
-      catalogJudge: () => ({ catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT }),
+      catalogJudge: () => ({ catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogGitReads: NODE_CATALOG_GIT_READS }),
       instantiate: vi.fn(),
     };
     const orch = buildOrchestrator({ podInstantiator });

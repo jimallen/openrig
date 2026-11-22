@@ -9,6 +9,7 @@ import { rigPreflight, type RigPreflightInput } from "../src/domain/rigspec-pref
 import { parseAgentSpec, validateAgentSpec } from "../src/domain/agent-manifest.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const SPECS_ROOT = resolve(import.meta.dirname, "../specs");
 
@@ -260,6 +261,7 @@ describe("Starter specs", () => {
     for (const file of RIG_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
       const input: RigPreflightInput = {
+        catalogGitReads: NODE_CATALOG_GIT_READS,
         rigSpecYaml: yaml,
         rigRoot: dirname(join(SPECS_ROOT, file)),
         cwdOverride: existingRigRoot("workspace-project"),
@@ -292,6 +294,7 @@ describe("Starter specs", () => {
     for (const file of PROOF_RIG_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
       const input: RigPreflightInput = {
+        catalogGitReads: NODE_CATALOG_GIT_READS,
         rigSpecYaml: yaml,
         rigRoot: dirname(join(SPECS_ROOT, file)),
         cwdOverride: existingRigRoot("workspace-project"),

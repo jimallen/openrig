@@ -390,43 +390,18 @@ export function catalogRootRefusal(verdict: Extract<CatalogRootVerdict, { kind: 
   return { code: "catalog_root_unprotected", message: `${verdict.why}. ${CATALOG_ROOT_FIX}`, path: catalogRoot };
 }
 
-// workspaces-7c2: the git judgement is the domain core in skill-catalog-git-judge.ts, reading only through its ports. These two keep
-// their g9q call shapes; production passes the port (the census in skill-catalog-git-ports-census.test.ts fails on any src/ call that
-// does not), and only a caller that passes none, which today is a test, gets the fallback below.
+// The managed skill catalog's Git judgement is a domain core in skill-catalog-git-judge.ts. Every caller supplies the
+// CatalogGitReads outbound port; the node implementation lives in adapters/skill-catalog-git-reads.ts and is wired at composition roots.
 export { CATALOG_GIT_FIX, type CatalogGitDirs, type CatalogGitReads } from "./skill-catalog-git-judge.js";
 
-/**
- * TESTS ONLY (workspaces-7c2, CoS ruling A-scoped): the node reads a caller gets when it passes no CatalogGitReads. Production never
- * takes it: every src/ call site passes the adapter (src/adapters/skill-catalog-git-reads.ts), which the census row enforces. It is
- * the adapter's twin, kept here because the domain cannot import an adapter; removing it, and passing the adapter in every test,
- * is its own follow-up unit.
- */
-const TEST_ONLY_FALLBACK_CATALOG_GIT_READS: CatalogGitReads = {
-  gitDirectories: (catalogRoot) => {
-    try {
-      const stdout = execFileSync("git", ["-C", catalogRoot, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
-        { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, LC_ALL: "C" } });
-      return { kind: "answered", stdout };
-    } catch (err) {
-      const raw = (err as { stderr?: unknown }).stderr;
-      return { kind: "failed", stderr: typeof raw === "string" ? raw : "", message: (err as Error).message };
-    }
-  },
-  realpath: (p) => nodeFs.realpathSync(p),
-  hasEntry: (p) => { try { nodeFs.lstatSync(p); return true; } catch { return false; } },
-  listFolder: (p) => readdirSync(p),
-  readText: (p) => readFileSync(p, "utf8"),
-};
-
 /** Where the catalog's git directory is, as git itself resolves it (see catalogGitDirsWith). */
-export function catalogGitDirs(catalogRoot: string, reads: CatalogGitReads = TEST_ONLY_FALLBACK_CATALOG_GIT_READS): CatalogGitDirs {
+export function catalogGitDirs(catalogRoot: string, reads: CatalogGitReads): CatalogGitDirs {
   return catalogGitDirsWith(catalogRoot, reads);
 }
 
 /** Whether the catalog's git directory could be changed by another user (see catalogGitProblemWith). */
 export function catalogGitProblem(
-  catalogRoot: string, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string, dirs?: CatalogGitDirs,
-  reads: CatalogGitReads = TEST_ONLY_FALLBACK_CATALOG_GIT_READS,
+  catalogRoot: string, reads: CatalogGitReads, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string, dirs?: CatalogGitDirs,
 ): string | null {
   return catalogGitProblemWith(catalogRoot, io, reads, openrigHome, dirs ?? catalogGitDirsWith(catalogRoot, reads));
 }
@@ -446,8 +421,8 @@ export function resolveSkillLoadout(input: {
   rootVerdict?: CatalogRootVerdict;
   /** The git directory judgement a caller already decided for this run (workspaces-g9q; null: protected): honoured, never decided again. */
   gitProblem?: string | null;
-  /** The catalog git judgement's reads (workspaces-7c2): every production caller passes the adapter; absent, only in a test. */
-  catalogGitReads?: CatalogGitReads;
+  /** The catalog git judgement's outbound reads port; every caller supplies the node adapter or a test fake. */
+  catalogGitReads: CatalogGitReads;
 }): ResolveSkillLoadoutResult {
   // workspaces-n31: nothing is read from a catalog root another user could change, not even catalog.yaml; and a root decided absent is
   // never read in this run, even if one appears there afterwards.
@@ -457,7 +432,7 @@ export function resolveSkillLoadout(input: {
   // workspaces-g9q: nor from a catalog whose git directory another user could change: the reader runs git there. A root decided absent
   // is never read in this run (n31), so it has no git directory to judge.
   const gitUnprotected = absent ? null
-    : input.gitProblem !== undefined ? input.gitProblem : catalogGitProblem(input.catalogRoot, input.pathJudgeIo, input.openrigHome, undefined, input.catalogGitReads);
+    : input.gitProblem !== undefined ? input.gitProblem : catalogGitProblem(input.catalogRoot, input.catalogGitReads, input.pathJudgeIo, input.openrigHome);
   if (gitUnprotected) {
     return { ok: false, errors: [{ code: "catalog_git_unprotected", message: `${gitUnprotected}. ${CATALOG_GIT_FIX}`, path: input.catalogRoot }] };
   }

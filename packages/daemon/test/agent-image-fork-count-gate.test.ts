@@ -28,6 +28,7 @@ import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image
 import type { AgentImageEntry } from "../src/domain/agent-images/agent-image-types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -158,7 +159,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     // to /tmp/nonexistent — verifies call shape only.
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
-    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps,
@@ -194,7 +195,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const library = makeStubLibrary();
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
-    const inst = new PodRigInstantiator({ specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps,

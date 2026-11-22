@@ -252,6 +252,7 @@ import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agen
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 function mockFs(files: Record<string, string>): GuardedRigSpecFsOps {
   return lexicalAgentFs({
@@ -334,6 +335,7 @@ profiles:
         }],
       });
       const input: RigPreflightInput = {
+        catalogGitReads: NODE_CATALOG_GIT_READS,
         rigSpecYaml,
         rigRoot,
         fsOps: lexicalAgentFs({
@@ -370,7 +372,7 @@ profiles:
     const files: Record<string, string> = {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
-    const result = await rigPreflight({ rigSpecYaml: makeRigYaml(), rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: makeRigYaml(), rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
     expect(result.ready).toBe(true);
     expect(result.errors).toEqual([]);
   });
@@ -387,7 +389,7 @@ profiles:
         edges: [],
       }],
     });
-    const result = await rigPreflight({ rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("nonexistent") && e.includes("not found"))).toBe(true);
   });
@@ -405,7 +407,7 @@ profiles:
         edges: [],
       }],
     });
-    const result = await rigPreflight({ rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("broadens"))).toBe(true);
   });
@@ -422,7 +424,7 @@ profiles:
         edges: [],
       }],
     });
-    const result = await rigPreflight({ rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("unsupported runtime"))).toBe(true);
   });
@@ -442,7 +444,7 @@ profiles:
         edges: [],
       }],
     });
-    const result = await rigPreflight({ rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
     expect(result.ready, `preflight must accept runtime: stub; errors: ${JSON.stringify(result.errors)}`).toBe(true);
     expect(result.errors).toEqual([]);
   });
@@ -459,7 +461,7 @@ profiles:
         edges: [],
       }],
     });
-    const result = await rigPreflight({ rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
     expect(result.errors.filter((e) => e.includes("unsupported runtime"))).toEqual([]);
     expect(result.ready, `preflight must accept runtime: pda; errors: ${JSON.stringify(result.errors)}`).toBe(true);
   });
@@ -473,7 +475,7 @@ profiles:
     // Actually, cwd is required on RigSpecPodMember, so an empty cwd would fail schema validation.
     // Let's verify the schema catches it.
     const rigYaml = `version: "0.2"\nname: test-rig\npods:\n  - id: dev\n    label: Dev\n    members:\n      - id: impl\n        agent_ref: "local:agents/impl"\n        profile: default\n        runtime: claude-code\n    edges: []\nedges: []`;
-    const result = await rigPreflight({ rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("cwd"))).toBe(true);
   });
@@ -491,7 +493,7 @@ profiles:
     const files: Record<string, string> = {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
-    const result = await rigPreflight({ rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: rigYaml, rigRoot: RIG_ROOT, fsOps: mockFs(files) });
     expect(result.ready).toBe(false);
     // Per-component errors for pod, member, and rig name
     expect(result.errors.some((e) => e.includes("pod name") && e.includes("dev 1") && e.includes(" "))).toBe(true);
@@ -504,7 +506,7 @@ profiles:
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: `name: impl\nversion: "1.0.0"\nimports:\n  - ref: local:../lib\nresources:\n  skills:\n    - id: shared\n      path: skills/shared\nprofiles:\n  default:\n    uses:\n      skills: [shared]`,
       [`${RIG_ROOT}/agents/lib/agent.yaml`]: `name: lib\nversion: "1.0.0"\nresources:\n  skills:\n    - id: shared\n      path: skills/shared\nprofiles: {}`,
     };
-    const result = await rigPreflight({ rigSpecYaml: makeRigYaml(), rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: makeRigYaml(), rigRoot: RIG_ROOT, cwdOverride: EXISTING_CWD, fsOps: mockFs(files) });
     expect(result.ready).toBe(true);
     expect(result.warnings.some((w) => w.includes("collision"))).toBe(true);
   });
@@ -514,7 +516,7 @@ profiles:
     const files: Record<string, string> = {
       [`${builtinRoot}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
-    const result = await rigPreflight({ rigSpecYaml: makeRigYaml(), rigRoot: builtinRoot, fsOps: mockFs(files) });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: makeRigYaml(), rigRoot: builtinRoot, fsOps: mockFs(files) });
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("inside the OpenRig installation"))).toBe(true);
     expect(result.errors.some((e) => e.includes("--cwd"))).toBe(true);
@@ -526,6 +528,7 @@ profiles:
       [`${builtinRoot}/agents/impl/agent.yaml`]: validAgentYaml("impl"),
     };
     const result = await rigPreflight({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       rigSpecYaml: makeRigYaml(),
       rigRoot: builtinRoot,
       cwdOverride: EXISTING_CWD,

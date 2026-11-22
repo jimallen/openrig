@@ -1,6 +1,7 @@
 // workspaces-7c2 (CoS ruling A-scoped): production reaches git and the tree for the catalog git judgement only through the
-// CatalogGitReads port, wired with the adapter at startup.ts and in the CLI. The domain keeps one optional fallback, for tests only
-// (TEST_ONLY_FALLBACK_CATALOG_GIT_READS in skill-catalog.ts), so this census is what keeps production on the port. It reads the syntax
+// CatalogGitReads port, wired with the adapter at startup.ts and in the CLI. Since workspaces-jda9 the port is required by every
+// guarded function and context (the type checker enforces it) and the domain has no fallback, so this census keeps what the types
+// cannot: that the composition roots name the adapter, and that no guarded function is aliased away from its direct call. It reads the syntax
 // tree (helpers/catalog-git-port-census.ts): the threat line is ordinary code that forgets or loses the port (a missing property,
 // a comment in its place, an alias, a spread that does not carry it); deliberate evasion of the census is out of scope.
 // verify-sec's FAIL at 529d143fe: the first census matched raw text, so a comment passed and an alias went unseen. Its FAIL at
@@ -11,7 +12,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { funnelCarries, portCensus } from "./helpers/catalog-git-port-census.js";
+import { funnelCarries, portCensus, portDeclarations } from "./helpers/catalog-git-port-census.js";
 
 const PACKAGES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ROOTS = [path.join(PACKAGES, "daemon", "src"), path.join(PACKAGES, "cli", "src")];
@@ -54,9 +55,42 @@ describe("the catalog git judgement's port reaches every production call (worksp
     expect(funnelCarries("class P { catalogJudge() { return { openrigHome: this.deps.openrigHome }; } }")).toBe(false);
   });
 
-  it("the test-only fallback is named nowhere in production but where the domain declares it", () => {
-    const naming = files.filter((f) => readFileSync(f, "utf8").includes("TEST_ONLY_FALLBACK_CATALOG_GIT_READS"));
-    expect(naming.map((f) => path.relative(PACKAGES, f))).toEqual(["daemon/src/domain/skill-catalog.ts"]);
+  it("no test-only fallback remains in the production source tree", () => {
+    const fallback = files.filter((f) => readFileSync(f, "utf8").includes("TEST_ONLY_FALLBACK_CATALOG_GIT_READS"));
+    expect(fallback).toEqual([]);
+  });
+});
+
+// workspaces-jda9: the domain's fallback is gone, so a guarded function or context that took the port as optional would hand a caller
+// that omits it an undefined port (a TypeError at the first git read). The port is required wherever it is declared; nothing else in
+// the tests would notice it made optional again, because every caller passes it.
+describe("the port is required wherever the domain declares it (workspaces-jda9)", () => {
+  const declared = portDeclarations(files.map((f) => ({ name: path.relative(PACKAGES, f), text: readFileSync(f, "utf8") })));
+  const where = (d: { file: string; kind: string; in: string }) => `${d.file} ${d.kind} of ${d.in}`;
+  const declares = (text: string) => portDeclarations([{ name: "fixture.ts", text }]).map((d) => `${d.kind} of ${d.in}: ${d.optional ? "optional" : "required"}`);
+
+  it("population: every guarded function and context declares the port", () => {
+    const names = new Set(declared.map(where));
+    for (const known of [
+      "daemon/src/domain/skill-catalog.ts param of catalogGitDirs", "daemon/src/domain/skill-catalog.ts param of catalogGitProblem",
+      "daemon/src/domain/skill-catalog.ts property of resolveSkillLoadout", "daemon/src/domain/host-readiness.ts param of judgeCatalogGit",
+      "daemon/src/domain/host-readiness.ts property of HostReadinessService", "daemon/src/domain/profile-resolver.ts property of ResolutionContext",
+      "daemon/src/domain/rigspec-instantiator.ts property of PodInstantiatorDeps", "daemon/src/domain/rigspec-instantiator.ts property of catalogJudge",
+      "daemon/src/domain/rigspec-preflight.ts property of RigPreflightInput", "daemon/src/domain/rigspec-preflight.ts property of PreflightSpecContext",
+    ]) expect(names, known).toContain(known);
+  });
+
+  it("none is optional or defaulted", () => {
+    expect(declared.filter((d) => d.optional).map((d) => `${where(d)}:${d.line}`)).toEqual([]);
+  });
+
+  it("fixtures: a `?`, a default value or an optional parameter is optional; the plain form is required", () => {
+    expect(declares("interface C { catalogGitReads?: CatalogGitReads }")).toEqual(["property of C: optional"]);
+    expect(declares("interface C { catalogGitReads: CatalogGitReads }")).toEqual(["property of C: required"]);
+    expect(declares("function f(root: string, reads: CatalogGitReads = fallback) {}")).toEqual(["param of f: optional"]);
+    expect(declares("function f(root: string, reads?: CatalogGitReads) {}")).toEqual(["param of f: optional"]);
+    expect(declares("function f(root: string, reads: CatalogGitReads) {}")).toEqual(["param of f: required"]);
+    expect(declares("class P { constructor(private deps: { catalogGitReads?: CatalogGitReads }) {} }")).toEqual(["property of P: optional"]);
   });
 });
 
@@ -70,7 +104,7 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
   it("a comment, or a string, naming catalogGitReads carries nothing", () => {
     expect(whys("resolveSkillLoadout({ catalogRoot /* catalogGitReads */ });")).toHaveLength(1);
     expect(whys("resolveSkillLoadout({ catalogRoot, note: \"catalogGitReads\" });")).toHaveLength(1);
-    expect(whys("catalogGitProblem(root, io, home, dirs /* , catalogGitReads */);")).toEqual(["catalogGitProblem: no argument at position 4, where the port goes"]);
+    expect(whys("catalogGitProblem(root /* , catalogGitReads */);")).toEqual(["catalogGitProblem: no argument at position 1, where the port goes"]);
   });
 
   it("the property with a value that is not a port reference carries nothing", () => {

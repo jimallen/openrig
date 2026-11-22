@@ -23,6 +23,7 @@ import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const skill = (id: string) => `---\nname: ${id}\ndescription: A portable test skill\n---\n\nRead references/example.md and run scripts/helper.sh.\n`;
 const rigYaml = `version: "0.2"
@@ -142,7 +143,7 @@ describe("bundle-local skills", () => {
     const adapters: RuntimeAdapter[] = [new ClaudeCodeAdapter({ tmux, fsOps }), new CodexRuntimeAdapter({ tmux, fsOps }), pi];
     for (const adapter of adapters) {
       const member = { ...rig.pods[0]!.members[0]!, runtime: adapter.runtime, cwd };
-      const result = resolveNodeConfig({ baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+      const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
         profileName: "default", member, pod: rig.pods[0]!, rig, specRoot: installed, homedir: path.join(root, "home"), catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       if (!result.ok) throw new Error(result.errors.join("; "));
@@ -211,12 +212,12 @@ describe("bundle-local skills", () => {
           : path.join(cwd, adapter.runtime === "codex" ? ".agents" : ".claude", "skills", id, "SKILL.md");
         // Exercise an already-owned catalog projection, not just an empty workspace.
         if (kind !== "no-catalog" && adapter.runtime !== "pi") {
-          const old = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, topologySkills: ["portable"], projectRoot: cwd });
+          const old = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, topologySkills: ["portable"], projectRoot: cwd });
           if (!old.ok) throw new Error(JSON.stringify(old));
           expect(reconcileSkillLoadout({ loadout: old.loadout, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true }).ok).toBe(true);
         }
         for (let repeat = 0; repeat < 2; repeat++) {
-          const result = resolveNodeConfig({ baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+          const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
             profileName: "default", member: { ...rig.pods[0]!.members[0]!, runtime: adapter.runtime, cwd }, pod: rig.pods[0]!, rig,
             specRoot: installed, homedir: path.join(root, "home"), catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog });
           expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -261,7 +262,7 @@ describe("bundle-local skills", () => {
       expect(resolved.ok).toBe(true);
       if (!resolved.ok) throw new Error(JSON.stringify(resolved));
       const rig = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml) as Record<string, unknown>);
-      const result = resolveNodeConfig({ baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+      const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
         profileName: "default", member: rig.pods[0]!.members[0]!, pod: rig.pods[0]!, rig, specRoot, homedir: path.join(root, "home") });
       expect(result.ok, JSON.stringify(result)).toBe(true);
       if (!result.ok) throw new Error(result.errors.join("; "));
@@ -316,7 +317,7 @@ describe("bundle-local skills", () => {
       const resolved = resolveAgentRef(viaProfile ? "local:agents/worker" : "local:agents/plain", specRoot, fsOps);
       if (!resolved.ok) throw new Error(JSON.stringify(resolved));
       const member = { ...rig.pods[0]!.members[0]!, runtime: adapter.runtime, cwd };
-      const result = resolveNodeConfig({ baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+      const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
         profileName: "default", member, pod: rig.pods[0]!, rig, specRoot, homedir: path.join(root, "home"), catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog,
         systemSkills: viaProfile ? ["clean"] : ["clean", "edited"] });
       expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -356,7 +357,7 @@ describe("bundle-local skills", () => {
       if (!resolved.ok) throw new Error(JSON.stringify(resolved));
       const rig = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml) as Record<string, unknown>);
       const member = { ...rig.pods[0]!.members[0]!, runtime: "codex", cwd };
-      const result = resolveNodeConfig({ baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+      const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
         profileName: "default", member, pod: rig.pods[0]!, rig, specRoot, homedir: path.join(root, "home"), catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog,
         systemSkills: ["clean"] });
       expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -383,7 +384,7 @@ describe("bundle-local skills", () => {
     if (!resolved.ok) throw new Error(JSON.stringify(resolved));
     const rig = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml) as Record<string, unknown>);
     const member = { ...rig.pods[0]!.members[0]!, runtime: "codex", cwd };
-    const result = resolveNodeConfig({ baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+    const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
       profileName: "default", member, pod: rig.pods[0]!, rig, specRoot, homedir: path.join(root, "home"), catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRoot: catalog,
       systemSkills: [] });
     expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -430,7 +431,7 @@ describe("bundle-local skills", () => {
     expect(resolved.ok).toBe(true);
     if (!resolved.ok) throw new Error(JSON.stringify(resolved));
     const rig = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml) as Record<string, unknown>);
-    const result = resolveNodeConfig({ baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
+    const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
       profileName: "default", member: rig.pods[0]!.members[0]!, pod: rig.pods[0]!, rig, specRoot, homedir: path.join(root, "home") });
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("missing skill was accepted");

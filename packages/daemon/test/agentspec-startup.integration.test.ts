@@ -14,6 +14,7 @@ import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "../src/do
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { StartupAction } from "../src/domain/types.js";
 import { deriveOriented } from "../src/domain/startup-proof.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -109,6 +110,7 @@ describe("AgentSpec startup integration", () => {
 
     // 4. Resolve node config (profile + precedence)
     const configResult = resolveNodeConfig({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       baseSpec: resolveResult.resolved,
       importedSpecs: resolveResult.imports,
       collisions: resolveResult.collisions,
@@ -249,6 +251,7 @@ profiles: {}
     if (!resolveResult.ok) return;
 
     const configResult = resolveNodeConfig({
+      catalogGitReads: NODE_CATALOG_GIT_READS,
       baseSpec: resolveResult.resolved,
       importedSpecs: resolveResult.imports,
       collisions: resolveResult.collisions,

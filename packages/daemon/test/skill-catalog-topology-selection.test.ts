@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -33,7 +34,7 @@ describe("workspaces-o9o.30: the reconcile dry run's topology selection", () => 
   it("is the reconciling owner's own recorded row, not another owner's in the same cwd, and writes nothing", () => {
     const f = catalogWith(["alpha", "beta", "gamma", "shared"]);
     const reconcile = (owner: string, topologySkills: string[], apply: boolean) => {
-      const resolved = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills });
+      const resolved = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills });
       if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
       return reconcileSkillLoadout({ loadout: resolved.loadout, runtime: "claude-code", cwd: f.cwd, topologyOwner: owner, apply });
     };
@@ -51,7 +52,7 @@ describe("workspaces-o9o.30: the reconcile dry run's topology selection", () => 
 
   it("is empty for an owner the manifest has never recorded", () => {
     const f = catalogWith(["alpha"]);
-    const resolved = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: ["alpha"] });
+    const resolved = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: ["alpha"] });
     if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
 
     const dry = reconcileSkillLoadout({ loadout: resolved.loadout, runtime: "codex", cwd: f.cwd, topologyOwner: "new@rig", apply: false });

@@ -169,8 +169,8 @@ export interface RigPreflightInput {
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
-  /** The catalog git judgement's reads (workspaces-7c2): the daemon passes the adapter; absent, only in a test. */
-  catalogGitReads?: CatalogGitReads;
+  /** Required outbound port for the catalog git judgement. */
+  catalogGitReads: CatalogGitReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
   systemSkills?: string[];
@@ -203,8 +203,8 @@ export interface PreflightSpecContext {
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
-  /** The catalog git judgement's reads (workspaces-7c2): the daemon passes the adapter; absent, only in a test. */
-  catalogGitReads?: CatalogGitReads;
+  /** Required outbound port for the catalog git judgement. */
+  catalogGitReads: CatalogGitReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
   systemSkills?: string[];
@@ -337,7 +337,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
     ...(input.mcpTrustIo ? { mcpTrustIo: input.mcpTrustIo } : {}),
     skillsRoot: input.skillsRoot,
     ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}),
-    ...(input.catalogGitReads ? { catalogGitReads: input.catalogGitReads } : {}),
+    catalogGitReads: input.catalogGitReads,
     ...(input.openrigHome !== undefined ? { openrigHome: input.openrigHome } : {}),
     rigNameOverride: input.rigNameOverride,
     inheritedPermissionPolicy: input.inheritedPermissionPolicy,
@@ -442,7 +442,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         cwdOverride: preflightCtx.cwdOverride,
         skillsRoot: preflightCtx.skillsRoot,
         ...(preflightCtx.catalogPathJudgeIo ? { catalogPathJudgeIo: preflightCtx.catalogPathJudgeIo } : {}),
-        ...(preflightCtx.catalogGitReads ? { catalogGitReads: preflightCtx.catalogGitReads } : {}),
+        catalogGitReads: preflightCtx.catalogGitReads,
         ...(preflightCtx.openrigHome !== undefined ? { openrigHome: preflightCtx.openrigHome } : {}),
         systemSkills: preflightCtx.systemSkills,
         systemWorldError: preflightCtx.systemWorldError,

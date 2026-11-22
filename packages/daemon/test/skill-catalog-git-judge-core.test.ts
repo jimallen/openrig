@@ -127,7 +127,7 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
   describe("whether another user could change it: the tree, judged", () => {
     it("control: a protected git directory is no problem, and every listing went through the port", () => {
       const w = world(repoTree(), ANSWERED);
-      expect(catalogGitProblem(CATALOG, w.io, undefined, undefined, w.reads)).toBeNull();
+      expect(catalogGitProblem(CATALOG, w.reads, w.io, undefined, undefined)).toBeNull();
       expect(w.seen).toContain(`git ${CATALOG}`);
       expect(w.seen).toContain("reads.listFolder /fake-7c2/repo/.git/objects/ab");
       expect(w.seen).toContain("reads.readText /fake-7c2/repo/.git/objects/info/alternates");
@@ -135,15 +135,15 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
 
     it("a file deep in the object store writable by its group is named", () => {
       const w = world(repoTree({ "/fake-7c2/repo/.git/objects/ab/cdef": { kind: "file", mode: 0o664 } }), ANSWERED);
-      expect(catalogGitProblem(CATALOG, w.io, undefined, REPOSITORY, w.reads))
+      expect(catalogGitProblem(CATALOG, w.reads, w.io, undefined, REPOSITORY))
         .toBe(`the managed skill catalog's git directory ${GIT_DIR} is not protected: /fake-7c2/repo/.git/objects/ab/cdef is writable by group or others`);
     });
 
     it("an entry owned by another user, and a link, are each named", () => {
       const owned = world(repoTree({ "/fake-7c2/repo/.git/HEAD": { kind: "file", uid: OTHER } }), ANSWERED);
-      expect(catalogGitProblem(CATALOG, owned.io, undefined, REPOSITORY, owned.reads)).toContain(`/fake-7c2/repo/.git/HEAD is owned by uid ${OTHER}`);
+      expect(catalogGitProblem(CATALOG, owned.reads, owned.io, undefined, REPOSITORY)).toContain(`/fake-7c2/repo/.git/HEAD is owned by uid ${OTHER}`);
       const linked = world(repoTree({ "/fake-7c2/repo/.git/hooks": { kind: "link" } }), ANSWERED);
-      expect(catalogGitProblem(CATALOG, linked.io, undefined, REPOSITORY, linked.reads)).toContain("/fake-7c2/repo/.git/hooks is a link");
+      expect(catalogGitProblem(CATALOG, linked.reads, linked.io, undefined, REPOSITORY)).toContain("/fake-7c2/repo/.git/hooks is a link");
     });
 
     it("a store borrowed through objects/info/alternates is judged too", () => {
@@ -154,7 +154,7 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
         "/fake-7c2/lender/objects": { kind: "dir" },
         "/fake-7c2/lender/objects/pack": { kind: "dir", mode: 0o757 },
       }), ANSWERED);
-      expect(catalogGitProblem(CATALOG, w.io, undefined, REPOSITORY, w.reads)).toBe(
+      expect(catalogGitProblem(CATALOG, w.reads, w.io, undefined, REPOSITORY)).toBe(
         "an object store the managed skill catalog's repository borrows (objects/info/alternates) /fake-7c2/lender/objects is not protected:"
         + " /fake-7c2/lender/objects/pack is writable by group or others");
     });
@@ -162,24 +162,24 @@ describe("the catalog git judgement reads only through its ports (workspaces-7c2
     it("inside the OpenRig home the git directory's own tree is waived, but a store outside it that it borrows is judged (verify-sec2 F3)", () => {
       const home = "/fake-7c2/repo";
       const waived = world(repoTree({ "/fake-7c2/repo/.git/objects/ab/cdef": { kind: "file", mode: 0o666 } }), ANSWERED);
-      expect(catalogGitProblem(CATALOG, waived.io, home, REPOSITORY, waived.reads)).toBeNull();
+      expect(catalogGitProblem(CATALOG, waived.reads, waived.io, home, REPOSITORY)).toBeNull();
       const borrowed = world(repoTree({
         "/fake-7c2/repo/.git/objects/info": { kind: "dir" },
         "/fake-7c2/repo/.git/objects/info/alternates": { kind: "file", text: "/fake-7c2/lender/objects\n" },
         "/fake-7c2/lender": { kind: "dir" },
         "/fake-7c2/lender/objects": { kind: "dir", mode: 0o775 },
       }), ANSWERED);
-      expect(catalogGitProblem(CATALOG, borrowed.io, home, REPOSITORY, borrowed.reads)).toContain("/fake-7c2/lender/objects is writable by group or others");
+      expect(catalogGitProblem(CATALOG, borrowed.reads, borrowed.io, home, REPOSITORY)).toContain("/fake-7c2/lender/objects is writable by group or others");
     });
 
     it("a repository git could not resolve is a problem; one git says does not exist is not", () => {
       const unresolved = world(repoTree(), { kind: "failed", stderr: "fatal: bad config line 7\n", message: "Command failed" });
-      expect(catalogGitProblem(CATALOG, unresolved.io, undefined, undefined, unresolved.reads))
+      expect(catalogGitProblem(CATALOG, unresolved.reads, unresolved.io, undefined, undefined))
         .toBe(`the managed skill catalog root ${CATALOG} is in a git repository git could not resolve (fatal: bad config line 7), so it cannot be judged`);
       const tree = repoTree();
       delete tree[GIT_DIR];
       const none = world(tree, { kind: "failed", stderr: "fatal: not a git repository\n", message: "Command failed" });
-      expect(catalogGitProblem(CATALOG, none.io, undefined, undefined, none.reads)).toBeNull();
+      expect(catalogGitProblem(CATALOG, none.reads, none.io, undefined, undefined)).toBeNull();
     });
   });
 });

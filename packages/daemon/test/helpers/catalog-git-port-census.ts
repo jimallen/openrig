@@ -19,9 +19,9 @@ export const GUARDED: Record<string, Carry> = {
   resolveNodeConfig: { at: 0, shape: "object" },
   rigPreflight: { at: 0, shape: "object" },
   preflightValidatedSpec: { at: 1, shape: "object" },
-  catalogGitProblem: { at: 4, shape: "positional" },
+  catalogGitProblem: { at: 1, shape: "positional" },
   catalogGitDirs: { at: 1, shape: "positional" },
-  judgeCatalogGit: { at: 3, shape: "positional" },
+  judgeCatalogGit: { at: 2, shape: "positional" },
   PodRigInstantiator: { at: 0, shape: "object", construction: true, adapterByName: true },
   HostReadinessService: { at: 0, shape: "object", construction: true, adapterByName: true },
 };
@@ -155,4 +155,35 @@ export function funnelCarries(text: string): boolean {
   };
   visit(sf);
   return ok;
+}
+
+/** workspaces-jda9: one declaration of the port: a property or a parameter whose type is CatalogGitReads, where it is declared
+ *  (the nearest named interface, function, class or method) and whether it may be left out (a `?`, or a default value). */
+export interface PortDeclaration { file: string; line: number; kind: "property" | "param"; in: string; optional: boolean }
+
+export function portDeclarations(sources: ReadonlyArray<{ name: string; text: string }>): PortDeclaration[] {
+  const found: PortDeclaration[] = [];
+  const enclosing = (n: ts.Node, sf: ts.SourceFile): string => {
+    for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
+      if (ts.isConstructorDeclaration(p)) continue;                 // a constructor's deps are the class's
+      if ((ts.isInterfaceDeclaration(p) || ts.isFunctionDeclaration(p) || ts.isClassDeclaration(p) || ts.isMethodDeclaration(p) || ts.isTypeAliasDeclaration(p)) && p.name) return p.name.getText(sf);
+    }
+    return "(file)";
+  };
+  for (const { name, text } of sources) {
+    if (!/catalogGitReads|CatalogGitReads/.test(text)) continue;
+    const sf = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+    const line = (n: ts.Node) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
+    const visit = (n: ts.Node): void => {
+      if (ts.isPropertySignature(n) && n.name.getText(sf) === "catalogGitReads") {
+        found.push({ file: name, line: line(n), kind: "property", in: enclosing(n, sf), optional: n.questionToken !== undefined });
+      }
+      if (ts.isParameter(n) && /^(reads|catalogGitReads)$/.test(n.name.getText(sf)) && n.type && /CatalogGitReads/.test(n.type.getText(sf))) {
+        found.push({ file: name, line: line(n), kind: "param", in: enclosing(n, sf), optional: n.questionToken !== undefined || n.initializer !== undefined });
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+  }
+  return found;
 }

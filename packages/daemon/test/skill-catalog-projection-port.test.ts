@@ -11,6 +11,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { projectionFileOpsFrom, reconcileSkillLoadout, resolveSkillLoadout, type ProjectionFileOps } from "../src/domain/skill-catalog.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -42,7 +43,7 @@ function fixture(ids: string[]) {
   git(root, "add", ".");
   git(root, "commit", "-qm", "fixture");
   const loadout = (selected: string[]) => {
-    const r = resolveSkillLoadout({ pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: selected });
+    const r = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: selected });
     if (!r.ok) throw new Error("fixture: the loadout did not resolve");
     return r.loadout;
   };

@@ -17,6 +17,7 @@ import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { AgentSpec } from "../src/domain/types.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const PLUGIN_ROOT = nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 
@@ -67,6 +68,7 @@ function resolveLean(cwd: string, runtime: "claude-code" | "codex", include: str
     profiles: { default: { uses: { skills: [], guidance: [], subagents: [], plugins: ["openrig-core"], runtimeResources: [], pluginSkills: { "openrig-core": include } } } },
   };
   return resolveNodeConfig({
+    catalogGitReads: NODE_CATALOG_GIT_READS,
     baseSpec: { spec, sourcePath: cwd, hash: "h" }, importedSpecs: [], collisions: [], profileName: "default",
     member: { id: "impl", agentRef: "local:agents/lean", profile: "default", runtime, cwd },
     pod: { id: "build", label: "Build", members: [], edges: [] },

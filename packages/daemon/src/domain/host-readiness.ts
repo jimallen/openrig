@@ -291,8 +291,8 @@ export function judgeCatalogRoot(root: string, io: PathJudgeIo, openrigHome?: st
  * directory, its common directory, every object store it borrows, and the folders above each, owned by you or root and not writable by
  * group or others, with no link inside. A root that does not exist, or is not in a repository, has no git directory to judge.
  */
-// workspaces-7c2: `catalogGitReads` is the catalog git judgement's port; the daemon passes the adapter (startup.ts). Absent, only in a test.
-export function judgeCatalogGit(root: string, io: PathJudgeIo, openrigHome?: string, catalogGitReads?: CatalogGitReads): HostReadinessRow {
+// workspaces-7c2/jda9: `catalogGitReads` is the required outbound port; the composition root passes the node adapter.
+export function judgeCatalogGit(root: string, io: PathJudgeIo, catalogGitReads: CatalogGitReads, openrigHome?: string): HostReadinessRow {
   const name = "skill_catalog_git";
   let exists = true;
   try { io.realpath(root); } catch { exists = false; }
@@ -300,7 +300,7 @@ export function judgeCatalogGit(root: string, io: PathJudgeIo, openrigHome?: str
   const dirs = catalogGitDirs(root, catalogGitReads);
   if (dirs.kind === "none") return { name, status: "pass", message: `The managed skill catalog root ${root} is not in a git repository, so it has no git directory to judge (a skill loadout refuses it on that ground).` };
   // An unresolved repository is a problem too (verify-sec2 F2): catalogGitProblem names it, so only a judged repository passes.
-  const problem = catalogGitProblem(root, io, openrigHome, dirs, catalogGitReads);
+  const problem = catalogGitProblem(root, catalogGitReads, io, openrigHome, dirs);
   if (problem || dirs.kind !== "repository") {
     return {
       name,
@@ -364,8 +364,8 @@ export class HostReadinessService {
       openrigHome?: string;
       /** The path judge's filesystem reads (the startup adapter passes the real ones). */
       pathJudgeIo: PathJudgeIo;
-      /** The catalog git judgement's reads (workspaces-7c2): the startup adapter passes the real ones. */
-      catalogGitReads?: CatalogGitReads;
+      /** Required outbound port for the catalog git judgement; startup passes the node adapter. */
+      catalogGitReads: CatalogGitReads;
       homeDir: string;
       /** The one runtime probe (adapters/seat-runtime-probe.ts) on a given seat PATH, and on the daemon's own PATH. */
       seatRuntimeProbeOn: (path: string) => SeatRuntimeProbe;
@@ -394,7 +394,7 @@ export class HostReadinessService {
     rows.push(judgeSpecRoots(this.deps.specSourceTrust, this.deps.pathJudgeIo));
     if (this.deps.catalogRoot) {
       rows.push(judgeCatalogRoot(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.openrigHome));
-      rows.push(judgeCatalogGit(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.openrigHome, this.deps.catalogGitReads));
+      rows.push(judgeCatalogGit(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.catalogGitReads, this.deps.openrigHome));
     }
     return { rows };
   }

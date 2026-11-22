@@ -22,10 +22,9 @@ function scratch(): string {
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync("git", ["-c", "core.hooksPath=/dev/null", "-C", cwd, ...args], { encoding: "utf8" }).trim();
 
-/** The fallback, reached the only way it can be: catalogGitDirs with no reads, compared with the adapter through the same core. */
+/** The adapter, through the core (workspaces-jda9: the test-only fallback it was once compared with is gone). */
 const contracts: Array<[string, (root: string) => ReturnType<typeof catalogGitDirs>]> = [
   ["the adapter", (root) => catalogGitDirs(root, NODE_CATALOG_GIT_READS)],
-  ["the test-only fallback", (root) => catalogGitDirs(root)],
 ];
 
 describe("the catalog git reads adapter answers as git and the file system do (workspaces-7c2)", () => {

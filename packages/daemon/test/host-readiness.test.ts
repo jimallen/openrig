@@ -18,6 +18,7 @@ import {
 } from "../src/domain/host-readiness.js";
 import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { hostReadinessRoutes } from "../src/routes/host-readiness.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const ME = 4242;
 const N = "0123456789abcdef0123456789abcdef";
@@ -251,7 +252,7 @@ describe("the skill catalog root (workspaces-n31): judged by the rule a skill lo
   });
 
   it("the service adds the row after the spec folders when it is given the configured root", async () => {
-    const service = new HostReadinessService({ terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h",
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h",
       ...probes(), pathJudgeIo: judgeIo({ "/srv/skills": { mode: 0o777 } }), catalogRoot: () => "/srv/skills" });
     const { rows } = await service.report({ seatShell: false, runtimes: null });
     // skill_catalog_git fails here: the judge is shown /srv/skills, but git cannot enter a folder that is not on disk, and a git error
@@ -313,7 +314,7 @@ describe("the probe service", () => {
     const files = new Map<string, string>();
     const io = fakeIo(files);
     const terminal = fakeTerminal();
-    const service = new HostReadinessService({ terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 1000, finishMs: 1000, ...probes() });
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 1000, finishMs: 1000, ...probes() });
     const outcome = await service.probeSeatShell();
     expect(outcome).toMatchObject({ kind: "did_not_run", shell: "/bin/zsh", paneTail: "[Y/n] [redacted]" });
     expect(io.redacted).toEqual(["[Y/n] SECRET"]);
@@ -330,7 +331,7 @@ describe("the probe service", () => {
       files.set("/r/1/facts", `OPENRIG-DOCTOR-BEGIN ${N}\nshell\t/bin/zsh\npath\t/seat-shell-path\nruntime\tpi\t/seat/pi\t\nOPENRIG-DOCTOR-END ${N}\n`);
     });
     const probe = probes();
-    const service = new HostReadinessService({ terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", ...probe });
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", ...probe });
     const { rows } = await service.report({ seatShell: true, runtimes: ["pi"] });
     expect(rows.map((r) => [r.name, r.status])).toEqual([["seat_shell", "pass"], ["seat_runtime_pi", "warn"], ["spec_source_folders", "pass"]]);
     expect(probe.seatRuntimeProbeOn).toHaveBeenCalledWith("/seat-shell-path");
@@ -343,14 +344,14 @@ describe("the probe service", () => {
       files.set("/r/1/started", "");
       files.set("/r/1/facts", `OPENRIG-DOCTOR-BEGIN ${N}\npath\t/p\nruntime\tclaude\talias claude='claude --x'\t\nOPENRIG-DOCTOR-END ${N}\n`);
     });
-    const service = new HostReadinessService({ terminal, io: fakeIo(files), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal, io: fakeIo(files), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
     const { rows } = await service.report({ seatShell: true, runtimes: ["claude-code"] });
     expect(rows.find((r) => r.name === "seat_runtime_claude_code")).toMatchObject({ status: "pass", message: "A seat's login shell runs claude as alias claude='claude --x'." });
   });
 
   it("does not run the runtime comparison when the shell did not run", async () => {
     const probe = probes();
-    const service = new HostReadinessService({ terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 400, ...probe });
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 400, ...probe });
     const { rows } = await service.report({ seatShell: true, runtimes: null });
     expect(rows.map((r) => [r.name, r.status])).toEqual([["seat_shell", "fail"], ["seat_runtimes", "skipped"], ["spec_source_folders", "pass"]]);
     expect(probe.seatRuntimeProbeOn).not.toHaveBeenCalled();
@@ -362,9 +363,9 @@ describe("the probe service", () => {
       files.set("/r/1/started", "");
       files.set("/r/1/facts", `OPENRIG-DOCTOR-BEGIN ${N}\npath\t/from/the/terminal\nOPENRIG-DOCTOR-END ${N}\n`);
     });
-    const ran = new HostReadinessService({ terminal, io: fakeIo(files), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
+    const ran = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal, io: fakeIo(files), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
     expect(await ran.seatPath()).toBe("/from/the/terminal");
-    const stuck = new HostReadinessService({ terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 400, ...probes() });
+    const stuck = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal: fakeTerminal(), io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 400, ...probes() });
     await expect(stuck.seatPath()).rejects.toThrow(/did not run a typed command/);
   });
 
@@ -374,7 +375,7 @@ describe("the probe service", () => {
     const terminal = { ...fakeTerminal(), createProbeSession: async (name: string) => { names.push(name); return { ok: true as const }; } };
     // One shared fake clock: both probes start at the same instant (the sleeps advance it, so each times out).
     const io = { ...fakeIo(new Map()), nonce: () => (++n).toString(16).padStart(32, "0") };
-    const service = new HostReadinessService({ terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 1, ...probes() });
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 1, ...probes() });
     await Promise.all([service.probeSeatShell(), service.probeSeatShell()]);
     expect(names).toHaveLength(2);
     expect(new Set(names).size).toBe(2);
@@ -382,7 +383,7 @@ describe("the probe service", () => {
 
   it("is unavailable, and types nothing, when no probe terminal can be made", async () => {
     const terminal = fakeTerminal(undefined, { ok: false, code: "guard_target_managed", message: "no" });
-    const service = new HostReadinessService({ terminal, io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal, io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
     expect(await service.probeSeatShell()).toEqual({ kind: "unavailable", reason: "guard_target_managed: no" });
     expect(terminal.sent).toHaveLength(0);
   });
@@ -390,7 +391,7 @@ describe("the probe service", () => {
   it("with seatShell false starts no terminal and says the rows were skipped", async () => {
     const terminal = fakeTerminal();
     const create = vi.spyOn(terminal, "createProbeSession");
-    const service = new HostReadinessService({ terminal, io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
+    const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, terminal, io: fakeIo(new Map()), specSourceTrust: trustAllMissing, homeDir: "/h", ...probes() });
     const { rows } = await service.report({ seatShell: false, runtimes: null });
     expect(create).not.toHaveBeenCalled();
     expect(rows[0]).toMatchObject({ name: "seat_shell", status: "skipped" });
