@@ -140,7 +140,7 @@ describe("post-restart on a seat the pump serves", () => {
 });
 
 describe("whether the wake is still wanted", () => {
-  const message = (occupantGeneration: string | null) => ({ id: messageId(ID), seat: SEAT, messageClass: "content" as const, attempts: 0, occupantGeneration, auditPointer: ID });
+  const message = (occupantGeneration: string | null) => ({ id: messageId(ID), seat: SEAT, messageClass: "content" as const, attempts: 0, occupantGeneration, auditPointer: ID, redeliveryOf: null });
 
   it("the same occupant: wanted", () => {
     expect(make().notifier.whyNoLongerWanted(message("gen-1"))).toBeNull();

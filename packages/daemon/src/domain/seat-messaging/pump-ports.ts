@@ -4,7 +4,6 @@
  * the pump never reads `nodes`, `rigs` or a guard table itself.
  */
 import { messageId, type LastHop, type MessageId, type SeatGate, type SeatMessageClass } from "./ports.js";
-import { carryOriginOf } from "./message-store.js";
 
 /** Which seats the pump may serve (design: migration note 6). A seat with no gate is left as it is, and shows on health. */
 export interface SeatMessagingPorts {
@@ -56,6 +55,8 @@ export interface ObligedMessage {
   readonly attempts: number;
   readonly occupantGeneration: string | null;
   readonly auditPointer: string | null;
+  /** The id of the message this row re-delivers, when it is a relaunch's re-delivery (the persisted column), else null. */
+  readonly redeliveryOf: string | null;
 }
 
 /** Why nobody should still deliver this message, or null while it is wanted. */
@@ -75,11 +76,11 @@ export class MessageObligations {
     this.checks.push({ idPrefix, check });
   }
 
-  /** A carry row (`<id>.relaunch-<tag>`, workspaces-o9o.7) re-delivers its original message to a fresh occupant, so it stands for exactly what the
-   *  original stood for: its owner's check reads the original id. Checks parse their own ids (a blocker wake's transition number is its suffix). */
+  /** A carry row (workspaces-o9o.7) re-delivers its original message to a fresh occupant, so it stands for exactly what the original stood for:
+   *  its owner's check reads the original id. Which row is a carry row is the persisted `redeliveryOf` (the carry path writes it, workspaces-ulss),
+   *  never the id's shape: a caller may mint any id. Checks parse their own ids (a blocker wake's transition number is its suffix). */
   whyNoLongerWanted(message: ObligedMessage): string | null {
-    const origin = carryOriginOf(message.id);
-    const asOwned = origin === null ? message : { ...message, id: messageId(origin) };
+    const asOwned = message.redeliveryOf === null ? message : { ...message, id: messageId(message.redeliveryOf) };
     return this.checks.find((entry) => asOwned.id.startsWith(entry.idPrefix))?.check(asOwned) ?? null;
   }
 }

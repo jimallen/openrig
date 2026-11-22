@@ -1,5 +1,4 @@
 import { redactTranscriptContent } from "../transcript-redaction.js";
-import { carryOriginOf } from "./message-store.js";
 
 // workspaces-o9o.9 — what waits for a seat, row by row. Since d0303ca8 `rig send` tells a sender "N queued (seat busy)", and nothing
 // listed those rows: `rig seat held-messages` lists only what the typing guard retains. An operator deciding whether to relaunch a seat
@@ -19,6 +18,8 @@ export interface QueuedRow {
   nextAttemptAt: string | null;
   /** Set when the row was first sent to an earlier occupant of the seat: it goes to this one as a re-delivery. */
   previousOccupant: string | null;
+  /** The id of the message this row re-delivers, from the persisted provenance column; null for any other row. */
+  redeliveryOf: string | null;
   body: string;
 }
 
@@ -36,7 +37,7 @@ export interface QueuedMessageReader {
 export const QUEUED_PREVIEW_CHARS = 120;
 
 export interface QueuedMessage extends Omit<QueuedRow, "body"> {
-  /** Set on a relaunch's re-delivery row (workspaces-o9o.7, `carryOriginOf`): the id of the message the previous occupant took. */
+  /** Set on a relaunch's re-delivery row (workspaces-o9o.7), from the persisted provenance, never the id: the id of the message the previous occupant took. */
   redeliveryOf: string | null;
   /** The body, redacted by the transcript policy and then cut: redaction sees the whole body, so a cut can never split a secret past it.
    *  A re-delivery row previews the ORIGINAL message's body, since its own opens with o9o.7's re-delivery label; when the original row is no
@@ -66,9 +67,8 @@ export function listQueued(reader: QueuedMessageReader, seat: string, limit: num
   return {
     seat, knownSeat: reader.knownSeat(seat), total, redaction: "transcript",
     items: rows.map(({ body, ...row }) => {
-      const redeliveryOf = carryOriginOf(row.id);
-      const shown = redeliveryOf === null ? body : reader.bodyOf(redeliveryOf) ?? body;
-      return { ...row, redeliveryOf, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8") };
+      const shown = row.redeliveryOf === null ? body : reader.bodyOf(row.redeliveryOf) ?? body;
+      return { ...row, preview: previewOf(shown), bodyBytes: Buffer.byteLength(body, "utf8") };
     }),
   };
 }

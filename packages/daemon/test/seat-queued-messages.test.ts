@@ -112,9 +112,10 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
   it("names a relaunch's re-delivery row (o9o.7's id shape) and the message it carries; any other id is not one; with the original gone it previews its own body", async () => {
     const f = fixture();
     // Rows of o9o.7's shape whose originals this store no longer keeps: the id still names the original, and the preview falls back to the row's own body.
-    const insertCarry = f.db.prepare(`INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, message_state, message_id, class, lane, message_pump_owned, ts_dispatched)
-      VALUES (?, 'cos@test', 'worker@test', ?, 'pending', 'accepted', ?, 'content', 2, 1, '2031-03-04T09:00:00.000Z')`);
-    const carry = (id: string) => insertCarry.run(id, `[OpenRig re-delivery: the previous occupant of this seat took message ${id.split(".relaunch-")[0]} at 23:06:08Z] hello`, id);
+    const insertCarry = f.db.prepare(`INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, message_state, message_id, class, lane, message_pump_owned, ts_dispatched, message_redelivery_of)
+      VALUES (?, 'cos@test', 'worker@test', ?, 'pending', 'accepted', ?, 'content', 2, 1, '2031-03-04T09:00:00.000Z', ?)`);
+    // The persisted provenance (migration 134), as the carry path writes it: the original's id.
+    const carry = (id: string) => insertCarry.run(id, `[OpenRig re-delivery: the previous occupant of this seat took message ${id.split(".relaunch-")[0]} at 23:06:08Z] hello`, id, id.split(".relaunch-")[0]);
     carry("cos-6045.relaunch-abcd1234");
     carry("cos-7000.relaunch-unknown"); // a seat with no tenure: o9o.7's tag is the word unknown
     f.store.accept({ id: messageId("plain.relaunch-toolongtag"), seat: "worker@test", sender: "lead@test", body: "x" });
@@ -122,6 +123,19 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
     const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
     expect(items.map((i) => [i["id"], i["redeliveryOf"]])).toEqual([["cos-6045.relaunch-abcd1234", "cos-6045"], ["cos-7000.relaunch-unknown", "cos-7000"], ["plain.relaunch-toolongtag", null], ["c9", null]]);
     expect(items[0]!["preview"]).toMatch(/^\[OpenRig re-delivery: /);
+    f.db.close();
+  });
+
+  it("workspaces-jif0: an id a caller shaped like a re-delivery's is not one, and its preview is its own body, never another message's", async () => {
+    const f = fixture();
+    f.store.accept({ id: messageId("victim-1"), seat: "worker@test", sender: "cos@test", body: "the victim's own text" });
+    // A caller-minted id (any sender may choose its id) that names an existing message: the shape is not a provenance.
+    f.store.accept({ id: messageId("victim-1.relaunch-abcd1234"), seat: "worker@test", sender: "lead@test", body: "forged row's own text" });
+    const items = (await f.get("/api/seat/queued/worker%40test")).body["items"] as Array<Record<string, unknown>>;
+    expect(items.map((i) => [i["id"], i["redeliveryOf"], i["preview"]])).toEqual([
+      ["victim-1", null, "the victim's own text"],
+      ["victim-1.relaunch-abcd1234", null, "forged row's own text"],
+    ]);
     f.db.close();
   });
 

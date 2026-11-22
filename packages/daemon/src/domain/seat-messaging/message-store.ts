@@ -43,6 +43,9 @@ export interface StoredMessage {
   readonly group: string | null;
   /** Set when a held row went to a new occupant: the occupant that held it. Every attempt then carries the label. */
   readonly previousOccupant: string | null;
+  /** Set when this row is a relaunch's re-delivery: the id of the message it re-delivers. Read from the column only the carry path writes
+   *  (message_redelivery_of, migration 134), never from the id. */
+  readonly redeliveryOf: string | null;
   /** The pump took this row. Otherwise it is S1's bookkeeping on a seat the pump does not serve. */
   readonly pumpOwned: boolean;
   readonly sender: string;
@@ -105,6 +108,7 @@ interface MessageRow {
   audit_pointer: string | null;
   message_group: string | null;
   message_previous_occupant: string | null;
+  message_redelivery_of: string | null;
   message_pump_owned: number | null;
   message_parts: number | null;
   message_parts_done: number | null;
@@ -128,7 +132,7 @@ function iso(ms: number | null): string | null { return ms === null ? null : new
 function toMessage(row: MessageRow): StoredMessage {
   return {
     id: messageId(row.outbox_id), seat: row.destination_session, sender: row.sender_session, body: row.body,
-    occupantGeneration: row.occupant_generation, auditPointer: row.audit_pointer, group: row.message_group, previousOccupant: row.message_previous_occupant, pumpOwned: row.message_pump_owned === 1,
+    occupantGeneration: row.occupant_generation, auditPointer: row.audit_pointer, group: row.message_group, previousOccupant: row.message_previous_occupant, redeliveryOf: row.message_redelivery_of, pumpOwned: row.message_pump_owned === 1,
     state: row.message_state === "accepted" ? "accepted" : "attempting",
     lane: laneOf(row.lane), messageClass: classOf(row.class),
     attempts: row.attempts, nextAttemptAtMs: row.next_attempt_at === null ? null : Date.parse(row.next_attempt_at),
@@ -146,7 +150,8 @@ export interface RetiringOccupantHandOver {
 }
 
 /** A carry row's id: the original's, then `.relaunch-` and a tag (the first 8 characters of the retiring occupant's generation). The one home of
- *  this shape: a reader that must tell a re-delivery from a message uses `carryOriginOf`, never a copy of the pattern. */
+ *  this shape, and it only names an id: whether a row IS a re-delivery is the persisted column (`message_redelivery_of`), never this shape, since a caller
+ *  may mint any id. */
 const CARRY_ID = /^(.+)\.relaunch-([0-9A-Za-z-]{1,8})$/;
 export function carryIdOf(originalId: string, retiringTag: string): MessageId {
   return messageId(`${originalId}.relaunch-${retiringTag}`);

@@ -13,6 +13,7 @@ interface Row {
   last_refusal: string | null;
   next_attempt_at: string | null;
   previous_occupant: string | null;
+  redelivery_of: string | null;
   body: string;
 }
 
@@ -30,14 +31,14 @@ export class SqliteQueuedMessages implements QueuedMessageReader {
       const ids = openMessageIdsFor(this.db, [seat]);
       if (ids.length === 0) return { rows: [], total: 0 };
       const rows = this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, ts_dispatched AS recorded_at, message_state AS state, attempts,
-          lane, message_pause_reason AS pause_reason, message_last_refusal AS last_refusal, next_attempt_at, message_previous_occupant AS previous_occupant, body
+          lane, message_pause_reason AS pause_reason, message_last_refusal AS last_refusal, next_attempt_at, message_previous_occupant AS previous_occupant, message_redelivery_of AS redelivery_of, body
         FROM outbox_entries WHERE outbox_id IN (SELECT value FROM json_each(?)) ORDER BY coalesce(lane, 2), rowid LIMIT ?`)
         .all(JSON.stringify(ids), limit) as Row[];
       return {
         total: ids.length,
         rows: rows.map((r) => ({
           id: r.id, sender: r.sender, recordedAt: r.recorded_at, state: r.state === "accepted" ? "accepted" : "attempting", attempts: r.attempts,
-          lane: r.lane ?? 2, pauseReason: r.pause_reason, lastRefusal: r.last_refusal, nextAttemptAt: r.next_attempt_at, previousOccupant: r.previous_occupant, body: r.body,
+          lane: r.lane ?? 2, pauseReason: r.pause_reason, lastRefusal: r.last_refusal, nextAttemptAt: r.next_attempt_at, previousOccupant: r.previous_occupant, redeliveryOf: r.redelivery_of, body: r.body,
         })),
       };
     })();

@@ -487,9 +487,13 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
     const obligations = new MessageObligations();
     queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations);
     const wakeId = `${WAKE_INTENT_PREFIX}blocker-${transitionId}`;
-    const asked = (id: string) => obligations.whyNoLongerWanted({ id: messageId(id), seat: SEAT, messageClass: "content", attempts: 0, occupantGeneration: null, auditPointer: item.qitemId });
+    const asked = (id: string, redeliveryOf: string | null) => obligations.whyNoLongerWanted({ id: messageId(id), seat: SEAT, messageClass: "content", attempts: 0, occupantGeneration: null, auditPointer: item.qitemId, redeliveryOf });
 
-    expect({ original: asked(wakeId), carried: asked(carryIdOf(wakeId, "abcd1234")) }).toEqual({ original: null, carried: null });
+    // A carry row carries its provenance (the persisted column, workspaces-ulss) and stands for its original: wanted while the item waits on that transition.
+    expect({ original: asked(wakeId, null), carried: asked(carryIdOf(wakeId, "abcd1234"), wakeId) }).toEqual({ original: null, carried: null });
+    // workspaces-jif0: an id a caller shaped like that carry row's, with no provenance, is not a re-delivery: it is read as its own id, which
+    // is no wake this item is waiting on, so it ends. Reading the shape would call it wanted.
+    expect(asked(carryIdOf(wakeId, "abcd1234"), null)).toMatch(/left the transition this wake was for/);
     pump.stop();
     db.close();
   });

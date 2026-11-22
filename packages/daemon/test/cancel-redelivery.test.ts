@@ -142,12 +142,31 @@ describe("workspaces-ulss: a re-delivery is known by the provenance the carry pa
     const files = (fs.readdirSync(src, { recursive: true }) as string[]).filter((name) => name.endsWith(".ts"))
       .filter((name) => fs.readFileSync(nodePath.join(src, name), "utf8").includes("message_redelivery_of")).sort();
     expect(files.length).toBeGreaterThan(0);                  // positive control: the census sees the column at all
-    expect(files).toEqual(["db/migrations/134_outbox_redelivery_of.ts", "domain/seat-messaging/message-store.ts"]);
+    // The writer is one statement (below); the readers are the store and the queued-messages adapter (workspaces-jif0).
+    expect(files).toEqual(["adapters/sqlite-queued-messages.ts", "db/migrations/134_outbox_redelivery_of.ts", "domain/seat-messaging/message-store.ts"]);
     const store = fs.readFileSync(nodePath.join(src, "domain/seat-messaging/message-store.ts"), "utf8");
     const writes = store.split("\n").filter((line) => /message_redelivery_of\s*=/.test(line));
     expect(writes).toHaveLength(1);
     const carry = store.slice(store.indexOf("  handOverFromRetiringOccupant("), store.indexOf("  countTakenSince("));
     expect(carry).toContain(writes[0]!.trim());
+  });
+
+  it("workspaces-jif0: the message the pump reads carries its provenance from the column: a carry row names its original, a caller-shaped id names nothing", () => {
+    const f = fixture();
+    const carried = f.taken("m9");
+    f.open(carryIdOf("m9", "ffff0000"), "sibling@test");       // a caller's id in the carry shape, on another seat, no provenance
+    const store = new MessageStore(f.db);
+    expect(store.headOf("worker@test")?.id).toBe(carried);
+    expect(store.headOf("worker@test")?.redeliveryOf).toBe("m9");
+    expect(store.headOf("sibling@test")?.redeliveryOf).toBeNull();
+  });
+
+  it("workspaces-jif0: nothing in src decides 'is a re-delivery' from an id's shape; the decoder is named only in the store that owns it", () => {
+    const src = fileURLToPath(new URL("../src/", import.meta.url));
+    const all = (fs.readdirSync(src, { recursive: true }) as string[]).filter((name) => name.endsWith(".ts")).sort();
+    expect(all.length).toBeGreaterThan(500);                  // positive control: the census walks the whole tree
+    const reads = all.filter((name) => fs.readFileSync(nodePath.join(src, name), "utf8").includes("carryOriginOf"));
+    expect(reads).toEqual(["domain/seat-messaging/message-store.ts"]);
   });
 });
 
