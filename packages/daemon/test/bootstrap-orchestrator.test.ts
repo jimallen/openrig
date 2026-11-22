@@ -32,6 +32,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 
 /** The seat host bootstrap verifies is hc: `hc --version` on the PATH and a core that answers `hello` (injected, so no
@@ -202,7 +203,7 @@ describe("BootstrapOrchestrator", () => {
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
     const instantiator = opts?.instantiator ?? createMockInstantiator(db);
 
-    return new BootstrapOrchestrator({ settings: openSettingsStore(),
+    return new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo,
       runtimeVerifier,
@@ -862,7 +863,7 @@ requirements:
     });
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
-    const orch = new BootstrapOrchestrator({ settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db, bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
       packageInstallService, rigInstantiator: createMockInstantiator(db) as any, fsOps: realFsOps(),
     });
@@ -908,7 +909,7 @@ edges: []
     migrate(db2, ALL_MIGRATIONS);
 
     expect(() => {
-      new BootstrapOrchestrator({ settings: openSettingsStore(),
+      new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
         db,
         bootstrapRepo: new BootstrapRepository(db2), // Wrong db
         runtimeVerifier: new RuntimeVerifier({ exec: vi.fn() as any, db, hcHello }),
@@ -1525,7 +1526,7 @@ exports:
     await pack(staging, bundlePath);
 
     // Bootstrap from bundle
-    const bundleResolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const bundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
     // workspaces-zl0: record the temp folder THIS bootstrap's resolver makes, so the cleanup check below judges only it
     // and never the shared os.tmpdir(), where another run's rigbundle-* folders may be (seen 2026-11-19: 11 of them).
     const madeByThisRun: string[] = [];
@@ -1548,6 +1549,7 @@ exports:
 
     const { BootstrapOrchestrator: BO } = await import("../src/domain/bootstrap-orchestrator.js");
     const orch = new BO({
+      host: fixedHostEnvironment(),
       db, bootstrapRepo, runtimeVerifier, probeRegistry,
       installPlanner, installExecutor: installExecutor, packageInstallService,
       rigInstantiator: createMockInstantiator(db) as any,
@@ -1659,12 +1661,12 @@ ${integrityYaml}
     const tmpBase = fs.mkdtempSync(path.join(tmpDir, "private-tmpdir-"));
     const preExistingDirs = new Set(fs.readdirSync(tmpBase).filter((d) => d.startsWith("podbundle-")));
 
-    const podBundleResolver = new PodBundleSourceResolver();
+    const podBundleResolver = new PodBundleSourceResolver(fixedHostEnvironment());
     const { LegacyBundleSourceResolver: BundleSourceResolver } = await import("../src/domain/bundle-source-resolver.js");
-    const legacyBundleResolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const legacyBundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
     const mockPodInstantiator = { db, instantiate: vi.fn() };
 
-    const orch = new BootstrapOrchestrator({ settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1740,7 +1742,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1819,7 +1821,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1893,7 +1895,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),
@@ -1952,7 +1954,7 @@ edges: []
       })),
     };
 
-    const orch = new BootstrapOrchestrator({ settings: openSettingsStore(),
+    const orch = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), db, hcHello }),

@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import nodePath from "node:path";
 import { unpack } from "./bundle-archive.js";
 import { parsePodBundleManifest } from "./bundle-types.js";
@@ -37,6 +37,8 @@ export interface BundleContentRouting {
 }
 
 export interface BundleContentRoutingOptions {
+  /** Where the bundle is unpacked to read its manifest: the host's temp directory. */
+  host: Pick<HostEnvironment, "tempDir">;
   /** Called after context packs were routed, so the live library can rescan them. Returns the scan's per-pack errors. */
   onContextPacksRouted?: () => { errors?: Array<{ source: string; error: string }> } | void;
   /** The daemon's settings, for the workspace and context roots the contents land in (workspaces-6ul). DEFAULT_SETTINGS has no
@@ -82,7 +84,7 @@ function pluginEntries(value: unknown): PluginRoutingInput[] {
  */
 export async function routeBundleContents(
   bundlePath: string,
-  opts: BundleContentRoutingOptions = {},
+  opts: BundleContentRoutingOptions,
 ): Promise<BundleContentRouting> {
   const routing: BundleContentRouting = {};
   const settings = opts.settings ?? DEFAULT_SETTINGS;
@@ -98,7 +100,7 @@ export async function routeBundleContents(
 
   let tmpDir: string | null = null;
   try {
-    const bundleRoot = fs.mkdtempSync(nodePath.join(os.tmpdir(), "bundle-content-route-"));
+    const bundleRoot = fs.mkdtempSync(nodePath.join(opts.host.tempDir(), "bundle-content-route-"));
     tmpDir = bundleRoot;
     let manifest: Record<string, unknown> | null = null;
     try {

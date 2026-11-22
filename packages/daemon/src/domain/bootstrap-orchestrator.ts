@@ -24,7 +24,7 @@ import type { LegacyBundleSourceResolver as BundleSourceResolver, BundleResolved
 import { materializePodBundle, type PodBundleSourceResolver } from "./bundle-source-resolver.js";
 import { unpack } from "./bundle-archive.js";
 import { parsePodBundleManifest } from "./bundle-types.js";
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
 import { runSyncSite } from "./sync-site-wrap.js";
@@ -86,6 +86,8 @@ import type { NativeRuntime } from "./runtime.js";
 
 interface BootstrapOrchestratorDeps {
   db: Database.Database;
+  /** The host's temp directory, where a bundle is unpacked to read its manifest. */
+  host: Pick<HostEnvironment, "tempDir">;
   bootstrapRepo: BootstrapRepository;
   runtimeVerifier: RuntimeVerifier;
   probeRegistry: RequirementsProbeRegistry;
@@ -143,7 +145,7 @@ export class BootstrapOrchestrator {
   /** Route a bundle's declared skills, plugins, workflow specs, context packs and agent images. Never throws. */
   async routeBundleContents(bundlePath: string): Promise<BundleContentRouting> {
     try {
-      return await (this.deps.routeBundleContents ? this.deps.routeBundleContents(bundlePath) : routeBundleContents(bundlePath, { settings: this.deps.settings }));
+      return await (this.deps.routeBundleContents ? this.deps.routeBundleContents(bundlePath) : routeBundleContents(bundlePath, { settings: this.deps.settings, host: this.deps.host }));
     } catch (err) {
       return { routingFailures: [{ kind: "bundle", error: thrownMessage(err) }] };
     }
@@ -171,7 +173,7 @@ export class BootstrapOrchestrator {
     if (sourceKind === "rig_bundle") {
       // Peek at bundle manifest to detect schema version
       let bundleSchemaVersion = 1;
-      const peekDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "bundle-peek-"));
+      const peekDir = fs.mkdtempSync(nodePath.join(this.deps.host.tempDir(), "bundle-peek-"));
       try {
         await unpack(sourceRef, peekDir);
         const manifestPath = nodePath.join(peekDir, "bundle.yaml");

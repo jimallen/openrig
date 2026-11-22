@@ -80,6 +80,7 @@ import { queueItemsSchema } from "../../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../../src/db/migrations/025_queue_transitions.js";
 import { scopedOperatingPostureSchema } from "../../src/db/migrations/080_scoped_operating_posture.js";
 import { humanNotificationIntentSchema } from "../../src/db/migrations/081_human_notification_intent.js";
+import { fixedHostEnvironment } from "./host-environment.js";
 import { reviewReadIndexesSchema } from "../../src/db/migrations/083_review_read_indexes.js";
 import { inventoryEventIndexesSchema } from "../../src/db/migrations/084_inventory_event_indexes.js";
 import { rigClaudeManagedBlockFileSchema } from "../../src/db/migrations/085_rig_claude_managed_block_file.js";
@@ -391,7 +392,7 @@ export function createTestApp(
     adapters,
   });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
     db, bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: {
@@ -401,7 +402,7 @@ export function createTestApp(
     },
     bundleSourceResolver: null,
     podInstantiator,
-    podBundleSourceResolver: new PodBundleSourceResolver(),
+    podBundleSourceResolver: new PodBundleSourceResolver(fixedHostEnvironment()),
   });
 
   const discoveryRepo = new SqliteDiscoveryRepository(db);
@@ -436,7 +437,7 @@ export function createTestApp(
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
   });
 
-  const podBundleSourceResolver = new PodBundleSourceResolver();
+  const podBundleSourceResolver = new PodBundleSourceResolver(fixedHostEnvironment());
 
   const upRouterFs = opts?.upRouterFsOps ?? {
     exists: (_p: string) => false,

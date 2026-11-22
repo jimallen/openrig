@@ -17,7 +17,6 @@ src/domain/binding-pane.ts better-sqlite3 type fork
 src/domain/bootstrap-orchestrator.ts better-sqlite3 type upstream
 src/domain/bootstrap-orchestrator.ts node:child_process value upstream
 src/domain/bootstrap-orchestrator.ts node:fs value upstream
-src/domain/bootstrap-orchestrator.ts node:os value upstream
 src/domain/bootstrap-orchestrator.ts src/adapters/non-interruptive.js value upstream
 src/domain/bootstrap-orchestrator.ts src/adapters/preflight-exec.js value upstream
 src/domain/bootstrap-repository.ts better-sqlite3 type upstream
@@ -28,11 +27,9 @@ src/domain/bundle-behaviour-inspect.ts node:fs value upstream
 src/domain/bundle-carried-context-pack.ts node:fs value upstream
 src/domain/bundle-carried-project.ts node:fs value upstream
 src/domain/bundle-content-routing.ts node:fs value upstream
-src/domain/bundle-content-routing.ts node:os value upstream
 src/domain/bundle-install-context.ts better-sqlite3 type upstream
 src/domain/bundle-install-context.ts node:fs value upstream
 src/domain/bundle-source-resolver.ts node:fs value upstream
-src/domain/bundle-source-resolver.ts node:os value upstream
 src/domain/chat-repository.ts better-sqlite3 type upstream
 src/domain/classification-sources.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:fs value upstream
@@ -47,7 +44,6 @@ src/domain/codex-daemon-support.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:fs value upstream
 src/domain/codex-mcp-servers.ts node:fs value fork
-src/domain/codex-mcp-servers.ts node:os value fork
 src/domain/codex-network-default.ts node:child_process value upstream
 src/domain/codex-seat-home.ts node:fs value fork
 src/domain/codex-seat-home.ts node:os value fork

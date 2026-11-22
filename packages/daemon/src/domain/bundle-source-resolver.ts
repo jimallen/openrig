@@ -1,4 +1,4 @@
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { unpack } from "./bundle-archive.js";
@@ -59,8 +59,11 @@ export class LegacyBundleSourceResolver {
   /** workspaces-42t: the extraction directories this resolver made; cleanup removes only these. */
   private readonly made: MadeDirs = new Map();
 
-  constructor(deps: { fsOps: FsOps }) {
+  private readonly host: Pick<HostEnvironment, "tempDir">;
+
+  constructor(deps: { fsOps: FsOps; host: Pick<HostEnvironment, "tempDir"> }) {
     this.fsOps = deps.fsOps;
+    this.host = deps.host;
   }
 
   /**
@@ -68,7 +71,7 @@ export class LegacyBundleSourceResolver {
    * Caller must call cleanup(tempDir) after use.
    */
   async resolve(bundlePath: string): Promise<BundleResolvedSource> {
-    const tempDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "rigbundle-"));
+    const tempDir = fs.mkdtempSync(nodePath.join(this.host.tempDir(), "rigbundle-"));
     recordMade(this.made, tempDir);
 
     try {
@@ -170,8 +173,10 @@ export class PodBundleSourceResolver {
   /** workspaces-42t: the extraction directories this resolver made; cleanup removes only these. */
   private readonly made: MadeDirs = new Map();
 
+  constructor(private readonly host: Pick<HostEnvironment, "tempDir">) {}
+
   async resolve(bundlePath: string): Promise<PodBundleResolvedSource> {
-    const tempDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "podbundle-"));
+    const tempDir = fs.mkdtempSync(nodePath.join(this.host.tempDir(), "podbundle-"));
     recordMade(this.made, tempDir);
 
     try {

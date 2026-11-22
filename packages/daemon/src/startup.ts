@@ -1021,7 +1021,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return results;
     },
   };
-  const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps });
+  const bundleSourceResolver = new BundleSourceResolver({ fsOps: resolverFsOps, host: hostEnvironment });
   // Pod-aware instantiator (AgentSpec reboot)
   const { PodRigInstantiator } = await import("./domain/rigspec-instantiator.js");
   const { reconcileSkillLoadout } = await import("./domain/skill-catalog.js");
@@ -1284,10 +1284,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     skillReconciler: (input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }),
   });
 
-  const podBundleSourceResolver = new PodBundleSourceResolver();
+  const podBundleSourceResolver = new PodBundleSourceResolver(hostEnvironment);
 
   const bootstrapOrchestrator = new BootstrapOrchestrator({
     settings: daemonSettings,
+    host: hostEnvironment,
     db, bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: resolverFsOps,
@@ -1298,6 +1299,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     routeBundleContents: (bundlePath) => routeBundleContents(bundlePath, {
       onContextPacksRouted: () => contextPackLibrary.scan(),
       settings: openSettingsStore(),
+      host: hostEnvironment,
     }),
   });
 

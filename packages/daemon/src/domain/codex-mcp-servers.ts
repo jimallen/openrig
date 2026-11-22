@@ -1,7 +1,6 @@
 import { setOff, shellWord } from "./active-occupant.js";
 import { createHash } from "node:crypto";
 import { accessSync, constants, existsSync, lstatSync, readFileSync, realpathSync, statSync, type Stats } from "node:fs";
-import os from "node:os";
 import nodePath from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { otherInstallSpecsRoot, runningShippedSpecsRoot } from "./builtin-startup-files.js";
@@ -167,9 +166,10 @@ export interface PathJudgeIo {
   tempRoots(): string[];
 }
 
-/** /tmp, $TMPDIR and /var/folders, as written and resolved (macOS links /tmp and /var into /private). */
+/** /tmp, $TMPDIR (and $TMP and $TEMP, the other names node:os.tmpdir() reads before falling back to /tmp) and /var/folders, as written and resolved
+ *  (macOS links /tmp and /var into /private). Named from the environment so the domain asks no node:os. */
 function defaultTempRoots(): string[] {
-  const roots = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", os.tmpdir(), process.env["TMPDIR"] ?? ""].filter(Boolean);
+  const roots = ["/tmp", "/private/tmp", "/var/folders", "/private/var/folders", process.env["TMPDIR"] ?? "", process.env["TMP"] ?? "", process.env["TEMP"] ?? ""].filter(Boolean);
   const out = new Set<string>();
   for (const r of roots) {
     out.add(nodePath.resolve(r));

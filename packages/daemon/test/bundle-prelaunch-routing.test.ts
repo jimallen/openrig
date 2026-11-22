@@ -32,6 +32,7 @@ import { ContextPackLibraryService } from "../src/domain/context-packs/context-p
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { FsOps } from "../src/domain/package-resolver.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -160,7 +161,7 @@ describe("bundle contents are routed before any seat launches", () => {
   });
 
   function orchestrator(route?: (bundlePath: string) => Promise<BundleContentRouting>): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ settings: openSettingsStore(),
+    return new BootstrapOrchestrator({ host: fixedHostEnvironment(), settings: openSettingsStore(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),
@@ -184,10 +185,10 @@ describe("bundle contents are routed before any seat launches", () => {
       }),
       rigInstantiator: { db, instantiate: vi.fn() } as never,
       fsOps: realFsOps(),
-      bundleSourceResolver: new LegacyBundleSourceResolver({ fsOps: realFsOps() }),
-      podBundleSourceResolver: new PodBundleSourceResolver(),
+      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() }),
+      podBundleSourceResolver: new PodBundleSourceResolver(fixedHostEnvironment()),
       podInstantiator: podInstantiator as never,
-      routeBundleContents: route ?? ((p) => routeBundleContents(p, { settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
+      routeBundleContents: route ?? ((p) => routeBundleContents(p, { host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
     });
   }
 
@@ -255,7 +256,7 @@ describe("bundle contents are routed before any seat launches", () => {
     const badBundle = await buildBundleWithPack(fs.mkdtempSync(path.join(workDir, "bad-")), "name: demo\ntaxonomy: world\nfiles:\n  - path: intro.md\n    role: overview\n");
     const library = new ContextPackLibraryService({ roots: [{ path: contextRoot, sourceType: "user_file" }] });
 
-    const result = await orchestrator((p) => routeBundleContents(p, { settings: openSettingsStore(), onContextPacksRouted: () => library.scan() })).bootstrap({
+    const result = await orchestrator((p) => routeBundleContents(p, { host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => library.scan() })).bootstrap({
       mode: "apply", sourceRef: badBundle, sourceKind: "rig_bundle", targetRoot: path.join(workDir, "target-bad"),
     });
 
@@ -283,7 +284,7 @@ describe("bundle contents are routed before any seat launches", () => {
 
 describe("routeBundleContents", () => {
   it("never throws: an unreadable bundle is reported as a bundle failure", async () => {
-    const routing = await routeBundleContents(path.join(os.tmpdir(), "no-such-bundle-20261004.rigbundle"));
+    const routing = await routeBundleContents(path.join(os.tmpdir(), "no-such-bundle-20261004.rigbundle"), { host: fixedHostEnvironment() });
 
     expect(routing.routingFailures).toHaveLength(1);
     expect(routing.routingFailures?.[0]?.kind).toBe("bundle");
@@ -294,7 +295,7 @@ describe("routeBundleContents", () => {
     const savedTmp = process.env["TMPDIR"];
     process.env["TMPDIR"] = path.join(os.tmpdir(), "no-such-dir-20261004", "nested");
     try {
-      const routing = await routeBundleContents("/nonexistent.rigbundle");
+      const routing = await routeBundleContents("/nonexistent.rigbundle", { host: fixedHostEnvironment() });
       expect(routing.routingFailures?.[0]?.kind).toBe("bundle");
     } finally {
       if (savedTmp === undefined) delete process.env["TMPDIR"]; else process.env["TMPDIR"] = savedTmp;

@@ -9,6 +9,7 @@ import { pack } from "../src/domain/bundle-archive.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 import { LegacyBundleSourceResolver as BundleSourceResolver } from "../src/domain/bundle-source-resolver.js";
 import type { FsOps } from "../src/domain/package-resolver.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -141,7 +142,7 @@ describe("BundleSourceResolver", () => {
   // T1: Resolves rig spec from extracted bundle
   it("resolves rig spec from extracted bundle", async () => {
     const bundlePath = await createBundle();
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
 
     const result = await resolver.resolve(bundlePath);
 
@@ -154,7 +155,7 @@ describe("BundleSourceResolver", () => {
   // workspaces-42t (verify-sec F4): cleanup goes by the directory's identity, not its path.
   it("cleanup refuses an extraction directory moved away and replaced at the same path, deleting nothing", async () => {
     const bundlePath = await createBundle();
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
     const result = await resolver.resolve(bundlePath);
     const parked = fs.mkdtempSync(path.join(os.tmpdir(), "resolver-parked-")); // this test's own, to park the original in
     fs.renameSync(result.tempDir, path.join(parked, "moved"));
@@ -176,7 +177,7 @@ describe("BundleSourceResolver", () => {
   // T2: Maps vendored packages with sourceKind='local_path'
   it("maps vendored packages to local_path resolver format", async () => {
     const bundlePath = await createBundle();
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
 
     const result = await resolver.resolve(bundlePath);
 
@@ -199,7 +200,7 @@ describe("BundleSourceResolver", () => {
     const badBundle = path.join(tmpDir, "bad.rigbundle");
     await pack(rawDir, badBundle);
 
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
     // Should fail — either integrity (no section) or validation (bad manifest) or extraction error
     await expect(resolver.resolve(badBundle)).rejects.toThrow();
   });
@@ -229,7 +230,7 @@ describe("BundleSourceResolver", () => {
     const badBundle = path.join(tmpDir, "no-spec.rigbundle");
     await pack(rawDir, badBundle);
 
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
     await expect(resolver.resolve(badBundle)).rejects.toThrow(/not found in bundle|missing/i);
   });
 
@@ -239,7 +240,7 @@ describe("BundleSourceResolver", () => {
       originalSource: "local:./a",
       originalSources: ["local:./a", "local:./b"],
     });
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
 
     const result = await resolver.resolve(bundlePath);
 
@@ -257,7 +258,7 @@ describe("BundleSourceResolver", () => {
   // T7: Original source refs in metadata
   it("original source refs available in bundle manifest", async () => {
     const bundlePath = await createBundle({ originalSource: "github:example/review-kit@v1" });
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
 
     const result = await resolver.resolve(bundlePath);
 
@@ -269,7 +270,7 @@ describe("BundleSourceResolver", () => {
   // T8: Temp workspace created
   it("temp workspace created and usable", async () => {
     const bundlePath = await createBundle();
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
 
     const result = await resolver.resolve(bundlePath);
 
@@ -282,7 +283,7 @@ describe("BundleSourceResolver", () => {
 
   // T9: Failed resolution cleans up temp dir
   it("failed resolution cleans up temp dir", async () => {
-    const resolver = new BundleSourceResolver({ fsOps: realFsOps() });
+    const resolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() });
 
     // Count temp dirs before
     const tmpBase = os.tmpdir();
@@ -355,7 +356,7 @@ describe("PodBundleSourceResolver", () => {
       fs.writeFileSync(`${archivePath}.sha256`, archiveDigest);
 
       // Resolve via PodBundleSourceResolver.resolve()
-      const resolver = new PodBundleSourceResolver();
+      const resolver = new PodBundleSourceResolver(fixedHostEnvironment());
       const result = await resolver.resolve(archivePath);
 
       try {

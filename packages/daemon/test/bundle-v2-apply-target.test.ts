@@ -29,6 +29,7 @@ import { computeIntegrity } from "../src/domain/bundle-integrity.js";
 import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { FsOps } from "../src/domain/package-resolver.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG_YAML = `
 version: "0.2"
@@ -139,7 +140,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
   });
 
   function orchestrator(): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({
+    return new BootstrapOrchestrator({ host: fixedHostEnvironment(),
       db,
       bootstrapRepo: new BootstrapRepository(db),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, db }),
@@ -163,8 +164,8 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
       }),
       rigInstantiator: { db, instantiate: vi.fn() } as never,
       fsOps: realFsOps(),
-      bundleSourceResolver: new LegacyBundleSourceResolver({ fsOps: realFsOps() }),
-      podBundleSourceResolver: new PodBundleSourceResolver(),
+      bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps() }),
+      podBundleSourceResolver: new PodBundleSourceResolver(fixedHostEnvironment()),
       podInstantiator: podInstantiator as never,
     });
   }

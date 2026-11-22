@@ -17,6 +17,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 
 const VALID_SPEC = `
@@ -158,7 +159,7 @@ describe("Bundle API routes", () => {
         return out;
       },
     };
-    setup.bootstrapOrchestrator["deps"].bundleSourceResolver = new LegacyBundleSourceResolver({ fsOps: resolverFs });
+    setup.bootstrapOrchestrator["deps"].bundleSourceResolver = new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: resolverFs });
   });
 
   afterEach(() => {
@@ -3533,7 +3534,7 @@ describe("bundle create --context-pack: a world pack outside the rig folder", ()
     expect(fs.readFileSync(path.join(extracted, "bundle.yaml"), "utf-8")).toContain("context-packs/demo-world/manifest.yaml");
 
     const { routeBundleContents } = await import("../src/domain/bundle-content-routing.js");
-    const routing = await routeBundleContents(outputPath, { settings: openSettingsStore() });
+    const routing = await routeBundleContents(outputPath, { host: fixedHostEnvironment(), settings: openSettingsStore() });
     expect(routing.contextPacksRouting?.records[0]).toMatchObject({ status: "routed" });
     expect(fs.readFileSync(path.join(contextRoot, "demo-world", "identity", "who.md"), "utf-8")).toBe("# Who we are\n");
     expect(fs.existsSync(path.join(contextRoot, "demo-world", "README.md"))).toBe(false);
@@ -3549,7 +3550,7 @@ describe("bundle create --context-pack: a world pack outside the rig folder", ()
     fs.writeFileSync(path.join(installed, ".openrig-git-source.json"), '{"pack":"."}\n');
 
     const { routeBundleContents } = await import("../src/domain/bundle-content-routing.js");
-    const routing = await routeBundleContents(outputPath, { settings: openSettingsStore() });
+    const routing = await routeBundleContents(outputPath, { host: fixedHostEnvironment(), settings: openSettingsStore() });
 
     expect(routing.contextPacksRouting?.records[0]?.status).toBe("kept_existing");
     expect(fs.readFileSync(path.join(installed, "manifest.yaml"), "utf-8")).toBe(gitManifest);
@@ -3618,7 +3619,7 @@ describe("bundle create --project-dir: install registers the project and associa
     expect(res.status).toBe(201);
 
     const { routeBundleContents } = await import("../src/domain/bundle-content-routing.js");
-    const routing = await routeBundleContents(outputPath, { settings: openSettingsStore() });
+    const routing = await routeBundleContents(outputPath, { host: fixedHostEnvironment(), settings: openSettingsStore() });
 
     expect(routing.routingFailures).toBeUndefined();
     expect(routing.projectRegistration).toMatchObject({ status: "registered", projectId: "openrig", rigName: "openrig-dev" });
