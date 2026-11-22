@@ -26,12 +26,8 @@ export type ResumeResult =
   | { ok: false; code: "attention_required"; message: string; evidence?: string }
   | { ok: false; code: string; message: string };
 
-const CLAUDE_TYPES = new Set(["claude_name", "claude_id"]);
-
-/** The legacy name and native ID are both supported Claude resume inputs. */
-export function isClaudeResumeType(resumeType: string | null | undefined): boolean {
-  return resumeType != null && CLAUDE_TYPES.has(resumeType);
-}
+import { isClaudeResumeType } from "../domain/claude-resume-type.js";
+export { isClaudeResumeType };
 
 interface ClaudeResumeOptions {
   seatLaunchEnvironment?: SeatLaunchEnvironment;

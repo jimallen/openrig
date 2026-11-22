@@ -32,7 +32,7 @@ import type { RigRepository } from "./rig-repository.js";
 import { describeAmbiguousSessionName, distinctRigIds, findSessionNameMatches } from "./session-name-matches.js";
 import { claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
-import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "../adapters/hc-delivery.js";
+import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "./hc-delivery-outcome.js";
 import { probePresence } from "./session-liveness.js";
 import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "./hc-delivery-token.js";
 import type { DialogInput } from "../adapters/hc-dialog-input.js";

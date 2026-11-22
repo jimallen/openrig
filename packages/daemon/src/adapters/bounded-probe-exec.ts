@@ -10,13 +10,8 @@ const MAX_OUTPUT_BYTES = 1024 * 1024;
 /** After the probe exits, how long to wait for the rest of its output before answering. */
 const DRAIN_MS = 200;
 
-/** A probe that didn't answer within its bound; its process group has been ended. */
-export class ProbeTimeoutError extends Error {
-  constructor(readonly command: string, readonly timeoutMs: number) {
-    super(`${command} did not answer within ${Math.round(timeoutMs / 1000)} s; the probe was ended`);
-    this.name = "ProbeTimeoutError";
-  }
-}
+import { ProbeTimeoutError } from "../domain/probe-timeout-error.js";
+export { ProbeTimeoutError };
 
 /**
  * An ExecFn for runtime version and help probes, which must never hold up their caller (daemon startup awaits

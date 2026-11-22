@@ -1,14 +1,11 @@
-import { createHash } from "node:crypto";
 import { PARENT_SESSION_ENV_KEYS, removeParentSessionEnv } from "../domain/parent-session-env.js";
 import { REMOTE_CONTROL_ENV_NAMES, remoteControlClearedWarnings, remoteControlEnvWarnings, type SeatLaunchHints } from "./hc-remote-control-env.js";
 
 /** Label holding a seat's canonical name; hc's own name cannot hold it (`verify-qa@eztrack` is refused). */
 export const SEAT_LABEL = "openrig.seat";
 
-/** hc names are 1 to 32 of a-z 0-9 - _ . A digest keeps `name_taken`'s atomic refusal for any seat name. */
-export function hcTerminalName(seat: string): string {
-  return `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
-}
+export { hcTerminalName } from "../domain/hc-terminal-name.js";
+import { hcTerminalName } from "../domain/hc-terminal-name.js";
 
 /** A terminal that is a seat's: it carries the seat label and the name that seat's terminal has, so a label alone is not enough
  *  (and, workspaces-oqvx verify-qa F1, neither is a name alone). */

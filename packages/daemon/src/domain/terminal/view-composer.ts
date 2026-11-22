@@ -25,7 +25,7 @@
 // (ssh vs http vs unknown) is resolved through the operator's read-only hosts
 // registry via the injected `resolveHost`.
 
-import { hcTerminalName } from "../../adapters/hc-seat.js";
+import { hcTerminalName } from "../hc-terminal-name.js";
 import type { HostEntry } from "../hosts/hosts-registry-reader.js";
 import type {
   AbsentSeat,

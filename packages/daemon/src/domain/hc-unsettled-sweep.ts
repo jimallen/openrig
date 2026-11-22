@@ -14,7 +14,7 @@
 // Rows nothing can settle by reading (`crash_reconciled`: no pending record; `send_gone`: decided) are not in its list: they stay
 // listed for `rig health` and an operator's close, and would otherwise sit at the head of the list and starve newer rows.
 // Kept apart from startup so it is tested without a daemon; startup runs it on a timer and once at boot.
-import type { HcDeliveryOutcome, HcPendingSend } from "../adapters/hc-delivery.js";
+import type { HcDeliveryOutcome, HcPendingSend } from "./hc-delivery-outcome.js";
 import type { OutboxEntry, OutboxHandler } from "./outbox-handler.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 

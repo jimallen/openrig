@@ -5,7 +5,7 @@
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { nativePaneOccupancy, type NativeProcessLister, type NativeRuntime } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { runnerTerminalEnded, type TerminalEndedHost } from "../adapters/runner-terminal-ended.js";
+import { runnerTerminalEnded, type TerminalEndedHost } from "./runner-terminal-ended.js";
 import { joinedPaneEvidence } from "./pane-evidence.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 

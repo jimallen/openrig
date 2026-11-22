@@ -8,7 +8,7 @@ import type Database from "better-sqlite3";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
-import { isClaudeResumeType } from "../adapters/claude-resume.js";
+import { isClaudeResumeType } from "./claude-resume-type.js";
 import type { StartupAction, StartupProofSelection } from "./types.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
@@ -34,7 +34,7 @@ import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { isResumeGoneCode, paneForegroundState, RESUME_SETTLE_MS, type PaneForegroundState, type PresentMemo } from "./resume-settle.js";
 import { readStoredJsonObject } from "./stored-json.js";
 import { registeredPaneOf } from "./binding-pane.js";
-import { runnerTerminalEnded } from "../adapters/runner-terminal-ended.js";
+import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import { durableLaunchFailureSuffix, LAUNCH_LINE_PENDING, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
 import type { LaunchLineObservation } from "./launch-line-observation.js";
 import { startupTextId } from "./seat-messaging/long-message.js";

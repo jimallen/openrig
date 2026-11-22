@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { ShellExec } from "./shell-exec.js";
-import { ProbeTimeoutError } from "../adapters/bounded-probe-exec.js";
+import { ProbeTimeoutError } from "./probe-timeout-error.js";
 import type { RuntimeVerification, RuntimeStatus } from "./bootstrap-types.js";
 import { HC_GENERATION, HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../adapters/hc-client.js";
 import { HC_TESTED_VERSION, judgeHcVersion, parseHcVersionOutput } from "./hc-version.js";

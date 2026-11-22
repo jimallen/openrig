@@ -105,7 +105,6 @@ src/domain/gateway/spawn-gateway.ts node:child_process value upstream
 src/domain/gateway/transport.ts node:net value upstream
 src/domain/generated-file-hygiene.ts node:child_process value upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
-src/domain/hc-unsettled-sweep.ts src/adapters/hc-delivery.js type fork
 src/domain/health-checkpoints.ts node:fs value upstream
 src/domain/health-context.ts node:fs value upstream
 src/domain/health-detectors.ts better-sqlite3 type upstream
@@ -208,7 +207,6 @@ src/domain/restore-plan-preview.ts better-sqlite3 type upstream
 src/domain/restore-seat-gates.ts better-sqlite3 type fork
 src/domain/resume-metadata-refresher.ts node:fs value upstream
 src/domain/resume-metadata-refresher.ts node:os value upstream
-src/domain/resume-settle.ts src/adapters/runner-terminal-ended.js value fork
 src/domain/review/freeze.ts node:fs value upstream
 src/domain/review/gather.ts better-sqlite3 type upstream
 src/domain/review/gather.ts node:child_process value upstream
@@ -230,8 +228,6 @@ src/domain/rigspec-instantiator.ts better-sqlite3 type upstream
 src/domain/rigspec-instantiator.ts node:fs value fork
 src/domain/rigspec-preflight.ts better-sqlite3 type upstream
 src/domain/rigspec-preflight.ts node:fs value upstream
-src/domain/rigspec-preflight.ts src/adapters/pi-readiness.js value upstream
-src/domain/rigspec-preflight.ts src/adapters/preflight-exec.js value upstream
 src/domain/rigspec-preflight.ts src/adapters/tmux.js type upstream
 src/domain/rsi/event-class-source.ts better-sqlite3 type fork
 src/domain/rsi/event-sources.ts better-sqlite3 type fork
@@ -244,7 +240,6 @@ src/domain/rsi/slow-op-file-source.ts node:fs value fork
 src/domain/rsi/telemetry-source.ts better-sqlite3 value fork
 src/domain/running-name-guard.ts better-sqlite3 type upstream
 src/domain/runtime-verifier.ts better-sqlite3 type upstream
-src/domain/runtime-verifier.ts src/adapters/bounded-probe-exec.js value upstream
 src/domain/runtime-verifier.ts src/adapters/hc-client.js value fork
 src/domain/scope/node-file.ts node:fs value upstream
 src/domain/scope/scope-approve.ts node:fs value upstream
@@ -288,7 +283,6 @@ src/domain/session-reconciler.ts src/adapters/tmux.js type upstream
 src/domain/session-registry.ts better-sqlite3 type upstream
 src/domain/session-source-rebuild-resolver.ts node:fs value upstream
 src/domain/session-transport.ts better-sqlite3 type upstream
-src/domain/session-transport.ts src/adapters/hc-delivery.js value fork
 src/domain/session-transport.ts src/adapters/hc-dialog-input.js type fork
 src/domain/session-transport.ts src/adapters/tmux.js type upstream
 src/domain/shadow-capture.ts better-sqlite3 type upstream
@@ -311,9 +305,7 @@ src/domain/spec-library-service.ts node:fs value upstream
 src/domain/spec-library-workflow-scanner.ts better-sqlite3 type upstream
 src/domain/spec-library-workflow-scanner.ts node:fs value upstream
 src/domain/startup-orchestrator.ts better-sqlite3 type upstream
-src/domain/startup-orchestrator.ts src/adapters/claude-resume.js value upstream
 src/domain/startup-orchestrator.ts src/adapters/non-interruptive.js value upstream
-src/domain/startup-orchestrator.ts src/adapters/runner-terminal-ended.js value fork
 src/domain/startup-orchestrator.ts src/adapters/tmux.js type upstream
 src/domain/startup-proof.ts better-sqlite3 type upstream
 src/domain/steering/health-summary.ts better-sqlite3 type upstream
@@ -324,7 +316,6 @@ src/domain/system-world.ts node:fs value upstream
 src/domain/terminal/herdr-app-provider.ts node:child_process value fork
 src/domain/terminal/herdr-app-provider.ts src/adapters/hc-placement.js type fork
 src/domain/terminal/terminal-views-store.ts node:fs value upstream
-src/domain/terminal/view-composer.ts src/adapters/hc-seat.js value fork
 src/domain/tmux-option-defaults.ts node:child_process value upstream
 src/domain/tmux-option-defaults.ts src/adapters/tmux.js type upstream
 src/domain/topology-defaults-installer.ts node:fs value upstream

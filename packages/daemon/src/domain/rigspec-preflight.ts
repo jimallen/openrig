@@ -3,8 +3,8 @@ import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { ShellExec } from "./shell-exec.js";
-import { runtimeProbeFailure } from "../adapters/preflight-exec.js";
-import { piVersionNotice } from "../adapters/pi-readiness.js";
+import { runtimeProbeFailure } from "./runtime-probe-failure.js";
+import { piVersionNotice } from "./pi-version-notice.js";
 import type { LegacyRigSpec as RigSpec, PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
