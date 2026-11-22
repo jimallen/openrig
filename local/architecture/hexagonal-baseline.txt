@@ -234,7 +234,6 @@ src/domain/rsi/slow-op-file-source.ts node:fs value fork
 src/domain/rsi/telemetry-source.ts better-sqlite3 value fork
 src/domain/running-name-guard.ts better-sqlite3 type upstream
 src/domain/runtime-verifier.ts better-sqlite3 type upstream
-src/domain/runtime-verifier.ts src/adapters/hc-client.js value fork
 src/domain/scope/node-file.ts node:fs value upstream
 src/domain/scope/scope-approve.ts node:fs value upstream
 src/domain/seat-activity-service.ts better-sqlite3 type upstream

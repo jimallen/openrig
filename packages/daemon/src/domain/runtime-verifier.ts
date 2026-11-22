@@ -3,7 +3,7 @@ import { ulid } from "ulid";
 import type { ShellExec } from "./shell-exec.js";
 import { ProbeTimeoutError } from "./probe-timeout-error.js";
 import type { RuntimeVerification, RuntimeStatus } from "./bootstrap-types.js";
-import { HC_GENERATION, HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../adapters/hc-client.js";
+import { HC_GENERATION, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "./hc-protocol.js";
 import { HC_TESTED_VERSION, judgeHcVersion, parseHcVersionOutput } from "./hc-version.js";
 
 // Which hc versions are accepted is one rule (adapters/hc-version.ts), shared with the core watch and the CLI.
@@ -14,7 +14,7 @@ interface RuntimeVerifierDeps {
   /** Runs the `--version` / `--help` probes (default: exec). The daemon passes boundedProbeExec, so a hung
    *  runtime binary is ended after a bound instead of holding up startup or bootstrap. */
   probeExec?: ShellExec;
-  /** One `hello` to the hc core's socket (default: a client on the core's real socket). It must never start a core. */
+  /** One `hello` to the hc core's socket; the composition root passes a client on the core's real socket. It must never start a core. Absent: no core can be asked, which reads as unavailable. */
   hcHello?: () => Promise<HcHello>;
 }
 
@@ -58,7 +58,7 @@ export class RuntimeVerifier {
     this.db = deps.db;
     this.exec = deps.exec;
     this.probeExec = deps.probeExec ?? deps.exec;
-    this.hcHello = deps.hcHello ?? (() => new HcClient().hello());
+    this.hcHello = deps.hcHello ?? (() => Promise.reject(new HcUnavailableError("no hc client was configured for this verifier")));
   }
 
   /**

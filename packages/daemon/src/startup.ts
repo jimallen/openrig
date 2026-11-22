@@ -1017,7 +1017,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const exec = opts?.tmuxExec ?? execCommand;
   // Runtime --version/--help probes are bounded and end their process group: startup awaits the Codex probe
   // before it listens (fresh DB), so a hung binary must not hold it. An injected test exec keeps probing as given.
-  const runtimeVerifier = new RuntimeVerifier({ exec, db, ...(opts?.tmuxExec ? {} : { probeExec: boundedProbeExec() }) });
+  const runtimeVerifier = new RuntimeVerifier({ exec, db, hcHello: () => new HcClient().hello(), ...(opts?.tmuxExec ? {} : { probeExec: boundedProbeExec() }) });
   const probeRegistry = new RequirementsProbeRegistry(exec);
   const externalInstallPlanner = new ExternalInstallPlanner();
   const externalInstallExecutor = new ExternalInstallExecutor({ exec, db });
