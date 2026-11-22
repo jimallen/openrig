@@ -15,7 +15,7 @@
 //   - a failed filing is tried again on the next pass; the failure is logged once until a pass runs clean.
 //   - one pass at a time; a pass never throws.
 import { claudeSeatBackgroundJobs } from "./seat-background-jobs.js";
-import { sweepIdleSeats, IDLE_SEAT_SWEEP_INTERVAL_MS, type IdleSeat, type IdleSeatAlertConfig, type IdleSeatPorts, type LiveSeatState } from "./idle-seat-alert.js";
+import { idleAlertConfigured, sweepIdleSeats, IDLE_SEAT_SWEEP_INTERVAL_MS, type IdleSeat, type IdleSeatAlertConfig, type IdleSeatPorts, type LiveSeatState } from "./idle-seat-alert.js";
 import type { NativeProcessRow } from "./native-process-lineage.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
@@ -88,6 +88,8 @@ export class IdleSeatAlertNotifier {
     this.running = true;
     try {
       const config = this.deps.config();
+      // Off is the default, and off means no work: nothing else is read (verify-qa2 N1).
+      if (!idleAlertConfigured(config)) return;
       const now = (this.deps.now ?? (() => new Date()))();
       const inventory = await this.deps.inventory();
       const result = await sweepIdleSeats(this.ports(inventory), config, now);

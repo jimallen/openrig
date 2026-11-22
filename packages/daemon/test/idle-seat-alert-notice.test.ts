@@ -101,6 +101,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const panePid = new Map([...byLogical.values()].map((s) => [s.sessionName, s.pane]));
   const failCreate = { times: 0 };
   const slowTable: { gate: Promise<void> | null; reads: number } = { gate: null, reads: 0 };
+  const inventoryReads = { count: 0 };
   // The test schema may predate the summary column, so what the notifier files is captured at its seam.
   const created: QueueCreateInput[] = [];
   const notifier = new IdleSeatAlertNotifier({
@@ -110,10 +111,10 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
       getById: (id) => queue.getById(id),
     },
     // THE production composition (startup.ts hands the same function the real services); tmux is never reached on its capture-free path.
-    inventory: () => inventoryOfLiveRigsWithActivity(db, {
+    inventory: () => { inventoryReads.count += 1; return inventoryOfLiveRigsWithActivity(db, {
       tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("tmux must not be reached by the capture-free enrichment"))),
       activityStore: store, seatActivity,
-    }, new Date(clock)),
+    }, new Date(clock)); },
     recentActivity: (nodeId) => store.recentRecorded(nodeId),
     ownedWork: (session) => queue.countOpenFor(session),
     tmux: { getPanePid: (target) => Promise.resolve(panePid.get(target) ?? null) },
@@ -126,7 +127,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
     .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
   const seatsOf = () => rows().map((r) => r.body.match(/^Seat: (\S+)/m)![1]);
   const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await notifier.tick(); };
-  return { db, queue, record, relaunch, motion, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };
+  return { db, queue, record, relaunch, motion, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, inventoryReads, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };
 }
 
 describe("the idle-seat alert, end to end", () => {
@@ -282,6 +283,25 @@ describe("the idle-seat alert, end to end", () => {
     w.config.prefixes = "build.impl,verify.";
     await w.tickAt(122);
     expect(w.rows()).toHaveLength(2); // the set is configurable: a rig can watch its reviewers as well
+  });
+
+  // verify-qa2 N1: the alert is off by default, and off means no work: the inventory is not even read.
+  it("while the alert is off (no minutes, or no seats named) a pass reads nothing: the inventory reader is not called", async () => {
+    const off = world([{ logicalId: "build.impl4", runtime: "claude-code" }], { minutes: 0 });
+    off.record("build.impl4", "Stop", null, 0);
+    await off.tickAt(120);
+    await off.tickAt(121);
+    expect(off.inventoryReads.count).toBe(0);
+    const noSeats = world([{ logicalId: "build.impl4", runtime: "claude-code" }], { prefixes: "" });
+    noSeats.record("build.impl4", "Stop", null, 0);
+    await noSeats.tickAt(120);
+    expect(noSeats.inventoryReads.count).toBe(0);
+    expect(off.rows()).toEqual([]);
+    expect(noSeats.rows()).toEqual([]);
+    const on = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    on.record("build.impl4", "Stop", null, 0);
+    await on.tickAt(120);
+    expect(on.inventoryReads.count).toBe(1); // positive control: a configured pass does read it, once
   });
 
   it("the CoS is never told about itself", async () => {
