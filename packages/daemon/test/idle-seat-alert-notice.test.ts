@@ -4,7 +4,7 @@
 // process table is built from the shapes MEASURED on this host (a seat's permanent helpers share its terminal group; a background shell is its own
 // session with no controlling terminal).
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -83,6 +83,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; l
   const logs: string[] = [];
   const panePid = new Map([...byLogical.values()].map((s) => [s.sessionName, s.pane]));
   const failCreate = { times: 0 };
+  const slowTable: { gate: Promise<void> | null; reads: number } = { gate: null, reads: 0 };
   // The test schema may predate the summary column, so what the notifier files is captured at its seam.
   const created: QueueCreateInput[] = [];
   const notifier = new IdleSeatAlertNotifier({
@@ -95,7 +96,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; l
     recentActivity: (nodeId) => store.recentRecorded(nodeId),
     ownedWork: (session) => queue.countOpenFor(session),
     tmux: { getPanePid: (target) => Promise.resolve(panePid.get(target) ?? null) },
-    listProcesses: () => table(),
+    listProcesses: async () => { slowTable.reads += 1; if (slowTable.gate) await slowTable.gate; return table(); },
     config: () => ({ minutes: config.minutes, seatPrefixes: parseIdleAlertSeats(config.prefixes) }),
     now: () => new Date(clock),
     log: (line) => logs.push(line),
@@ -104,7 +105,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; l
     .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
   const seatsOf = () => rows().map((r) => r.body.match(/^Seat: (\S+)/m)![1]);
   const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await notifier.tick(); };
-  return { db, queue, record, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, failCreate, byLogical };
+  return { db, queue, record, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };
 }
 
 describe("the idle-seat alert, end to end", () => {
@@ -226,11 +227,71 @@ describe("the idle-seat alert, end to end", () => {
   });
 
   it("the CoS is never told about itself", async () => {
-    const w = world([], { prefixes: "exec." });
+    // a builder beside it gives the rig its delegates_to root, so the CoS resolves (as itself); only the CoS is watched
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }], { prefixes: "exec." });
     w.record("exec.cos", "Stop", null, 0);
+    w.record("build.impl4", "Stop", null, 0);
     await w.tickAt(120);
     expect(w.rows()).toEqual([]);
-    expect(w.logs.join("\n")).toContain("exec-cos@openrig");
+    expect(w.logs).toEqual(["[idle-seat-alert] no notice for exec-cos@openrig: it is the Chief of Staff"]);
+  });
+
+  it("a blocked row counts as owned work: the seat is not idle", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    const item = await w.queue.create({ sourceSession: "exec-cos@openrig", destinationSession: "build-impl4@openrig", body: "parked unit", tags: ["unit"] });
+    w.db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(item.qitemId);
+    await w.tickAt(120);
+    expect(w.rows()).toEqual([]);
+  });
+
+  it("one pass at a time: a tick that arrives while a pass waits on the process table files nothing of its own", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    let release: () => void = () => undefined;
+    w.slowTable.gate = new Promise<void>((resolve) => { release = resolve; });
+    w.setClock(30);
+    const first = w.notifier.tick();
+    await w.notifier.tick(); // returns at once: a pass is in flight
+    expect(w.slowTable.reads).toBe(1);
+    release();
+    await first;
+    expect(w.created).toHaveLength(1);
+    expect(w.slowTable.reads).toBe(1);
+  });
+
+  it("start() sweeps on its interval and stop() ends it", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+      w.record("build.impl4", "Stop", null, 0);
+      w.setClock(30);
+      w.notifier.start();
+      w.notifier.start(); // a second start does not add a second timer
+      await vi.advanceTimersByTimeAsync(61_000);
+      expect(w.rows()).toHaveLength(1);
+      w.notifier.stop();
+      w.record("build.impl4", "UserPromptSubmit", null, 40);
+      w.record("build.impl4", "Stop", null, 41);
+      w.setClock(90);
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(w.rows()).toHaveLength(1); // stopped: the second spell is not swept
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("a failure that came back after a clean pass is logged again", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    w.failCreate.times = 1;
+    await w.tickAt(30); // fails, logged
+    await w.tickAt(31); // files, clean
+    w.record("build.impl4", "UserPromptSubmit", null, 40);
+    w.record("build.impl4", "Stop", null, 41);
+    w.failCreate.times = 1;
+    await w.tickAt(70); // the same failure again, for the new spell
+    expect(w.logs.filter((l) => l.includes("queue unavailable (fixture)"))).toHaveLength(2);
   });
 
   it("a queue that failed is tried again on the next pass, and raises the alert once", async () => {
