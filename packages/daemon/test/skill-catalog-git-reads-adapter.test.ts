@@ -133,6 +133,17 @@ describe("the repository questions answer as git does (workspaces-vo33)", () => 
     expect(() => reads.isIgnored(join(scratch(), "plain"), "/x/y")).toThrow();
   });
 
+  it("isIgnored: a path that is tracked and matched by an ignore rule is still ignored, because git's rules are asked without the index", () => {
+    const { repo } = repoWithSkill();
+    writeFileSync(join(repo, ".gitignore"), "skipped/\n");
+    mkdirSync(join(repo, "skipped"));
+    writeFileSync(join(repo, "skipped", "f"), "tracked anyway\n");
+    git(repo, "add", "-f", "skipped/f");
+    commit(repo, "track an ignored path");
+    expect(reads.isTracked(repo, "skipped/f")).toBe(true);
+    expect(reads.isIgnored(repo, join(repo, "skipped", "f"))).toBe(true);
+  });
+
   it("isTracked: a committed path is true, an untracked or unknown one false; a folder that is no repository cannot be asked", () => {
     const { repo } = repoWithSkill();
     writeFileSync(join(repo, "untracked.txt"), "x\n");
