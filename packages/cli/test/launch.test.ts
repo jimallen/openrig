@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { launchCommand } from "../src/commands/launch.js";
+import { DaemonConnectionError, DaemonTimeoutError } from "../src/client.js";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -77,6 +78,7 @@ describe("rig launch --seats", () => {
     expect(deps._client.post).toHaveBeenCalledWith(
       "/api/rigs/rig-1/nodes/launch-subset",
       { seats: ["dev.driver", "dev.guard"], holdReason: "codex auth expired" },
+      { timeoutMs: 120_000 }, // workspaces-z79g: a launch waits for its restore
     );
     expect(logs.some((l) => l.includes("dev.driver"))).toBe(true);
     expect(logs.some((l) => l.includes("dev.guard"))).toBe(true);
@@ -90,7 +92,7 @@ describe("rig launch --seats", () => {
     await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "dev.pi", "--retry-startup-from", fragment, "--rig-root", directory]);
     expect(deps._client.post).toHaveBeenCalledWith("/api/rigs/rig-1/nodes/dev.pi/launch", {
       retryStartupFrom: { member: { id: "pi", runtime: "pi", agent_ref: "local:agent", profile: "default", cwd: "/project" }, rigRoot: directory },
-    });
+    }, { timeoutMs: 120_000 }); // workspaces-z79g: a launch waits for its restore
     expect(logs.join("\n")).toContain("Launched node dev.pi");
     expect(process.exitCode).toBeUndefined();
   });
@@ -343,6 +345,7 @@ describe("rig launch --seats", () => {
     expect(deps._client.post).toHaveBeenCalledWith(
       "/api/rigs/rig-1/nodes/dev.driver/launch",
       {},
+      { timeoutMs: 120_000 }, // workspaces-z79g: a launch waits for its restore
     );
     expect(process.exitCode).toBeUndefined();
   });
@@ -549,3 +552,81 @@ describe("rig launch --seats", () => {
     expect(process.exitCode).toBe(1);
   });
 });
+
+// workspaces-z79g: a restore takes longer than the client's 5 s default deadline (measured ~10 s on Sparky and stu), so every seat
+// relaunch printed "did not respond in time ... outcome is UNKNOWN" although the launch completed. The daemon's launch routes answer
+// only after the restore has run, so the launch call must wait for it: the same 120 s `rig seat launch` already uses.
+describe("rig launch: the request deadline fits a restore (workspaces-z79g)", () => {
+  const RESTORE_FITTING_MS = 60_000;
+  const launched = { status: 201, data: { ok: true, rigId: "rig-1", nodeId: "n1", logicalId: "dev.impl", launched: [{ nodeId: "n1", logicalId: "dev.impl", status: "fresh" }], held: [], alreadyRunning: [], failedTargets: [] } };
+
+  type Options = { timeoutMs?: number; headers?: Record<string, string> } | undefined;
+  function capturingDeps() {
+    const post = vi.fn<(url: string, body: unknown, options?: Options) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(launched));
+    // The plan guard reads the daemon's version before it sends a preview (the existing plan rows answer it the same way).
+    const get = vi.fn<(path: string) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve({ status: 200, data: { version: "0.6.8" } }));
+    const client = { post, get };
+    const base = makeDeps({});
+    return { post, deps: { ...base, clientFactory: () => asDaemonClient(client) } };
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    process.exitCode = undefined;
+  });
+
+  it("a single-node launch waits for the restore: the request carries a deadline of at least a minute", async () => {
+    const { post, deps } = capturingDeps();
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "dev.impl"]);
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, , options] = post.mock.calls[0]!;
+    expect(url).toBe("/api/rigs/rig-1/nodes/dev.impl/launch");
+    expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(RESTORE_FITTING_MS);
+  });
+
+  it("a --seats launch waits for the restore too", async () => {
+    const { post, deps } = capturingDeps();
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl,dev.guard"]);
+    const [url, , options] = post.mock.calls[0]!;
+    expect(url).toBe("/api/rigs/rig-1/nodes/launch-subset");
+    expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(RESTORE_FITTING_MS);
+  });
+
+  it("a launch on another host (--host) passes the deadline to that host's request", async () => {
+    const { post, deps } = capturingDeps();
+    const hostDeps = { ...deps, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id: "h1", transport: "http" as const, url: "http://h1.invalid:7433" }] } }) };
+    await launchCommand(hostDeps).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "h1"]);
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0]![2]?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(RESTORE_FITTING_MS);
+  });
+
+  // Controls: a --plan preview is read-only and answers at once, so it keeps the default deadline (as `rig seat launch --plan` does).
+  it("control: a --plan preview keeps the default deadline", async () => {
+    const { post, deps } = capturingDeps();
+    post.mockResolvedValueOnce({ status: 200, data: { ok: true, planOnly: true, nonTargetEffects: { mode: "unchanged", reason: null, affected: [] } } });
+    await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl", "--plan"]).catch(() => {});
+    const planCall = post.mock.calls.find(([url]) => url.includes("launch-subset"));
+    expect(planCall, "the plan request was sent").toBeDefined();
+    expect(planCall![2]?.timeoutMs).toBeUndefined();
+  });
+
+  it("a launch that still times out names the re-read, so no operator retries blind", async () => {
+    const { post, deps } = capturingDeps();
+    const timeout = new DaemonTimeoutError("The OpenRig daemon at http://127.0.0.1:7433 did not respond in time: fixture");
+    post.mockRejectedValueOnce(timeout);
+    await expect(launchCommand(deps).parseAsync(["node", "rig", "rig-1", "dev.impl"])).rejects.toBe(timeout);
+    expect(timeout.recheck).toBe("rig ps --nodes -A");
+  });
+
+  it("a launch whose connection is lost after sending names the same re-read", async () => {
+    const { post, deps } = capturingDeps();
+    const lost = new DaemonConnectionError("Cannot connect to the OpenRig daemon at http://127.0.0.1:7433: fixture");
+    lost.writeOutcome = "unknown";
+    post.mockRejectedValueOnce(lost);
+    await expect(launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl"])).rejects.toBe(lost);
+    expect(lost.recheck).toBe("rig ps --nodes -A");
+  });
+});
+

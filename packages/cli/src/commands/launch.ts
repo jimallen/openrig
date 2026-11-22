@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { resolveEffectiveHost } from "../host-selection.js";
-import { DaemonClient } from "../client.js";
+import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -36,6 +36,26 @@ type LaunchResponse = {
 const NON_RUNNING_LAUNCH_STATUSES = new Set(["awaiting-decision", "attention_required", "failed"]);
 function launchStatusRunning(status: string): boolean {
   return !NON_RUNNING_LAUNCH_STATUSES.has(status);
+}
+
+// workspaces-z79g: the daemon's launch routes answer only after the restore has run, and a restore takes longer than the client's
+// 5 s default deadline (measured about 10 s on Sparky and stu), so every seat relaunch used to print "did not respond in time ... outcome
+// is UNKNOWN" although the launch completed. A launch waits for its restore: the same 120 s `rig seat launch` uses. A --plan preview is
+// read-only and answers at once, so it keeps the default.
+export const LAUNCH_REQUEST_TIMEOUT_MS = 120_000;
+// If even that deadline passes, the outcome really is unknown: name the read that settles it (any seat of any rig; the launch
+// argument is a rig id, and `rig ps --rig` takes a rig name, so the fleet form is the one that always shows the seat).
+const LAUNCH_RECHECK = "rig ps --nodes -A";
+
+/** A launch request that waits for the restore, and says how to check the seat if it still times out. A plan preview is sent as before. */
+async function postLaunch<T>(client: DaemonClient, path: string, body: unknown, plan: boolean): Promise<{ status: number; data: T }> {
+  if (plan) return client.post<T>(path, body);
+  try {
+    return await client.post<T>(path, body, { timeoutMs: LAUNCH_REQUEST_TIMEOUT_MS });
+  } catch (err) {
+    if (err instanceof DaemonConnectionError) err.recheck = LAUNCH_RECHECK;
+    throw err;
+  }
 }
 
 const SINGLE_SEAT_PLAN_MODE_ERROR = "this daemon can't preview a single-seat launch; upgrade or restart it, or preview the subset with --seats <seat>";
@@ -165,7 +185,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
             return;
           }
         }
-        const result = await runRemoteHttpOp(opts.host, "POST", apiPath, body, deps, opts);
+        const result = await runRemoteHttpOp(opts.host, "POST", apiPath, body, deps, opts.plan ? opts : { ...opts, timeoutMs: LAUNCH_REQUEST_TIMEOUT_MS });
         const notAPlan = Boolean(opts.plan && !isPlanAnswer(result.data) && answerShowsAction(result.ok, result.data));
         if (notAPlan) {
           console.error(`Host ${opts.host}: ${notAPlanMessage(opts.host)}`);
@@ -231,7 +251,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           }
           body.plan = true;
         }
-        const res = await client.post<LaunchResponse>(`/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body);
+        const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/launch-subset`, body, Boolean(opts.plan));
         const notAPlan = Boolean(opts.plan && !isPlanAnswer(res.data) && answerShowsAction(res.status >= 200 && res.status < 300, res.data));
         if (notAPlan) {
           console.error(notAPlanMessage());
@@ -322,7 +342,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
       const body: Record<string, unknown> = retryBody ?? {};
       if (opts.snapshotId) body.snapshotId = opts.snapshotId;
 
-      const res = await client.post<LaunchResponse>(`/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body);
+      const res = await postLaunch<LaunchResponse>(client, `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}/launch`, body, false);
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         if (res.status >= 400) process.exitCode = 1;
