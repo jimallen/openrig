@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import fsSync, { promises as fs } from "node:fs";
-import * as os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import * as path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "./codex-config-write-policy.js";
@@ -488,10 +488,10 @@ async function seedSeatPackages(home: string, shared: string): Promise<string[]>
 export async function ensureCodexSeatHome(
   sessionName: SessionName,
   /** credentialFiles (o9o.151): how the seat's auth.json link and the shared login are judged; required, wired by the launchers. */
-  opts: { openrigHome?: string; sharedCodexHome?: string; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader },
+  opts: { host: Pick<HostEnvironment, "homeDir">; openrigHome?: string; sharedCodexHome?: string; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader },
 ): Promise<CodexSeatHome> {
-  const openrigHome = opts.openrigHome ?? process.env["OPENRIG_HOME"] ?? path.join(os.homedir(), ".openrig");
-  const shared = opts.sharedCodexHome ?? process.env["CODEX_HOME_DEFAULT"] ?? path.join(os.homedir(), ".codex");
+  const openrigHome = opts.openrigHome ?? process.env["OPENRIG_HOME"] ?? path.join(opts.host.homeDir(), ".openrig");
+  const shared = opts.sharedCodexHome ?? process.env["CODEX_HOME_DEFAULT"] ?? path.join(opts.host.homeDir(), ".codex");
   const home = codexSeatHomePath(openrigHome, sessionName);
 
   await fs.mkdir(home, { recursive: true });

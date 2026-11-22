@@ -8,6 +8,7 @@ import { parse as parseToml } from "smol-toml";
 import { parse as parseToml } from "smol-toml";
 import { ensureCodexSeatHome, mirrorWriteIsAccepted } from "../src/domain/codex-seat-home.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // OF-42. A user-authored hook (bash-guard) in the shared ~/.codex/config.toml is trusted by
 // Jim only under the shared path's key. A seat loads the same file through its own symlink,
@@ -59,7 +60,7 @@ beforeEach(async () => {
 });
 afterEach(async () => { await fs.rm(tmp, { recursive: true, force: true }); });
 
-const launch = (session = "dev-impl@r") => ensureCodexSeatHome(mintSessionName(session), { openrigHome, sharedCodexHome: shared, log, credentialFiles: TMP_CREDENTIAL_FILES } as never);
+const launch = (session = "dev-impl@r") => ensureCodexSeatHome(mintSessionName(session), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: shared, log, credentialFiles: TMP_CREDENTIAL_FILES } as never);
 const seatKeyOf = async (home: { path: string }) => path.join(await fs.realpath(home.path), "config.toml");
 const read = () => fs.readFile(sharedConfig, "utf-8");
 /** The text of the `[hooks.state."<key>"]` table (header excluded), or undefined when absent. */

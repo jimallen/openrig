@@ -38,14 +38,12 @@ src/domain/claude-managed-launch.ts node:child_process value upstream
 src/domain/claude-managed-launch.ts node:fs value upstream
 src/domain/claude-native-inbox.ts better-sqlite3 type fork
 src/domain/codex-config-write-policy.ts node:fs value fork
-src/domain/codex-config-write-policy.ts node:os value fork
 src/domain/codex-daemon-support.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:fs value upstream
 src/domain/codex-mcp-servers.ts node:fs value fork
 src/domain/codex-network-default.ts node:child_process value upstream
 src/domain/codex-seat-home.ts node:fs value fork
-src/domain/codex-seat-home.ts node:os value fork
 src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:child_process value upstream

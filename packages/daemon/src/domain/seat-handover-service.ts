@@ -171,6 +171,8 @@ interface BindingOwnerRow {
 export type SeatHandoverTerminal = SeatDelivery & Pick<PaneObservation, "capturePaneScreen"> & Pick<SessionLifecycle, "probeSession"> & SuccessorTerminal;
 
 interface SeatHandoverServiceDeps {
+  /** The host, handed to the successor launcher for the home of a Codex seat's folders. */
+  host: Pick<import("./host-environment.js").HostEnvironment, "homeDir">;
   /** The daemon's settings, for the successor launcher this service builds (the readiness window); DEFAULT_SETTINGS when absent
    *  (workspaces-6ul). */
   settings?: SettingsReader;

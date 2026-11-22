@@ -33,6 +33,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -116,7 +117,7 @@ describe("SeatHandoverService", () => {
 
   function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { invalidateRetiringOccupant }, seatCwdFault: () => SeatCwdFault | null = () => null,
     extra: Record<string, unknown> = {}): SeatHandoverService {
-    return new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       ...extra,
       db,
       rigRepo,

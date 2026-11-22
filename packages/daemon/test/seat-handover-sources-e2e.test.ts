@@ -22,6 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // OPR.0.5.5.5 — end-to-end money proof for the two NEW executable handover
 // sources against a PRIVATE hc core (helpers/hc-scratch.ts: own HOME, HC_SESSION and
@@ -109,7 +110,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         async checkReady() { return { ready: true }; },
       };
-      const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         readinessTimeoutMs: 3000, sleep,
@@ -167,7 +168,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         },
         async checkReady() { return { ready: true }; },
       };
-      const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
         db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
         // Production-shaped resolver: DECLARES addresses; the service existence-
@@ -237,7 +238,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       },
       async checkReady() { return ready; },
     };
-    const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: adapter(), host: hostOfAdapter(adapter()), runtimeAdapters: { codex: marker as any },
       readinessTimeoutMs: 1500, sleep,

@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // P14 — the committed money-proof e2e for the seat-handover CUTOVER (r1's LOW-optional). Drives the REAL handover
 // (createSuccessor → terminateRetiree → respawn → commit) against a PRIVATE hc core, proving the retiree's process is DEAD,
@@ -85,7 +86,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
           },
           async checkReady() { return { ready: true }; },
         };
-        const service = new SeatHandoverService({ credentialFiles: TMP_CREDENTIAL_FILES,
+        const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
           db, rigRepo, sessionRegistry, discoveryRepo, eventBus,
           tmuxAdapter: adapter, host: hostOfAdapter(adapter), runtimeAdapters: { codex: marker as any },
           predecessorRecapResolver: () => ({ recap: [{ role: "user", content: "finish A5" }, { role: "assistant", content: "A5 landed; handing to v2" }], recordPath: "/tmp/pred-record.jsonl" }),

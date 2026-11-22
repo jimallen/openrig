@@ -24,6 +24,7 @@ import { startupCodexConfigWritePolicy } from "../src/domain/codex-config-write-
 import { ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
@@ -348,7 +349,7 @@ describe("OF-183 the shared ~/.codex/config.toml, seat-home trust mirror", () =>
   });
 
   const launch = (configWritePolicy?: CodexConfigWritePolicy) =>
-    ensureCodexSeatHome(mintSessionName("dev-impl@r"), { credentialFiles: TMP_CREDENTIAL_FILES, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
+    ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
 
   it("CONTROL: the installed daemon mirrors the trust to the seat key in the shared file", async () => {
     const before = fs.readFileSync(hostConfig);
@@ -426,20 +427,15 @@ describe("OF-187 start-up wiring, from an npm-shaped layout", () => {
     fs.writeFileSync(path.join(cli, "package.json"), JSON.stringify({ name: mintSessionName("@openrig/cli") }));
     return path.join(cli, "daemon", "dist");
   };
-  // The product asks the account database (os.userInfo) for the host's home. The test answers that question itself, so it never
-  // reaches the real account: a fixed passwd home that is no real folder.
+  // The policy asks the host port for the account's home (the passwd home) and the process's home. The test answers both itself, so it never reaches the
+  // real account: a fixed passwd home that is no real folder, and this process's own home.
   const PASSWD_HOME = "/home/passwd-fixture";
   const passwdHome = () => PASSWD_HOME;
-  let restoreUserInfo: (() => void) | undefined;
-  beforeEach(() => {
-    const spy = vi.spyOn(os, "userInfo").mockReturnValue({ homedir: PASSWD_HOME } as os.UserInfo<string>);
-    restoreUserInfo = () => spy.mockRestore();
-  });
-  afterEach(() => { restoreUserInfo?.(); });
+  const HOST = fixedHostEnvironment({ accountHomeDir: PASSWD_HOME, homeDir: os.homedir() });
 
   it("the start-up module dir `dist/` resolves to the daemon package root: installed on the host's OPENRIG_HOME", () => {
     const lines: string[] = [];
-    const policy = startupCodexConfigWritePolicy(npmLayout(), path.join(passwdHome(), ".openrig"), (l) => lines.push(l));
+    const policy = startupCodexConfigWritePolicy(npmLayout(), path.join(passwdHome(), ".openrig"), HOST, (l) => lines.push(l));
     expect(policy.decide(path.join(passwdHome(), ".codex", "config.toml")).allowed).toBe(true);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("installed daemon (");
@@ -450,7 +446,7 @@ describe("OF-187 start-up wiring, from an npm-shaped layout", () => {
     const lines: string[] = [];
     const dist = npmLayout();
     const scratchHome = path.join(tmp, "scratch", ".openrig");
-    const policy = startupCodexConfigWritePolicy(dist, scratchHome, (l) => lines.push(l));
+    const policy = startupCodexConfigWritePolicy(dist, scratchHome, HOST, (l) => lines.push(l));
     expect(policy.decide(path.join(passwdHome(), ".codex", "config.toml")).allowed).toBe(false);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("not the installed daemon");
@@ -460,7 +456,7 @@ describe("OF-187 start-up wiring, from an npm-shaped layout", () => {
 
   it("a checkout layout is judged not installed, with the reason in the line", () => {
     const lines: string[] = [];
-    startupCodexConfigWritePolicy(path.join(tmp, "work", "packages", "daemon", "src"), path.join(passwdHome(), ".openrig"), (l) => lines.push(l));
+    startupCodexConfigWritePolicy(path.join(tmp, "work", "packages", "daemon", "src"), path.join(passwdHome(), ".openrig"), HOST, (l) => lines.push(l));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("not the installed daemon");
     expect(lines[0]).toContain("is not an npm-installed @openrig/cli daemon");
@@ -537,7 +533,7 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
 
   it("startup hands the policy to the adapter, the node launcher and the route context", () => {
     const startup = fs.readFileSync(path.join(srcRoot, "startup.ts"), "utf-8");
-    expect(startup).toMatch(/const codexConfigWritePolicy = startupCodexConfigWritePolicy\(import\.meta\.dirname, OPENRIG_HOME\);/);
+    expect(startup).toMatch(/const codexConfigWritePolicy = startupCodexConfigWritePolicy\(import\.meta\.dirname, OPENRIG_HOME, hostEnvironment\);/);
     expect(startup).toMatch(/new CodexRuntimeAdapter\(\{[^\n]*configWritePolicy: codexConfigWritePolicy/);
     expect(startup).toMatch(/new NodeLauncher\(\{[\s\S]*?codexConfigWritePolicy,\n  \}\);/);
     expect(startup).toMatch(/const deps: AppDeps = \{[\s\S]*?codexConfigWritePolicy,/);

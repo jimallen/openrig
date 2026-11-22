@@ -10,6 +10,7 @@ import type { TmuxAdapter } from "../adapters/tmux.js";
 import { createNodeHostEnvironment } from "../adapters/node-host-environment.js";
 import { observeClaudePaneStartedAt } from "../domain/native-process-lineage.js";
 import { SeatStatusService } from "../domain/seat-status-service.js";
+import type { HostEnvironment } from "../domain/host-environment.js";
 import { SeatHandoverService } from "../domain/seat-handover-service.js";
 import { SeatSwitchClientService } from "../domain/seat-switch-client-service.js";
 import { SeatLifecycleService } from "../domain/seat-lifecycle-service.js";
@@ -120,6 +121,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const handoverTmux = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatHandoverService({
+    host: c.get("hostEnvironment" as never) as HostEnvironment,
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
     db: rigRepo.db,

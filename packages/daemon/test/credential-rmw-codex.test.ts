@@ -16,6 +16,7 @@ import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
@@ -122,7 +123,7 @@ describe("the Codex seat home: hook-trust mirror, identity scans and the profile
     openrigHome = path.join(tmp, ".openrig");
     logs = [];
   });
-  const launch = () => ensureCodexSeatHome(mintSessionName("dev-impl@r"), { openrigHome, sharedCodexHome: codexHome, log: (m: string) => logs.push(m), credentialFiles: TMP_CREDENTIAL_FILES });
+  const launch = () => ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codexHome, log: (m: string) => logs.push(m), credentialFiles: TMP_CREDENTIAL_FILES });
 
   // The mirror's earlier temp name was predictable (the shared config, the pid, 8 hex of the seat key), and a plain writeFile followed
   // a link planted there. (A shared config the rule refuses never reaches the mirror: o9o.160's seat-link judge refuses the launch

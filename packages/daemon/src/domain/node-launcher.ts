@@ -20,7 +20,7 @@ import { SeatIdentityStore } from "./seat-identity-store.js";
 import { ensureCodexSeatHome } from "./codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
-import * as os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import * as path from "node:path";
 import type { OccupantKind } from "./session-registry.js";
 import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
@@ -54,6 +54,8 @@ interface LaunchOpts {
 }
 
 interface NodeLauncherDeps {
+  /** The host, for the home of the OpenRig and Codex folders a seat uses when nothing names one. */
+  host: Pick<HostEnvironment, "homeDir">;
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
@@ -108,7 +110,10 @@ export class NodeLauncher {
   private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
   private shimFiles: ShimFiles | undefined;
 
+  private readonly host: Pick<HostEnvironment, "homeDir">;
+
   constructor(deps: NodeLauncherDeps) {
+    this.host = deps.host;
     // Hard runtime invariant: all domain services must share the same db handle.
     // Without this, db.transaction() in launchNode cannot span all writes atomically.
     if (deps.db !== deps.rigRepo.db) {
@@ -230,7 +235,7 @@ export class NodeLauncher {
       const shimFiles = this.shimFiles;
       if (shimFiles) {
         try {
-          const shimHome = this.sessionEnv["OPENRIG_HOME"] ?? process.env["OPENRIG_HOME"] ?? path.join(os.homedir(), ".openrig");
+          const shimHome = this.sessionEnv["OPENRIG_HOME"] ?? process.env["OPENRIG_HOME"] ?? path.join(this.host.homeDir(), ".openrig");
           await ensureGitWorktreeShim(shimHome, shimFiles);
           withWorktreeShimPath(openRigEnv, shimHome);
         } catch (err) {
@@ -247,6 +252,7 @@ export class NodeLauncher {
         // queue-worker@kernel through the shared daemon — see codex-seat-home).
         try {
           const seatHome = await ensureCodexSeatHome(sessionName, {
+            host: this.host,
             openrigHome: this.sessionEnv["OPENRIG_HOME"],
             sharedCodexHome: this.sessionEnv["CODEX_HOME"],
             ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),

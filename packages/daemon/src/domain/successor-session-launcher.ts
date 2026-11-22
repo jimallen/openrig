@@ -133,13 +133,14 @@ export class SuccessorSessionLauncher {
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
   private claudeHomeRead: ClaudeHomeReader | null;
   private shimFiles: ShimFiles | null;
+  private readonly host: Pick<HostEnvironment, "homeDir">;
 
   constructor(
     tmuxAdapter: SuccessorTerminal,
     discoveryRepo: DiscoveryRepository,
     opts: {
-      /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
-      host: Pick<HostEnvironment, "hostKind">;
+      /** Which terminal host the daemon runs on and its home, for the Codex seat folders a successor's seat uses when nothing names one (the HostEnvironment startup.ts builds). */
+      host: Pick<HostEnvironment, "hostKind" | "homeDir">;
       sessionEnv?: Record<string, string | undefined>;
       /** Extra env for one runtime only, merged over sessionEnv (see NodeLauncher). */
       runtimeSessionEnv?: Record<string, Record<string, string | undefined>>;
@@ -175,6 +176,7 @@ export class SuccessorSessionLauncher {
       shimFiles?: ShimFiles;
     },
   ) {
+    this.host = opts.host;
     this.seatCwdFault = opts.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.tmuxAdapter = tmuxAdapter;
     this.host = opts.host;
@@ -242,6 +244,7 @@ export class SuccessorSessionLauncher {
     if (input.node.runtime === "codex") {
       try {
         const seatHome = await ensureCodexSeatHome(departingSession, {
+          host: this.host,
           openrigHome: this.sessionEnv?.["OPENRIG_HOME"],
           sharedCodexHome: this.sessionEnv?.["CODEX_HOME"],
           ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),

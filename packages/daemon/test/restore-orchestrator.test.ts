@@ -58,6 +58,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -609,7 +610,7 @@ describe("RestoreOrchestrator", () => {
     const otherSessionRegistry = new SessionRegistry(otherDb);
     const otherEventBus = new EventBus(otherDb);
     const tmux = mockTmux();
-    const otherLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
+    const otherLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
       db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry,
       eventBus: otherEventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
     });

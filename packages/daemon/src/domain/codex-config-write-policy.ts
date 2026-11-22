@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import path from "node:path";
 
 /**
@@ -83,9 +83,9 @@ function readPackageNameFromDisk(dir: string): string | undefined {
   }
 }
 
-function passwdHome(): string | null {
+function passwdHome(host: Pick<HostEnvironment, "accountHomeDir">): string | null {
   try {
-    const home = os.userInfo().homedir;
+    const home = host.accountHomeDir();
     return home ? home : null;
   } catch {
     return null;
@@ -175,14 +175,15 @@ export function createCodexConfigWritePolicy(facts: CodexConfigWritePolicyFacts)
 export function startupCodexConfigWritePolicy(
   moduleDir: string,
   openrigHome: string,
+  host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">,
   log: (line: string) => void = (line) => console.log(line),
 ): CodexConfigWritePolicy {
   const codeRoot = path.resolve(moduleDir, "..");
   const facts: CodexConfigWritePolicyFacts = {
     codeRoot,
     openrigHome,
-    hostHome: passwdHome(),
-    processHome: os.homedir(),
+    hostHome: passwdHome(host),
+    processHome: host.homeDir(),
     readPackageName: readPackageNameFromDisk,
     canonicalize: canonicalizeBestEffort,
     symlinkTarget: readSymlinkTargetFromDisk,
