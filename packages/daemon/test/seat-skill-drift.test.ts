@@ -184,7 +184,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     const listProcesses = async () => runtime === "codex"
       ? [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }]
       : [];
-    reconciler = vi.fn(reconcileSkillLoadout);
+    reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
@@ -405,7 +405,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     // An operator edit to a work-installed skill refuses a re-read (the stored files are the named escape).
     const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
-    expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime, cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime, cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
     retarget("bbbbbbb");
     const before = tree(workdir);
@@ -541,7 +541,7 @@ edges: []
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
       catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog,
-      skillReconciler: reconcileSkillLoadout,
+      skillReconciler: (input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }),
       catalogGitReads: NODE_CATALOG_GIT_READS,
     } as never);
     const restore = new RestoreOrchestrator({

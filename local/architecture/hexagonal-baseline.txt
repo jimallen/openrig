@@ -317,7 +317,6 @@ src/domain/simulator-lifecycle.ts better-sqlite3 type fork
 src/domain/simulator-lifecycle.ts node:child_process value fork
 src/domain/simulator-lifecycle.ts node:fs value fork
 src/domain/skill-audit.ts node:fs value upstream
-src/domain/skill-catalog.ts node:child_process value upstream
 src/domain/skill-catalog.ts node:fs value upstream
 src/domain/skill-discovery.ts node:fs value upstream
 src/domain/skill-library-discovery.ts node:fs value upstream

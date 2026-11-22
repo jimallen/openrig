@@ -343,6 +343,7 @@ Examples:
           runtime: opts.runtime === "codex" ? "codex" : "claude-code",
           cwd: resolve(opts.cwd ?? process.cwd()),
           apply: opts.applySkills === true,
+          catalogGitReads: NODE_CATALOG_GIT_READS,
         });
         if (!skillProjection.ok) process.exitCode = 1;
       }

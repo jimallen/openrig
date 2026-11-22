@@ -82,7 +82,7 @@ function project(site: "" | "staged" | "manifest"): { result: ReturnType<typeof 
   if (!resolved.ok) throw new Error("fixture: the loadout did not resolve");
   plant.victim = victim;
   plant.site = site;
-  const result = reconcileSkillLoadout({ loadout: resolved.loadout, runtime: "codex", cwd, apply: true });
+  const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: resolved.loadout, runtime: "codex", cwd, apply: true });
   plant.victim = "";
   plant.site = "";
   return { result, victim, manifest: nodePath.join(cwd, ".openrig", "skill-loadouts", "codex.json") };

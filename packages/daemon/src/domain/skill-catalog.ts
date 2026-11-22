@@ -1,5 +1,4 @@
 import { createHash, randomBytes } from "node:crypto";
-import { execFileSync } from "node:child_process";
 import nodeFs, {
   existsSync,
   lstatSync,
@@ -7,7 +6,6 @@ import nodeFs, {
   mkdtempSync,
   readFileSync,
   readdirSync,
-  realpathSync,
   renameSync,
   rmSync,
   type Dirent,
@@ -235,19 +233,11 @@ export function inspectSkillDirectory(root: string): { digest: string; files: Re
 /** The catalog's HEAD, and the top-level folders holding uncommitted or untracked content. A skill folder with
  *  such content is skipped by itself; content directly in the catalog root (such as catalog.yaml) still makes the
  *  whole catalog unavailable, because it can change what every skill selection means. */
-function gitState(catalogRoot: string): { revision: string; dirtyDirs: Set<string>; committedName: (dir: string) => string | null } {
-  let repoRoot: string;
-  try {
-    repoRoot = execFileSync("git", ["-C", catalogRoot, "rev-parse", "--show-toplevel"], { encoding: "utf8" }).trim();
-  } catch {
-    throw new Error(`managed skill catalog is not inside a readable Git repository: ${catalogRoot}`);
-  }
-  const rel = nodePath.relative(realpathSync(repoRoot), realpathSync(catalogRoot)).split(nodePath.sep).join("/");
-  const status = execFileSync(
-    "git",
-    ["-C", repoRoot, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--", rel || "."],
-    { encoding: "utf8" },
-  );
+export function readCatalogGitState(catalogRoot: string, reads: CatalogGitReads): { revision: string; dirtyDirs: Set<string>; committedName: (dir: string) => string | null } {
+  const repoRoot = reads.repositoryRoot(catalogRoot);
+  if (repoRoot === null) throw new Error(`managed skill catalog is not inside a readable Git repository: ${catalogRoot}`);
+  const rel = nodePath.relative(reads.realpath(repoRoot), reads.realpath(catalogRoot)).split(nodePath.sep).join("/");
+  const status = reads.statusPorcelain(repoRoot, rel || ".");
   const dirtyDirs = new Set<string>();
   const fields = status.split("\0");
   for (let i = 0; i < fields.length; i++) {
@@ -266,25 +256,18 @@ function gitState(catalogRoot: string): { revision: string; dirtyDirs: Set<strin
       dirtyDirs.add(inCatalog.slice(0, slash));
     }
   }
-  const revision = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+  const revision = reads.headRevision(repoRoot);
   // The frontmatter name of `dir`'s SKILL.md at HEAD: null when HEAD has none there, "" when it doesn't parse.
   const committedName = (dir: string): string | null => {
-    let text: string;
-    try {
-      text = execFileSync("git", ["-C", repoRoot, "show", `${revision}:${rel ? `${rel}/` : ""}${dir}/SKILL.md`], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "ignore"],
-      });
-    } catch {
-      return null;
-    }
+    const text = reads.committedText(repoRoot, revision, `${rel ? `${rel}/` : ""}${dir}/SKILL.md`);
+    if (text === null) return null;
     const parsed = parseSkillFrontmatter(text);
     return parsed.ok && SAFE_ID.test(parsed.frontmatter.name) ? parsed.frontmatter.name : "";
   };
   return { revision, dirtyDirs, committedName };
 }
 
-function scanCatalog(catalogRoot: string): {
+function scanCatalog(catalogRoot: string, reads: CatalogGitReads): {
   revision: string;
   digest: string;
   skills: Map<string, Omit<CatalogSkill, "selectedBy">>;
@@ -296,7 +279,7 @@ function scanCatalog(catalogRoot: string): {
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     throw new Error(`managed skill catalog root must be a real directory, not a symlink: ${catalogRoot}`);
   }
-  const { revision, dirtyDirs, committedName } = gitState(catalogRoot);
+  const { revision, dirtyDirs, committedName } = readCatalogGitState(catalogRoot, reads);
   const skills = new Map<string, Omit<CatalogSkill, "selectedBy">>();
   const skipped = new Map<string, string>();
   // A folder that is a skill now or at HEAD, with working-tree bytes that are not the committed revision: it is not
@@ -485,7 +468,7 @@ export function resolveSkillLoadout(input: {
   }
   let catalog: ReturnType<typeof scanCatalog>;
   try {
-    catalog = scanCatalog(input.catalogRoot);
+    catalog = scanCatalog(input.catalogRoot, input.catalogGitReads);
   } catch (err) {
     return { ok: false, errors: [{ code: "catalog_unavailable", message: (err as Error).message, path: input.catalogRoot }] };
   }
@@ -909,28 +892,8 @@ function replaceGitIgnoreBlock(original: string, begin: string, end: string, pat
   return `${original}${separator}${begin}\n${patterns.join("\n")}\n${end}\n`;
 }
 
-function isGitIgnored(repoRoot: string, path: string): boolean {
-  try {
-    execFileSync("git", ["-C", repoRoot, "check-ignore", "-q", "--no-index", "--", path], { stdio: "ignore" });
-    return true;
-  } catch (err) {
-    if ((err as { status?: number | null }).status === 1) return false;
-    throw err;
-  }
-}
-
-function isGitTracked(repoRoot: string, path: string): boolean {
-  const relative = nodePath.relative(repoRoot, path);
-  try {
-    execFileSync("git", ["-C", repoRoot, "ls-files", "--error-unmatch", "--", relative], { stdio: "ignore" });
-    return true;
-  } catch (err) {
-    if ((err as { status?: number | null }).status === 1) return false;
-    throw err;
-  }
-}
-
 function planGitIgnoreFile(input: {
+  reads: CatalogGitReads;
   repoRoot: string;
   path: string;
   begin: string;
@@ -950,7 +913,7 @@ function planGitIgnoreFile(input: {
     originalContent.includes(`# BEGIN OpenRig managed skill loadout ${runtime}`)
     && originalContent.includes(`# END OpenRig managed skill loadout ${runtime}`));
   if (!hasManagedBlock && !hasOtherManagedBlock) {
-    if (input.coveragePaths.every((path) => isGitIgnored(input.repoRoot, path))) return null;
+    if (input.coveragePaths.every((path) => input.reads.isIgnored(input.repoRoot, path))) return null;
     if (originalExists) {
       throw new Error(`refusing to modify an existing unmanaged Git ignore file at ${input.path}`);
     }
@@ -961,30 +924,25 @@ function planGitIgnoreFile(input: {
       .map((target) => gitIgnorePattern(nodePath.dirname(input.path), target.path, target.directory))
       .sort(compareBytes)];
   const nextContent = replaceGitIgnoreBlock(originalContent, input.begin, input.end, patterns);
-  if (nextContent !== originalContent && isGitTracked(input.repoRoot, input.path)) {
+  if (nextContent !== originalContent && input.reads.isTracked(input.repoRoot, nodePath.relative(input.repoRoot, input.path))) {
     throw new Error(`refusing to modify a tracked Git ignore file at ${input.path}`);
   }
   return { path: input.path, originalExists, originalContent, nextContent, changed: nextContent !== originalContent };
 }
 
-function planGitIgnores(input: {
+export function planGitIgnores(input: {
+  /** The git questions' port (workspaces-vo33). */
+  catalogGitReads: CatalogGitReads;
   cwd: string;
   runtime: SkillRuntime;
   targetRoot: string;
   manifestPath: string;
   owned: OwnedSkill[];
 }): GitIgnorePlan[] {
-  let repoRoot: string;
-  try {
-    repoRoot = execFileSync("git", ["-C", input.cwd, "rev-parse", "--show-toplevel"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return [];
-  }
-  const canonicalRepoRoot = realpathSync(repoRoot);
-  const canonicalCwd = realpathSync(input.cwd);
+  const repoRoot = input.catalogGitReads.repositoryRoot(input.cwd);
+  if (repoRoot === null) return [];
+  const canonicalRepoRoot = input.catalogGitReads.realpath(repoRoot);
+  const canonicalCwd = input.catalogGitReads.realpath(input.cwd);
   const fromCanonicalCwd = (path: string): string => {
     const relative = nodePath.relative(input.cwd, path);
     if (!relative || relative === ".." || relative.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(relative)) {
@@ -999,6 +957,7 @@ function planGitIgnores(input: {
   const end = `# END OpenRig managed skill loadout ${key}`;
   const plans = [
     planGitIgnoreFile({
+      reads: input.catalogGitReads,
       repoRoot: canonicalRepoRoot,
       path: nodePath.join(canonicalTargetRoot, ".gitignore"),
       begin,
@@ -1008,6 +967,7 @@ function planGitIgnores(input: {
         .map((path) => nodePath.join(fromCanonicalCwd(skill.target), path))),
     }),
     planGitIgnoreFile({
+      reads: input.catalogGitReads,
       repoRoot: canonicalRepoRoot,
       path: nodePath.join(nodePath.dirname(canonicalManifestPath), ".gitignore"),
       begin,
@@ -1103,6 +1063,8 @@ export function reconcileSkillLoadout(input: {
   topologyOwner?: string;
   /** The projection's file port (workspaces-rbn); node:fs when absent. */
   fileOps?: ProjectionFileOps;
+  /** The git questions the projection's ignore planning asks (workspaces-vo33); required, as the catalog judgement's port is (workspaces-jda9). */
+  catalogGitReads: CatalogGitReads;
 }): ReconcileSkillLoadoutResult {
   const ops = input.fileOps ?? projectionFileOps;
   const cwd = nodePath.resolve(input.cwd);
@@ -1389,7 +1351,7 @@ export function reconcileSkillLoadout(input: {
     .sort((a, b) => compareBytes(a.id, b.id));
   let gitIgnorePlans: GitIgnorePlan[];
   try {
-    gitIgnorePlans = planGitIgnores({ cwd, runtime: input.runtime, targetRoot, manifestPath, owned: nextOwned });
+    gitIgnorePlans = planGitIgnores({ catalogGitReads: input.catalogGitReads, cwd, runtime: input.runtime, targetRoot, manifestPath, owned: nextOwned });
   } catch (err) {
     return {
       ok: false,

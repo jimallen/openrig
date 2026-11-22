@@ -36,7 +36,7 @@ describe("workspaces-o9o.30: the reconcile dry run's topology selection", () => 
     const reconcile = (owner: string, topologySkills: string[], apply: boolean) => {
       const resolved = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills });
       if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
-      return reconcileSkillLoadout({ loadout: resolved.loadout, runtime: "claude-code", cwd: f.cwd, topologyOwner: owner, apply });
+      return reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: resolved.loadout, runtime: "claude-code", cwd: f.cwd, topologyOwner: owner, apply });
     };
     expect(reconcile("a@rig", ["alpha", "gamma"], true).ok).toBe(true);
     const other = reconcile("b@rig", ["shared"], true);
@@ -55,7 +55,7 @@ describe("workspaces-o9o.30: the reconcile dry run's topology selection", () => 
     const resolved = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: f.catalog, topologySkills: ["alpha"] });
     if (!resolved.ok) throw new Error(JSON.stringify(resolved.errors));
 
-    const dry = reconcileSkillLoadout({ loadout: resolved.loadout, runtime: "codex", cwd: f.cwd, topologyOwner: "new@rig", apply: false });
+    const dry = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: resolved.loadout, runtime: "codex", cwd: f.cwd, topologyOwner: "new@rig", apply: false });
 
     expect(dry.topologySelection).toEqual({ owner: "new@rig", recorded: [], planned: ["alpha"] });
   });

@@ -108,7 +108,7 @@ describe("uses.plugin_skills keeps every file the openrig-core hooks read", () =
       expect(fs.existsSync(nodePath.join(cwd, pluginHome, "plugins", "openrig-core", file)), file).toBe(true);
     }
 
-    const skills = reconcileSkillLoadout({ loadout: resolved.config.skillLoadout!, runtime, cwd, topologyOwner: "impl@proj", apply: true });
+    const skills = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: resolved.config.skillLoadout!, runtime, cwd, topologyOwner: "impl@proj", apply: true });
     expect(skills).toMatchObject({ ok: true, applied: true });
     const skillDir = nodePath.join(cwd, runtime === "claude-code" ? ".claude" : ".agents", "skills");
     expect(fs.readdirSync(skillDir).filter((name) => name !== ".gitignore")).toEqual(["messaging-the-human"]);

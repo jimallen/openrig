@@ -214,7 +214,7 @@ describe("bundle-local skills", () => {
         if (kind !== "no-catalog" && adapter.runtime !== "pi") {
           const old = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, topologySkills: ["portable"], projectRoot: cwd });
           if (!old.ok) throw new Error(JSON.stringify(old));
-          expect(reconcileSkillLoadout({ loadout: old.loadout, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true }).ok).toBe(true);
+          expect(reconcileSkillLoadout({ loadout: old.loadout, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS }).ok).toBe(true);
         }
         for (let repeat = 0; repeat < 2; repeat++) {
           const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports, collisions: resolved.collisions,
@@ -224,7 +224,7 @@ describe("bundle-local skills", () => {
           if (!result.ok) throw new Error(result.errors.join(";"));
           expect(result.config.skillWarnings?.length ?? 0).toBe(kind.startsWith("different") ? 1 : 0);
           if (adapter.runtime !== "pi") {
-            const receipt = reconcileSkillLoadout({ loadout: result.config.skillLoadout!, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true });
+            const receipt = reconcileSkillLoadout({ loadout: result.config.skillLoadout!, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS });
             expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
             if (kind !== "no-catalog") expect(receipt.receipts.find(r => r.id === "portable")?.sourceRoot).toBe(installed);
           }
@@ -239,7 +239,7 @@ describe("bundle-local skills", () => {
           }
           if (repeat === 1 && kind !== "no-catalog" && adapter.runtime !== "pi") {
             fs.writeFileSync(targetPath("portable"), "Operator edit\n");
-            const protectedResult = reconcileSkillLoadout({ loadout: result.config.skillLoadout!, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true });
+            const protectedResult = reconcileSkillLoadout({ loadout: result.config.skillLoadout!, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS });
             expect(protectedResult.ok).toBe(false);
             expect(protectedResult.errors[0]?.code).toBe("target_conflict");
             expect(fs.readFileSync(targetPath("portable"), "utf8")).toBe("Operator edit\n");

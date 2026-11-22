@@ -1293,7 +1293,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         source: selected.source,
       });
     },
-    skillReconciler: reconcileSkillLoadout,
+    // workspaces-vo33: the projection's git-ignore planning asks git through the same node adapter the judgement uses.
+    skillReconciler: (input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }),
   });
 
   const podBundleSourceResolver = new PodBundleSourceResolver();

@@ -72,7 +72,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         return base.openNoFollow(p);
       },
     };
-    const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
+    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
     expect(swapped).toBe(1);
     expect(fs.readdirSync(f.outside)).toEqual([]);
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
@@ -90,7 +90,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         base.makeDirectory(p, mode);
       },
     };
-    const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
+    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
     expect(fs.readdirSync(f.outside)).toEqual([]);
   });
@@ -109,7 +109,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         return base.openNoFollow(p);
       },
     };
-    const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
+    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
     expect(swapped).toBe(1);
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
     expect(JSON.stringify(result)).toContain("another file was swapped in after it was checked");
@@ -134,7 +134,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         return judged;
       },
     };
-    const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
+    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
     expect(swapped).toBe(1);
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
     expect(JSON.stringify(result)).toContain("it changed after it was checked");
@@ -143,7 +143,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
 
   it("(c) a .gitignore write refused after its rename is in the rollback set: the original Git ignore file comes back", () => {
     const f = fixture(["managed", "second"]);
-    expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
     const ignore = path.join(f.skillsDir, ".gitignore");
     const original = fs.readFileSync(ignore, "utf8");
     const base = real();
@@ -167,7 +167,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         return id;
       },
     };
-    const result = reconcileSkillLoadout({ loadout: f.loadout(["managed", "second"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
+    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed", "second"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
     expect(armed).toBe(false); // the refusal really happened
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
     expect(JSON.stringify(result)).toContain("was replaced while it was written");
@@ -188,7 +188,7 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         return fd;
       },
     };
-    const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
+    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops });
     expect(swapped).toBe(1);
     expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "projection_failed" }] });
     expect(JSON.stringify(result)).toContain("was replaced while it was written");
@@ -211,9 +211,9 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
         return fd;
       },
     };
-    expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops })).toMatchObject({ ok: false });
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops })).toMatchObject({ ok: false });
     expect(fs.lstatSync(manifest).isSymbolicLink()).toBe(true); // what the refused swap left at the name
-    const next = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
+    const next = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
     expect(next).toMatchObject({ ok: false, applied: false, errors: [{ code: "ownership_manifest_invalid", path: manifest }] });
     expect(next.errors[0]!.message).toContain(`${manifest} is a symbolic link`);
     expect(fs.readFileSync(victim, "utf8")).toBe(victimText);
@@ -231,19 +231,19 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
     for (const [name, arrange, says] of cases) {
       it(`${name}: refused, named`, () => {
         const f = fixture(["managed"]);
-        expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
+        expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
         const manifest = path.join(f.project, ".openrig", "skill-loadouts", "codex.json");
         arrange(manifest, f);
-        const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
+        const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false });
         expect(result).toMatchObject({ ok: false, applied: false, errors: [{ code: "ownership_manifest_invalid", path: manifest }] });
         expect(result.errors[0]!.message).toContain(`the skill ownership manifest ${manifest} ${says}`);
       });
     }
     it("positive control: no manifest at all is an empty one, and a plain manifest of this user's is read", () => {
       const f = fixture(["managed"]);
-      expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false })).toMatchObject({ ok: true });
-      expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
-      expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false })).toMatchObject({ ok: true });
+      expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false })).toMatchObject({ ok: true });
+      expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true })).toMatchObject({ ok: true });
+      expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: false })).toMatchObject({ ok: true });
     });
   });
 
@@ -257,13 +257,13 @@ describe("the skill projection through its file port (workspaces-rbn)", () => {
       // The walk's judgement reports another mode than the file has; only the descriptor's answer may reach the staged copy.
       entryAt: (p: string) => { const e = base.entryAt(p); return e && p === skillSource ? { ...e, mode: 0o100755 } : e; },
     };
-    expect(reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops })).toMatchObject({ ok: true });
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: ops })).toMatchObject({ ok: true });
     expect((fs.lstatSync(path.join(f.skillsDir, "managed", "SKILL.md")).mode & 0o777).toString(8)).toBe("640");
   });
 
   it("positive control: the same wrapped-capable port, unarmed, projects the skill and writes the manifest", () => {
     const f = fixture(["managed"]);
-    const result = reconcileSkillLoadout({ loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: real() });
+    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: f.loadout(["managed"]), runtime: "codex", cwd: f.project, apply: true, fileOps: real() });
     expect(result).toMatchObject({ ok: true, applied: true });
     expect(fs.readFileSync(path.join(f.skillsDir, "managed", "SKILL.md"), "utf8")).toContain("# managed");
     expect(fs.lstatSync(path.join(f.project, ".openrig", "skill-loadouts", "codex.json")).isFile()).toBe(true);

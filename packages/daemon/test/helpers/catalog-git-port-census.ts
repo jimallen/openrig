@@ -19,6 +19,7 @@ export const GUARDED: Record<string, Carry> = {
   resolveNodeConfig: { at: 0, shape: "object" },
   rigPreflight: { at: 0, shape: "object" },
   preflightValidatedSpec: { at: 1, shape: "object" },
+  reconcileSkillLoadout: { at: 0, shape: "object" },   // workspaces-vo33: its git-ignore planner asks git through the port
   catalogGitProblem: { at: 1, shape: "positional" },
   catalogGitDirs: { at: 1, shape: "positional" },
   judgeCatalogGit: { at: 2, shape: "positional" },

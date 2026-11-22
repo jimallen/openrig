@@ -43,11 +43,19 @@ describe("the catalog git judgement's port reaches every production call (worksp
       "daemon/src/domain/rigspec-instantiator.ts resolveNodeConfig", "daemon/src/domain/rigspec-preflight.ts resolveNodeConfig",
       "daemon/src/routes/rigspec.ts rigPreflight", "daemon/src/domain/bootstrap-orchestrator.ts rigPreflight",
       "daemon/src/startup.ts PodRigInstantiator", "daemon/src/startup.ts HostReadinessService",
+      "cli/src/commands/skill.ts reconcileSkillLoadout", "cli/src/commands/context.ts reconcileSkillLoadout",
     ]) expect(where, known).toContain(known);
   });
 
   it("every production call carries the port, and no guarded function is reached other than by a direct call", () => {
     expect(production.violations.map((v) => `${v.file}:${v.line} ${v.name}: ${v.why}`)).toEqual([]);
+  });
+
+  // workspaces-vo33: the reader's and the planner's git questions go to the port; the domain file runs no git, and imports no way to.
+  it("the catalog reader runs no git of its own", () => {
+    const text = readFileSync(path.join(PACKAGES, "daemon/src/domain/skill-catalog.ts"), "utf8");
+    expect(text).not.toMatch(/from "(node:)?child_process"/);
+    expect(text.match(/(?<![.\w])(execFileSync|execSync|spawnSync|execFile|exec|spawn)\(/g) ?? []).toEqual([]);
   });
 
   it("the instantiator's funnel, catalogJudge(), returns the port it was given", () => {
@@ -73,7 +81,8 @@ describe("the port is required wherever the domain declares it (workspaces-jda9)
     const names = new Set(declared.map(where));
     for (const known of [
       "daemon/src/domain/skill-catalog.ts param of catalogGitDirs", "daemon/src/domain/skill-catalog.ts param of catalogGitProblem",
-      "daemon/src/domain/skill-catalog.ts property of resolveSkillLoadout", "daemon/src/domain/host-readiness.ts param of judgeCatalogGit",
+      "daemon/src/domain/skill-catalog.ts property of resolveSkillLoadout", "daemon/src/domain/skill-catalog.ts property of reconcileSkillLoadout",
+      "daemon/src/domain/host-readiness.ts param of judgeCatalogGit",
       "daemon/src/domain/host-readiness.ts property of HostReadinessService", "daemon/src/domain/profile-resolver.ts property of ResolutionContext",
       "daemon/src/domain/rigspec-instantiator.ts property of PodInstantiatorDeps", "daemon/src/domain/rigspec-instantiator.ts property of catalogJudge",
       "daemon/src/domain/rigspec-preflight.ts property of RigPreflightInput", "daemon/src/domain/rigspec-preflight.ts property of PreflightSpecContext",

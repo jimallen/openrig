@@ -165,7 +165,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
       checkReady: async () => ({ ready: true }),
     };
-    reconciler = vi.fn(reconcileSkillLoadout);
+    reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
@@ -314,7 +314,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     expect(workLoadout.ok).toBe(true);
     if (!workLoadout.ok) return;
-    expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     expect(onDisk()).toEqual(["alpha:alpha A", "gamma:gamma A", "work-skill:work"]);
     retarget("bbbbbbb");
 
@@ -332,7 +332,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     await launchRig();
     const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
-    expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
     retarget("bbbbbbb");
     const killed = vi.mocked(tmux.killSession).mock.calls.length;
@@ -354,7 +354,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     await launchRig();
     const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
-    expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
     retarget("bbbbbbb");
 
@@ -407,7 +407,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
     if (shared) rigRepo.createRig("team");
     const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
-    expect(reconcileSkillLoadout({ loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     retarget("bbbbbbb");
     let edited = false;
     reconciler.mockImplementation((input) => {

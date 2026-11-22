@@ -28,6 +28,7 @@ import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
 import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.js";
 import type { ChildProcess } from "node:child_process";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
 name: ${name}
@@ -146,7 +147,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     } as unknown as TmuxAdapter;
     delivered = [];
     projected = [];
-    reconciler = vi.fn(reconcileSkillLoadout);
+    reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
     adapter = {
       runtime: "claude-code",
       listInstalled: async () => [],

@@ -8,8 +8,15 @@ import { describe, expect, it } from "vitest";
 import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import type { CatalogGitReads, GitDirectoryAnswer } from "../src/domain/skill-catalog-git-judge.js";
 import { catalogGitDirs, catalogGitProblem } from "../src/domain/skill-catalog.js";
+import type { CatalogRepositoryReads } from "../src/domain/skill-catalog-repository-reads.js";
 
 const ME = 1000;
+
+const notAsked = (question: string) => (): never => { throw new Error(`the git judgement asked a repository question: ${question}`); };
+const REPOSITORY_QUESTIONS_NOT_ASKED: CatalogRepositoryReads = {
+  repositoryRoot: notAsked("repositoryRoot"), statusPorcelain: notAsked("statusPorcelain"), headRevision: notAsked("headRevision"),
+  committedText: notAsked("committedText"), isIgnored: notAsked("isIgnored"), isTracked: notAsked("isTracked"),
+};
 const OTHER = 4242;
 const S_IFDIR = 0o040000;
 const S_IFREG = 0o100000;
@@ -53,6 +60,8 @@ function world(tree: Record<string, FakeEntry>, git: GitDirectoryAnswer, opts: {
   };
   const reads: CatalogGitReads = {
     gitDirectories: (root) => { seen.push(`git ${root}`); return git; },
+    // workspaces-vo33: the judgement asks none of the repository questions; a fake that answered would hide a call that should not happen.
+    ...REPOSITORY_QUESTIONS_NOT_ASKED,
     realpath: (p) => { seen.push(`reads.realpath ${p}`); return real(p); },
     hasEntry: (p) => { seen.push(`reads.hasEntry ${p}`); return tree[p] !== undefined; },
     listFolder: (p) => {

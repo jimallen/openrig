@@ -348,7 +348,7 @@ profiles:
       execFileSync("git", ["init", "-q", catalog]);
       execFileSync("git", ["-C", catalog, "add", "."]);
       execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
-      const reconciler = vi.fn(reconcileSkillLoadout);
+      const reconciler = vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog, skillReconciler: reconciler,
@@ -393,7 +393,7 @@ profiles:
       fs.mkdirSync(nodePath.join(skills, "delegating-work"), { recursive: true });
       fs.writeFileSync(nodePath.join(skills, "delegating-work/SKILL.md"), skill("delegating-work", "The project's own"));
       fs.writeFileSync(nodePath.join(installed, "agents/impl/agent.yaml"), 'name: impl\nversion: "1.0"\nresources:\n  plugins:\n    - id: core\n      source:\n        kind: local\n        path: plugins/core\nprofiles:\n  default:\n    uses:\n      plugins: [core]\n');
-      const reconciler = vi.fn(reconcileSkillLoadout);
+      const reconciler = vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
@@ -430,7 +430,7 @@ profiles:
       fs.mkdirSync(nodePath.join(project, ".claude/skills"), { recursive: true });
       fs.writeFileSync(nodePath.join(project, ".claude/skills/.gitignore"), "*.tmp\n");
       execFileSync("git", ["init", "-q", project]);
-      const reconciler = vi.fn(reconcileSkillLoadout);
+      const reconciler = vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
         fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,

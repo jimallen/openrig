@@ -5,6 +5,7 @@
 // (startup.ts) and by the CLI. Domain tests drive this core through in-memory fakes of both ports.
 import nodePath from "node:path";
 import { unprotectedChainProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
+import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 
 export const CATALOG_GIT_FIX = "Remove group and other write access in the catalog's git directory and every folder above it (chmod -R go-w <git directory>),"
   + " keep them owned by you or root, and remove any link inside it; the same for an object store it borrows (objects/info/alternates).";
@@ -17,7 +18,7 @@ export type GitDirectoryAnswer =
 
 /** The outbound port for the catalog git judgement's reads that are not the path judge's (workspaces-7c2). Each answers as the file
  *  system or git does, with no judgement: a failed read throws. */
-export interface CatalogGitReads {
+export interface CatalogGitReads extends CatalogRepositoryReads {
   /** Ask git where the git directory of `catalogRoot` is. `rev-parse` runs no hook and no fsmonitor. */
   gitDirectories(catalogRoot: string): GitDirectoryAnswer;
   /** The real path of `p`, as the file system resolves it. */

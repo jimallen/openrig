@@ -28,6 +28,7 @@ import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from ".
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -99,7 +100,7 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(base, "no-catalog"),
-      skillReconciler: vi.fn(reconcileSkillLoadout),
+      skillReconciler: vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS })),
     } as never);
     const service = new SeatLifecycleService({
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
