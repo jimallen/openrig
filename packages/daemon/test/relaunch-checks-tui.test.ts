@@ -8,7 +8,7 @@ import nodePath from "node:path";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
-import { startupRevision } from "../src/routes/startup.js";
+import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({

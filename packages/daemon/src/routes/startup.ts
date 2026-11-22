@@ -3,7 +3,6 @@
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { Hono, type Context } from "hono";
-import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
@@ -17,19 +16,21 @@ import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refresher.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { Node, RigWithRelations } from "../domain/types.js";
+type SeatNode = RigWithRelations["nodes"][number];
 import { defaultProbeRuntimes } from "../domain/kernel-boot.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, readPreviewContinuity } from "../domain/restore-plan-preview.js";
 import { captureCurrentStateForSeat, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
-import { deriveCanonicalSessionName, deriveSessionName } from "../domain/session-name.js";
 import { observeSolePane } from "../domain/pane-binding-observation.js";
-import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { RigSpecSchema } from "../domain/rigspec-schema.js";
 import { seatLifecycleService } from "./seat.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { readFreshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandleIn } from "../domain/rig-ref.js";
+import { decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
+  type KernelSeatLaunch, type ResumePreparation, type SeatObservation, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
+import { sqliteConsentStateReader, startupRevision } from "../adapters/sqlite-seat-consent-reader.js";
 
 export const startupRoutes = new Hono();
 startupRoutes.use("*", async (c, next) => {
@@ -46,14 +47,6 @@ function dep<T>(c: Context, key: string): T { return c.get(key as never) as T; }
 function repo(c: Context) { return dep<RigRepository>(c, "rigRepo"); }
 function sessions(c: Context) { return dep<SessionRegistry>(c, "sessionRegistry"); }
 function tmux(c: Context) { return dep<TmuxAdapter>(c, "tmuxAdapter"); }
-
-/** A consent version derived from consumed state, never a second owner ledger. */
-export function startupRevision(db: Database.Database, node: Node): string {
-  const currentNode = db.prepare("SELECT * FROM nodes WHERE id = ?").get(node.id);
-  const history = db.prepare("SELECT id, status, resume_type, resume_token FROM sessions WHERE node_id = ? ORDER BY id").all(node.id);
-  const context = db.prepare("SELECT runtime, projection_entries_json, resolved_files_json, startup_actions_json FROM node_startup_context WHERE node_id = ?").get(node.id);
-  return createHash("sha256").update(JSON.stringify({ node: currentNode, history, context })).digest("hex");
-}
 
 /** OF-36 Q1: an auto-rehydrate capture that skips (and logs) a seat whose saved startup context is not JSON, instead of
  *  throwing out of the route. */
@@ -77,26 +70,21 @@ function currentSnapshot(c: Context, rig: RigWithRelations) {
   return snapshot && snapshotMatchesCurrentOccupants(repo(c).db, rig, snapshot) ? snapshot : null;
 }
 
-async function observeSeat(c: Context, rig: RigWithRelations, node: Node) {
-  const dot = node.logicalId.indexOf(".");
-  const name = sessions(c).getBindingForNode(node.id)?.tmuxSession ?? (node.podId && dot > 0
-    ? deriveCanonicalSessionName(node.logicalId.slice(0, dot), node.logicalId.slice(dot + 1), rig.rig.name)
-    : deriveSessionName(rig.rig.name, node.logicalId));
-  try {
-    const presence = await tmux(c).probeSession(name);
-    if (presence.state === "absent") return { state: "stopped", detail: "No live terminal", sessionName: name };
-    if (presence.state === "transport_unavailable") return { state: "transport_unavailable",
-      detail: "The terminal server is unavailable. Start/resume can attempt atomic creation; it cannot overwrite an existing terminal.", sessionName: name };
-    const pane = await observeSolePane(tmux(c), name);
-    if (!pane.ok) return { state: "unverified", detail: pane.detail, sessionName: name };
-    if (node.runtime === "terminal") return { state: "running", detail: "Terminal is available", sessionName: name };
-    const probe = assessNativeResumeProbe({ runtime: node.runtime,
-      paneCommand: await tmux(c).getPaneCommand(pane.pane),
-      paneContent: (tmux(c).capturePaneScreen ? await tmux(c).capturePaneScreen(pane.pane) : await tmux(c).capturePaneContent(pane.pane, 40)) ?? "" });
-    return { state: probe.status === "resumed" ? "running" : "attention_required", detail: probe.detail, sessionName: name };
-  } catch (error) {
-    return { state: "unverified", detail: error instanceof Error ? error.message : String(error), sessionName: name };
-  }
+function seatSession(c: Context, rig: RigWithRelations, node: SeatNode): string {
+  return seatSessionName({ boundTmuxSession: sessions(c).getBindingForNode(node.id)?.tmuxSession, podId: node.podId, logicalId: node.logicalId, rigName: rig.rig.name });
+}
+
+function terminalOf(c: Context): SeatObservation {
+  return {
+    probeSession: (name) => tmux(c).probeSession(name),
+    solePane: async (name) => { const pane = await observeSolePane(tmux(c), name); return pane.ok ? { ok: true, pane: pane.pane } : { ok: false, detail: pane.detail }; },
+    paneCommand: (pane) => tmux(c).getPaneCommand(pane),
+    paneContent: async (pane) => (tmux(c).capturePaneScreen ? await tmux(c).capturePaneScreen(pane) : await tmux(c).capturePaneContent(pane, 40)),
+  };
+}
+
+function observeSeat(c: Context, rig: RigWithRelations, node: SeatNode) {
+  return observeSeatState(terminalOf(c), node, seatSession(c, rig, node));
 }
 
 async function refreshNativeMetadata(c: Context, rigId: string) {
@@ -153,75 +141,67 @@ startupRoutes.get("/:rigId", async (c) => {
   return c.json({ rigId: rig.rig.id, rigName: rig.rig.name, seats });
 });
 
+// The kernel seat's installed definition, and the launch that reuses materialization's effect (workspaces-pocg.8 F1: the rule that a seat
+// must match the definition is the domain's; reading the spec and launching are this adapter's).
+async function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): Promise<KernelSeatLaunch> {
+  const root = kernelRoot();
+  const raw = RigSpecCodec.parse(readFileSync(root + (node.runtime === "codex" ? "rig-codex-only.yaml" : "rig-claude-only.yaml"), "utf8"));
+  const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
+  const pod = spec.pods.find((entry) => entry.id === node.logicalId.split(".")[0]);
+  const member = pod?.members.find((entry) => `${pod.id}.${entry.id}` === node.logicalId);
+  if (!pod || !member || member.agentRef !== node.agentRef || member.runtime !== node.runtime) return { matches: false };
+  return { matches: true, launch: () => dep<PodRigInstantiator>(c, "podInstantiator").launchBinding({ rigId: rig.rig.id, rigSpec: spec, rigRoot: root, pod,
+    member: { ...member, ...(node.model ? { model: node.model } : {}) }, qualifiedId: node.logicalId, nodeId: node.id, cwdOverride: node.cwd ?? undefined }) };
+}
+
+// A resume or first start from the restore plan: the snapshot to use, the forecast of what restore would do, and the launch.
+async function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): Promise<ResumePreparation> {
+  const selectedRig = { ...rig, nodes: [node] };
+  let snapshot = currentSnapshot(c, selectedRig);
+  if (!snapshot) {
+    const captured = captureCurrentStateForSeat(repo(c).db, sessions(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
+    if (!captured.ok) return { ok: false, code: captured.code, message: captured.message };
+    for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
+    snapshot = captured.snapshot;
+  }
+  const snapshotId = snapshot.id;
+  const forecast = buildRestorePlanPreview(selectedRig, snapshot, collectPreviewSessionRows(repo(c).db, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(repo(c).db, selectedRig), rigAdviceHandleIn(repo(c).db, selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
+  return { ok: true, intendedAction: forecast.intendedAction, freshRequired: forecast.freshRequired, reason: forecast.reason,
+    launch: () => dep<RestoreOrchestrator>(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
+      snapshotId, adapters: dep<Record<string, RuntimeAdapter>>(c, "runtimeAdapters"), fsOps: { exists: existsSync },
+    }) };
+}
+
+function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatStartPorts {
+  const effects: StartEffects = {
+    continueFresh: (sessionName) => seatLifecycleService(c).continueFreshStartup(sessionName),
+    launchFresh: (request) => seatLifecycleService(c).launchFresh(request),
+    kernelSeat: () => kernelSeatOf(c, rig, node),
+    prepareResume: () => resumeOf(c, rig, node),
+    refreshNativeMetadata: () => refreshNativeMetadata(c, rig.rig.id),
+    captureRehydrate: () => { captureRehydrate(c, rig.rig.id); },
+  };
+  return {
+    consent: sqliteConsentStateReader(repo(c).db),
+    terminal: terminalOf(c),
+    prerequisites: { probe: () => defaultProbeRuntimes() },
+    history: { count: () => sessions(c).getSessionsForRig(rig.rig.id).filter((session) => session.nodeId === node.id).length },
+    effects,
+  };
+}
+
+// The route is one driving adapter of the seat-start rules (domain/seat-start-consent.ts): it checks the request is well formed,
+// serializes by seat, and maps the answer to a status. The rules themselves are not here.
 startupRoutes.post("/:rigId/:logicalId", async (c) => {
   const rig = repo(c).getRig(c.req.param("rigId"));
   const node = rig?.nodes.find((entry) => entry.logicalId === c.req.param("logicalId"));
   if (!rig || !node) return c.json({ ok: false, message: "Selected seat is no longer available." }, 404);
   return exclusive(c, node.id, async () => {
     const body = await c.req.json().catch(() => ({}));
-    if (!["resume", "start", "fresh", "continue"].includes(body.action) || typeof body.revision !== "string") return c.json({ ok: false, message: "A named action and current seat revision are required." }, 400);
-    if (body.revision !== startupRevision(repo(c).db, node)) return c.json({ ok: false, code: "selection_changed", message: "The seat changed since this choice was displayed. Refresh and make a new decision." }, 409);
-    const observed = await observeSeat(c, rig, node);
-    if (body.action === "continue") {
-      const result = await seatLifecycleService(c).continueFreshStartup(observed.sessionName);
-      await refreshNativeMetadata(c, rig.rig.id);
-      return c.json(result, result.ok ? 200 : 409);
-    }
-    // A present or unprobeable pane is never overwritten, even on explicit fresh.
-    if (observed.state !== "stopped" && !(observed.state === "transport_unavailable" && body.action !== "fresh")) return c.json({ ok: observed.state === "running", code: observed.state,
-      message: observed.detail, sessionName: observed.sessionName }, observed.state === "running" ? 200 : 409);
-    if (node.runtime === "codex" || node.runtime === "claude-code") {
-      const auth = await defaultProbeRuntimes();
-      if ((node.runtime === "codex" ? auth.codex : auth.claudeCode) !== "ok") return c.json({ ok: false, code: "provider_prerequisite", freshAllowed: false,
-        message: `${node.runtime} is unavailable or unauthenticated. Repair it and retry. Starting a fresh conversation cannot repair authentication.` }, 409);
-    }
-    if (body.revision !== startupRevision(repo(c).db, node)) return c.json({ ok: false, code: "selection_changed",
-      message: "The seat changed while prerequisites were checked. Refresh before making a new decision." }, 409);
-    const history = sessions(c).getSessionsForRig(rig.rig.id).filter((session) => session.nodeId === node.id);
-    if (body.action === "start" && history.length > 0) return c.json({ ok: false, code: "history_present", message: "This seat has prior history. Choose resume, or explicitly confirm a fresh conversation." }, 409);
-    if (body.action === "fresh") {
-      const result = await seatLifecycleService(c).launchFresh({ seatRef: observed.sessionName, fresh: true,
-        reason: `TUI explicit fresh consent for ${node.logicalId}, observed revision ${body.revision}`, stop: false,
-        // OF-38: this action cannot pass startupFrom, so a refused re-read names the CLI command, not the flag.
-        storedEscape: "command" });
-      await refreshNativeMetadata(c, rig.rig.id);
-      if (result.ok) captureRehydrate(c, rig.rig.id);
-      return c.json(result, result.ok ? 200 : 409);
-    }
-    // Never-occupied builtin seats reuse materialization's existing launch effect.
-    if (history.length === 0 && rig.rig.name === "kernel") {
-      const root = kernelRoot();
-      const raw = RigSpecCodec.parse(readFileSync(root + (node.runtime === "codex" ? "rig-codex-only.yaml" : "rig-claude-only.yaml"), "utf8"));
-      const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
-      const pod = spec.pods.find((entry) => entry.id === node.logicalId.split(".")[0]);
-      const member = pod?.members.find((entry) => `${pod.id}.${entry.id}` === node.logicalId);
-      if (!pod || !member || member.agentRef !== node.agentRef || member.runtime !== node.runtime) return c.json({ ok: false, message: "This kernel seat differs from the installed definition; its owner must repair the startup source." }, 409);
-      const result = await dep<PodRigInstantiator>(c, "podInstantiator").launchBinding({ rigId: rig.rig.id, rigSpec: spec, rigRoot: root, pod,
-        member: { ...member, ...(node.model ? { model: node.model } : {}) }, qualifiedId: node.logicalId, nodeId: node.id, cwdOverride: node.cwd ?? undefined });
-      await refreshNativeMetadata(c, rig.rig.id);
-      captureRehydrate(c, rig.rig.id);
-      const after = await observeSeat(c, rig, node);
-      const ok = result.status === "launched" && after.state === "running";
-      return c.json({ ...result, ok, observed: after, ...(!ok ? { message: after.detail, freshAllowed: false } : {}) }, ok ? 200 : 409);
-    }
-    const selectedRig = { ...rig, nodes: [node] };
-    let snapshot = currentSnapshot(c, selectedRig);
-    if (!snapshot) {
-      const captured = captureCurrentStateForSeat(repo(c).db, sessions(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
-      if (!captured.ok) return c.json({ ok: false, code: captured.code, message: captured.message }, 409);
-      for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
-      snapshot = captured.snapshot;
-    }
-    const forecast = buildRestorePlanPreview(selectedRig, snapshot, collectPreviewSessionRows(repo(c).db, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(repo(c).db, selectedRig), rigAdviceHandleIn(repo(c).db, selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
-    if (history.length > 0 && forecast.intendedAction !== "resume-original") return c.json({ ok: false, code: "resume_unavailable", freshAllowed: forecast.freshRequired,
-      message: forecast.reason ?? "The prior conversation cannot be resumed under this seat's configured policy. A fresh conversation needs a separate decision." }, 409);
-    const result = await dep<RestoreOrchestrator>(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
-      snapshotId: snapshot.id, adapters: dep<Record<string, RuntimeAdapter>>(c, "runtimeAdapters"), fsOps: { exists: existsSync },
-    });
-    const outcome = result.launched?.[0];
-    const ok = result.ok && (!outcome || ["resumed", "fresh-primed"].includes(outcome.status));
-    await refreshNativeMetadata(c, rig.rig.id);
-    return c.json({ ...result, ok, code: outcome?.status ?? result.code,
-      message: outcome?.error ?? result.message ?? (outcome?.status === "resumed" ? "Previous conversation resumed." : "Seat launch reconciled.") }, ok ? 200 : 409);
+    if (!isSeatStartAction(body.action) || typeof body.revision !== "string") return c.json({ ok: false, message: "A named action and current seat revision are required." }, 400);
+    const answer = await decideSeatStart(
+      { nodeId: node.id, logicalId: node.logicalId, runtime: node.runtime, rigName: rig.rig.name, sessionName: () => seatSession(c, rig, node) },
+      { action: body.action, revision: body.revision }, startPortsOf(c, rig, node));
+    return c.json(answer.body, answer.ok ? 200 : 409);
   });
 });

@@ -3,7 +3,7 @@
 // the rest, so the move can be shown to change no status, code or message.
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { startupRevision } from "../src/routes/startup.js";
+import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
 import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";

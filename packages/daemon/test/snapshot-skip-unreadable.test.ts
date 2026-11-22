@@ -15,7 +15,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
-import { startupRevision } from "../src/routes/startup.js";
+import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
 import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
