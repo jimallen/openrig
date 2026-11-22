@@ -1,6 +1,6 @@
 import { shellQuote } from "./shell-quote.js";
 import { claudeCodeModePrefix } from "./claude-code-mode.js";
-import { codexPostureArg } from "../adapters/yolo-mode.js";
+import { codexPostureArg } from "./yolo-mode.js";
 
 // L3 adds `attention_required` for the Claude resume-selection prompt proxy.
 // Distinct from `inconclusive` (we don't know yet) and `failed` (terminal

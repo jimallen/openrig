@@ -1,4 +1,4 @@
-import { judgeHcVersion } from "../adapters/hc-version.js";
+import { judgeHcVersion } from "./hc-version.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
 
 /**

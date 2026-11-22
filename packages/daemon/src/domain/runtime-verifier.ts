@@ -4,7 +4,7 @@ import type { ShellExec } from "./shell-exec.js";
 import { ProbeTimeoutError } from "../adapters/bounded-probe-exec.js";
 import type { RuntimeVerification, RuntimeStatus } from "./bootstrap-types.js";
 import { HC_GENERATION, HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../adapters/hc-client.js";
-import { HC_TESTED_VERSION, judgeHcVersion, parseHcVersionOutput } from "../adapters/hc-version.js";
+import { HC_TESTED_VERSION, judgeHcVersion, parseHcVersionOutput } from "./hc-version.js";
 
 // Which hc versions are accepted is one rule (adapters/hc-version.ts), shared with the core watch and the CLI.
 

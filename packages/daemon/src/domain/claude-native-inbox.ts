@@ -18,7 +18,7 @@ import { randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxHandler } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
-import { trailingMarkers } from "../adapters/seat-gate-marker.js";
+import { trailingMarkers } from "./seat-gate-marker.js";
 
 /** The marker line appended to a native message. `<id>` is the outbox row, `<nonce>` a per-row secret the sender never sees. */
 export const NATIVE_MARKER_RE = /\[openrig-msg ([A-Za-z0-9._:-]+):([a-f0-9]{16,64})\]/g;

@@ -26,7 +26,7 @@ import { markableIdPart, messageId } from "./seat-messaging/ports.js";
 import { MessageStore } from "./seat-messaging/message-store.js";
 import { describeHeld, describeQueuedForSend, type HeldMessages } from "./seat-messaging/held-messages.js";
 import { queuedListCommand } from "./seat-messaging/queued-messages.js";
-import { splitMarkedBlock } from "../adapters/seat-gate-marker.js";
+import { splitMarkedBlock } from "./seat-gate-marker.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { describeAmbiguousSessionName, distinctRigIds, findSessionNameMatches } from "./session-name-matches.js";
@@ -34,7 +34,7 @@ import { claudeResumeRotation, type SessionRegistry } from "./session-registry.j
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { PASTE_ECHOING_RUNTIMES, startsLikeCommand, type HcDeliveryOutcome, type HcPendingSend } from "../adapters/hc-delivery.js";
 import { probePresence } from "./session-liveness.js";
-import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "../adapters/hc-delivery-token.js";
+import { carriesDeliveryToken, deliveryKeyOf, deliveryTokenFor, withDeliveryToken } from "./hc-delivery-token.js";
 import type { DialogInput } from "../adapters/hc-dialog-input.js";
 import { decisionView, latestHookWaitsOnPerson, type AgentActivityStore } from "./agent-activity-store.js";
 import { deriveSeatPosture, refineSeatPosture, type SeatPosture, type SeatTerminalStatusReader } from "./seat-posture.js";

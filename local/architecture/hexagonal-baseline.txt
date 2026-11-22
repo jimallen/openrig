@@ -44,9 +44,7 @@ src/domain/claude-compaction-enforcer.ts node:os value upstream
 src/domain/claude-managed-launch.ts better-sqlite3 type upstream
 src/domain/claude-managed-launch.ts node:child_process value upstream
 src/domain/claude-managed-launch.ts node:fs value upstream
-src/domain/claude-managed-launch.ts src/adapters/yolo-mode.js value upstream
 src/domain/claude-native-inbox.ts better-sqlite3 type fork
-src/domain/claude-native-inbox.ts src/adapters/seat-gate-marker.js value fork
 src/domain/codex-config-write-policy.ts node:fs value fork
 src/domain/codex-config-write-policy.ts node:os value fork
 src/domain/codex-daemon-support.ts node:child_process value upstream
@@ -108,7 +106,6 @@ src/domain/gateway/transport.ts node:net value upstream
 src/domain/generated-file-hygiene.ts node:child_process value upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
 src/domain/hc-unsettled-sweep.ts src/adapters/hc-delivery.js type fork
-src/domain/hc-untested-version-health.ts src/adapters/hc-version.js value fork
 src/domain/health-checkpoints.ts node:fs value upstream
 src/domain/health-context.ts node:fs value upstream
 src/domain/health-detectors.ts better-sqlite3 type upstream
@@ -137,7 +134,6 @@ src/domain/native-permission-store.ts better-sqlite3 type upstream
 src/domain/native-process-executable.ts node:child_process value upstream
 src/domain/native-process-executable.ts node:fs/promises value upstream
 src/domain/native-process-lineage.ts node:child_process value upstream
-src/domain/native-resume-probe.ts src/adapters/yolo-mode.js value upstream
 src/domain/node-inventory.ts better-sqlite3 type upstream
 src/domain/node-inventory.ts src/adapters/tmux-server.js value upstream
 src/domain/node-inventory.ts src/adapters/tmux.js type upstream
@@ -250,7 +246,6 @@ src/domain/running-name-guard.ts better-sqlite3 type upstream
 src/domain/runtime-verifier.ts better-sqlite3 type upstream
 src/domain/runtime-verifier.ts src/adapters/bounded-probe-exec.js value upstream
 src/domain/runtime-verifier.ts src/adapters/hc-client.js value fork
-src/domain/runtime-verifier.ts src/adapters/hc-version.js value fork
 src/domain/scope/node-file.ts node:fs value upstream
 src/domain/scope/scope-approve.ts node:fs value upstream
 src/domain/seat-activity-service.ts better-sqlite3 type upstream
@@ -293,10 +288,8 @@ src/domain/session-reconciler.ts src/adapters/tmux.js type upstream
 src/domain/session-registry.ts better-sqlite3 type upstream
 src/domain/session-source-rebuild-resolver.ts node:fs value upstream
 src/domain/session-transport.ts better-sqlite3 type upstream
-src/domain/session-transport.ts src/adapters/hc-delivery-token.js value fork
 src/domain/session-transport.ts src/adapters/hc-delivery.js value fork
 src/domain/session-transport.ts src/adapters/hc-dialog-input.js type fork
-src/domain/session-transport.ts src/adapters/seat-gate-marker.js value fork
 src/domain/session-transport.ts src/adapters/tmux.js type upstream
 src/domain/shadow-capture.ts better-sqlite3 type upstream
 src/domain/shadow-capture.ts node:fs/promises value upstream

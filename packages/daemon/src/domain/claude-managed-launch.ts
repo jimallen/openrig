@@ -4,7 +4,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { publicSeatEnvironment } from "./seat-launch-environment.js";
 import { shellQuote } from "./shell-quote.js";
-import { claudeClassicRendererEnvPrefix } from "../adapters/yolo-mode.js";
+import { claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
 import { parseClaudePermissionModes } from "./permission-drift.js";
 import { validateNativePermissionSelection } from "./native-permission-selection.js";
 import { registeredPaneSql } from "./binding-pane.js";
