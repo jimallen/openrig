@@ -1,6 +1,6 @@
 /**
  * The terminal a seat runs in, as the domain needs it (workspaces-pocg.2, unit 2c). Four narrow ports, each a coherent role a domain service plays
- * toward a seat's terminal, and the types they speak in. The domain owns all of it; an adapter (adapters/tmux.ts) implements the ports and the
+ * toward a seat's terminal, and the types they speak in. The domain owns all of it; an adapter implements the ports and the
  * composition root (startup.ts) hands it to the services. No consumer needs to know which multiplexer is behind it.
  *
  *   SeatDelivery      hand a message or keystrokes to a seat's terminal, through the delivery guard
@@ -100,10 +100,10 @@ export interface SeatDelivery {
   deliveryGuard?: SeatDeliveryGuard;
   /** The held-message pump's hand-off. Absent: the pump is off. */
   messageHandOff?: MessageHandOff;
-  /** Type `text` into the seat's terminal; `beforeInput` runs once the guard has admitted the write and before the first byte. */
-  sendText(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean }): Promise<TerminalResult>;
+  /** Hand a message to the seat's terminal; `beforeInput` runs once the guard has admitted the write and before the first byte. */
+  sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean }): Promise<TerminalResult>;
   /** Press named keys in the seat's terminal. */
-  sendKeys(target: string, keys: string[], beforeInput?: () => void): Promise<TerminalResult>;
+  sendKeystrokes(target: string, keys: string[], beforeInput?: () => void): Promise<TerminalResult>;
 }
 
 export interface PaneObservation {

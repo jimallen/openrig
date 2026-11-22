@@ -369,11 +369,11 @@ export class ResumeMetadataRefresher {
       // widget overtypes (OF-64 review, real zsh-autopair).
       // workspaces-sgoa: led by a space, like every typed shell line: a probe shell whose startup is still reading the terminal
       // eats the space, not the `c` of claude.
-      const send = await this.tmuxAdapter.sendText(probeSession, typedShellLine(command));
+      const send = await this.tmuxAdapter.sendMessage(probeSession, typedShellLine(command));
       if (!send.ok) {
         return "inconclusive";
       }
-      const enter = await this.tmuxAdapter.sendKeys(probeSession, ["Enter"]);
+      const enter = await this.tmuxAdapter.sendKeystrokes(probeSession, ["Enter"]);
       if (!enter.ok) {
         return "inconclusive";
       }

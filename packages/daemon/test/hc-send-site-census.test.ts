@@ -105,7 +105,7 @@ describe("every daemon send into SessionTransport is classified", () => {
     expect(DIRECT_TEXT.reduce((a, d) => a + d.kinds.length, 0)).toBe(4); // handover 2, orchestrator 1, probe 1
     for (const site of DIRECT_TEXT) {
       const source = readFileSync(join(SRC, site.file), "utf8");
-      expect((source.match(/\.sendText\(/g) ?? []).length, site.file).toBe(site.sendText);
+      expect((source.match(/\.(?:sendText|sendMessage)\(/g) ?? []).length, site.file).toBe(site.sendText); // sendMessage: SeatDelivery's domain verb for the same send
       expect(site.stage).toBe("S4");
       expect(source, site.file).not.toContain("seat-messaging/message-ledger");
     }
@@ -129,7 +129,7 @@ describe("every daemon send into SessionTransport is classified", () => {
 
   it("no other daemon file writes text to a seat past the transport (positive control: the population is the S4 sites plus the implementations)", () => {
     const implementations = new Set(["adapters/tmux.ts", "adapters/hc-adapter.ts", "adapters/hc-input.ts", "domain/session-transport.ts", "routes/terminal-ws.ts", "terminal/TerminalSessionBroker.ts"]);
-    const writers = sourceFiles(SRC).map((f) => relative(SRC, f)).filter((f) => /\.sendText\(/.test(readFileSync(join(SRC, f), "utf8")));
+    const writers = sourceFiles(SRC).map((f) => relative(SRC, f)).filter((f) => /\.(?:sendText|sendMessage)\(/.test(readFileSync(join(SRC, f), "utf8")));
     expect(writers.filter((f) => !implementations.has(f)).sort()).toEqual(DIRECT_TEXT.map((d) => d.file).sort());
   });
 

@@ -871,6 +871,16 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     try { return await this.fileOps.exists(path); } catch { return false; }
   }
 
+  /** SeatDelivery (domain/seat-terminal.ts): the domain's verb for sendText. Calls this.sendText, so a subclass's override is the one that runs. */
+  sendMessage(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean }): Promise<TmuxResult> {
+    return this.sendText(target, text, beforeInput, options);
+  }
+
+  /** SeatDelivery: the domain's verb for sendKeys. */
+  sendKeystrokes(target: string, keys: string[], beforeInput?: () => void): Promise<TmuxResult> {
+    return this.sendKeys(target, keys, beforeInput);
+  }
+
   async sendKeys(target: string, keys: string[], beforeInput?: () => void): Promise<TmuxResult> {
     return this.guardedInput(target, (pane, beforeWrite) => { beforeWrite(); beforeInput?.(); return this.sendKeysUnchecked(pane, keys); });
   }

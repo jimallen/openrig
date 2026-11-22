@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 type Row = { sendText: number; send: number; cls: string };
 const CLASSIFIED: Record<string, Row> = {
-  "adapters/tmux.ts": { sendText: 1, send: 0, cls: "shell" },
+  "adapters/tmux.ts": { sendText: 2, send: 0, cls: "shell (+ sendMessage, the domain verb, delegating to sendText)" },
   "domain/claude-compaction-enforcer.ts": { sendText: 0, send: 5, cls: "stripped (4 prompts) + constant (turn boundary)" },
   "domain/queue-repository.ts": { sendText: 0, send: 1, cls: "stripped envelope + person body" },
   "domain/resume-metadata-refresher.ts": { sendText: 1, send: 0, cls: "gated" },
@@ -49,7 +49,7 @@ describe("typed-text census (OF-169)", () => {
       let sendText = 0, send = 0;
       for (const line of fs.readFileSync(file, "utf8").split("\n")) {
         if (isComment(line)) continue;
-        sendText += (line.match(/\.sendText\(/g) ?? []).length;
+        sendText += (line.match(/\.(?:sendText|sendMessage)\(/g) ?? []).length; // SeatDelivery's domain verb is sendMessage; the adapter's is sendText
         send += (line.match(/[tT]ransport[!?]?\.send\(/g) ?? []).length;
       }
       if (sendText || send) found[path.relative(srcDir, file)] = { sendText, send };

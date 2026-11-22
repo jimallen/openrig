@@ -35,10 +35,13 @@ const HOSTILE = [
 describe("resume probe types only shell-inert words (OF-75)", () => {
   function probeWith(sessionName: string, token: string) {
     let typed = false;
+    const sendText = vi.fn(async () => { typed = true; return { ok: true as const }; });
+    const sendKeys = vi.fn(async () => ({ ok: true as const }));
     const tmux = {
       createSession: vi.fn(async () => ({ ok: true as const })),
-      sendText: vi.fn(async () => { typed = true; return { ok: true as const }; }),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
+      // the refresher takes SeatDelivery, whose verbs are the domain's; one mock answers to both names
+      sendText, sendMessage: sendText,
+      sendKeys, sendKeystrokes: sendKeys,
       // A shell until the line is typed, then claude: the probe reaches its verdict.
       getPaneCommand: vi.fn(async () => (typed ? "claude" : "zsh")),
       capturePaneContent: vi.fn(async () => (typed ? "" : "user@host % ")),
