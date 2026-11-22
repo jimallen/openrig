@@ -1063,7 +1063,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {

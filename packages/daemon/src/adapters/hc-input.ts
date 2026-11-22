@@ -247,9 +247,9 @@ export class HcInput {
     });
   }
 
-  /** workspaces-sgoa: true when the last launch script staged for `target` is still there, i.e. its shell never ran the typed
-   *  line. False when nothing was staged, the script is gone, or it cannot be told. */
-  async launchLineUnrun(target: string): Promise<boolean> {
+  /** workspaces-sgoa (LaunchLineObservation, through HcAdapter): true while the last launch script staged for `target` is still
+   *  there, i.e. its shell has not run the typed line yet. False when nothing was staged, the script is gone, or it cannot be told. */
+  async launchLinePending(target: string): Promise<boolean> {
     const path = this.stagedLaunches.get(target);
     if (!path || !this.fileOps.exists) return false;
     try { return await this.fileOps.exists(path); } catch { return false; }

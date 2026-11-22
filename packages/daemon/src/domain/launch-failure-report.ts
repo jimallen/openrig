@@ -17,10 +17,11 @@
 
 import { redactTranscriptContent } from "./transcript-redaction.js";
 
-/** workspaces-sgoa: why a launch whose staged script was never run did not start. The shell the launch typed into never ran
- *  the line: its startup was still reading the terminal (oh-my-zsh's update prompt, compinit's [y/n] question) and ate it. */
-export const LAUNCH_LINE_UNRUN = "the shell never ran the launch line: its startup may have been reading the terminal "
-  + "(an update or [y/n] prompt). Answer it in the pane or make the shell's startup quiet, then launch again";
+/** workspaces-sgoa: what a launch whose staged script was still there at the failure may be waiting on. Only "not yet" is known:
+ *  a slow startup can still run the pending line later, so the text never says it will not run and never says only "launch
+ *  again", which could start the seat twice (CoS ruling after verify-qa's review). */
+export const LAUNCH_LINE_PENDING = "the shell had not run the launch line when readiness timed out; its startup may be slow or "
+  + "waiting on the terminal (an update or [y/n] prompt). Look at the pane before launching again: a pending line can still run";
 
 /** The durable suffix when the pane showed something but no runner ERROR line: the tail is withheld from every store. */
 export const PANE_TAIL_NOT_STORED = " — pane tail not stored";

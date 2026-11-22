@@ -5,6 +5,7 @@ import { join as pathJoin } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parentSessionEnvKeys } from "../domain/parent-session-env.js";
 import { typedShellLine } from "../domain/typed-shell-line.js";
+import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
 import { partitionLaunchEnv, renderSecretEnvScript } from "./tmux-launch-env-channel.js";
 import type { SeatLaunchHints } from "./hc-remote-control-env.js";
 
@@ -399,7 +400,7 @@ function parseLines<T>(output: string, parser: (line: string) => T | null): T[] 
     .filter((result): result is T => result !== null);
 }
 
-export class TmuxAdapter {
+export class TmuxAdapter implements LaunchLineObservation {
   readonly hostKind: "tmux" | "hc" = "tmux";
   deliveryGuard?: SeatDeliveryGuard;
   /** Seat Messaging S3: set by startup, as `deliveryGuard` is, so every SessionTransport sees it. Absent: the pump is off. */
@@ -924,9 +925,9 @@ export class TmuxAdapter {
     }
   }
 
-  /** workspaces-sgoa: true when the last launch script staged for `target` is still there, i.e. its shell never ran the typed
-   *  line (a startup reading the terminal ate it). False when nothing was staged, the script is gone, or it cannot be told. */
-  async launchLineUnrun(target: string): Promise<boolean> {
+  /** workspaces-sgoa (LaunchLineObservation): true while the last launch script staged for `target` is still there, i.e. its
+   *  shell has not run the typed line yet. False when nothing was staged, the script is gone, or it cannot be told. */
+  async launchLinePending(target: string): Promise<boolean> {
     const path = this.stagedLaunches.get(target);
     if (!path || !this.fileOps.exists) return false;
     try { return await this.fileOps.exists(path); } catch { return false; }

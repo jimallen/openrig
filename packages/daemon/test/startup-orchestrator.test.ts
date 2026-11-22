@@ -18,7 +18,8 @@ import { observeClaudePermission } from "../src/domain/permission-drift.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
 import type { NativeProcessLister, NativeProcessRow } from "../src/domain/native-process-lineage.js";
-import { LAUNCH_LINE_UNRUN } from "../src/domain/launch-failure-report.js";
+import { LAUNCH_LINE_PENDING } from "../src/domain/launch-failure-report.js";
+import type { LaunchLineObservation } from "../src/domain/launch-line-observation.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -111,7 +112,7 @@ describe("StartupOrchestrator", () => {
   afterEach(() => { db.close(); });
 
   function createOrchestrator(
-    opts?: TmuxAdapter | { tmux?: TmuxAdapter; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number },
+    opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number },
   ): StartupOrchestrator {
     const normalized = opts && "sendText" in opts
       ? { tmux: opts as TmuxAdapter }
@@ -128,6 +129,7 @@ describe("StartupOrchestrator", () => {
       sleep: normalized.sleep ?? (async () => {}),
       listProcesses: normalized.listProcesses ?? (async () => PANE_WITH_CLAUDE),
       ...(normalized.now ? { now: normalized.now } : {}),
+      ...("launchLines" in normalized && normalized.launchLines ? { launchLines: normalized.launchLines } : {}),
     });
   }
 
@@ -1685,29 +1687,67 @@ describe("StartupOrchestrator", () => {
       }
     });
 
-    // workspaces-sgoa: the launch's staged script still there means the pane's shell never ran the typed line (its startup ate it).
-    it("workspaces-sgoa: a launch line the shell never ran is named as the reason, in the persisted error", async () => {
+    // workspaces-sgoa: the launch's staged script still there means the pane's shell had not run the typed line yet. The orchestrator
+    // asks through the domain port (LaunchLineObservation), never the tmux adapter itself.
+    const pendingPort = (answer: () => Promise<boolean>) => { const launchLinePending = vi.fn(answer); return { port: { launchLinePending }, launchLinePending }; };
+
+    it("workspaces-sgoa: a launch line still pending at the readiness timeout is named, in the persisted error", async () => {
       const seed = seedSession();
-      const launchLineUnrun = vi.fn(() => Promise.resolve(true));
-      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve(OMZ_PANE)), getPaneCommand: vi.fn(() => Promise.resolve("zsh")), launchLineUnrun });
+      const { port, launchLinePending } = pendingPort(() => Promise.resolve(true));
+      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve(OMZ_PANE)), getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
       const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
-      const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
+      const result = await createOrchestrator({ tmux: t, launchLines: port }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
-      expect(result.errors).toEqual([`Readiness timeout after 0.1s — harness did not become interactive: harness not interactive; ${LAUNCH_LINE_UNRUN}${MARKER}`]);
-      expect(launchLineUnrun).toHaveBeenCalledWith("r01-impl");
-      expect(failedEventPayloads(seed.nodeId)[0]).toContain("the shell never ran the launch line");
+      expect(result.errors).toEqual([`Readiness timeout after 0.1s — harness did not become interactive: harness not interactive; ${LAUNCH_LINE_PENDING}${MARKER}`]);
+      expect(launchLinePending).toHaveBeenCalledWith("r01-impl");
+      expect(failedEventPayloads(seed.nodeId)[0]).toContain("the shell had not run the launch line when readiness timed out");
+    });
+
+    it("workspaces-sgoa (verify-qa F1): a Pi runner's own readiness timeout names a pending launch line too", async () => {
+      const seed = seedSession();
+      const { port } = pendingPort(() => Promise.resolve(true));
+      const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "pi launch: timed out waiting for the runner to report ready",
+        recovery: "attention_required" as const }));
+      const result = await createOrchestrator({ launchLines: port }).startNode(makeInput(seed, { adapter: mockAdapter({ runtime: "pi", launchHarness }) }));
+      if (result.ok) throw new Error("expected a failure");
+      // The second error is fail()'s own recovery hint for an attention_required launch, as before.
+      expect(result.errors[0]).toBe(`Harness launch requires attention: pi launch: timed out waiting for the runner to report ready; ${LAUNCH_LINE_PENDING}`);
+    });
+
+    it("workspaces-sgoa (CoS ruling): the reason stays true for a slow startup: not yet run, look at the pane, never 'never ran'", () => {
+      expect(LAUNCH_LINE_PENDING).toMatch(/^the shell had not run the launch line when readiness timed out; its startup may be slow or waiting on the terminal/);
+      expect(LAUNCH_LINE_PENDING).toContain("Look at the pane before launching again: a pending line can still run");
+      expect(LAUNCH_LINE_PENDING).not.toMatch(/never ran|then launch again/);
     });
 
     it.each([
-      ["the line was run (no staged script left)", vi.fn(() => Promise.resolve(false))],
-      ["the check cannot answer", vi.fn(() => Promise.reject(new Error("gone")))],
-    ])("workspaces-sgoa control: %s leaves the readiness-timeout error as it was", async (_label, launchLineUnrun) => {
+      ["the line was run (no staged script left)", () => Promise.resolve(false)],
+      ["the check cannot answer", () => Promise.reject(new Error("gone"))],
+    ])("workspaces-sgoa control: %s leaves both timeout errors as they were", async (_label, answer) => {
       const seed = seedSession();
-      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve("")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")), launchLineUnrun });
+      const { port } = pendingPort(answer);
+      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve("")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
+      const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
+      const result = await createOrchestrator({ tmux: t, launchLines: port }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
+      if (result.ok) throw new Error("expected a failure");
+      expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive: harness not interactive"]);
+      const pi = seedSession();
+      const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "pi launch: timed out waiting for the runner to report ready",
+        recovery: "attention_required" as const }));
+      const piResult = await createOrchestrator({ launchLines: port }).startNode(makeInput(pi, { adapter: mockAdapter({ runtime: "pi", launchHarness }) }));
+      if (piResult.ok) throw new Error("expected a failure");
+      expect(piResult.errors[0]).toBe("Harness launch requires attention: pi launch: timed out waiting for the runner to report ready");
+    });
+
+    it("workspaces-sgoa (verify-qa F3): with no port the orchestrator says nothing about the line, and never asks the tmux adapter", async () => {
+      const seed = seedSession();
+      const launchLinePending = vi.fn(() => Promise.resolve(true));
+      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve("")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")), launchLinePending });
       const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
       expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive: harness not interactive"]);
+      expect(launchLinePending).not.toHaveBeenCalled();
     });
 
     it("a launch failure's transient pane tail (pi runner timeout) passes to the result and never into the event", async () => {

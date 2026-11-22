@@ -55,7 +55,7 @@ async function launchInto(zshrc: string): Promise<{ launched: boolean; unrun: ()
     for (let sample = 0; sample < SAMPLES && !existsSync(marker); sample++) await new Promise((r) => setTimeout(r, 100));
     const screen = (await sh(`${TMUX} capture-pane -p -t '=${session}:'`)).split("\n").filter((l) => l.trim()).join(" | ");
     // `unrun` reads only whether the staged script is still there, so it answers after the server is gone.
-    return { launched: existsSync(marker), unrun: () => adapter.launchLineUnrun(`=${session}:`), screen };
+    return { launched: existsSync(marker), unrun: () => adapter.launchLinePending(`=${session}:`), screen };
   } finally {
     await sh(`${TMUX} kill-server`).catch(() => {});
   }

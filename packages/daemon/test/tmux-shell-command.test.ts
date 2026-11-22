@@ -271,32 +271,32 @@ describe("shell launch transport", () => {
 });
 
 // workspaces-sgoa: a launch line a shell's startup ate leaves its staged script behind (the script removes itself when run).
-describe("TmuxAdapter.launchLineUnrun", () => {
+describe("TmuxAdapter.launchLinePending", () => {
   it("is true while the staged launch script is still there, and false once the shell has run it (the script removed itself)", async () => {
     const f = fixture();
     f.fileOps.exists = (path) => Promise.resolve(f.files.has(path));
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
-    expect(await f.adapter.launchLineUnrun("pane")).toBe(true);
+    expect(await f.adapter.launchLinePending("pane")).toBe(true);
     f.files.delete(f.scriptPath);
-    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
+    expect(await f.adapter.launchLinePending("pane")).toBe(false);
   });
   it("is false for a target nothing was staged for", async () => {
     const f = fixture();
     f.fileOps.exists = () => Promise.resolve(true);
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
-    expect(await f.adapter.launchLineUnrun("another-pane")).toBe(false);
+    expect(await f.adapter.launchLinePending("another-pane")).toBe(false);
   });
   it("records nothing when the send failed (it removed its own script), however the file check answers", async () => {
     const f = fixture("paste-buffer");
     f.fileOps.exists = () => Promise.resolve(true);
     expect((await f.adapter.sendShellCommand("pane", "claude")).ok).toBe(false);
-    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
+    expect(await f.adapter.launchLinePending("pane")).toBe(false);
   });
   it("is false when it cannot be told: no file check wired, or the check throws", async () => {
     const f = fixture();
     expect(await f.adapter.sendShellCommand("pane", "claude")).toEqual({ ok: true });
-    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
+    expect(await f.adapter.launchLinePending("pane")).toBe(false);
     f.fileOps.exists = () => Promise.reject(new Error("EACCES"));
-    expect(await f.adapter.launchLineUnrun("pane")).toBe(false);
+    expect(await f.adapter.launchLinePending("pane")).toBe(false);
   });
 });

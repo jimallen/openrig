@@ -35,7 +35,8 @@ import { isResumeGoneCode, paneForegroundState, RESUME_SETTLE_MS, type PaneForeg
 import { readStoredJsonObject } from "./stored-json.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import { runnerTerminalEnded } from "../adapters/runner-terminal-ended.js";
-import { durableLaunchFailureSuffix, LAUNCH_LINE_UNRUN, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
+import { durableLaunchFailureSuffix, LAUNCH_LINE_PENDING, paneTailQuote, redactPaneText } from "./launch-failure-report.js";
+import type { LaunchLineObservation } from "./launch-line-observation.js";
 import { startupTextId } from "./seat-messaging/long-message.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
 
@@ -230,6 +231,8 @@ interface StartupOrchestratorDeps {
   listProcesses?: NativeProcessLister;
   /** Wall clock for the guarded-send memo (R5); tests inject it. */
   now?: () => number;
+  /** workspaces-sgoa: whether a seat's launch line is still pending in its shell (the host implements it). Absent: never told. */
+  launchLines?: LaunchLineObservation;
   /** How long one text may take to reach the seat's gate (tests shorten it). */
   startupTextWaitMs?: number;
 }
@@ -267,6 +270,7 @@ export class StartupOrchestrator {
   private readinessSettings: SettingsReader;
   private listProcesses: NativeProcessLister | undefined;
   private now: () => number;
+  private readonly launchLines: LaunchLineObservation | undefined;
   private startupTextWaitMs: number;
 
   constructor(deps: StartupOrchestratorDeps) {
@@ -282,6 +286,7 @@ export class StartupOrchestrator {
     this.readinessSettings = deps.readinessSettings ?? DEFAULT_SETTINGS;
     this.listProcesses = deps.listProcesses;
     this.now = deps.now ?? Date.now;
+    this.launchLines = deps.launchLines;
     this.startupTextWaitMs = deps.startupTextWaitMs ?? STARTUP_TEXT_WAIT_MS;
     this.appliedLaunchStore = new AppliedLaunchObservationStore(deps.db);
     this.sessionTransport = new SessionTransport({
@@ -560,7 +565,9 @@ export class StartupOrchestrator {
             if (input.adapter.runtime === "claude-code" && normalizedResumeToken) {
               await this.recordClaudeResumeLaunch(input.sessionId, registeredPaneOf(input.binding) ?? input.binding.tmuxSession, normalizedResumeToken, launchResult.launchedProcess);
             }
-            errors.push(`Harness launch requires attention: ${launchResult.error}`);
+            // workspaces-sgoa (verify-qa F1): a runner's own readiness timeout (Pi's) lands here, not in the readiness wait below.
+            const pending = await this.launchLinePending(input.binding.tmuxSession);
+            errors.push(`Harness launch requires attention: ${launchResult.error}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}`);
             // isRestore selects context, not native continuity: pod-aware exact
             // resume also uses false. Only an actual fresh launch may re-prime.
             return this.fail(input, "attention_required", errors, launchResult.evidence, continuityOutcome === "fresh", undefined, false, launchResult.paneTail,
@@ -601,9 +608,9 @@ export class StartupOrchestrator {
         // error is persisted (node.startup_failed), so it names only the runner's ERROR line, else says the tail is not
         // stored; the tail itself rides the transient paneTail.
         const content = await this.paneContent(input.binding.tmuxSession);
-        // workspaces-sgoa: the launch's staged script still there means its shell never ran the typed line.
-        const unrun = await this.launchLineUnrun(input.binding.tmuxSession);
-        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive: ${readiness.reason ?? "unknown"}${unrun ? `; ${LAUNCH_LINE_UNRUN}` : ""}${durableLaunchFailureSuffix(content)}`);
+        // workspaces-sgoa: the launch's staged script still there means its shell had not run the typed line yet.
+        const pending = await this.launchLinePending(input.binding.tmuxSession);
+        errors.push(`Readiness timeout after ${readinessTimeoutMs / 1000}s — harness did not become interactive: ${readiness.reason ?? "unknown"}${pending ? `; ${LAUNCH_LINE_PENDING}` : ""}${durableLaunchFailureSuffix(content)}`);
         return this.fail(input, "failed", errors, undefined, false, undefined, false, paneTailQuote(content) || undefined);
       }
     } catch (err) {
@@ -897,10 +904,11 @@ export class StartupOrchestrator {
     } catch { return ""; }
   }
 
-  /** workspaces-sgoa: the launch typed into this session was never run by its shell. A check that cannot answer: false. */
-  private async launchLineUnrun(session: string | null | undefined): Promise<boolean> {
-    if (!session) return false;
-    try { return await this.tmuxAdapter.launchLineUnrun(session); } catch { return false; }
+  /** workspaces-sgoa: the launch typed into this session is still pending in its shell, through the domain's port. No port, no
+   *  session, or a check that cannot answer: false. */
+  private async launchLinePending(session: string | null | undefined): Promise<boolean> {
+    if (!session || !this.launchLines) return false;
+    try { return await this.launchLines.launchLinePending(session); } catch { return false; }
   }
 
   /** workspaces-dln: the seat's terminal has ended (observed). A check that cannot answer is not an answer: false. */
