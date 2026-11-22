@@ -429,8 +429,8 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
   // workspaces-ja6y: the idle-seat alert is off until both settings are set.
   it("the idle-seat alert is off by default: no minutes, no seats", () => {
     const store = new ConfigStore(configPath);
-    expect(store.resolveWithSource("idle_alert.minutes" as never)).toMatchObject({ value: 0, source: "default", defaultValue: 0 });
-    expect(store.resolveWithSource("idle_alert.seats" as never)).toMatchObject({ value: "", source: "default", defaultValue: "" });
+    expect(store.resolveWithSource("idle_alert.minutes")).toMatchObject({ value: 0, source: "default", defaultValue: 0 });
+    expect(store.resolveWithSource("idle_alert.seats")).toMatchObject({ value: "", source: "default", defaultValue: "" });
   });
 
   it("idle_alert.minutes takes a whole number of minutes, 0 included (0 turns it off), and rejects anything else", () => {
@@ -443,15 +443,15 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       expect(() => store.set("idle_alert.minutes", raw), `must reject "${raw}"`).toThrow(/Invalid value for idle_alert\.minutes/);
     }
     store.set("idle_alert.minutes", "0");
-    expect(store.resolveWithSource("idle_alert.minutes" as never)).toMatchObject({ value: 0, source: "file" });
+    expect(store.resolveWithSource("idle_alert.minutes")).toMatchObject({ value: 0, source: "file" });
     store.set("idle_alert.minutes", "20");
-    expect(store.resolveWithSource("idle_alert.minutes" as never)).toMatchObject({ value: 20, source: "file" });
+    expect(store.resolveWithSource("idle_alert.minutes")).toMatchObject({ value: 20, source: "file" });
   });
 
   it("idle_alert.seats keeps the comma-separated prefixes as written", () => {
     const store = new ConfigStore(configPath);
     store.set("idle_alert.seats", "build.impl,build.ux,verify.");
-    expect(store.resolveWithSource("idle_alert.seats" as never)).toMatchObject({ value: "build.impl,build.ux,verify.", source: "file" });
+    expect(store.resolveWithSource("idle_alert.seats")).toMatchObject({ value: "build.impl,build.ux,verify.", source: "file" });
   });
 
   it("queue integer settings reject partial and fractional strings", () => {
