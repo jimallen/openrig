@@ -17,14 +17,8 @@ import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
 import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 
-export type ResumeResult =
-  // `launchedProcess` (Claude): the process this resume's own identity check observed (#1077).
-  // `warnings`: observations that did not fail the resume (an unreadable settle read), for the caller's warnings.
-  | { ok: true; appliedLaunch?: AppliedLaunchObservation; launchedProcess?: ClaudeLaunchedProcess; warnings?: string[] }
-  // Non-terminal: a chooser or an inconclusive observation must preserve the
-  // launch. Attention is not proof of native identity or successful continuity.
-  | { ok: false; code: "attention_required"; message: string; evidence?: string }
-  | { ok: false; code: string; message: string };
+import type { ClaudeSeatResume, ResumeResult } from "../domain/seat-resume-ports.js";
+export type { ResumeResult };
 
 import { isClaudeResumeType } from "../domain/claude-resume-type.js";
 export { isClaudeResumeType };
@@ -48,7 +42,7 @@ interface ClaudeResumeOptions {
   prepareCodeMode?: (binding: { nodeId?: string; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | void;
 }
 
-export class ClaudeResumeAdapter {
+export class ClaudeResumeAdapter implements ClaudeSeatResume {
   constructor(
     private tmux: TmuxAdapter,
     private options: ClaudeResumeOptions = {}

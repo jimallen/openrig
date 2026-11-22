@@ -13,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { ResumeResult } from "./claude-resume.js";
+import type { PiSeatResume } from "../domain/seat-resume-ports.js";
 import { piTrust, yoloEnabled } from "./yolo-mode.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, type RunnerRuntime,
@@ -52,7 +53,7 @@ interface PiResumeOptions {
   linkOperatorModelsFor?: (sessionName: string) => boolean;
 }
 
-export class PiResumeAdapter {
+export class PiResumeAdapter implements PiSeatResume {
   protected readonly runtime: RunnerRuntime = "pi";
   /** Operator-facing name in resume messages; Pi keeps main's wording. */
   private get label(): string { return this.runtime === "pi" ? "Pi" : "OMP"; }

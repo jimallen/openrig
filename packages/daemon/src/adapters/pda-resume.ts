@@ -4,10 +4,11 @@
 // binding, the one-seat-per-agent re-check, readiness, or how an outcome is classified.
 
 import type { ResumeResult } from "./claude-resume.js";
+import type { PdaSeatResume } from "../domain/seat-resume-ports.js";
 import { PDA_RESUME_TYPE } from "./pda-runner-protocol.js";
 import type { PdaRuntimeAdapter } from "./pda-runtime-adapter.js";
 
-export class PdaResumeAdapter {
+export class PdaResumeAdapter implements PdaSeatResume {
   constructor(private readonly adapter: Pick<PdaRuntimeAdapter, "launchHarness">) {}
 
   canResume(resumeType: string | null, resumeToken: string | null): boolean {

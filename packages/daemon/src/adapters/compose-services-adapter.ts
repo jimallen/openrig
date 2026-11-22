@@ -1,29 +1,7 @@
 import type { ExecFn } from "./tmux.js";
 
-// -- Result types --
-
-export type ComposeResult =
-  | { ok: true }
-  | { ok: false; code: string; message: string };
-
-export interface ComposeServiceStatus {
-  name: string;
-  state: string;
-  status: string;
-  health: string | null;
-}
-
-export interface ComposeStatusResult {
-  ok: boolean;
-  services: ComposeServiceStatus[];
-  error?: string;
-}
-
-export interface ComposeLogsResult {
-  ok: boolean;
-  output: string;
-  error?: string;
-}
+import type { ComposeLogsResult, ComposeResult, ComposeServiceStatus, ComposeServicesPort, ComposeStatusResult } from "../domain/compose-services-port.js";
+export type { ComposeLogsResult, ComposeResult, ComposeServiceStatus, ComposeStatusResult };
 
 /** Shell-quote a string using single quotes (POSIX-safe). */
 function sq(s: string): string {
@@ -54,7 +32,7 @@ function formatExecError(err: unknown): string {
  * I/O adapter for Docker Compose. Shells out to `docker compose`.
  * Lives in adapters/ alongside tmux.ts — infrastructure I/O, not domain logic.
  */
-export class ComposeServicesAdapter {
+export class ComposeServicesAdapter implements ComposeServicesPort {
   private exec: ExecFn;
 
   constructor(exec: ExecFn) {

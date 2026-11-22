@@ -1,4 +1,4 @@
-import type { ComposeServicesAdapter, ComposeServiceStatus } from "../adapters/compose-services-adapter.js";
+import type { ComposeServicesPort, ComposeServiceStatus } from "./compose-services-port.js";
 import type { RigServicesWaitTarget } from "./types.js";
 
 export interface WaitTargetResult {
@@ -21,7 +21,7 @@ export interface WaitTargetResult {
  */
 export async function evaluateWaitTargets(
   targets: RigServicesWaitTarget[],
-  adapter: ComposeServicesAdapter,
+  adapter: ComposeServicesPort,
   composeStatuses?: ComposeServiceStatus[],
 ): Promise<WaitTargetResult[]> {
   const results: WaitTargetResult[] = [];

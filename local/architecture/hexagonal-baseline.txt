@@ -196,12 +196,7 @@ src/domain/restore-attempt-receipt.ts better-sqlite3 type upstream
 src/domain/restore-check-service.ts node:fs value upstream
 src/domain/restore-orchestrator.ts better-sqlite3 type upstream
 src/domain/restore-orchestrator.ts node:fs value upstream
-src/domain/restore-orchestrator.ts src/adapters/claude-resume.js type upstream
-src/domain/restore-orchestrator.ts src/adapters/codex-resume.js type upstream
 src/domain/restore-orchestrator.ts src/adapters/non-interruptive.js value upstream
-src/domain/restore-orchestrator.ts src/adapters/omp-resume.js type upstream
-src/domain/restore-orchestrator.ts src/adapters/pda-resume.js type fork
-src/domain/restore-orchestrator.ts src/adapters/pi-resume.js type upstream
 src/domain/restore-orchestrator.ts src/adapters/tmux.js type upstream
 src/domain/restore-plan-preview.ts better-sqlite3 type upstream
 src/domain/restore-seat-gates.ts better-sqlite3 type fork
@@ -272,8 +267,6 @@ src/domain/seat-startup-source.ts better-sqlite3 type fork
 src/domain/seat-structural-activity-service.ts better-sqlite3 type upstream
 src/domain/seat-switch-client-service.ts src/adapters/tmux-server.js value upstream
 src/domain/seat-switch-client-service.ts src/adapters/tmux.js type upstream
-src/domain/service-orchestrator.ts src/adapters/compose-services-adapter.js type upstream
-src/domain/services-readiness.ts src/adapters/compose-services-adapter.js type upstream
 src/domain/session-jsonl.ts node:fs value upstream
 src/domain/session-liveness.ts src/adapters/tmux.js type fork
 src/domain/session-name-matches.ts better-sqlite3 type fork

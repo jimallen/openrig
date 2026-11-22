@@ -1,5 +1,5 @@
 import type { RigRepository } from "./rig-repository.js";
-import type { ComposeServicesAdapter } from "../adapters/compose-services-adapter.js";
+import type { ComposeServicesPort } from "./compose-services-port.js";
 import type { RigServicesSpec, RigServicesRecord, EnvReceipt } from "./types.js";
 import { evaluateWaitTargets, deriveEnvHealth } from "./services-readiness.js";
 
@@ -13,7 +13,7 @@ export type ServiceTeardownResult =
 
 interface ServiceOrchestratorDeps {
   rigRepo: RigRepository;
-  composeAdapter: ComposeServicesAdapter;
+  composeAdapter: ComposeServicesPort;
 }
 
 /**
@@ -22,7 +22,7 @@ interface ServiceOrchestratorDeps {
  */
 export class ServiceOrchestrator {
   private rigRepo: RigRepository;
-  private composeAdapter: ComposeServicesAdapter;
+  private composeAdapter: ComposeServicesPort;
 
   constructor(deps: ServiceOrchestratorDeps) {
     this.rigRepo = deps.rigRepo;

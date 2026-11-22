@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
 import type { ResumeResult } from "./claude-resume.js";
+import type { CodexSeatResume } from "../domain/seat-resume-ports.js";
 import { assessNativeResumeProbe, buildCodexResumeCore } from "../domain/native-resume-probe.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
 import type { NativeProcessLister } from "../domain/native-process-lineage.js";
@@ -49,7 +50,7 @@ interface CodexResumeOptions {
   reconcileSeatGate?: (sessionName: string, threadId: string | null) => void;
 }
 
-export class CodexResumeAdapter {
+export class CodexResumeAdapter implements CodexSeatResume {
   constructor(
     private tmux: TmuxAdapter,
     private options: CodexResumeOptions = {}

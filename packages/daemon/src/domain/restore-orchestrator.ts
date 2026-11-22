@@ -19,11 +19,7 @@ import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
-import type { ClaudeResumeAdapter } from "../adapters/claude-resume.js";
-import type { CodexResumeAdapter } from "../adapters/codex-resume.js";
-import type { PiResumeAdapter } from "../adapters/pi-resume.js";
-import type { OmpResumeAdapter } from "../adapters/omp-resume.js";
-import type { PdaResumeAdapter } from "../adapters/pda-resume.js";
+import type { ClaudeSeatResume, CodexSeatResume, PdaSeatResume, PiSeatResume } from "./seat-resume-ports.js";
 import { PDA_RESUME_TYPE, parsePdaResumeToken, pdaRestoreBindingWarning } from "./runner-vocabulary.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
@@ -200,14 +196,14 @@ interface RestoreOrchestratorDeps {
   checkpointStore: CheckpointStore;
   nodeLauncher: NodeLauncher;
   tmuxAdapter: TmuxAdapter;
-  claudeResume: ClaudeResumeAdapter;
-  codexResume: CodexResumeAdapter;
+  claudeResume: ClaudeSeatResume;
+  codexResume: CodexSeatResume;
   /** OPR.0.4.6.PI1 FR-6 — optional so older wiring/tests keep working; a Pi
    *  resume without the adapter falls through to the honest no-adapter error. */
-  piResume?: PiResumeAdapter;
-  ompResume?: OmpResumeAdapter;
+  piResume?: PiSeatResume;
+  ompResume?: PiSeatResume;
   /** pda L2a: re-attaches a pda seat to the agent its `pda_agent` token names (legacy resume path). */
-  pdaResume?: PdaResumeAdapter;
+  pdaResume?: PdaSeatResume;
   /** workspaces-o9o.71: the seats' leases (rig seat lease). A seat this restore would start fresh is not launched while one is held.
    *  Absent: no lease is judged (as before). */
   seatLeases?: Pick<RelaunchCheckPort, "leases">;
@@ -242,11 +238,11 @@ export class RestoreOrchestrator {
   private snapshotCapture: SnapshotCapture;
   private nodeLauncher: NodeLauncher;
   private tmuxAdapter: TmuxAdapter;
-  private claudeResume: ClaudeResumeAdapter;
-  private codexResume: CodexResumeAdapter;
-  private piResume: PiResumeAdapter | null;
-  private ompResume: OmpResumeAdapter | null;
-  private pdaResume: PdaResumeAdapter | null;
+  private claudeResume: ClaudeSeatResume;
+  private codexResume: CodexSeatResume;
+  private piResume: PiSeatResume | null;
+  private ompResume: PiSeatResume | null;
+  private pdaResume: PdaSeatResume | null;
   private seatLeases: Pick<RelaunchCheckPort, "leases"> | null;
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
