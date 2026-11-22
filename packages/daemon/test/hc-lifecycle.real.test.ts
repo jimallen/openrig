@@ -8,6 +8,7 @@ import { HcHost, SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-host.js";
 import { sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { SeatLaunchRecords } from "../src/adapters/hc-seat.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
@@ -252,7 +253,7 @@ describe.skipIf(!HC)("HcLifecycle against a private hc core", () => {
       const TOKEN = `tok-of200-${process.pid}`;
       const OPENRIG_HOME = join(core.root, "orhome");
       const launches = new SeatLaunchRecords();
-      launches.rebuildFrom((identity) => seatRestartEnv(identity, { sessionEnv: { PATH: process.env.PATH, OPENRIG_HOME, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, CODEX_HOME: "/the/shared/home" }, runtimeSessionEnv: {}, runtimeOf: () => undefined }));
+      launches.rebuildFrom((identity) => seatRestartEnv(identity, { sessionEnv: { PATH: process.env.PATH, OPENRIG_HOME, OPENRIG_ACTIVITY_HOOK_TOKEN: TOKEN, CODEX_HOME: "/the/shared/home" }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined }));
       await host.createSession("env5@rig", core.root, SEAT_ENV);          // a host with no record: the daemon "restarted" since
       const out = join(core.root, "env-rebuilt.txt");
       const mine = new HcLifecycle(core.client, { daemonEnv, launches });

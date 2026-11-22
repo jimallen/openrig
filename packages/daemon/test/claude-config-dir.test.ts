@@ -21,6 +21,7 @@ import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { sessionEnvFromLabels, sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { partitionLaunchEnv } from "../src/adapters/tmux-launch-env-channel.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -260,7 +261,7 @@ describe("respawn and channel: the home survives a daemon restart and is argv-sa
   it("is written as an hc label and read back for a respawn that kept no record", () => {
     const labels = sessionEnvLabels({ OPENRIG_NODE_ID: "n1", OPENRIG_SESSION_NAME: "a@r", CLAUDE_CONFIG_DIR: "/h/cel" });
     expect(sessionEnvFromLabels(labels)).toMatchObject({ CLAUDE_CONFIG_DIR: "/h/cel" });
-    const env = seatRestartEnv(sessionEnvFromLabels(labels), { sessionEnv: { HOME: "/h", OPENRIG_HOME: "/h/.openrig", PATH: "/bin" }, runtimeSessionEnv: {}, runtimeOf: () => "claude-code" });
+    const env = seatRestartEnv(sessionEnvFromLabels(labels), { sessionEnv: { HOME: "/h", OPENRIG_HOME: "/h/.openrig", PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => "claude-code" });
     expect(env["CLAUDE_CONFIG_DIR"]).toBe("/h/cel");
   });
 

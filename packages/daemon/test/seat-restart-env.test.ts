@@ -6,12 +6,13 @@ import { describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { createDaemon } from "../src/startup.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SOURCES = {
   sessionEnv: { PATH: "/usr/bin:/bin", OPENRIG_HOME: "/h/.openrig", OPENRIG_ACTIVITY_HOOK_TOKEN: "tok", OPENRIG_URL: "http://127.0.0.1:7433", CODEX_HOME: "/shared", HOME: "/h", EMPTY: "  ", UNSET: undefined },
   runtimeSessionEnv: { omp: { OMP_KEY: "k" }, codex: { CODEX_ONLY: "c" } },
   // OF-205 (a): the daemon's own record of which runtime a seat is (startup.ts reads nodes.runtime); a label never says it.
-  runtimeOf: (identity: Readonly<Record<string, string>>): string | undefined => ({ "n-omp": "omp", "n-codex": "codex" } as Record<string, string>)[identity["OPENRIG_NODE_ID"] ?? ""],
+  host: fixedHostEnvironment(), runtimeOf: (identity: Readonly<Record<string, string>>): string | undefined => ({ "n-omp": "omp", "n-codex": "codex" } as Record<string, string>)[identity["OPENRIG_NODE_ID"] ?? ""],
 };
 
 describe("seatRestartEnv", () => {
@@ -42,7 +43,7 @@ describe("seatRestartEnv", () => {
   });
 
   it("drops a blank or undefined value, as the launch does, and puts no shim on a missing PATH", () => {
-    const env = seatRestartEnv({}, { sessionEnv: { OPENRIG_HOME: "/h/.openrig", EMPTY: " ", UNSET: undefined }, runtimeSessionEnv: {}, runtimeOf: () => undefined });
+    const env = seatRestartEnv({}, { sessionEnv: { OPENRIG_HOME: "/h/.openrig", EMPTY: " ", UNSET: undefined }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined });
     expect(env).toEqual({ OPENRIG_HOME: "/h/.openrig" });
   });
 
@@ -50,9 +51,21 @@ describe("seatRestartEnv", () => {
     const saved = process.env["OPENRIG_HOME"];
     process.env["OPENRIG_HOME"] = "/from/daemon";
     try {
-      expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, runtimeOf: () => undefined })["PATH"]).toBe("/from/daemon/rig-bin:/bin");
+      expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment(), runtimeOf: () => undefined })["PATH"]).toBe("/from/daemon/rig-bin:/bin");
     } finally {
       if (saved === undefined) delete process.env["OPENRIG_HOME"]; else process.env["OPENRIG_HOME"] = saved;
+    }
+  });
+});
+
+describe("workspaces-pocg.3: the default OpenRig home comes from the host port", () => {
+  it("names the shim under the host's home when neither the seat's env nor the daemon's names an OpenRig home", () => {
+    const saved = process.env["OPENRIG_HOME"];
+    delete process.env["OPENRIG_HOME"];
+    try {
+      expect(seatRestartEnv({}, { sessionEnv: { PATH: "/bin" }, runtimeSessionEnv: {}, host: fixedHostEnvironment({ homeDir: "/fake/home" }), runtimeOf: () => undefined })["PATH"]).toBe("/fake/home/.openrig/rig-bin:/bin");
+    } finally {
+      if (saved !== undefined) process.env["OPENRIG_HOME"] = saved;
     }
   });
 });

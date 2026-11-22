@@ -35,6 +35,7 @@ import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { EventBus } from "./domain/event-bus.js";
 import { NodeLauncher } from "./domain/node-launcher.js";
 import { seatRestartEnv } from "./domain/seat-restart-env.js";
+import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { describeShimRefresh, refreshGitWorktreeShim } from "./domain/git-worktree-shim.js";
 import { nodeShimFiles } from "./adapters/node-shim-files.js";
 import { writeFileNoFollow } from "./adapters/no-follow-write.js";
@@ -598,6 +599,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OF-267 (B): the busy report reads a Pi seat's terminal status from the same core the seats run on.
   const seatTerminalStatus = hcClient ? createSeatTerminalStatusReader(hcClient) : undefined;
   const tmuxAdapter: TmuxAdapter = hcAdapter ?? new TmuxAdapter(opts?.tmuxExec ?? execCommand, undefined, argvExec);
+  const hostEnvironment = createNodeHostEnvironment(() => tmuxAdapter.hostKind);
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
@@ -758,6 +760,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   hcAdapter?.rebuildSeatEnvFrom((identity) => seatRestartEnv(identity, {
     sessionEnv: launchSessionEnv,
     runtimeSessionEnv,
+    host: hostEnvironment,
     runtimeOf: (labels) => {
       const nodeId = labels["OPENRIG_NODE_ID"], sessionName = labels["OPENRIG_SESSION_NAME"];
       if (!nodeId || !sessionName) return undefined;

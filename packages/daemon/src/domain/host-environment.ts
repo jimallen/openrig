@@ -1,0 +1,18 @@
+// workspaces-pocg.3, hexagonal burn-down: the host the daemon runs on, as the domain asks about it. Before this the domain imported node:os (19 files)
+// and read the terminal adapter for which kind of terminal host it is (hostKind, 9 uses). The domain declares the one port; the node adapter
+// (src/adapters/node-host-environment.ts) implements it, and the composition root (startup.ts) hands it in.
+
+/** Which terminal host the daemon's seats live in: tmux, or hc (an hc seat is its terminal's own program). */
+export type HostKind = "tmux" | "hc";
+
+export interface HostEnvironment {
+  /** The user's home as the process environment names it ($HOME; the platform's answer when it is unset). */
+  homeDir(): string;
+  /** The home the account database records for the user running the daemon. Not $HOME: a scratch daemon is typically started with HOME
+   *  pointing at its scratch directory, and a policy about the real account must not follow it (codex-config-write-policy). */
+  accountHomeDir(): string;
+  /** The directory for temporary files. */
+  tempDir(): string;
+  /** The kind of terminal host this daemon's seats run in. */
+  hostKind(): HostKind;
+}

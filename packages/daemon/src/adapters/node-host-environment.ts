@@ -1,0 +1,13 @@
+// workspaces-pocg.3: the node implementation of the domain's HostEnvironment port (domain/host-environment.ts). It answers as node:os does and judges
+// nothing. The terminal host's kind is not node's to know: the composition root passes the one fact it holds (the chosen terminal adapter's kind).
+import os from "node:os";
+import type { HostEnvironment, HostKind } from "../domain/host-environment.js";
+
+export function createNodeHostEnvironment(hostKind: () => HostKind): HostEnvironment {
+  return {
+    homeDir: () => os.homedir(),
+    accountHomeDir: () => os.userInfo().homedir,
+    tempDir: () => os.tmpdir(),
+    hostKind,
+  };
+}
