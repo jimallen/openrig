@@ -2,7 +2,7 @@ import { setOff } from "./active-occupant.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { TmuxAdapter, TmuxWindow, TmuxClient } from "../adapters/tmux.js";
 import { SeatStatusService } from "./seat-status-service.js";
-import { hcAttachCommand, tmuxAttachCommand } from "../adapters/tmux-server.js";
+import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 
 /**
  * OPR.0.4.3.26 — seat-recovery switch-client VIEW retarget.

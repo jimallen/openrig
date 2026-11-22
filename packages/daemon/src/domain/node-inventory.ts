@@ -22,7 +22,7 @@ import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs, readSave
 import { resolveNodeWorkspace } from "./workspace/workspace-resolver.js";
 import { deriveCanonicalSessionName } from "./session-name.js";
 import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexResumeCore } from "./native-resume-probe.js";
-import { hcAttachCommand, tmuxAttachCommand } from "../adapters/tmux-server.js";
+import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 
 // -- Row types for SQL results --
 
