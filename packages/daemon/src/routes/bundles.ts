@@ -12,10 +12,9 @@ import { PodBundleAssembler, CultureFileRefused, type PodAssemblerFsOps } from "
 import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps } from "../domain/bundle-integrity.js";
 import { pack, unpack, verifyArchiveDigest, collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../domain/bundle-archive.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
-import {
-  compareSpecToLive, topologyFromRigSpec, topologyFromLiveLogicalIds, bundleExportWarning,
-  topologyFromLegacyRigSpec, topologyFromLiveNodeIds, type ConformanceResult,
-} from "../domain/spec-live-conformance.js";
+import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
+import { assessSpecLiveDrift, decideBundleExport, reportSpecLiveDrift } from "../domain/bundle-export-conformance.js";
+import { SqliteLiveRigTopology } from "../adapters/sqlite-live-rig-topology.js";
 import { LegacyRigSpecCodec } from "../domain/rigspec-codec.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
@@ -263,66 +262,14 @@ function realFsOps(): FsOps {
  * Reporting only: never mutates, never blocks, never throws into the export path.
  */
 export function describeSpecLiveDrift(rawParsed: unknown, rigRepo: RigRepository | undefined): string | null {
-  try {
-    const result = assessSpecLiveDrift(rawParsed, rigRepo);
-    return result ? bundleExportWarning(result) : null;
-  } catch {
-    // REPORTING contract, deliberately different from the enforcement one below: a banner must never
-    // be the reason an export fails. Enforcement cannot afford this and does not share it.
-    return null;
-  }
-}
-
-/**
- * The same comparison as `describeSpecLiveDrift`, returned STRUCTURED rather than as a sentence.
- *
- * Null means there is genuinely nothing to compare: no repository, a spec with no `name:`, a shape
- * that is neither pod-aware nor legacy, or no rig of that name on record. Those are all honest
- * absences of a comparison.
- *
- * A REPOSITORY OR QUERY FAILURE IS NOT ONE OF THEM AND PROPAGATES. The reporting helper above may
- * swallow it, because the worst case there is a missing banner. Enforcement may not: translating a
- * failed DB read into "no drift" would let the export proceed on the strength of a comparison that
- * never happened, which is the fail-open this guard exists to remove. Callers fail closed.
- */
-export function assessSpecLiveDrift(rawParsed: unknown, rigRepo: RigRepository | undefined): ConformanceResult | null {
-  if (!rigRepo) return null;
-  const spec = rawParsed as { name?: unknown; pods?: unknown; nodes?: unknown } | null;
-  const rigName = typeof spec?.name === "string" ? spec.name : "";
-  if (!rigName) return null;
-  // Pod-aware and legacy specs both reach this endpoint and both ship the same wrong artifact.
-  // One comparator, two readers — the format only decides how ids are read, never what "drift"
-  // means.
-  const isPodAware = Array.isArray(spec?.pods);
-  const isLegacy = !isPodAware && Array.isArray(spec?.nodes);
-  if (!isPodAware && !isLegacy) return null;
-  const rig = rigRepo.listRigs().find((r) => r.name === rigName);
-  if (!rig) return null;
-  const rows = rigRepo.db
-    .prepare("SELECT logical_id FROM nodes WHERE rig_id = ?")
-    .all(rig.id) as Array<{ logical_id: string | null }>;
-  const liveIds = rows.map((r) => r.logical_id);
-  return isPodAware
-    ? compareSpecToLive(topologyFromRigSpec(spec as never), topologyFromLiveLogicalIds(liveIds))
-    : compareSpecToLive(topologyFromLegacyRigSpec(spec as never), topologyFromLiveNodeIds(liveIds));
-}
-
-/**
- * Does this spec describe a different rig than the one on record — in EITHER direction?
- *
- * An earlier revision refused only the drop direction, on the reasoning that a spec declaring MORE
- * than is live is a bundle whose job is to bring the rest up. That was wrong, and the reason is what
- * the DB rows actually are: `nodes` is the rig's PERSISTED topology, not a list of currently-running
- * sessions. A restore that brings up seats the spec never declared produces a different rig just as
- * surely as one that drops them. Direction is not the test; disagreement is. `--allow-drift` is the
- * honest way through for an operator who means it.
- */
-export function specDivergesFromLive(result: ConformanceResult | null): boolean {
-  return result ? !result.conforms : false;
+  // REPORTING contract, deliberately different from the enforcement one below: a banner must never be the reason an export fails
+  // (the domain's `reportSpecLiveDrift` never throws). Enforcement cannot afford this and does not share it.
+  const result = reportSpecLiveDrift(rawParsed, rigRepo ? new SqliteLiveRigTopology(rigRepo) : undefined);
+  return result ? bundleExportWarning(result) : null;
 }
 
 /** The refusal an operator can act on: what disagrees, and the way through. */
-export function bundleExportRefusal(result: ConformanceResult): string {
+function bundleExportRefusal(result: ConformanceResult): string {
   return [
     `Refusing to bundle: this spec does not describe the rig it names — ${result.message}.`,
     `The bundle would instantiate ${result.spec.pods} pods/${result.spec.seats} seats, which is not`,
@@ -815,18 +762,21 @@ bundleRoutes.post("/create", async (c) => {
     // This throws rather than returning null when the repository read itself fails, and that is the
     // point: an enforcement path that swallows a DB error would report "no drift" and export, which
     // is the fail-OPEN this guard exists to remove. It fails closed through the 500 below.
-    const drift = assessSpecLiveDrift(rawParsed, getDeps(c).rigRepo);
+    const liveRigs = getDeps(c).rigRepo;
+    const drift = assessSpecLiveDrift(rawParsed, liveRigs ? new SqliteLiveRigTopology(liveRigs) : undefined);
     const driftWarning = drift ? bundleExportWarning(drift) : null;
     if (driftWarning) console.warn(`[bundle-create] ${driftWarning}`);
 
-    if (specDivergesFromLive(drift) && !allowDrift) {
-      return c.json({ error: bundleExportRefusal(drift!) }, 409);
+    // The domain decides, as data (domain/bundle-export-conformance.ts); the words an operator reads are said here.
+    const exportDecision = decideBundleExport(drift, allowDrift);
+    if (exportDecision.kind === "refuse") {
+      return c.json({ error: bundleExportRefusal(exportDecision.drift) }, 409);
     }
 
     // Overridden: the operator says they mean it, so the divergence rides INTO the artifact. An HTTP
     // warning dies with the terminal that printed it; whoever restores this bundle months from now
     // reads the manifest, and it must not present as a faithful snapshot of the rig.
-    if (driftWarning && allowDrift) {
+    if (exportDecision.kind === "proceed-stamped" && driftWarning) {
       const stamp = `EXPORTED WITH --allow-drift: ${driftWarning}`;
       provenance = {
         ...(provenance ?? { daemonVersion: getDaemonVersion() }),
