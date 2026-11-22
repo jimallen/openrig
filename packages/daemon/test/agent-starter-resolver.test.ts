@@ -9,6 +9,7 @@ import {
   AgentStarterResolver,
   AgentStarterCredentialScanFailedError,
 } from "../src/domain/agent-starter-resolver.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function makeFs(files: Record<string, string>) {
   const exists = (p: string) => Object.prototype.hasOwnProperty.call(files, p);
@@ -41,7 +42,7 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("registry root: opts.registryRoot wins over env, home, and fallback", () => {
     const fs = makeFs({});
-    const resolver = new AgentStarterResolver({
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(),
       registryRoot: "/explicit/root",
       env: { OPENRIG_AGENT_STARTER_ROOT: "/env/root", HOME: "/home/test" },
       homeDirRoot: "/home/test/.openrig/agent-starters",
@@ -53,7 +54,7 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("registry root: env var wins when opts.registryRoot is absent", () => {
     const fs = makeFs({});
-    const resolver = new AgentStarterResolver({
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(),
       env: { OPENRIG_AGENT_STARTER_ROOT: "/env/root", HOME: "/home/test" },
       homeDirRoot: "/home/test/.openrig/agent-starters",
       fallbackRoot: "/fallback/root",
@@ -64,7 +65,7 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("registry root: homeDirRoot wins when registryRoot+env absent AND home dir exists", () => {
     const fs = makeFs({ "/home/test/.openrig/agent-starters": "dir" });
-    const resolver = new AgentStarterResolver({
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(),
       env: { HOME: "/home/test" },
       homeDirRoot: "/home/test/.openrig/agent-starters",
       fallbackRoot: "/fallback/root",
@@ -75,7 +76,7 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("registry root: configured fallback wins when registryRoot+env absent AND home dir does NOT exist", () => {
     const fs = makeFs({});
-    const resolver = new AgentStarterResolver({
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(),
       env: { HOME: "/home/test" },
       homeDirRoot: "/home/test/.openrig/agent-starters",
       fallbackRoot: "/fallback/root",
@@ -86,7 +87,7 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("registry root: missing home dir falls back to the portable home path by default", () => {
     const fs = makeFs({});
-    const resolver = new AgentStarterResolver({
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(),
       env: { HOME: "/home/test" },
       homeDirRoot: "/home/test/.openrig/agent-starters",
       ...fs,
@@ -98,7 +99,7 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("clean entry resolves to one ResolvedStartupFile rooted at registryRoot", () => {
     const fs = makeFs({ "/registry/fixture-clean.yaml": CLEAN_ENTRY });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     const result = resolver.resolveStarter("fixture-clean");
     expect(result.registryPath).toBe("/registry/fixture-clean.yaml");
     expect(result.files).toHaveLength(1);
@@ -118,7 +119,7 @@ describe("AgentStarterResolver (M1)", () => {
       "ready_check_evidence: ~/.claude/.credentials.json",
     );
     const fs = makeFs({ "/registry/fixture-mal.yaml": malicious });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     let caught: AgentStarterCredentialScanFailedError | undefined;
     try {
       resolver.resolveStarter("fixture-mal");
@@ -138,7 +139,7 @@ describe("AgentStarterResolver (M1)", () => {
     const malicious = `${CLEAN_ENTRY}api_key: example-not-real
 `;
     const fs = makeFs({ "/registry/fixture-mal2.yaml": malicious });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     let caught: AgentStarterCredentialScanFailedError | undefined;
     try {
       resolver.resolveStarter("fixture-mal2");
@@ -161,7 +162,7 @@ describe("AgentStarterResolver (M1)", () => {
     const malicious = `${CLEAN_ENTRY}API_KEY: uppercase-not-real
 `;
     const fs = makeFs({ "/registry/fixture-mal3.yaml": malicious });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     let caught: AgentStarterCredentialScanFailedError | undefined;
     try {
       resolver.resolveStarter("fixture-mal3");
@@ -185,7 +186,7 @@ describe("AgentStarterResolver (M1)", () => {
       'value: "sk-' + 'fakefakefakefakefakefakefakefake"',
     );
     const fs = makeFs({ "/registry/fixture-mal-token.yaml": malicious });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     let caught: AgentStarterCredentialScanFailedError | undefined;
     try {
       resolver.resolveStarter("fixture-mal-token");
@@ -207,7 +208,7 @@ describe("AgentStarterResolver (M1)", () => {
     const malicious = `${CLEAN_ENTRY}api_key: example
 `;
     const fs = makeFs({ "/registry/fixture-mal-diag.yaml": malicious });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     let caught: AgentStarterCredentialScanFailedError | undefined;
     try {
       resolver.resolveStarter("fixture-mal-diag");
@@ -225,7 +226,7 @@ describe("AgentStarterResolver (M1)", () => {
     const withTranscript = `${CLEAN_ENTRY}transcript_path: /Users/x/.claude/projects/fixture/abc.jsonl
 `;
     const fs = makeFs({ "/registry/fixture-allow.yaml": withTranscript });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     const result = resolver.resolveStarter("fixture-allow");
     expect(result.files).toHaveLength(1);
   });
@@ -234,21 +235,21 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("throws on missing registry entry", () => {
     const fs = makeFs({});
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     expect(() => resolver.resolveStarter("nonexistent"))
       .toThrow(/no registry entry found/);
   });
 
   it("throws on malformed YAML (missing starter_id field)", () => {
     const fs = makeFs({ "/registry/fixture-bad.yaml": "this is not a starter entry\n" });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     expect(() => resolver.resolveStarter("fixture-bad"))
       .toThrow(/registry-entry shape/);
   });
 
   it("throws on empty file", () => {
     const fs = makeFs({ "/registry/fixture-empty.yaml": "" });
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     expect(() => resolver.resolveStarter("fixture-empty"))
       .toThrow(/empty or unreadable/);
   });
@@ -257,14 +258,14 @@ describe("AgentStarterResolver (M1)", () => {
 
   it("throws on invalid name with path-traversal characters", () => {
     const fs = makeFs({});
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     expect(() => resolver.resolveStarter("../etc/passwd"))
       .toThrow(/invalid name/);
   });
 
   it("throws on invalid name with slash", () => {
     const fs = makeFs({});
-    const resolver = new AgentStarterResolver({ registryRoot: "/registry", ...fs });
+    const resolver = new AgentStarterResolver({ host: fixedHostEnvironment(), registryRoot: "/registry", ...fs });
     expect(() => resolver.resolveStarter("foo/bar"))
       .toThrow(/invalid name/);
   });

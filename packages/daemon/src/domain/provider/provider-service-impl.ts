@@ -5,7 +5,7 @@
 // is the D seam; until it lands, switch returns an honest failed_safely with an operational reason.
 
 import nodePath from "node:path";
-import os from "node:os";
+import type { HostEnvironment } from "../host-environment.js";
 import type Database from "better-sqlite3";
 import {
   AGENT_ACTIVITY_FRESHNESS_MS,
@@ -33,6 +33,8 @@ import type { NodeId } from "../node-id.js";
 
 export interface ProviderServiceImplDeps {
   db: Database.Database;
+  /** The host, for the home a seat's accounts are read under when the environment names none. */
+  host: Pick<HostEnvironment, "homeDir">;
   /** The rig universe (rigRepo.listRigs()) — each rig's node-inventory contributes seats. */
   listRigs: () => Array<{ id: RigId }>;
   /** Slice-04 C3: the Claude statusline provider_usage signal source (undefined → signals []). */
@@ -104,9 +106,9 @@ export class ProviderServiceImpl implements ProviderService {
       auth: readAuth(),
       usage: allUsage,
       claudeSamples: this.deps.usageWindows!.claude?.seatSamples() ?? null,
-      codexHome: env.CODEX_HOME || nodePath.join(env.HOME ?? os.homedir(), ".codex"),
+      codexHome: env.CODEX_HOME || nodePath.join(env.HOME ?? this.deps.host.homeDir(), ".codex"),
       claudeConfigDir: env.CLAUDE_CONFIG_DIR,
-      home: env.HOME ?? os.homedir(),
+      home: env.HOME ?? this.deps.host.homeDir(),
       claudeHomeLogins: this.claudeHomeLogins,
     });
     return { ...model, usage: allUsage, seatAccounts };

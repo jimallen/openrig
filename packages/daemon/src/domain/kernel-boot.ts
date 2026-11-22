@@ -17,7 +17,7 @@
 // rather than "daemon failed to start".
 
 import nodePath from "node:path";
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import { closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
 import { CODEX_CONFIG_POLICY, credentialFileOpsFrom, readCredentialFileWith } from "./credential-file.js";
 import { parse as parseToml } from "smol-toml";
@@ -40,6 +40,8 @@ export interface RuntimeProbeResult {
 }
 
 export interface KernelBootDeps {
+  /** The host, for the Codex home the readiness probe reads when CODEX_HOME is unset. */
+  host: Pick<HostEnvironment, "homeDir">;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
@@ -107,7 +109,7 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
   }
 
   // 3. Probe runtime auth state to pick a variant.
-  const probe = await (deps.probeRuntimes ?? defaultProbeRuntimes)();
+  const probe = await (deps.probeRuntimes ?? (() => defaultProbeRuntimes(deps.host)))();
 
   if (probe.claudeCode === "unavailable" && probe.codex === "unavailable") {
     const msg = authBlockMessage();
@@ -183,7 +185,7 @@ export function selectVariant(probe: RuntimeProbeResult): string {
 }
 
 /** Default auth probe — shells out to the runtime CLIs. */
-export async function defaultProbeRuntimes(): Promise<RuntimeProbeResult> {
+export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">): Promise<RuntimeProbeResult> {
   const { exec } = await import("node:child_process");
   const { promisify } = await import("node:util");
   const execAsync = promisify(exec);
@@ -212,7 +214,7 @@ export async function defaultProbeRuntimes(): Promise<RuntimeProbeResult> {
     return classifyClaudeAuthStatus(await runProbe("claude auth status"));
   }
 
-  const codexHome = process.env.CODEX_HOME || nodePath.join(os.homedir(), ".codex");
+  const codexHome = process.env.CODEX_HOME || nodePath.join(host.homeDir(), ".codex");
   const [claude, codex] = await Promise.all([
     probeClaude(),
     probeCodexReadiness({

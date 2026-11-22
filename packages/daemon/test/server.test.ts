@@ -32,7 +32,7 @@ function createTempUiDist() {
 
 function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: { terminalBearerToken?: string | null; missionControlBearerToken?: string | null } = {}) {
   const fullSetup = createTestApp(db);
-  return createApp({
+  return createApp({ hostEnvironment: fixedHostEnvironment(),
     rigRepo: fullSetup.rigRepo,
     sessionRegistry: fullSetup.sessionRegistry,
     eventBus: fullSetup.eventBus,

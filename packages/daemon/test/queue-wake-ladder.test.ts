@@ -38,6 +38,7 @@ import {
   createStuckSweepStatus,
 } from "../src/domain/queue-stuck-sweep.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const ladderMod = () => import("../src/domain/queue-wake-ladder.js");
 
@@ -867,7 +868,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const windows = new CodexUsageWindows({
       read: codexUsageReader({ launchPath: `${fake.binDir}${nodePath.delimiter}${process.env.PATH}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
     });
-    const svc = new ProviderServiceImpl({
+    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(),
       db,
       listRigs: () => [],
       env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv,

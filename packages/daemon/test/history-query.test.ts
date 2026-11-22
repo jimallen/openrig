@@ -3,6 +3,7 @@ import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { HistoryQuery, extractKeywords, type ExecDep } from "../src/domain/history-query.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("HistoryQuery", () => {
   let tmpDir: string;
@@ -67,7 +68,7 @@ describe("HistoryQuery", () => {
         exitCode: 0,
       }));
 
-      const hq = new HistoryQuery({ transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: tmpDir, exec });
       const result = await hq.search("my-rig", "what about deployment?");
 
       expect(result.backend).toBe("rg");
@@ -95,7 +96,7 @@ describe("HistoryQuery", () => {
         return { stdout: "test error handling\n", exitCode: 0 };
       });
 
-      const hq = new HistoryQuery({ transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: tmpDir, exec });
       const result = await hq.search("my-rig", "error handling");
 
       expect(result.backend).toBe("grep");
@@ -112,7 +113,7 @@ describe("HistoryQuery", () => {
         exitCode: 1,
       }));
 
-      const hq = new HistoryQuery({ transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: tmpDir, exec });
       const result = await hq.search("my-rig", "deployment strategy");
 
       expect(result.excerpts).toEqual([]);
@@ -125,7 +126,7 @@ describe("HistoryQuery", () => {
 
       const exec: ExecDep = vi.fn();
 
-      const hq = new HistoryQuery({ transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: tmpDir, exec });
       const result = await hq.search("my-rig", "what is the");
 
       expect(result.insufficient).toBe(true);
@@ -136,7 +137,7 @@ describe("HistoryQuery", () => {
     it("returns insufficient when transcript directory does not exist", async () => {
       const exec: ExecDep = vi.fn();
 
-      const hq = new HistoryQuery({ transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: tmpDir, exec });
       const result = await hq.search("nonexistent-rig", "some query");
 
       expect(result.insufficient).toBe(true);
@@ -151,7 +152,7 @@ describe("HistoryQuery", () => {
 
       const exec: ExecDep = vi.fn(async () => ({ stdout: "", exitCode: 2 }));
 
-      const hq = new HistoryQuery({ transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: tmpDir, exec });
       const result = await hq.search("my-rig", "deployment strategy");
 
       expect(result.insufficient).toBe(true);
@@ -169,7 +170,7 @@ describe("HistoryQuery", () => {
         exitCode: 0,
       }));
 
-      const hq = new HistoryQuery({ transcriptsRoot: tmpDir, exec });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: tmpDir, exec });
       const result = await hq.search("my-rig", "deployment status");
 
       for (const excerpt of result.excerpts) {

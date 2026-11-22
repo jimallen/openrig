@@ -2437,7 +2437,7 @@ export class PodRigInstantiator {
     let starterArtifacts: import("./runtime-adapter.js").ResolvedStartupFile[] | undefined;
     if (input.member.starterRef) {
       const { AgentStarterResolver } = await import("./agent-starter-resolver.js");
-      const resolver = new AgentStarterResolver();
+      const resolver = new AgentStarterResolver({ host: this.deps.host });
       try {
         const resolved = resolver.resolveStarter(input.member.starterRef.name);
         starterArtifacts = resolved.files;
@@ -3027,7 +3027,7 @@ export class PodRigInstantiator {
     if (member.starterRef && !isTerminal) {
       const { AgentStarterResolver } = await import("./agent-starter-resolver.js");
       try {
-        starterFiles = new AgentStarterResolver().resolveStarter(member.starterRef.name).files;
+        starterFiles = new AgentStarterResolver({ host: this.deps.host }).resolveStarter(member.starterRef.name).files;
       } catch (err) {
         return unavailable(`its Agent Starter does not resolve (${(err as Error).message}).`);
       }

@@ -22,6 +22,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-codex-usage.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const ASOF = "2026-10-13T15:00:00.000Z";
 
@@ -239,7 +240,7 @@ describe("seatAccounts through the provider service", () => {
       now: () => ASOF,
       read: codexUsageReader({ launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
-    const base = { db, listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
+    const base = { host: fixedHostEnvironment(), db, listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
     const svc = new ProviderServiceImpl({ ...base, usageWindows: { enabled: () => enabled, windows } });
     const mainSvc = new ProviderServiceImpl(base);
     return { fake, svc, mainSvc, home };
@@ -308,7 +309,7 @@ describe("seatAccounts on the production path (samples, registry reads, config d
       listSamples: () => latestClaudeWindowSamples(db),
     });
     const windows = new CodexUsageWindows({ now: () => clock, read: async () => { throw new Error("a read never starts the Codex reader"); } });
-    const svc = new ProviderServiceImpl({ db, listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
+    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
       env: { CODEX_HOME: codexHome, HOME: home, ...opts.env } as NodeJS.ProcessEnv,
       usageWindows: { enabled: () => true, windows, claude } });
     const bySeat = async () => new Map((await svc.getReadModel()).seatAccounts!.map((row) => [row.seatSession, row]));

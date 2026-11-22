@@ -1326,6 +1326,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       ? parseInt(degradedRaw, 10)
       : undefined;
     kernelBootTracker = await bootKernelIfNeeded({
+      host: hostEnvironment,
       rigRepo,
       sessionRegistry,
       eventBus,
@@ -1665,6 +1666,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     liveGeneration: (nodeId) => sessionRegistry.currentOccupantTenure(nodeId)?.generationUuid ?? null,
   });
   const deps: AppDeps = {
+    hostEnvironment,
     rigRepo,
     sessionRegistry,
     daemonLifecycleStore,
@@ -1685,6 +1687,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // reader normalizes valid subscription windows. Live-seat fallback is owned by provider-collect.
     providerService: new ProviderServiceImpl({
       db,
+      host: hostEnvironment,
       listRigs: () => rigRepo.listRigs(),
       collectClaudeSignals: () => collectClaudeSignalsFromProviderUsageDirectory(
         providerUsageDirectory(OPENRIG_HOME),
@@ -1824,6 +1827,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         });
       const chatRepoForAsk = new ChatRepository(db);
       const historyQuery = new HistoryQuery({
+        host: hostEnvironment,
         transcriptsRoot: transcriptStore.enabled
           ? (transcriptsPath ?? getCompatibleOpenRigPath("transcripts"))
           : getCompatibleOpenRigPath("transcripts"),

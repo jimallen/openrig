@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { homedir } from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import { join } from "node:path";
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import type { RigId } from "./rig-id.js";
@@ -49,6 +49,8 @@ export interface ChatSearchResult {
 }
 
 interface HistoryQueryOpts {
+  /** The host, for the home the default Claude projects root is under. */
+  host: Pick<HostEnvironment, "homeDir">;
   transcriptsRoot: string;
   exec: ExecDep;
   chatSearchFn?: (rigId: RigId, pattern: string) => ChatSearchResult[];
@@ -158,7 +160,7 @@ export class HistoryQuery {
     this.transcriptsRoot = opts.transcriptsRoot;
     this.exec = opts.exec;
     this.chatSearchFn = opts.chatSearchFn;
-    this.claudeProjectsRoot = opts.claudeProjectsRoot ?? join(homedir(), ".claude", "projects");
+    this.claudeProjectsRoot = opts.claudeProjectsRoot ?? join(opts.host.homeDir(), ".claude", "projects");
     this.seatClaudeProjectsRoots = opts.seatClaudeProjectsRoots ?? (() => []);
   }
 

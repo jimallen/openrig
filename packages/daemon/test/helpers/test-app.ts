@@ -446,7 +446,9 @@ export function createTestApp(
   };
   const upRouter = new UpCommandRouter({ fsOps: upRouterFs });
 
+  const hostEnvironment = fixedHostEnvironment();
   const testAppDeps = {
+    hostEnvironment,
     rigRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
@@ -489,7 +491,7 @@ export function createTestApp(
     : { app: createApp(testAppDeps as never) };
   const app = built.app;
   return {
-    app, listenerOptions: built.listenerOptions, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

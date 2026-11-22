@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HistoryQuery } from "../src/domain/history-query.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const throwExec = async () => {
   throw new Error("must not shell out when the session file is absent");
@@ -37,7 +38,7 @@ describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () =>
       exitCode: 0,
     }));
 
-    const hq = new HistoryQuery({ transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot });
     const res = await hq.searchSession(token, "SECRET_MARKER");
 
     expect(res.found).toBe(true);
@@ -51,7 +52,7 @@ describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () =>
   });
 
   it("honest not-found (session_not_found) when the token has no session file", async () => {
-    const hq = new HistoryQuery({ transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot });
     const res = await hq.searchSession("nonexistent-token", "anything");
 
     expect(res.found).toBe(false);
@@ -67,11 +68,11 @@ describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () =>
       mkdirSync(join(seatProjects, "-Users-me-proj"), { recursive: true });
       writeFileSync(join(seatProjects, "-Users-me-proj", `${token}.jsonl`), '{"text":"CEL_MARKER"}\n', "utf-8");
       const execSpy = vi.fn(async () => ({ stdout: '{"text":"CEL_MARKER"}\n', exitCode: 0 }));
-      const hq = new HistoryQuery({ transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] });
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] });
       const res = await hq.searchSession(token, "CEL_MARKER");
       expect(res.found).toBe(true);
       expect(res.path).toBe(join(seatProjects, "-Users-me-proj", `${token}.jsonl`));
-      const missing = await new HistoryQuery({ transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] })
+      const missing = await new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] })
         .searchSession("nope", "x");
       expect(missing.degraded?.message).toContain(seatProjects);
     } finally {

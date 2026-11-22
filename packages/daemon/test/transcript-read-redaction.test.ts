@@ -22,6 +22,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** A fake key the shared policy redacts (`sk-` and 16+ word characters), assembled so the source holds no such literal. */
 const SECRET = ["s", "k-"].join("") + "o9o47fixture" + "Q".repeat(12);
@@ -139,7 +140,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
 
   describe("POST /api/ask's evidence (HistoryQuery)", () => {
     const seat = "dev-impl@my-rig";
-    const hq = () => new HistoryQuery({ transcriptsRoot: join(root, "transcripts"), exec: realExec, claudeProjectsRoot: join(root, "projects") });
+    const hq = () => new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: join(root, "transcripts"), exec: realExec, claudeProjectsRoot: join(root, "projects") });
     const writeSession = (token: string) => {
       mkdirSync(join(root, "projects", "-work-repo"), { recursive: true });
       writeFileSync(join(root, "projects", "-work-repo", `${token}.jsonl`), `${JSON.stringify({ type: "user", text: LINE })}\n`);
@@ -212,7 +213,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
 
     describe("when rg fails and the search falls back to grep", () => {
       const rgFails: ExecDep = (cmd, args) => (cmd === "rg" ? Promise.resolve({ stdout: "", exitCode: 2 }) : realExec(cmd, args));
-      const hqGrep = () => new HistoryQuery({ transcriptsRoot: join(root, "transcripts"), exec: rgFails, claudeProjectsRoot: join(root, "projects") });
+      const hqGrep = () => new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: join(root, "transcripts"), exec: rgFails, claudeProjectsRoot: join(root, "projects") });
 
       it("rig-wide search: excerpts are redacted", async () => {
         const result = await hqGrep().search("my-rig", "where is OPENAI_KEY exported");

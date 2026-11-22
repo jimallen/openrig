@@ -10,6 +10,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { HistoryQuery } from "../src/domain/history-query.js";
 import { ChatRepository } from "../src/domain/chat-repository.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("ChatRepository", () => {
   let db: Database.Database;
@@ -33,7 +34,7 @@ describe("ChatRepository", () => {
   it.each(["config.json", "function(arg)", "C++", "array[index]"])("history questions find literal chat keyword %s", (keyword) => {
     chatRepo.send(mintRigId(rigId), "alice", `We discussed ${keyword}`);
     chatRepo.send(mintRigId(rigId), "bob", "unrelated subject");
-    const history = new HistoryQuery({
+    const history = new HistoryQuery({ host: fixedHostEnvironment(),
       transcriptsRoot: "/unused-chat-only-fixture",
       exec: async () => { throw new Error("chat search must not invoke a process"); },
       chatSearchFn: (id, pattern) => chatRepo.searchChat(id, pattern),

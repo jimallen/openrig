@@ -154,6 +154,8 @@ import type { RigId } from "./domain/rig-id.js";
 import type { SessionName } from "./domain/session-name.js";
 
 export interface AppDeps {
+  /** The host the daemon runs on (routes that probe it read it here). */
+  hostEnvironment: import("./domain/host-environment.js").HostEnvironment;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
   /** S20 — effective bind plan for the health surface (absent = legacy body). */
   bindPlan?: { mode: "explicit" | "default"; hosts: string[]; tailscaleDetected: boolean; ignoredRoutingHost?: string };
@@ -545,6 +547,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Inject dependencies into context for all routes
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, deps.rigRepo);
+    c.set("hostEnvironment" as never, deps.hostEnvironment);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("eventBus" as never, deps.eventBus);
     c.set("nodeLauncher" as never, deps.nodeLauncher);

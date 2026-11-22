@@ -25,6 +25,7 @@ import type { UsageReadOutcome } from "../../src/domain/provider/usage-windows.j
 import type { ClaudeAuthAnswer } from "../../src/domain/provider/claude-auth-status-reader.js";
 import { createFullTestDb } from "./test-app.js";
 import { claimTestPort } from "./test-ports.js";
+import { fixedHostEnvironment } from "./host-environment.js";
 
 export interface CodexPlan {
   accountId?: string | null;
@@ -169,7 +170,7 @@ export class UsageHost {
     const now = () => this.now();
     const codexHome = path.join(this.home, "codex");
     fs.mkdirSync(codexHome, { recursive: true });
-    return new ProviderServiceImpl({
+    return new ProviderServiceImpl({ host: fixedHostEnvironment(),
       db: createFullTestDb(),
       listRigs: () => [],
       env: { HOME: this.home, CODEX_HOME: codexHome } as NodeJS.ProcessEnv,

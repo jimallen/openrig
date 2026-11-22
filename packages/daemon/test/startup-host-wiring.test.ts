@@ -1,0 +1,55 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+/**
+ * workspaces-pocg.3 step 3 (build-arch's check): every class and function that now asks the host through HostEnvironment is handed the real one by the
+ * composition root, never left to a default. The instrument is the TypeScript parse of src/startup.ts: for each named construction or call, the
+ * argument text must name `hostEnvironment` (the one adapter startup builds from the chosen terminal host).
+ */
+const startup = readFileSync(fileURLToPath(new URL("../src/startup.ts", import.meta.url)), "utf8");
+const source = ts.createSourceFile("startup.ts", startup, ts.ScriptTarget.Latest, true);
+
+/** The text of each argument list of `new <name>(...)` or `<name>(...)` in startup.ts. */
+function argumentTexts(name: string): string[] {
+  const found: string[] = [];
+  const visit = (node: ts.Node): void => {
+    if ((ts.isNewExpression(node) || ts.isCallExpression(node)) && node.expression.getText(source) === name) {
+      found.push((node.arguments ?? []).map((arg) => arg.getText(source)).join(", "));
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  return found;
+}
+
+/** Every class or function the host reaches, and how many times startup builds or calls it. */
+const HOST_TAKERS: Array<[name: string, calls: number]> = [
+  ["BundleSourceResolver", 1],
+  ["PodBundleSourceResolver", 1],
+  ["BootstrapOrchestrator", 1],
+  ["routeBundleContents", 1],
+  ["RigSpecPreflight", 1],
+  ["PodRigInstantiator", 1],
+  ["ProviderServiceImpl", 1],
+  ["HistoryQuery", 1],
+  ["bootKernelIfNeeded", 1],
+  ["seatRestartEnv", 1],
+];
+
+describe("startup.ts hands the real HostEnvironment to everything that asks the host", () => {
+  it.each(HOST_TAKERS)("%s is given hostEnvironment, in each of its %i construction(s)", (name, calls) => {
+    const texts = argumentTexts(name);
+    expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
+    for (const text of texts) expect(text).toContain("hostEnvironment");
+  });
+
+  it("the app's own deps carry the host, which the startup routes read", () => {
+    expect(startup).toMatch(/const deps: AppDeps = \{\s*hostEnvironment,/);
+  });
+
+  it("hostEnvironment is built once, from the chosen terminal adapter's kind", () => {
+    expect(startup.match(/const hostEnvironment = createNodeHostEnvironment\(\(\) => tmuxAdapter\.hostKind\);/g)).toHaveLength(1);
+  });
+});

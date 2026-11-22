@@ -13,6 +13,7 @@ import { codexUsageReader } from "../src/domain/provider/codex-usage-reader.js";
 import { providerRoutes } from "../src/routes/provider.js";
 import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-codex-usage.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const ASOF = "2026-10-12T20:00:00.000Z";
 
@@ -25,7 +26,7 @@ function setup(opts: { enabled: boolean | (() => boolean); withWindows?: boolean
     read: codexUsageReader({ launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
   });
   const enabled = typeof opts.enabled === "function" ? opts.enabled : () => opts.enabled as boolean;
-  const base = { db: createFullTestDb(), listRigs: () => [], env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF };
+  const base = { host: fixedHostEnvironment(), db: createFullTestDb(), listRigs: () => [], env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF };
   const svc = new ProviderServiceImpl({ ...base, ...(opts.withWindows === false ? {} : { usageWindows: { enabled, windows } }) });
   const mainSvc = new ProviderServiceImpl(base); // today's wiring: no usage windows at all
   const app = (s: ProviderServiceImpl) => {
@@ -154,7 +155,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
       now: () => ASOF,
       read: codexUsageReader({ launchPath: `${base.fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: base.fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
-    const svc = new ProviderServiceImpl({ db, listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF,
+    const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF,
       usageWindows: { enabled: () => enabled, windows: codex, claude } });
     return { ...base, svc, fakeClaude };
   }

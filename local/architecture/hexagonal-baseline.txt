@@ -11,7 +11,6 @@ src/domain/agent-images/evidence-guard.ts node:fs value upstream
 src/domain/agent-images/resume-token-discovery.ts better-sqlite3 type upstream
 src/domain/agent-images/snapshot-capturer.ts better-sqlite3 type upstream
 src/domain/agent-starter-resolver.ts node:fs value upstream
-src/domain/agent-starter-resolver.ts node:os value upstream
 src/domain/applied-launch-observation-store.ts better-sqlite3 type upstream
 src/domain/binding-pane.ts better-sqlite3 type fork
 src/domain/bootstrap-orchestrator.ts better-sqlite3 type upstream
@@ -98,13 +97,11 @@ src/domain/health-detectors.ts better-sqlite3 type upstream
 src/domain/health-passive-ceremony.ts node:fs value upstream
 src/domain/health-policy.ts node:fs value upstream
 src/domain/history-query.ts node:fs value upstream
-src/domain/history-query.ts node:os value upstream
 src/domain/hosts/hosts-registry-writer.ts node:fs value upstream
 src/domain/inbox-handler.ts better-sqlite3 type upstream
 src/domain/install-repository.ts better-sqlite3 type upstream
 src/domain/kernel-boot.ts node:child_process value upstream
 src/domain/kernel-boot.ts node:fs value upstream
-src/domain/kernel-boot.ts node:os value upstream
 src/domain/latest-session-name-match.ts better-sqlite3 type fork
 src/domain/lifecycle-manifest.ts node:fs value upstream
 src/domain/lifecycle-obligations.ts better-sqlite3 type upstream
@@ -156,7 +153,6 @@ src/domain/provider/claude-usage-windows.ts better-sqlite3 type upstream
 src/domain/provider/codex-auth-reader.ts node:fs value upstream
 src/domain/provider/codex-usage-reader.ts node:child_process value upstream
 src/domain/provider/provider-service-impl.ts better-sqlite3 type upstream
-src/domain/provider/provider-service-impl.ts node:os value upstream
 src/domain/ps-projection.ts better-sqlite3 type upstream
 src/domain/queue-owner.ts better-sqlite3 type upstream
 src/domain/queue-recovery.ts better-sqlite3 type upstream

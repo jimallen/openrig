@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, basename } from "node:path";
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import type { ResolvedStartupFile } from "./runtime-adapter.js";
 
 /**
@@ -27,6 +27,8 @@ export type ExistsFn = (path: string) => boolean;
 export type ReadFileFn = (path: string) => string;
 
 export interface AgentStarterResolverOpts {
+  /** The host, for the home the default registry root is under. */
+  host: Pick<HostEnvironment, "homeDir">;
   /** Optional absolute override; bypasses the lookup chain. */
   registryRoot?: string;
   /**
@@ -77,7 +79,7 @@ export class AgentStarterResolver {
   private readonly exists: ExistsFn;
   private readonly readFile: ReadFileFn;
 
-  constructor(opts: AgentStarterResolverOpts = {}) {
+  constructor(opts: AgentStarterResolverOpts) {
     this.exists = opts.exists ?? existsSync;
     this.readFile = opts.readFile ?? ((p: string) => readFileSync(p, "utf-8"));
     this.registryRoot = AgentStarterResolver.resolveRegistryRoot(opts, this.exists);
@@ -111,7 +113,7 @@ export class AgentStarterResolver {
       return fromEnv;
     }
     const homeBase = opts.homeDirRoot
-      ?? join(env.HOME ?? os.homedir(), DEFAULT_HOME_SUBPATH);
+      ?? join(env.HOME ?? opts.host.homeDir(), DEFAULT_HOME_SUBPATH);
     if (exists(homeBase)) {
       return homeBase;
     }

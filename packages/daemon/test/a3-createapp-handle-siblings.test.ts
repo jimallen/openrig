@@ -11,6 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/server.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const GUARDED = [
   "snapshotRepo", "snapshotCapture", "restoreOrchestrator", "rigSpecExporter", "rigSpecPreflight", "rigInstantiator",
@@ -51,6 +52,6 @@ describe("OF-168: every createApp same-handle guard is pinned by its own row", (
     const foreign = createTestApp(createFullTestDb());
     expect(sharesHandle(foreign[key], services.rigRepo.db), "precondition: the foreign service really is on another handle").toBe(false);
     expect(sharesHandle(services[key], services.rigRepo.db), "control: the service built with the rest shares the handle").toBe(true);
-    expect(() => createApp(Object.assign({}, services, { [key]: foreign[key] }))).toThrow(MESSAGE[key]);
+    expect(() => createApp(Object.assign({ hostEnvironment: fixedHostEnvironment(),}, services, { [key]: foreign[key] }))).toThrow(MESSAGE[key]);
   });
 });
