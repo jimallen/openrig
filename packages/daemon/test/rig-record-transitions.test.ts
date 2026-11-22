@@ -8,6 +8,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SimulatorLifecycle } from "../src/domain/simulator-lifecycle.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { DeliveryGuardError, SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 
 describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -82,6 +83,37 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
     });
   });
 
+  describe("the delete route under the seat delivery guard", () => {
+    it("runs the whole delete as the guard's lifecycle for the rig's seats, and answers 204", async () => {
+      const rig = seededRig("guarded");
+      const nodeIds = setup.rigRepo.getRig(rig.id)!.nodes.map((node) => node.id).sort();
+      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      setup.tmuxAdapter.deliveryGuard = guard;
+      const leased: string[][] = [];
+      vi.spyOn(guard, "lifecycle").mockImplementation((ids, fn) => { leased.push([...ids].sort()); return fn(); });
+      expect((await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" })).status).toBe(204);
+      expect(leased).toEqual([nodeIds]);
+      expect(setup.rigRepo.getRig(rig.id)).toBeNull();
+      expect(eventRows("rig.deleted")).toHaveLength(1);
+    });
+    it("a refusal from the guard is its own typed response, not a 500, and the rig stays", async () => {
+      const rig = seededRig("refused");
+      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      setup.tmuxAdapter.deliveryGuard = guard;
+      vi.spyOn(guard, "lifecycle").mockRejectedValue(new DeliveryGuardError("seat_busy", "a message is in flight"));
+      const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
+      expect({ status: res.status, body: await res.json() as unknown }).toEqual({ status: 409, body: { ok: false, code: "seat_busy", error: "a message is in flight" } });
+      expect(setup.rigRepo.getRig(rig.id)).not.toBeNull();
+    });
+    it("any other failure is 500 'delete failed'", async () => {
+      const rig = seededRig("broken");
+      db.exec("DROP TABLE events");
+      db.exec("CREATE TABLE events (seq INTEGER PRIMARY KEY AUTOINCREMENT, rig_id TEXT, node_id TEXT, type TEXT NOT NULL CHECK (type != 'rig.deleted'), payload TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
+      const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
+      expect({ status: res.status, body: await res.json() as unknown }).toEqual({ status: 500, body: { error: "delete failed" } });
+    });
+  });
+
   describe("deleting a rig that is not there", () => {
     it("the route answers 204 and writes and notifies nothing", async () => {
       const notified = watch("nope");
@@ -115,12 +147,16 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       expect(eventRows("rig.archived")).toHaveLength(1);
     });
 
-    it("an unreadable body means force is false; a body that is not exactly true does not force", async () => {
-      const rig = seededRig("body-rig");
-      const raw = await setup.app.request(`/api/rigs/${rig.id}/archive`, { method: "POST", body: "not json" });
-      expect(raw.status).toBe(200);
-      await setup.app.request(`/api/rigs/${rig.id}/unarchive`, { method: "POST" });
-      expect((await archive(rig.id, { force: "true" })).status).toBe(200);
+    it("force is only an exact true: an unreadable body, 'true' and 1 do not force a running rig", async () => {
+      const rig = setup.rigRepo.createRig("forced-rig");
+      const node = setup.rigRepo.addNode(rig.id, "dev.live", { runtime: "codex" });
+      const session = setup.sessionRegistry.registerSession(node.id, "dev-live@forced-rig");
+      setup.sessionRegistry.updateStatus(session.id, "running");
+      setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
+      expect((await setup.app.request(`/api/rigs/${rig.id}/archive`, { method: "POST", body: "not json" })).status).toBe(409);
+      expect((await archive(rig.id, { force: "true" })).status).toBe(409);
+      expect((await archive(rig.id, { force: 1 })).status).toBe(409);
+      expect((await archive(rig.id, { force: true })).status).toBe(200);
     });
 
     it("a rig with a running seat is refused with the fact, the consequence and the action, and nothing is written; force archives it", async () => {
