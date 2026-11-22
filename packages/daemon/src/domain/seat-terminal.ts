@@ -1,0 +1,137 @@
+/**
+ * The terminal a seat runs in, as the domain needs it (workspaces-pocg.2, unit 2c). Four narrow ports, each a coherent role a domain service plays
+ * toward a seat's terminal, and the types they speak in. The domain owns all of it; an adapter (adapters/tmux.ts) implements the ports and the
+ * composition root (startup.ts) hands it to the services. No consumer needs to know which multiplexer is behind it.
+ *
+ *   SeatDelivery      hand a message or keystrokes to a seat's terminal, through the delivery guard
+ *   PaneObservation   read what a seat's pane is running and showing
+ *   SessionLifecycle  a seat's terminal session exists, is created, probed, respawned, ended
+ *   SessionControl    tune and read a session's options, environment and viewing client
+ *
+ * A service takes the intersection of the ports it uses, never the whole adapter.
+ */
+import type { SeatDeliveryGuard } from "./seat-delivery-guard.js";
+import type { MessageHandOff } from "./seat-messaging/hand-off.js";
+import type { ShellExecOptions } from "./shell-exec.js";
+
+/** How a terminal operation ended. */
+export type TerminalResult =
+  | { ok: true; warnings?: string[] }
+  | { ok: false; code: string; message: string };
+
+/** A pane of a seat's terminal session. */
+export interface TerminalPane {
+  id: string;
+  index: number;
+  cwd: string;
+  width: number;
+  height: number;
+  active: boolean;
+}
+
+/** A window of a seat's terminal session. */
+export interface TerminalWindow {
+  index: number;
+  name: string;
+  panes: number;
+  active: boolean;
+}
+
+/**
+ * A terminal client: the human's own terminal looking at a session. `name` is what a switch names the client by; `session` is the session it is
+ * CURRENTLY viewing (possibly the wrong or a dead one, which is exactly the case a retarget recovers).
+ */
+export interface TerminalClient {
+  name: string;
+  session: string;
+}
+
+/**
+ * Whether a seat's terminal session exists. `absent` is positive evidence; `transport_unavailable` means the terminal server could not be reached
+ * and existence was NOT determined. The two are never interchangeable.
+ */
+export type SessionPresence =
+  | { state: "present" }
+  | { state: "absent" }
+  | { state: "transport_unavailable"; cause: string };
+
+/** One pane's text from a batched capture, with the time its chunk was read. `text` is null for a session that is gone or an empty capture. */
+export interface PaneCapture { text: string | null; capturedAt: Date; /** The listing lacked the session. */ missing?: true }
+
+/** One listing of every session the terminal server has, and each one's current-window activity. */
+export interface SessionWindowSnapshot {
+  /** Epoch ms when the read started. */
+  at: number;
+  /** Every session the listing named. A session absent from it does not exist on the server at that moment. */
+  sessions: Set<string>;
+  /** Each session's current-window activity (epoch seconds), when well formed. */
+  activity: Map<string, number>;
+  /** Each session's current window and that window's active pane: what a bare session name resolves to. */
+  targets: Map<string, string>;
+}
+
+/**
+ * Whether a snapshot shows `session` absent from the server. Only a listing that names at least one session is taken as an answer: an empty one
+ * (a server with no sessions, or a reply nobody recognised) never makes every running seat look gone at once.
+ */
+export function snapshotLacks(snapshot: SessionWindowSnapshot | null | undefined, session: string): boolean {
+  return snapshot != null && snapshot.sessions.size > 0 && !snapshot.sessions.has(session);
+}
+
+/** How many panes one batched capture reads in a single command. */
+export const CAPTURE_BATCH = 24;
+
+/** What a launch knows about a seat that its environment does not say. A terminal host that cannot use it ignores it. */
+export interface SeatLaunchHints {
+  /** The seat declared `remote_control: true`, so the host keeps the names that switch it off away from the seat. */
+  remoteControl?: boolean;
+}
+
+export interface SeatDelivery {
+  /** The guard every delivery to a managed seat goes through. Absent: unguarded (tests, a bare daemon). */
+  deliveryGuard?: SeatDeliveryGuard;
+  /** The held-message pump's hand-off. Absent: the pump is off. */
+  messageHandOff?: MessageHandOff;
+  /** Type `text` into the seat's terminal; `beforeInput` runs once the guard has admitted the write and before the first byte. */
+  sendText(target: string, text: string, beforeInput?: () => void, options?: { bracketed?: boolean }): Promise<TerminalResult>;
+  /** Press named keys in the seat's terminal. */
+  sendKeys(target: string, keys: string[], beforeInput?: () => void): Promise<TerminalResult>;
+}
+
+export interface PaneObservation {
+  getPaneCommand(paneId: string, options?: ShellExecOptions): Promise<string | null>;
+  getPanePid(paneId: string): Promise<number | null>;
+  capturePaneContent(paneId: string, lines?: number, opts?: { escapeSequences?: boolean; joinWrappedLines?: boolean }): Promise<string | null>;
+  capturePaneScreen(paneId: string): Promise<string | null>;
+  listPanes(target: string): Promise<TerminalPane[]>;
+  listWindows(sessionName: string): Promise<TerminalWindow[]>;
+}
+
+export interface SessionLifecycle {
+  createSession(name: string, cwd?: string, env?: Record<string, string>, hints?: SeatLaunchHints): Promise<TerminalResult>;
+  /** A throwaway session for probing the host; it never reuses a managed seat's name. */
+  createProbeSession(name: string, cwd?: string): Promise<TerminalResult>;
+  probeSession(name: string): Promise<SessionPresence>;
+  hasSession(name: string): Promise<boolean>;
+  killSession(name: string): Promise<TerminalResult>;
+  respawnPane(
+    paneTarget: string,
+    command?: string,
+    opts?: { cwd?: string; env?: Record<string, string>; unsetEnv?: readonly string[] } & SeatLaunchHints,
+  ): Promise<TerminalResult>;
+  /** The launch's binding is complete: a fresh managed session is no longer treated as just launched. */
+  finishLaunchBinding(session: string): void;
+  /** Make sure the terminal server is running. */
+  startServer(): Promise<TerminalResult>;
+}
+
+export interface SessionControl {
+  setSessionOption(sessionName: string, key: string, value: string): Promise<TerminalResult>;
+  setServerOption(option: string, value: string): Promise<TerminalResult>;
+  getSessionEnv(session: string, key: string): Promise<string | undefined>;
+  /** Whether the session's environment names a variable; null when that could not be read. */
+  hasSessionEnv(sessionName: string, varName: string): Promise<boolean | null>;
+  getDefaultShell(): Promise<string | null>;
+  listClients(): Promise<TerminalClient[]>;
+  switchClient(client: string, target: string): Promise<TerminalResult>;
+}

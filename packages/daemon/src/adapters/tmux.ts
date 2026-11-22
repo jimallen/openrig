@@ -6,6 +6,11 @@ import { randomUUID } from "node:crypto";
 import { parentSessionEnvKeys } from "../domain/parent-session-env.js";
 import { typedShellLine } from "../domain/typed-shell-line.js";
 import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
+import {
+  CAPTURE_BATCH, snapshotLacks,
+  type PaneCapture, type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
+  type SessionWindowSnapshot, type TerminalClient, type TerminalPane, type TerminalResult, type TerminalWindow,
+} from "../domain/seat-terminal.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
 import { partitionLaunchEnv, renderSecretEnvScript } from "./tmux-launch-env-channel.js";
 import type { SeatLaunchHints } from "./hc-remote-control-env.js";
@@ -100,31 +105,23 @@ export function defaultTmuxFileOps(): TmuxFileOps {
 
 export type { SeatLaunchHints };
 
-export type TmuxResult =
-  | { ok: true; warnings?: string[] }
-  | { ok: false; code: string; message: string };
+// The terminal types and the pure terminal values are the domain's (domain/seat-terminal.ts); tmux's names for them stay as aliases, so the
+// adapter and everything outside the domain read as before.
+export type TmuxResult = TerminalResult;
+export type TmuxWindow = TerminalWindow;
+export type TmuxPane = TerminalPane;
+/** An attached tmux client: the human's terminal. `name` is accepted by `switch-client -c`; `session` is what it is CURRENTLY viewing. */
+export type TmuxClient = TerminalClient;
+/** Result of a classified session probe (OPR.0.5.4.2): `absent` is positive tmux evidence, `transport_unavailable` means the server was not reached. */
+export type SessionProbe = SessionPresence;
+export type { SessionWindowSnapshot, PaneCapture };
+export { snapshotLacks, CAPTURE_BATCH };
 
 export interface TmuxSession {
   name: string;
   windows: number;
   created: string;
   attached: boolean;
-}
-
-export interface TmuxWindow {
-  index: number;
-  name: string;
-  panes: number;
-  active: boolean;
-}
-
-export interface TmuxPane {
-  id: string;
-  index: number;
-  cwd: string;
-  width: number;
-  height: number;
-  active: boolean;
 }
 
 /**
@@ -139,49 +136,6 @@ export interface TmuxCursorPosition {
   width: number;
   height: number;
 }
-
-/**
- * An attached tmux client — the human's terminal. `name` is the
- * client identifier accepted by `switch-client -c` (the client tty by default);
- * `session` is the session the client is CURRENTLY viewing (may be the wrong or
- * a dead view, which is exactly the recovery case OPR.0.4.3.26 retargets).
- */
-export interface TmuxClient {
-  name: string;
-  session: string;
-}
-
-/**
- * Result of a classified session probe (OPR.0.5.4.2). `absent` carries
- * positive tmux evidence; `transport_unavailable` means the tmux server could
- * not be reached and session existence was NOT determined — the two are never
- * interchangeable.
- */
-/** One `list-windows -a` read (OF-176): every session the server has, and each one's current-window activity. */
-export interface SessionWindowSnapshot {
-  /** Epoch ms when the read started. */
-  at: number;
-  /** Every session the listing named. A session absent from it does not exist on the server at that moment. */
-  sessions: Set<string>;
-  /** Each session's current-window `#{window_activity}` (epoch seconds), when well formed. */
-  activity: Map<string, number>;
-  /** Each session's current window and that window's active pane (`@<window>%<pane>`): what `=<session>:` resolves to. */
-  targets: Map<string, string>;
-}
-
-/**
- * Whether a snapshot shows `session` absent from the server. Only a listing that names at least one session is taken as
- * an answer: an empty one (a server with no sessions, or a reply this parser did not recognise) never makes every
- * running seat look gone at once, as the identity reconciler treats zero live sessions as a blip.
- */
-export function snapshotLacks(snapshot: SessionWindowSnapshot | null | undefined, session: string): boolean {
-  return snapshot != null && snapshot.sessions.size > 0 && !snapshot.sessions.has(session);
-}
-
-export type SessionProbe =
-  | { state: "present" }
-  | { state: "absent" }
-  | { state: "transport_unavailable"; cause: string };
 
 const TMUX_FIELD_SEPARATOR = "|";
 /** How old a shared window snapshot a batched capture accepts as its listing (OF-176): one poll tick. */
@@ -294,13 +248,10 @@ function parentSessionEnvWarning(target: string, err: unknown): string {
 }
 
 /** Shell-quote a string using single quotes (POSIX-safe). */
-/** One pane's text from a batched capture, with the time its chunk was read (#309 review). `text` is null for a
- *  session that is gone or an empty capture. */
-export interface PaneCapture { text: string | null; capturedAt: Date; /** The listing lacked the session. */ missing?: true }
 
 /** The most sessions one batched capture chains (#308). Not a byte bound: a chunk whose output overflows exec's buffer
  *  fails and is split in half. */
-export const CAPTURE_BATCH = 24;
+
 
 function shellQuote(s: string): string {
   // Replace each ' with '"'"' (end quote, double-quote the apostrophe, resume quote)
@@ -402,7 +353,7 @@ function parseLines<T>(output: string, parser: (line: string) => T | null): T[] 
     .filter((result): result is T => result !== null);
 }
 
-export class TmuxAdapter implements LaunchLineObservation {
+export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObservation, SessionLifecycle, SessionControl {
   readonly hostKind: "tmux" | "hc" = "tmux";
   deliveryGuard?: SeatDeliveryGuard;
   /** Seat Messaging S3: set by startup, as `deliveryGuard` is, so every SessionTransport sees it. Absent: the pump is off. */
