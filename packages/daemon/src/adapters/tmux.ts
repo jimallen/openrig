@@ -9,7 +9,7 @@ import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
 import {
   CAPTURE_BATCH, snapshotLacks,
   type PaneCapture, type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
-  type SessionWindowSnapshot, type TerminalClient, type TerminalPane, type TerminalResult, type TerminalWindow,
+  type SessionWindowSnapshot, type TerminalClient, type TerminalPane, type TerminalResult, type TerminalSession, type TerminalWindow,
 } from "../domain/seat-terminal.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
 import { partitionLaunchEnv, renderSecretEnvScript } from "./tmux-launch-env-channel.js";
@@ -117,12 +117,7 @@ export type SessionProbe = SessionPresence;
 export type { SessionWindowSnapshot, PaneCapture };
 export { snapshotLacks, CAPTURE_BATCH };
 
-export interface TmuxSession {
-  name: string;
-  windows: number;
-  created: string;
-  attached: boolean;
-}
+export type TmuxSession = TerminalSession;
 
 /**
  * Cursor coordinates plus pane geometry, used by the live-terminal seed

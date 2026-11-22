@@ -29,6 +29,14 @@ export interface TerminalPane {
   active: boolean;
 }
 
+/** A session of the terminal server. */
+export interface TerminalSession {
+  name: string;
+  windows: number;
+  created: string;
+  attached: boolean;
+}
+
 /** A window of a seat's terminal session. */
 export interface TerminalWindow {
   index: number;
@@ -105,6 +113,18 @@ export interface PaneObservation {
   capturePaneScreen(paneId: string): Promise<string | null>;
   listPanes(target: string): Promise<TerminalPane[]>;
   listWindows(sessionName: string): Promise<TerminalWindow[]>;
+  /** Many panes in one read; null when the terminal server could not be read. */
+  capturePanesContent(targets: string[], lines?: number, now?: () => Date, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
+  /** Epoch seconds of a pane's last output; null when unknown. */
+  readPaneLastActivity(paneId: string): Promise<number | null>;
+  /** Every session's current-window activity (epoch seconds); null when the terminal server could not be read. */
+  readAllSessionWindowActivity(): Promise<Map<string, number> | null>;
+  /** One listing of every session, no older than `maxAgeMs` (0: read now); null when it could not be read. */
+  readSessionWindowSnapshot(maxAgeMs?: number): Promise<SessionWindowSnapshot | null>;
+  /** The process running in each pane (pid and command), keyed by pane; null when it could not be read. */
+  readAllPaneProcesses(): Promise<Map<string, { pid: number; command: string | null }> | null>;
+  /** Whether the pane's process has ended (the pane is kept for inspection). */
+  isPaneDead(paneId: string): Promise<boolean>;
 }
 
 export interface SessionLifecycle {
@@ -123,6 +143,11 @@ export interface SessionLifecycle {
   finishLaunchBinding(session: string): void;
   /** Make sure the terminal server is running. */
   startServer(): Promise<TerminalResult>;
+  listSessions(): Promise<TerminalSession[]>;
+  /** Keep a pane after its process ends, so what it printed can still be read. */
+  setRemainOnExit(paneTarget: string, on: boolean): Promise<TerminalResult>;
+  /** Signal the process running in a pane. */
+  signalPaneProcess(paneId: string, signal: "TERM" | "KILL"): Promise<TerminalResult>;
 }
 
 export interface SessionControl {
@@ -135,3 +160,6 @@ export interface SessionControl {
   listClients(): Promise<TerminalClient[]>;
   switchClient(client: string, target: string): Promise<TerminalResult>;
 }
+
+/** Everything the domain may ask of a seat's terminal; a consumer narrows it with `Pick`, or takes just the ports it uses. */
+export type SeatTerminalSurface = SeatDelivery & PaneObservation & SessionLifecycle & SessionControl;
