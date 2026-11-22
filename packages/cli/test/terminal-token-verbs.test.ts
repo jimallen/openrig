@@ -32,6 +32,8 @@ function daemon() {
   });
   app.route("/api/transport", transportRoutes({ bearerToken: TOKEN }));
   app.route("/api/ask", askRoutes);
+  // /api/seat takes no token (daemon server.ts mounts seatRoutes unguarded): a stand-in that answers as it would.
+  app.all("/api/seat/*", (c) => c.json({ ok: true }));
   const seen: Array<{ path: string; status: number; authorized: boolean }> = [];
   const href = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.href : url.url);
   const client = new DaemonClient("http://fixture", { fetchImpl: async (url, init) => {
@@ -58,6 +60,20 @@ describe("workspaces-ulss: seat verbs on terminal-guarded routes send the daemon
     expect(d.seen).toHaveLength(1);
     expect(d.seen[0]).toMatchObject({ path, authorized: true });
     expect(d.seen[0]!.status).not.toBe(401);
+  });
+
+  // verify-sec nit: the token goes only where it is required. /api/seat takes none, so these verbs send none.
+  it.each([
+    ["held-messages", ["seat", "held-messages", "dev@my-rig"], "/api/seat/held-messages/dev%40my-rig"],
+    ["set-typing-guard", ["seat", "set-typing-guard", "dev@my-rig", "--enabled", "true", "--reason", "drafting"], "/api/seat/set-typing-guard/dev%40my-rig"],
+    ["retire-held-message", ["seat", "retire-held-message", "dev@my-rig", "h1", "--reason", "read"], "/api/seat/retire-held-message/dev%40my-rig/h1"],
+  ])("rig seat %s, on a route that takes no token, sends none", async (_verb, argv, path) => {
+    vi.stubEnv("OPENRIG_TERMINAL_BEARER_TOKEN", TOKEN);
+    quiet();
+    const d = daemon();
+    await seatCommand(d.deps).parseAsync(["node", ...argv]);
+    expect(d.seen).toHaveLength(1);
+    expect(d.seen[0]).toMatchObject({ path, authorized: false });
   });
 
   it("rig ask carries the token and passes the guard", async () => {

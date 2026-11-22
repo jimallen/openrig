@@ -133,6 +133,7 @@ import { sessionClaudeConfigDirSchema } from "./migrations/130_session_claude_co
 import { nodeAskInModalSchema } from "./migrations/131_node_ask_in_modal.js";
 import { pluginCopyClaimsSchema } from "./migrations/132_plugin_copy_claims.js";
 import { nodeCodeModeSchema } from "./migrations/133_node_code_mode.js";
+import { outboxRedeliveryOfSchema } from "./migrations/134_outbox_redelivery_of.js";
 import { bindingTerminalAddressSchema } from "./migrations/121_binding_terminal_address.js";
 import { seatMessageSchema } from "./migrations/122_seat_message.js";
 
@@ -278,4 +279,5 @@ export const ALL_MIGRATIONS: Migration[] = [
   nodeAskInModalSchema,
   pluginCopyClaimsSchema,
   nodeCodeModeSchema,
+  outboxRedeliveryOfSchema,
 ];

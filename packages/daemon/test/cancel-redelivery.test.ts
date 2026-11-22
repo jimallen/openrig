@@ -1,4 +1,7 @@
 import Database from "better-sqlite3";
+import fs from "node:fs";
+import nodePath from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
@@ -54,13 +57,14 @@ function fixture(operatorSeat = "") {
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
-  /** An original the seat's old occupant took, and the re-delivery a relaunch made of it, as MessageStore.handOverFromRetiringOccupant does. */
+  /** An original the seat's old occupant took, and the re-delivery a relaunch made of it: by the real carry path,
+   *  MessageStore.handOverFromRetiringOccupant, the one writer of a re-delivery's provenance. */
   const taken = (original: string, seat = "worker@test", sender = "lead@test"): string => {
     store.accept({ id: messageId(original), seat, sender, body: `body ${original}` });
     db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = '2026-11-17T22:00:00.000Z' WHERE outbox_id = ?").run(original);
-    const carry = carryIdOf(original, "abcd1234");
-    store.accept({ id: carry, seat, sender, body: `[re-delivery] body ${original}` });
-    return carry;
+    const carried = store.handOverFromRetiringOccupant(seat, "2026-11-17T00:00:00.000Z", "abcd1234").carried.find((c) => c.original === original);
+    expect(carried?.id).toBe(carryIdOf(original, "abcd1234"));
+    return carried!.id;
   };
   const open = (id: string, seat = "worker@test", sender = "lead@test") => { store.accept({ id: messageId(id), seat, sender, body: `body ${id}` }); return id; };
   const row = (id: string) => db.prepare("SELECT message_state AS state, retired_by AS by, retirement_reason AS why FROM outbox_entries WHERE outbox_id = ?").get(id) as { state: string; by: string | null; why: string | null };
@@ -109,6 +113,41 @@ describe("workspaces-ulss: cancel-message lets the destination seat's own rig en
     expect((await cancelOne(f, lookalike, "sibling@test")).status).toBe(403);
     expect(f.row(lookalike).state).toBe("accepted");
     f.db.close();
+  });
+});
+
+// verify-sec FAIL (2026-11-22, probe ulss-lookalike-probe.test.ts): an id is the caller's to shape. A caller-minted ORIGINAL whose id ends
+// `.relaunch-<tag>`, to the same seat, beside a real message of the stem's id, was taken for a re-delivery and ended by a sibling seat.
+// CoS ruling: provenance is daemon-owned and persisted (message_redelivery_of), written only by the carry path.
+describe("workspaces-ulss: a re-delivery is known by the provenance the carry path writes, never by its id", () => {
+  it("cancel-message: a caller-minted carry-shaped original to the same seat, beside its stem's message, is not a re-delivery: 403", async () => {
+    const f = fixture(); f.open("m1");
+    const forged = f.open("m1.relaunch-abcd1234");
+    expect((await cancelOne(f, forged, "sibling@test")).status).toBe(403);
+    expect(f.row(forged)).toMatchObject({ state: "accepted", by: null });
+    f.db.close();
+  });
+
+  it("cancel-redeliveries: the same forged original is not ended, and a real re-delivery beside it is", async () => {
+    const f = fixture(); f.open("m2");
+    const forged = f.open("m2.relaunch-beefcafe");
+    const real = f.taken("m3");
+    expect(await (await cancelAll(f, "sibling@test")).json()).toEqual({ ok: true, seat: "worker@test", cancelled: [real] });
+    expect(f.row(forged)).toMatchObject({ state: "accepted", by: null });
+    f.db.close();
+  });
+
+  it("the provenance column has one writer: the carry path in MessageStore.handOverFromRetiringOccupant", () => {
+    const src = fileURLToPath(new URL("../src/", import.meta.url));
+    const files = (fs.readdirSync(src, { recursive: true }) as string[]).filter((name) => name.endsWith(".ts"))
+      .filter((name) => fs.readFileSync(nodePath.join(src, name), "utf8").includes("message_redelivery_of")).sort();
+    expect(files.length).toBeGreaterThan(0);                  // positive control: the census sees the column at all
+    expect(files).toEqual(["db/migrations/134_outbox_redelivery_of.ts", "domain/seat-messaging/message-store.ts"]);
+    const store = fs.readFileSync(nodePath.join(src, "domain/seat-messaging/message-store.ts"), "utf8");
+    const writes = store.split("\n").filter((line) => /message_redelivery_of\s*=/.test(line));
+    expect(writes).toHaveLength(1);
+    const carry = store.slice(store.indexOf("  handOverFromRetiringOccupant("), store.indexOf("  countTakenSince("));
+    expect(carry).toContain(writes[0]!.trim());
   });
 });
 

@@ -265,19 +265,16 @@ export class MessageStore {
     return (this.db.prepare("SELECT native_nonce AS nonce FROM outbox_entries WHERE outbox_id = ?").get(id) as { nonce: string | null } | undefined)?.nonce ?? null;
   }
 
-  /** workspaces-ulss: true when `id` is a relaunch's re-delivery to `seat`: a carry id (`carryOriginOf`) whose original went to the same seat.
-   *  A caller can mint an id of the carry shape; one whose original is not this seat's is not taken for a re-delivery. */
+  /** workspaces-ulss: true when `id` is a relaunch's re-delivery to `seat`, by the provenance only the carry path writes
+   *  (message_redelivery_of, migration 134). Never by the id: a caller can shape its own id like a carry id. */
   isRedeliveryTo(id: MessageId, seat: string): boolean {
-    const original = carryOriginOf(id);
-    if (original === null) return false;
-    const rows = this.db.prepare("SELECT outbox_id AS id, destination_session AS seat FROM outbox_entries WHERE outbox_id IN (?, ?)").all(id, original) as Array<{ id: string; seat: string }>;
-    return rows.length === 2 && rows.every((row) => row.seat === seat);
+    return this.db.prepare("SELECT 1 FROM outbox_entries WHERE outbox_id = ? AND destination_session = ? AND message_redelivery_of IS NOT NULL").get(id, seat) !== undefined;
   }
 
   /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
   openRedeliveries(seat: string): MessageId[] {
-    return (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN} ORDER BY rowid`).all(seat) as Array<{ id: string }>)
-      .map((row) => messageId(row.id)).filter((id) => this.isRedeliveryTo(id, seat));
+    return (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND message_redelivery_of IS NOT NULL AND ${OPEN} ORDER BY rowid`)
+      .all(seat) as Array<{ id: string }>).map((row) => messageId(row.id));
   }
 
   senderOf(id: MessageId): string | null {
@@ -431,7 +428,8 @@ export class MessageStore {
           id, seat, sender: row.sender, body: `${redeliveryLabel(row.id, row.gateAt)}\n${row.body}`,
           messageClass: row.class === "nudge" ? "nudge" : "content", lane: MESSAGE_LANES.content, ...(row.auditPointer ? { auditPointer: row.auditPointer } : {}),
         });
-        this.db.prepare("UPDATE outbox_entries SET occupant_generation = NULL WHERE outbox_id = ?").run(id);
+        // workspaces-ulss: the one writer of message_redelivery_of (migration 134): what this row re-delivers, daemon-owned.
+        this.db.prepare("UPDATE outbox_entries SET occupant_generation = NULL, message_redelivery_of = ? WHERE outbox_id = ?").run(row.id, id);
         carried.push({ id, original: messageId(row.id), gateRecordedAt: row.gateAt });
       }
       const attempted = (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN} AND native_nonce IS NOT NULL

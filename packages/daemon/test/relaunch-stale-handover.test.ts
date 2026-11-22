@@ -32,7 +32,7 @@ import { MessageStore, carryOriginOf } from "../src/domain/seat-messaging/messag
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type MessageId, type SeatGate } from "../src/domain/seat-messaging/ports.js";
-import type { RelaunchCheckPort } from "../src/domain/relaunch-checks.js";
+import { HANDOVER_FILE_REACH_MS, handoverFileBeyondReach, type RelaunchCheckPort } from "../src/domain/relaunch-checks.js";
 
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
@@ -50,6 +50,17 @@ class RecordingGate implements SeatGate {
 }
 /** The last hop: every attempt lands. */
 const landingHop: LastHop = { attempt: (): Promise<LastHopResult> => Promise.resolve({ kind: "sent" }) };
+
+// verify-sec nit (2026-11-22): the boundary itself, on fixed times, since the launch rows run on the real clock and cannot sit on it.
+describe("workspaces-ulss: the day boundary is strict: exactly a day before the launch still reaches", () => {
+  it("written exactly 24 h before: within reach; one millisecond earlier: beyond it", () => {
+    const launch = "2026-11-18T00:00:00.000Z";
+    expect(HANDOVER_FILE_REACH_MS).toBe(24 * HOUR);
+    expect(handoverFileBeyondReach("2026-11-17T00:00:00.000Z", launch)).toBe(false);
+    expect(handoverFileBeyondReach("2026-11-16T23:59:59.999Z", launch)).toBe(true);
+    expect(handoverFileBeyondReach("2026-11-17T00:00:00.001Z", launch)).toBe(false);
+  });
+});
 
 describe("workspaces-ulss: a handover file written more than a day before a fresh launch does not widen what the launch re-delivers", () => {
   let db: Database.Database;

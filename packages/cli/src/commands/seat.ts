@@ -362,6 +362,9 @@ function describeStartupSource(source: StartupSourceReport): string {
   return `Startup files: replayed from the seat's last successful launch (${why}).`;
 }
 
+/** The daemon's terminal-guarded router these verbs reach (daemon routes/transport.ts mounts it under the terminal token). */
+const TERMINAL_GUARDED_PREFIX = "/api/transport/";
+
 export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promise<string> }): Command {
   const cmd = new Command("seat")
     .description("Inspect OpenRig seat observability state");
@@ -375,9 +378,10 @@ export function seatCommand(depsOverride?: SeatDeps & { readStdin?: () => Promis
     const deps = getDeps(); const daemon = await getDaemonStatus(deps.lifecycleDeps);
     if (!daemonStatusGuard(daemon)) return;
     const client = deps.clientFactory(getDaemonUrl(daemon));
-    // workspaces-ulss: several of these verbs reach terminal-guarded routes (/api/transport: cancel-message, cancel-redeliveries,
-    // retire-unsettled); without the token a daemon that has one answered 401 "missing Authorization header" (stu, 2026-11-22).
-    const headers = { headers: terminalAuthHeaders() };
+    // workspaces-ulss: some of these verbs reach terminal-guarded routes (/api/transport: cancel-message, cancel-redeliveries,
+    // retire-unsettled); without the token a daemon that has one answered 401 "missing Authorization header" (stu, 2026-11-22). The token
+    // goes only to the routes that require it (verify-sec nit): /api/seat takes none.
+    const headers = path.startsWith(TERMINAL_GUARDED_PREFIX) ? { headers: terminalAuthHeaders() } : undefined;
     const result = method === "GET" ? await client.get<Record<string, unknown>>(path, headers) : await client.post<Record<string, unknown>>(path, body ?? {}, headers);
     console.log(JSON.stringify(result.data, null, json ? undefined : 2));
     // OF-136: held entries the daemon served flagged `unreadable`, and those it could not attribute to any seat.
