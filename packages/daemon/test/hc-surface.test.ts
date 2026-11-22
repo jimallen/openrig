@@ -68,18 +68,23 @@ describe("the hc surface pulls in nothing heavy", () => {
     return { files: [...seen].map((f) => relative(SRC, f)).sort(), external: [...external].sort() };
   }
 
-  it("reaches seven small files and only Node built-ins (the core watch is not among them)", () => {
+  it("reaches eleven small files and only Node built-ins (the core watch is not among them)", () => {
     const { files, external } = closure(join(SRC, "hc-surface.ts"));
+    // workspaces-pocg.3: the hc wire facts (domain/hc-protocol), the terminal-name recipe (domain/hc-terminal-name), the version rule
+    // (domain/hc-version) and the Herdr app port (domain/terminal/herdr-app-port) moved from adapters into the domain; the adapter files re-export them.
     expect(files).toEqual([
       "adapters/hc-client.ts", "adapters/hc-placement.ts", "adapters/hc-remote-control-env.ts", "adapters/hc-seat.ts", "adapters/hc-version.ts",
-      "domain/parent-session-env.ts", "hc-surface.ts",
+      "domain/hc-protocol.ts", "domain/hc-terminal-name.ts", "domain/hc-version.ts", "domain/parent-session-env.ts", "domain/terminal/herdr-app-port.ts",
+      "hc-surface.ts",
     ]);
     // node:fs since workspaces-o9o.165: readThisInstanceCore reads this instance's core.json (rig doctor and the core watch).
     expect(external).toEqual(["node:crypto", "node:fs", "node:net", "node:os", "node:path"]);
   });
 
   it("the version rule is a leaf: it imports nothing, so judging a version never pulls in a client or a watch", () => {
-    expect(closure(join(SRC, "adapters/hc-version.ts"))).toEqual({ files: ["adapters/hc-version.ts"], external: [] });
+    // The rule itself lives in the domain (workspaces-pocg.3) and is the leaf; the adapter path is a one-line re-export of it.
+    expect(closure(join(SRC, "domain/hc-version.ts"))).toEqual({ files: ["domain/hc-version.ts"], external: [] });
+    expect(closure(join(SRC, "adapters/hc-version.ts"))).toEqual({ files: ["adapters/hc-version.ts", "domain/hc-version.ts"], external: [] });
   });
 
   it("the closure walker sees a relative and a bare import (control)", () => {

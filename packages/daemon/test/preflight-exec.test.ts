@@ -147,6 +147,7 @@ describe("runtime version preflight cwd", () => {
     expect(warnings[0]).not.toMatch(/private-output|secret-input/);
     expect(runtimeProbeFailure({ status: 127, stderr: Buffer.from("sh: pi: not found") })).toBe("exit status 127; executable not found on PATH");
     expect(runtimeProbeFailure({ code: "EACCES" })).toBe("EACCES");
+    expect(runtimeProbeFailure({ code: "ENOENT" })).toBe("ENOENT");               // workspaces-pocg.3: a missing binary is named by its code, not folded into "execution failed"
     expect(runtimeProbeFailure({ code: "SECRET", message: "private-output" })).toBe("execution failed");
   });
 });

@@ -10,8 +10,8 @@ import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNam
 import { claudePostureFlag, claudeClassicRendererEnvPrefix } from "./yolo-mode.js";
 import { assessNativeResumeProbe } from "../domain/native-resume-probe.js";
 import { holdResumedPoll } from "../domain/resume-settle.js";
-import { verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
-import { observeClaudePermission, type AppliedLaunchObservation } from "../domain/permission-drift.js";
+import { verifyClaudePaneProcess, watchProcessTable, type NativeProcessLister } from "../domain/native-process-lineage.js";
+import { observeClaudePermission } from "../domain/permission-drift.js";
 import { unresolvedClaudePermissionModes } from "../domain/native-permission-selection.js";
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
 import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";

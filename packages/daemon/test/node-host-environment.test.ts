@@ -1,13 +1,22 @@
 import os from "node:os";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeHostEnvironment } from "../src/adapters/node-host-environment.js";
 
 /** workspaces-pocg.3: the node implementation of the domain's HostEnvironment answers as node:os does and hands the terminal host's kind through. */
 describe("createNodeHostEnvironment", () => {
-  it("answers the home, the account's home and the temp directory as node:os does", () => {
+  // The test answers the account database itself (hc-test-isolation: no test asks the real account): a fixed passwd home that is no real folder.
+  const PASSWD_HOME = "/home/passwd-fixture";
+  let restoreUserInfo: (() => void) | undefined;
+  beforeEach(() => {
+    const spy = vi.spyOn(os, "userInfo").mockReturnValue({ homedir: PASSWD_HOME } as os.UserInfo<string>);
+    restoreUserInfo = () => spy.mockRestore();
+  });
+  afterEach(() => { restoreUserInfo?.(); });
+
+  it("answers the home and the temp directory as node:os does, and the account's home as the account database does", () => {
     const host = createNodeHostEnvironment(() => "tmux");
     expect({ home: host.homeDir(), account: host.accountHomeDir(), temp: host.tempDir() })
-      .toEqual({ home: os.homedir(), account: os.userInfo().homedir, temp: os.tmpdir() });
+      .toEqual({ home: os.homedir(), account: PASSWD_HOME, temp: os.tmpdir() });
   });
 
   it("the account's home is the passwd home, not $HOME: a scratch HOME moves one and not the other", () => {
@@ -16,7 +25,7 @@ describe("createNodeHostEnvironment", () => {
     try {
       const host = createNodeHostEnvironment(() => "tmux");
       expect(host.homeDir()).toBe("/scratch/home");
-      expect(host.accountHomeDir()).toBe(os.userInfo().homedir);
+      expect(host.accountHomeDir()).toBe(PASSWD_HOME);
     } finally {
       if (saved === undefined) delete process.env["HOME"]; else process.env["HOME"] = saved;
     }

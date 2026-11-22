@@ -26,8 +26,6 @@ import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { claudeConflictTargetPath } from "../src/domain/projection-planner.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
-import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
-import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -304,7 +302,7 @@ describe("#25 selected-file semantics — preservation, idempotence, the other f
     tmpDirs.push(root);
     const src = nodePath.join(root, "culture.md");
     fs.writeFileSync(src, "codex guidance");
-    const codex = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFs(root) as never, sleep: async () => {} } as never);
+    const codex = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFs(root), sleep: async () => {} });
     await codex.deliverStartup(
       [{ path: "culture.md", absolutePath: src, ownerRoot: root, deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start"] }],
       { cwd: root, claudeManagedBlockFile: "CLAUDE.local.md" } as NodeBinding,
@@ -343,10 +341,10 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
       snapshotCapture: new SnapshotCapture({ db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,
-      claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() } as unknown as ClaudeResumeAdapter,
-      codexResume: { canResume: vi.fn(() => false), resume: vi.fn() } as unknown as CodexResumeAdapter,
+      claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
+      codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
     });
-    const restored = await orch.restore(snap.id, { adapters: { "claude-code": s2.claude }, ...(withResumeToken ? {} : { freshLogicalIds: ["dev.impl"] }) } as never);
+    const restored = await orch.restore(snap.id, { adapters: { "claude-code": s2.claude }, ...(withResumeToken ? {} : { freshLogicalIds: ["dev.impl"] }) });
     expect(restored, JSON.stringify(restored)).toMatchObject({ ok: true });
     db2.close();
     return { f, restored: restored as { ok: true; result: { nodes: Array<{ status: string }> } } };

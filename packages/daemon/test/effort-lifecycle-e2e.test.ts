@@ -536,7 +536,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       nodeLauncher: restoreNodeLauncher,
       tmuxAdapter: mockTmux,
       claudeResume: mockClaudeResume,
-      codexResume: { canResume: vi.fn(() => false), resume: vi.fn() } as unknown as CodexResumeAdapter,
+      codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
     });
 
     const restoreResult = await restoreOrch.restore(snapshot.id);
@@ -579,7 +579,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
-      claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() } as unknown as ClaudeResumeAdapter,
+      claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: mockCodexResume,
     });
 
@@ -616,7 +616,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
       claudeResume: mockClaudeResume,
-      codexResume: { canResume: vi.fn(() => false), resume: vi.fn() } as unknown as CodexResumeAdapter,
+      codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
     });
 
     const result = await restoreOrch.restore(snapshot.id);
@@ -696,7 +696,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
-      claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() } as unknown as ClaudeResumeAdapter,
+      claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: mockCodexResume,
     });
     const result = await restoreOrch.restore(snapshot.id);
