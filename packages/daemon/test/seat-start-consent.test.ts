@@ -9,13 +9,15 @@ import {
 } from "../src/domain/seat-start-consent.js";
 
 const SESSION = "operator-agent@selected";
+/** A value an async port answers with, without an async function that never awaits. */
+const later = <T,>(value: T): Promise<T> => Promise.resolve(value);
 
 function terminal(overrides: Partial<SeatObservation> = {}): SeatObservation {
   return {
-    probeSession: async () => ({ state: "absent" }),
-    solePane: async () => ({ ok: true, pane: "%1" }),
-    paneCommand: async () => "bash",
-    paneContent: async () => "$ ",
+    probeSession: () => later({ state: "absent" }),
+    solePane: () => later({ ok: true, pane: "%1" }),
+    paneCommand: () => later("bash"),
+    paneContent: () => later("$ "),
     ...overrides,
   };
 }
@@ -24,17 +26,17 @@ function fixture(opts: { runtime?: string | null; rigName?: string; history?: nu
   auth?: { codex: string; claudeCode: string }; kernel?: KernelSeatLaunch; resume?: ResumePreparation; launchFresh?: { ok: boolean } } = {}) {
   const state = { current: opts.state ?? { node: { id: "n1", model: "m" }, history: [{ id: "s1" }], context: undefined } };
   const effects = {
-    continueFresh: vi.fn(async () => ({ ok: true, via: "continue" })),
-    launchFresh: vi.fn(async () => ({ ...(opts.launchFresh ?? { ok: true }), via: "fresh" })),
-    kernelSeat: vi.fn(async (): Promise<KernelSeatLaunch> => opts.kernel ?? { matches: true, launch: async () => ({ status: "launched" }) }),
-    prepareResume: vi.fn(async (): Promise<ResumePreparation> => opts.resume ?? { ok: true, intendedAction: "resume-original", freshRequired: false, reason: null,
-      launch: async () => ({ ok: true, launched: [{ status: "resumed" }] }) }),
+    continueFresh: vi.fn(() => later({ ok: true, via: "continue" })),
+    launchFresh: vi.fn(() => later({ ...(opts.launchFresh ?? { ok: true }), via: "fresh" })),
+    kernelSeat: vi.fn((): Promise<KernelSeatLaunch> => later(opts.kernel ?? { matches: true, launch: () => later({ status: "launched" }) })),
+    prepareResume: vi.fn((): Promise<ResumePreparation> => later(opts.resume ?? { ok: true, intendedAction: "resume-original", freshRequired: false, reason: null,
+      launch: () => later({ ok: true, launched: [{ status: "resumed" }] }) })),
     refreshNativeMetadata: vi.fn(async () => {}),
     captureRehydrate: vi.fn(() => {}),
   } satisfies StartEffects;
   const names = vi.fn(() => SESSION);
   const seat: SeatStartSeat = { nodeId: "n1", logicalId: "operator.agent", runtime: opts.runtime === undefined ? "codex" : opts.runtime, rigName: opts.rigName ?? "selected", sessionName: () => names() };
-  const probe = vi.fn(async () => opts.auth ?? { codex: "ok", claudeCode: "ok" });
+  const probe = vi.fn(() => later(opts.auth ?? { codex: "ok", claudeCode: "ok" }));
   const ports: SeatStartPorts = {
     consent: { read: () => state.current },
     terminal: terminal(opts.terminal),
@@ -93,41 +95,41 @@ describe("observing the seat", () => {
     expect(await observeSeat(terminal(), seat, SESSION)).toEqual({ state: "stopped", sessionName: SESSION });
   });
   it("an unavailable terminal server is transport_unavailable, with no words of the domain's own", async () => {
-    expect(await observeSeat(terminal({ probeSession: async () => ({ state: "transport_unavailable" }) }), seat, SESSION)).toEqual({ state: "transport_unavailable", sessionName: SESSION });
+    expect(await observeSeat(terminal({ probeSession: () => later({ state: "transport_unavailable" }) }), seat, SESSION)).toEqual({ state: "transport_unavailable", sessionName: SESSION });
   });
   it("a present session with no sole pane is unverified, carrying the pane's own detail", async () => {
-    const r = await observeSeat(terminal({ probeSession: async () => ({ state: "present" }), solePane: async () => ({ ok: false, detail: "two panes" }) }), seat, SESSION);
+    const r = await observeSeat(terminal({ probeSession: () => later({ state: "present" }), solePane: () => later({ ok: false, detail: "two panes" }) }), seat, SESSION);
     expect(r).toEqual({ state: "unverified", detail: "two panes", sessionName: SESSION });
   });
   it("a present terminal-runtime seat is running without any pane reading", async () => {
-    const paneCommand = vi.fn(async () => "x");
-    const r = await observeSeat(terminal({ probeSession: async () => ({ state: "present" }), paneCommand }), { runtime: "terminal" }, SESSION);
+    const paneCommand = vi.fn(() => later("x"));
+    const r = await observeSeat(terminal({ probeSession: () => later({ state: "present" }), paneCommand }), { runtime: "terminal" }, SESSION);
     expect(r).toEqual({ state: "running", sessionName: SESSION });
     expect(paneCommand).not.toHaveBeenCalled();
   });
   it("a present native seat whose pane is not its agent is attention_required, with the probe's detail", async () => {
-    const r = await observeSeat(terminal({ probeSession: async () => ({ state: "present" }) }), seat, SESSION);
+    const r = await observeSeat(terminal({ probeSession: () => later({ state: "present" }) }), seat, SESSION);
     expect(r.state).toBe("attention_required");
     expect(typeof r.detail).toBe("string");
     expect(r.detail?.length).toBeGreaterThan(0);
   });
   it("any port that throws makes the seat unverified, with the error's message", async () => {
     for (const broken of [
-      terminal({ probeSession: async () => { throw new Error("probe down"); } }),
-      terminal({ probeSession: async () => ({ state: "present" }), solePane: async () => { throw new Error("probe down"); } }),
-      terminal({ probeSession: async () => ({ state: "present" }), paneCommand: async () => { throw new Error("probe down"); } }),
-      terminal({ probeSession: async () => ({ state: "present" }), paneContent: async () => { throw new Error("probe down"); } }),
+      terminal({ probeSession: () => Promise.reject(new Error("probe down")) }),
+      terminal({ probeSession: () => later({ state: "present" }), solePane: () => Promise.reject(new Error("probe down")) }),
+      terminal({ probeSession: () => later({ state: "present" }), paneCommand: () => Promise.reject(new Error("probe down")) }),
+      terminal({ probeSession: () => later({ state: "present" }), paneContent: () => Promise.reject(new Error("probe down")) }),
     ]) expect(await observeSeat(broken, seat, SESSION)).toEqual({ state: "unverified", detail: "probe down", sessionName: SESSION });
   });
 });
 
 describe("deciding a start", () => {
-  const present = { probeSession: async () => ({ state: "present" as const }) };
+  const present = { probeSession: () => later({ state: "present" as const }) };
   const none = (f: { effectCalls(): string[] }) => expect(f.effectCalls()).toEqual([]);
 
   it("a stale revision is selection_changed (displayed) before the terminal is even looked at, and nothing is launched", async () => {
     const f = fixture();
-    const probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    const probeSession = vi.fn(() => later({ state: "absent" as const }));
     expect(await fixtureWith(f, { probeSession }).run("fresh", "stale")).toEqual({ kind: "selection_changed", when: "displayed" });
     expect(probeSession).not.toHaveBeenCalled();
     none(f);
@@ -135,7 +137,7 @@ describe("deciding a start", () => {
 
   it("a seat that changes while the prerequisites are probed is selection_changed (prerequisites)", async () => {
     const f = fixture();
-    f.probe.mockImplementation(async () => { f.state.current = { ...f.state.current, node: { id: "n1", model: "other" } }; return { codex: "ok", claudeCode: "ok" }; });
+    f.probe.mockImplementation(() => { f.state.current = { ...f.state.current, node: { id: "n1", model: "other" } }; return later({ codex: "ok", claudeCode: "ok" }); });
     expect(await f.run("fresh")).toEqual({ kind: "selection_changed", when: "prerequisites" });
     none(f);
   });
@@ -155,13 +157,13 @@ describe("deciding a start", () => {
     const attention = fixture({ terminal: present });
     const a = await attention.run(action);
     expect(a).toMatchObject({ kind: "pane_in_the_way", running: false, observed: { state: "attention_required", sessionName: SESSION } });
-    const ambiguous = fixture({ terminal: { ...present, solePane: async () => ({ ok: false, detail: "ambiguous" }) } });
+    const ambiguous = fixture({ terminal: { ...present, solePane: () => later({ ok: false, detail: "ambiguous" }) } });
     expect(await ambiguous.run(action)).toEqual({ kind: "pane_in_the_way", running: false, observed: { state: "unverified", detail: "ambiguous", sessionName: SESSION } });
     for (const f of [running, attention, ambiguous]) none(f);
   });
 
   it("an unavailable terminal server stops fresh but not start or resume", async () => {
-    const down = { probeSession: async () => ({ state: "transport_unavailable" as const }) };
+    const down = { probeSession: () => later({ state: "transport_unavailable" as const }) };
     const fresh = fixture({ terminal: down });
     expect(await fresh.run("fresh")).toEqual({ kind: "pane_in_the_way", running: false, observed: { state: "transport_unavailable", sessionName: SESSION } });
     none(fresh);
@@ -220,13 +222,13 @@ describe("deciding a start", () => {
     it("is ok only if the launch says launched AND the terminal then shows it running; the session name is read again after the launch", async () => {
       const bound = ["absent", "present"];
       let looks = 0;
-      const f = fixture({ rigName: "kernel", history: 0, runtime: "terminal", terminal: { probeSession: async () => ({ state: bound[Math.min(looks++, 1)] as "absent" | "present" }) } });
+      const f = fixture({ rigName: "kernel", history: 0, runtime: "terminal", terminal: { probeSession: () => later({ state: bound[Math.min(looks++, 1)] as "absent" | "present" }) } });
       expect(await f.run("start")).toEqual({ kind: "kernel_launched", ok: true, result: { status: "launched" }, observed: { state: "running", sessionName: SESSION } });
       expect(f.names).toHaveBeenCalledTimes(2);
       expect(f.effects.captureRehydrate).toHaveBeenCalledTimes(1);
       const stays = fixture({ rigName: "kernel", history: 0, runtime: "terminal" });
       expect(await stays.run("start")).toEqual({ kind: "kernel_launched", ok: false, result: { status: "launched" }, observed: { state: "stopped", sessionName: SESSION } });
-      const notLaunched = fixture({ rigName: "kernel", history: 0, runtime: "terminal", kernel: { matches: true, launch: async () => ({ status: "failed" }) } });
+      const notLaunched = fixture({ rigName: "kernel", history: 0, runtime: "terminal", kernel: { matches: true, launch: () => later({ status: "failed" }) } });
       expect(await notLaunched.run("start")).toMatchObject({ kind: "kernel_launched", ok: false });
     });
     it("is only a kernel seat when it has no history: with history it goes the resume way", async () => {
@@ -245,7 +247,7 @@ describe("deciding a start", () => {
       expect(f.effects.kernelSeat).not.toHaveBeenCalled();
     });
     it("a seat with history is resumed only when the plan says resume-original; otherwise resume_unavailable, with the plan's reason and whether fresh is required", async () => {
-      const launch = vi.fn(async () => ({ ok: true, launched: [{ status: "resumed" }] }));
+      const launch = vi.fn(() => later({ ok: true, launched: [{ status: "resumed" }] }));
       const refused = fixture({ history: 1, resume: { ok: true, intendedAction: "fresh-primed", freshRequired: true, reason: "policy says fresh", launch } });
       expect(await refused.run("resume")).toEqual({ kind: "resume_unavailable", freshRequired: true, reason: "policy says fresh" });
       const dflt = fixture({ history: 1, resume: { ok: true, intendedAction: "fresh-primed", freshRequired: false, reason: null, launch } });
@@ -253,14 +255,14 @@ describe("deciding a start", () => {
       expect(launch).not.toHaveBeenCalled();
     });
     it("a never-occupied seat is launched whatever the plan intends", async () => {
-      const launch = vi.fn(async () => ({ ok: true, launched: [{ status: "fresh-primed" }] }));
+      const launch = vi.fn(() => later({ ok: true, launched: [{ status: "fresh-primed" }] }));
       const f = fixture({ history: 0, resume: { ok: true, intendedAction: "fresh-primed", freshRequired: true, reason: null, launch } });
       expect(await f.run("start")).toEqual({ kind: "launch_reconciled", ok: true, result: { ok: true, launched: [{ status: "fresh-primed" }] } });
       expect(launch).toHaveBeenCalledTimes(1);
     });
     it("decides the launch outcome: resumed and fresh-primed are ok, anything else is not, and the refresh always follows the launch", async () => {
       const outcome = async (launched: Array<{ status: string; error?: string }> | undefined, ok = true) => {
-        const f = fixture({ history: 1, resume: { ok: true, intendedAction: "resume-original", freshRequired: false, reason: null, launch: async () => ({ ok, ...(launched ? { launched } : {}) }) } });
+        const f = fixture({ history: 1, resume: { ok: true, intendedAction: "resume-original", freshRequired: false, reason: null, launch: () => later({ ok, ...(launched ? { launched } : {}) }) } });
         return { r: await f.run("resume"), f };
       };
       const resumed = await outcome([{ status: "resumed" }]);

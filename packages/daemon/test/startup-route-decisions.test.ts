@@ -16,8 +16,11 @@ type Continued = Awaited<ReturnType<SeatLifecycleService["continueFreshStartup"]
 type Fresh = Awaited<ReturnType<SeatLifecycleService["launchFresh"]>>;
 type Bound = Awaited<ReturnType<PodRigInstantiator["launchBinding"]>>;
 type Single = Awaited<ReturnType<RestoreOrchestrator["launchSingleNode"]>>;
+/** A value an async fake answers with, without an async function that never awaits. */
+const later = <T,>(value: T): Promise<T> => Promise.resolve(value);
+function asRecord(value: unknown): Record<string, unknown> { return typeof value === "object" && value !== null ? Object.fromEntries(Object.entries(value)) : {}; }
 const paneOf = (id: string): TmuxPane => ({ id, index: 0, cwd: "/", width: 80, height: 24, active: true });
-vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
+vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => later({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -30,13 +33,13 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const node = setup.rigRepo.addNode(rig.id, opts.logicalId ?? "operator.agent", { runtime: opts.runtime ?? "codex", model: "configured-model" });
     const session = opts.history === false ? null : setup.sessionRegistry.registerSession(node.id, `operator-agent@${opts.rigName ?? "selected"}`);
     if (session) setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "absent" as const }));
     return { rig, node: setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!, session };
   }
   function post(rigId: string, body: Record<string, unknown>, logicalId = "operator.agent") {
     return setup.app.request(`/api/startup/${rigId}/${logicalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   }
-  const show = async (r: Response) => ({ status: r.status, body: await r.json() });
+  const show = async (r: Response) => ({ status: r.status, body: asRecord(await r.json()) });
 
   it("a seat or rig that is gone is 404, with the seat message", async () => {
     const { rig } = seat();
@@ -65,8 +68,8 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
 
   it("a live terminal seat is reported running with 200 and nothing is launched, whatever the action", async () => {
     const { rig, node } = seat({ runtime: "terminal" });
-    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "present" });
-    setup.tmuxAdapter.listPanes = vi.fn(async () => [paneOf("%1")]);
+    setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "present" as const }));
+    setup.tmuxAdapter.listPanes = vi.fn(() => later([paneOf("%1")]));
     const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
     for (const action of ["fresh", "start", "resume"]) {
       expect(await show(await post(rig.id, { action, revision: startupRevision(db, node) })), action).toEqual({ status: 200,
@@ -77,10 +80,10 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
 
   it("a present pane that is not the seat's runtime is attention_required (409), and is never replaced", async () => {
     const { rig, node } = seat();
-    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "present" });
-    setup.tmuxAdapter.listPanes = vi.fn(async () => [paneOf("%1")]);
-    setup.tmuxAdapter.getPaneCommand = vi.fn(async () => "bash");
-    setup.tmuxAdapter.capturePaneContent = vi.fn(async () => "$ ");
+    setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "present" as const }));
+    setup.tmuxAdapter.listPanes = vi.fn(() => later([paneOf("%1")]));
+    setup.tmuxAdapter.getPaneCommand = vi.fn(() => later("bash"));
+    setup.tmuxAdapter.capturePaneContent = vi.fn(() => later("$ "));
     const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
     const r = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
     expect(r.status).toBe(409);
@@ -91,16 +94,17 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
 
   it("a seat with two panes is unverified (409): the seat pane is ambiguous", async () => {
     const { rig, node } = seat();
-    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "present" });
-    setup.tmuxAdapter.listPanes = vi.fn(async () => [paneOf("%1"), paneOf("%2")]);
+    setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "present" as const }));
+    setup.tmuxAdapter.listPanes = vi.fn(() => later([paneOf("%1"), paneOf("%2")]));
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
     expect(r.status).toBe(409);
-    expect(r.body).toMatchObject({ ok: false, code: "unverified", message: expect.stringContaining("ambiguous") });
+    expect(r.body).toMatchObject({ ok: false, code: "unverified" });
+    expect(String(r.body.message)).toContain("ambiguous");
   });
 
   it("an unavailable terminal server blocks fresh but lets start and resume go on to the later checks", async () => {
     const { rig, node } = seat();
-    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "transport_unavailable", cause: "no server" });
+    setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "transport_unavailable" as const, cause: "no server" }));
     const fresh = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
     expect(fresh).toMatchObject({ status: 409, body: { code: "transport_unavailable" } });
     // start with prior history gets past the observation and stops at the history rule
@@ -128,7 +132,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
 
   it("a seat that changes while the prerequisites are checked is selection_changed, with its own message", async () => {
     const { rig, node } = seat();
-    vi.mocked(defaultProbeRuntimes).mockImplementation(async () => { db.prepare("UPDATE nodes SET model = ? WHERE id = ?").run("changed-during-probe", node.id); return { codex: "ok", claudeCode: "ok" }; });
+    vi.mocked(defaultProbeRuntimes).mockImplementation(() => { db.prepare("UPDATE nodes SET model = ? WHERE id = ?").run("changed-during-probe", node.id); return later({ codex: "ok", claudeCode: "ok" }); });
     const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
     const r = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
     expect(r).toEqual({ status: 409, body: { ok: false, code: "selection_changed", message: "The seat changed while prerequisites were checked. Refresh before making a new decision." } });
@@ -173,7 +177,8 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode");
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
     expect(r.status).toBe(409);
-    expect(r.body).toMatchObject({ ok: false, code: "startup_source_unavailable", message: expect.any(String) });
+    expect(r.body).toMatchObject({ ok: false, code: "startup_source_unavailable" });
+    expect(typeof r.body.message).toBe("string");
     expect(launch).not.toHaveBeenCalled();
   });
 

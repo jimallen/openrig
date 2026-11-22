@@ -15,7 +15,7 @@ import type { RuntimeAdapter } from "../domain/runtime-adapter.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refresher.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
-import type { Node, RigWithRelations } from "../domain/types.js";
+import type { RigWithRelations } from "../domain/types.js";
 type SeatNode = RigWithRelations["nodes"][number];
 import { defaultProbeRuntimes } from "../domain/kernel-boot.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
@@ -153,7 +153,7 @@ startupRoutes.get("/:rigId", async (c) => {
 
 // The kernel seat's installed definition, and the launch that reuses materialization's effect (workspaces-pocg.8 F1: the rule that a seat
 // must match the definition is the domain's; reading the spec and launching are this adapter's).
-async function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): Promise<KernelSeatLaunch> {
+function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): KernelSeatLaunch {
   const root = kernelRoot();
   const raw = RigSpecCodec.parse(readFileSync(root + (node.runtime === "codex" ? "rig-codex-only.yaml" : "rig-claude-only.yaml"), "utf8"));
   const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
@@ -165,7 +165,7 @@ async function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): 
 }
 
 // A resume or first start from the restore plan: the snapshot to use, the forecast of what restore would do, and the launch.
-async function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): Promise<ResumePreparation> {
+function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePreparation {
   const selectedRig = { ...rig, nodes: [node] };
   let snapshot = currentSnapshot(c, selectedRig);
   if (!snapshot) {
@@ -186,8 +186,8 @@ function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatSt
   const effects: StartEffects = {
     continueFresh: async (sessionName) => ({ ...await seatLifecycleService(c).continueFreshStartup(sessionName) }),
     launchFresh: async (request) => ({ ...await seatLifecycleService(c).launchFresh(request) }),
-    kernelSeat: () => kernelSeatOf(c, rig, node),
-    prepareResume: () => resumeOf(c, rig, node),
+    kernelSeat: () => Promise.resolve(kernelSeatOf(c, rig, node)),
+    prepareResume: () => Promise.resolve(resumeOf(c, rig, node)),
     refreshNativeMetadata: () => refreshNativeMetadata(c, rig.rig.id),
     captureRehydrate: () => { captureRehydrate(c, rig.rig.id); },
   };
@@ -233,6 +233,11 @@ function startAnswer(decision: SeatStartDecision): { status: 200 | 409; body: Re
   }
 }
 
+/** One named field of a request body that may be anything: unknown when it is absent or the body is not an object. */
+function fieldOf(body: unknown, key: string): unknown {
+  return typeof body === "object" && body !== null && key in body ? (body as Record<string, unknown>)[key] : undefined;
+}
+
 // The route is one driving adapter of the seat-start rules (domain/seat-start-consent.ts): it checks the request is well formed,
 // serializes by seat, and maps the answer to a status. The rules themselves are not here.
 startupRoutes.post("/:rigId/:logicalId", async (c) => {
@@ -240,11 +245,13 @@ startupRoutes.post("/:rigId/:logicalId", async (c) => {
   const node = rig?.nodes.find((entry) => entry.logicalId === c.req.param("logicalId"));
   if (!rig || !node) return c.json({ ok: false, message: "Selected seat is no longer available." }, 404);
   return exclusive(c, node.id, async () => {
-    const body = await c.req.json().catch(() => ({}));
-    if (!isSeatStartAction(body.action) || typeof body.revision !== "string") return c.json({ ok: false, message: "A named action and current seat revision are required." }, 400);
+    const body: unknown = await c.req.json().catch(() => ({}));
+    const action = fieldOf(body, "action");
+    const revision = fieldOf(body, "revision");
+    if (!isSeatStartAction(action) || typeof revision !== "string") return c.json({ ok: false, message: "A named action and current seat revision are required." }, 400);
     const decision = await decideSeatStart(
       { nodeId: node.id, logicalId: node.logicalId, runtime: node.runtime, rigName: rig.rig.name, sessionName: () => seatSession(c, rig, node) },
-      { action: body.action, revision: body.revision }, startPortsOf(c, rig, node));
+      { action, revision }, startPortsOf(c, rig, node));
     const answer = startAnswer(decision);
     return c.json(answer.body, answer.status);
   });
