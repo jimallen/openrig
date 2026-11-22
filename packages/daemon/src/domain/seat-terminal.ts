@@ -125,6 +125,8 @@ export interface PaneObservation {
   readAllPaneProcesses(): Promise<Map<string, { pid: number; command: string | null }> | null>;
   /** Whether the pane's process has ended (the pane is kept for inspection). */
   isPaneDead(paneId: string): Promise<boolean>;
+  /** The pane's whole scrollback, as text; null when it could not be read. */
+  capturePaneHistory(paneTarget: string): Promise<string | null>;
 }
 
 export interface SessionLifecycle {
@@ -148,6 +150,8 @@ export interface SessionLifecycle {
   setRemainOnExit(paneTarget: string, on: boolean): Promise<TerminalResult>;
   /** Signal the process running in a pane. */
   signalPaneProcess(paneId: string, signal: "TERM" | "KILL"): Promise<TerminalResult>;
+  /** Signal a process by pid. */
+  signalPid(pid: number, signal: "TERM" | "KILL"): Promise<TerminalResult>;
 }
 
 export interface SessionControl {
@@ -157,6 +161,10 @@ export interface SessionControl {
   /** Whether the session's environment names a variable; null when that could not be read. */
   hasSessionEnv(sessionName: string, varName: string): Promise<boolean | null>;
   getDefaultShell(): Promise<string | null>;
+  /** A pane's own value of an option: undefined when the option is not set on the pane, null when it could not be read. */
+  getPaneLocalOption(paneTarget: string, option: string): Promise<string | null | undefined>;
+  /** Put a pane's own value of an option back (null: unset it). */
+  restorePaneOption(paneTarget: string, option: string, value: string | null): Promise<TerminalResult>;
   listClients(): Promise<TerminalClient[]>;
   switchClient(client: string, target: string): Promise<TerminalResult>;
 }

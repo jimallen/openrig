@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { parentSessionEnvKeys } from "../domain/parent-session-env.js";
 import { typedShellLine } from "../domain/typed-shell-line.js";
 import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
+import { SEND_SCRIPT_PREFIX, SEND_SCRIPT_SUFFIX, isStagedSendScriptPath } from "../domain/staged-send-script.js";
 import {
   CAPTURE_BATCH, snapshotLacks,
   type PaneCapture, type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence,
@@ -62,19 +63,8 @@ export interface TmuxFileOps {
 // workspaces-sgoa: every typed shell line leads with a space (domain/typed-shell-line.ts says why).
 export { typedShellLine } from "../domain/typed-shell-line.js";
 
-// One source for the staged script's name: the generator (defaultTmuxFileOps) and the matcher
-// (isStagedSendScriptPath) are both built from it.
-const SEND_SCRIPT_PREFIX = "openrig-tmux-send-";
-const SEND_SCRIPT_SUFFIX = ".txt";
-const SEND_SCRIPT_NAME = new RegExp(
-  `^${SEND_SCRIPT_PREFIX}\\d+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}${SEND_SCRIPT_SUFFIX.replace(".", "\\.")}$`,
-);
-
-/** Whether `path` names a launch script sendShellCommand staged (an absolute path with the name
- *  defaultTmuxFileOps gives it). The script removes itself first, so this is a name check only. */
-export function isStagedSendScriptPath(path: string): boolean {
-  return path.startsWith("/") && SEND_SCRIPT_NAME.test(path.split("/").pop() ?? "");
-}
+// The staged script's name is one source in the domain (domain/staged-send-script.ts): the generator below and the matcher both use it.
+export { isStagedSendScriptPath };
 
 // The launch line is TYPED into the pane's interactive shell, where line-editor widgets (autopair,
 // abbreviation expanders, vi-mode...) can rewrite it. Typed characters are therefore limited to
