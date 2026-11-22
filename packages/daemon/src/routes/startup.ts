@@ -29,7 +29,7 @@ import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
 import { readFreshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { decideSeatStart, isSeatStartAction, observeSeat as observeSeatState, seatSessionName,
-  type KernelSeatLaunch, type ResumePreparation, type SeatObservation, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
+  type KernelSeatLaunch, type ResumePreparation, type SeatObserved, type SeatObservation, type SeatStartDecision, type SeatStartPorts, type StartEffects } from "../domain/seat-start-consent.js";
 import { sqliteConsentStateReader, startupRevision } from "../adapters/sqlite-seat-consent-reader.js";
 
 export const startupRoutes = new Hono();
@@ -83,8 +83,18 @@ function terminalOf(c: Context): SeatObservation {
   };
 }
 
-function observeSeat(c: Context, rig: RigWithRelations, node: SeatNode) {
-  return observeSeatState(terminalOf(c), node, seatSession(c, rig, node));
+// The words for what an observation says on its own (the domain supplies words only where another source does).
+const OBSERVATION_WORDS: Partial<Record<SeatObserved["state"], string>> = {
+  stopped: "No live terminal",
+  transport_unavailable: "The terminal server is unavailable. Start/resume can attempt atomic creation; it cannot overwrite an existing terminal.",
+  running: "Terminal is available",
+};
+function observedBody(observed: SeatObserved) {
+  return { state: observed.state, detail: observed.detail ?? OBSERVATION_WORDS[observed.state] ?? "", sessionName: observed.sessionName };
+}
+
+async function observeSeat(c: Context, rig: RigWithRelations, node: SeatNode) {
+  return observedBody(await observeSeatState(terminalOf(c), node, seatSession(c, rig, node)));
 }
 
 async function refreshNativeMetadata(c: Context, rigId: string) {
@@ -150,8 +160,8 @@ async function kernelSeatOf(c: Context, rig: RigWithRelations, node: SeatNode): 
   const pod = spec.pods.find((entry) => entry.id === node.logicalId.split(".")[0]);
   const member = pod?.members.find((entry) => `${pod.id}.${entry.id}` === node.logicalId);
   if (!pod || !member || member.agentRef !== node.agentRef || member.runtime !== node.runtime) return { matches: false };
-  return { matches: true, launch: () => dep<PodRigInstantiator>(c, "podInstantiator").launchBinding({ rigId: rig.rig.id, rigSpec: spec, rigRoot: root, pod,
-    member: { ...member, ...(node.model ? { model: node.model } : {}) }, qualifiedId: node.logicalId, nodeId: node.id, cwdOverride: node.cwd ?? undefined }) };
+  return { matches: true, launch: async () => ({ ...await dep<PodRigInstantiator>(c, "podInstantiator").launchBinding({ rigId: rig.rig.id, rigSpec: spec, rigRoot: root, pod,
+    member: { ...member, ...(node.model ? { model: node.model } : {}) }, qualifiedId: node.logicalId, nodeId: node.id, cwdOverride: node.cwd ?? undefined }) }) };
 }
 
 // A resume or first start from the restore plan: the snapshot to use, the forecast of what restore would do, and the launch.
@@ -167,15 +177,15 @@ async function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): Prom
   const snapshotId = snapshot.id;
   const forecast = buildRestorePlanPreview(selectedRig, snapshot, collectPreviewSessionRows(repo(c).db, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), readPreviewContinuity(repo(c).db, selectedRig), rigAdviceHandleIn(repo(c).db, selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
   return { ok: true, intendedAction: forecast.intendedAction, freshRequired: forecast.freshRequired, reason: forecast.reason,
-    launch: () => dep<RestoreOrchestrator>(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
+    launch: async () => ({ ...await dep<RestoreOrchestrator>(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
       snapshotId, adapters: dep<Record<string, RuntimeAdapter>>(c, "runtimeAdapters"), fsOps: { exists: existsSync },
-    }) };
+    }) }) };
 }
 
 function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatStartPorts {
   const effects: StartEffects = {
-    continueFresh: (sessionName) => seatLifecycleService(c).continueFreshStartup(sessionName),
-    launchFresh: (request) => seatLifecycleService(c).launchFresh(request),
+    continueFresh: async (sessionName) => ({ ...await seatLifecycleService(c).continueFreshStartup(sessionName) }),
+    launchFresh: async (request) => ({ ...await seatLifecycleService(c).launchFresh(request) }),
     kernelSeat: () => kernelSeatOf(c, rig, node),
     prepareResume: () => resumeOf(c, rig, node),
     refreshNativeMetadata: () => refreshNativeMetadata(c, rig.rig.id),
@@ -190,6 +200,39 @@ function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatSt
   };
 }
 
+// What each decision of the seat-start rules says over HTTP: its status, its body and its words. A success answers 200, anything else 409.
+function startAnswer(decision: SeatStartDecision): { status: 200 | 409; body: Record<string, unknown> } {
+  const answer = (ok: boolean, body: Record<string, unknown>) => ({ status: ok ? 200 as const : 409 as const, body });
+  switch (decision.kind) {
+    case "selection_changed": return answer(false, { ok: false, code: "selection_changed", message: decision.when === "displayed"
+      ? "The seat changed since this choice was displayed. Refresh and make a new decision."
+      : "The seat changed while prerequisites were checked. Refresh before making a new decision." });
+    case "continued": return answer(decision.result.ok, { ...decision.result });
+    case "pane_in_the_way": {
+      const observed = observedBody(decision.observed);
+      return answer(decision.running, { ok: decision.running, code: observed.state, message: observed.detail, sessionName: observed.sessionName });
+    }
+    case "provider_prerequisite": return answer(false, { ok: false, code: "provider_prerequisite", freshAllowed: false,
+      message: `${decision.runtime} is unavailable or unauthenticated. Repair it and retry. Starting a fresh conversation cannot repair authentication.` });
+    case "history_present": return answer(false, { ok: false, code: "history_present",
+      message: "This seat has prior history. Choose resume, or explicitly confirm a fresh conversation." });
+    case "fresh_launched": return answer(decision.result.ok, { ...decision.result });
+    case "kernel_definition_differs": return answer(false, { ok: false, message: "This kernel seat differs from the installed definition; its owner must repair the startup source." });
+    case "kernel_launched": {
+      const after = observedBody(decision.observed);
+      return answer(decision.ok, { ...decision.result, ok: decision.ok, observed: after, ...(!decision.ok ? { message: after.detail, freshAllowed: false } : {}) });
+    }
+    case "resume_not_prepared": return answer(false, { ok: false, code: decision.code, message: decision.message });
+    case "resume_unavailable": return answer(false, { ok: false, code: "resume_unavailable", freshAllowed: decision.freshRequired,
+      message: decision.reason ?? "The prior conversation cannot be resumed under this seat's configured policy. A fresh conversation needs a separate decision." });
+    case "launch_reconciled": {
+      const outcome = decision.result.launched?.[0];
+      return answer(decision.ok, { ...decision.result, ok: decision.ok, code: outcome?.status ?? decision.result.code,
+        message: outcome?.error ?? decision.result.message ?? (outcome?.status === "resumed" ? "Previous conversation resumed." : "Seat launch reconciled.") });
+    }
+  }
+}
+
 // The route is one driving adapter of the seat-start rules (domain/seat-start-consent.ts): it checks the request is well formed,
 // serializes by seat, and maps the answer to a status. The rules themselves are not here.
 startupRoutes.post("/:rigId/:logicalId", async (c) => {
@@ -199,9 +242,10 @@ startupRoutes.post("/:rigId/:logicalId", async (c) => {
   return exclusive(c, node.id, async () => {
     const body = await c.req.json().catch(() => ({}));
     if (!isSeatStartAction(body.action) || typeof body.revision !== "string") return c.json({ ok: false, message: "A named action and current seat revision are required." }, 400);
-    const answer = await decideSeatStart(
+    const decision = await decideSeatStart(
       { nodeId: node.id, logicalId: node.logicalId, runtime: node.runtime, rigName: rig.rig.name, sessionName: () => seatSession(c, rig, node) },
       { action: body.action, revision: body.revision }, startPortsOf(c, rig, node));
-    return c.json(answer.body, answer.ok ? 200 : 409);
+    const answer = startAnswer(decision);
+    return c.json(answer.body, answer.status);
   });
 });

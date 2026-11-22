@@ -16,7 +16,8 @@
 //   5. A never-occupied kernel seat is launched only if it matches its installed definition.
 //   6. A seat with history is resumed only when the restore plan says it can resume the original conversation.
 //
-// Reads go through ports; nothing here touches a database, a terminal, a file or a clock.
+// Reads go through ports; nothing here touches a database, a terminal, a file or a clock. The answer is a typed decision (no HTTP
+// status, no body, no operator-facing text): the driving adapter maps each case to its own status and words.
 import { createHash } from "node:crypto";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
@@ -40,7 +41,9 @@ export interface ConsentStateReader { read(nodeId: string): ConsentState }
 // ---- observing the seat ------------------------------------------------------------------------------------------------------
 
 export type SeatObservationState = "stopped" | "running" | "attention_required" | "unverified" | "transport_unavailable";
-export interface SeatObserved { state: SeatObservationState; detail: string; sessionName: string }
+/** What was seen. `detail` is present only where another source supplies the words (an unreadable pane, the native probe, an error); for a
+ *  stopped seat, an unavailable terminal server or a live terminal seat the state is the whole fact and the adapter words it. */
+export interface SeatObserved { state: SeatObservationState; sessionName: string; detail?: string }
 
 export type SolePane = { ok: true; pane: string } | { ok: false; detail: string };
 /** The terminal, as the consent rules see it. */
@@ -62,12 +65,11 @@ export function seatSessionName(input: { boundTmuxSession: string | null | undef
 export async function observeSeat(terminal: SeatObservation, seat: { runtime: string | null }, sessionName: string): Promise<SeatObserved> {
   try {
     const presence = await terminal.probeSession(sessionName);
-    if (presence.state === "absent") return { state: "stopped", detail: "No live terminal", sessionName };
-    if (presence.state === "transport_unavailable") return { state: "transport_unavailable",
-      detail: "The terminal server is unavailable. Start/resume can attempt atomic creation; it cannot overwrite an existing terminal.", sessionName };
+    if (presence.state === "absent") return { state: "stopped", sessionName };
+    if (presence.state === "transport_unavailable") return { state: "transport_unavailable", sessionName };
     const pane = await terminal.solePane(sessionName);
     if (!pane.ok) return { state: "unverified", detail: pane.detail, sessionName };
-    if (seat.runtime === "terminal") return { state: "running", detail: "Terminal is available", sessionName };
+    if (seat.runtime === "terminal") return { state: "running", sessionName };
     const probe = assessNativeResumeProbe({ runtime: seat.runtime,
       paneCommand: await terminal.paneCommand(pane.pane), paneContent: (await terminal.paneContent(pane.pane)) ?? "" });
     return { state: probe.status === "resumed" ? "running" : "attention_required", detail: probe.detail, sessionName };
@@ -87,20 +89,23 @@ export function runtimeAvailable(runtime: string | null, auth: { codex: string; 
 /** The seat's recorded conversations. */
 export interface SeatHistory { count(): number }
 
-/** What a lifecycle or restore effect answers: whether it worked, and whatever else it reports (carried to the caller as is). */
-export interface EffectResult { ok: boolean }
+/** What an effect reports: whether it worked, and whatever else it says (carried to the caller as is). */
+export type Reported = { readonly ok: boolean } & Readonly<Record<string, unknown>>;
+/** What launching a never-occupied builtin seat reports: its own status, and whatever else it says. */
+export type KernelLaunched = { readonly status: string } & Readonly<Record<string, unknown>>;
+export type ResumeLaunchResult = { ok: boolean; code?: string; message?: string; launched?: Array<{ status: string; error?: string }> } & Readonly<Record<string, unknown>>;
 export type ResumePreparation =
   | { ok: false; code: string; message: string }
   | { ok: true; intendedAction: string; freshRequired: boolean; reason: string | null | undefined;
-      launch(): Promise<{ ok: boolean; code?: string; message?: string; launched?: Array<{ status: string; error?: string }> }> };
+      launch(): Promise<ResumeLaunchResult> };
 export type KernelSeatLaunch =
   | { matches: false }
-  | { matches: true; launch(): Promise<{ status: string }> };
+  | { matches: true; launch(): Promise<KernelLaunched> };
 
 /** What starting a seat does once the rules allow it. Every one of these is an effect somebody else owns. */
 export interface StartEffects {
-  continueFresh(sessionName: string): Promise<EffectResult>;
-  launchFresh(request: { seatRef: string; fresh: true; reason: string; stop: false; storedEscape: "command" }): Promise<EffectResult>;
+  continueFresh(sessionName: string): Promise<Reported>;
+  launchFresh(request: { seatRef: string; fresh: true; reason: string; stop: false; storedEscape: "command" }): Promise<Reported>;
   /** A never-occupied builtin seat: whether it matches its installed definition, and the launch that reuses materialization's. */
   kernelSeat(): Promise<KernelSeatLaunch>;
   prepareResume(): Promise<ResumePreparation>;
@@ -117,36 +122,44 @@ export interface SeatStartPorts {
 }
 /** The seat a request is about. `sessionName` is read when needed, not once: a launch can create the binding that names it. */
 export interface SeatStartSeat { nodeId: string; logicalId: string; runtime: string | null; rigName: string; sessionName(): string }
-/** The answer to a start request. `ok` is the whole of its outcome: a caller maps it to its own success and failure statuses. */
-export interface SeatStartAnswer { ok: boolean; body: Record<string, unknown> }
 
-const answer = (ok: boolean, body: Record<string, unknown>): SeatStartAnswer => ({ ok, body });
-const refuse = (body: Record<string, unknown>): SeatStartAnswer => answer(false, body);
+/** What the rules decided, and what the effects reported. No status, no body, no wording: the caller owns how each case is said. */
+export type SeatStartDecision =
+  /** The seat changed since the operator chose: `displayed` = since the choice was shown, `prerequisites` = while the runtimes were probed. */
+  | { kind: "selection_changed"; when: "displayed" | "prerequisites" }
+  | { kind: "continued"; result: Reported }
+  /** A live, unprobeable or ambiguous pane is in the way and is never overwritten (a running one is a success: the seat is already up). */
+  | { kind: "pane_in_the_way"; observed: SeatObserved; running: boolean }
+  | { kind: "provider_prerequisite"; runtime: string }
+  | { kind: "history_present" }
+  | { kind: "fresh_launched"; result: Reported }
+  | { kind: "kernel_definition_differs" }
+  | { kind: "kernel_launched"; result: KernelLaunched; observed: SeatObserved; ok: boolean }
+  | { kind: "resume_not_prepared"; code: string; message: string }
+  | { kind: "resume_unavailable"; freshRequired: boolean; reason: string | null | undefined }
+  | { kind: "launch_reconciled"; result: ResumeLaunchResult; ok: boolean };
 
-export async function decideSeatStart(seat: SeatStartSeat, request: { action: SeatStartAction; revision: string }, ports: SeatStartPorts): Promise<SeatStartAnswer> {
+export async function decideSeatStart(seat: SeatStartSeat, request: { action: SeatStartAction; revision: string }, ports: SeatStartPorts): Promise<SeatStartDecision> {
   const { effects } = ports;
   const revisionNow = () => consentRevision(ports.consent.read(seat.nodeId));
-  if (request.revision !== revisionNow()) return refuse({ ok: false, code: "selection_changed", message: "The seat changed since this choice was displayed. Refresh and make a new decision." });
+  if (request.revision !== revisionNow()) return { kind: "selection_changed", when: "displayed" };
   const observed = await observeSeat(ports.terminal, seat, seat.sessionName());
   if (request.action === "continue") {
     const result = await effects.continueFresh(observed.sessionName);
     await effects.refreshNativeMetadata();
-    return answer(result.ok, { ...result });
+    return { kind: "continued", result };
   }
   // A present or unprobeable pane is never overwritten, even on explicit fresh.
   if (observed.state !== "stopped" && !(observed.state === "transport_unavailable" && request.action !== "fresh")) {
-    return answer(observed.state === "running", { ok: observed.state === "running", code: observed.state, message: observed.detail, sessionName: observed.sessionName });
+    return { kind: "pane_in_the_way", observed, running: observed.state === "running" };
   }
   if (seat.runtime === "codex" || seat.runtime === "claude-code") {
     const auth = await ports.prerequisites.probe();
-    if (!runtimeAvailable(seat.runtime, auth)) return refuse({ ok: false, code: "provider_prerequisite", freshAllowed: false,
-      message: `${seat.runtime} is unavailable or unauthenticated. Repair it and retry. Starting a fresh conversation cannot repair authentication.` });
+    if (!runtimeAvailable(seat.runtime, auth)) return { kind: "provider_prerequisite", runtime: seat.runtime };
   }
-  if (request.revision !== revisionNow()) return refuse({ ok: false, code: "selection_changed",
-    message: "The seat changed while prerequisites were checked. Refresh before making a new decision." });
+  if (request.revision !== revisionNow()) return { kind: "selection_changed", when: "prerequisites" };
   const priorConversations = ports.history.count();
-  if (request.action === "start" && priorConversations > 0) return refuse({ ok: false, code: "history_present",
-    message: "This seat has prior history. Choose resume, or explicitly confirm a fresh conversation." });
+  if (request.action === "start" && priorConversations > 0) return { kind: "history_present" };
   if (request.action === "fresh") {
     const result = await effects.launchFresh({ seatRef: observed.sessionName, fresh: true,
       reason: `TUI explicit fresh consent for ${seat.logicalId}, observed revision ${request.revision}`, stop: false,
@@ -154,27 +167,24 @@ export async function decideSeatStart(seat: SeatStartSeat, request: { action: Se
       storedEscape: "command" });
     await effects.refreshNativeMetadata();
     if (result.ok) effects.captureRehydrate();
-    return answer(result.ok, { ...result });
+    return { kind: "fresh_launched", result };
   }
   // Never-occupied builtin seats reuse materialization's existing launch effect.
   if (priorConversations === 0 && seat.rigName === "kernel") {
     const kernel = await effects.kernelSeat();
-    if (!kernel.matches) return refuse({ ok: false, message: "This kernel seat differs from the installed definition; its owner must repair the startup source." });
+    if (!kernel.matches) return { kind: "kernel_definition_differs" };
     const result = await kernel.launch();
     await effects.refreshNativeMetadata();
     effects.captureRehydrate();
     const after = await observeSeat(ports.terminal, seat, seat.sessionName());
-    const ok = result.status === "launched" && after.state === "running";
-    return answer(ok, { ...result, ok, observed: after, ...(!ok ? { message: after.detail, freshAllowed: false } : {}) });
+    return { kind: "kernel_launched", result, observed: after, ok: result.status === "launched" && after.state === "running" };
   }
   const prepared = await effects.prepareResume();
-  if (!prepared.ok) return refuse({ ok: false, code: prepared.code, message: prepared.message });
-  if (priorConversations > 0 && prepared.intendedAction !== "resume-original") return refuse({ ok: false, code: "resume_unavailable", freshAllowed: prepared.freshRequired,
-    message: prepared.reason ?? "The prior conversation cannot be resumed under this seat's configured policy. A fresh conversation needs a separate decision." });
+  if (!prepared.ok) return { kind: "resume_not_prepared", code: prepared.code, message: prepared.message };
+  if (priorConversations > 0 && prepared.intendedAction !== "resume-original") return { kind: "resume_unavailable", freshRequired: prepared.freshRequired, reason: prepared.reason };
   const result = await prepared.launch();
   const outcome = result.launched?.[0];
   const ok = result.ok && (!outcome || ["resumed", "fresh-primed"].includes(outcome.status));
   await effects.refreshNativeMetadata();
-  return answer(ok, { ...result, ok, code: (outcome as { status?: string } | undefined)?.status ?? result.code,
-    message: outcome?.error ?? result.message ?? (outcome?.status === "resumed" ? "Previous conversation resumed." : "Seat launch reconciled.") });
+  return { kind: "launch_reconciled", result, ok };
 }
