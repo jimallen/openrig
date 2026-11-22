@@ -51,7 +51,7 @@ function check(f: ReturnType<typeof store>, opts: { jobGeneration?: string | nul
 
 const obliged = (f: ReturnType<typeof store>, id: string, attempts = 0) => {
   const row = f.db.prepare("SELECT audit_pointer AS auditPointer, occupant_generation AS occupantGeneration FROM outbox_entries WHERE outbox_id = ?").get(id) as { auditPointer: string | null; occupantGeneration: string | null };
-  return { id: messageId(id), seat: SEAT, messageClass: "content" as const, attempts, ...row };
+  return { id: messageId(id), seat: SEAT, messageClass: "content" as const, attempts, redeliveryOf: null, ...row };
 };
 
 describe("whether a wake is still wanted", () => {
