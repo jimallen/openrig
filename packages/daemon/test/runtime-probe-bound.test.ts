@@ -218,7 +218,7 @@ describe("boundedProbeExec", () => {
     const err = await boundedProbeExec(bound, 300)(`${path.join(fake.dir, "hangy")} --version`).catch((e) => e);
     const ms = performance.now() - started;
     expect(err).toBeInstanceOf(ProbeTimeoutError);
-    expect(err.name).toBe("ProbeTimeoutError");               // workspaces-pocg.3: the name a log line and a stack show
+    expect(err).toMatchObject({ name: "ProbeTimeoutError" });  // workspaces-pocg.3: the name a log line and a stack show
     expect(err.message).toBe(`${path.join(fake.dir, "hangy")} --version did not answer within ${withinText(bound)}; the probe was ended`);
     // The bound, plus stopGroup's steps (a moment, TERM, KILL, reap wait; 300 ms each at most).
     expect(ms).toBeLessThan(bound + 4 * 300 + 1_000);
