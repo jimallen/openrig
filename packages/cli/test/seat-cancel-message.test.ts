@@ -60,6 +60,30 @@ describe("rig seat cancel-message", () => {
   });
 });
 
+describe("workspaces-ulss: rig seat cancel-redeliveries", () => {
+  it("posts the seat in the path and the reason in the body, and prints the daemon's answer", async () => {
+    await run(["seat", "cancel-redeliveries", "dev@my-rig", "--reason", "stale after a failed launch"], { status: 200, data: { ok: true, seat: "dev@my-rig", cancelled: ["a.relaunch-1", "b.relaunch-1"] } });
+    expect(calls).toEqual([{ method: "POST", path: "/api/transport/cancel-redeliveries/dev%40my-rig", body: { reason: "stale after a failed launch" } }]);
+    expect(out.join("\n")).toContain("a.relaunch-1");
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it("shows a refusal with the daemon's words and a non-zero exit", async () => {
+    await run(["seat", "cancel-redeliveries", "dev@my-rig", "--reason", "x"], { status: 403, data: { error: "stranger@other is not a seat of dev@my-rig's rig and is not the operator seat" } });
+    expect(out.join("\n")).toContain("is not a seat of dev@my-rig's rig");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it("requires a reason: nothing is posted without one", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const exit = vi.spyOn(process, "exit").mockImplementation(((code?: number) => { throw new Error(`exit ${code}`); }) as typeof process.exit);
+    await expect(run(["seat", "cancel-redeliveries", "dev@my-rig"], { status: 200, data: {} })).rejects.toThrow(/exit 1/);
+    expect(calls).toEqual([]);
+    exit.mockRestore();
+    stderr.mockRestore();
+  });
+});
+
 describe("rig seat read-message", () => {
   it("is gone: a long message reaches its seat through the gate hook, so there is nothing to read", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);

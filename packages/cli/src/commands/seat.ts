@@ -303,6 +303,8 @@ interface LaunchHandOverReport {
   reissued: unknown[];
   notHandedOver: string[];
   skipped?: string;
+  /** workspaces-ulss: a handover file written more than a day before the launch, which did not set the since-time. */
+  staleHandoverFile?: { path: string; writtenAt: string; wouldCarry: number; command: string };
 }
 
 /** The lines that say what a fresh launch handed over, and from when; none when the answer carries no handover. */
@@ -317,6 +319,10 @@ function handOverLines(handOver: LaunchHandOverReport | undefined): string[] {
   const lines = [`Messages handed to the fresh occupant (taken since ${handOver.since}, ${sinceFrom}): ${handOver.carried.length} re-delivered, ${handOver.reissued.length} sent again.`];
   if (handOver.notHandedOver.length > 0) lines.push(`Not handed over (this seat has no message pump): ${handOver.notHandedOver.join(", ")}.`);
   if (handOver.skipped) lines.push(`Nothing handed over: ${handOver.skipped}.`);
+  const stale = handOver.staleHandoverFile;
+  if (stale) {
+    lines.push(`Not used: ${stale.path} was last written at ${stale.writtenAt}, more than a day before this launch. ${stale.wouldCarry} ${stale.wouldCarry === 1 ? "message" : "messages"} the old occupant took since then ${stale.wouldCarry === 1 ? "was" : "were"} not re-delivered; to re-deliver them (this relaunches the seat again): ${stale.command}`);
+  }
   return lines;
 }
 
@@ -442,6 +448,19 @@ End a message that will never arrive with rig seat cancel-message <seat> <id> --
     .description("End a message that will never arrive. It is not sent, and its seat's queue goes on.")
     .action(async (seat: string, id: string, opts: { reason: string }) => {
       await guardRequest("POST", `/api/transport/cancel-message/${encodeURIComponent(seat)}/${encodeURIComponent(id)}`, { reason: opts.reason });
+    });
+  // workspaces-ulss: a failed fresh launch can leave dozens of re-deliveries queued ahead of a seat's current work.
+  cmd.command("cancel-redeliveries").argument("<seat>").requiredOption("--reason <text>")
+    .description("End every open re-delivery a relaunch queued for a seat. Original messages are not touched.")
+    .addHelpText("after", `
+<seat> is the exact session name, as rig seat queued lists it. A re-delivery is a message a fresh launch handed
+from the seat's stopped occupant to the new one (rig seat queued marks it [re-delivery of <id>]). Each one ended
+records who ended it and the reason. Allowed from a plain shell, from the operator seat, and from any seat of the
+destination seat's own rig. One re-delivery: rig seat cancel-message <seat> <id> --reason <text>, which a seat of
+the destination's rig may also use on a re-delivery.
+`)
+    .action(async (seat: string, opts: { reason: string }) => {
+      await guardRequest("POST", `/api/transport/cancel-redeliveries/${encodeURIComponent(seat)}`, { reason: opts.reason });
     });
 
   cmd.command("retire-unsettled-send").argument("<seat>").argument("<id>").requiredOption("--reason <text>").option("--json")
@@ -965,7 +984,7 @@ resume/successor launch reads it at call time. Examples:
     .option("--reason <text>", "Audit reason (required when executing, optional with --plan)")
     .option("--plan", "Preview this fresh launch without changing any seat or starting tmux")
     .option("--stop", "Stop the current live managed occupant before launching fresh")
-    .option("--hand-over-since <time>", "Messages the stopped occupant took from this time on (ISO 8601, e.g. 2026-11-15T23:06:06Z) are re-delivered to the fresh one. Used as given, even when the seat's handover file is older. Default: the moment this launch began, or the seat's HANDOVER*.md time when that is earlier; either misses anything taken between your own pre-relaunch check and the launch: pass your check's time")
+    .option("--hand-over-since <time>", "Messages the stopped occupant took from this time on (ISO 8601, e.g. 2026-11-15T23:06:06Z) are re-delivered to the fresh one. Used as given, even when the seat's handover file is older. Default: the moment this launch began, or the seat's HANDOVER*.md time when that is earlier and less than a day before it; either misses anything taken between your own pre-relaunch check and the launch: pass your check's time")
     .option("--despite <check>", "Launch even though this relaunch check is held: lease (the seat's work holds a lease, see rig seat lease) or children (the seat's agent is still running processes other than MCP servers, language servers and caffeinate). Repeat for both; the --reason is recorded", (value: string, previous: string[]) => [...previous, value], [] as string[])
     .option("--startup-from <source>", "spec (default): re-read the rig's spec as it is now; snapshot:<snapshot-id>: replay that snapshot's copy of the seat's startup files (checked before anything is stopped); stored: replay the startup files saved by the seat's last successful launch")
     .option("--operator <address>", "Operator recorded on the audit event")
@@ -998,10 +1017,11 @@ under the seat's agent other than MCP servers, language servers and caffeinate. 
 refuses the launch, naming each holder or process, until it finishes or you pass
 --despite lease / --despite children. A check that cannot be read only warns.
 The seat's newest HANDOVER*.md (in its folder) is when its old occupant last wrote down
-what it knew. Without --hand-over-since, when it is earlier than the launch, messages
-taken from then on are handed over too. With --hand-over-since, that time is used as
-given and the output names the file it did not use. Either way the fresh occupant is
-told the file's path.
+what it knew. Without --hand-over-since, when it is earlier than the launch and less than
+a day before it, messages taken from then on are handed over too; an older one is not
+used, and the output says how many messages it would have handed over and the command
+that does. With --hand-over-since, that time is used as given and the output names the
+file it did not use. Either way the fresh occupant is told the file's path.
 Preview is a read-only snapshot, not a reservation or a native readiness check.
 A successful preview exits 0; inspect launchable to decide whether launch is allowed.
 Unreadable tmux produces complete:false and unknown eligibility unless already blocked.

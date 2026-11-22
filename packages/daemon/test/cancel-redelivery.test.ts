@@ -1,0 +1,181 @@
+import Database from "better-sqlite3";
+import { describe, expect, it } from "vitest";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { MessageStore, carryIdOf } from "../src/domain/seat-messaging/message-store.js";
+import { messageId } from "../src/domain/seat-messaging/ports.js";
+import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { createApp } from "../src/server.js";
+import { createTestApp } from "./helpers/test-app.js";
+import { UNATTRIBUTED_OPERATOR } from "../src/routes/transport.js";
+import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import type { SettingsFile } from "../src/domain/user-settings/settings-file.js";
+
+/** config.json in memory, naming the operator seat when one is given: the one setting these routes read. */
+function settingsWith(operatorSeat: string): SettingsStore {
+  const content = operatorSeat ? JSON.stringify({ workspace: { operatorSeatName: operatorSeat } }) : null;
+  const file: SettingsFile = {
+    path: "/mem/.openrig/config.json",
+    read: () => (content === null ? { ok: false, problem: "missing", message: "no config.json" } : { ok: true, content }),
+    exists: () => content !== null,
+    write: () => { throw new Error("these rows never write settings"); },
+    remove: () => undefined,
+  };
+  return new SettingsStore(file, "/mem");
+}
+
+/**
+ * workspaces-ulss: a failed fresh launch left 61 re-deliveries queued ahead of a seat's current work, and the rig's CoS could not end them:
+ * a re-delivery keeps its original sender, and cancel-message let only that sender or the host's one operator seat close a message
+ * (exec-cos@eztrack, stu, 2026-11-21). Decision (CoS 2026-11-22, B): a re-delivery, and only a re-delivery, may also be ended by any seat
+ * of the destination seat's own rig, recorded by name with its reason; and one verb ends a seat's open re-deliveries together.
+ *
+ * The real server (createApp) with its real transport routes, over a database with two rigs: `test` (the destination worker@test and its
+ * sibling) and `other` (stranger@other).
+ */
+function fixture(operatorSeat = "") {
+  const db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
+  db.exec(`INSERT INTO rigs(id,name) VALUES ('rig','test'),('rig2','other');
+    INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker'),('b','rig','sibling'),('c','rig2','stranger');
+    INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1'),('bb','b','sibling@test','%2'),('bc','c','stranger@other','%3');
+    INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh'),('gb','b',1,'g2','fresh'),('gc','c',1,'g3','fresh');
+    INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running'),('sc','c','stranger@other','running');`);
+  const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+  const tmux = new TmuxAdapter(async () => "");
+  tmux.deliveryGuard = guard;
+  const outbox = new OutboxHandler(db);
+  const setup = createTestApp(db, { tmux });
+  const app = createApp({ ...setup, outboxHandler: outbox, settingsStore: settingsWith(operatorSeat) });
+  const store = new MessageStore(db);
+  const send = (path: string, session: string | null, body?: unknown) => app.request(path, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}) },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+  /** An original the seat's old occupant took, and the re-delivery a relaunch made of it, as MessageStore.handOverFromRetiringOccupant does. */
+  const taken = (original: string, seat = "worker@test", sender = "lead@test"): string => {
+    store.accept({ id: messageId(original), seat, sender, body: `body ${original}` });
+    db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered', gate_recorded_at = '2026-11-17T22:00:00.000Z' WHERE outbox_id = ?").run(original);
+    const carry = carryIdOf(original, "abcd1234");
+    store.accept({ id: carry, seat, sender, body: `[re-delivery] body ${original}` });
+    return carry;
+  };
+  const open = (id: string, seat = "worker@test", sender = "lead@test") => { store.accept({ id: messageId(id), seat, sender, body: `body ${id}` }); return id; };
+  const row = (id: string) => db.prepare("SELECT message_state AS state, retired_by AS by, retirement_reason AS why FROM outbox_entries WHERE outbox_id = ?").get(id) as { state: string; by: string | null; why: string | null };
+  return { db, send, taken, open, row };
+}
+type Fixture = ReturnType<typeof fixture>;
+
+const cancelOne = (f: Fixture, id: string, session: string | null) =>
+  f.send(`/api/transport/cancel-message/${encodeURIComponent("worker@test")}/${encodeURIComponent(id)}`, session, { reason: "stale re-delivery" });
+const cancelAll = (f: Fixture, session: string | null, body: unknown = { reason: "stale re-deliveries after a failed launch" }) =>
+  f.send(`/api/transport/cancel-redeliveries/${encodeURIComponent("worker@test")}`, session, body);
+
+describe("workspaces-ulss: cancel-message lets the destination seat's own rig end a re-delivery, and only a re-delivery", () => {
+  it("a seat of the destination's rig ends a re-delivery it did not send, and is recorded by name with its reason", async () => {
+    const f = fixture(); const carry = f.taken("m1");
+    expect((await cancelOne(f, carry, "sibling@test")).status).toBe(200);
+    expect(f.row(carry)).toEqual({ state: "undeliverable", by: "sibling@test", why: "stale re-delivery" });
+    expect(f.row("m1").state).toBe("received");                 // the original stays a true record of what the old occupant took
+    f.db.close();
+  });
+
+  it("the same seat may not end an ORIGINAL message it did not send: 403, and the message stays open", async () => {
+    const f = fixture(); f.open("m2");
+    expect((await cancelOne(f, "m2", "sibling@test")).status).toBe(403);
+    expect(f.row("m2")).toMatchObject({ state: "accepted", by: null });
+    f.db.close();
+  });
+
+  it("a seat of another rig may not end the re-delivery: 403", async () => {
+    const f = fixture(); const carry = f.taken("m1");
+    expect((await cancelOne(f, carry, "stranger@other")).status).toBe(403);
+    expect(f.row(carry)).toMatchObject({ state: "accepted", by: null });
+    f.db.close();
+  });
+
+  it("a seat name no session answers is not of the destination's rig: 403", async () => {
+    const f = fixture(); const carry = f.taken("m1");
+    expect((await cancelOne(f, carry, "ghost@test")).status).toBe(403);
+    expect(f.row(carry).state).toBe("accepted");
+    f.db.close();
+  });
+
+  it("an id shaped like a re-delivery whose original is not this seat's is not a re-delivery: 403", async () => {
+    const f = fixture(); f.open("m3", "sibling@test");
+    const lookalike = f.open(carryIdOf("m3", "abcd1234"));    // a caller may mint this id; m3 went to another seat
+    expect((await cancelOne(f, lookalike, "sibling@test")).status).toBe(403);
+    expect(f.row(lookalike).state).toBe("accepted");
+    f.db.close();
+  });
+});
+
+describe("workspaces-ulss: rig seat cancel-redeliveries ends a seat's open re-deliveries together", () => {
+  it("a seat of the destination's rig ends every open re-delivery to it, and nothing else; each is recorded by name with the reason", async () => {
+    const f = fixture();
+    const carries = [f.taken("m1"), f.taken("m2", "worker@test", "exec-cos@test"), f.taken("m3")];
+    f.open("current");                                         // current work: not a re-delivery
+    const elsewhere = f.taken("s1", "sibling@test");           // another seat's re-delivery
+    const res = await cancelAll(f, "sibling@test");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, seat: "worker@test", cancelled: [...carries].sort() });
+    for (const id of carries) expect(f.row(id)).toEqual({ state: "undeliverable", by: "sibling@test", why: "stale re-deliveries after a failed launch" });
+    expect(f.row("current").state).toBe("accepted");
+    expect(f.row(elsewhere).state).toBe("accepted");
+    expect(f.row("m1").state).toBe("received");
+    f.db.close();
+  });
+
+  it("a re-delivery already received is not open: it is left as it is", async () => {
+    const f = fixture(); const done = f.taken("m1"); const pending = f.taken("m2");
+    f.db.prepare("UPDATE outbox_entries SET message_state = 'received', delivery_state = 'delivered' WHERE outbox_id = ?").run(done);
+    expect(await (await cancelAll(f, "sibling@test")).json()).toEqual({ ok: true, seat: "worker@test", cancelled: [pending] });
+    expect(f.row(done).state).toBe("received");
+    f.db.close();
+  });
+
+  it("requires a reason: 400, and nothing changes", async () => {
+    const f = fixture(); const carry = f.taken("m1");
+    expect((await cancelAll(f, "sibling@test", {})).status).toBe(400);
+    expect((await cancelAll(f, "sibling@test", { reason: "  " })).status).toBe(400);
+    expect(f.row(carry).state).toBe("accepted");
+    f.db.close();
+  });
+
+  it("a seat of another rig is refused: 403, and nothing changes", async () => {
+    const f = fixture(); const carry = f.taken("m1");
+    expect((await cancelAll(f, "stranger@other")).status).toBe(403);
+    expect(f.row(carry).state).toBe("accepted");
+    f.db.close();
+  });
+
+  it("the original sender of one re-delivery is not, by that, allowed to end the others: 403", async () => {
+    const f = fixture(); const carry = f.taken("m1", "worker@test", "stranger@other");
+    expect((await cancelAll(f, "stranger@other")).status).toBe(403);
+    expect(f.row(carry).state).toBe("accepted");
+    f.db.close();
+  });
+
+  it("the operator seat is allowed, and recorded by name", async () => {
+    const f = fixture("operator@kernel"); const carry = f.taken("m1");
+    expect((await cancelAll(f, "operator@kernel")).status).toBe(200);
+    expect(f.row(carry)).toMatchObject({ state: "undeliverable", by: "operator@kernel" });
+    f.db.close();
+  });
+
+  it("a plain shell (no seat identity) is the person at the keyboard: allowed, and recorded as such", async () => {
+    const f = fixture(); const carry = f.taken("m1");
+    expect((await cancelAll(f, null)).status).toBe(200);
+    expect(f.row(carry)).toMatchObject({ state: "undeliverable", by: UNATTRIBUTED_OPERATOR });
+    f.db.close();
+  });
+
+  it("no open re-delivery: 200, and the answer says none was cancelled", async () => {
+    const f = fixture(); f.open("current");
+    expect(await (await cancelAll(f, "sibling@test")).json()).toEqual({ ok: true, seat: "worker@test", cancelled: [] });
+    expect(f.row("current").state).toBe("accepted");
+    f.db.close();
+  });
+});

@@ -265,6 +265,21 @@ export class MessageStore {
     return (this.db.prepare("SELECT native_nonce AS nonce FROM outbox_entries WHERE outbox_id = ?").get(id) as { nonce: string | null } | undefined)?.nonce ?? null;
   }
 
+  /** workspaces-ulss: true when `id` is a relaunch's re-delivery to `seat`: a carry id (`carryOriginOf`) whose original went to the same seat.
+   *  A caller can mint an id of the carry shape; one whose original is not this seat's is not taken for a re-delivery. */
+  isRedeliveryTo(id: MessageId, seat: string): boolean {
+    const original = carryOriginOf(id);
+    if (original === null) return false;
+    const rows = this.db.prepare("SELECT outbox_id AS id, destination_session AS seat FROM outbox_entries WHERE outbox_id IN (?, ?)").all(id, original) as Array<{ id: string; seat: string }>;
+    return rows.length === 2 && rows.every((row) => row.seat === seat);
+  }
+
+  /** workspaces-ulss: the open re-deliveries to `seat` (isRedeliveryTo), oldest first. */
+  openRedeliveries(seat: string): MessageId[] {
+    return (this.db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND ${OPEN} ORDER BY rowid`).all(seat) as Array<{ id: string }>)
+      .map((row) => messageId(row.id)).filter((id) => this.isRedeliveryTo(id, seat));
+  }
+
   senderOf(id: MessageId): string | null {
     return (this.db.prepare("SELECT sender_session AS sender FROM outbox_entries WHERE outbox_id = ?").get(id) as { sender: string } | undefined)?.sender ?? null;
   }
@@ -406,13 +421,8 @@ export class MessageStore {
    *   longer reads as arrival, and the next attempt goes to the fresh occupant. Its id and body never change (invariant 2).
    */
   handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver {
-    const sinceMs = Date.parse(sinceIso);
-    if (!Number.isFinite(sinceMs)) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
     return this.db.transaction(() => {
-      const taken = (this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, body, gate_recorded_at AS gateAt, class, audit_pointer AS auditPointer FROM outbox_entries
-          WHERE destination_session = ? AND message_state = 'received' AND gate_recorded_at IS NOT NULL AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
-        .all(seat) as Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }>)
-        .filter((row) => Date.parse(row.gateAt) >= sinceMs);
+      const taken = this.takenSince(seat, sinceIso);
       const carried: Array<RetiringOccupantHandOver["carried"][number]> = [];
       for (const row of taken) {
         const id = carryIdOf(row.id, retiringTag);
@@ -431,6 +441,21 @@ export class MessageStore {
       for (const id of attempted) reissue.run(randomBytes(16).toString("hex"), id);
       return { carried, reissued: attempted };
     })();
+  }
+
+  /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry, without carrying them. SELECT only. */
+  countTakenSince(seat: string, sinceIso: string): number {
+    return this.takenSince(seat, sinceIso).length;
+  }
+
+  /** The one rule for what a hand-over carries: content and nudges the seat's occupant took (its gate recorded them) from `sinceIso` on. */
+  private takenSince(seat: string, sinceIso: string): Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }> {
+    const sinceMs = Date.parse(sinceIso);
+    if (!Number.isFinite(sinceMs)) throw new OutboxHandlerError("invalid_hand_over_since", `The hand-over time "${sinceIso}" is not a time.`);
+    return (this.db.prepare(`SELECT outbox_id AS id, sender_session AS sender, body, gate_recorded_at AS gateAt, class, audit_pointer AS auditPointer FROM outbox_entries
+        WHERE destination_session = ? AND message_state = 'received' AND gate_recorded_at IS NOT NULL AND coalesce(class, 'content') IN ('content', 'nudge') ORDER BY rowid`)
+      .all(seat) as Array<{ id: string; sender: string; body: string; gateAt: string; class: string | null; auditPointer: string | null }>)
+      .filter((row) => Date.parse(row.gateAt) >= sinceMs);
   }
 
   /** What a seat with no pump was delivered from `sinceIso` on: nothing here can carry it, so the launch names it. Content and nudges, SELECT only. */

@@ -16,6 +16,19 @@ import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js
  * the daemon's process lister.
  */
 
+/**
+ * workspaces-ulss: how far back the seat's handover file may reach by itself. A tenure lasts through compaction and a same-session relaunch,
+ * so a handover file can be the retiring occupant's own and still be days old; on stu its window re-delivered four days of messages
+ * (75, 2026-11-21). A file written longer than this before the launch no longer sets the hand-over time unless the operator passes it as
+ * --hand-over-since; the launch names it instead (CoS decision, 2026-11-22).
+ */
+export const HANDOVER_FILE_REACH_MS = 24 * 60 * 60 * 1000;
+
+/** True when a handover file written at `writtenAt` is too old to set the hand-over time of a launch that began at `launchBeganAt`. */
+export function handoverFileBeyondReach(writtenAt: string, launchBeganAt: string): boolean {
+  return Date.parse(launchBeganAt) - Date.parse(writtenAt) > HANDOVER_FILE_REACH_MS;
+}
+
 /** The checks an operator may override, by name. */
 export type RelaunchCheckName = "lease" | "children";
 export const RELAUNCH_CHECK_NAMES: readonly RelaunchCheckName[] = ["lease", "children"];

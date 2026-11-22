@@ -5,6 +5,7 @@ import { requireSenderIdentity, transportSenderSession } from "./require-sender-
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxHandler } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import { MessageStore } from "../domain/seat-messaging/message-store.js";
+import { sameRigSeats } from "../domain/seat-messaging/redelivery-cancel.js";
 import { messageId } from "../domain/seat-messaging/ports.js";
 import { arrivalBody, originOf, type HostDirectory } from "../domain/seat-messaging/reply-path.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
@@ -218,16 +219,40 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (outbox.getById(id)?.destinationSession !== c.req.param("seat")) return c.json({ error: `No message ${id} for ${c.req.param("seat")}` }, 404);
     // Whose close this is. A plain shell has no seat identity: that is the person at the keyboard, the one this verb exists for, and it is
     // recorded as such (as retire-unsettled does). A named seat must be the message's sender or the configured operator seat: any other
-    // seat could otherwise end a message it did not send, with nothing on the row to say who.
+    // seat could otherwise end a message it did not send, with nothing on the row to say who. workspaces-ulss: a relaunch's re-delivery
+    // may also be ended by a seat of the destination's own rig (redelivery-cancel.ts); it is recorded by name, as every close is.
     const store = new MessageStore(outbox.db);
+    const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
-    if (actor !== UNATTRIBUTED_OPERATOR && actor !== store.senderOf(id) && actor !== operatorSeatName(c)) {
-      return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it. Nothing was changed.` }, 403);
+    if (actor !== UNATTRIBUTED_OPERATOR && actor !== store.senderOf(id) && actor !== operatorSeatName(c)
+      && !(store.isRedeliveryTo(id, seat) && sameRigSeats(outbox.db, actor, seat))) {
+      return c.json({ error: `${actor} did not send message ${id} and is not the operator seat; only the sender or the operator may cancel it${store.isRedeliveryTo(id, seat) ? `, or, since it is a re-delivery, a seat of ${seat}'s own rig` : ""}. Nothing was changed.` }, 403);
     }
     // Through the pump when there is one: it also clears the message's text from the seat's spool.
     const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;
     const cancelled = handOff ? handOff.cancel(id, body.reason, actor) : store.cancel(id, body.reason, new Date().toISOString(), actor);
     return cancelled ? c.json({ ok: true, id }) : c.json({ error: `Message ${id} is not open; nothing was changed.` }, 409);
+  });
+
+  // workspaces-ulss: rig seat cancel-redeliveries ends every open re-delivery to a seat, with one reason: a failed launch can leave dozens
+  // queued ahead of the seat's current work. Allowed to a plain shell, the operator seat, and a seat of the destination's own rig; not to a
+  // seat for having sent one of them. Each row records who and why. Originals are never touched.
+  router.post("/cancel-redeliveries/:seat", async (c) => {
+    const outbox = c.get("outboxHandler" as never) as OutboxHandler | undefined;
+    if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
+    const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
+    if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
+    const seat = c.req.param("seat");
+    const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
+    if (actor !== UNATTRIBUTED_OPERATOR && actor !== operatorSeatName(c) && !sameRigSeats(outbox.db, actor, seat)) {
+      return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
+    }
+    const store = new MessageStore(outbox.db);
+    const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;
+    const reason = body.reason;
+    const atIso = new Date().toISOString();
+    const cancelled = store.openRedeliveries(seat).filter((id) => (handOff ? handOff.cancel(id, reason, actor) : store.cancel(id, reason, atIso, actor)));
+    return c.json({ ok: true, seat, cancelled: [...cancelled].sort() });
   });
 
   // The operator's close of an unsettled hc send (rig seat retire-unsettled-send): the person has looked at the seat. Audited with

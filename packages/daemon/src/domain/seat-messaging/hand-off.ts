@@ -40,6 +40,9 @@ export interface MessageHandOff {
    *  goes to the fresh occupant (MessageStore.handOverFromRetiringOccupant). A seat the pump does not serve has nothing here to carry it: its
    *  messages delivered since are named in `notHandedOver`, never dropped in silence. Call it once the old session is gone. */
   handOverFromRetiringOccupant(seat: string, sinceIso: string, retiringTag: string): RetiringOccupantHandOver & { readonly notHandedOver: readonly MessageId[] };
+  /** workspaces-ulss: how many messages a hand-over from `sinceIso` would carry (or, for a seat the pump does not serve, name), with nothing
+   *  changed: what a launch that did not reach that far back tells the operator it left. */
+  countHandOverSince(seat: string, sinceIso: string): number;
 }
 
 export class PumpHandOff implements MessageHandOff {
@@ -93,5 +96,9 @@ export class PumpHandOff implements MessageHandOff {
     // No pass is asked for here: the caller holds the seat's lifecycle lease and the new occupant does not exist yet, so a pass now would judge the
     // rows against the occupant that just ended. They are due at once, and go on the first pass after the launch.
     return { ...this.store.handOverFromRetiringOccupant(seat, sinceIso, retiringTag), notHandedOver: [] };
+  }
+
+  countHandOverSince(seat: string, sinceIso: string): number {
+    return this.takes(seat) ? this.store.countTakenSince(seat, sinceIso) : this.store.deliveredSinceUnpumped(seat, sinceIso).length;
   }
 }

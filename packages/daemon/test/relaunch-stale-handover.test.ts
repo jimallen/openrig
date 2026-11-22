@@ -1,0 +1,234 @@
+// workspaces-ulss: a fresh launch re-delivered 75 messages, four days of them, because the seat's HANDOVER.md had been written early in
+// an occupant's tenure (reported by exec-cos@eztrack, stu, 2026-11-21: "taken since 2026-11-17T21:45:38Z, when
+// .workspaces/build-ux2/HANDOVER.md was last written"; the launch failed and 61 were still queued ahead of current work). A tenure lasts
+// through compaction and a same-session relaunch, so a file from days ago still counts as the retiring occupant's own, and the default
+// hand-over window (the earlier of the launch start and that file, o9o.8) reached back days. Decision (CoS 2026-11-22, A): a handover
+// file written more than a day before the launch no longer widens the window by itself; the launch carries from when it began and names
+// the file, how many messages it would have carried, and the command that carries them.
+//
+// The real SeatLifecycleService.launchFresh runs here with the real MessageStore, MessagePump and PumpHandOff, as
+// relaunch-message-race.test.ts wires them; tmux and the gate are fakes, the seat's folder is a real temporary one.
+import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
+import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import nodePath from "node:path";
+import type Database from "better-sqlite3";
+import { createDb } from "../src/db/connection.js";
+import { migrate } from "../src/db/migrate.js";
+import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
+import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { mockTmuxAdapter } from "./helpers/test-app.js";
+import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
+import { MessageStore, carryOriginOf } from "../src/domain/seat-messaging/message-store.js";
+import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
+import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { messageId, type GateLookup, type LastHop, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
+import type { RelaunchCheckPort } from "../src/domain/relaunch-checks.js";
+
+const SEAT = "build-ux2@ulss-rig";
+const HOUR = 60 * 60_000;
+
+/** A gate as every real one is: a record is of one (id, nonce), written by whichever occupant took the text. */
+class RecordingGate implements SeatGate {
+  readonly version = 3;
+  private readonly records = new Map<string, string>();
+  constructor(private readonly store: MessageStore) {}
+  take(id: string, atIso: string): void { this.records.set(`${id}:${this.store.nonceOf(messageId(id))}`, atIso); }
+  async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
+    const at = this.records.get(`${id}:${this.store.nonceOf(id)}`);
+    return at === undefined ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: at, nonce: this.store.nonceOf(id) } };
+  }
+}
+class RecordingHop implements LastHop {
+  async attempt(_message: SeatMessage): Promise<LastHopResult> { return { kind: "sent" }; }
+}
+
+describe("workspaces-ulss: a handover file written more than a day before a fresh launch does not widen what the launch re-delivers", () => {
+  let db: Database.Database;
+  let service: SeatLifecycleService;
+  let store: MessageStore;
+  let gate: RecordingGate;
+  let pump: MessagePump;
+  let seatDir: string;
+  let launchOk: boolean;
+  let now: number;
+
+  beforeEach(() => {
+    db = createDb();
+    migrate(db, ALL_MIGRATIONS);
+    const rigRepo = new RigRepository(db);
+    const sessionRegistry = new SessionRegistry(db);
+    const eventBus = new EventBus(db);
+    seatDir = fs.mkdtempSync(nodePath.join(fs.realpathSync(os.tmpdir()), "ulss-seat-"));
+    launchOk = false;
+    now = Date.now();
+    const alive = new Set<string>();
+    const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
+      createSession: vi.fn(async (name: string) => { alive.add(name); return { ok: true as const }; }),
+      killSession: vi.fn(async (name: string): Promise<TmuxResult> => { alive.delete(name); return { ok: true }; }),
+      probeSession: vi.fn(async (name: string) => (alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
+      hasSession: vi.fn(async (name: string) => alive.has(name)),
+      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
+      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
+      listWindows: vi.fn(async () => []),
+      listPanes: vi.fn(async (name: string) => (alive.has(name) ? [{ id: "%1", index: 0, cwd: seatDir, width: 80, height: 24, active: true }] : [])),
+      getPanePid: vi.fn(async () => 4242),
+      getPaneCommand: vi.fn(async () => "claude"),
+      sendText: vi.fn(async () => ({ ok: true as const })),
+      sendKeys: vi.fn(async () => ({ ok: true as const })),
+      setSessionOption: vi.fn(async () => ({ ok: true as const })),
+    });
+    const adapter: RuntimeAdapter = {
+      runtime: "claude-code",
+      listInstalled: async () => [],
+      project: async () => ({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: async () => ({ delivered: 0, failed: [] }),
+      launchHarness: async () => (launchOk
+        ? { ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }
+        : { ok: false, error: "the harness did not start" }),
+      checkReady: async () => ({ ready: true }),
+    };
+    const relaunchChecks: RelaunchCheckPort = {
+      leases: () => [],
+      folderFiles: (dir: string) => fs.readdirSync(dir).map((name) => ({ name, modifiedAt: fs.statSync(nodePath.join(dir, name)).mtime.toISOString() })),
+    };
+    service = new SeatLifecycleService({
+      db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
+      listProcesses: async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude", startedAt: "Sat Jan  1 12:00:00 2000" }],
+      nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
+      runtimeAdapters: { "claude-code": adapter },
+      relaunchChecks,
+    });
+    const rig = rigRepo.createRig("ulss-rig");
+    const node = rigRepo.addNode(rig.id, "build.ux2", { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
+    const session = sessionRegistry.registerSession(node.id, SEAT);
+    sessionRegistry.updateStatus(session.id, "running");
+    sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
+    alive.add(SEAT);
+    // The occupant has held the seat for five days: compactions and same-session relaunches keep one tenure.
+    const boot = new Date(now - 5 * 24 * HOUR).toISOString().replace("T", " ").replace(/\.\d+Z$/, "");
+    db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?").run(boot, node.id);
+    db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
+
+    store = new MessageStore(db);
+    gate = new RecordingGate(store);
+    const hop = new RecordingHop();
+    pump = new MessagePump({
+      store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
+      senders: { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) },
+      clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
+    });
+    tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });
+  });
+  afterEach(() => { pump.stop(); db.close(); fs.rmSync(seatDir, { recursive: true, force: true }); });
+
+  const iso = (msAgo: number) => new Date(now - msAgo).toISOString();
+  const writeHandover = (msAgo: number): { path: string; writtenAt: string } => {
+    const path = nodePath.join(seatDir, "HANDOVER.md");
+    fs.writeFileSync(path, "what I knew then\n");
+    fs.utimesSync(path, new Date(now - msAgo), new Date(now - msAgo));
+    return { path, writtenAt: fs.statSync(path).mtime.toISOString() };
+  };
+  /** The occupant took `count` messages, one every `everyMs`, starting `firstMsAgo` before now. */
+  const taken = async (prefix: string, count: number, firstMsAgo: number, everyMs: number, messageClass?: "lifecycle") => {
+    for (let i = 0; i < count; i += 1) {
+      const id = `${prefix}-${i}`;
+      store.accept({ id: messageId(id), seat: SEAT, sender: i % 2 ? "exec-cos@ulss-rig" : "build-impl@ulss-rig", body: `body ${id}`, ...(messageClass ? { messageClass } : {}) });
+      await pump.tick();
+      gate.take(id, iso(firstMsAgo - i * everyMs));
+      await pump.tick();
+    }
+  };
+  const openCarries = () => (db.prepare("SELECT outbox_id AS id FROM outbox_entries WHERE destination_session = ? AND message_state NOT IN ('received', 'undeliverable')")
+    .all(SEAT) as Array<{ id: string }>).filter((row) => carryOriginOf(row.id) !== null).map((row) => carryOriginOf(row.id));
+  const relaunch = (handOverSince?: string) => service.launchFresh({ seatRef: SEAT, fresh: true, stop: true, reason: "ulss", ...(handOverSince ? { handOverSince } : {}) });
+
+  it("the reported case: a HANDOVER.md four days old and a launch that fails re-deliver nothing older than the launch, and name what they left", async () => {
+    const file = writeHandover(4 * 24 * HOUR);
+    await taken("before", 2, 4 * 24 * HOUR + HOUR, 60_000);                 // taken before the file was written: never in its window
+    await taken("m", 75, 4 * 24 * HOUR - 15 * 60_000, 75 * 60_000);         // 75 over the four days since
+    await taken("lc", 1, 2 * HOUR, 0, "lifecycle");                          // lifecycle text is never carried, so never counted
+
+    const launched = await relaunch();
+
+    expect(launched.ok).toBe(false);
+    expect(openCarries()).toEqual([]);
+    expect(launched.handOver).toMatchObject({ sinceSource: "launch_began", carried: [], handoverFile: file.path, handoverFileWrittenAt: file.writtenAt });
+    expect(launched.handOver?.staleHandoverFile).toEqual({
+      path: file.path, writtenAt: file.writtenAt, wouldCarry: 75,
+      command: `rig seat launch 'build.ux2@ulss-rig' --fresh --stop --hand-over-since ${file.writtenAt} --reason "<why>"`,
+    });
+    // `since` is when this launch began, not the file's time.
+    expect(Date.parse(launched.handOver!.since)).toBeGreaterThanOrEqual(now);
+  });
+
+  it("the command it names carries them: run after a launch that succeeded, it re-delivers exactly what the file's window holds", async () => {
+    const file = writeHandover(4 * 24 * HOUR);
+    await taken("before", 2, 4 * 24 * HOUR + HOUR, 60_000);
+    await taken("m", 75, 4 * 24 * HOUR - 15 * 60_000, 75 * 60_000);
+    launchOk = true;
+
+    const first = await relaunch();
+    expect(first.ok && first.handOver).toMatchObject({ sinceSource: "launch_began", carried: [] });
+    expect(first.ok && first.handOver?.staleHandoverFile?.wouldCarry).toBe(75);
+
+    const second = await relaunch(file.writtenAt);
+    expect(second.ok && second.handOver).toMatchObject({ sinceSource: "hand_over_since", since: file.writtenAt });
+    expect(second.ok && second.handOver?.carried.map((c) => c.original).sort()).toEqual(Array.from({ length: 75 }, (_, i) => `m-${i}`).sort());
+    expect(second.ok && second.handOver?.staleHandoverFile).toBeUndefined();
+  });
+
+  it("a handover file written less than a day before the launch still widens the window, as o9o.8 decided", async () => {
+    const file = writeHandover(23 * HOUR);
+    await taken("before", 1, 23 * HOUR + HOUR, 0);
+    await taken("m", 3, 22 * HOUR, HOUR);
+
+    const launched = await relaunch();
+
+    expect(launched.handOver).toMatchObject({ sinceSource: "handover_file", since: file.writtenAt });
+    expect(launched.handOver?.staleHandoverFile).toBeUndefined();
+    expect(launched.handOver?.carried.map((c) => c.original).sort()).toEqual(["m-0", "m-1", "m-2"]);
+    expect(openCarries().sort()).toEqual(["m-0", "m-1", "m-2"]);
+  });
+
+  it("the other side of the day: written 25 hours before, it is named and not used", async () => {
+    const file = writeHandover(25 * HOUR);
+    await taken("m", 3, 24 * HOUR + 30 * 60_000, HOUR);
+
+    const launched = await relaunch();
+
+    expect(launched.handOver).toMatchObject({ sinceSource: "launch_began", carried: [] });
+    expect(launched.handOver?.staleHandoverFile).toMatchObject({ path: file.path, writtenAt: file.writtenAt, wouldCarry: 3 });
+  });
+
+  it("an operator's --hand-over-since four days back is used as given: the operator chose it", async () => {
+    const file = writeHandover(4 * 24 * HOUR);
+    await taken("m", 5, 4 * 24 * HOUR - HOUR, 10 * HOUR);
+
+    const launched = await relaunch(file.writtenAt);
+
+    expect(launched.handOver).toMatchObject({ sinceSource: "hand_over_since", since: file.writtenAt });
+    expect(launched.handOver?.carried).toHaveLength(5);
+    expect(launched.handOver?.staleHandoverFile).toBeUndefined();
+  });
+
+  it("no handover file: nothing named, nothing carried from before the launch", async () => {
+    await taken("m", 5, 4 * 24 * HOUR - HOUR, 10 * HOUR);
+
+    const launched = await relaunch();
+
+    expect(launched.handOver).toMatchObject({ sinceSource: "launch_began", carried: [] });
+    expect(launched.handOver?.staleHandoverFile).toBeUndefined();
+    expect(launched.handOver?.handoverFile).toBeUndefined();
+  });
+});

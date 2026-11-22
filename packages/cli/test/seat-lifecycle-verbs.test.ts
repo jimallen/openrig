@@ -163,6 +163,21 @@ describe("workspaces-o9o.8: seat launch --despite, the handover file, and seat l
     expect(out).toContain("tmux could not start the session");
     expect(out).toContain("taken since 2026-11-17T13:30:00.000Z, --hand-over-since; /seat/HANDOVER.md, last written at 2026-11-15T21:00:45.000Z, was not used): 1 re-delivered, 0 sent again.");
   });
+  // workspaces-ulss: a handover file more than a day before the launch did not set the since-time; the CLI names it, how many messages
+  // its window held that were not carried, and the command that carries them, on a failed launch as on a successful one.
+  it("names a handover file too old to set the since-time, how many it left, and the command that carries them", async () => {
+    const command = `rig seat launch 'dev.impl@fixture' --fresh --stop --hand-over-since 2026-11-17T21:45:38.000Z --reason "<why>"`;
+    const data = { ok: false, code: "startup_failed", message: "the harness did not start",
+      handOver: { since: "2026-11-21T20:00:00.000Z", sinceSource: "launch_began", handoverFile: "/seat/HANDOVER.md", handoverFileWrittenAt: "2026-11-17T21:45:38.000Z",
+        carried: [], reissued: [], notHandedOver: [],
+        staleHandoverFile: { path: "/seat/HANDOVER.md", writtenAt: "2026-11-17T21:45:38.000Z", wouldCarry: 75, command } } };
+    const { logs, errors } = await captureLogs(() => makeCommand(makeDeps({ status: 500, data }, [])).parseAsync([
+      "node", "rig", "seat", "launch", "dev@fixture", "--fresh", "--stop", "--reason", "relaunch",
+    ]).then(() => {}));
+    const out = [...logs, ...errors].join("\n");
+    expect(out).toContain("taken since 2026-11-21T20:00:00.000Z, when this launch began; pass --hand-over-since <your check's time> to reach further back): 0 re-delivered, 0 sent again.");
+    expect(out).toContain(`Not used: /seat/HANDOVER.md was last written at 2026-11-17T21:45:38.000Z, more than a day before this launch. 75 messages the old occupant took since then were not re-delivered; to re-deliver them (this relaunches the seat again): ${command}`);
+  });
   it("a launch refused before anything was stopped prints no handover", async () => {
     const calls: Array<{ path: string; body: unknown }> = [];
     const data = { ok: false, code: "relaunch_check_held", message: "Fresh launch refused before anything was stopped." };

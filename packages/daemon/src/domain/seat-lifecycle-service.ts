@@ -5,7 +5,7 @@ import { validatePiRetainedMemberFields } from "./rigspec-schema.js";
 import { diffRetainedClaudeFields, diffRetainedPiFields, diffSeatIdentity, envNameChanges, specClaudeFields, specRetainedFields, type IdentityFieldDiff, type RetainedFieldDiff, type RetainedFieldName, type RetainedPiFields } from "./seat-spec-apply.js";
 import { MCP_SERVER_NAME, isPrototypeName, unsandboxedServerWarning } from "./codex-mcp-servers.js";
 import type { NativeProcessLister, NativeProcessRow } from "./native-process-lineage.js";
-import { blockingChecks, checkWarnings, describeHeld, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
+import { blockingChecks, checkWarnings, describeHeld, handoverFileBeyondReach, judgeChildren, judgeLeases, retiringOccupantHandover, seatLeaseName, RELAUNCH_CHECK_NAMES, type RelaunchCheckName, type RelaunchCheckPort, type RelaunchChecks, type SeatLeaseRegistry, relaunchCheckSettingsFrom, DEFAULT_RELAUNCH_CHECK_SETTINGS, type RelaunchCheckSettings } from "./relaunch-checks.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
@@ -339,7 +339,7 @@ export type SeatLeaseResult =
 export interface LaunchHandOver {
   since: string;
   /** workspaces-o9o.8/o9o.94: `hand_over_since` whenever the operator passed one; with none, `handover_file` when the seat's newest
-   *  handover file was written before the launch began, else `launch_began`. */
+   *  handover file was written before the launch began and within a day of it (workspaces-ulss), else `launch_began`. */
   sinceSource: "hand_over_since" | "launch_began" | "handover_file";
   /** workspaces-o9o.8: the seat's newest handover file, when there is one. */
   handoverFile?: string;
@@ -353,6 +353,9 @@ export interface LaunchHandOver {
   notHandedOver: string[];
   /** Set when nothing was handed over because the message pump is off. */
   skipped?: string;
+  /** workspaces-ulss: the seat's handover file was written more than a day before this launch (HANDOVER_FILE_REACH_MS), so it did not set
+   *  `since`. `wouldCarry` is how many messages its window holds that this launch did not carry; `command` carries them. */
+  staleHandoverFile?: { path: string; writtenAt: string; wouldCarry: number; command: string };
 }
 
 interface LatestSessionRow {
@@ -1703,7 +1706,8 @@ export class SeatLifecycleService {
     const seatHandover = stoppedOccupant || input.handOverSince !== undefined ? this.retiringOccupantHandover(node.cwd, retiringTenure?.bootAt ?? null, seatSettings.settings) : { file: null };
     const handoverFile = seatHandover.file;
     const handOver = stoppedOccupant || input.handOverSince !== undefined
-      ? this.handOverFromRetiringOccupant(canonicalSessionName, input.handOverSince, launchBeganAt, retiringGeneration, handoverFile)
+      ? this.handOverFromRetiringOccupant(canonicalSessionName, input.handOverSince, launchBeganAt, retiringGeneration, handoverFile,
+        (since) => freshSeatLaunchCommand(seat.logicalId, rigAdviceHandle(this.rigRepo, seat.rigId, seat.rigName), input.startupFrom, { stop: true, handOverSince: since }))
       : undefined;
     const checkWarningList = [...(seatSettings.warning ? [seatSettings.warning] : []), ...(relaunchChecks ? checkWarnings(relaunchChecks) : []), ...(seatHandover.warning ? [seatHandover.warning] : [])];
     const withChecks = relaunchChecks ? { relaunchChecks } : {};
@@ -2050,14 +2054,17 @@ export class SeatLifecycleService {
 
   /** workspaces-o9o.7: hands what the stopped occupant took, or may have taken, to the fresh one (MessageHandOff.handOverFromRetiringOccupant). */
   private handOverFromRetiringOccupant(seat: string, handOverSince: string | undefined, launchBeganAt: string, retiringGeneration: string | null,
-    handoverFile: { path: string; modifiedAt: string } | null): LaunchHandOver {
+    handoverFile: { path: string; modifiedAt: string } | null, relaunchCommand: (handOverSince: string) => string): LaunchHandOver {
     // workspaces-o9o.94: an operator's --hand-over-since wins, earlier or later than anything else: it is the operator's own check
     // time (release 5 on stu: an older HANDOVER.md beat a later --hand-over-since and re-delivered 144 two-day-old messages).
     // With none, the default is the earlier of the seat's handover file and the launch start (workspaces-o9o.8: what the old occupant
     // took after it last wrote its handover is not in that handover, so it goes to the fresh occupant).
+    // workspaces-ulss: a file written more than a day before the launch is named, not used: a tenure can last days, and its window then
+    // re-delivered days of messages.
+    const fileBeyondReach = handoverFile !== null && handOverSince === undefined && handoverFileBeyondReach(handoverFile.modifiedAt, launchBeganAt);
     const defaults: Array<{ at: string; source: LaunchHandOver["sinceSource"] }> = [
       { at: launchBeganAt, source: "launch_began" },
-      ...(handoverFile ? [{ at: handoverFile.modifiedAt, source: "handover_file" as const }] : []),
+      ...(handoverFile && !fileBeyondReach ? [{ at: handoverFile.modifiedAt, source: "handover_file" as const }] : []),
     ];
     const chosen = handOverSince !== undefined
       ? { at: handOverSinceInstant(handOverSince)!, source: "hand_over_since" as const }
@@ -2066,8 +2073,12 @@ export class SeatLifecycleService {
     const base = { since, sinceSource: chosen.source, ...(handoverFile ? { handoverFile: handoverFile.path, handoverFileWrittenAt: handoverFile.modifiedAt } : {}) };
     const handOff = this.tmuxAdapter.messageHandOff;
     if (!handOff) return { ...base, carried: [], reissued: [], notHandedOver: [], skipped: "the message pump is off (transport.message_pump), so nothing here tracks what the old occupant took" };
+    // Counted before the hand-over, which carries only from `since`: the file's window as the old occupant left it.
+    const staleHandoverFile = fileBeyondReach && handoverFile
+      ? { staleHandoverFile: { path: handoverFile.path, writtenAt: handoverFile.modifiedAt, wouldCarry: handOff.countHandOverSince(seat, handoverFile.modifiedAt), command: relaunchCommand(handoverFile.modifiedAt) } }
+      : {};
     const handed = handOff.handOverFromRetiringOccupant(seat, since, (retiringGeneration ?? "unknown").slice(0, 8));
-    return { ...base, carried: handed.carried.map((c) => ({ id: c.id, original: c.original, gateRecordedAt: c.gateRecordedAt })), reissued: [...handed.reissued], notHandedOver: [...handed.notHandedOver] };
+    return { ...base, carried: handed.carried.map((c) => ({ id: c.id, original: c.original, gateRecordedAt: c.gateRecordedAt })), reissued: [...handed.reissued], notHandedOver: [...handed.notHandedOver], ...staleHandoverFile };
   }
 
   /**

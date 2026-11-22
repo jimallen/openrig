@@ -82,10 +82,11 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       sendKeys: vi.fn(async () => ({ ok: true as const })),
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
     });
-    const handOff: Pick<MessageHandOff, "takes" | "accept" | "handOverFromRetiringOccupant" | "holdContentLane"> = {
+    const handOff: Pick<MessageHandOff, "takes" | "accept" | "handOverFromRetiringOccupant" | "holdContentLane" | "countHandOverSince"> = {
       takes: () => true,
       accept: (input) => { accepted.push(input); return { kind: "accepted", id: input.id }; },
       handOverFromRetiringOccupant: () => ({ carried: [], reissued: [], notHandedOver: [] }),
+      countHandOverSince: () => 0,
       holdContentLane: () => () => undefined,
     };
     tmux.messageHandOff = handOff as MessageHandOff;
@@ -128,6 +129,8 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
 
   const relaunch = (extra: { despite?: Array<"lease" | "children">; handOverSince?: string } = {}) =>
     service.launchFresh({ seatRef: SEAT, fresh: true, stop: true, reason: "relaunch checks", ...extra });
+  /** workspaces-ulss: a handover file sets the since-time only when written within a day of the launch, which runs on the real clock. */
+  const hoursAgo = (hours: number): string => new Date(Math.floor(Date.now() / 1000) * 1000 - hours * 3_600_000).toISOString();
   const writeHandover = (name: string, iso: string): string => {
     const path = nodePath.join(seatDir, name);
     fs.writeFileSync(path, "what I knew\n");
@@ -220,12 +223,13 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
 
   // (c) the handover file's time
   it("handover: the newest HANDOVER*.md in the seat's folder sets the since-time when it is earlier than the launch, and is named", async () => {
-    writeHandover("HANDOVER-2026-11-14.md", "2026-11-14T10:00:00.000Z");
-    const newest = writeHandover("HANDOVER-2026-11-16-notes.md", "2026-11-16T09:00:00.000Z");
-    writeHandover("NOTES.md", "2026-11-16T09:30:00.000Z");
+    writeHandover("HANDOVER-older.md", hoursAgo(5));
+    const newestAt = hoursAgo(3);
+    const newest = writeHandover("HANDOVER-newer-notes.md", newestAt);
+    writeHandover("NOTES.md", hoursAgo(2));
     const result = await relaunch();
     expect(result.ok).toBe(true);
-    expect(result.ok && result.handOver).toMatchObject({ since: "2026-11-16T09:00:00.000Z", sinceSource: "handover_file", handoverFile: newest });
+    expect(result.ok && result.handOver).toMatchObject({ since: newestAt, sinceSource: "handover_file", handoverFile: newest });
   });
 
   it("handover: an operator's --hand-over-since earlier than the handover file wins", async () => {
@@ -417,8 +421,8 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   it("o9o.64 SV2: the seat's handover_file names its handover; HANDOVER.md is then not it", async () => {
     const seat = withSeatSpec("        relaunch_checks:\n          handover_file: \"NOTES-*.md\"\n");
     try {
-      writeHandover("HANDOVER.md", "2026-11-16T09:30:00.000Z");
-      const notes = writeHandover("NOTES-tuesday.md", "2026-11-16T09:00:00.000Z");
+      writeHandover("HANDOVER.md", hoursAgo(2));
+      const notes = writeHandover("NOTES-tuesday.md", hoursAgo(3));
       const result = await seat.service.launchFresh({ seatRef: SEAT, fresh: true, stop: true, reason: "relaunch checks", startupFrom: "stored" });
       expect(result.ok && result.handOver).toMatchObject({ sinceSource: "handover_file", handoverFile: notes });
     } finally { seat.cleanup(); }
