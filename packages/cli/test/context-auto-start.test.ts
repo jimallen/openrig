@@ -76,7 +76,7 @@ describe("context add local auto-start", () => {
     const post = vi.fn(async () => ({ status: 200, data: { count: 1, entries: [], errors: [] } }));
     const clientFactory = vi.fn(() => ({ post }) as unknown as DaemonClient);
     const preflightExec = vi.fn(async (cmd: string) => cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : "");
-    const checkPort = vi.fn(async (_host: string, _port: number) => portAvailable);
+    const checkPort = vi.fn<(host: string, port: number) => Promise<boolean>>(() => Promise.resolve(portAvailable));
     const command = () => new Command().exitOverride().addCommand(contextCommand({ lifecycleDeps, clientFactory, preflightExec, checkPort }));
     const add = () => command().parseAsync(["node", "rig", "context", "add", source, "--json"]);
     return { lifecycleDeps, clientFactory, preflightExec, checkPort, post, command, add };
