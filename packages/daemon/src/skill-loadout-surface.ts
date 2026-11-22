@@ -13,7 +13,7 @@ export type { PathJudgeIo } from "./domain/codex-mcp-servers.js";
 export { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
 // workspaces-je62: the file tree's reads and the projection's file port, for the CLI to pass (the domain holds no node default).
 export { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
-export type { CatalogGitReads } from "./domain/skill-catalog-git-judge.js";
+export type { CatalogRepositoryReads } from "./domain/skill-catalog-repository-reads.js";
 
 export type {
   CatalogSkill,

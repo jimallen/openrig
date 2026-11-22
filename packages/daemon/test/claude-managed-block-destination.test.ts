@@ -31,6 +31,8 @@ import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 // #25 — a rig can send Claude Code's OpenRig-managed blocks to CLAUDE.local.md
 // instead of the (often git-tracked) CLAUDE.md. These drive the real
@@ -152,6 +154,7 @@ function wire(db: ReturnType<typeof createDb>, home: string) {
     exists: (p) => fs.existsSync(p),
   };
   const inst = new PodRigInstantiator({
+    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
     fsOps: resolverFs, tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },

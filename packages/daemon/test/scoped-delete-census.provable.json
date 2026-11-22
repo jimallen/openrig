@@ -7,7 +7,6 @@
     "daemon/src/adapters/replace-file.ts": 1,
     "daemon/src/domain/bootstrap-orchestrator.ts": 1,
     "daemon/src/domain/bundle-content-routing.ts": 1,
-    "daemon/src/domain/skill-catalog.ts": 2,
     "daemon/src/routes/bundles.ts": 4
   },
   "test": {
@@ -630,6 +629,7 @@
     "daemon/test/skill-catalog-root-doctor-wiring.test.ts": 1,
     "daemon/test/skill-catalog-root-judged.test.ts": 1,
     "daemon/test/skill-catalog-topology-selection.test.ts": 1,
+    "daemon/test/skill-catalog-tree-reads-adapter.test.ts": 1,
     "daemon/test/skill-discovery.test.ts": 1,
     "daemon/test/skill-library-routes.test.ts": 8,
     "daemon/test/skill-mirror-drift.test.ts": 1,

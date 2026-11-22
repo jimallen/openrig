@@ -15,6 +15,7 @@ import { daemonRuntimeProbe, seatRuntimeProbe } from "../src/adapters/seat-runti
 import { redactPaneText } from "../src/domain/launch-failure-report.js";
 import { DEFAULT_PATH_JUDGE_IO } from "../src/domain/codex-mcp-servers.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -60,7 +61,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     // (without the folder the seat's .profile adds).
     const daemonEnv = { PATH: process.env.PATH, HOME: base! };
     return new HostReadinessService({
-      catalogGitReads: NODE_CATALOG_GIT_READS,
+      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: DEFAULT_PATH_JUDGE_IO, homeDir: base!, startMs: 3000, finishMs: 15000,
       seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: async () => path, daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
@@ -158,7 +159,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
     };
     const daemonEnv = { PATH: process.env.PATH, HOME: root };
     const service = new HostReadinessService({
-      catalogGitReads: NODE_CATALOG_GIT_READS,
+      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       terminal: adapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: DEFAULT_PATH_JUDGE_IO, homeDir: root, startMs: 5000, finishMs: 15000,
       seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: async () => path, daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),

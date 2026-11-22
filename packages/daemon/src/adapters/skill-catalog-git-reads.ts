@@ -1,13 +1,12 @@
-// workspaces-7c2: the node implementation of the catalog git judgement's CatalogGitReads port (domain/skill-catalog-git-judge.ts).
-// It answers as git and the file system do and judges nothing; the anti-corruption translation is here: execFileSync's thrown error
+// workspaces-7c2: the node implementation of the catalog's git port, CatalogRepositoryReads (domain/skill-catalog-repository-reads.ts).
+// It answers as git does and judges nothing; (workspaces-je62: every file-system answer moved to the tree adapter); the anti-corruption translation is here: execFileSync's thrown error
 // becomes a "failed" answer carrying git's stderr and the error's message. The composition root (startup.ts) and the CLI (through
 // skill-loadout-surface.ts) hand it to every caller of the judgement.
 // workspaces-vo33: and the git questions the catalog's reader and its git-ignore planner ask (CatalogRepositoryReads): each is the
 // git command the domain used to run itself, with the same arguments. Git's exit status 1 is the natural "no" of isIgnored and
 // isTracked; every other failure throws.
 import { execFileSync } from "node:child_process";
-import { lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
-import type { CatalogGitReads, GitDirectoryAnswer } from "../domain/skill-catalog-git-judge.js";
+import type { CatalogRepositoryReads, GitDirectoryAnswer } from "../domain/skill-catalog-repository-reads.js";
 
 function gitDirectories(catalogRoot: string): GitDirectoryAnswer {
   try {
@@ -26,7 +25,7 @@ function noOrThrow(err: unknown): false {
   throw err;
 }
 
-export const NODE_CATALOG_GIT_READS: CatalogGitReads = {
+export const NODE_CATALOG_GIT_READS: CatalogRepositoryReads = {
   repositoryRoot: (dir) => {
     try {
       return execFileSync("git", ["-C", dir, "rev-parse", "--show-toplevel"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
@@ -61,8 +60,4 @@ export const NODE_CATALOG_GIT_READS: CatalogGitReads = {
     }
   },
   gitDirectories,
-  realpath: (p) => realpathSync(p),
-  hasEntry: (p) => { try { lstatSync(p); return true; } catch { return false; } },
-  listFolder: (p) => readdirSync(p),
-  readText: (p) => readFileSync(p, "utf8"),
 };

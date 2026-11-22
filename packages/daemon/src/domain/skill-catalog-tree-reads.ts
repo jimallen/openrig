@@ -4,7 +4,7 @@
 // skill folder is refused, a catalog root must be a real directory, a skill is a folder with a SKILL.md.
 //
 // Each answers as the node:fs call it replaced did, errors included: `lstat`, `readEntries` and the two file reads throw what node throws
-// (its `code` kept), `pathExists` is false for anything it cannot reach.
+// (its `code` kept), `pathExists` and `hasEntry` are false for anything they cannot reach.
 
 /** What lstat says about an entry (never following a link). */
 export interface TreeStat {
@@ -22,6 +22,10 @@ export interface TreeDirent {
 }
 
 export interface CatalogTreeReads {
+  /** The real path of `path`, as the file system resolves it. Throws when it cannot. */
+  realpath(path: string): string;
+  /** Whether an entry of any kind (a link, a dangling one included) is at `path`. Never throws. */
+  hasEntry(path: string): boolean;
   /** Whether something is at `path`, FOLLOWING a link: a dangling link, and any path that cannot be reached, are false. */
   pathExists(path: string): boolean;
   /** lstat: the entry itself, never what a link points to. Throws when nothing is there (ENOENT) or the path cannot be reached. */
@@ -29,7 +33,7 @@ export interface CatalogTreeReads {
   /** The entries of a folder, with their types. Throws when it is not a readable folder. */
   readEntries(path: string): TreeDirent[];
   /** A file's text, decoded as UTF-8. Throws when it cannot be read. */
-  readTextFile(path: string): string;
+  readText(path: string): string;
   /** A file's bytes. Throws when it cannot be read. */
   readBytes(path: string): Uint8Array;
 }

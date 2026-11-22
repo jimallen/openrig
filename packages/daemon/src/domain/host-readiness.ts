@@ -9,7 +9,7 @@
 import nodePath from "node:path";
 import { untrustedPathProblem, type PathJudgeIo, type UntrustedRule } from "./codex-mcp-servers.js";
 import type { SpecSourceTrust } from "./recorded-spec-source-judge.js";
-import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, catalogRootVerdict, type CatalogGitReads } from "./skill-catalog.js";
+import { CATALOG_GIT_FIX, CATALOG_ROOT_FIX, catalogGitDirs, catalogGitProblem, catalogRootVerdict, type CatalogRepositoryReads, type CatalogTreeReads } from "./skill-catalog.js";
 
 /** The part of a SpecSourceTrust the readiness check judges: the roots only. It never reads a spec, so it takes no SpecSourceFiles
  *  (workspaces-c2w). */
@@ -292,15 +292,15 @@ export function judgeCatalogRoot(root: string, io: PathJudgeIo, openrigHome?: st
  * group or others, with no link inside. A root that does not exist, or is not in a repository, has no git directory to judge.
  */
 // workspaces-7c2/jda9: `catalogGitReads` is the required outbound port; the composition root passes the node adapter.
-export function judgeCatalogGit(root: string, io: PathJudgeIo, catalogGitReads: CatalogGitReads, openrigHome?: string): HostReadinessRow {
+export function judgeCatalogGit(root: string, io: PathJudgeIo, catalogGitReads: CatalogRepositoryReads, catalogTreeReads: CatalogTreeReads, openrigHome?: string): HostReadinessRow {
   const name = "skill_catalog_git";
   let exists = true;
   try { io.realpath(root); } catch { exists = false; }
   if (!exists) return { name, status: "pass", message: `The managed skill catalog root ${root} does not exist yet, so it has no git directory to judge.` };
-  const dirs = catalogGitDirs(root, catalogGitReads);
+  const dirs = catalogGitDirs(root, catalogGitReads, catalogTreeReads);
   if (dirs.kind === "none") return { name, status: "pass", message: `The managed skill catalog root ${root} is not in a git repository, so it has no git directory to judge (a skill loadout refuses it on that ground).` };
   // An unresolved repository is a problem too (verify-sec2 F2): catalogGitProblem names it, so only a judged repository passes.
-  const problem = catalogGitProblem(root, catalogGitReads, io, openrigHome, dirs);
+  const problem = catalogGitProblem(root, catalogGitReads, catalogTreeReads, io, openrigHome, dirs);
   if (problem || dirs.kind !== "repository") {
     return {
       name,
@@ -365,7 +365,9 @@ export class HostReadinessService {
       /** The path judge's filesystem reads (the startup adapter passes the real ones). */
       pathJudgeIo: PathJudgeIo;
       /** Required outbound port for the catalog git judgement; startup passes the node adapter. */
-      catalogGitReads: CatalogGitReads;
+      catalogGitReads: CatalogRepositoryReads;
+      /** The file tree's reads (workspaces-je62): the judgement looks up the folders above the catalog, and lists the git directory. */
+      catalogTreeReads: CatalogTreeReads;
       homeDir: string;
       /** The one runtime probe (adapters/seat-runtime-probe.ts) on a given seat PATH, and on the daemon's own PATH. */
       seatRuntimeProbeOn: (path: string) => SeatRuntimeProbe;
@@ -394,7 +396,7 @@ export class HostReadinessService {
     rows.push(judgeSpecRoots(this.deps.specSourceTrust, this.deps.pathJudgeIo));
     if (this.deps.catalogRoot) {
       rows.push(judgeCatalogRoot(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.openrigHome));
-      rows.push(judgeCatalogGit(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.catalogGitReads, this.deps.openrigHome));
+      rows.push(judgeCatalogGit(this.deps.catalogRoot(), this.deps.pathJudgeIo, this.deps.catalogGitReads, this.deps.catalogTreeReads, this.deps.openrigHome));
     }
     return { rows };
   }

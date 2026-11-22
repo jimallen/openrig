@@ -1625,6 +1625,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     openrigHome: OPENRIG_HOME,
     pathJudgeIo: DEFAULT_PATH_JUDGE_IO,
     catalogGitReads: NODE_CATALOG_GIT_READS,  // workspaces-7c2
+    catalogTreeReads: NODE_CATALOG_TREE_READS,
     homeDir: daemonHome,
     seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: async () => path }),
     daemonRuntimeProbe: daemonRuntimeProbe(),

@@ -1,35 +1,15 @@
 // workspaces-7c2: the managed skill catalog's git judgement, as a domain core. It decides whether another user could change the
-// catalog's git directory (workspaces-g9q); it reads the world only through two outbound ports: the path judge (PathJudgeIo: lstat,
-// realpath, uid) and CatalogGitReads (what git says the git directory is, and the file system's plain answers). The node
-// implementation of CatalogGitReads is an adapter, src/adapters/skill-catalog-git-reads.ts, handed in by the composition root
-// (startup.ts) and by the CLI. Domain tests drive this core through in-memory fakes of both ports.
+// catalog's git directory (workspaces-g9q); it reads the world only through outbound ports: the path judge (PathJudgeIo: lstat,
+// realpath, uid), CatalogRepositoryReads (what git says the git directory is) and CatalogTreeReads (the file system's plain answers).
+// The node implementations are adapters (src/adapters/skill-catalog-git-reads.ts, skill-catalog-tree-reads.ts), handed in by the
+// composition root (startup.ts) and by the CLI. Domain tests drive this core through in-memory fakes of the ports.
 import nodePath from "node:path";
 import { unprotectedChainProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
+import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 
 export const CATALOG_GIT_FIX = "Remove group and other write access in the catalog's git directory and every folder above it (chmod -R go-w <git directory>),"
   + " keep them owned by you or root, and remove any link inside it; the same for an object store it borrows (objects/info/alternates).";
-
-/** What git answered when asked where the catalog's git directory is (`rev-parse --path-format=absolute --git-dir --git-common-dir`,
- *  run in the catalog root with LC_ALL=C): its standard output, or, when it failed, its standard error and the failure's message. */
-export type GitDirectoryAnswer =
-  | { kind: "answered"; stdout: string }
-  | { kind: "failed"; stderr: string; message: string };
-
-/** The outbound port for the catalog git judgement's reads that are not the path judge's (workspaces-7c2). Each answers as the file
- *  system or git does, with no judgement: a failed read throws. */
-export interface CatalogGitReads extends CatalogRepositoryReads {
-  /** Ask git where the git directory of `catalogRoot` is. `rev-parse` runs no hook and no fsmonitor. */
-  gitDirectories(catalogRoot: string): GitDirectoryAnswer;
-  /** The real path of `p`, as the file system resolves it. */
-  realpath(p: string): string;
-  /** Whether an entry (of any kind, a link included) exists at `p`. */
-  hasEntry(p: string): boolean;
-  /** The names in folder `p`. */
-  listFolder(p: string): string[];
-  /** The text of file `p`, as UTF-8. */
-  readText(p: string): string;
-}
 
 /** Where the catalog's git directory is, as git itself resolves it (a linked worktree's `gitdir:` file, GIT_DIR and the like
  *  included). "none" only when git says the root is not in a repository and no folder from the root up holds a `.git` entry;
@@ -39,23 +19,23 @@ export type CatalogGitDirs =
   | { kind: "none" }
   | { kind: "unresolved"; why: string };
 
-export function catalogGitDirsWith(catalogRoot: string, reads: CatalogGitReads): CatalogGitDirs {
-  const answer = reads.gitDirectories(catalogRoot);
+export function catalogGitDirsWith(catalogRoot: string, git: CatalogRepositoryReads, tree: CatalogTreeReads): CatalogGitDirs {
+  const answer = git.gitDirectories(catalogRoot);
   if (answer.kind === "answered") {
     const [gitDir, commonDir] = answer.stdout.trim().split("\n");
     return gitDir && commonDir ? { kind: "repository", gitDir, commonDir } : { kind: "unresolved", why: "git named no git directory" };
   }
   const stderr = answer.stderr.trim();
-  if (/^fatal: not a git repository\b/m.test(stderr) && !gitEntryAtOrAbove(catalogRoot, reads)) return { kind: "none" };
+  if (/^fatal: not a git repository\b/m.test(stderr) && !gitEntryAtOrAbove(catalogRoot, tree)) return { kind: "none" };
   return { kind: "unresolved", why: stderr.split("\n")[0] || answer.message };
 }
 
 /** Whether the root or a folder above it holds a `.git` entry: then git's "not a git repository" means a repository it cannot read. */
-function gitEntryAtOrAbove(catalogRoot: string, reads: CatalogGitReads): boolean {
+function gitEntryAtOrAbove(catalogRoot: string, tree: CatalogTreeReads): boolean {
   let dir: string;
-  try { dir = reads.realpath(catalogRoot); } catch { return false; }
+  try { dir = tree.realpath(catalogRoot); } catch { return false; }
   for (;;) {
-    if (reads.hasEntry(nodePath.join(dir, ".git"))) return true;
+    if (tree.hasEntry(nodePath.join(dir, ".git"))) return true;
     const up = nodePath.dirname(dir);
     if (up === dir) return false;
     dir = up;
@@ -71,7 +51,7 @@ export function insideRealHome(real: string, openrigHome: string, io: PathJudgeI
 }
 
 /** Every entry under `top`, `top` included: owned by this user or root, nothing writable by group or others, no link. */
-function unprotectedTreeProblem(top: string, what: string, io: PathJudgeIo, reads: CatalogGitReads): string | null {
+function unprotectedTreeProblem(top: string, what: string, io: PathJudgeIo, tree: CatalogTreeReads): string | null {
   const uid = io.uid();
   if (uid === undefined) return null;
   const pending = [top];
@@ -84,7 +64,7 @@ function unprotectedTreeProblem(top: string, what: string, io: PathJudgeIo, read
     if ((st.mode & 0o022) !== 0) return `${what} ${top} is not protected: ${p} is writable by group or others`;
     if (st.isDirectory()) {
       let names: string[];
-      try { names = reads.listFolder(p); } catch { return `${what} ${top}: ${p} cannot be listed`; }
+      try { names = tree.readEntries(p).map((entry) => entry.name); } catch { return `${what} ${top}: ${p} cannot be listed`; }
       for (const name of names) pending.push(nodePath.join(p, name));
     }
   }
@@ -92,9 +72,9 @@ function unprotectedTreeProblem(top: string, what: string, io: PathJudgeIo, read
 }
 
 /** The object stores an object folder borrows: its info/alternates lines (absolute, or relative to the object folder). */
-function alternatesOf(objects: string, reads: CatalogGitReads): string[] {
+function alternatesOf(objects: string, tree: CatalogTreeReads): string[] {
   let text: string;
-  try { text = reads.readText(nodePath.join(objects, "info", "alternates")); } catch { return []; }
+  try { text = tree.readText(nodePath.join(objects, "info", "alternates")); } catch { return []; }
   return text.split("\n").map((l) => l.trim()).filter((l) => l !== "" && !l.startsWith("#"))
     .map((l) => nodePath.resolve(objects, l.replace(/^"(.*)"$/, "$1")));
 }
@@ -109,8 +89,8 @@ function alternatesOf(objects: string, reads: CatalogGitReads): string[] {
  * repository; the reason otherwise, including when git cannot resolve the repository at all.
  */
 export function catalogGitProblemWith(
-  catalogRoot: string, io: PathJudgeIo, reads: CatalogGitReads, openrigHome?: string,
-  dirs: CatalogGitDirs = catalogGitDirsWith(catalogRoot, reads),
+  catalogRoot: string, io: PathJudgeIo, git: CatalogRepositoryReads, tree: CatalogTreeReads, openrigHome?: string,
+  dirs: CatalogGitDirs = catalogGitDirsWith(catalogRoot, git, tree),
 ): string | null {
   if (dirs.kind === "none") return null;
   if (dirs.kind === "unresolved") return `the managed skill catalog root ${catalogRoot} is in a git repository git could not resolve (${dirs.why}), so it cannot be judged`;
@@ -136,11 +116,11 @@ export function catalogGitProblemWith(
     if (judged.has(real)) continue;
     judged.add(real);
     if (!exempt) {
-      const inside = unprotectedTreeProblem(dir, what, io, reads);
+      const inside = unprotectedTreeProblem(dir, what, io, tree);
       if (inside) return inside;
     }
     // verify-sec2 F3: the home exemption covers only folders inside the home; the stores an exempt folder borrows are each judged.
-    for (const lent of alternatesOf(objects, reads)) queue.push([lent, "an object store the managed skill catalog's repository borrows (objects/info/alternates)", lent, true]);
+    for (const lent of alternatesOf(objects, tree)) queue.push([lent, "an object store the managed skill catalog's repository borrows (objects/info/alternates)", lent, true]);
   }
   return null;
 }

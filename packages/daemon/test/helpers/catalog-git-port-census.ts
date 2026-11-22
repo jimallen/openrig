@@ -1,4 +1,4 @@
-// workspaces-7c2: the census that keeps production on the catalog git judgement's port (CatalogGitReads). Threat line (CoS, per
+// workspaces-7c2: the census that keeps production on the catalog git judgement's port (CatalogRepositoryReads). Threat line (CoS, per
 // verify-sec's review): ordinary code that forgets or loses the port is in scope (a missing property, a comment in its place, an
 // alias, a spread that does not carry it); deliberate evasion of the census is not. So it reads the syntax tree, never text:
 // - every reference to a guarded function or class must be a direct call (or `new`), a declaration, an import or export, or a type;
@@ -11,7 +11,6 @@
 // A port reference is NODE_CATALOG_GIT_READS, a variable or parameter named catalogGitReads, or a property access ending in
 // .catalogGitReads.
 import ts from "typescript";
-import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
 
 type Carry = { at: number; shape: "object" | "positional"; construction?: boolean; adapterByName?: boolean };
 
@@ -127,7 +126,7 @@ export function portCensus(files: Array<{ name: string; text: string }>): Census
             const obj = ts.isObjectLiteralExpression(lit) ? lit : undefined;
             if (!obj) violations.push({ ...site, why: `argument ${spec.at} is not an object literal written in the call` });
             else if (!carriedBy(obj, { funnel: !spec.construction, adapterByName: spec.adapterByName === true })) {
-              violations.push({ ...site, why: spec.adapterByName ? "no catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS property" : "no catalogGitReads property, forwarding spread or catalogJudge() funnel" });
+              violations.push({ ...site, why: spec.adapterByName ? "no catalogGitReads: NODE_CATALOG_GIT_READS property" : "no catalogGitReads property, forwarding spread or catalogJudge() funnel" });
             }
           }
         }
@@ -159,7 +158,7 @@ export function funnelCarries(text: string): boolean {
   return ok;
 }
 
-/** workspaces-jda9: one declaration of the port: a property or a parameter whose type is CatalogGitReads, where it is declared
+/** workspaces-jda9: one declaration of the port: a property or a parameter whose type is CatalogRepositoryReads, where it is declared
  *  (the nearest named interface, function, class or method) and whether it may be left out (a `?`, or a default value). */
 export interface PortDeclaration { file: string; line: number; kind: "property" | "param"; in: string; optional: boolean }
 
@@ -173,14 +172,14 @@ export function portDeclarations(sources: ReadonlyArray<{ name: string; text: st
     return "(file)";
   };
   for (const { name, text } of sources) {
-    if (!/catalogGitReads|CatalogGitReads/.test(text)) continue;
+    if (!/catalogGitReads|CatalogRepositoryReads/.test(text)) continue;
     const sf = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
     const line = (n: ts.Node) => sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1;
     const visit = (n: ts.Node): void => {
       if (ts.isPropertySignature(n) && n.name.getText(sf) === "catalogGitReads") {
         found.push({ file: name, line: line(n), kind: "property", in: enclosing(n, sf), optional: n.questionToken !== undefined });
       }
-      if (ts.isParameter(n) && /^(reads|catalogGitReads)$/.test(n.name.getText(sf)) && n.type && /CatalogGitReads/.test(n.type.getText(sf))) {
+      if (ts.isParameter(n) && /^(reads|git|catalogGitReads)$/.test(n.name.getText(sf)) && n.type && /CatalogRepositoryReads/.test(n.type.getText(sf))) {
         found.push({ file: name, line: line(n), kind: "param", in: enclosing(n, sf), optional: n.questionToken !== undefined || n.initializer !== undefined });
       }
       ts.forEachChild(n, visit);

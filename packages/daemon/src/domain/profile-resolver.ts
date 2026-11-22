@@ -13,7 +13,7 @@ import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
-import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogGitReads, type SkillLoadout } from "./skill-catalog.js";
+import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogRepositoryReads, type SkillLoadout } from "./skill-catalog.js";
 import { resolvePluginPath } from "./projection-planner.js";
 
 // -- Types --
@@ -83,7 +83,7 @@ export interface ResolutionContext {
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement; production passes the adapter and tests pass an adapter or fake. */
-  catalogGitReads: CatalogGitReads;
+  catalogGitReads: CatalogRepositoryReads;
   /** The file tree's reads (workspaces-je62), a sibling of the git port. */
   catalogTreeReads: CatalogTreeReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
@@ -177,7 +177,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     return { ok: false, errors: [`${refusal.code}: ${refusal.message}`] };
   }
   // workspaces-g9q: and its git directory, which the catalog's reads run git in (an absent root is read by nothing, so has none to judge).
-  const unprotectedCatalogGit = rootVerdict.kind === "absent" ? null : catalogGitProblem(catalogRoot, ctx.catalogGitReads, ctx.catalogPathJudgeIo, ctx.openrigHome);
+  const unprotectedCatalogGit = rootVerdict.kind === "absent" ? null : catalogGitProblem(catalogRoot, ctx.catalogGitReads, ctx.catalogTreeReads, ctx.catalogPathJudgeIo, ctx.openrigHome);
   if (unprotectedCatalogGit) return { ok: false, errors: [`catalog_git_unprotected: ${unprotectedCatalogGit}. ${CATALOG_GIT_FIX}`] };
 
   // 2b. Augment the pool with filesystem-discovered skills. Rig-local

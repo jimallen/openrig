@@ -1,14 +1,15 @@
-// workspaces-7c2: the node adapter of the catalog git judgement's CatalogGitReads port answers as git and the file system do, over
+// workspaces-7c2: the node adapter of the catalog git judgement's CatalogRepositoryReads port answers as git and the file system do, over
 // real temporary repositories. The domain's test-only fallback is the adapter's twin (the domain cannot import an adapter), so the
 // same contract runs against both: if either drifts, its rows fail.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
-import type { CatalogGitReads } from "../src/domain/skill-catalog-git-judge.js";
+import type { CatalogRepositoryReads } from "../src/domain/skill-catalog-repository-reads.js";
 import { catalogGitDirs } from "../src/domain/skill-catalog.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -24,7 +25,7 @@ const git = (cwd: string, ...args: string[]): string =>
 
 /** The adapter, through the core (workspaces-jda9: the test-only fallback it was once compared with is gone). */
 const contracts: Array<[string, (root: string) => ReturnType<typeof catalogGitDirs>]> = [
-  ["the adapter", (root) => catalogGitDirs(root, NODE_CATALOG_GIT_READS)],
+  ["the adapter", (root) => catalogGitDirs(root, NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS)],
 ];
 
 describe("the catalog git reads adapter answers as git and the file system do (workspaces-7c2)", () => {
@@ -47,21 +48,6 @@ describe("the catalog git reads adapter answers as git and the file system do (w
     });
   }
 
-  it("each plain read: real path, entry (a dangling link included), listing and text", () => {
-    const root = scratch();
-    const reads: CatalogGitReads = NODE_CATALOG_GIT_READS;
-    mkdirSync(join(root, "d"));
-    writeFileSync(join(root, "d", "f"), "text\n");
-    symlinkSync(join(root, "nowhere"), join(root, "dangling"));
-    symlinkSync(join(root, "d"), join(root, "l"));
-    expect(reads.realpath(join(root, "l"))).toBe(join(root, "d"));
-    expect([reads.hasEntry(join(root, "dangling")), reads.hasEntry(join(root, "d", "f")), reads.hasEntry(join(root, "absent"))]).toEqual([true, true, false]);
-    expect(reads.listFolder(join(root, "d"))).toEqual(["f"]);
-    expect(reads.readText(join(root, "d", "f"))).toBe("text\n");
-    expect(() => reads.readText(join(root, "absent"))).toThrow();
-    expect(() => reads.listFolder(join(root, "absent"))).toThrow();
-  });
-
   it("git's failure is answered, not thrown: its stderr and the error's message", () => {
     const answer = NODE_CATALOG_GIT_READS.gitDirectories(join(scratch(), "missing"));
     expect(answer.kind).toBe("failed");
@@ -75,7 +61,7 @@ describe("the catalog git reads adapter answers as git and the file system do (w
 // workspaces-vo33: the adapter's answers to the repository questions the catalog reader and the git-ignore planner put, over real
 // temporary repositories. The domain's tests of what the answers mean run on an in-memory repository (skill-catalog-repository-reads).
 describe("the repository questions answer as git does (workspaces-vo33)", () => {
-  const reads: CatalogGitReads = NODE_CATALOG_GIT_READS;
+  const reads: CatalogRepositoryReads = NODE_CATALOG_GIT_READS;
   const commit = (repo: string, message: string) => git(repo, "-c", "user.email=vo33@openrig.invalid", "-c", "user.name=vo33", "commit", "-q", "-m", message);
   /** A repository with skills/a/SKILL.md committed. */
   function repoWithSkill(): { repo: string; skill: string } {

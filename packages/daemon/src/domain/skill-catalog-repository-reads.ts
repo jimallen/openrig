@@ -2,12 +2,20 @@
 // projection) put to the git repository the catalog or a seat's folder lives in. The domain owns this port, in its own words; the
 // node adapter (adapters/skill-catalog-git-reads.ts) answers each with the git command the domain used to run itself, and the
 // domain keeps what the answers mean: which folders are dirty, which name a skill had at HEAD, what an ignore entry must cover.
-// CatalogGitReads (skill-catalog-git-judge.ts) extends it, so the one object every caller already passes carries these questions.
+// CatalogRepositoryReads (skill-catalog-git-judge.ts) extends it, so the one object every caller already passes carries these questions.
 //
-// Each answers as git does, with no judgement. A question git cannot answer throws, except where the question has a natural "no":
+// Every question here is git's: it answers none from the file system (those are CatalogTreeReads). Each answers as git does, with no judgement. A question git cannot answer throws, except where the question has a natural "no":
 // no repository (repositoryRoot: null), no such file at that revision (committedText: null), not ignored or not tracked (false).
 
+/** What git answered when asked where the catalog's git directory is (`rev-parse --path-format=absolute --git-dir --git-common-dir`,
+ *  run in the catalog root with LC_ALL=C): its standard output, or, when it failed, its standard error and the failure's message. */
+export type GitDirectoryAnswer =
+  | { kind: "answered"; stdout: string }
+  | { kind: "failed"; stderr: string; message: string };
+
 export interface CatalogRepositoryReads {
+  /** Ask git where the git directory of `catalogRoot` is. `rev-parse` runs no hook and no fsmonitor. */
+  gitDirectories(catalogRoot: string): GitDirectoryAnswer;
   /** The top-level folder of the repository that holds `dir`, as git names it; null when git cannot say (not in a readable repository). */
   repositoryRoot(dir: string): string | null;
   /** The uncommitted and untracked paths under `relativePath` ("." for the whole repository) of the repository at `repoRoot`, in git's

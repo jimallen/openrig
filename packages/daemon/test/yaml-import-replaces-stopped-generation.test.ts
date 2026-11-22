@@ -21,6 +21,8 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const RIG_ROOT = existingRigRoot("my-rig");
 const AGENT_FILE = resolve(RIG_ROOT, "agents/impl/agent.yaml");
@@ -62,6 +64,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     };
   }
   const inst = new PodRigInstantiator({
+    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
     nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
     startupOrchestrator,

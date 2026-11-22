@@ -225,17 +225,17 @@ describe("verify-sec2 review of e944f1a4e: every alias, every git error, every s
     expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }).ok, "control: the store's in-home path as written").toBe(true);
     writeFileSync(alternates, `${alias}\n`);
     refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }), aliasParent);
-    expect(judgeCatalogGit(catalog, open, NODE_CATALOG_GIT_READS, home)).toMatchObject({ status: "fail" });
+    expect(judgeCatalogGit(catalog, open, NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS, home)).toMatchObject({ status: "fail" });
   });
 
   it("F2: a repository git cannot resolve (a malformed .git/config) is refused, never taken for no repository", () => {
     const { catalog, gitDir } = fixture();
     writeFileSync(join(gitDir, "config"), "[core\n\trepositoryformatversion = 0\n");
-    const problem = catalogGitProblem(catalog, NODE_CATALOG_GIT_READS, presented());
+    const problem = catalogGitProblem(catalog, NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS, presented());
     expect(problem).toContain("could not resolve");
     expect(problem).toContain(catalog);
     refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), "could not resolve");
-    const row = judgeCatalogGit(catalog, presented(), NODE_CATALOG_GIT_READS);
+    const row = judgeCatalogGit(catalog, presented(), NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS);
     expect(row).toMatchObject({ name: "skill_catalog_git", status: "fail" });
     expect(row.reason).toContain("could not resolve");
   });
@@ -244,7 +244,7 @@ describe("verify-sec2 review of e944f1a4e: every alias, every git error, every s
     const { catalog, gitDir } = fixture();
     writeFileSync(join(gitDir, "HEAD"), "garbage\n");
     expect(() => git(catalog, "rev-parse", "--git-dir"), "premise: git reports no repository").toThrow(/not a git repository/);
-    expect(catalogGitProblem(catalog, NODE_CATALOG_GIT_READS, presented())).toContain("could not resolve");
+    expect(catalogGitProblem(catalog, NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS, presented())).toContain("could not resolve");
   });
 
   it("F3: a git directory inside the OpenRig home still has its borrowed stores outside the home judged", () => {
@@ -264,7 +264,7 @@ describe("rig doctor's skill_catalog_git row judges the same git directory (work
   it("fails an unprotected git directory, names it, and gives the fix", () => {
     const { catalog, gitDir } = fixture();
     const config = join(gitDir, "config");
-    const row = judgeCatalogGit(catalog, presented({ [config]: { mode: 0o666 } }), NODE_CATALOG_GIT_READS);
+    const row = judgeCatalogGit(catalog, presented({ [config]: { mode: 0o666 } }), NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS);
     expect(row).toMatchObject({ name: "skill_catalog_git", status: "fail" });
     expect(row.message).toContain("catalog_git_unprotected");
     expect(row.reason).toContain(`${config} is writable by group or others`);
@@ -274,7 +274,7 @@ describe("rig doctor's skill_catalog_git row judges the same git directory (work
 
   it("passes a protected git directory, naming it and its common directory", () => {
     const { catalog, gitDir } = fixture();
-    const row = judgeCatalogGit(catalog, presented(), NODE_CATALOG_GIT_READS);
+    const row = judgeCatalogGit(catalog, presented(), NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS);
     expect(row).toMatchObject({ name: "skill_catalog_git", status: "pass" });
     expect(row.message).toContain(gitDir);
   });
@@ -282,10 +282,10 @@ describe("rig doctor's skill_catalog_git row judges the same git directory (work
   it("passes, and says why, a root that does not exist or is not in a repository (there is no git directory to judge)", () => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), "openrig-g9q-")));
     roots.push(root);
-    expect(judgeCatalogGit(join(root, "missing"), presented(), NODE_CATALOG_GIT_READS)).toMatchObject({ status: "pass" });
-    expect(judgeCatalogGit(join(root, "missing"), presented(), NODE_CATALOG_GIT_READS).message).toContain("does not exist yet");
+    expect(judgeCatalogGit(join(root, "missing"), presented(), NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS)).toMatchObject({ status: "pass" });
+    expect(judgeCatalogGit(join(root, "missing"), presented(), NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS).message).toContain("does not exist yet");
     mkdirSync(join(root, "plain"));
-    expect(catalogGitProblem(join(root, "plain"), NODE_CATALOG_GIT_READS, presented())).toBeNull();
-    expect(judgeCatalogGit(join(root, "plain"), presented(), NODE_CATALOG_GIT_READS).message).toContain("is not in a git repository");
+    expect(catalogGitProblem(join(root, "plain"), NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS, presented())).toBeNull();
+    expect(judgeCatalogGit(join(root, "plain"), presented(), NODE_CATALOG_GIT_READS, NODE_CATALOG_TREE_READS).message).toContain("is not in a git repository");
   });
 });

@@ -26,6 +26,8 @@ import type { RuntimeAdapter, ResolvedStartupFile } from "../../src/domain/runti
 import type { TmuxAdapter, TmuxResult } from "../../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
 import { mergeManagedBlock } from "../../src/domain/managed-blocks.js";
+import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -158,6 +160,7 @@ export function createRestoreHarness(): RestoreHarness {
   const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
   const specSourceTrust: SpecSourceTrust = { ...FIXTURE_SPEC_SOURCE_TRUST };
   const inst = new PodRigInstantiator({
+    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust,
     db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
     fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },

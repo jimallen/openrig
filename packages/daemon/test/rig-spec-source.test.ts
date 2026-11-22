@@ -26,6 +26,8 @@ import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -112,6 +114,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
       launchHarness: vi.fn(async () => ({ ok: true })),
     };
     const inst = new PodRigInstantiator({
+    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus,
       nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       startupOrchestrator: new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux }),

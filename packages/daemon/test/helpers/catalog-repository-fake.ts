@@ -1,7 +1,6 @@
 // workspaces-vo33: an in-memory repository for the domain tests of the catalog reader and the git-ignore planner. It answers the
 // CatalogRepositoryReads questions from a description, runs no git and touches no file, and records every question asked (so a row
 // can say which one was put, and with what).
-import type { CatalogGitReads } from "../../src/domain/skill-catalog-git-judge.js";
 import type { CatalogRepositoryReads } from "../../src/domain/skill-catalog-repository-reads.js";
 
 export interface FakeRepository {
@@ -20,7 +19,7 @@ export interface FakeRepository {
   broken?: ReadonlySet<keyof CatalogRepositoryReads>;
 }
 
-export function fakeRepositoryReads(repo: FakeRepository): CatalogRepositoryReads & { asked: string[] } {
+export function fakeRepositoryReads(repo: FakeRepository): Omit<CatalogRepositoryReads, "gitDirectories"> & { asked: string[] } {
   const asked: string[] = [];
   const fails = (method: keyof CatalogRepositoryReads): void => {
     if (repo.broken?.has(method)) throw new Error(`fatal: the fake repository cannot answer ${method}`);
@@ -45,18 +44,9 @@ export function fakeRepositoryReads(repo: FakeRepository): CatalogRepositoryRead
   };
 }
 
-/** The whole CatalogGitReads over a fake repository, for code that takes the one port: the repository's questions are answered from
- *  the description, `realpath` is the identity (the fake's paths are already canonical), and the judgement's own reads (git
- *  directories, entries, listings, text) throw, so a row that reaches them says so instead of passing on invented answers. */
-export function catalogReadsOver(repo: FakeRepository): CatalogGitReads & { asked: string[] } {
+/** The whole git port over a fake repository: the repository's questions are answered from the description; "where is the git
+ *  directory" is not one the reader or the planner asks, so it throws, and a row that reaches it says so. */
+export function catalogReadsOver(repo: FakeRepository): CatalogRepositoryReads & { asked: string[] } {
   const reads = fakeRepositoryReads(repo);
-  const notAsked = (what: string) => (): never => { throw new Error(`the repository fake does not answer ${what}`); };
-  return {
-    ...reads,
-    gitDirectories: notAsked("gitDirectories"),
-    realpath: (p) => p,
-    hasEntry: notAsked("hasEntry"),
-    listFolder: notAsked("listFolder"),
-    readText: notAsked("readText"),
-  };
+  return { ...reads, gitDirectories: () => { throw new Error("the repository fake does not answer gitDirectories"); } };
 }

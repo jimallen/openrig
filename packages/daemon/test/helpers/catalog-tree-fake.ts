@@ -12,7 +12,7 @@ export type FakeNode =
 
 const enoent = (path: string): Error => Object.assign(new Error(`ENOENT: no such file or directory, '${path}'`), { code: "ENOENT" });
 
-export function fakeTree(nodes: Record<string, FakeNode>): CatalogTreeReads & { asked: string[] } {
+export function fakeTree(nodes: Record<string, FakeNode>, realpaths: Record<string, string> = {}): CatalogTreeReads & { asked: string[] } {
   const asked: string[] = [];
   const statOf = (node: FakeNode): TreeStat => ({
     isSymbolicLink: () => node.kind === "link",
@@ -32,6 +32,8 @@ export function fakeTree(nodes: Record<string, FakeNode>): CatalogTreeReads & { 
   };
   return {
     asked,
+    realpath: (path) => { asked.push(`realpath ${path}`); return realpaths[path] ?? path; },
+    hasEntry: (path) => { asked.push(`hasEntry ${path}`); return nodes[path] !== undefined; },
     pathExists: (path) => { asked.push(`pathExists ${path}`); return follow(path) !== undefined; },
     lstat: (path) => { asked.push(`lstat ${path}`); return statOf(nodeAt(path)); },
     readEntries: (path) => {
@@ -42,8 +44,8 @@ export function fakeTree(nodes: Record<string, FakeNode>): CatalogTreeReads & { 
         .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/") && key !== path)
         .map((key): TreeDirent => ({ name: key.slice(prefix.length), isDirectory: () => { const n = nodes[key]!; return n.kind === "dir" || (n.kind === "link" && n.listedAsFolder === true); } }));
     },
-    readTextFile: (path) => {
-      asked.push(`readTextFile ${path}`);
+    readText: (path) => {
+      asked.push(`readText ${path}`);
       const node = follow(path);
       if (node === undefined) throw enoent(path);
       if (node.kind !== "file") throw Object.assign(new Error(`EISDIR: illegal operation on a directory, read '${path}'`), { code: "EISDIR" });

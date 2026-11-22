@@ -17,6 +17,22 @@ function scratch(): string {
 describe("the tree reads answer as node:fs does (workspaces-je62)", () => {
   const tree = NODE_CATALOG_TREE_READS;
 
+  it("realpath resolves a link to the folder it names; a missing path throws", () => {
+    const root = scratch();
+    mkdirSync(join(root, "d"));
+    symlinkSync(join(root, "d"), join(root, "l"));
+    expect(tree.realpath(join(root, "l"))).toBe(join(root, "d"));
+    expect(() => tree.realpath(join(root, "absent"))).toThrow();
+  });
+
+  it("hasEntry sees an entry of any kind, a dangling link included, and is false for a missing name", () => {
+    const root = scratch();
+    mkdirSync(join(root, "d"));
+    writeFileSync(join(root, "d", "f"), "text\n");
+    symlinkSync(join(root, "nowhere"), join(root, "dangling"));
+    expect([tree.hasEntry(join(root, "dangling")), tree.hasEntry(join(root, "d", "f")), tree.hasEntry(join(root, "absent"))]).toEqual([true, true, false]);
+  });
+
   it("pathExists follows a link: a dangling link and a missing name are false, a link to a folder is true", () => {
     const root = scratch();
     mkdirSync(join(root, "d"));
@@ -50,12 +66,12 @@ describe("the tree reads answer as node:fs does (workspaces-je62)", () => {
     expect(() => tree.readEntries(join(root, "absent"))).toThrow();
   });
 
-  it("readTextFile decodes UTF-8 and readBytes returns the bytes; a folder or a missing file throws", () => {
+  it("readText decodes UTF-8 and readBytes returns the bytes; a folder or a missing file throws", () => {
     const root = scratch();
     writeFileSync(join(root, "f"), "héllo\n");
-    expect(tree.readTextFile(join(root, "f"))).toBe("héllo\n");
+    expect(tree.readText(join(root, "f"))).toBe("héllo\n");
     expect(Array.from(tree.readBytes(join(root, "f")))).toEqual(Array.from(Buffer.from("héllo\n")));
-    expect(() => tree.readTextFile(root)).toThrow();
+    expect(() => tree.readText(root)).toThrow();
     expect(() => tree.readBytes(join(root, "absent"))).toThrow();
   });
 });

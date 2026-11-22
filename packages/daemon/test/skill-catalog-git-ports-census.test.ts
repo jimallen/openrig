@@ -1,5 +1,5 @@
 // workspaces-7c2 (CoS ruling A-scoped): production reaches git and the tree for the catalog git judgement only through the
-// CatalogGitReads port, wired with the adapter at startup.ts and in the CLI. Since workspaces-jda9 the port is required by every
+// CatalogRepositoryReads port, wired with the adapter at startup.ts and in the CLI. Since workspaces-jda9 the port is required by every
 // guarded function and context (the type checker enforces it) and the domain has no fallback, so this census keeps what the types
 // cannot: that the composition roots name the adapter, and that no guarded function is aliased away from its direct call. It reads the syntax
 // tree (helpers/catalog-git-port-census.ts): the threat line is ordinary code that forgets or loses the port (a missing property,
@@ -13,7 +13,6 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { funnelCarries, portCensus, portDeclarations } from "./helpers/catalog-git-port-census.js";
-import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const PACKAGES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ROOTS = [path.join(PACKAGES, "daemon", "src"), path.join(PACKAGES, "cli", "src")];
@@ -102,19 +101,19 @@ describe("the port is required wherever the domain declares it (workspaces-jda9)
   });
 
   it("fixtures: a `?`, a default value or an optional parameter is optional; the plain form is required", () => {
-    expect(declares("interface C { catalogGitReads?: CatalogGitReads }")).toEqual(["property of C: optional"]);
-    expect(declares("interface C { catalogGitReads: CatalogGitReads }")).toEqual(["property of C: required"]);
-    expect(declares("function f(root: string, reads: CatalogGitReads = fallback) {}")).toEqual(["param of f: optional"]);
-    expect(declares("function f(root: string, reads?: CatalogGitReads) {}")).toEqual(["param of f: optional"]);
-    expect(declares("function f(root: string, reads: CatalogGitReads) {}")).toEqual(["param of f: required"]);
-    expect(declares("class P { constructor(private deps: { catalogGitReads?: CatalogGitReads }) {} }")).toEqual(["property of P: optional"]);
+    expect(declares("interface C { catalogGitReads?: CatalogRepositoryReads }")).toEqual(["property of C: optional"]);
+    expect(declares("interface C { catalogGitReads: CatalogRepositoryReads }")).toEqual(["property of C: required"]);
+    expect(declares("function f(root: string, reads: CatalogRepositoryReads = fallback) {}")).toEqual(["param of f: optional"]);
+    expect(declares("function f(root: string, reads?: CatalogRepositoryReads) {}")).toEqual(["param of f: optional"]);
+    expect(declares("function f(root: string, reads: CatalogRepositoryReads) {}")).toEqual(["param of f: required"]);
+    expect(declares("class P { constructor(private deps: { catalogGitReads?: CatalogRepositoryReads }) {} }")).toEqual(["property of P: optional"]);
   });
 });
 
 describe("the census reads the syntax tree: one negative fixture per form (verify-sec FAIL at 529d143fe)", () => {
   it("a missing property is a violation; the property with a port reference is not", () => {
     expect(whys("resolveSkillLoadout({ catalogRoot });")).toEqual(["resolveSkillLoadout: no catalogGitReads property, forwarding spread or catalogJudge() funnel"]);
-    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS });")).toEqual([]);
+    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
     expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: input.catalogGitReads });")).toEqual([]);
   });
 
@@ -183,13 +182,13 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
     expect(whys("import { resolveSkillLoadout as load } from \"./x.js\"; load({ catalogRoot });")).toEqual([`resolveSkillLoadout: ${why}`]);
     expect(whys("import { other as resolveSkillLoadout } from \"./x.js\";")).toEqual([`resolveSkillLoadout: ${why}`]);
     expect(whys("export { resolveNodeConfig as resolve } from \"./y.js\";")).toEqual([`resolveNodeConfig: ${why}`]);
-    expect(whys("import { resolveSkillLoadout } from \"./x.js\"; resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS });")).toEqual([]);
+    expect(whys("import { resolveSkillLoadout } from \"./x.js\"; resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
   });
 
   it("the composition root must name the adapter: a forwarded port or the funnel is not enough there", () => {
-    expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS });")).toEqual([]);
+    expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
     expect(whys("new PodRigInstantiator({ db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
     expect(whys("new HostReadinessService({ ...this.catalogJudge() });")).toHaveLength(1);
-    expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS property"]);
+    expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS property"]);
   });
 });

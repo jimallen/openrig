@@ -40,7 +40,7 @@ const core = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catal
 // The production synchronous executor, through the real route.
 const app = new Hono();
 app.use("*", async (c, next) => {
-  c.set("podInstantiator" as never, { resolveSkillsRoot: () => undefined } as never);
+  c.set("podInstantiator" as never, { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) } as never);
   await next();
 });
 app.route("/api/rigs/import", rigspecImportRoutes);
@@ -64,7 +64,7 @@ const db = {};
 const bootstrap = new BootstrapOrchestrator({
   db, bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db }, fsOps,
-  podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined },
+  podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) },
 } as never);
 const bootstrapApp = new Hono();
 bootstrapApp.use("*", async (c, next) => {

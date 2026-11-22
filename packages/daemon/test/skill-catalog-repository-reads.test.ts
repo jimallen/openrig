@@ -1,5 +1,5 @@
 // workspaces-vo33: the managed skill catalog's reader and its git-ignore planner put their git questions to the domain's
-// CatalogRepositoryReads port (carried by CatalogGitReads) instead of running git. These rows drive the domain with an in-memory
+// CatalogRepositoryReads port (carried by CatalogRepositoryReads) instead of running git. These rows drive the domain with an in-memory
 // repository (helpers/catalog-repository-fake.ts): no git, no repository. What the answers MEAN stays the domain's: which folders are
 // dirty, what a skill was named at HEAD, what an ignore entry must cover. The node adapter's answers are checked against real git in
 // skill-catalog-git-reads-adapter.test.ts.
@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { planGitIgnores, readCatalogGitState } from "../src/domain/skill-catalog.js";
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
+import { fakeTree } from "./helpers/catalog-tree-fake.js";
 
 const skillText = (name: string) => `---\nname: ${name}\ndescription: Use when testing the catalog reader.\n---\n\n# ${name}\n`;
 
@@ -18,20 +19,20 @@ describe("the catalog's git state is read through the port (workspaces-vo33)", (
 
   it("a catalog outside any repository is refused, naming the catalog", () => {
     const reads = catalogReadsOver({ root: null });
-    expect(() => readCatalogGitState(ROOT, reads)).toThrow(`managed skill catalog is not inside a readable Git repository: ${ROOT}`);
+    expect(() => readCatalogGitState(ROOT, reads, fakeTree({}))).toThrow(`managed skill catalog is not inside a readable Git repository: ${ROOT}`);
     expect(reads.asked).toEqual([`repositoryRoot ${ROOT}`]);
   });
 
   it("a clean catalog: the revision, no dirty folder, and exactly the questions asked: where, what is dirty (the catalog's own folder), HEAD", () => {
     const reads = catalogReadsOver({ root: "/repo", status: "", head: "abc123" });
-    const state = readCatalogGitState(ROOT, reads);
+    const state = readCatalogGitState(ROOT, reads, fakeTree({}));
     expect([state.revision, [...state.dirtyDirs]]).toEqual(["abc123", []]);
     expect(reads.asked).toEqual([`repositoryRoot ${ROOT}`, "statusPorcelain /repo skills", "headRevision /repo"]);
   });
 
   it("a catalog that is the repository's top asks for the whole repository", () => {
     const reads = catalogReadsOver({ root: "/repo", head: "abc123" });
-    readCatalogGitState("/repo", reads);
+    readCatalogGitState("/repo", reads, fakeTree({}));
     expect(reads.asked).toContain("statusPorcelain /repo .");
   });
 
@@ -40,22 +41,22 @@ describe("the catalog's git state is read through the port (workspaces-vo33)", (
       root: "/repo", head: "h",
       status: " M skills/alpha/SKILL.md\0?? skills/beta/notes/new.txt\0A  skills/gamma/SKILL.md\0 M elsewhere/file\0",
     });
-    expect([...readCatalogGitState(ROOT, reads).dirtyDirs].sort()).toEqual(["alpha", "beta", "gamma"]);
+    expect([...readCatalogGitState(ROOT, reads, fakeTree({})).dirtyDirs].sort()).toEqual(["alpha", "beta", "gamma"]);
   });
 
   it("a rename or copy marks both the new folder and the original, which follows as the next field", () => {
     const reads = catalogReadsOver({ root: "/repo", head: "h", status: "R  skills/new-name/SKILL.md\0skills/old-name/SKILL.md\0C  skills/copy/SKILL.md\0skills/source/SKILL.md\0" });
-    expect([...readCatalogGitState(ROOT, reads).dirtyDirs].sort()).toEqual(["copy", "new-name", "old-name", "source"]);
+    expect([...readCatalogGitState(ROOT, reads, fakeTree({})).dirtyDirs].sort()).toEqual(["copy", "new-name", "old-name", "source"]);
   });
 
   it("uncommitted content directly in the catalog root (catalog.yaml) makes the whole catalog unavailable, naming the file", () => {
     const reads = catalogReadsOver({ root: "/repo", head: "h", status: "?? skills/catalog.yaml\0" });
-    expect(() => readCatalogGitState(ROOT, reads)).toThrow(`managed skill catalog has uncommitted content at ${ROOT}/catalog.yaml; commit or restore it before projection`);
+    expect(() => readCatalogGitState(ROOT, reads, fakeTree({}))).toThrow(`managed skill catalog has uncommitted content at ${ROOT}/catalog.yaml; commit or restore it before projection`);
   });
 
   it("a question git cannot answer is not swallowed: status, and HEAD of a repository with no commit", () => {
-    expect(() => readCatalogGitState(ROOT, catalogReadsOver({ root: "/repo", head: "h", broken: new Set(["statusPorcelain"]) }))).toThrow(/cannot answer statusPorcelain/);
-    expect(() => readCatalogGitState(ROOT, catalogReadsOver({ root: "/repo" }))).toThrow(/unknown revision/);
+    expect(() => readCatalogGitState(ROOT, catalogReadsOver({ root: "/repo", head: "h", broken: new Set(["statusPorcelain"]) }), fakeTree({}))).toThrow(/cannot answer statusPorcelain/);
+    expect(() => readCatalogGitState(ROOT, catalogReadsOver({ root: "/repo" }), fakeTree({}))).toThrow(/unknown revision/);
   });
 
   it("a skill's committed name: the frontmatter name at that revision, null with no committed SKILL.md, empty when it does not parse or is not a bounded name", () => {
@@ -67,14 +68,14 @@ describe("the catalog's git state is read through the port (workspaces-vo33)", (
         "skills/unsafe/SKILL.md": skillText("has/slash"),
       },
     });
-    const { committedName } = readCatalogGitState(ROOT, reads);
+    const { committedName } = readCatalogGitState(ROOT, reads, fakeTree({}));
     expect([committedName("alpha"), committedName("missing"), committedName("garbled"), committedName("unsafe")]).toEqual(["alpha-renamed", null, "", ""]);
     expect(reads.asked).toContain("committedText /repo rev9 skills/alpha/SKILL.md");
   });
 
   it("a catalog at the repository's top reads a skill at <folder>/SKILL.md, with no folder prefix", () => {
     const reads = catalogReadsOver({ root: "/repo", head: "r", committed: { "alpha/SKILL.md": skillText("alpha") } });
-    expect(readCatalogGitState("/repo", reads).committedName("alpha")).toBe("alpha");
+    expect(readCatalogGitState("/repo", reads, fakeTree({})).committedName("alpha")).toBe("alpha");
   });
 });
 

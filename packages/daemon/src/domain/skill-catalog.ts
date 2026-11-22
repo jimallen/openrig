@@ -5,7 +5,8 @@ import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, wri
 import { DEFAULT_PATH_JUDGE_IO, unprotectedChainProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
 import type { CatalogTreeReads, TreeDirent, TreeStat } from "./skill-catalog-tree-reads.js";
-import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs, type CatalogGitReads } from "./skill-catalog-git-judge.js";
+import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
+import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
 const MANIFEST_SCHEMA = "openrig.skill-loadout/v1";
@@ -155,7 +156,7 @@ function isWithin(parent: string, child: string): boolean {
 function readYamlObject(tree: CatalogTreeReads, path: string): Record<string, unknown> {
   let parsed: unknown;
   try {
-    parsed = parseYaml(tree.readTextFile(path));
+    parsed = parseYaml(tree.readText(path));
   } catch (err) {
     throw new Error(`${path} is not valid YAML: ${(err as Error).message}`);
   }
@@ -222,10 +223,10 @@ export function inspectSkillDirectory(tree: CatalogTreeReads, root: string): { d
 /** The catalog's HEAD, and the top-level folders holding uncommitted or untracked content. A skill folder with
  *  such content is skipped by itself; content directly in the catalog root (such as catalog.yaml) still makes the
  *  whole catalog unavailable, because it can change what every skill selection means. */
-export function readCatalogGitState(catalogRoot: string, reads: CatalogGitReads): { revision: string; dirtyDirs: Set<string>; committedName: (dir: string) => string | null } {
+export function readCatalogGitState(catalogRoot: string, reads: CatalogRepositoryReads, tree: CatalogTreeReads): { revision: string; dirtyDirs: Set<string>; committedName: (dir: string) => string | null } {
   const repoRoot = reads.repositoryRoot(catalogRoot);
   if (repoRoot === null) throw new Error(`managed skill catalog is not inside a readable Git repository: ${catalogRoot}`);
-  const rel = nodePath.relative(reads.realpath(repoRoot), reads.realpath(catalogRoot)).split(nodePath.sep).join("/");
+  const rel = nodePath.relative(tree.realpath(repoRoot), tree.realpath(catalogRoot)).split(nodePath.sep).join("/");
   const status = reads.statusPorcelain(repoRoot, rel || ".");
   const dirtyDirs = new Set<string>();
   const fields = status.split("\0");
@@ -256,7 +257,7 @@ export function readCatalogGitState(catalogRoot: string, reads: CatalogGitReads)
   return { revision, dirtyDirs, committedName };
 }
 
-function scanCatalog(catalogRoot: string, reads: CatalogGitReads, tree: CatalogTreeReads): {
+function scanCatalog(catalogRoot: string, reads: CatalogRepositoryReads, tree: CatalogTreeReads): {
   revision: string;
   digest: string;
   skills: Map<string, Omit<CatalogSkill, "selectedBy">>;
@@ -268,7 +269,7 @@ function scanCatalog(catalogRoot: string, reads: CatalogGitReads, tree: CatalogT
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     throw new Error(`managed skill catalog root must be a real directory, not a symlink: ${catalogRoot}`);
   }
-  const { revision, dirtyDirs, committedName } = readCatalogGitState(catalogRoot, reads);
+  const { revision, dirtyDirs, committedName } = readCatalogGitState(catalogRoot, reads, tree);
   const skills = new Map<string, Omit<CatalogSkill, "selectedBy">>();
   const skipped = new Map<string, string>();
   // A folder that is a skill now or at HEAD, with working-tree bytes that are not the committed revision: it is not
@@ -281,7 +282,7 @@ function scanCatalog(catalogRoot: string, reads: CatalogGitReads, tree: CatalogT
     if (committed === null && !tree.pathExists(skillFile)) return;
     const names = [dir, ...(committed ? [committed] : [])];
     try {
-      const parsed = parseSkillFrontmatter(tree.readTextFile(skillFile));
+      const parsed = parseSkillFrontmatter(tree.readText(skillFile));
       if (parsed.ok && SAFE_ID.test(parsed.frontmatter.name)) names.push(parsed.frontmatter.name);
     } catch { /* deleted or unreadable: the folder and committed names still identify it */ }
     for (const name of names) skipped.set(name, sourceDir);
@@ -298,7 +299,7 @@ function scanCatalog(catalogRoot: string, reads: CatalogGitReads, tree: CatalogT
       continue;
     }
     if (!tree.pathExists(skillFile)) continue;
-    const parsed = parseSkillFrontmatter(tree.readTextFile(skillFile));
+    const parsed = parseSkillFrontmatter(tree.readText(skillFile));
     if (!parsed.ok) throw new Error(`${skillFile}: ${parsed.reason}`);
     const id = parsed.frontmatter.name;
     if (!SAFE_ID.test(id)) throw new Error(`${skillFile}: frontmatter name '${id}' is not a bounded skill identity`);
@@ -363,19 +364,21 @@ export function catalogRootRefusal(verdict: Extract<CatalogRootVerdict, { kind: 
 }
 
 // The managed skill catalog's Git judgement is a domain core in skill-catalog-git-judge.ts. Every caller supplies the
-// CatalogGitReads outbound port; the node implementation lives in adapters/skill-catalog-git-reads.ts and is wired at composition roots.
-export { CATALOG_GIT_FIX, type CatalogGitDirs, type CatalogGitReads } from "./skill-catalog-git-judge.js";
+// CatalogRepositoryReads outbound port; the node implementation lives in adapters/skill-catalog-git-reads.ts and is wired at composition roots.
+export { CATALOG_GIT_FIX, type CatalogGitDirs } from "./skill-catalog-git-judge.js";
+export type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
+export type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 
 /** Where the catalog's git directory is, as git itself resolves it (see catalogGitDirsWith). */
-export function catalogGitDirs(catalogRoot: string, reads: CatalogGitReads): CatalogGitDirs {
-  return catalogGitDirsWith(catalogRoot, reads);
+export function catalogGitDirs(catalogRoot: string, git: CatalogRepositoryReads, tree: CatalogTreeReads): CatalogGitDirs {
+  return catalogGitDirsWith(catalogRoot, git, tree);
 }
 
 /** Whether the catalog's git directory could be changed by another user (see catalogGitProblemWith). */
 export function catalogGitProblem(
-  catalogRoot: string, reads: CatalogGitReads, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string, dirs?: CatalogGitDirs,
+  catalogRoot: string, git: CatalogRepositoryReads, tree: CatalogTreeReads, io: PathJudgeIo = DEFAULT_PATH_JUDGE_IO, openrigHome?: string, dirs?: CatalogGitDirs,
 ): string | null {
-  return catalogGitProblemWith(catalogRoot, io, reads, openrigHome, dirs ?? catalogGitDirsWith(catalogRoot, reads));
+  return catalogGitProblemWith(catalogRoot, io, git, tree, openrigHome, dirs ?? catalogGitDirsWith(catalogRoot, git, tree));
 }
 
 export function resolveSkillLoadout(input: {
@@ -394,7 +397,7 @@ export function resolveSkillLoadout(input: {
   /** The git directory judgement a caller already decided for this run (workspaces-g9q; null: protected): honoured, never decided again. */
   gitProblem?: string | null;
   /** The catalog git judgement's outbound reads port; every caller supplies the node adapter or a test fake. */
-  catalogGitReads: CatalogGitReads;
+  catalogGitReads: CatalogRepositoryReads;
   /** The file tree's reads (workspaces-je62): a sibling of the git port, the working tree now against the commit at HEAD. */
   catalogTreeReads: CatalogTreeReads;
 }): ResolveSkillLoadoutResult {
@@ -406,7 +409,7 @@ export function resolveSkillLoadout(input: {
   // workspaces-g9q: nor from a catalog whose git directory another user could change: the reader runs git there. A root decided absent
   // is never read in this run (n31), so it has no git directory to judge.
   const gitUnprotected = absent ? null
-    : input.gitProblem !== undefined ? input.gitProblem : catalogGitProblem(input.catalogRoot, input.catalogGitReads, input.pathJudgeIo, input.openrigHome);
+    : input.gitProblem !== undefined ? input.gitProblem : catalogGitProblem(input.catalogRoot, input.catalogGitReads, input.catalogTreeReads, input.pathJudgeIo, input.openrigHome);
   if (gitUnprotected) {
     return { ok: false, errors: [{ code: "catalog_git_unprotected", message: `${gitUnprotected}. ${CATALOG_GIT_FIX}`, path: input.catalogRoot }] };
   }
@@ -561,7 +564,7 @@ function readPluginSkills(tree: CatalogTreeReads, pluginId: string, pluginRoot: 
     .find((path) => tree.pathExists(path));
   if (manifestPath) {
     try {
-      const parsed: unknown = JSON.parse(tree.readTextFile(manifestPath));
+      const parsed: unknown = JSON.parse(tree.readText(manifestPath));
       if (isRecord(parsed)) manifest = parsed;
     } catch { /* the plugin's own projection reports an unreadable manifest */ }
   }
@@ -582,7 +585,7 @@ function readPluginSkills(tree: CatalogTreeReads, pluginId: string, pluginRoot: 
     const skillFile = nodePath.join(sourceDir, "SKILL.md");
     if (!tree.pathExists(skillFile)) continue;
     try {
-      const parsed = parseSkillFrontmatter(tree.readTextFile(skillFile));
+      const parsed = parseSkillFrontmatter(tree.readText(skillFile));
       if (!parsed.ok) throw new Error(parsed.reason);
       const id = parsed.frontmatter.name;
       if (!SAFE_ID.test(id)) throw new Error(`frontmatter name '${id}' is not a bounded skill identity`);
@@ -896,7 +899,7 @@ function replaceGitIgnoreBlock(original: string, begin: string, end: string, pat
 }
 
 function planGitIgnoreFile(input: {
-  reads: CatalogGitReads;
+  reads: CatalogRepositoryReads;
   tree: CatalogTreeReads;
   repoRoot: string;
   path: string;
@@ -911,7 +914,7 @@ function planGitIgnoreFile(input: {
     throw new Error(`refusing to modify a Git ignore file that is a symbolic link at ${input.path}; replace the link with the file itself`);
   }
   const originalExists = input.tree.pathExists(input.path);
-  const originalContent = originalExists ? input.tree.readTextFile(input.path) : "";
+  const originalContent = originalExists ? input.tree.readText(input.path) : "";
   const hasManagedBlock = originalContent.includes(input.begin) || originalContent.includes(input.end);
   const hasOtherManagedBlock = (["claude-code", "codex"] as const).some((runtime) =>
     originalContent.includes(`# BEGIN OpenRig managed skill loadout ${runtime}`)
@@ -936,7 +939,7 @@ function planGitIgnoreFile(input: {
 
 export function planGitIgnores(input: {
   /** The git questions' port (workspaces-vo33). */
-  catalogGitReads: CatalogGitReads;
+  catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
   cwd: string;
   runtime: SkillRuntime;
@@ -946,8 +949,8 @@ export function planGitIgnores(input: {
 }): GitIgnorePlan[] {
   const repoRoot = input.catalogGitReads.repositoryRoot(input.cwd);
   if (repoRoot === null) return [];
-  const canonicalRepoRoot = input.catalogGitReads.realpath(repoRoot);
-  const canonicalCwd = input.catalogGitReads.realpath(input.cwd);
+  const canonicalRepoRoot = input.catalogTreeReads.realpath(repoRoot);
+  const canonicalCwd = input.catalogTreeReads.realpath(input.cwd);
   const fromCanonicalCwd = (path: string): string => {
     const relative = nodePath.relative(input.cwd, path);
     if (!relative || relative === ".." || relative.startsWith(`..${nodePath.sep}`) || nodePath.isAbsolute(relative)) {
@@ -1024,7 +1027,7 @@ function applyGitIgnore(ops: ProjectionFileOps, plan: GitIgnorePlan): void {
 function restoreGitIgnore(ops: ProjectionFileOps, tree: CatalogTreeReads, plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) {
     if (tree.pathExists(plan.path)) return;
-  } else if (!tree.pathExists(plan.path) || tree.readTextFile(plan.path) !== plan.nextContent) return;
+  } else if (!tree.pathExists(plan.path) || tree.readText(plan.path) !== plan.nextContent) return;
   if (plan.originalExists) writeGitIgnoreWith(ops, plan.path, plan.originalContent);
   else ops.removeQuiet(plan.path);
 }
@@ -1072,7 +1075,7 @@ export function reconcileSkillLoadout(input: {
   /** The projection's file port (workspaces-rbn); required (workspaces-je62): the domain holds no node default. */
   fileOps: ProjectionFileOps;
   /** The git questions the projection's ignore planning asks (workspaces-vo33); required, as the catalog judgement's port is (workspaces-jda9). */
-  catalogGitReads: CatalogGitReads;
+  catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
 }): ReconcileSkillLoadoutResult {
   const ops = input.fileOps;

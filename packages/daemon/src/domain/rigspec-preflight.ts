@@ -138,7 +138,7 @@ import { getOpenRigInstallCwdError, getSeatCwdPresenceError, resolveAuthoredCwd,
 import nodePath from "node:path";
 import { checkCultureFileWith, resolveCultureFileWith } from "./culture-file-guard.js";
 import { mcpServerPlacementProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
-import type { CatalogGitReads } from "./skill-catalog-git-judge.js";
+import type { CatalogRepositoryReads } from "./skill-catalog-repository-reads.js";
 import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./claude-activity-hooks.js";
 import {
@@ -171,7 +171,7 @@ export interface RigPreflightInput {
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
-  catalogGitReads: CatalogGitReads;
+  catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
@@ -206,7 +206,7 @@ export interface PreflightSpecContext {
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
   catalogPathJudgeIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
-  catalogGitReads: CatalogGitReads;
+  catalogGitReads: CatalogRepositoryReads;
   catalogTreeReads: CatalogTreeReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;

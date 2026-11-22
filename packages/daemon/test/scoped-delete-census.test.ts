@@ -274,7 +274,7 @@ const LISTED_SRC: Record<string, { count: number; why: string }> = {
   "daemon/src/domain/bundle-source-resolver.ts|materializePodBundle|nodePath.join(targetRoot, rel)": { count: 1, why: "an explicitly requested stopped-team replacement: each rel comes from walking the extracted bundle (directory entries, no '..'), and every original is copied to a fresh mkdtemp backup before any is removed" },
   "daemon/src/domain/context-packs/context-pack-library-service.ts|ContextPackLibraryService.composeFromFiles|targetDir": { count: 2, why: "the pack directory is created by an exclusive mkdirSync in this call (createdTarget) and removed only when that compose failed or did not index as itself" },
   "daemon/src/domain/context-packs/context-pack-library-service.ts|ContextPackLibraryService.removeByRef|removedPath": { count: 1, why: JIM_WORKSPACE },
-  "daemon/src/domain/skill-catalog.ts|reconcileSkillLoadout|action.target": { count: 1, why: "rollback of this apply: each action.target was written by this call (its original moved to the mkdtemp staging root first) and is restored from that backup" },
+  "daemon/src/domain/skill-catalog.ts|removeTree|path": { count: 1, why: "the projection file port's removeTree (workspaces-je62; the reconcile used to delete here directly): the reconcile hands it only paths this call made: the mkdtemp staging root, and in the rollback each action.target that this call wrote (its original moved to the staging root first and is restored from that backup)" },
   "daemon/src/routes/agent-images.ts|delete(callback)|entry.sourcePath": { count: 1, why: JIM_WORKSPACE },
   "daemon/src/routes/agent-images.ts|post(callback)|entry.sourcePath": { count: 1, why: `${JIM_WORKSPACE} (prune)` },
   // child_process sites whose command word is not a literal, or child_process functions used as values (CoS rulings 1-2, 2026-11-19)
@@ -562,7 +562,7 @@ const SINGLE_SRC: Record<string, number> = {
   "cli/src/lib/scope/mission-composition.ts": 1, "cli/src/lib/scope/slice-claims.ts": 1, "cli/src/node-runtime-gate.ts": 1,
   "daemon/src/adapters/activity-endpoint-file.ts": 1, "daemon/src/adapters/boot-instant-file-store.ts": 1, "daemon/src/adapters/hook-seen-store.ts": 3,
   "daemon/src/adapters/node-shim-files.ts": 1, "daemon/src/adapters/seat-lease-store.ts": 1, "daemon/src/adapters/stub-runner.ts": 1,
-  "daemon/src/domain/builtin-policy-reference.ts": 1, "daemon/src/domain/credential-file.ts": 1, "daemon/src/domain/skill-catalog.ts": 2, // was 3 until workspaces-727 (a9498e7cd) removed one
+  "daemon/src/domain/builtin-policy-reference.ts": 1, "daemon/src/domain/credential-file.ts": 1, // skill-catalog.ts left this list at workspaces-je62: its two forced deletes are the projection file port's removeQuiet (was 3 until workspaces-727 removed one)
   "daemon/src/domain/workspace/project-registration.ts": 1, "daemon/src/routes/hosts.ts": 1,
 };
 
