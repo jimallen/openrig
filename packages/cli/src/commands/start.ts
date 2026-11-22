@@ -157,6 +157,8 @@ export interface StartDeps extends StatusDeps {
   /** Test seam (mirrors upCommand's): inject the preflight exec so auto-start tests
    *  never run real system commands. */
   preflightExec?: (cmd: string) => Promise<string>;
+  /** workspaces-ptem: the daemon-port probe (true = free); default is the real TCP connect. A test injects its own. */
+  checkPort?: (host: string, port: number) => Promise<boolean>;
 }
 
 export function startCommand(depsOverride?: StartDeps): Command {
@@ -205,6 +207,7 @@ Examples:
           const preflight = new SystemPreflight({
             exec: depsOverride?.preflightExec ?? (async (cmd: string) =>
               execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] })),
+            ...(depsOverride?.checkPort ? { checkPort: depsOverride.checkPort } : {}),
             configStore,
             getDaemonStatus: () => getDaemonStatus(deps.lifecycleDeps),
             openrigHome: OPENRIG_DIR,

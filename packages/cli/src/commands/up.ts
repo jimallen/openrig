@@ -88,6 +88,8 @@ export function upCommand(
   depsOverride?: StatusDeps & {
     lifecycleDeps?: LifecycleDeps;
     preflightExec?: (cmd: string) => Promise<string>;
+    /** workspaces-ptem: the daemon-port probe (true = free); default is the real TCP connect. A test injects its own. */
+    checkPort?: (host: string, port: number) => Promise<boolean>;
     /** OPR.0.3.4.2 — injectable [y/N] prompt for the awaiting-decision ASK
      *  (tests drive it; default = readline on stdin, offered on TTY only). */
     promptYesNo?: (question: string) => Promise<boolean>;
@@ -243,7 +245,7 @@ release rather than from the repository.
       if (status.state !== "running") {
         let startOptions: StartOptions;
         try {
-          const prepared = await prepareDaemonAutoStart(deps.lifecycleDeps, depsOverride?.preflightExec);
+          const prepared = await prepareDaemonAutoStart(deps.lifecycleDeps, depsOverride?.preflightExec, depsOverride?.checkPort);
           startOptions = prepared.options;
           const preflightResult = prepared.preflight;
           if (!preflightResult.ready) {

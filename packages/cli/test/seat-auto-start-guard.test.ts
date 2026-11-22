@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
@@ -65,7 +66,10 @@ function stoppedDeps() {
   };
   const clientFactory = vi.fn((baseUrl: string) => new DaemonClient(baseUrl));
   const preflightExec = vi.fn(async (cmd: string) => cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : "");
-  return { lifecycleDeps, clientFactory, preflightExec };
+  // workspaces-ptem: the preflight's port check is a REAL TCP connect to the daemon port, and 42771 is in the kernel's ephemeral range
+  // (32768-60999): a listener that happened to hold it turned these rows into "port in use". The probe is the test's own (as in 6aty).
+  const checkPort = vi.fn<(host: string, port: number) => Promise<boolean>>(() => Promise.resolve(true));
+  return { lifecycleDeps, clientFactory, preflightExec, checkPort };
 }
 
 // One row per call site that reaches startDaemon (census: up.ts, start.ts, context.ts getClient(true) from two context-add paths).
@@ -93,6 +97,22 @@ describe.each(SITES)("%s with the daemon stopped", (_name, run) => {
     const d = stoppedDeps();
     await run(d).catch(() => undefined);
     expect(d.lifecycleDeps.spawn).toHaveBeenCalledTimes(1);
+  });
+  it("a process that really listens on the daemon port does not change the outcome: the probe is the test's own", async () => {
+    const listener = createServer();
+    await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve));
+    try {
+      const address = listener.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      expect(port).toBeGreaterThan(0);
+      vi.stubEnv("OPENRIG_PORT", String(port));
+      const d = stoppedDeps();
+      await run(d).catch(() => undefined);
+      expect(d.checkPort).toHaveBeenCalledWith("127.0.0.1", port);
+      expect(d.lifecycleDeps.spawn).toHaveBeenCalledTimes(1);
+    } finally {
+      await new Promise<void>((resolve) => listener.close(() => resolve()));
+    }
   });
 });
 
