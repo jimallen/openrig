@@ -398,6 +398,8 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         deps.seatIdentityReconciler?.start();
         // OF-286 — tell the rig's Chief of Staff when a Pi or OMP seat starts and stops looping on model errors.
         deps.seatModelErrorLoopNotifier?.start();
+        // workspaces-ja6y — tell the rig's Chief of Staff when a watched seat has been idle with no work (off until configured).
+        deps.idleSeatAlertNotifier?.start();
         startPeriodicSnapshotScheduler(deps);
         // OPR.0.4.6.FS-1 W2 — boot sweep + daily retention tick (bounded,
         // yields between batches; a sweep failure is logged, never fatal).
@@ -445,6 +447,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       ["seat-structural-activity", () => deps.seatStructuralActivityService?.stop()],
       ["seat-identity", () => deps.seatIdentityReconciler?.stop()],
       ["seat-model-error-loop-notice", () => deps.seatModelErrorLoopNotifier?.stop()],
+      ["idle-seat-alert-notice", () => deps.idleSeatAlertNotifier?.stop()],
       ["periodic-snapshot", () => deps.periodicSnapshotScheduler?.stop()],
       ["gateway", () => deps.gatewaySubsystem?.stop()],
       ["wake-ladder", () => wakeLadderScheduler?.stop()],

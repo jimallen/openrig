@@ -135,7 +135,7 @@ import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } f
 import { UpCommandRouter } from "./domain/up-command-router.js";
 import { RigTeardownOrchestrator } from "./domain/rig-teardown.js";
 import { ResumeMetadataRefresher } from "./domain/resume-metadata-refresher.js";
-import { observeClaudePaneStartedAt } from "./domain/native-process-lineage.js";
+import { listNativeProcesses, observeClaudePaneStartedAt } from "./domain/native-process-lineage.js";
 import { TranscriptStore } from "./domain/transcript-store.js";
 import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js";
 import { SessionTransport } from "./domain/session-transport.js";
@@ -1536,6 +1536,21 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     modelErrorLoop: (sessionName, runtime) => (runtime === "omp" ? ompAdapter : piAdapter).modelErrorLoop(sessionName),
     onActivityRecorded: settleQuestionsOnActivity(seatQuestionStore),
   });
+  // workspaces-ja6y: the rig's Chief of Staff is told once when a watched seat has been idle with no work for N minutes (the OF-286 notice path;
+  // started post-bind by index.ts). Off until `idle_alert.minutes` and `idle_alert.seats` are set; both are read fresh each pass.
+  const { IdleSeatAlertNotifier } = await import("./domain/idle-seat-alert-notice.js");
+  const { parseIdleAlertSeats } = await import("./domain/idle-seat-alert.js");
+  const idleSeatAlertNotifier = new IdleSeatAlertNotifier({
+    db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(db),
+    recentActivity: (nodeId) => agentActivityStore.recentRecorded(nodeId),
+    ownedWork: (session) => queueRepoInstance.countOpenFor(session),
+    tmux: tmuxAdapter,
+    listProcesses: () => listNativeProcesses(),
+    config: () => {
+      const settings = openSettingsStore();
+      return { minutes: Number(settings.resolveOne("idle_alert.minutes").value), seatPrefixes: parseIdleAlertSeats(settings.resolveOne("idle_alert.seats").value) };
+    },
+  });
   const seatQuestions = new SeatQuestionService({
     store: seatQuestionStore,
     now: () => new Date(),
@@ -1722,6 +1737,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     seatIdentityReconciler,
     // OF-286: told when a Pi or OMP seat starts and stops looping on model errors; index.ts starts and stops it.
     seatModelErrorLoopNotifier,
+    // workspaces-ja6y: told when a watched seat has been idle with no work for N minutes; index.ts starts and stops it.
+    idleSeatAlertNotifier,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
     // predicate's needs_input signal (synchronous events lookup only).
     psProjectionService: new PsProjectionService({ db, seatActivity: seatActivityService, agentActivity: agentActivityStore }),

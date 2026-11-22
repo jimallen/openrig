@@ -1,0 +1,267 @@
+// workspaces-ja6y: the idle-seat alert end to end, with a REAL QueueRepository, topology, node inventory and AgentActivityStore (the notifier is the
+// OF-286 pattern: injected inventory and queue, a single-flight tick, a queue item from daemon@kernel to the rig's Chief of Staff). What the CoS
+// receives is counted as queue ROWS. Claude Code seats record their own hook vocabulary and Pi seats the hook-named events their runner posts; the
+// process table is built from the shapes MEASURED on this host (a seat's permanent helpers share its terminal group; a background shell is its own
+// session with no controlling terminal).
+
+import { afterEach, describe, expect, it } from "vitest";
+import type Database from "better-sqlite3";
+import { createFullTestDb } from "./helpers/test-app.js";
+import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { QueueCreateInput } from "../src/domain/queue-repository.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { RigRepository } from "../src/domain/rig-repository.js";
+import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { IDLE_SEAT_NOTICE_SOURCE, IdleSeatAlertNotifier, liveStateOf } from "../src/domain/idle-seat-alert-notice.js";
+import { IDLE_SEAT_ALERT_TAG, parseIdleAlertSeats } from "../src/domain/idle-seat-alert.js";
+import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import type { AgentActivity, NodeInventoryEntry } from "../src/domain/types.js";
+
+const T0 = Date.parse("2026-11-22T10:00:00.000Z");
+const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
+const STARTED = "2026-11-21T00:00:00.000Z";
+
+interface Fixture { db: Database.Database; stop: () => void }
+const open: Fixture[] = [];
+afterEach(() => { for (const f of open.splice(0)) f.stop(); });
+
+type Runtime = "claude-code" | "pi";
+interface SeatSpec { logicalId: string; runtime: Runtime; startup?: "ready" | "pending"; running?: boolean }
+
+function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; livenessOf?: (e: NodeInventoryEntry) => AgentActivity | undefined } = {}) {
+  const db = createFullTestDb();
+  open.push({ db, stop: () => db.close() });
+  const rigs = new RigRepository(db);
+  const sessions = new SessionRegistry(db);
+  const eventBus = new EventBus(db);
+  const queue = new QueueRepository(db, eventBus, { validateRig: () => true });
+  const store = new AgentActivityStore({ db, eventBus, now: () => new Date(T0) });
+  const rig = rigs.createRig("openrig");
+  const cos = rigs.addNode(rig.id, "exec.cos", { runtime: "claude-code" });
+  const cosSession = sessions.registerSession(cos.id, "exec-cos@openrig");
+  sessions.updateStatus(cosSession.id, "running");
+  sessions.updateStartupStatus(cosSession.id, "ready", iso(-600));
+  const byLogical = new Map<string, { nodeId: string; sessionName: string; runtime: Runtime; pane: number }>();
+  byLogical.set("exec.cos", { nodeId: cos.id, sessionName: "exec-cos@openrig", runtime: "claude-code", pane: 1000 });
+  seats.forEach((spec, i) => {
+    const node = rigs.addNode(rig.id, spec.logicalId, { runtime: spec.runtime });
+    const sessionName = `${spec.logicalId.replace(".", "-")}@openrig`;
+    const session = sessions.registerSession(node.id, sessionName);
+    if (spec.running !== false) sessions.updateStatus(session.id, "running");
+    sessions.updateStartupStatus(session.id, spec.startup ?? "ready", iso(-600));
+    rigs.addEdge(rig.id, cos.id, node.id, "delegates_to");
+    byLogical.set(spec.logicalId, { nodeId: node.id, sessionName, runtime: spec.runtime, pane: 20_000 * (i + 1) });
+  });
+
+  let clock = T0;
+  const record = (logicalId: string, hookEvent: string, subtype: string | null, minute: number) => {
+    const s = byLogical.get(logicalId)!;
+    const result = store.recordHookEvent({ runtime: s.runtime, sessionName: s.sessionName, hookEvent, subtype, occurredAt: iso(minute) });
+    expect(result.ok, JSON.stringify(result)).toBe(true);
+  };
+  // The measured shapes: the pane's root (a shell) leads the foreground group; Claude and its helpers are in it; a background shell is its own session.
+  const jobs = new Map<string, number>();
+  const table = (): NativeProcessRow[] => {
+    const rows: NativeProcessRow[] = [];
+    for (const [, s] of byLogical) {
+      if (s.runtime !== "claude-code") continue;
+      const g = s.pane;
+      rows.push({ pid: g, ppid: 1, command: "-zsh", executableName: "zsh", pgid: g, tpgid: g, startedAt: STARTED });
+      rows.push({ pid: g + 3, ppid: g, command: "claude --dangerously-skip-permissions", executableName: "claude", pgid: g, tpgid: g, startedAt: STARTED });
+      rows.push({ pid: g + 10, ppid: g + 3, command: "/home/jima/.local/bin/codebase-memory-mcp", pgid: g, tpgid: g, startedAt: STARTED });
+      rows.push({ pid: g + 11, ppid: g + 3, command: "node /home/jima/.local/bin/typescript-language-server --stdio", pgid: g, tpgid: g, startedAt: STARTED });
+      for (let j = 0; j < (jobs.get(s.sessionName) ?? 0); j += 1) {
+        rows.push({ pid: g + 100 + j * 2, ppid: g + 3, command: "/usr/bin/zsh -c source snapshot.sh && eval 'sleep 90'", pgid: g + 100 + j * 2, tpgid: -1, startedAt: STARTED });
+        rows.push({ pid: g + 101 + j * 2, ppid: g + 100 + j * 2, command: "sleep 90", pgid: g + 100 + j * 2, tpgid: -1, startedAt: STARTED });
+      }
+    }
+    return rows;
+  };
+  const config = { minutes: opts.minutes ?? 20, prefixes: opts.prefixes ?? "build.impl,build.ux,verify." };
+  const logs: string[] = [];
+  const panePid = new Map([...byLogical.values()].map((s) => [s.sessionName, s.pane]));
+  const failCreate = { times: 0 };
+  // The test schema may predate the summary column, so what the notifier files is captured at its seam.
+  const created: QueueCreateInput[] = [];
+  const notifier = new IdleSeatAlertNotifier({
+    db,
+    queue: {
+      create: async (input) => { if (failCreate.times > 0) { failCreate.times -= 1; throw new Error("queue unavailable (fixture)"); } created.push(input); return queue.create(input); },
+      getById: (id) => queue.getById(id),
+    },
+    inventory: () => inventoryOfLiveRigs(db).map((e) => ({ ...e, agentActivity: opts.livenessOf ? opts.livenessOf(e) : undefined })),
+    recentActivity: (nodeId) => store.recentRecorded(nodeId),
+    ownedWork: (session) => queue.countOpenFor(session),
+    tmux: { getPanePid: (target) => Promise.resolve(panePid.get(target) ?? null) },
+    listProcesses: () => table(),
+    config: () => ({ minutes: config.minutes, seatPrefixes: parseIdleAlertSeats(config.prefixes) }),
+    now: () => new Date(clock),
+    log: (line) => logs.push(line),
+  });
+  const rows = () => db.prepare("SELECT qitem_id, source_session, destination_session, state, body, tags FROM queue_items WHERE tags LIKE ? ORDER BY ts_created, qitem_id")
+    .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
+  const seatsOf = () => rows().map((r) => r.body.match(/^Seat: (\S+)/m)![1]);
+  const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await notifier.tick(); };
+  return { db, queue, record, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, failCreate, byLogical };
+}
+
+describe("the idle-seat alert, end to end", () => {
+  it("tells the CoS, once, that an idle Claude Code builder has been idle with no work: seat, idle since and minutes in the row", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "UserPromptSubmit", null, 0);
+    w.record("build.impl4", "PreToolUse", "Bash", 1);
+    w.record("build.impl4", "Stop", null, 3);
+    await w.tickAt(10);
+    expect(w.rows()).toEqual([]); // idle 7 min, below the 20
+    await w.tickAt(37);
+    expect(w.logs).toEqual([`[idle-seat-alert] told exec-cos@openrig that build-impl4@openrig has been idle 34 min (since ${iso(3)})`]);
+    const [row, ...rest] = w.rows();
+    expect(rest).toEqual([]);
+    expect(row).toMatchObject({ source_session: IDLE_SEAT_NOTICE_SOURCE, destination_session: "exec-cos@openrig", state: "pending" });
+    expect(w.created).toHaveLength(1);
+    expect(w.created[0]!.summary).toContain("build-impl4@openrig");
+    expect(w.created[0]!.summary).toContain("34 min");
+    expect(w.created[0]!.nudge).toBeUndefined(); // waking, by the create path's default: an idle seat is worth the CoS's attention
+    expect(row!.body).toContain(`Idle since: ${iso(3)}`);
+    expect(row!.body).toContain("34 min");
+    expect(row!.body).toContain("Background jobs: none running.");
+    expect(JSON.parse(row!.tags)).toEqual(expect.arrayContaining([IDLE_SEAT_ALERT_TAG, `idle-seat:build-impl4@openrig:${iso(3)}`, "rig:openrig"]));
+    for (const minute of [38, 60, 200]) await w.tickAt(minute);
+    expect(w.rows()).toHaveLength(1); // once per spell, however many sweeps see it
+  });
+
+  it("tells the CoS the same of a Pi reviewer, from the hook-named events its runner posts", async () => {
+    const w = world([{ logicalId: "verify.qa", runtime: "pi" }]);
+    w.record("verify.qa", "active", "agent_start", 0);
+    w.record("verify.qa", "PreToolUse", "bash", 1);
+    w.record("verify.qa", "PostToolUse", "bash", 2);
+    w.record("verify.qa", "Stop", "agent_end", 5);
+    await w.tickAt(40);
+    const [row] = w.rows();
+    expect(w.rows()).toHaveLength(1);
+    expect(row!.destination_session).toBe("exec-cos@openrig");
+    expect(row!.body).toContain(`Idle since: ${iso(5)}`);
+    // a Pi seat's tool commands were not measured: the row says so rather than claiming none
+    expect(row!.body).toContain("Background jobs: not observed for this seat");
+  });
+
+  it("a settled alert does not come back: the spell was reported, whatever happened to its row", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    await w.tickAt(30);
+    expect(w.rows()).toHaveLength(1);
+    w.db.prepare("UPDATE queue_items SET state = 'done' WHERE tags LIKE ?").run(`%"${IDLE_SEAT_ALERT_TAG}"%`);
+    await w.tickAt(90);
+    expect(w.rows()).toHaveLength(1);
+    expect(w.rows()[0]!.state).toBe("done");
+  });
+
+  it("the seat's next idle spell is a new alert, beside the first", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    await w.tickAt(30);
+    w.record("build.impl4", "UserPromptSubmit", null, 40);
+    w.record("build.impl4", "Stop", null, 50);
+    await w.tickAt(60);
+    expect(w.rows()).toHaveLength(1); // idle only 10 min into its second spell
+    await w.tickAt(75);
+    expect(w.rows()).toHaveLength(2);
+    expect(w.rows().map((r) => r.body.match(/Idle since: (\S+)/)![1])).toEqual([iso(0), iso(50)]);
+  });
+
+  it("a builder waiting on its own background job is not alerted although its Stop hook is hours old; another with none is", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }, { logicalId: "build.impl5", runtime: "claude-code" }]);
+    for (const seat of ["build.impl4", "build.impl5"]) w.record(seat, "Stop", null, 0);
+    w.jobs.set("build-impl4@openrig", 1); // a heavy-run suite in the background
+    await w.tickAt(300);
+    expect(w.seatsOf()).toEqual(["build-impl5@openrig"]);
+    w.jobs.set("build-impl4@openrig", 0); // the suite finishes: the seat is idle again, and its spell began at its Stop
+    await w.tickAt(301);
+    expect(w.seatsOf().sort()).toEqual(["build-impl4@openrig", "build-impl5@openrig"]);
+  });
+
+  it("a seat with queue work addressed to it is not idle", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    await w.queue.create({ sourceSession: "exec-cos@openrig", destinationSession: "build-impl4@openrig", body: "take unit z79g", tags: ["unit"] });
+    await w.tickAt(120);
+    expect(w.rows()).toEqual([]);
+  });
+
+  it("a runner that exited is not an idle seat, and a seat that is not running is not alerted", async () => {
+    const w = world([{ logicalId: "verify.qa", runtime: "pi" }, { logicalId: "build.ux", runtime: "claude-code", running: false }, { logicalId: "build.impl4", runtime: "claude-code", startup: "pending" }]);
+    w.record("verify.qa", "Stop", "agent_end", 0);
+    w.record("verify.qa", "Stop", "pi_exited", 1);
+    w.record("build.ux", "Stop", null, 0);
+    w.record("build.impl4", "Stop", null, 0);
+    await w.tickAt(200);
+    expect(w.rows()).toEqual([]);
+  });
+
+  it("an oracle that says the seat is working beats a stale idle history; one that says nothing does not", async () => {
+    const working = world([{ logicalId: "build.impl4", runtime: "claude-code" }], { livenessOf: () => ({ state: "running", reason: "x", evidenceSource: "runtime_hook", sampledAt: iso(0), evidence: null }) });
+    working.record("build.impl4", "Stop", null, 0);
+    await working.tickAt(120);
+    expect(working.rows()).toEqual([]);
+    const silent = world([{ logicalId: "build.impl4", runtime: "claude-code" }], { livenessOf: () => ({ state: "unknown", reason: "stale", evidenceSource: "runtime_hook", sampledAt: iso(0), evidence: null }) });
+    silent.record("build.impl4", "Stop", null, 0);
+    await silent.tickAt(120);
+    expect(silent.rows()).toHaveLength(1);
+  });
+
+  it("watches the seats the settings name, reads them fresh each pass, and is off at 0 minutes", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }, { logicalId: "verify.qa", runtime: "pi" }], { minutes: 0, prefixes: "build.impl" });
+    w.record("build.impl4", "Stop", null, 0);
+    w.record("verify.qa", "Stop", "agent_end", 0);
+    await w.tickAt(120);
+    expect(w.rows()).toEqual([]); // off
+    w.config.minutes = 20;
+    await w.tickAt(121);
+    expect(w.seatsOf()).toEqual(["build-impl4@openrig"]); // verify.qa is not in the watched prefixes
+    w.config.prefixes = "build.impl,verify.";
+    await w.tickAt(122);
+    expect(w.rows()).toHaveLength(2); // the set is configurable: a rig can watch its reviewers as well
+  });
+
+  it("the CoS is never told about itself", async () => {
+    const w = world([], { prefixes: "exec." });
+    w.record("exec.cos", "Stop", null, 0);
+    await w.tickAt(120);
+    expect(w.rows()).toEqual([]);
+    expect(w.logs.join("\n")).toContain("exec-cos@openrig");
+  });
+
+  it("a queue that failed is tried again on the next pass, and raises the alert once", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    w.failCreate.times = 1;
+    await w.tickAt(30);
+    expect(w.rows()).toEqual([]);
+    expect(w.logs.join("\n")).toContain("queue unavailable (fixture)");
+    await w.tickAt(31);
+    expect(w.rows()).toHaveLength(1);
+    await w.tickAt(32);
+    expect(w.rows()).toHaveLength(1);
+  });
+
+  it("an alert that failed is logged once per failure, not on every pass", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    w.failCreate.times = 3;
+    for (const minute of [30, 31, 32]) await w.tickAt(minute);
+    expect(w.logs.filter((l) => l.includes("queue unavailable (fixture)"))).toHaveLength(1);
+  });
+});
+
+describe("liveStateOf: what rig ps shows a seat doing, as the idle logic reads it", () => {
+  const activity = (state: AgentActivity["state"]): AgentActivity => ({ state, reason: "x", evidenceSource: "runtime_hook", sampledAt: iso(0), evidence: null });
+  it.each([["running", "working"], ["needs_input", "needs_input"], ["idle", "idle"], ["unknown", "unknown"]] as const)("%s reads %s", (state, expected) => {
+    expect(liveStateOf(activity(state))).toBe(expected);
+  });
+  it("no activity is no answer", () => {
+    expect(liveStateOf(undefined)).toBe("unknown");
+    expect(liveStateOf(null)).toBe("unknown");
+  });
+});

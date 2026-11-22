@@ -176,7 +176,7 @@ export interface IdleSeatPorts {
   liveState(seat: IdleSeat): LiveSeatState;
   /** The seat's running background jobs, or null when they cannot be observed (a runtime whose job shape was not measured, an unreadable
    *  process table). */
-  backgroundJobs(seat: IdleSeat): number | null;
+  backgroundJobs(seat: IdleSeat): number | null | Promise<number | null>;
   orchestratorOf(sessionName: string): string | null;
   /** Whether this spell's alert was ever raised (open or settled). */
   alertRaised(alertId: string): boolean;
@@ -214,7 +214,7 @@ export async function sweepIdleSeats(ports: IdleSeatPorts, config: IdleSeatAlert
       if (ownedWork > 0) { skip("has_work"); continue; }
       const liveState = ports.liveState(seat);
       if (liveState === "working" || liveState === "needs_input") { skip("not_idle"); continue; }
-      const backgroundJobs = ports.backgroundJobs(seat);
+      const backgroundJobs = await ports.backgroundJobs(seat);
       if (backgroundJobs !== null && backgroundJobs > 0) { skip("background_job"); continue; }
       const verdict = judgeIdleSeat({
         seat, ownedWork, liveState, backgroundJobs, now, thresholdMinutes: config.minutes,

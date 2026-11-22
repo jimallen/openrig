@@ -207,6 +207,8 @@ export interface AppDeps {
   seatIdentityReconciler?: import("./domain/seat-identity-reconciler.js").SeatIdentityReconciler;
   /** OF-286: tells a rig's Chief of Staff when a Pi or OMP seat starts and stops looping on model errors; index.ts starts it after bind and stops it on shutdown. */
   seatModelErrorLoopNotifier?: import("./domain/seat-model-error-loop-notice.js").SeatModelErrorLoopNotifier;
+  /** workspaces-ja6y: tells a rig's Chief of Staff when a watched seat has been idle with no work for N minutes, once per idle spell; index.ts starts it after bind and stops it on shutdown. */
+  idleSeatAlertNotifier?: import("./domain/idle-seat-alert-notice.js").IdleSeatAlertNotifier;
   psProjectionService: PsProjectionService;
   upRouter: UpCommandRouter;
   teardownOrchestrator: RigTeardownOrchestrator;

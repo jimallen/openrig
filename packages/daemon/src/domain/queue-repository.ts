@@ -2428,6 +2428,16 @@ export class QueueRepository {
    * because a second in-progress row sitting past the cap is invisible and the refusal
    * silently degrades into a confident answer. This is that authoritative input.
    */
+  /** workspaces-ja6y: how many rows addressed to a session are open work: pending (not yet claimed), in progress (claimed) or blocked (parked, still
+   *  owned), by the exact session name. A settled row is not work, and a row the session SENT is not work addressed to it. The one definition of
+   *  "this seat owns work" the idle-seat alert reads (a seat is not idle while it has any). */
+  countOpenFor(destinationSession: string): number {
+    const row = this.db
+      .prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state IN (${ACTIVE_QUEUE_STATES.map(() => "?").join(", ")})`)
+      .get(destinationSession, ...ACTIVE_QUEUE_STATES) as { n: number };
+    return row.n;
+  }
+
   listInProgressForDestination(session: string): QueueItem[] {
     const rows = this.db
       .prepare(

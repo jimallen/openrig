@@ -201,6 +201,26 @@ export class AgentActivityStore {
 
   /** OF-278: the newest activity as it was recorded: no freshness window, no generation verdict. A question that has waited an hour is
    *  still open, and the staleness transform would call it unknown. Null when the node has recorded none. */
+  /** workspaces-ja6y: the node's recent recorded activity, newest arrival first, as it was recorded: no freshness window (a Stop eight hours old is
+   *  still the seat's latest word, which the staleness transform would call unknown) and no verdict. The history an idle spell is read from
+   *  (idleSpellStart). The newest ACTIVITY_SCAN_ROWS rows; a row whose payload cannot be read is skipped. A node's history spans its occupants,
+   *  so when the live occupant generation resolves, a row recorded under another KNOWN generation is the previous occupant's and is dropped: a
+   *  relaunched seat is not idle since its predecessor's Stop. A row with no generation, or no resolver to compare with, is kept. */
+  recentRecorded(nodeId: string): AgentActivity[] {
+    const rows = this.db.prepare(
+      `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
+    ).all(nodeId) as EventPayloadRow[];
+    const live = this.resolveOccupantGeneration?.(nodeId) ?? null;
+    const own: AgentActivity[] = [];
+    for (const row of rows) {
+      const activity = parseActivityPayload(row.payload)?.activity;
+      if (!activity) continue;
+      if (live !== null && activity.generation != null && activity.generation !== live) continue;
+      own.push(activity);
+    }
+    return own;
+  }
+
   getLatestRecorded(nodeId: string): AgentActivity | null {
     return this._pickLatest(nodeId)?.activity ?? null;
   }

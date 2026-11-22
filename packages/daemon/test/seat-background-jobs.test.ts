@@ -9,7 +9,7 @@
 //     background job.
 
 import { describe, expect, it } from "vitest";
-import { countBackgroundJobs } from "../src/domain/seat-background-jobs.js";
+import { claudeSeatBackgroundJobs, countBackgroundJobs } from "../src/domain/seat-background-jobs.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 
 const CLAUDE = 162472;
@@ -64,5 +64,30 @@ describe("countBackgroundJobs", () => {
   it("a child whose terminal group is not reported cannot be classified: null, never zero", () => {
     const rows = [claudeRow, { pid: 2090762, ppid: CLAUDE, command: "/usr/bin/zsh -c eval 'sleep 90'", pgid: 2090762 }];
     expect(countBackgroundJobs(rows, CLAUDE)).toBeNull();
+  });
+});
+
+// The pane's chain as the daemon's own observation reads it: the pane's root process (a shell) leads the foreground group, Claude is in that group,
+// and every link carries its start time and OS executable name.
+describe("claudeSeatBackgroundJobs", () => {
+  const STARTED = "2026-11-22T00:00:00.000Z";
+  const paneRoot: NativeProcessRow = { pid: GROUP, ppid: 1, command: "-zsh", executableName: "zsh", pgid: GROUP, tpgid: GROUP, startedAt: STARTED };
+  const claude: NativeProcessRow = { ...claudeRow, ppid: GROUP, executableName: "claude", startedAt: STARTED };
+  const withTimes = (rows: NativeProcessRow[]): NativeProcessRow[] => rows.map((row) => ({ ...row, startedAt: row.startedAt ?? STARTED }));
+  const tmuxWith = (pid: number | null) => ({ getPanePid: () => Promise.resolve(pid) });
+
+  it("counts the jobs of the Claude the pane runs, in the snapshot the observation used", async () => {
+    const rows = withTimes([paneRoot, claude, ...helpers, ...backgroundShell(2090762), ...backgroundShell(2090800)]);
+    expect(await claudeSeatBackgroundJobs({ target: "build-impl4@openrig", tmux: tmuxWith(GROUP), rows })).toBe(2);
+  });
+
+  it("a seat with only its helpers has none", async () => {
+    expect(await claudeSeatBackgroundJobs({ target: "build-impl4@openrig", tmux: tmuxWith(GROUP), rows: withTimes([paneRoot, claude, ...helpers]) })).toBe(0);
+  });
+
+  it("cannot be observed when the pane has no pid, or the table shows no Claude there: null, never zero", async () => {
+    const rows = withTimes([paneRoot, claude, ...helpers, ...backgroundShell(2090762)]);
+    expect(await claudeSeatBackgroundJobs({ target: "x", tmux: tmuxWith(null), rows })).toBeNull();
+    expect(await claudeSeatBackgroundJobs({ target: "x", tmux: tmuxWith(GROUP), rows: withTimes([paneRoot, ...helpers]) })).toBeNull();
   });
 });

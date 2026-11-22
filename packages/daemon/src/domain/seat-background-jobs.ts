@@ -15,7 +15,7 @@
 // Measured for Claude Code only. Another runtime's tool processes may be shaped differently (a Pi runner's `pi` child shares the pane's group;
 // how its tool commands are spawned was not observed), so a caller says "not observed" for those rather than claiming none.
 
-import type { NativeProcessRow } from "./native-process-lineage.js";
+import { observeClaudePaneRuntime, type NativeProcessRow } from "./native-process-lineage.js";
 
 /**
  * How many background jobs the agent process `agentPid` has, from one snapshot of the process table; null when that cannot be told: the agent
@@ -30,4 +30,19 @@ export function countBackgroundJobs(rows: readonly NativeProcessRow[], agentPid:
     if (row.tpgid <= 0) jobs += 1;
   }
   return jobs;
+}
+
+/**
+ * A Claude Code seat's background jobs: the agent process is found from the seat's pane as the daemon finds it everywhere else
+ * (observeClaudePaneRuntime: the pane's one foreground Claude, on one chain), then its jobs are counted in the SAME snapshot of the table. Null
+ * when the pane has no pid, the table does not show exactly one Claude there, or the jobs cannot be counted.
+ */
+export async function claudeSeatBackgroundJobs(input: {
+  /** The seat's pane target (its canonical session name, as claudeProcessStartedAt passes it). */
+  target: string;
+  tmux: { getPanePid(target: string): Promise<number | null> };
+  rows: readonly NativeProcessRow[];
+}): Promise<number | null> {
+  const observation = await observeClaudePaneRuntime({ target: input.target, tmux: input.tmux, listProcesses: () => [...input.rows] });
+  return observation ? countBackgroundJobs(input.rows, observation.process.pid) : null;
 }

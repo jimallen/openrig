@@ -232,8 +232,8 @@ describe("judgeIdleSeat", () => {
   // The live state is the arbitrated oracle's answer now (SeatActivityService): Claude's pid.json self-report, hooks and sampling; a Pi or OMP
   // runner's sidecar `busy` self-report, its hooks and sampling. History says when the spell began; the live state can contradict it
   // (a Stop whose following turn's events were lost, a runner restarted since), and an affirmative contradiction wins.
-  it.each([["claude-code", "pid.json self-report"], ["pi", "runner sidecar self-report"]] as const)(
-    "a %s seat whose history ends in a Stop but whose live state says working is not idle (%s)", (runtime) => {
+  it.each([["claude-code"], ["pi"]] as const)(
+    "a %s seat whose history ends in a Stop but whose live state says working is not idle (pid.json self-report for Claude Code, runner sidecar for Pi)", (runtime) => {
       expect(judgeIdleSeat(facts({ runtime, liveState: "working" }))).toEqual({ kind: "none", reason: "not_idle" });
     });
 
@@ -292,10 +292,11 @@ function world(seats: Array<{ seat: IdleSeat; history: AgentActivity[]; work?: n
     activityHistory: (seat) => { calls.activityHistory.push(seat.sessionName); return byName.get(seat.sessionName)!.history; },
     ownedWorkCount: (name) => { calls.ownedWorkCount.push(name); return byName.get(name)!.work ?? 0; },
     liveState: (seat) => { calls.liveState.push(seat.sessionName); return byName.get(seat.sessionName)!.live ?? "unknown"; },
-    backgroundJobs: (seat) => { calls.backgroundJobs.push(seat.sessionName); const j = byName.get(seat.sessionName)!.jobs; return j === undefined ? 0 : j; },
+    // answered asynchronously, as the process table read is: the sweep must wait for it
+    backgroundJobs: async (seat) => { calls.backgroundJobs.push(seat.sessionName); await Promise.resolve(); const j = byName.get(seat.sessionName)!.jobs; return j === undefined ? 0 : j; },
     orchestratorOf: (name) => { calls.orchestratorOf.push(name); const o = byName.get(name)!.orchestrator; return o === undefined ? "exec-cos@openrig" : o; },
     alertRaised: (id) => raisedIds.has(id),
-    raise: async (alert) => { raised.push(alert); raisedIds.add(alert.alertId); },
+    raise: (alert) => { raised.push(alert); raisedIds.add(alert.alertId); return Promise.resolve(); },
   };
   return { ports, calls, raised, raisedIds, byName };
 }
@@ -403,7 +404,7 @@ describe("sweepIdleSeats", () => {
       { seat: seatOf("claude-code", "build.impl4"), history: history(claude("Stop", null, at(0))) },
       { seat: seatOf("claude-code", "build.impl5"), history: history(claude("Stop", null, at(0))) },
     ]);
-    const real = w.ports.activityHistory;
+    const real = w.ports.activityHistory.bind(w.ports);
     const failing: IdleSeatPorts = { ...w.ports, activityHistory: (seat) => { if (seat.logicalId === "build.impl4") throw new Error("events unreadable (fixture)"); return real(seat); } };
     const result = await sweepIdleSeats(failing, CONFIG, NOW);
     expect(result.failed).toEqual([{ seat: "build-impl4@openrig", error: "events unreadable (fixture)" }]);
