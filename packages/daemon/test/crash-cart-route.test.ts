@@ -30,7 +30,7 @@ function appWith(deps: { rigRepo: unknown; snapshotRepo: unknown; restoreOrchest
 type StatusBody = {
   done: boolean;
   cancelled: boolean;
-  rollup: { sequence: Array<{ rigId: string; outcome: string }>; counts: Record<string, number>; attention_required: unknown[] };
+  rollup: { sequence: Array<{ rigId: string; rigName?: string; outcome: string }>; counts: Record<string, number>; attention_required: Array<{ rigId: string; rigName?: string; seat: string; need: string }> };
   verdict: string;
 };
 
@@ -87,6 +87,33 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     expect(body.rollup.sequence.every((r) => r.outcome === "fully_restored")).toBe(true);
     expect(body.rollup.counts.fully_restored).toBe(2);
     expect(body.verdict).toBe("all_fully_restored");
+  });
+
+  // workspaces-vvpq: the crash cart reads names, not ULIDs. Each rig below has an id that is not its name.
+  it("the polled status body carries each rig's name beside its id, in the sequence and in the triage rows", async () => {
+    const app = appWith({
+      rigRepo: { listRigs: () => [
+        { id: "01KRIGULIDALPHA", name: "alpha" },
+        { id: "01KRIGULIDKERNEL", name: "kernel" },
+        { id: "01KRIGULIDBETA", name: "beta" },
+      ] },
+      // beta has no usable snapshot (not_attempted); alpha restores with one seat that failed (a triage row)
+      snapshotRepo: { findLatestRestoreUsable: (rigId: string) => (rigId === "01KRIGULIDBETA" ? null : { id: `snap-${rigId}` }) },
+      restoreOrchestrator: {
+        restore: (snapshotId: string) => Promise.resolve(snapshotId === "snap-01KRIGULIDALPHA"
+          ? { ok: true, result: { rigResult: "partially_restored", nodes: [{ logicalId: "dev.driver", status: "failed", error: "boom" }] } }
+          : { ok: true, result: { rigResult: "fully_restored" } }),
+      },
+    });
+    const body = await pollUntilDone(app, await kickFleet(app));
+    expect(body.rollup.sequence.map((r) => [r.rigId, r.rigName, r.outcome])).toEqual([
+      ["01KRIGULIDKERNEL", "kernel", "fully_restored"],
+      ["01KRIGULIDALPHA", "alpha", "partially_restored"],
+      ["01KRIGULIDBETA", "beta", "not_attempted"],
+    ]);
+    expect(body.rollup.attention_required).toEqual([
+      { rigId: "01KRIGULIDALPHA", rigName: "alpha", seat: "dev.driver", need: "restore failed: boom" },
+    ]);
   });
 
   it("a rig with no usable snapshot is not_attempted; the fleet still proceeds", async () => {
@@ -289,7 +316,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     const kernel = body.rollup.sequence.find((r) => r.rigId === "r-kernel")!;
     expect(kernel.outcome).toBe("partially_restored");
     expect(body.rollup.attention_required).toEqual([
-      { rigId: "r-kernel", seat: "dev.qa", need: "Original session not resumable. Use --fresh dev.qa to fresh-prime, or skip." },
+      { rigId: "r-kernel", rigName: "kernel", seat: "dev.qa", need: "Original session not resumable. Use --fresh dev.qa to fresh-prime, or skip." },
     ]);
     expect(body.verdict).toBe("mixed"); // f(counts): a lone partially_restored rig derives mixed
   });

@@ -27,7 +27,16 @@ export interface RestoreFrame extends RestoreFleetStatus {
 /** Per-rig progress row for the running view (one per rig in the rollup sequence so far). */
 export interface RestoreProgressRow {
   rigId: string;
+  /** workspaces-vvpq: what the operator reads for this rig: its name, or its id only when the daemon served none. */
+  label: string;
   outcome: string;
+}
+
+/** workspaces-vvpq: a rig as the operator reads it. The daemon serves the name beside the id; an older daemon, or an empty name,
+ *  leaves the id. */
+export function rigLabel(rig: { rigId: string; rigName?: string | null }): string {
+  const name = typeof rig.rigName === "string" ? rig.rigName.trim() : "";
+  return name !== "" ? name : rig.rigId;
 }
 
 /** The render model for the restore lifecycle surface — progress while running, rollup + the
@@ -50,7 +59,7 @@ export interface RestoreLifecycleVM {
  *  that carry a remediation (no usable snapshot / cancelled), yellow (a caveat, not a failed seat). */
 export function buildRestoreLifecycleVM(frame: RestoreFrame): RestoreLifecycleVM {
   const attentionRows: TriageRow[] = frame.rollup.attention_required.map((a) => ({
-    seat: `${a.seat}@${a.rigId}`,
+    seat: `${a.seat}@${rigLabel(a)}`,
     check: "resume",
     status: "red",
     need: a.need,
@@ -60,7 +69,7 @@ export function buildRestoreLifecycleVM(frame: RestoreFrame): RestoreLifecycleVM
   const notAttemptedRows: TriageRow[] = frame.rollup.sequence
     .filter((r) => r.outcome === "not_attempted" && (r.remediation || r.reason))
     .map((r) => ({
-      seat: r.rigId,
+      seat: rigLabel(r),
       check: "snapshot",
       status: "yellow",
       need: r.remediation ?? r.reason ?? "not attempted",
@@ -72,7 +81,7 @@ export function buildRestoreLifecycleVM(frame: RestoreFrame): RestoreLifecycleVM
     cancelled: frame.cancelled,
     verdict: frame.verdict,
     counts: frame.rollup.counts,
-    progress: frame.rollup.sequence.map((r) => ({ rigId: r.rigId, outcome: r.outcome })),
+    progress: frame.rollup.sequence.map((r) => ({ rigId: r.rigId, label: rigLabel(r), outcome: r.outcome })),
     triage: [...attentionRows, ...notAttemptedRows],
     attemptId: frame.attemptId,
   };

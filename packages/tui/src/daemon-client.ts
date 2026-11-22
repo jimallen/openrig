@@ -35,8 +35,9 @@ export interface RestoreFleetStatus {
   verdict: string;
   rollup: {
     counts: { fully_restored: number; partially_restored: number; failed: number; not_attempted: number };
-    sequence: Array<{ rigId: string; outcome: string; reason?: string; remediation?: string }>;
-    attention_required: Array<{ rigId: string; seat: string; need: string }>;
+    // workspaces-vvpq: rigName is the rig's name as the daemon built it; absent from an older daemon, so the id then stands in
+    sequence: Array<{ rigId: string; rigName?: string; outcome: string; reason?: string; remediation?: string }>;
+    attention_required: Array<{ rigId: string; rigName?: string; seat: string; need: string }>;
   };
 }
 

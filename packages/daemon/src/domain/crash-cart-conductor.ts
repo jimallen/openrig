@@ -19,6 +19,9 @@ export type PerRigOutcome = "fully_restored" | "partially_restored" | "failed" |
  *  seq (the ledger lineage) — the conductor RENDERS receipts, it never re-authors them. */
 export interface ConductorRigResult {
   rigId: string;
+  /** workspaces-vvpq: the rig's name beside its id, so an operator reads a name, never a ULID. The conductor takes it from the rig
+   *  list it restores from (the daemon builds names, the TUI does not resolve them); rigId stays for every consumer that keys on it. */
+  rigName: string;
   outcome: PerRigOutcome;
   receiptRef?: string | number;
   /** Per-rig triage rows (seats needing operator action) — the fleet
@@ -32,7 +35,7 @@ export interface ConductorRigResult {
 
 export interface RestoreConductorDeps {
   /** Rigs in restore order — KERNEL FIRST (the supervisor), then the rest. */
-  listRigsInOrder: () => Array<{ rigId: string; isKernel: boolean }>;
+  listRigsInOrder: () => Array<{ rigId: string; rigName: string; isKernel: boolean }>;
   /** Restore ONE rig. Default (wired at the route) = findLatestRestoreUsable(rigId) →
    *  RestoreOrchestrator.restore(snapshotId) → rollupRestoreRigResult; a rig with no
    *  usable snapshot returns `not_attempted` (never a silent older/partial substitute). */
@@ -66,6 +69,7 @@ export class RestoreConductor {
       if (this.deps.isCancelled?.()) {
         record({
           rigId: rig.rigId,
+          rigName: rig.rigName,
           outcome: "not_attempted",
           reason: "cancelled before this rig started (stop-before-next-rig)",
           remediation: "re-run the fleet restore to attempt this rig",
@@ -76,15 +80,17 @@ export class RestoreConductor {
         const r = await this.deps.restoreRig(rig.rigId);
         record({
           rigId: rig.rigId,
+          rigName: rig.rigName,
           outcome: r.outcome,
           receiptRef: r.receiptRef,
-          attention: r.attention,
+          // the per-rig restore builds its triage rows from the rig's id alone; the name is stamped here, where it is known
+          attention: r.attention?.map((row) => ({ ...row, rigName: rig.rigName })),
           reason: r.reason,
           remediation: r.remediation,
         });
       } catch {
         // Best-effort continue: one rig's failure never halts the fleet.
-        record({ rigId: rig.rigId, outcome: "failed" });
+        record({ rigId: rig.rigId, rigName: rig.rigName, outcome: "failed" });
       }
     }
     return results;
@@ -278,11 +284,11 @@ export interface RigOrderDeps {
  *  conductor consumes. */
 export function listRigsInKernelFirstOrder(
   deps: RigOrderDeps,
-): Array<{ rigId: string; isKernel: boolean }> {
+): Array<{ rigId: string; rigName: string; isKernel: boolean }> {
   const all = deps.listRigs();
   const kernel = all.filter((r) => r.name === "kernel");
   const rest = all.filter((r) => r.name !== "kernel");
-  return [...kernel, ...rest].map((r) => ({ rigId: r.id, isKernel: r.name === "kernel" }));
+  return [...kernel, ...rest].map((r) => ({ rigId: r.id, rigName: r.name, isKernel: r.name === "kernel" }));
 }
 
 // ── Atom C — fleet rollup (PURE AGGREGATION, ARCH-RULING Q2) ──────────────────
@@ -292,6 +298,8 @@ export function listRigsInKernelFirstOrder(
  *  `attention_required` is the UNION of these across rigs — a VIEW, not a parallel record. */
 export interface AttentionRow {
   rigId: string;
+  /** workspaces-vvpq: the rig's name, stamped by the conductor (the per-rig restore that builds the row knows only the id). */
+  rigName?: string;
   seat: string;
   need: string;
 }

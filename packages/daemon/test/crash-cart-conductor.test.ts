@@ -17,10 +17,12 @@ import {
 } from "../src/domain/crash-cart-conductor.js";
 
 // kernel FIRST, then the rest — the founder's order the conductor must honor.
+// workspaces-vvpq: each rig's name differs from its id, as a real rig's does (its id is a ULID), so a row that carries the id where
+// the name belongs reads wrong here.
 const rigsInOrder = () => [
-  { rigId: "kernel", isKernel: true },
-  { rigId: "alpha", isKernel: false },
-  { rigId: "beta", isKernel: false },
+  { rigId: "kernel", rigName: "kernel", isKernel: true },
+  { rigId: "alpha", rigName: "Alpha Rig", isKernel: false },
+  { rigId: "beta", rigName: "Beta Rig", isKernel: false },
 ];
 
 describe("RestoreConductor — Atom B core", () => {
@@ -82,7 +84,7 @@ describe("RestoreConductor — Atom B core", () => {
 
   it("carries the receiptRef (ledger lineage) through per rig", async () => {
     const c = new RestoreConductor({
-      listRigsInOrder: () => [{ rigId: "kernel", isKernel: true }],
+      listRigsInOrder: () => [{ rigId: "kernel", rigName: "kernel", isKernel: true }],
       restoreRig: async () => ({ outcome: "fully_restored" as PerRigOutcome, receiptRef: 4242 }),
     });
     const results = await c.restoreFleet();
@@ -99,6 +101,49 @@ describe("RestoreConductor — Atom B core", () => {
     // every rig streamed as it finished, in kernel-first order, matching the final sequence
     expect(streamed.map((r) => r.rigId)).toEqual(["kernel", "alpha", "beta"]);
     expect(streamed).toEqual(results.map((r) => ({ rigId: r.rigId, outcome: r.outcome })));
+  });
+});
+
+describe("RestoreConductor carries each rig's name beside its id (workspaces-vvpq)", () => {
+  it("every result has rigName: a restored rig, a rig whose restore threw, and a rig skipped by cancel", async () => {
+    let cancelled = false;
+    const c = new RestoreConductor({
+      listRigsInOrder: rigsInOrder,
+      restoreRig: (rigId) => {
+        if (rigId === "alpha") { cancelled = true; return Promise.reject(new Error("resume blew up")); }
+        return Promise.resolve({ outcome: "fully_restored" });
+      },
+      isCancelled: () => cancelled,
+    });
+    const results = await c.restoreFleet();
+    // kernel restored, alpha threw (failed), beta skipped by the cancel alpha's restore raised
+    expect(results.map((r) => [r.rigId, r.outcome, r.rigName])).toEqual([
+      ["kernel", "fully_restored", "kernel"],
+      ["alpha", "failed", "Alpha Rig"],
+      ["beta", "not_attempted", "Beta Rig"],
+    ]);
+  });
+
+  it("every triage row carries rigName, though the per-rig restore builds its rows from the id alone", async () => {
+    const c = new RestoreConductor({
+      listRigsInOrder: rigsInOrder,
+      restoreRig: (rigId) => Promise.resolve({
+        outcome: "partially_restored",
+        attention: rigId === "kernel" ? [] : [{ rigId, seat: "dev.driver", need: "codex auth" }],
+      }),
+    });
+    const rollup = aggregateFleetRollup(await c.restoreFleet());
+    expect(rollup.attention_required).toEqual([
+      { rigId: "alpha", rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" },
+      { rigId: "beta", rigName: "Beta Rig", seat: "dev.driver", need: "codex auth" },
+    ]);
+  });
+
+  it("the progress stream (onRigDone) carries the name too", async () => {
+    const streamed: Array<[string, string]> = [];
+    const c = new RestoreConductor({ listRigsInOrder: rigsInOrder, restoreRig: () => Promise.resolve({ outcome: "fully_restored" }) });
+    await c.restoreFleet({ onRigDone: (r) => streamed.push([r.rigId, r.rigName]) });
+    expect(streamed).toEqual([["kernel", "kernel"], ["alpha", "Alpha Rig"], ["beta", "Beta Rig"]]);
   });
 });
 
@@ -370,22 +415,24 @@ describe("listRigsInKernelFirstOrder (R2 — kernel supervisor first)", () => {
       ],
     });
     expect(ordered.map((r) => r.rigId)).toEqual(["r-kernel", "r-alpha", "r-beta"]);
+    // workspaces-vvpq: each rig's name rides beside its id
+    expect(ordered.map((r) => r.rigName)).toEqual(["kernel", "alpha", "beta"]);
     expect(ordered[0]!.isKernel).toBe(true);
     expect(ordered.slice(1).every((r) => !r.isKernel)).toBe(true);
   });
 
   it("no kernel rig → all rigs, none flagged kernel (honest, not fabricated)", () => {
     const ordered = listRigsInKernelFirstOrder({ listRigs: () => [{ id: "r-a", name: "a" }] });
-    expect(ordered).toEqual([{ rigId: "r-a", isKernel: false }]);
+    expect(ordered).toEqual([{ rigId: "r-a", rigName: "a", isKernel: false }]);
   });
 });
 
 describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pure aggregation)", () => {
   const seq: ConductorRigResult[] = [
-    { rigId: "kernel", outcome: "fully_restored", receiptRef: 1 },
-    { rigId: "alpha", outcome: "failed" },
-    { rigId: "beta", outcome: "not_attempted" },
-    { rigId: "gamma", outcome: "partially_restored", receiptRef: 4 },
+    { rigId: "kernel", rigName: "kernel", outcome: "fully_restored", receiptRef: 1 },
+    { rigId: "alpha", rigName: "Alpha Rig", outcome: "failed" },
+    { rigId: "beta", rigName: "Beta Rig", outcome: "not_attempted" },
+    { rigId: "gamma", rigName: "Gamma Rig", outcome: "partially_restored", receiptRef: 4 },
   ];
 
   it("counts by the CLOSED union; not_attempted is first-class (never folded into failed)", () => {
@@ -402,12 +449,12 @@ describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pur
 
   it("attention_required is the UNION of per-rig triage rows carried in the sequence", () => {
     const seqWithAttention: ConductorRigResult[] = [
-      { rigId: "kernel", outcome: "fully_restored" },
-      { rigId: "alpha", outcome: "failed", attention: [{ rigId: "alpha", seat: "dev.driver", need: "codex auth" }] },
-      { rigId: "beta", outcome: "not_attempted" },
+      { rigId: "kernel", rigName: "kernel", outcome: "fully_restored" },
+      { rigId: "alpha", rigName: "Alpha Rig", outcome: "failed", attention: [{ rigId: "alpha", rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" }] },
+      { rigId: "beta", rigName: "Beta Rig", outcome: "not_attempted" },
     ];
     expect(aggregateFleetRollup(seqWithAttention).attention_required).toEqual([
-      { rigId: "alpha", seat: "dev.driver", need: "codex auth" },
+      { rigId: "alpha", rigName: "Alpha Rig", seat: "dev.driver", need: "codex auth" },
     ]);
     expect(aggregateFleetRollup(seq).attention_required).toEqual([]); // no per-rig attention → empty
   });

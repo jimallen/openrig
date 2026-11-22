@@ -14,6 +14,12 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 - Symptom: on a seat that declares `ask_in_modal: true`, the Stop hook sent turns back for sentences that asked nothing: "a question to the user means it's waiting on you", "a seat that's waiting on you would show late", "the install is still waiting on you to run the deploy command on stu", and a sentence that only quoted the phrase "waiting on you". Each block cost a turn and pushed the seat toward an unneeded modal.
 - Now "waiting on you" / "waiting for your" is an ask only when a seat reports that it is waiting on the human for an input a modal can take: "is waiting on you for the key", "waiting for your go to push", "I'm waiting on you to confirm". It is not an ask in a relative clause ("a seat that's waiting on you"), in a definition ("means it's waiting on you"), or before an action only the human can do ("waiting on you to run the deploy command"; only a giving verb such as decide, confirm, approve, answer or send keeps it an ask). Text inside double quotes, straight or curly, is a mention, not an ask, for every asking phrase (`"waiting on you"`, `"please confirm"`, `"Want me to"`); backticks already were. Every other rule is unchanged.
+### The crash cart names each rig, not its id (workspaces-vvpq)
+
+The fleet-restore status frame (`GET /api/crash-cart/restore-fleet/:id`) now carries each rig's `rigName` beside its `rigId`, on
+every sequence row and every triage (attention) row; `rigId` stays for every consumer that keys on it, and the addition is
+additive. The TUI's restore view reads the rig by name in its progress rows, in `<seat>@<rig>` on a triage row and on a
+not-attempted rig, and shows the id only when the daemon served no name (an older daemon, or an empty name).
 
 ### A stopped session reads ○ on the graph, as the rig table reads it (workspaces-m1gh)
 

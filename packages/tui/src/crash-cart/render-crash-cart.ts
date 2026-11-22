@@ -188,7 +188,7 @@ export function renderRestoreLifecycleView(vm: RestoreLifecycleVM): Line[] {
     out.push({ text: "" });
     for (const p of vm.progress) {
       const g = outcomeGlyph(p.outcome);
-      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.rigId, token: "bright" }, { text: `  ${restoreOutcomeWord(p.outcome)}`, token: "dim" }]));
+      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.label, token: "bright" }, { text: `  ${restoreOutcomeWord(p.outcome)}`, token: "dim" }]));
     }
     out.push({ text: "" });
     out.push(
@@ -216,7 +216,7 @@ export function renderRestoreLifecycleView(vm: RestoreLifecycleVM): Line[] {
     out.push({ text: "" });
     for (const p of vm.progress) {
       const g = outcomeGlyph(p.outcome);
-      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.rigId, token: "bright" }, { text: `  ${restoreOutcomeWord(p.outcome)}`, token: "dim" }]));
+      out.push(line([{ text: ` ${g.glyph} `, token: g.token }, { text: p.label, token: "bright" }, { text: `  ${restoreOutcomeWord(p.outcome)}`, token: "dim" }]));
     }
     out.push({ text: "" });
     out.push(
