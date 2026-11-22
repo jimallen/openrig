@@ -620,6 +620,84 @@ describe("rig launch: the request deadline fits a restore (workspaces-z79g)", ()
     expect(timeout.recheck).toBe("rig ps --nodes -A");
   });
 
+  // workspaces-uxo3: a --host launch returns a result (runRemoteHttpOp never throws), so it never reached the local re-read wording.
+  // Its re-read reads the host that was launched on, not this machine's daemon.
+  describe("on another host (workspaces-uxo3)", () => {
+    const REREAD = "Re-read with 'rig ps --host h1 --nodes -A' before any retry, and do not redo the work.";
+    function hostDeps(deps: ReturnType<typeof capturingDeps>["deps"], id = "h1") {
+      return { ...deps, hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [{ id, transport: "http" as const, url: "http://h1.invalid:7433" }] } }) };
+    }
+    const errorText = () => vi.mocked(console.error).mock.calls.map((c) => c.join(" ")).join("\n");
+    // the spies are re-used across the file's tests; start each row with empty call lists
+    beforeEach(() => {
+      vi.mocked(console.error).mockClear();
+      vi.mocked(console.log).mockClear();
+    });
+
+    it("a --host launch that times out names the re-read of that host", async () => {
+      const { post, deps } = capturingDeps();
+      post.mockRejectedValueOnce(new DaemonTimeoutError("The OpenRig daemon at http://h1.invalid:7433 did not respond in time: fixture"));
+      await launchCommand(hostDeps(deps)).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "h1"]);
+      expect(errorText()).toContain("Error on host h1: ");
+      expect(errorText()).toContain(REREAD);
+      expect(process.exitCode).toBe(1);
+    });
+
+    it("a --host --seats launch whose connection is lost after sending names it too", async () => {
+      const { post, deps } = capturingDeps();
+      const lost = new DaemonConnectionError("Cannot connect to the OpenRig daemon at http://h1.invalid:7433: fixture");
+      lost.writeOutcome = "unknown";
+      post.mockRejectedValueOnce(lost);
+      await launchCommand(hostDeps(deps)).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl", "--host", "h1"]);
+      expect(errorText()).toContain(REREAD);
+    });
+
+    it("--json carries the same re-read beside the result", async () => {
+      const { post, deps } = capturingDeps();
+      post.mockRejectedValueOnce(new DaemonTimeoutError("did not respond in time: fixture"));
+      await launchCommand(hostDeps(deps)).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "h1", "--json"]);
+      const printed = vi.mocked(console.log).mock.calls.map((c) => String(c[0]));
+      const result = JSON.parse(printed[printed.length - 1]!) as { ok: boolean; outcomeUnknown?: boolean; recheck?: string };
+      expect(result.ok).toBe(false);
+      expect(result.outcomeUnknown).toBe(true);
+      expect(result.recheck).toBe("rig ps --host h1 --nodes -A");
+    });
+
+    it("a host id that needs quoting is quoted in the re-read", async () => {
+      const { post, deps } = capturingDeps();
+      post.mockRejectedValueOnce(new DaemonTimeoutError("did not respond in time: fixture"));
+      await launchCommand(hostDeps(deps, "my host")).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "my host"]);
+      expect(errorText()).toContain("Re-read with `rig ps --host 'my host' --nodes -A` before any retry, and do not redo the work.");
+    });
+
+    it("a --plan preview writes nothing, so a timed-out preview names no re-read", async () => {
+      const { post, deps } = capturingDeps();
+      post.mockRejectedValueOnce(new DaemonTimeoutError("did not respond in time: fixture"));
+      await launchCommand(hostDeps(deps)).parseAsync(["node", "rig", "rig-1", "--seats", "dev.impl", "--plan", "--host", "h1"]);
+      expect(errorText()).toContain("Error on host h1: ");
+      expect(errorText()).not.toContain("Re-read");
+    });
+
+    // Controls: a failure that proves nothing was sent, and an answer from the host, are not "outcome unknown".
+    it("control: a connection that provably never reached the host prints no re-read", async () => {
+      const { post, deps } = capturingDeps();
+      const refused = new DaemonConnectionError("Cannot connect to the OpenRig daemon at http://h1.invalid:7433: refused");
+      refused.provablyNotSent = true;
+      post.mockRejectedValueOnce(refused);
+      await launchCommand(hostDeps(deps)).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "h1"]);
+      expect(errorText()).toContain("Error on host h1: ");
+      expect(errorText()).not.toContain("Re-read");
+    });
+
+    it("control: an answer from the host (HTTP 404) prints no re-read", async () => {
+      const { post, deps } = capturingDeps();
+      post.mockResolvedValueOnce({ status: 404, data: { ok: false, error: "no such seat" } });
+      await launchCommand(hostDeps(deps)).parseAsync(["node", "rig", "rig-1", "dev.impl", "--host", "h1"]);
+      expect(errorText()).toContain("Error on host h1: HTTP 404");
+      expect(errorText()).not.toContain("Re-read");
+    });
+  });
+
   it("a launch whose connection is lost after sending names the same re-read", async () => {
     const { post, deps } = capturingDeps();
     const lost = new DaemonConnectionError("Cannot connect to the OpenRig daemon at http://127.0.0.1:7433: fixture");

@@ -6,6 +6,7 @@ import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+import { setOff, shellWord } from "@openrig/daemon/command-text";
 import { answerShowsAction, isPlanAnswer, notAPlanMessage, planSupportRefusal } from "../launch-plan-guard.js";
 
 type LaunchResponse = {
@@ -186,6 +187,9 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           }
         }
         const result = await runRemoteHttpOp(opts.host, "POST", apiPath, body, deps, opts.plan ? opts : { ...opts, timeoutMs: LAUNCH_REQUEST_TIMEOUT_MS });
+        // workspaces-uxo3: a remote launch returns a result instead of throwing, so it never reached the re-read the local path
+        // names. When no usable answer came back after the request may have arrived, name the read that settles it on THAT host.
+        const reread = !result.ok && result.outcomeUnknown && !opts.plan ? `rig ps --host ${shellWord(opts.host)} --nodes -A` : undefined;
         const notAPlan = Boolean(opts.plan && !isPlanAnswer(result.data) && answerShowsAction(result.ok, result.data));
         if (notAPlan) {
           console.error(`Host ${opts.host}: ${notAPlanMessage(opts.host)}`);
@@ -202,7 +206,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           process.exitCode = 1;
         }
         if (opts.json) {
-          console.log(JSON.stringify(result));
+          console.log(JSON.stringify(reread ? { ...result, recheck: reread } : result));
           if (!result.ok || notAPlan || singleNodePlanModeMismatch) process.exitCode = 1;
         } else if (singleNodePlanModeMismatch) {
           // Handled via stderr and exit code
@@ -212,6 +216,7 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
           console.log(JSON.stringify(result.data, null, 2));
         } else {
           console.error(`Error on host ${opts.host}: ${result.error}`);
+          if (reread) console.error(`Re-read with ${setOff(reread)} before any retry, and do not redo the work.`);
           process.exitCode = 1;
         }
         return;
