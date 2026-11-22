@@ -1,0 +1,193 @@
+// workspaces-pocg.8 F1: the decision tree of POST /api/startup/:rigId/:logicalId, pinned through the HTTP route BEFORE it moves into
+// the domain. startup-route.test.ts pins the fresh, unprobeable-pane, transport, prerequisite, resume and lock branches; these rows pin
+// the rest, so the move can be shown to change no status, code or message.
+import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { startupRevision } from "../src/routes/startup.js";
+import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
+import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
+import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
+import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
+
+describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", () => {
+  let db: ReturnType<typeof createFullTestDb>;
+  let setup: ReturnType<typeof createTestApp>;
+  beforeEach(() => { db = createFullTestDb(); setup = createTestApp(db); vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "ok", claudeCode: "ok" }); });
+  afterEach(() => { vi.restoreAllMocks(); db.close(); });
+
+  function seat(opts: { runtime?: string; rigName?: string; history?: boolean; logicalId?: string } = {}) {
+    const rig = setup.rigRepo.createRig(opts.rigName ?? "selected");
+    const node = setup.rigRepo.addNode(rig.id, opts.logicalId ?? "operator.agent", { runtime: opts.runtime ?? "codex", model: "configured-model" });
+    const session = opts.history === false ? null : setup.sessionRegistry.registerSession(node.id, `operator-agent@${opts.rigName ?? "selected"}`);
+    if (session) setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    return { rig, node: setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!, session };
+  }
+  function post(rigId: string, body: Record<string, unknown>, logicalId = "operator.agent") {
+    return setup.app.request(`/api/startup/${rigId}/${logicalId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  }
+  const show = async (r: Response) => ({ status: r.status, body: await r.json() });
+
+  it("a seat or rig that is gone is 404, with the seat message", async () => {
+    const { rig } = seat();
+    expect(await show(await post(rig.id, { action: "fresh", revision: "x" }, "no.such"))).toEqual({ status: 404, body: { ok: false, message: "Selected seat is no longer available." } });
+    expect(await show(await post("no-such-rig", { action: "fresh", revision: "x" }))).toEqual({ status: 404, body: { ok: false, message: "Selected seat is no longer available." } });
+  });
+
+  it("an unknown action, or a revision that is not a string, is 400 before anything is read", async () => {
+    const { rig, node } = seat();
+    const message = "A named action and current seat revision are required.";
+    expect(await show(await post(rig.id, { action: "reboot", revision: startupRevision(db, node) }))).toEqual({ status: 400, body: { ok: false, message } });
+    expect(await show(await post(rig.id, { action: "fresh" }))).toEqual({ status: 400, body: { ok: false, message } });
+    expect(await show(await post(rig.id, { action: "fresh", revision: 7 }))).toEqual({ status: 400, body: { ok: false, message } });
+  });
+
+  it("continue hands the observed session to the lifecycle service and maps ok to 200, not ok to 409", async () => {
+    const { rig, node } = seat();
+    const cont = vi.spyOn(SeatLifecycleService.prototype, "continueFreshStartup");
+    cont.mockResolvedValueOnce({ ok: true, fixture: "continued" } as never);
+    expect(await show(await post(rig.id, { action: "continue", revision: startupRevision(db, node) }))).toEqual({ status: 200, body: { ok: true, fixture: "continued" } });
+    expect(cont).toHaveBeenCalledWith("operator-agent@selected");
+    cont.mockResolvedValueOnce({ ok: false, code: "fixture_refused" } as never);
+    expect(await show(await post(rig.id, { action: "continue", revision: startupRevision(db, node) }))).toEqual({ status: 409, body: { ok: false, code: "fixture_refused" } });
+  });
+
+  it("a live terminal seat is reported running with 200 and nothing is launched, whatever the action", async () => {
+    const { rig, node } = seat({ runtime: "terminal" });
+    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "present" } as never);
+    setup.tmuxAdapter.listPanes = vi.fn(async () => [{ id: "%1" }]) as never;
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
+    for (const action of ["fresh", "start", "resume"]) {
+      expect(await show(await post(rig.id, { action, revision: startupRevision(db, node) })), action).toEqual({ status: 200,
+        body: { ok: true, code: "running", message: "Terminal is available", sessionName: "operator-agent@selected" } });
+    }
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("a present pane that is not the seat's runtime is attention_required (409), and is never replaced", async () => {
+    const { rig, node } = seat();
+    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "present" } as never);
+    setup.tmuxAdapter.listPanes = vi.fn(async () => [{ id: "%1" }]) as never;
+    setup.tmuxAdapter.getPaneCommand = vi.fn(async () => "bash") as never;
+    setup.tmuxAdapter.capturePaneContent = vi.fn(async () => "$ ") as never;
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
+    const r = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ ok: false, code: "attention_required", sessionName: "operator-agent@selected" });
+    expect(typeof r.body.message).toBe("string");
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("a seat with two panes is unverified (409): the seat pane is ambiguous", async () => {
+    const { rig, node } = seat();
+    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "present" } as never);
+    setup.tmuxAdapter.listPanes = vi.fn(async () => [{ id: "%1" }, { id: "%2" }]) as never;
+    const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ ok: false, code: "unverified", message: expect.stringContaining("ambiguous") });
+  });
+
+  it("an unavailable terminal server blocks fresh but lets start and resume go on to the later checks", async () => {
+    const { rig, node } = seat();
+    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "transport_unavailable", cause: "no server" } as never);
+    const fresh = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
+    expect(fresh).toMatchObject({ status: 409, body: { code: "transport_unavailable" } });
+    // start with prior history gets past the observation and stops at the history rule
+    const start = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
+    expect(start).toMatchObject({ status: 409, body: { code: "history_present" } });
+  });
+
+  it("start on a seat with prior history is refused with history_present, and nothing is launched", async () => {
+    const { rig, node } = seat();
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
+    const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
+    expect(r.status).toBe(409);
+    expect(r.body).toEqual({ ok: false, code: "history_present", message: "This seat has prior history. Choose resume, or explicitly confirm a fresh conversation." });
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("a seat that changes while the prerequisites are checked is selection_changed, with its own message", async () => {
+    const { rig, node } = seat();
+    vi.mocked(defaultProbeRuntimes).mockImplementation(async () => { db.prepare("UPDATE nodes SET model = ? WHERE id = ?").run("changed-during-probe", node.id); return { codex: "ok", claudeCode: "ok" }; });
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
+    const r = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
+    expect(r).toEqual({ status: 409, body: { ok: false, code: "selection_changed", message: "The seat changed while prerequisites were checked. Refresh before making a new decision." } });
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("a terminal-runtime seat skips the provider prerequisite check", async () => {
+    const { rig, node } = seat({ runtime: "terminal" });
+    vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "unavailable", claudeCode: "unavailable" });
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValue({ ok: true } as never);
+    const r = await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }));
+    expect(r.status).toBe(200);
+    expect(launch).toHaveBeenCalledTimes(1);
+  });
+
+  it("a successful fresh launch captures the rehydrate snapshot; a refused one does not", async () => {
+    const { rig, node } = seat();
+    const capture = vi.spyOn(setup.snapshotCapture, "captureSnapshot");
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
+    launch.mockResolvedValueOnce({ ok: false, code: "startup_context_missing" } as never);
+    expect(await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }))).toEqual({ status: 409, body: { ok: false, code: "startup_context_missing" } });
+    expect(capture).not.toHaveBeenCalled();
+    launch.mockResolvedValueOnce({ ok: true, fixture: "launched" } as never);
+    expect(await show(await post(rig.id, { action: "fresh", revision: startupRevision(db, node) }))).toEqual({ status: 200, body: { ok: true, fixture: "launched" } });
+    expect(capture).toHaveBeenCalledWith(rig.id, "auto-rehydrate", expect.anything());
+  });
+
+  it("a never-occupied kernel seat whose runtime differs from the installed definition is refused, and launchBinding is not called", async () => {
+    const { rig, node } = seat({ rigName: "kernel", runtime: "claude-code", history: false, logicalId: "operator.agent" });
+    db.prepare("UPDATE nodes SET agent_ref = ? WHERE id = ?").run("local:somewhere-else", node.id);
+    const bind = vi.spyOn(PodRigInstantiator.prototype, "launchBinding");
+    const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
+    const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
+    expect(r.status).toBe(409);
+    expect(r.body.ok).toBe(false);
+    expect(r.body.message).toContain("differs from the installed definition");
+    expect(bind).not.toHaveBeenCalled();
+  });
+
+  it("an unoccupied non-kernel seat with no session history cannot be captured: 409 startup_source_unavailable, nothing launched", async () => {
+    const { rig, node } = seat({ history: false });
+    const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode");
+    const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, node) }));
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ ok: false, code: "startup_source_unavailable", message: expect.any(String) });
+    expect(launch).not.toHaveBeenCalled();
+  });
+
+  it("a never-occupied kernel seat that matches the installed definition is launched through the instantiator, and is ok only when it ends running", async () => {
+    const { rig, node } = seat({ rigName: "kernel", runtime: "claude-code", history: false, logicalId: "operator.agent" });
+    db.prepare("UPDATE nodes SET agent_ref = ? WHERE id = ?").run("local:agents/operator/agent", node.id);
+    const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
+    const bind = vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue({ status: "launched", fixture: true } as never);
+    const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
+    expect(bind).toHaveBeenCalledTimes(1);
+    expect(bind.mock.calls[0]![0]).toMatchObject({ rigId: rig.id, qualifiedId: "operator.agent", nodeId: node.id });
+    // the pane is still absent after the launch, so the seat did not come up: not ok, with the observed detail
+    expect(r.status).toBe(409);
+    expect(r.body).toMatchObject({ ok: false, status: "launched", freshAllowed: false, observed: { state: "stopped" }, message: "No live terminal" });
+  });
+
+  it("the launch outcome of a resume is mapped: resumed is 200 with the resume message, an error outcome is 409 with its error", async () => {
+    const { rig, node } = seat();
+    db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-1', ?, 'operator', 'Operator')").run(rig.id);
+    db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
+    const session = setup.sessionRegistry.getSessionsForRig(rig.id)[0]!;
+    setup.sessionRegistry.updateStatus(session.id, "running");
+    setup.sessionRegistry.updateResumeToken(session.id, "codex_id", "tok-1", "adoption");
+    setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
+    const fresh = setup.rigRepo.getRig(rig.id)!.nodes[0]!;
+    const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode");
+    launch.mockResolvedValueOnce({ ok: true, launched: [{ nodeId: node.id, logicalId: node.logicalId, status: "resumed" }] } as never);
+    const ok = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ ok: true, code: "resumed", message: "Previous conversation resumed." });
+    launch.mockResolvedValueOnce({ ok: false, launched: [{ nodeId: node.id, logicalId: node.logicalId, status: "failed", error: "fixture error" }] } as never);
+    const bad = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));
+    expect(bad.status).toBe(409);
+    expect(bad.body).toMatchObject({ ok: false, code: "failed", message: "fixture error" });
+  });
+});
