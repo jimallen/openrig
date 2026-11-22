@@ -10,6 +10,11 @@ deprecations, and behavioral changes. Breaking changes are called out explicitly
 
 ## [Unreleased]
 
+### The ask-in-modal guard flags only real asks, not statements that mention the reader (workspaces-mtyb)
+
+- Symptom: on a seat that declares `ask_in_modal: true`, the Stop hook sent turns back for sentences that asked nothing: "a question to the user means it's waiting on you", "a seat that's waiting on you would show late", "the install is still waiting on you to run the deploy command on stu", and a sentence that only quoted the phrase "waiting on you". Each block cost a turn and pushed the seat toward an unneeded modal.
+- Now "waiting on you" / "waiting for your" is an ask only when a seat reports that it is waiting on the human for an input a modal can take: "is waiting on you for the key", "waiting for your go to push", "I'm waiting on you to confirm". It is not an ask in a relative clause ("a seat that's waiting on you"), in a definition ("means it's waiting on you"), or before an action only the human can do ("waiting on you to run the deploy command"; only a giving verb such as decide, confirm, approve, answer or send keeps it an ask). Text inside double quotes, straight or curly, is a mention, not an ask, for every asking phrase (`"waiting on you"`, `"please confirm"`, `"Want me to"`); backticks already were. Every other rule is unchanged.
+
 ### A stopped session reads ○ on the graph, as the rig table reads it (workspaces-m1gh)
 
 - Symptom: a seat whose session was stopped (not stopped on purpose) read `○ stopped` in the rig table and `✕` on the graph tab, as if it had failed.

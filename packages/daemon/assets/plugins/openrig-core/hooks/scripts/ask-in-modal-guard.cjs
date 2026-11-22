@@ -39,6 +39,20 @@ const STOCK_ASK = /^(?:[a-z][\w'’-]*,\s+)?(?:want me to|shall i|should i|let m
 const ANYWHERE_ASK = /\b(?:please confirm|i need your go)\b|(?:\b(?:it'?s|it’s|that'?s|that’s|is|be)\s+|^)your call\b(?!\s+on\b)/i;
 const WAITING_ASK = /\b(?:waiting on you|waiting for your)\b/i;
 const NOTHING_WAITING = /\b(?:nothing|no seat|no one|nobody|none)\b/i;
+// workspaces-mtyb: "waiting on you" is an ask only when a seat reports that IT is waiting on the human for an input a modal
+// can take (a decision, an answer, a key, a go). It is not an ask when it only describes:
+//  - a relative clause ("a seat that's waiting on you", "items which are waiting on you"): WAITING_RELATIVE, matched on the text
+//    just before the phrase;
+//  - a definition of what a state means ("a question to the user means it's waiting on you"): WAITING_DEFINITION, same place;
+//  - an action only the human can do ("is still waiting on you to run the deploy command"): a modal cannot take it. After
+//    "to", only a verb that GIVES an input keeps it an ask ("waiting on you to decide / confirm / send the key").
+const WAITING_RELATIVE = /\b(?:that|which|who)\s*(?:['’]s|\s+(?:is|are|was|were))\s+(?:still\s+)?$/i;
+const WAITING_DEFINITION = /\b(?:means?|meaning|implies|indicates?|shows?)\s+(?:that\s+)?(?:it|they|this|that|the seat|a seat|the item|an item)\s*(?:['’]s|\s+(?:is|are))\s+(?:still\s+)?$/i;
+const WAITING_INPUT_VERB = /^(?:decide|choose|pick|select|confirm|approve|answer|reply|respond|say|tell|authori[sz]e|okay|ok|accept|reject|decline|rule|give|grant|provide|send|supply|share|clarify|specify|name)$/i;
+// Double-quoted spans, straight or curly: text that is mentioned, not said ('a rule that flags "waiting on you"').
+// The emphasis, brackets and opening quotes a sentence may start with (unchanged from the original inline pattern).
+const SENTENCE_LEAD = /^[\s*_~(\["“]+/;
+const QUOTED_SPAN = /"[^"]*"|“[^”]*”/g;
 // The opening words of a sentence that asks: a "?" right before a closing quote counts only in such a sentence
 // ('Should the target be "no worse than Odoscope?"'), not in one that names a quoted question ('the app asks "which is it?"').
 const QUESTION_OPENER = /^(?:[a-z][\w'’-]*,\s+)?(?:should|shall|do|does|did|is|are|was|were|can|could|would|will|want|which|what|who|whom|whose|how|why)\b/i;
@@ -119,15 +133,26 @@ function questionMarks(line) {
   return found;
 }
 
+/** True when `sentence` says that a seat is waiting on the human for an input (see WAITING_RELATIVE and its neighbours). */
+function waitingAsk(sentence) {
+  const m = WAITING_ASK.exec(sentence);
+  if (!m || NOTHING_WAITING.test(sentence)) return false;
+  const before = sentence.slice(0, m.index);
+  if (WAITING_RELATIVE.test(before) || WAITING_DEFINITION.test(before)) return false;
+  const action = /^\s*(?:still\s+)?to\s+(?:please\s+)?([a-z]+)/i.exec(sentence.slice(m.index + m[0].length));
+  return !(action && !WAITING_INPUT_VERB.test(action[1]));
+}
+
 /** Sentences of `line` that open with a stock asking phrase ("Want me to ...", "Let me know ...") or hold a decision handed to
- *  the human anywhere ("... so it's your call."). */
+ *  the human anywhere ("... so it's your call."). Text inside double quotes is mentioned, not said (workspaces-mtyb): the
+ *  phrases are looked for in the sentence without its quoted spans, so a quoted "waiting on you" or "Want me to" is no ask. */
 function stockAsks(line) {
   const found = [];
   const body = line.replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "");
   for (const sentence of body.split(/(?<=[.!?:;])\s+/)) {
-    const bare = sentence.replace(/^[\s*_~(\["“]+/, "");
-    const waiting = WAITING_ASK.test(bare) && !NOTHING_WAITING.test(bare);
-    if (STOCK_ASK.test(bare) || OFFER_ASK.test(bare) || ANYWHERE_ASK.test(bare) || waiting) found.push(bare.length > MAX_QUOTE_CHARS ? `${bare.slice(0, MAX_QUOTE_CHARS - 1)}…` : bare.trim());
+    const bare = sentence.replace(SENTENCE_LEAD, "");
+    const said = sentence.replace(QUOTED_SPAN, " ").replace(SENTENCE_LEAD, "");
+    if (STOCK_ASK.test(said) || OFFER_ASK.test(said) || ANYWHERE_ASK.test(said) || waitingAsk(said)) found.push(bare.length > MAX_QUOTE_CHARS ? `${bare.slice(0, MAX_QUOTE_CHARS - 1)}…` : bare.trim());
   }
   return found;
 }
