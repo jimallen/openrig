@@ -90,7 +90,7 @@ function setup(activityAssets: { relayPath?: string; manifestPath?: string }, ex
   const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const startupOrch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux });
   const files: Record<string, string> = { [`${RIG_ROOT}/agents/impl/agent.yaml`]: AGENT_YAML, ...extraFiles };
-  const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+  const inst = new PodRigInstantiator({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
     fsOps: mockFs(files), claudeActivityAssets: activityAssets,
     adapters: { "claude-code": mockAdapter(), "codex": mockAdapter("codex"), "terminal": mockAdapter("terminal") },

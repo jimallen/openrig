@@ -381,7 +381,7 @@ export function createTestApp(
     codex: readyRuntimeAdapter("codex"),
     ...opts?.adapters,
   };
-  const podInstantiator = new PodRigInstantiator({
+  const podInstantiator = new PodRigInstantiator({ host: fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
     db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,

@@ -12,6 +12,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG_ROOT = existingRigRoot("policy-discovery");
 const ORIGINAL_RIG_ROOT = existingRigRoot("original-rig");
@@ -120,7 +121,7 @@ describe("Seam C permission-policy discovery", () => {
   });
 
   it("surfaces an attached builtin ref with honest origin and bound posture", async () => {
-    const result = await rigPreflight({
+    const result = await rigPreflight({ host: fixedHostEnvironment(),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:yolo" }),
       rigRoot: RIG_ROOT,
@@ -135,7 +136,7 @@ describe("Seam C permission-policy discovery", () => {
   });
 
   it("surfaces the per-member custom override instead of the rig-level policy", async () => {
-    const result = await rigPreflight({
+    const result = await rigPreflight({ host: fixedHostEnvironment(),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:standard", memberPolicy: "policies/operator-full.md" }),
       rigRoot: RIG_ROOT,
@@ -150,7 +151,7 @@ describe("Seam C permission-policy discovery", () => {
   });
 
   it("surfaces honest absence as the floor without errors or blocking", async () => {
-    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml(), rigRoot: RIG_ROOT, fsOps: fsOps() });
+    const result = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: rigYaml(), rigRoot: RIG_ROOT, fsOps: fsOps() });
 
     expect(result.ready).toBe(true);
     expect(result.errors).toEqual([]);
@@ -554,7 +555,7 @@ describe("Seam C permission-policy discovery", () => {
     const systemResult = await system.run({ port: 0 });
     expect(JSON.stringify(systemResult)).not.toContain("permission_policy");
 
-    const lifecycleResult = await rigPreflight({
+    const lifecycleResult = await rigPreflight({ host: fixedHostEnvironment(),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:standard" }),
       rigRoot: RIG_ROOT,
@@ -564,7 +565,7 @@ describe("Seam C permission-policy discovery", () => {
   });
 
   it("rejects an invalid ref upstream and never misreports it as floor discovery", async () => {
-    const invalid = await rigPreflight({
+    const invalid = await rigPreflight({ host: fixedHostEnvironment(),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:missing" }),
       rigRoot: RIG_ROOT,
@@ -575,7 +576,7 @@ describe("Seam C permission-policy discovery", () => {
     expect(invalid.errors.join("\n")).toContain("unknown built-in policy 'missing'");
     expect(policyLines(invalid.warnings)).toEqual([]);
 
-    const valid = await rigPreflight({
+    const valid = await rigPreflight({ host: fixedHostEnvironment(),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: rigYaml({ rigPolicy: "builtin:standard" }),
       rigRoot: RIG_ROOT,

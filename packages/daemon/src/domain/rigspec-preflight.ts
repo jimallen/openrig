@@ -5,6 +5,7 @@ import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
 import { runtimeProbeFailure } from "./runtime-probe-failure.js";
+import type { HostEnvironment } from "./host-environment.js";
 import { piVersionNotice } from "./pi-version-notice.js";
 import type { LegacyRigSpec as RigSpec, PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { deriveSessionName, validateSessionName, validateSessionComponents, VIRTUAL_DOMAIN_TOKENS } from "./session-name.js";
@@ -20,6 +21,8 @@ const RUNTIME_COMMANDS: Record<string, string> = Object.fromEntries(
 export type SeatRuntimeProbe = (name: string) => Promise<{ path: string; output: string }>;
 
 interface RigSpecPreflightDeps {
+  /** The host, for the home an authored `~` cwd means. */
+  host: Pick<HostEnvironment, "homeDir">;
   rigRepo: RigRepository;
   tmuxAdapter: SessionLifecycle;
   /** Which terminal host the daemon runs on (the HostEnvironment startup.ts builds). */
@@ -37,8 +40,10 @@ export class RigSpecPreflight {
   private host: Pick<HostEnvironment, "hostKind">;
   private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
+  readonly host: Pick<HostEnvironment, "homeDir">;
 
   constructor(deps: RigSpecPreflightDeps) {
+    this.host = deps.host;
     this.db = deps.rigRepo.db;
     this.rigRepo = deps.rigRepo;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -92,7 +97,7 @@ export class RigSpecPreflight {
     // cwd existence
     for (const node of spec.nodes) {
       if (node.cwd) {
-        const cwd = resolveAuthoredCwd(node.cwd, null);
+        const cwd = resolveAuthoredCwd(node.cwd, null, undefined, process.env, this.host.homeDir());
         if (!existsSync(cwd)) {
           errors.push(`cwd '${cwd}' does not exist for node '${node.id}'`);
         } else {
@@ -166,6 +171,8 @@ const DEFAULT_ACTIVITY_RELAY_PATH = nodePath.resolve(import.meta.dirname, "../..
 const DEFAULT_CLAUDE_HOOKS_MANIFEST_PATH = nodePath.resolve(import.meta.dirname, "../../assets/plugins/openrig-core/hooks/claude.json");
 
 export interface RigPreflightInput {
+  /** The host, for the home an authored `~` cwd means. */
+  host: Pick<HostEnvironment, "homeDir">;
   rigSpecYaml: string;
   rigRoot: string;
   cwdOverride?: string;
@@ -196,6 +203,8 @@ export interface RigPreflightInput {
  * already-parsed+validated spec. (YAML is only the input adapter at the front.)
  */
 export interface PreflightSpecContext {
+  /** The host, for the home a seat's authored `~` cwd means. */
+  host: Pick<HostEnvironment, "homeDir">;
   /** Seat directories the launch itself creates before any seat starts (a project rig's workspace folders). A plan
    *  runs before that step, so these alone may be missing at preflight time. */
   cwdsCreatedByLaunch?: readonly string[];
@@ -339,6 +348,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
   }
 
   return preflightValidatedSpec(rigSpec, {
+    host: input.host,
     rigRoot: input.rigRoot,
     cwdOverride: input.cwdOverride,
     cwdsCreatedByLaunch: input.cwdsCreatedByLaunch,
@@ -409,7 +419,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         if (!member.cwd) {
           errors.push(`${pod.id}.${member.id}: cwd is required`);
         }
-        const terminalCwd = resolveLaunchCwd(member.cwd, preflightCtx.rigRoot, preflightCtx.cwdOverride);
+        const terminalCwd = resolveLaunchCwd(member.cwd, preflightCtx.rigRoot, preflightCtx.host.homeDir(), preflightCtx.cwdOverride);
         const terminalCwdError = getOpenRigInstallCwdError(terminalCwd, preflightCtx.cwdOverride);
         if (terminalCwdError) {
           errors.push(`${pod.id}.${member.id}: ${terminalCwdError}`);
@@ -444,6 +454,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
       // Resolve profile via resolveNodeConfig. The context is written inline (workspaces-7c2): the port census reads the port
       // where the call is, never through a variable.
       const configResult = resolveNodeConfig({
+        homedir: preflightCtx.host.homeDir(),
         baseSpec: resolveResult.resolved,
         importedSpecs: resolveResult.imports,
         collisions: resolveResult.collisions,

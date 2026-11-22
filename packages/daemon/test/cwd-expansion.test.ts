@@ -112,12 +112,12 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
 
     it("launch: literal wins, absent literal expands, --cwd wins over both", () => {
       process.env[VAR] = target;
-      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot)).toBe(nodePath.join(specRoot, `$${VAR}/app`));
-      expect(resolveLaunchCwd("~/app", specRoot)).toBe(nodePath.join(specRoot, "~/app"));
-      expect(resolveLaunchCwd(`$${VAR}/app`, root)).toBe(nodePath.join(target, "app"));
-      expect(resolveLaunchCwd("~/openrig-cwd-absent", root)).toBe(nodePath.join(homedir(), "openrig-cwd-absent"));
-      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, "/override")).toBe("/override");
-      expect(resolveLaunchCwd("sub", "/spec/root")).toBe("/spec/root/sub");
+      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, homedir())).toBe(nodePath.join(specRoot, `$${VAR}/app`));
+      expect(resolveLaunchCwd("~/app", specRoot, homedir())).toBe(nodePath.join(specRoot, "~/app"));
+      expect(resolveLaunchCwd(`$${VAR}/app`, root, homedir())).toBe(nodePath.join(target, "app"));
+      expect(resolveLaunchCwd("~/openrig-cwd-absent", root, homedir())).toBe(nodePath.join(homedir(), "openrig-cwd-absent"));
+      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, homedir(), "/override")).toBe("/override");
+      expect(resolveLaunchCwd("sub", "/spec/root", homedir())).toBe("/spec/root/sub");
     });
 
     function profileCwd(cwd: string, specRoot?: string, cwdOverride?: string): string {

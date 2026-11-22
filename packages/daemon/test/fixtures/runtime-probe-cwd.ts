@@ -11,6 +11,7 @@ import { bootstrapRoutes } from "../../src/routes/bootstrap.js";
 import { lexicalAgentFs } from "../helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "../helpers/host-environment.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");
@@ -36,7 +37,7 @@ edges: []
 `;
 const fsOps = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") };
 // The production startup executor, through the same core used by rig up.
-const core = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
+const core = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
 // The production synchronous executor, through the real route.
 const app = new Hono();
 app.use("*", async (c, next) => {
@@ -48,7 +49,7 @@ const response = await app.request("/api/rigs/import/preflight", {
   method: "POST", headers: { "X-Rig-Root": rigRoot }, body: yaml,
 });
 // The legacy caller uses the same production preflight executor.
-const legacy = new RigSpecPreflight({
+const legacy = new RigSpecPreflight({ host: fixedHostEnvironment(),
   rigRepo: { listRigs: () => [] }, tmuxAdapter: { hasSession: async () => false, probeSession: async () => ({ state: "absent" as const }) },
   exec: execPreflightCommand,
 } as never);

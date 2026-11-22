@@ -141,7 +141,7 @@ describe("Agent Starter v1 vertical — real Codex adapter delivery (M2 R2)", ()
         exists: (p: string) => p === `${RIG_ROOT}/agents/impl/agent.yaml`,
       });
 
-      const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+      const inst = new PodRigInstantiator({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
         db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
         startupOrchestrator: startupOrch, fsOps,
         adapters: {

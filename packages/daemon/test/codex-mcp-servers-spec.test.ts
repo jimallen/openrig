@@ -17,6 +17,7 @@ import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const TOOLS = ["get_definition", "get_references", "get_hover"];
 function server(extra: Record<string, unknown> = {}): Record<string, unknown> {
@@ -111,7 +112,7 @@ describe("mcp_servers: rig preflight judges where the executable lives", () => {
     const rigRoot = tmp();
     const seat = tmp();
     const command = exe(join(rigRoot, "bin"));
-    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(command), rigRoot, fsOps: fsOps(), cwdOverride: seat, mcpTrustIo: PF.io });
+    const result = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(command), rigRoot, fsOps: fsOps(), cwdOverride: seat, mcpTrustIo: PF.io });
     expect(result.ready).toBe(false);
     expect(result.errors).toContain(`verify.ops: mcp_servers.lsp: its command ${command} lies inside the rig spec's directory (${rigRoot}), so content there could choose the program`);
   });
@@ -120,7 +121,7 @@ describe("mcp_servers: rig preflight judges where the executable lives", () => {
     const rigRoot = tmp();
     const seat = tmp();
     const command = exe(join(seat, "tools"));
-    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(command), rigRoot, fsOps: fsOps(), cwdOverride: seat, mcpTrustIo: PF.io });
+    const result = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(command), rigRoot, fsOps: fsOps(), cwdOverride: seat, mcpTrustIo: PF.io });
     expect(result.ready).toBe(false);
     expect(result.errors.join("\n")).toContain(`verify.ops: mcp_servers.lsp: its command ${command} lies inside the seat's working directory`);
   });
@@ -129,11 +130,11 @@ describe("mcp_servers: rig preflight judges where the executable lives", () => {
     const rigRoot = tmp();
     const elsewhere = tmp();
     const command = exe(elsewhere);
-    const ok = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(command), rigRoot, fsOps: fsOps(), mcpTrustIo: PF.io });
+    const ok = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(command), rigRoot, fsOps: fsOps(), mcpTrustIo: PF.io });
     expect(ok.errors).toEqual([]);
     expect(ok.warnings.filter((w) => w.includes("mcp_servers"))).toEqual([]);
     const missing = join(elsewhere, "absent-binary");
-    const warn = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(missing), rigRoot, fsOps: fsOps(), mcpTrustIo: PF.io });
+    const warn = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(missing), rigRoot, fsOps: fsOps(), mcpTrustIo: PF.io });
     expect(warn.ready).toBe(true);
     expect(warn.warnings).toContain(`verify.ops: mcp_servers.lsp: its command ${missing} does not exist; it is declared but no seat can switch it on until it exists`);
   });

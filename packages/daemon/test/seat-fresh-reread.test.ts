@@ -164,7 +164,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     };
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
-    inst = new PodRigInstantiator({
+    inst = new PodRigInstantiator({ host: fixedHostEnvironment(),
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, get io() { return judgeIo; } },
       db, rigRepo, podRepo: new PodRepository(db), sessionRegistry, eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.

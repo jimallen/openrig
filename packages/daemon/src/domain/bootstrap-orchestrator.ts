@@ -87,7 +87,7 @@ import type { NativeRuntime } from "./runtime.js";
 interface BootstrapOrchestratorDeps {
   db: Database.Database;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
-  host: Pick<HostEnvironment, "tempDir">;
+  host: Pick<HostEnvironment, "tempDir" | "homeDir">;
   bootstrapRepo: BootstrapRepository;
   runtimeVerifier: RuntimeVerifier;
   probeRegistry: RequirementsProbeRegistry;
@@ -816,6 +816,7 @@ export class BootstrapOrchestrator {
           execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
         );
         const preflight = await rigPreflight({
+          host: this.deps.host,
           rigSpecYaml,
           rigRoot,
           cwdOverride: opts.cwdOverride,
@@ -1093,7 +1094,7 @@ export class BootstrapOrchestrator {
       ...spec,
       nodes: spec.nodes.map((node) => ({
         ...node,
-        cwd: resolveLaunchCwd(node.cwd, specRoot, cwdOverride),
+        cwd: resolveLaunchCwd(node.cwd, specRoot, this.deps.host.homeDir(), cwdOverride),
       })),
     };
   }

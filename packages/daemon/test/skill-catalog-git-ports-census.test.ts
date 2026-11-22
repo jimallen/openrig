@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { funnelCarries, portCensus, portDeclarations } from "./helpers/catalog-git-port-census.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const PACKAGES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ROOTS = [path.join(PACKAGES, "daemon", "src"), path.join(PACKAGES, "cli", "src")];
@@ -160,12 +161,12 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
   });
 
   it("a spread forwards the port only in the forwarding form or through the funnel", () => {
-    expect(whys("rigPreflight({ ...opts });")).toHaveLength(1);
-    expect(whys("rigPreflight({ ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}) });")).toHaveLength(1);
-    expect(whys("rigPreflight({ ...(input.catalogGitReads ? { catalogGitReads: input.other } : {}) });")).toHaveLength(1);
-    expect(whys("rigPreflight({ ...(input.catalogGitReads ? { catalogGitReads: input.catalogGitReads } : {}) });")).toEqual([]);
-    expect(whys("rigPreflight({ ...this.catalogJudge() });")).toEqual([]);
-    expect(whys("rigPreflight({ ...podInstantiator.catalogJudge?.() });")).toEqual([]);
+    expect(whys("rigPreflight({ host: fixedHostEnvironment(), ...opts });")).toHaveLength(1);
+    expect(whys("rigPreflight({ host: fixedHostEnvironment(), ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}) });")).toHaveLength(1);
+    expect(whys("rigPreflight({ host: fixedHostEnvironment(), ...(input.catalogGitReads ? { catalogGitReads: input.other } : {}) });")).toHaveLength(1);
+    expect(whys("rigPreflight({ host: fixedHostEnvironment(), ...(input.catalogGitReads ? { catalogGitReads: input.catalogGitReads } : {}) });")).toEqual([]);
+    expect(whys("rigPreflight({ host: fixedHostEnvironment(), ...this.catalogJudge() });")).toEqual([]);
+    expect(whys("rigPreflight({ host: fixedHostEnvironment(), ...podInstantiator.catalogJudge?.() });")).toEqual([]);
   });
 
   it("the port must be written in the call's own object literal: an object variable never carries it (verify-sec, 2nd review)", () => {
@@ -186,8 +187,8 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
   });
 
   it("the composition root must name the adapter: a forwarded port or the funnel is not enough there", () => {
-    expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
-    expect(whys("new PodRigInstantiator({ db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
+    expect(whys("new PodRigInstantiator({ host: fixedHostEnvironment(), db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("new PodRigInstantiator({ host: fixedHostEnvironment(), db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
     expect(whys("new HostReadinessService({ ...this.catalogJudge() });")).toHaveLength(1);
     expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS property"]);
   });

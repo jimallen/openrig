@@ -20,6 +20,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // An agent.yaml that DECLARES + SELECTS the claude_activity_hooks runtime resource — so a claude-code
 // member triggers the managed-activity-hook delivery check (which warns when the assets are absent).
@@ -64,7 +65,7 @@ pods:
 
 describe("§6 reconciliation — warning emission order (activity-hook-first, policy-appended)", () => {
   it("a preflight emitting BOTH an activity-hook delivery warning AND a policy discovery warning orders activity-hook FIRST, policy APPENDED", async () => {
-    const result = await rigPreflight({
+    const result = await rigPreflight({ host: fixedHostEnvironment(),
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: RIG_YAML,
       rigRoot: existingRigRoot("probe-root"),

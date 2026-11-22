@@ -1,6 +1,5 @@
 import nodePath from "node:path";
 import { existsSync, lstatSync, statSync } from "node:fs";
-import { homedir } from "node:os";
 
 const ENV_REF = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
 
@@ -8,8 +7,8 @@ const ENV_REF = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
  *  left as written so preflight reports the path instead of launching in a silently shortened one. */
 export function expandCwd(
   authored: string,
-  env: NodeJS.ProcessEnv = process.env,
-  home: string = homedir(),
+  env: NodeJS.ProcessEnv,
+  home: string,
 ): string {
   const tilded = authored === "~" || authored.startsWith("~/") ? home + authored.slice(1) : authored;
   return tilded.replace(ENV_REF, (ref, braced?: string, bare?: string) => env[braced ?? bare!] ?? ref);
@@ -23,7 +22,7 @@ export function resolveAuthoredCwd(
   specRoot: string | null,
   exists: (path: string) => boolean = existsSync,
   env: NodeJS.ProcessEnv = process.env,
-  home: string = homedir(),
+  home: string,
 ): string {
   const place = (p: string) => (specRoot === null || nodePath.isAbsolute(p) ? p : nodePath.resolve(specRoot, p));
   const literal = place(authored);
@@ -33,6 +32,8 @@ export function resolveAuthoredCwd(
 export function resolveLaunchCwd(
   authoredCwd: string | null | undefined,
   specRoot: string,
+  /** The home a leading `~` means (the host's: HostEnvironment.homeDir). */
+  home: string,
   cwdOverride?: string | null,
 ): string {
   if (cwdOverride && cwdOverride.trim().length > 0) {
@@ -41,7 +42,7 @@ export function resolveLaunchCwd(
   if (!authoredCwd || authoredCwd.trim().length === 0) {
     return nodePath.resolve(specRoot);
   }
-  return resolveAuthoredCwd(authoredCwd, specRoot);
+  return resolveAuthoredCwd(authoredCwd, specRoot, undefined, process.env, home);
 }
 
 export function getOpenRigInstallRoot(): string {

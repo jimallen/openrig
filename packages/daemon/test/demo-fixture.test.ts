@@ -11,6 +11,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const DEMO_ROOT = path.resolve(__dirname, "../../../demo");
 
@@ -99,7 +100,7 @@ describe("Demo fixture validation", () => {
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
       exists: (p: string) => fs.existsSync(p),
     });
-    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: DEMO_ROOT, fsOps });
+    const result = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: DEMO_ROOT, fsOps });
     const agentErrors = result.errors.filter((e: string) => e.includes("agent_ref resolution failed"));
     expect(agentErrors).toHaveLength(0);
     // Full preflight should pass (may have runtime warnings in test env, but ready should be true
@@ -110,7 +111,7 @@ describe("Demo fixture validation", () => {
     // own cwd must now name a folder that exists: nothing but runtime availability may be left over.
     expect(nonRuntimeErrors).toEqual([]);
     const spec = RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>);
-    const seatCwds = spec.pods.flatMap((pod) => pod.members.filter((m) => m.agentRef === "builtin:terminal").map((m) => ({ id: `${pod.id}.${m.id}`, dir: resolveLaunchCwd(m.cwd, DEMO_ROOT) })));
+    const seatCwds = spec.pods.flatMap((pod) => pod.members.filter((m) => m.agentRef === "builtin:terminal").map((m) => ({ id: `${pod.id}.${m.id}`, dir: resolveLaunchCwd(m.cwd, DEMO_ROOT, fixedHostEnvironment().homeDir()) })));
     expect(seatCwds.map((c) => c.id)).toEqual(["infra.daemon", "infra.ui"]);
     for (const c of seatCwds) expect(fs.statSync(c.dir).isDirectory(), `${c.id} cwd ${c.dir}`).toBe(true);
   });

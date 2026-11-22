@@ -13,6 +13,7 @@ import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RIG_ROOT = "/project/rigs/seat-cwd";
 
@@ -45,7 +46,7 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
   afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
   const run = (yaml: string, extra: Record<string, unknown> = {}) =>
-    rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: RIG_ROOT, fsOps: mockFs(AGENT_FILES) as never, ...extra });
+    rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: RIG_ROOT, fsOps: mockFs(AGENT_FILES) as never, ...extra });
 
   it("control: an existing directory passes", async () => {
     const result = await run(rigYaml([agentSeat(tmp)]));
@@ -121,7 +122,7 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
     for (const e of first.errors) expect(e).toContain(`Create the directory or change the seat's cwd (preflight does not create it)`);
 
     const spec = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml([agentSeat(missing), { ...terminalSeat(missing), id: "t" }])) as Record<string, unknown>);
-    const fresh = await preflightValidatedSpec(spec, { catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigRoot: RIG_ROOT, fsOps: mockFs(AGENT_FILES) as never, specDecidesSeatCwd: false });
+    const fresh = await preflightValidatedSpec(spec, { host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigRoot: RIG_ROOT, fsOps: mockFs(AGENT_FILES) as never, specDecidesSeatCwd: false });
     expect(fresh.errors).toHaveLength(2);
     for (const e of fresh.errors) {
       expect(e).toContain(`does not exist; a seat launched there would silently start in $HOME. Create the directory (preflight does not create it)`);

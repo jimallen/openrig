@@ -2,7 +2,6 @@ import nodePath from "node:path";
 import type { PathJudgeIo } from "./codex-mcp-servers.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
-import { homedir as osHomedir } from "node:os";
 import type {
   AgentSpec, AgentResources, ProfileSpec, LifecycleDefaults,
   RigSpec, RigSpecPod, RigSpecPodMember, StartupBlock,
@@ -76,9 +75,9 @@ export interface ResolutionContext {
   operatorStartup?: StartupBlock;
   /** V0.3.0 daemon-skill-discovery (SC-29 #7): operator home directory
    *  used to scan filesystem-discovered skills (~/.openrig/skills/,
-   *  ~/.claude/skills/, ~/.agents/skills/). Defaults to os.homedir()
-   *  in production; tests inject a fixture root. */
-  homedir?: string;
+   *  ~/.claude/skills/, ~/.agents/skills/). The host's home in production
+   *  (HostEnvironment.homeDir); tests inject a fixture root. */
+  homedir: string;
   /** Config-resolved managed skill catalog root. */
   skillsRoot?: string;
   /** The path judge for the managed skill catalog root (workspaces-n31); node:fs unless a caller (a test) passes another. */
@@ -166,11 +165,11 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
 
   const cwd = ctx.cwdOverride
     ? nodePath.resolve(ctx.cwdOverride)
-    : resolveAuthoredCwd(member.cwd, ctx.specRoot || null);
+    : resolveAuthoredCwd(member.cwd, ctx.specRoot || null, undefined, process.env, ctx.homedir);
 
   // workspaces-n31: the managed catalog root is also discovery's shared library (below), so it is judged before anything in it is read,
   // a SKILL.md by discovery included: a root another user could change is refused, named, and nothing from it reaches the pool.
-  const catalogRoot = ctx.skillsRoot ?? nodePath.join(ctx.homedir ?? osHomedir(), ".openrig", "skills");
+  const catalogRoot = ctx.skillsRoot ?? nodePath.join(ctx.homedir, ".openrig", "skills");
   // The verdict is decided once here and honoured by discovery and the loadout below (verify-sec2 F1): an absent root is read by neither.
   const rootVerdict = catalogRootVerdict(catalogRoot, ctx.catalogPathJudgeIo, ctx.openrigHome);
   if (rootVerdict.kind === "refused") {
@@ -193,7 +192,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   if (isSkillRuntime(runtime)) {
     const discovery = discoverSkillsForRuntime({
       runtime,
-      homedir: ctx.homedir ?? osHomedir(),
+      homedir: ctx.homedir,
       cwd,
       specInstallDir: ctx.specRoot,
       ...(ctx.skillsRoot ? { skillsRoot: ctx.skillsRoot } : {}),

@@ -28,6 +28,7 @@ import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/types.
 import { resolveAgentRef, type ResolvedAgentSpec } from "../src/domain/agent-resolver.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const CWD = "/project";
 const RELAY_SRC = "/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
@@ -457,7 +458,7 @@ describe("Claude activity-hook — REAL SHIPPED-spec resolver -> planner -> adap
     expect(rr.ok, rr.ok ? "" : `resolve failed: ${JSON.stringify(rr)}`).toBe(true);
     if (!rr.ok) return;
     const ctx: ResolutionContext = {
-      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
+      homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: rr.resolved as ResolvedAgentSpec, importedSpecs: rr.imports, collisions: rr.collisions,
       profileName: "default", member: member(), pod: pod(), rig: rig(),
     };

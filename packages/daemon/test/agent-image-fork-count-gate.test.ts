@@ -161,7 +161,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     // to /tmp/nonexistent — verifies call shape only.
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
-    const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps,
@@ -197,7 +197,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const library = makeStubLibrary();
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
-    const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const inst = new PodRigInstantiator({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps,

@@ -11,6 +11,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const SPECS_ROOT = resolve(import.meta.dirname, "../specs");
 
@@ -262,6 +263,7 @@ describe("Starter specs", () => {
     for (const file of RIG_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
       const input: RigPreflightInput = {
+        host: fixedHostEnvironment(),
         catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         rigSpecYaml: yaml,
         rigRoot: dirname(join(SPECS_ROOT, file)),
@@ -295,6 +297,7 @@ describe("Starter specs", () => {
     for (const file of PROOF_RIG_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
       const input: RigPreflightInput = {
+        host: fixedHostEnvironment(),
         catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         rigSpecYaml: yaml,
         rigRoot: dirname(join(SPECS_ROOT, file)),

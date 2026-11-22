@@ -268,6 +268,7 @@ rigspecImportRoutes.post("/preflight", async (c) => {
       execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
     );
     const result = await rigPreflight({
+      host: preflight.host,
       rigSpecYaml: body,
       rigRoot,
       cwdOverride,

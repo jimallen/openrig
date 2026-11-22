@@ -31,6 +31,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -87,7 +88,7 @@ describe("the spec member field", () => {
     expect(operatorModelsLinkDiscoveryWarnings(normalized)).toEqual([expect.stringMatching(/^build\.arch: pi\.link_operator_models; the runner links the seat's models\.json to the operator's .*refuses the launch if that setting is unset/)]);
     expect(operatorModelsLinkDiscoveryWarnings(PodRigSpecSchema.normalize(spec({})))).toEqual([]);
     const yaml = RigSpecCodec.serialize(normalized);
-    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: existingRigRoot("env-rig"), fsOps: { readFile: () => "", exists: () => true } as never });
+    const result = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: existingRigRoot("env-rig"), fsOps: { readFile: () => "", exists: () => true } as never });
     expect(result.warnings.filter((w) => w.includes("link_operator_models"))).toHaveLength(1);
   });
 });

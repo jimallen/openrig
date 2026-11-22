@@ -21,6 +21,7 @@ import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 let base = "";
 let seatCwd = "";
@@ -46,7 +47,7 @@ const yaml = (cultureFile: string) => {
   };
   return RigSpecCodec.serialize(spec);
 };
-const run = (cultureFile: string) => rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(cultureFile), rigRoot: "/project/rigs/c7", fsOps: noFiles as never });
+const run = (cultureFile: string) => rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(cultureFile), rigRoot: "/project/rigs/c7", fsOps: noFiles as never });
 
 describe("rig up preflight confines a shipped: culture_file to the running install's specs folder", () => {
   it("control: a shipped: culture inside the folder passes", async () => {

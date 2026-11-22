@@ -18,6 +18,7 @@ import type { EventBus } from "./event-bus.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PreflightSpecContext, RigSpecPreflight } from "./rigspec-preflight.js";
 import { deriveCanonicalSessionName, validateSessionComponents, type SessionName } from "./session-name.js";
+import type { HostEnvironment } from "./host-environment.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { LegacyRigSpec as RigSpec, LegacyRigSpecEdge as RigSpecEdge, InstantiateOutcome, InstantiateResult } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
@@ -358,6 +359,8 @@ function defaultCultureStartupFile(): ResolvedStartupFile {
 
 interface PodInstantiatorDeps {
   db: Database.Database;
+  /** The host, for the home a seat's authored `~` cwd means. */
+  host: Pick<HostEnvironment, "homeDir">;
   /** OF-103: where a rig's recorded spec source may live, and (workspaces-c2w) how the judge reads a spec; judged again at every
    *  fresh-launch read. Required: a caller that trusts no root passes specSourceTrustOf(files, undefined), so a recorded source is
    *  refused (it never fails open), as the former absent default did. */
@@ -609,6 +612,7 @@ export class PodRigInstantiator {
 
     const rigSpec = PodRigSpecSchema.normalize(raw as Record<string, unknown>);
     const preflight = await rigPreflight({
+      host: this.deps.host,
       rigSpecYaml,
       rigRoot,
       cwdOverride: opts?.cwdOverride,
@@ -664,6 +668,7 @@ export class PodRigInstantiator {
 
     const rigSpec = PodRigSpecSchema.normalize(raw as Record<string, unknown>);
     const preflight = await preflightValidatedSpec(rigSpec, {
+      host: this.deps.host,
       rigRoot,
       cwdOverride: opts?.cwdOverride,
       fsOps: this.deps.fsOps,
@@ -1144,6 +1149,7 @@ export class PodRigInstantiator {
     // rigNameOverride suppresses the rig-name-collision check (we are appending
     // to an existing rig, exactly like expand's structured path).
     const preflight = await preflightValidatedSpec(rigSpec, {
+      host: this.deps.host,
       rigRoot,
       cwdOverride: opts?.cwdOverride,
       fsOps: this.deps.fsOps,
@@ -1343,7 +1349,7 @@ export class PodRigInstantiator {
     if (!same(config.config.model, node.model) || !same(config.config.effort, node.effort) || !same(config.config.cwd, node.cwd) || !same(config.config.restorePolicy, node.restorePolicy)) {
       return refuse("Resolved model, effort, cwd or restore policy differs from the failed first start.");
     }
-    const preflight = await preflightValidatedSpec(rigSpec, { rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
+    const preflight = await preflightValidatedSpec(rigSpec, { host: this.deps.host, rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(),
       ...this.systemWorldResolutionContext(), rigNameOverride: rig.rig.name, inheritedPermissionPolicy: this.inheritedPermissionPolicy(rigId), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime });
     if (!preflight.ready) return refuse(preflight.errors.join("; "));
     const names = new Set([deriveCanonicalSessionName(pod.id, member.id, rig.rig.name),
@@ -1425,7 +1431,7 @@ export class PodRigInstantiator {
     }
 
     // 2. Preflight
-    const preflight = await rigPreflight({ rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
+    const preflight = await rigPreflight({ host: this.deps.host, rigSpecYaml, rigRoot, cwdOverride: opts?.cwdOverride, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime, claudeActivityAssets: this.deps.claudeActivityAssets });
     if (!preflight.ready) {
       return { ok: false, code: "preflight_failed", errors: preflight.errors, warnings: preflight.warnings };
     }
@@ -1981,7 +1987,7 @@ export class PodRigInstantiator {
     warnings: string[],
     cwdOverride?: string,
   ): Promise<{ logicalId: LogicalId; status: "launched" | "failed"; error?: string }> {
-    const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, this.deps.host.homeDir(), cwdOverride);
     // Create node with sentinel values
     let nodeId: NodeId;
     try {
@@ -2053,7 +2059,7 @@ export class PodRigInstantiator {
     rigRoot: string;
     cwdOverride?: string;
   }) {
-    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, input.cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host.homeDir(), input.cwdOverride);
     // pda: the daemon-wide uniqueness check, here because every materialize/expand/add_member seat passes through this
     // one door, and a seat created earlier in the same transaction is already visible to the next member's check.
     const pdaConflict = this.pdaBindingConflict(input.member.pda);
@@ -2529,7 +2535,7 @@ export class PodRigInstantiator {
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingTerminalMember(input));
     }
-    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, input.cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host.homeDir(), input.cwdOverride);
     const terminalPolicyAttachment = this.resolveMemberPolicyAttachment(input.member.permissionPolicy, input.rigSpec.permissionPolicy, input.rigRoot);
     if (terminalPolicyAttachment) this.persistNodePolicyProvenance(input.nodeId, terminalPolicyAttachment);
     const terminalLaunchPosture = terminalPolicyAttachment?.launchPosture
@@ -2721,6 +2727,7 @@ export class PodRigInstantiator {
     cwdOverride?: string;
   }): ReturnType<typeof resolveNodeConfig> {
     return resolveNodeConfig({
+      homedir: this.deps.host.homeDir(),
       baseSpec: input.resolveResult.resolved,
       importedSpecs: input.resolveResult.imports,
       collisions: input.resolveResult.collisions,
@@ -2998,7 +3005,7 @@ export class PodRigInstantiator {
         operatorStartup: undefined,
       });
       startup = {
-        plan: { entries: [], startup: { files: [], actions: [] }, diagnostics: [], conflicts: [], noOps: [], runtime: "terminal", cwd: resolveLaunchCwd(member.cwd, rigRoot, node.cwd ?? undefined) },
+        plan: { entries: [], startup: { files: [], actions: [] }, diagnostics: [], conflicts: [], noOps: [], runtime: "terminal", cwd: resolveLaunchCwd(member.cwd, rigRoot, this.deps.host.homeDir(), node.cwd ?? undefined) },
         resolvedStartupFiles: this.buildTerminalResolvedStartupFiles(rigSpec, rigRoot, pod, member),
         startupActions: terminalStartup.actions,
         conflictWarnings: [],
@@ -3030,7 +3037,7 @@ export class PodRigInstantiator {
     const preflight = await preflightValidatedSpec(
       { ...rigSpec, pods: [{ ...pod, members: [member], edges: [] }], edges: [] },
       {
-        rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(),
+        host: this.deps.host, rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(),
         cwdOverride: node.cwd ?? undefined, rigNameOverride: rig.rig.name, specDecidesSeatCwd: false,
         // A project rig's own missing workspace is made again by the launch (launchNode, same strict rule), so it is not a refusal here.
         ...(node.cwd && projectRigWorkspaceRecreatable(rig.rig.name, node.logicalId, node.cwd) ? { cwdsCreatedByLaunch: [node.cwd] } : {}),
