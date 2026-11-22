@@ -25,6 +25,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const PLUGIN = "openrig-core";
 const VERSION = "0.1.9";
@@ -154,7 +155,7 @@ describe("o9o.17: an installed package newer than OPENRIG_HOME/plugins projects 
     const host = driftedHost();
     await daemonStart(host);
     const entry = sharedPluginEntry(host.openrigHome);
-    const { entries } = resolvePluginSkills({ pluginId: entry.effectiveId, pluginRoot: entry.absolutePath, runtime: "claude-code", pluginType: "auto" });
+    const { entries } = resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: entry.effectiveId, pluginRoot: entry.absolutePath, runtime: "claude-code", pluginType: "auto" });
     const openrigSkills = entries.find((e) => e.id === "openrig-skills");
 
     expect(openrigSkills, "openrig-skills missing from the loadout").toBeDefined();

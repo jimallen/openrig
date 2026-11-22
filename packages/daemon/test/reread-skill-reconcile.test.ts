@@ -32,6 +32,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -165,7 +166,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
       checkReady: async () => ({ ready: true }),
     };
-    reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
+    reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
     inst = new PodRigInstantiator({
@@ -177,7 +178,7 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
       onboardingEnabledResolver: () => false,
       catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog,
       skillReconciler: reconciler,
-      catalogGitReads: NODE_CATALOG_GIT_READS,
+      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
     service = new SeatLifecycleService({
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
@@ -311,10 +312,10 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   // project.yaml), so the reconciler keeps the installed one, exactly as on first launch.
   it("a re-read keeps a skill a work-install added", async () => {
     await launchRig();
-    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     expect(workLoadout.ok).toBe(true);
     if (!workLoadout.ok) return;
-    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     expect(onDisk()).toEqual(["alpha:alpha A", "gamma:gamma A", "work-skill:work"]);
     retarget("bbbbbbb");
 
@@ -330,9 +331,9 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   // escape. (A plugin skill's edited copy is kept with a warning instead, so the edit here is to the work-installed one.)
   it("an operator-edited skill refuses the re-read before the live occupant is stopped", async () => {
     await launchRig();
-    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
-    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
     retarget("bbbbbbb");
     const killed = vi.mocked(tmux.killSession).mock.calls.length;
@@ -352,9 +353,9 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   // OF-38: the same skill conflict, reached from the TUI's explicit-fresh action (which cannot pass --startup-from).
   it("OF-38: an operator-edited skill, from a surface that cannot pass --startup-from, names the CLI command", async () => {
     await launchRig();
-    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
-    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));
     retarget("bbbbbbb");
 
@@ -405,13 +406,13 @@ describe("OF-32 N6: a seat that re-reads its spec reconciles the re-read release
   it.each([["a unique name", false], ["a name another rig shares (OF-150: by id)", true]] as const)("an apply that fails after the stop says the seat is down and names the stored escape: %s", async (_label, shared) => {
     const { rigId } = await launchRig();
     if (shared) rigRepo.createRig("team");
-    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
+    const workLoadout = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, systemSkills: [], projectRoot: workdir, projectSkills: ["work-skill"] });
     if (!workLoadout.ok) throw new Error("work loadout");
-    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: workLoadout.loadout, runtime: "claude-code", cwd: workdir, apply: true }).ok).toBe(true);
     retarget("bbbbbbb");
     let edited = false;
     reconciler.mockImplementation((input) => {
-      const result = reconcileSkillLoadout(input);
+      const result = reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
       if (input.apply === false && !edited) {
         edited = true;
         fs.writeFileSync(path.join(skillsDir(), "work-skill", "SKILL.md"), SKILL("work-skill", "operator edit"));

@@ -139,6 +139,7 @@ import nodePath from "node:path";
 import { checkCultureFileWith, resolveCultureFileWith } from "./culture-file-guard.js";
 import { mcpServerPlacementProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import type { CatalogGitReads } from "./skill-catalog-git-judge.js";
+import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { validateClaudeActivityHookDelivery, CLAUDE_ACTIVITY_HOOKS_RESOURCE_TYPE } from "./claude-activity-hooks.js";
 import {
   resolvePermissionPolicyAttachment,
@@ -171,6 +172,7 @@ export interface RigPreflightInput {
   catalogPathJudgeIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
   catalogGitReads: CatalogGitReads;
+  catalogTreeReads: CatalogTreeReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
   systemSkills?: string[];
@@ -205,6 +207,7 @@ export interface PreflightSpecContext {
   catalogPathJudgeIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement. */
   catalogGitReads: CatalogGitReads;
+  catalogTreeReads: CatalogTreeReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
   systemSkills?: string[];
@@ -338,6 +341,7 @@ export async function rigPreflight(input: RigPreflightInput & { exec?: (cmd: str
     skillsRoot: input.skillsRoot,
     ...(input.catalogPathJudgeIo ? { catalogPathJudgeIo: input.catalogPathJudgeIo } : {}),
     catalogGitReads: input.catalogGitReads,
+    catalogTreeReads: input.catalogTreeReads,
     ...(input.openrigHome !== undefined ? { openrigHome: input.openrigHome } : {}),
     rigNameOverride: input.rigNameOverride,
     inheritedPermissionPolicy: input.inheritedPermissionPolicy,
@@ -443,6 +447,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         skillsRoot: preflightCtx.skillsRoot,
         ...(preflightCtx.catalogPathJudgeIo ? { catalogPathJudgeIo: preflightCtx.catalogPathJudgeIo } : {}),
         catalogGitReads: preflightCtx.catalogGitReads,
+        catalogTreeReads: preflightCtx.catalogTreeReads,
         ...(preflightCtx.openrigHome !== undefined ? { openrigHome: preflightCtx.openrigHome } : {}),
         systemSkills: preflightCtx.systemSkills,
         systemWorldError: preflightCtx.systemWorldError,

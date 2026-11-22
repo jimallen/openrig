@@ -3,7 +3,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { readFrontmatter, resolveNodeFile } from "./scope/scope-fs.js";
-import { readProjectSkillSelection } from "@openrig/daemon/skill-loadout";
+import { NODE_CATALOG_TREE_READS, readProjectSkillSelection } from "@openrig/daemon/skill-loadout";
 import {
   parseContextSelection,
   resolveSystemWorld,
@@ -345,7 +345,7 @@ export function resolveWorkPosition(opts: {
     }
   }
   try {
-    projectSkills = readProjectSkillSelection(projectRoot);
+    projectSkills = readProjectSkillSelection(NODE_CATALOG_TREE_READS, projectRoot);
   } catch (err) {
     return failure("project_skills_invalid", (err as Error).message);
   }

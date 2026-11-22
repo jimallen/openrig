@@ -47,6 +47,7 @@ import * as fs from "node:fs";
 import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -78,11 +79,11 @@ function project(site: "" | "staged" | "manifest"): { result: ReturnType<typeof 
   const victim = nodePath.join(root, "victim.txt");
   fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
   fs.chmodSync(victim, 0o600);
-  const resolved = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed"] });
+  const resolved = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed"] });
   if (!resolved.ok) throw new Error("fixture: the loadout did not resolve");
   plant.victim = victim;
   plant.site = site;
-  const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: resolved.loadout, runtime: "codex", cwd, apply: true });
+  const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolved.loadout, runtime: "codex", cwd, apply: true });
   plant.victim = "";
   plant.site = "";
   return { result, victim, manifest: nodePath.join(cwd, ".openrig", "skill-loadouts", "codex.json") };

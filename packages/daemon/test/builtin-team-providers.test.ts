@@ -16,6 +16,7 @@ import { planProjection } from "../src/domain/projection-planner.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const specs = resolve(import.meta.dirname, "../specs");
 const fsOps = lexicalAgentFs({ readFile: (p: string) => readFileSync(p, "utf8"), exists: existsSync });
@@ -55,14 +56,14 @@ describe("built-in team names and resource resolution", () => {
       expect(spec.pods.flatMap((pod) => pod.members.map((member) => [`${pod.id}.${member.id}`, member.runtime]))).toEqual(seats);
       if (name === "starter") expect(spec.pods[0]!.edges).toEqual([{ kind: "delegates_to", from: "build", to: "review" }]);
       const cwd = existingRigRoot("builtin-team-repository"); // the launch folder must exist (OF-63)
-      const preflight = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: found.yaml, rigRoot: root, cwdOverride: cwd, fsOps });
+      const preflight = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: found.yaml, rigRoot: root, cwdOverride: cwd, fsOps });
       expect(preflight.errors).toEqual([]);
       expect(preflight.ready).toBe(true);
       for (const pod of spec.pods) for (const member of pod.members) {
         const agent = resolveAgentRef(member.agentRef, root, fsOps);
         if (!agent.ok) throw new Error(JSON.stringify(agent));
         const resolved = resolveNodeConfig({
-          catalogGitReads: NODE_CATALOG_GIT_READS,
+          catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
           baseSpec: agent.resolved, importedSpecs: agent.imports, collisions: agent.collisions,
           profileName: member.profile, specRoot: root, cwdOverride: cwd,
           homedir: homedir(), systemSkills: [], member, pod, rig: spec,
@@ -102,7 +103,7 @@ describe("built-in team names and resource resolution", () => {
   it("does not refuse the filesystem root as launch cwd, even when it arrives as the cwd override", async () => {
     const root = join(specs, "rigs/launch/starter");
     const preflight = await rigPreflight({
-      catalogGitReads: NODE_CATALOG_GIT_READS,
+      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       rigSpecYaml: readFileSync(join(root, "rig.yaml"), "utf8"), rigRoot: root, cwdOverride: "/", fsOps,
     });
     expect(preflight.errors.filter((error) => error.includes("filesystem root"))).toEqual([]);
@@ -115,7 +116,7 @@ describe("built-in team names and resource resolution", () => {
       "      - id: shell", '        agent_ref: "builtin:terminal"', '        profile: "none"', "        runtime: terminal", "        cwd: /",
       "    edges: []", "edges: []",
     ].join("\n");
-    const preflight = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml, rigRoot: tmpdir(), fsOps });
+    const preflight = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml, rigRoot: tmpdir(), fsOps });
     expect(preflight.errors).toEqual([]);
     expect(preflight.warnings.filter((warning) => warning.includes("root"))).toEqual([]);
     expect(preflight.ready).toBe(true);

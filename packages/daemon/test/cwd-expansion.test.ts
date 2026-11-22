@@ -15,6 +15,7 @@ import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpecPodMember } from "../src/domain/types.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 describe("expandCwd", () => {
   const env = { WORK: "/srv/work", NAME: "proj" };
@@ -122,7 +123,7 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
       const member: RigSpecPodMember = { id: "impl", agentRef: "local:agents/test", profile: "default", runtime: "claude-code", cwd };
       const pod = { id: "dev", label: "Dev", members: [member], edges: [] };
       const ctx: ResolutionContext = {
-        catalogGitReads: NODE_CATALOG_GIT_READS,
+        catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
         baseSpec: {
           spec: {
             version: "1.0.0", name: "test-agent", imports: [],

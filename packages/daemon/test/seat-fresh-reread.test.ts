@@ -29,6 +29,7 @@ import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.js";
 import type { ChildProcess } from "node:child_process";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
 name: ${name}
@@ -147,7 +148,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     } as unknown as TmuxAdapter;
     delivered = [];
     projected = [];
-    reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }));
+    reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
     adapter = {
       runtime: "claude-code",
       listInstalled: async () => [],
@@ -169,6 +170,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       // The production S04 reconciler, against an explicitly empty catalog.
       skillsRootResolver: () => path.join(root, "no-catalog"),
       skillReconciler: reconciler,
+      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
     service = new SeatLifecycleService({
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,

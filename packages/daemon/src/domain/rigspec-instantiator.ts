@@ -332,6 +332,7 @@ import type {
   CompactionStrategy,
   ContinuityPolicyMaterializer,
 } from "./continuity-policy-materializer.js";
+import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { isKeptPluginSkill, type CatalogGitReads, type ReconcileSkillLoadoutResult, type SkillLoadout, type SkillRuntime } from "./skill-catalog.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
@@ -388,6 +389,8 @@ interface PodInstantiatorDeps {
   catalogPathJudgeIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement; the daemon passes the node adapter and tests pass an adapter or fake. */
   catalogGitReads: CatalogGitReads;
+  /** The file tree's reads (workspaces-je62), a sibling of the git port; the daemon passes the node adapter. */
+  catalogTreeReads: CatalogTreeReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged; the daemon passes its own. */
   openrigHome?: string;
   /** S05 — selected System World. Resolution failures refuse preflight/launch
@@ -542,10 +545,11 @@ export class PodRigInstantiator {
   }
 
   /** The catalog root's path judge, for every context that resolves a skill loadout (workspaces-n31). */
-  catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo; catalogGitReads: CatalogGitReads; openrigHome?: string } {
+  catalogJudge(): { catalogPathJudgeIo?: PathJudgeIo; catalogGitReads: CatalogGitReads; catalogTreeReads: CatalogTreeReads; openrigHome?: string } {
     return {
       ...(this.deps.catalogPathJudgeIo ? { catalogPathJudgeIo: this.deps.catalogPathJudgeIo } : {}),
       catalogGitReads: this.deps.catalogGitReads,
+      catalogTreeReads: this.deps.catalogTreeReads,
       ...(this.deps.openrigHome !== undefined ? { openrigHome: this.deps.openrigHome } : {}),
     };
   }

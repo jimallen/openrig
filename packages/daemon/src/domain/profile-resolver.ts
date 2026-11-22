@@ -12,6 +12,7 @@ import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
 import { resolveStartup } from "./startup-resolver.js";
 import { discoverSkillsForRuntime, parseSkillFrontmatter, type SkillRuntime } from "./skill-discovery.js";
+import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitProblem, catalogRootRefusal, catalogRootVerdict, inspectSkillDirectory, listPluginSkillNames, resolvePluginSkills, resolveSkillLoadout, type CatalogGitReads, type SkillLoadout } from "./skill-catalog.js";
 import { resolvePluginPath } from "./projection-planner.js";
 
@@ -83,6 +84,8 @@ export interface ResolutionContext {
   catalogPathJudgeIo?: PathJudgeIo;
   /** Required outbound port for the catalog git judgement; production passes the adapter and tests pass an adapter or fake. */
   catalogGitReads: CatalogGitReads;
+  /** The file tree's reads (workspaces-je62), a sibling of the git port. */
+  catalogTreeReads: CatalogTreeReads;
   /** The OpenRig home (workspaces-n31): a catalog root that resolves inside it is not judged. Absent, every root is judged. */
   openrigHome?: string;
   /** System World-owned managed skill identities. When absent, the legacy
@@ -227,6 +230,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
     rootVerdict,
     gitProblem: unprotectedCatalogGit,   // workspaces-g9q: decided once above, with the same judge and home
     catalogGitReads: ctx.catalogGitReads,
+    catalogTreeReads: ctx.catalogTreeReads,
   });
   // Discovery reads only the working tree, so it can't find a catalog skill whose folder or SKILL.md was deleted or
   // whose name was edited. A profile skill the catalog skipped for uncommitted content is named below, not missing.
@@ -287,7 +291,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
         ? resource.path
         : nodePath.resolve(existing.sourcePath, resource.path);
       try {
-        const tree = inspectSkillDirectory(existingPath);
+        const tree = inspectSkillDirectory(ctx.catalogTreeReads, existingPath);
         const bundleRoot = selectedBundleRoot(ctx, existing, existingPath);
         if (bundleRoot) {
           const parsed = parseSkillFrontmatter(readFileSync(nodePath.join(existingPath, "SKILL.md"), "utf8"));
@@ -330,7 +334,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
 
   // `uses.plugin_skills` narrows which of a selected plugin's skills the seat gets. The names are checked here for
   // every runtime, so a misspelt name fails preflight and launch with the plugin's real skill names, not silently.
-  const pluginSkillSelection = resolvePluginSkillSelection(profileName, profile, pool, selectedResult!.plugins, runtime);
+  const pluginSkillSelection = resolvePluginSkillSelection(ctx.catalogTreeReads, profileName, profile, pool, selectedResult!.plugins, runtime);
   if (!pluginSkillSelection.ok) return { ok: false, errors: pluginSkillSelection.errors };
 
   // A selected plugin's skills reach Claude Code and Codex seats through the managed
@@ -344,6 +348,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
       const resource = plugin.resource as PluginResource;
       const include = pluginSkillSelection.byPlugin.get(plugin.effectiveId);
       const pluginSkills = resolvePluginSkills({
+        tree: ctx.catalogTreeReads,
         pluginId: resource.id,
         pluginRoot: resolvePluginPath(resource.source.path, plugin.sourcePath),
         runtime,
@@ -420,6 +425,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
  *  selected plugin (by effective id), the skill names to keep; a plugin absent from the map keeps all its skills.
  *  Each map key is a distinct ref and resolves to its own pool entry, so no plugin can be named twice. */
 function resolvePluginSkillSelection(
+  tree: CatalogTreeReads,
   profileName: string,
   profile: ProfileSpec,
   pool: ResourcePool,
@@ -438,7 +444,7 @@ function resolvePluginSkillSelection(
     }
     const resource = plugin.resource as PluginResource;
     const pluginRoot = resolvePluginPath(resource.source.path, plugin.sourcePath);
-    const available = listPluginSkillNames(pluginRoot, runtime === "codex" ? "codex" : "claude-code");
+    const available = listPluginSkillNames(tree, pluginRoot, runtime === "codex" ? "codex" : "claude-code");
     const unknown = names.filter((name) => !available.includes(name));
     if (unknown.length > 0) {
       errors.push(`${field}: plugin "${ref}" has no skill named ${unknown.map((name) => `"${name}"`).join(", ")}; its skills (at ${pluginRoot}) are: ${available.join(", ") || "none"}`);

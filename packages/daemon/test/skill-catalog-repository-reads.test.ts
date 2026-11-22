@@ -7,6 +7,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { planGitIgnores, readCatalogGitState } from "../src/domain/skill-catalog.js";
 import { catalogReadsOver } from "./helpers/catalog-repository-fake.js";
 
@@ -99,7 +100,7 @@ describe("the git-ignore planner puts its git questions to the port (workspaces-
   it("a seat folder in no repository has nothing to ignore: no plan, and git was asked only where the repository is", () => {
     const s = seat();
     const reads = catalogReadsOver({ root: null });
-    expect(planGitIgnores({ ...s.input, catalogGitReads: reads })).toEqual([]);
+    expect(planGitIgnores({ ...s.input, catalogGitReads: reads, catalogTreeReads: NODE_CATALOG_TREE_READS })).toEqual([]);
     expect(reads.asked).toEqual([`repositoryRoot ${s.cwd}`]);
   });
 
@@ -107,7 +108,7 @@ describe("the git-ignore planner puts its git questions to the port (workspaces-
     const s = seat();
     const ignored = new Set([join(s.targetRoot, "alpha", "SKILL.md"), join(s.cwd, ".openrig", "skill-loadouts", "claude-code.json")]);
     const reads = catalogReadsOver({ root: s.cwd, ignored });
-    expect(planGitIgnores({ ...s.input, catalogGitReads: reads })).toEqual([]);
+    expect(planGitIgnores({ ...s.input, catalogGitReads: reads, catalogTreeReads: NODE_CATALOG_TREE_READS })).toEqual([]);
     expect(reads.asked).toEqual([`repositoryRoot ${s.cwd}`, ...[...ignored].map((p) => `isIgnored ${s.cwd} ${p}`)]);
   });
 
@@ -115,13 +116,13 @@ describe("the git-ignore planner puts its git questions to the port (workspaces-
     const s = seat();
     const two = { ...s.input, owned: [{ ...s.input.owned[0]!, files: { "SKILL.md": "h", "extra.md": "h" } }] };
     const reads = catalogReadsOver({ root: s.cwd, ignored: new Set([join(s.targetRoot, "alpha", "SKILL.md"), join(s.cwd, ".openrig", "skill-loadouts", "claude-code.json")]) });
-    expect(planGitIgnores({ ...two, catalogGitReads: reads }).map((p) => p.path)).toEqual([join(s.targetRoot, ".gitignore")]);
+    expect(planGitIgnores({ ...two, catalogGitReads: reads, catalogTreeReads: NODE_CATALOG_TREE_READS }).map((p) => p.path)).toEqual([join(s.targetRoot, ".gitignore")]);
   });
 
   it("nothing ignored: a block for the skill folder and one for the manifest, each file first checked for being tracked, by its path in the repository", () => {
     const s = seat();
     const reads = catalogReadsOver({ root: s.cwd });
-    const plans = planGitIgnores({ ...s.input, catalogGitReads: reads });
+    const plans = planGitIgnores({ ...s.input, catalogGitReads: reads, catalogTreeReads: NODE_CATALOG_TREE_READS });
     expect(plans.map((p) => [p.path, p.changed])).toEqual([
       [join(s.targetRoot, ".gitignore"), true],
       [join(s.cwd, ".openrig", "skill-loadouts", ".gitignore"), true],
@@ -136,12 +137,12 @@ describe("the git-ignore planner puts its git questions to the port (workspaces-
   it("an ignore file git tracks is never rewritten, and the refusal names it", () => {
     const s = seat();
     const reads = catalogReadsOver({ root: s.cwd, tracked: new Set([".claude/skills/.gitignore"]) });
-    expect(() => planGitIgnores({ ...s.input, catalogGitReads: reads })).toThrow(`refusing to modify a tracked Git ignore file at ${join(s.targetRoot, ".gitignore")}`);
+    expect(() => planGitIgnores({ ...s.input, catalogGitReads: reads, catalogTreeReads: NODE_CATALOG_TREE_READS })).toThrow(`refusing to modify a tracked Git ignore file at ${join(s.targetRoot, ".gitignore")}`);
   });
 
   it("a question git cannot answer (is it ignored? is it tracked?) stops the plan instead of reading as 'no'", () => {
     const s = seat();
-    expect(() => planGitIgnores({ ...s.input, catalogGitReads: catalogReadsOver({ root: s.cwd, broken: new Set(["isIgnored"]) }) })).toThrow(/cannot answer isIgnored/);
-    expect(() => planGitIgnores({ ...s.input, catalogGitReads: catalogReadsOver({ root: s.cwd, broken: new Set(["isTracked"]) }) })).toThrow(/cannot answer isTracked/);
+    expect(() => planGitIgnores({ ...s.input, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogGitReads: catalogReadsOver({ root: s.cwd, broken: new Set(["isIgnored"]) }) })).toThrow(/cannot answer isIgnored/);
+    expect(() => planGitIgnores({ ...s.input, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogGitReads: catalogReadsOver({ root: s.cwd, broken: new Set(["isTracked"]) }) })).toThrow(/cannot answer isTracked/);
   });
 });

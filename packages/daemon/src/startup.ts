@@ -234,6 +234,7 @@ import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from ".
 import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
 import { DEFAULT_PATH_JUDGE_IO, codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/codex-mcp-servers.js";
 import { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "./adapters/skill-catalog-tree-reads.js";
 import { piRetainedFieldLookups } from "./adapters/pi-retained-field-lookups.js";
 import { specSourceTrustOf } from "./domain/recorded-spec-source-judge.js";
 import { runningShippedSpecsRoot } from "./domain/builtin-startup-files.js";
@@ -1283,6 +1284,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     openrigHome: OPENRIG_HOME,
     // workspaces-7c2: the catalog git judgement reads git and the tree only through this adapter.
     catalogGitReads: NODE_CATALOG_GIT_READS,
+    catalogTreeReads: NODE_CATALOG_TREE_READS,
     systemWorldResolver: () => {
       const settings = openSettingsStore();
       const cfg = settings.resolveConfig();
@@ -1294,7 +1296,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       });
     },
     // workspaces-vo33: the projection's git-ignore planning asks git through the same node adapter the judgement uses.
-    skillReconciler: (input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS }),
+    skillReconciler: (input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }),
   });
 
   const podBundleSourceResolver = new PodBundleSourceResolver();

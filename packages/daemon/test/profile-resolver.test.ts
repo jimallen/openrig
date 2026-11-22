@@ -10,6 +10,7 @@ import type { AgentSpec, RigSpec, RigSpecPod, RigSpecPodMember, StartupBlock } f
 import type { ResolvedAgentSpec, ResourceCollision } from "../src/domain/agent-resolver.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 // workspaces-n31: skill discovery, passed through unchanged and counted, so a row can show the catalog root is judged before discovery
 // reads anything in it (the root is also discovery's shared library).
@@ -67,7 +68,7 @@ function makeCtx(overrides?: Partial<ResolutionContext>): ResolutionContext {
     member: makeMember(),
     pod: makePod(),
     rig: makeRig(),
-    catalogGitReads: NODE_CATALOG_GIT_READS,
+    catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     ...overrides,
   };
 }

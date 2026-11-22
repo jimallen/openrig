@@ -1,21 +1,10 @@
 import { createHash, randomBytes } from "node:crypto";
-import nodeFs, {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  readdirSync,
-  renameSync,
-  rmSync,
-  type Dirent,
-  type Stats,
-} from "node:fs";
 import nodePath from "node:path";
 import { parse as parseYaml } from "yaml";
 import { guardedFileOpsFrom, readCredentialFileWith, rewriteGuardedFileWith, writeReplacingWith, type CredentialFilePolicy, type GuardedFileOps, type NodeFsWriteLike } from "./credential-file.js";
 import { DEFAULT_PATH_JUDGE_IO, unprotectedChainProblem, type PathJudgeIo } from "./codex-mcp-servers.js";
 import { parseSkillFrontmatter } from "./skill-discovery.js";
+import type { CatalogTreeReads, TreeDirent, TreeStat } from "./skill-catalog-tree-reads.js";
 import { CATALOG_GIT_FIX, catalogGitDirsWith, catalogGitProblemWith, insideRealHome, type CatalogGitDirs, type CatalogGitReads } from "./skill-catalog-git-judge.js";
 
 const CATALOG_SCHEMA = "openrig.skill-catalog/v1";
@@ -135,7 +124,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function sha256(content: string | Buffer): string {
+function sha256(content: string | Uint8Array): string {
   return createHash("sha256").update(content).digest("hex");
 }
 
@@ -143,9 +132,9 @@ function compareBytes(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function pathEntryExists(path: string): boolean {
+function pathEntryExists(tree: CatalogTreeReads, path: string): boolean {
   try {
-    lstatSync(path);
+    tree.lstat(path);
     return true;
   } catch {
     return false;
@@ -163,10 +152,10 @@ function isWithin(parent: string, child: string): boolean {
   return relative !== "" && relative !== ".." && !relative.startsWith(`..${nodePath.sep}`) && !nodePath.isAbsolute(relative);
 }
 
-function readYamlObject(path: string): Record<string, unknown> {
+function readYamlObject(tree: CatalogTreeReads, path: string): Record<string, unknown> {
   let parsed: unknown;
   try {
-    parsed = parseYaml(readFileSync(path, "utf8"));
+    parsed = parseYaml(tree.readTextFile(path));
   } catch (err) {
     throw new Error(`${path} is not valid YAML: ${(err as Error).message}`);
   }
@@ -182,42 +171,42 @@ function readStringList(value: unknown, label: string): string[] {
   return value as string[];
 }
 
-export function readSystemSkillSelection(catalogRoot: string): string[] {
+export function readSystemSkillSelection(tree: CatalogTreeReads, catalogRoot: string): string[] {
   const manifestPath = nodePath.join(catalogRoot, "catalog.yaml");
-  if (!existsSync(manifestPath)) return [];
-  const manifest = readYamlObject(manifestPath);
+  if (!tree.pathExists(manifestPath)) return [];
+  const manifest = readYamlObject(tree, manifestPath);
   if (manifest["schema"] !== CATALOG_SCHEMA) {
     throw new Error(`${manifestPath} must declare schema: ${CATALOG_SCHEMA}`);
   }
   return readStringList(manifest["system"], `${manifestPath} system`);
 }
 
-export function readProjectSkillSelection(projectRoot: string): string[] {
+export function readProjectSkillSelection(tree: CatalogTreeReads, projectRoot: string): string[] {
   const manifestPath = nodePath.join(projectRoot, "project.yaml");
-  if (!existsSync(manifestPath)) return [];
-  const manifest = readYamlObject(manifestPath);
+  if (!tree.pathExists(manifestPath)) return [];
+  const manifest = readYamlObject(tree, manifestPath);
   const install = manifest["install"];
   if (install === undefined || install === null) return [];
   if (!isRecord(install)) throw new Error(`${manifestPath} install must be a YAML object`);
   return readStringList(install["skills"], `${manifestPath} install.skills`);
 }
 
-export function inspectSkillDirectory(root: string): { digest: string; files: Record<string, string> } {
-  const rootStat = lstatSync(root);
+export function inspectSkillDirectory(tree: CatalogTreeReads, root: string): { digest: string; files: Record<string, string> } {
+  const rootStat = tree.lstat(root);
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     throw new Error(`managed skill target must be a real directory, not a symlink or file: ${root}`);
   }
   const files: Record<string, string> = {};
   const fileModes: Record<string, number> = {};
   const walk = (dir: string, prefix: string): void => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => compareBytes(a.name, b.name))) {
+    for (const entry of tree.readEntries(dir).sort((a, b) => compareBytes(a.name, b.name))) {
       const absolute = nodePath.join(dir, entry.name);
       const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
-      const stat = lstatSync(absolute);
+      const stat = tree.lstat(absolute);
       if (stat.isSymbolicLink()) throw new Error(`symlink is not allowed in a managed skill: ${absolute}`);
       if (stat.isDirectory()) walk(absolute, relative);
       else if (stat.isFile()) {
-        files[relative] = sha256(readFileSync(absolute));
+        files[relative] = sha256(tree.readBytes(absolute));
         fileModes[relative] = stat.mode & 0o777;
       }
       else throw new Error(`unsupported filesystem entry in a managed skill: ${absolute}`);
@@ -267,15 +256,15 @@ export function readCatalogGitState(catalogRoot: string, reads: CatalogGitReads)
   return { revision, dirtyDirs, committedName };
 }
 
-function scanCatalog(catalogRoot: string, reads: CatalogGitReads): {
+function scanCatalog(catalogRoot: string, reads: CatalogGitReads, tree: CatalogTreeReads): {
   revision: string;
   digest: string;
   skills: Map<string, Omit<CatalogSkill, "selectedBy">>;
   /** Dirty skill folders, keyed by folder name, current frontmatter name and committed frontmatter name. */
   skipped: Map<string, string>;
 } {
-  if (!existsSync(catalogRoot)) throw new Error(`managed skill catalog root does not exist: ${catalogRoot}`);
-  const rootStat = lstatSync(catalogRoot);
+  if (!tree.pathExists(catalogRoot)) throw new Error(`managed skill catalog root does not exist: ${catalogRoot}`);
+  const rootStat = tree.lstat(catalogRoot);
   if (rootStat.isSymbolicLink() || !rootStat.isDirectory()) {
     throw new Error(`managed skill catalog root must be a real directory, not a symlink: ${catalogRoot}`);
   }
@@ -289,18 +278,18 @@ function scanCatalog(catalogRoot: string, reads: CatalogGitReads): {
     const sourceDir = nodePath.join(catalogRoot, dir);
     const skillFile = nodePath.join(sourceDir, "SKILL.md");
     const committed = committedName(dir);
-    if (committed === null && !existsSync(skillFile)) return;
+    if (committed === null && !tree.pathExists(skillFile)) return;
     const names = [dir, ...(committed ? [committed] : [])];
     try {
-      const parsed = parseSkillFrontmatter(readFileSync(skillFile, "utf8"));
+      const parsed = parseSkillFrontmatter(tree.readTextFile(skillFile));
       if (parsed.ok && SAFE_ID.test(parsed.frontmatter.name)) names.push(parsed.frontmatter.name);
     } catch { /* deleted or unreadable: the folder and committed names still identify it */ }
     for (const name of names) skipped.set(name, sourceDir);
   };
-  for (const entry of readdirSync(catalogRoot, { withFileTypes: true }).sort((a, b) => compareBytes(a.name, b.name))) {
+  for (const entry of tree.readEntries(catalogRoot).sort((a, b) => compareBytes(a.name, b.name))) {
     if (!entry.isDirectory()) continue;
     const sourceDir = nodePath.join(catalogRoot, entry.name);
-    if (lstatSync(sourceDir).isSymbolicLink()) {
+    if (tree.lstat(sourceDir).isSymbolicLink()) {
       throw new Error(`symlinked skill directories are not allowed: ${sourceDir}`);
     }
     const skillFile = nodePath.join(sourceDir, "SKILL.md");
@@ -308,8 +297,8 @@ function scanCatalog(catalogRoot: string, reads: CatalogGitReads): {
       skipDirty(entry.name);
       continue;
     }
-    if (!existsSync(skillFile)) continue;
-    const parsed = parseSkillFrontmatter(readFileSync(skillFile, "utf8"));
+    if (!tree.pathExists(skillFile)) continue;
+    const parsed = parseSkillFrontmatter(tree.readTextFile(skillFile));
     if (!parsed.ok) throw new Error(`${skillFile}: ${parsed.reason}`);
     const id = parsed.frontmatter.name;
     if (!SAFE_ID.test(id)) throw new Error(`${skillFile}: frontmatter name '${id}' is not a bounded skill identity`);
@@ -317,19 +306,19 @@ function scanCatalog(catalogRoot: string, reads: CatalogGitReads): {
     if (prior) {
       throw new Error(`duplicate managed skill identity '${id}' at ${prior.sourceDir} and ${sourceDir}`);
     }
-    const tree = inspectSkillDirectory(sourceDir);
+    const inspected = inspectSkillDirectory(tree, sourceDir);
     skills.set(id, {
       id,
       sourceDir,
       sourceRoot: catalogRoot,
       revision,
-      digest: tree.digest,
-      files: tree.files,
+      digest: inspected.digest,
+      files: inspected.files,
     });
   }
   // A committed skill whose folder was deleted in the working tree is named too, not reported as missing.
   for (const dir of [...dirtyDirs].sort(compareBytes)) {
-    if (!existsSync(nodePath.join(catalogRoot, dir))) skipDirty(dir);
+    if (!tree.pathExists(nodePath.join(catalogRoot, dir))) skipDirty(dir);
   }
   const digest = sha256([...skills.values()].map((skill) => `${skill.id}\0${skill.digest}`).join("\n"));
   return { revision, digest, skills, skipped };
@@ -406,6 +395,8 @@ export function resolveSkillLoadout(input: {
   gitProblem?: string | null;
   /** The catalog git judgement's outbound reads port; every caller supplies the node adapter or a test fake. */
   catalogGitReads: CatalogGitReads;
+  /** The file tree's reads (workspaces-je62): a sibling of the git port, the working tree now against the commit at HEAD. */
+  catalogTreeReads: CatalogTreeReads;
 }): ResolveSkillLoadoutResult {
   // workspaces-n31: nothing is read from a catalog root another user could change, not even catalog.yaml; and a root decided absent is
   // never read in this run, even if one appears there afterwards.
@@ -423,10 +414,10 @@ export function resolveSkillLoadout(input: {
   let system: string[] = [];
   let project: string[] = [];
   const projectSelectionDeclared = input.projectSkills !== undefined
-    || (input.projectRoot !== undefined && existsSync(nodePath.join(input.projectRoot, "project.yaml")));
+    || (input.projectRoot !== undefined && input.catalogTreeReads.pathExists(nodePath.join(input.projectRoot, "project.yaml")));
   try {
-    system = input.systemSkills ?? (absent ? [] : readSystemSkillSelection(input.catalogRoot));
-    project = input.projectSkills ?? (input.projectRoot ? readProjectSkillSelection(input.projectRoot) : []);
+    system = input.systemSkills ?? (absent ? [] : readSystemSkillSelection(input.catalogTreeReads, input.catalogRoot));
+    project = input.projectSkills ?? (input.projectRoot ? readProjectSkillSelection(input.catalogTreeReads, input.projectRoot) : []);
     readStringList(system, "system skill selection");
     readStringList(input.topologySkills ?? [], "topology skill selection");
   } catch (err) {
@@ -446,7 +437,7 @@ export function resolveSkillLoadout(input: {
     }
   }
 
-  const catalogManifestExists = !absent && existsSync(nodePath.join(input.catalogRoot, "catalog.yaml"));
+  const catalogManifestExists = !absent && input.catalogTreeReads.pathExists(nodePath.join(input.catalogRoot, "catalog.yaml"));
   const catalogRequired = system.length > 0 || project.length > 0 || (!input.allowMissingTopology && selected.size > 0);
   if (!catalogManifestExists && !catalogRequired) {
     return {
@@ -468,7 +459,7 @@ export function resolveSkillLoadout(input: {
   }
   let catalog: ReturnType<typeof scanCatalog>;
   try {
-    catalog = scanCatalog(input.catalogRoot, input.catalogGitReads);
+    catalog = scanCatalog(input.catalogRoot, input.catalogGitReads, input.catalogTreeReads);
   } catch (err) {
     return { ok: false, errors: [{ code: "catalog_unavailable", message: (err as Error).message, path: input.catalogRoot }] };
   }
@@ -530,6 +521,8 @@ export function resolveSkillLoadout(input: {
  *  `uses.plugin_skills` for this plugin), only the skills it names are returned; the
  *  caller checks the names first with listPluginSkillNames. */
 export function resolvePluginSkills(input: {
+  /** The file tree's reads (workspaces-je62). */
+  tree: CatalogTreeReads;
   pluginId: string;
   pluginRoot: string;
   runtime: SkillRuntime;
@@ -540,10 +533,10 @@ export function resolvePluginSkills(input: {
   const manifestDir = input.runtime === "claude-code" ? ".claude-plugin" : ".codex-plugin";
   const pluginType = input.pluginType ?? "auto";
   const applies = pluginType === "auto"
-    ? existsSync(nodePath.join(pluginRoot, manifestDir, "plugin.json"))
+    ? input.tree.pathExists(nodePath.join(pluginRoot, manifestDir, "plugin.json"))
     : pluginType === (input.runtime === "claude-code" ? "claude" : "codex");
   if (!applies) return { entries: [], warnings: [] };
-  const all = readPluginSkills(input.pluginId, pluginRoot, manifestDir);
+  const all = readPluginSkills(input.tree, input.pluginId, pluginRoot, manifestDir);
   if (!input.include) return all;
   const include = new Set(input.include);
   return { entries: all.entries.filter((entry) => include.has(entry.id)), warnings: all.warnings };
@@ -554,31 +547,31 @@ export function resolvePluginSkills(input: {
  *  manifest first (.codex-plugin for Codex, .claude-plugin otherwise), as resolvePluginSkills reads it, so the names
  *  checked are the ones that runtime would project. Runtimes that project no plugin skills (Pi, OMP) are checked
  *  against the Claude manifest. A skill folder the plugin can't supply is left out. */
-export function listPluginSkillNames(pluginRoot: string, runtime: SkillRuntime = "claude-code"): string[] {
+export function listPluginSkillNames(tree: CatalogTreeReads, pluginRoot: string, runtime: SkillRuntime = "claude-code"): string[] {
   const manifestDir = runtime === "codex" ? ".codex-plugin" : ".claude-plugin";
-  return readPluginSkills("", nodePath.resolve(pluginRoot), manifestDir).entries.map((entry) => entry.id);
+  return readPluginSkills(tree, "", nodePath.resolve(pluginRoot), manifestDir).entries.map((entry) => entry.id);
 }
 
-function readPluginSkills(pluginId: string, pluginRoot: string, manifestDir: string): { entries: CatalogSkill[]; warnings: string[] } {
+function readPluginSkills(tree: CatalogTreeReads, pluginId: string, pluginRoot: string, manifestDir: string): { entries: CatalogSkill[]; warnings: string[] } {
   const entries: CatalogSkill[] = [];
   const warnings: string[] = [];
   let manifest: Record<string, unknown> = {};
   const manifestPath = [manifestDir, ".claude-plugin", ".codex-plugin"]
     .map((dir) => nodePath.join(pluginRoot, dir, "plugin.json"))
-    .find((path) => existsSync(path));
+    .find((path) => tree.pathExists(path));
   if (manifestPath) {
     try {
-      const parsed: unknown = JSON.parse(readFileSync(manifestPath, "utf8"));
+      const parsed: unknown = JSON.parse(tree.readTextFile(manifestPath));
       if (isRecord(parsed)) manifest = parsed;
     } catch { /* the plugin's own projection reports an unreadable manifest */ }
   }
   const skillsDir = nodePath.resolve(pluginRoot, typeof manifest["skills"] === "string" ? manifest["skills"] : "skills");
-  if (!isWithin(pluginRoot, skillsDir) || !existsSync(skillsDir)) return { entries, warnings };
+  if (!isWithin(pluginRoot, skillsDir) || !tree.pathExists(skillsDir)) return { entries, warnings };
   const revision = `plugin:${pluginId}${typeof manifest["version"] === "string" ? `@${manifest["version"]}` : ""}`;
 
-  let listing: Dirent[];
+  let listing: TreeDirent[];
   try {
-    listing = readdirSync(skillsDir, { withFileTypes: true });
+    listing = tree.readEntries(skillsDir);
   } catch (err) {
     warnings.push(`plugin_skill_skipped: plugin ${pluginId} skills at ${skillsDir}: ${(err as Error).message}`);
     return { entries, warnings };
@@ -587,21 +580,21 @@ function readPluginSkills(pluginId: string, pluginRoot: string, manifestDir: str
     if (!entry.isDirectory()) continue;
     const sourceDir = nodePath.join(skillsDir, entry.name);
     const skillFile = nodePath.join(sourceDir, "SKILL.md");
-    if (!existsSync(skillFile)) continue;
+    if (!tree.pathExists(skillFile)) continue;
     try {
-      const parsed = parseSkillFrontmatter(readFileSync(skillFile, "utf8"));
+      const parsed = parseSkillFrontmatter(tree.readTextFile(skillFile));
       if (!parsed.ok) throw new Error(parsed.reason);
       const id = parsed.frontmatter.name;
       if (!SAFE_ID.test(id)) throw new Error(`frontmatter name '${id}' is not a bounded skill identity`);
       if (entries.some((skill) => skill.id === id)) throw new Error(`the plugin has another skill named '${id}'`);
-      const tree = inspectSkillDirectory(sourceDir);
+      const inspected = inspectSkillDirectory(tree, sourceDir);
       entries.push({
         id,
         sourceDir,
         sourceRoot: pluginRoot,
         revision,
-        digest: tree.digest,
-        files: tree.files,
+        digest: inspected.digest,
+        files: inspected.files,
         selectedBy: ["topology"],
         pluginId,
       });
@@ -739,6 +732,12 @@ export interface ProjectionFileOps extends GuardedFileOps {
   /** lstat, never following a link: the entry's kind, identity, owner and mode, or null when absent (ENOENT). */
   entryAt(path: string): ProjectionEntry | null;
   writeBytes(fd: number, bytes: Uint8Array): void;
+  /** mkdir -p: this folder and any parents it lacks (workspaces-je62). */
+  makeDirectories(path: string): void;
+  /** mkdtemp: a new private folder named `prefix` plus a random suffix; its path. */
+  makeTemporaryDirectory(prefix: string): string;
+  /** Remove a folder and everything in it, or a file; a missing name is not an error. Only ever handed a path this run made. */
+  removeTree(path: string): void;
 }
 
 export interface ProjectionEntry {
@@ -751,7 +750,9 @@ export interface ProjectionEntry {
 
 /** The node:fs surface projectionFileOpsFrom uses beyond the write half's, typed structurally. */
 export interface NodeFsProjectionLike extends NodeFsWriteLike {
-  mkdirSync(path: string, options: { mode: number }): unknown;
+  mkdirSync(path: string, options: { mode: number } | { recursive: true }): unknown;
+  mkdtempSync(prefix: string): string;
+  rmSync(path: string, options: { force: true; recursive?: boolean }): void;
   readdirSync(path: string): string[];
   lstatSync(path: string): { isSymbolicLink(): boolean; isFile(): boolean; isDirectory(): boolean; mode: number; dev: number; ino: number; uid: number };
   writeSync(fd: number, buffer: Uint8Array, offset: number, length: number): number;
@@ -761,6 +762,9 @@ export function projectionFileOpsFrom(fs: NodeFsProjectionLike): ProjectionFileO
   return {
     ...guardedFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1), () => randomBytes(6).toString("hex"), () => process.pid),
     makeDirectory: (path, mode) => { fs.mkdirSync(path, { mode }); },
+    makeDirectories: (path) => { fs.mkdirSync(path, { recursive: true }); },
+    makeTemporaryDirectory: (prefix) => fs.mkdtempSync(prefix),
+    removeTree: (path) => { fs.rmSync(path, { recursive: true, force: true }); },
     listDirectory: (path) => fs.readdirSync(path),
     entryAt: (path) => {
       try {
@@ -778,7 +782,6 @@ export function projectionFileOpsFrom(fs: NodeFsProjectionLike): ProjectionFileO
   };
 }
 
-const projectionFileOps = projectionFileOpsFrom(nodeFs);
 
 type EntryIdentity = Pick<ProjectionEntry, "dev" | "ino">;
 const sameEntry = (a: EntryIdentity, b: EntryIdentity): boolean => a.dev === b.dev && a.ino === b.ino;
@@ -894,6 +897,7 @@ function replaceGitIgnoreBlock(original: string, begin: string, end: string, pat
 
 function planGitIgnoreFile(input: {
   reads: CatalogGitReads;
+  tree: CatalogTreeReads;
   repoRoot: string;
   path: string;
   begin: string;
@@ -903,11 +907,11 @@ function planGitIgnoreFile(input: {
 }): GitIgnorePlan | null {
   // workspaces-727: a managed Git ignore file is rewritten only as a plain file. A symbolic link there (a dotfiles layout) is refused
   // before anything changes, like an unmanaged or a tracked one: OpenRig never replaces the link or writes its block into the far file.
-  if (lstatIfPresent(input.path)?.isSymbolicLink()) {
+  if (lstatIfPresent(input.tree, input.path)?.isSymbolicLink()) {
     throw new Error(`refusing to modify a Git ignore file that is a symbolic link at ${input.path}; replace the link with the file itself`);
   }
-  const originalExists = existsSync(input.path);
-  const originalContent = originalExists ? readFileSync(input.path, "utf8") : "";
+  const originalExists = input.tree.pathExists(input.path);
+  const originalContent = originalExists ? input.tree.readTextFile(input.path) : "";
   const hasManagedBlock = originalContent.includes(input.begin) || originalContent.includes(input.end);
   const hasOtherManagedBlock = (["claude-code", "codex"] as const).some((runtime) =>
     originalContent.includes(`# BEGIN OpenRig managed skill loadout ${runtime}`)
@@ -933,6 +937,7 @@ function planGitIgnoreFile(input: {
 export function planGitIgnores(input: {
   /** The git questions' port (workspaces-vo33). */
   catalogGitReads: CatalogGitReads;
+  catalogTreeReads: CatalogTreeReads;
   cwd: string;
   runtime: SkillRuntime;
   targetRoot: string;
@@ -958,6 +963,7 @@ export function planGitIgnores(input: {
   const plans = [
     planGitIgnoreFile({
       reads: input.catalogGitReads,
+      tree: input.catalogTreeReads,
       repoRoot: canonicalRepoRoot,
       path: nodePath.join(canonicalTargetRoot, ".gitignore"),
       begin,
@@ -968,6 +974,7 @@ export function planGitIgnores(input: {
     }),
     planGitIgnoreFile({
       reads: input.catalogGitReads,
+      tree: input.catalogTreeReads,
       repoRoot: canonicalRepoRoot,
       path: nodePath.join(nodePath.dirname(canonicalManifestPath), ".gitignore"),
       begin,
@@ -981,9 +988,9 @@ export function planGitIgnores(input: {
 
 /** lstat, or undefined when nothing is there: a missing name (ENOENT) or a parent that is not a directory (ENOTDIR), the two answers
  *  existsSync also reads as absent. */
-function lstatIfPresent(path: string): Stats | undefined {
+function lstatIfPresent(tree: CatalogTreeReads, path: string): TreeStat | undefined {
   try {
-    return lstatSync(path);
+    return tree.lstat(path);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return undefined;
@@ -1003,35 +1010,36 @@ const GIT_IGNORE_POLICY: CredentialFilePolicy = { label: "the managed Git ignore
  * entry swapped in there is refused after the rename by the shared writer itself (workspaces-ct2: "swapped_during_write"), so it is never
  * reported as done.
  */
-export function writeGitIgnoreWith(ops: GuardedFileOps, path: string, content: string): void {
-  mkdirSync(nodePath.dirname(path), { recursive: true });
+export function writeGitIgnoreWith(ops: GuardedFileOps & Pick<ProjectionFileOps, "makeDirectories">, path: string, content: string): void {
+  ops.makeDirectories(nodePath.dirname(path));
   const result = rewriteGuardedFileWith(ops, path, GIT_IGNORE_POLICY, () => content, { createMode: 0o644 });
   if (!result.ok) throw new Error(result.message);
 }
 
 function applyGitIgnore(ops: ProjectionFileOps, plan: GitIgnorePlan): void {
-  if (plan.nextContent.length === 0) rmSync(plan.path, { force: true });
+  if (plan.nextContent.length === 0) ops.removeQuiet(plan.path);
   else writeGitIgnoreWith(ops, plan.path, plan.nextContent);
 }
 
-function restoreGitIgnore(ops: ProjectionFileOps, plan: GitIgnorePlan): void {
+function restoreGitIgnore(ops: ProjectionFileOps, tree: CatalogTreeReads, plan: GitIgnorePlan): void {
   if (plan.nextContent.length === 0) {
-    if (existsSync(plan.path)) return;
-  } else if (!existsSync(plan.path) || readFileSync(plan.path, "utf8") !== plan.nextContent) return;
+    if (tree.pathExists(plan.path)) return;
+  } else if (!tree.pathExists(plan.path) || tree.readTextFile(plan.path) !== plan.nextContent) return;
   if (plan.originalExists) writeGitIgnoreWith(ops, plan.path, plan.originalContent);
-  else rmSync(plan.path, { force: true });
+  else ops.removeQuiet(plan.path);
 }
 
 function classifySkillProjectionTarget(
+  tree: CatalogTreeReads,
   skill: Pick<CatalogSkill, "digest">,
   prior: Pick<OwnedSkill, "digest"> | undefined,
   target: string,
 ): Pick<SkillProjectionReceipt, "status" | "detail"> {
-  if (!pathEntryExists(target)) {
+  if (!pathEntryExists(tree, target)) {
     return { status: "missing", detail: "selected skill is not projected" };
   }
   try {
-    const actual = inspectSkillDirectory(target);
+    const actual = inspectSkillDirectory(tree, target);
     if (actual.digest === skill.digest) {
       return prior
         ? { status: "current", detail: "owned target matches selected source bytes" }
@@ -1061,12 +1069,13 @@ export function reconcileSkillLoadout(input: {
    *  union instead of deleting one another. CLI-only reconciliation uses the
    *  workspace owner. */
   topologyOwner?: string;
-  /** The projection's file port (workspaces-rbn); node:fs when absent. */
-  fileOps?: ProjectionFileOps;
+  /** The projection's file port (workspaces-rbn); required (workspaces-je62): the domain holds no node default. */
+  fileOps: ProjectionFileOps;
   /** The git questions the projection's ignore planning asks (workspaces-vo33); required, as the catalog judgement's port is (workspaces-jda9). */
   catalogGitReads: CatalogGitReads;
+  catalogTreeReads: CatalogTreeReads;
 }): ReconcileSkillLoadoutResult {
-  const ops = input.fileOps ?? projectionFileOps;
+  const ops = input.fileOps;
   const cwd = nodePath.resolve(input.cwd);
   const targetRoot = targetRootFor(input.runtime, cwd);
   const manifestPath = ownershipManifestPath(cwd, input.runtime);
@@ -1089,7 +1098,7 @@ export function reconcileSkillLoadout(input: {
   const keptReceipts: SkillProjectionReceipt[] = [];
   const foldCase = (name: string) => name.replace(/[A-Z]/g, (c) => c.toLowerCase());
   let existingNames: string[] = [];
-  try { existingNames = readdirSync(targetRoot); } catch { /* no skill folder yet */ }
+  try { existingNames = ops.listDirectory(targetRoot); } catch { /* no skill folder yet */ }
   const loadoutEntries = input.loadout.entries.filter((entry) => {
     if (!entry.pluginId || owned.has(entry.id)) return true;
     const existing = existingNames.includes(entry.id)
@@ -1097,7 +1106,7 @@ export function reconcileSkillLoadout(input: {
       : existingNames.find((name) => foldCase(name) === foldCase(entry.id));
     if (existing === undefined) return true;
     const target = nodePath.join(targetRoot, existing);
-    const observed = classifySkillProjectionTarget(entry, undefined, target);
+    const observed = classifySkillProjectionTarget(input.catalogTreeReads, entry, undefined, target);
     keptReceipts.push({
       id: entry.id,
       selectedBy: entry.selectedBy,
@@ -1147,7 +1156,7 @@ export function reconcileSkillLoadout(input: {
     .filter((skip) => skip.selectedBy.includes("topology"))
     .filter((skip) => {
       const prior = owned.get(skip.id);
-      return prior !== undefined && pathEntryExists(prior.target);
+      return prior !== undefined && pathEntryExists(input.catalogTreeReads, prior.target);
     })
     .map((skip) => skip.id);
   const currentTopology = [...new Set([
@@ -1181,7 +1190,7 @@ export function reconcileSkillLoadout(input: {
       });
       continue;
     }
-    if (skippedIds.has(id) && !pathEntryExists(prior.target)) continue;
+    if (skippedIds.has(id) && !pathEntryExists(input.catalogTreeReads, prior.target)) continue;
     const pluginId = pluginIdOf(prior.revision);
     effectiveEntries.push({
       id: prior.id,
@@ -1214,7 +1223,7 @@ export function reconcileSkillLoadout(input: {
       });
       continue;
     }
-    if (skippedIds.has(id) && !pathEntryExists(prior.target)) continue;
+    if (skippedIds.has(id) && !pathEntryExists(input.catalogTreeReads, prior.target)) continue;
     effectiveEntries.push({
       id: prior.id,
       sourceDir: prior.sourceDir,
@@ -1230,7 +1239,7 @@ export function reconcileSkillLoadout(input: {
   for (const skip of input.loadout.skipped ?? []) {
     if (skip.selectedBy.length === 0 || effectiveEntries.some((entry) => entry.id === skip.id)) continue;
     const prior = owned.get(skip.id);
-    if (!prior || !pathEntryExists(prior.target)) continue;
+    if (!prior || !pathEntryExists(input.catalogTreeReads, prior.target)) continue;
     effectiveEntries.push({
       id: prior.id,
       sourceDir: prior.sourceDir,
@@ -1248,7 +1257,7 @@ export function reconcileSkillLoadout(input: {
   for (const skill of effectiveEntries) {
     const target = nodePath.join(targetRoot, skill.id);
     const prior = owned.get(skill.id);
-    let { status, detail } = classifySkillProjectionTarget(skill, prior, target);
+    let { status, detail } = classifySkillProjectionTarget(input.catalogTreeReads, skill, prior, target);
     if (status === "conflicting" && skill.pluginId && prior) {
       keptOwned.add(skill.id);
       status = "shadowed";
@@ -1266,7 +1275,7 @@ export function reconcileSkillLoadout(input: {
     });
     if (status === "missing" || status === "stale") {
       try {
-        const source = inspectSkillDirectory(skill.sourceDir);
+        const source = inspectSkillDirectory(input.catalogTreeReads, skill.sourceDir);
         if (source.digest !== skill.digest) {
           status = "conflicting";
           detail = "selected source bytes no longer match the resolved loadout; resolve a fresh loadout before applying";
@@ -1297,10 +1306,10 @@ export function reconcileSkillLoadout(input: {
   const safeRemovals: OwnedSkill[] = [];
   for (const prior of manifest.skills) {
     if (selectedIds.has(prior.id)) continue;
-    if (!pathEntryExists(prior.target)) continue;
+    if (!pathEntryExists(input.catalogTreeReads, prior.target)) continue;
     let failure: SkillCatalogFailure | null = null;
     try {
-      if (inspectSkillDirectory(prior.target).digest !== prior.digest) failure = {
+      if (inspectSkillDirectory(input.catalogTreeReads, prior.target).digest !== prior.digest) failure = {
         code: "stale_target_modified",
         message: `${prior.id}: deselected owned target was modified after projection; refusing to remove it`,
         path: prior.target,
@@ -1351,7 +1360,7 @@ export function reconcileSkillLoadout(input: {
     .sort((a, b) => compareBytes(a.id, b.id));
   let gitIgnorePlans: GitIgnorePlan[];
   try {
-    gitIgnorePlans = planGitIgnores({ catalogGitReads: input.catalogGitReads, cwd, runtime: input.runtime, targetRoot, manifestPath, owned: nextOwned });
+    gitIgnorePlans = planGitIgnores({ catalogGitReads: input.catalogGitReads, catalogTreeReads: input.catalogTreeReads, cwd, runtime: input.runtime, targetRoot, manifestPath, owned: nextOwned });
   } catch (err) {
     return {
       ok: false,
@@ -1380,9 +1389,9 @@ export function reconcileSkillLoadout(input: {
   let stagingRoot: string | null = null;
   const appliedGitIgnores: GitIgnorePlan[] = [];
   try {
-    mkdirSync(nodePath.dirname(targetRoot), { recursive: true });
+    ops.makeDirectories(nodePath.dirname(targetRoot));
     // workspaces-42t: made with mkdtemp, so the two cleanups below provably delete only this attempt's own staging tree.
-    stagingRoot = mkdtempSync(nodePath.join(nodePath.dirname(targetRoot), ".openrig-skill-stage-"));
+    stagingRoot = ops.makeTemporaryDirectory(nodePath.join(nodePath.dirname(targetRoot), ".openrig-skill-stage-"));
     // workspaces-rbn, CoS ruling (a): the staging root is the folder mkdtemp just made, this user's and 0700; every staged folder is made by
     // OpenRig inside it, and a parent that is no longer the folder made (replaced, or a link) is refused before anything is written into it.
     const rootEntry = ops.entryAt(stagingRoot);
@@ -1404,23 +1413,23 @@ export function reconcileSkillLoadout(input: {
       appliedGitIgnores.push(plan);
       applyGitIgnore(ops, plan);
     }
-    mkdirSync(targetRoot, { recursive: true });
+    ops.makeDirectories(targetRoot);
     for (const receipt of changed) {
-      const backup = pathEntryExists(receipt.target) ? nodePath.join(backups, receipt.id) : null;
-      if (backup) renameSync(receipt.target, backup);
-      renameSync(nodePath.join(staged.path, receipt.id), receipt.target);
+      const backup = pathEntryExists(input.catalogTreeReads, receipt.target) ? nodePath.join(backups, receipt.id) : null;
+      if (backup) ops.rename(receipt.target, backup);
+      ops.rename(nodePath.join(staged.path, receipt.id), receipt.target);
       rollback.push({ target: receipt.target, backup });
       receipt.status = "current";
       receipt.detail = "projected exact selected source bytes";
     }
     for (const prior of safeRemovals) {
       const backup = nodePath.join(backups, `removed-${prior.id}`);
-      renameSync(prior.target, backup);
+      ops.rename(prior.target, backup);
       rollback.push({ target: prior.target, backup });
       removed.push(prior.id);
     }
 
-    mkdirSync(nodePath.dirname(manifestPath), { recursive: true });
+    ops.makeDirectories(nodePath.dirname(manifestPath));
     const nextManifest: OwnershipManifest = {
       schema: MANIFEST_SCHEMA,
       runtime: input.runtime,
@@ -1433,7 +1442,7 @@ export function reconcileSkillLoadout(input: {
     // workspaces-rbn: a fresh temp file created exclusively (never through a link at its name), 0644 set on its descriptor, fsynced and
     // renamed into place (the plain writeFileSync at the temp name followed a link planted there).
     writeReplacingWith(ops, manifestPath, `${JSON.stringify(nextManifest, null, 2)}\n`, 0o644);
-    rmSync(stagingRoot, { recursive: true, force: true });
+    ops.removeTree(stagingRoot);
     return {
       ok: true,
       applied: true,
@@ -1448,20 +1457,20 @@ export function reconcileSkillLoadout(input: {
   } catch (err) {
     for (const action of rollback.reverse()) {
       try {
-        if (pathEntryExists(action.target)) rmSync(action.target, { recursive: true, force: true });
-        if (action.backup && pathEntryExists(action.backup)) renameSync(action.backup, action.target);
+        if (pathEntryExists(input.catalogTreeReads, action.target)) ops.removeTree(action.target);
+        if (action.backup && pathEntryExists(input.catalogTreeReads, action.backup)) ops.rename(action.backup, action.target);
       } catch { /* retain the original failure; rollback is best-effort */ }
     }
     for (const plan of appliedGitIgnores.reverse()) {
-      try { restoreGitIgnore(ops, plan); } catch { /* retain the original failure; rollback is best-effort */ }
+      try { restoreGitIgnore(ops, input.catalogTreeReads, plan); } catch { /* retain the original failure; rollback is best-effort */ }
     }
     for (const receipt of changed) {
       const skill = effectiveEntries.find((entry) => entry.id === receipt.id)!;
-      const restored = classifySkillProjectionTarget(skill, owned.get(receipt.id), receipt.target);
+      const restored = classifySkillProjectionTarget(input.catalogTreeReads, skill, owned.get(receipt.id), receipt.target);
       receipt.status = restored.status;
       receipt.detail = restored.detail;
     }
-    if (stagingRoot) rmSync(stagingRoot, { recursive: true, force: true });
+    if (stagingRoot) ops.removeTree(stagingRoot);
     return {
       ok: false,
       applied: false,

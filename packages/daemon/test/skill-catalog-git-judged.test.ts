@@ -14,6 +14,7 @@ import { DEFAULT_PATH_JUDGE_IO, type PathJudgeIo } from "../src/domain/codex-mcp
 import { judgeCatalogGit } from "../src/domain/host-readiness.js";
 import { CATALOG_GIT_FIX, catalogGitProblem, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const ME = process.getuid?.() ?? 0;
 const OTHER = ME + 4242;
@@ -59,14 +60,14 @@ const refusedFor = (result: ReturnType<typeof resolveSkillLoadout>, text: string
 describe("the managed skill catalog's git directory is judged before anything is read from it (workspaces-g9q)", () => {
   it("control: a catalog whose git directory and every folder above it are protected is read and resolved", () => {
     const { catalog } = fixture();
-    const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
+    const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.loadout.entries.map((e) => e.id)).toEqual(["s1"]);
   });
 
   it("the git directory itself writable by its group is refused, naming it", () => {
     const { catalog, gitDir } = fixture();
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [gitDir]: { mode: 0o775 } }) }),
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [gitDir]: { mode: 0o775 } }) }),
       `${gitDir} is writable by group or others`);
   });
 
@@ -74,28 +75,28 @@ describe("the managed skill catalog's git directory is judged before anything is
     const { catalog, gitDir } = fixture();
     const head = git(gitDir, "rev-parse", "HEAD");
     const loose = join(gitDir, "objects", head.slice(0, 2));
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [loose]: { mode: 0o757 } }) }),
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [loose]: { mode: 0o757 } }) }),
       `${loose} is writable by group or others`);
   });
 
   it("its config file writable by its group is refused (core.fsmonitor or core.hooksPath would run another user's command)", () => {
     const { catalog, gitDir } = fixture();
     const config = join(gitDir, "config");
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [config]: { mode: 0o664 } }) }),
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [config]: { mode: 0o664 } }) }),
       `${config} is writable by group or others`);
   });
 
   it("its refs owned by another user are refused, naming the owner", () => {
     const { catalog, gitDir } = fixture();
     const heads = join(gitDir, "refs", "heads");
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [heads]: { uid: OTHER } }) }),
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [heads]: { uid: OTHER } }) }),
       `${heads} is owned by uid ${OTHER}, not by you or root`);
   });
 
   it("a file in it owned by another user is refused (HEAD names the commit the catalog reads)", () => {
     const { catalog, gitDir } = fixture();
     const head = join(gitDir, "HEAD");
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [head]: { uid: OTHER } }) }),
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [head]: { uid: OTHER } }) }),
       `${head} is owned by uid ${OTHER}`);
   });
 
@@ -105,7 +106,7 @@ describe("the managed skill catalog's git directory is judged before anything is
     mkdirSync(outside);
     const link = join(gitDir, "info", "exclude-link");
     symlinkSync(outside, link);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), `${link} is a link`);
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), `${link} is a link`);
   });
 
   it("a linked worktree is judged through its common directory too: the main repository's refs writable by its group are refused", () => {
@@ -113,10 +114,10 @@ describe("the managed skill catalog's git directory is judged before anything is
     const tree = join(root, "tree");
     git(repo, "worktree", "add", "-q", tree);
     const catalog = join(tree, "skills");
-    const control = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
+    const control = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
     expect(control.ok, "control: the worktree catalog reads when all is protected").toBe(true);
     const refs = join(gitDir, "refs");
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [refs]: { mode: 0o775 } }) }),
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [refs]: { mode: 0o775 } }) }),
       `${refs} is writable by group or others`);
   });
 
@@ -126,9 +127,9 @@ describe("the managed skill catalog's git directory is judged before anything is
     git(root, "init", "-q", lender);
     const lent = join(lender, ".git", "objects");
     writeFileSync(join(gitDir, "objects", "info", "alternates"), `${lent}\n`);
-    const control = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
+    const control = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() });
     expect(control.ok, "control: a protected lender is fine").toBe(true);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [lent]: { mode: 0o775 } }) }),
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [lent]: { mode: 0o775 } }) }),
       `${lent} is writable by group or others`);
   });
 
@@ -146,14 +147,14 @@ describe("the managed skill catalog's git directory is judged before anything is
     git(root, "init", "-q", `--separate-git-dir=${gitDir}`, repo);
     git(repo, "add", ".");
     git(repo, "-c", "user.name=T", "-c", "user.email=t@openrig.invalid", "commit", "-qm", "fixture");
-    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }).ok, "control").toBe(true);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [store]: { mode: 0o777 } }) }),
+    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }).ok, "control").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented({ [store]: { mode: 0o777 } }) }),
       `${store} is writable by group or others`);
   });
 
   it("CoS ruling (A) carried over: a git directory that resolves inside the OpenRig home is not judged", () => {
     const { root, catalog, gitDir } = fixture();
-    const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root,
+    const result = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root,
       pathJudgeIo: presented({ [gitDir]: { mode: 0o777 } }) });
     expect(result.ok).toBe(true);
   });
@@ -164,7 +165,7 @@ describe("the managed skill catalog's git directory is judged before anything is
     mkdirSync(home);
     const tree = join(home, "tree");
     git(repo, "worktree", "add", "-q", tree);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: join(tree, "skills"), projectSkills: ["s1"], openrigHome: home,
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: join(tree, "skills"), projectSkills: ["s1"], openrigHome: home,
       pathJudgeIo: presented({ [join(gitDir, "objects")]: { mode: 0o775 } }) }), `${join(gitDir, "objects")} is writable by group or others`);
   });
 
@@ -182,8 +183,8 @@ describe("the managed skill catalog's git directory is judged before anything is
     writeFileSync(join(moved, "commondir"), `${gitDir}\n`);
     expect(git(tree, "rev-parse", "--path-format=absolute", "--git-common-dir"), "premise: git resolves the common directory outside").toBe(gitDir);
     const catalog = join(tree, "skills");
-    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: presented() }).ok, "control").toBe(true);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home,
+    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: presented() }).ok, "control").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home,
       pathJudgeIo: presented({ [join(gitDir, "refs")]: { mode: 0o775 } }) }), `${join(gitDir, "refs")} is writable by group or others`);
   });
 });
@@ -201,10 +202,10 @@ describe("verify-sec2 review of e944f1a4e: every alias, every git error, every s
     const alternates = join(gitDir, "objects", "info", "alternates");
     writeFileSync(alternates, `${alias}\n`);
     const open = presented({ [aliasParent]: { mode: 0o777 } });
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: open }), aliasParent);
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: open }), aliasParent);
     writeFileSync(alternates, `${lent}\n${alias}\n`);
-    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }).ok, "control: the real path alone is protected").toBe(true);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: open }), aliasParent);
+    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }).ok, "control: the real path alone is protected").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: open }), aliasParent);
   });
 
   it("F1 residual (verify-sec, 2nd review): an alternates entry written through a link in a writable folder outside the home is refused even when it resolves inside the home", () => {
@@ -221,9 +222,9 @@ describe("verify-sec2 review of e944f1a4e: every alias, every git error, every s
     const alternates = join(gitDir, "objects", "info", "alternates");
     const open = presented({ [aliasParent]: { mode: 0o777 } });
     writeFileSync(alternates, `${lent}\n`);
-    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }).ok, "control: the store's in-home path as written").toBe(true);
+    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }).ok, "control: the store's in-home path as written").toBe(true);
     writeFileSync(alternates, `${alias}\n`);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }), aliasParent);
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: home, pathJudgeIo: open }), aliasParent);
     expect(judgeCatalogGit(catalog, open, NODE_CATALOG_GIT_READS, home)).toMatchObject({ status: "fail" });
   });
 
@@ -233,7 +234,7 @@ describe("verify-sec2 review of e944f1a4e: every alias, every git error, every s
     const problem = catalogGitProblem(catalog, NODE_CATALOG_GIT_READS, presented());
     expect(problem).toContain("could not resolve");
     expect(problem).toContain(catalog);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), "could not resolve");
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], pathJudgeIo: presented() }), "could not resolve");
     const row = judgeCatalogGit(catalog, presented(), NODE_CATALOG_GIT_READS);
     expect(row).toMatchObject({ name: "skill_catalog_git", status: "fail" });
     expect(row.reason).toContain("could not resolve");
@@ -253,8 +254,8 @@ describe("verify-sec2 review of e944f1a4e: every alias, every git error, every s
     git(elsewhere, "init", "-q", "lender");
     const lent = join(elsewhere, "lender", ".git", "objects");
     writeFileSync(join(gitDir, "objects", "info", "alternates"), `${lent}\n`);
-    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root, pathJudgeIo: presented() }).ok, "control").toBe(true);
-    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root, pathJudgeIo: presented({ [lent]: { mode: 0o775 } }) }),
+    expect(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root, pathJudgeIo: presented() }).ok, "control").toBe(true);
+    refusedFor(resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, catalogRoot: catalog, projectSkills: ["s1"], openrigHome: root, pathJudgeIo: presented({ [lent]: { mode: 0o775 } }) }),
       `${lent} is writable by group or others`);
   });
 });

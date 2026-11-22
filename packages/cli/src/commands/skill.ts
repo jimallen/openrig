@@ -7,6 +7,8 @@ import nodePath from "node:path";
 import { ConfigStore } from "../config-store.js";
 import {
   NODE_CATALOG_GIT_READS,
+  NODE_CATALOG_TREE_READS,
+  NODE_PROJECTION_FILE_OPS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
   type SkillRuntime,
@@ -80,7 +82,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
         .map((id) => id.trim())
         .filter(Boolean);
       const catalogRoot = String(new ConfigStore().resolveWithSource("skills.root").value);
-      const resolved = resolveSkillLoadout({ catalogRoot, topologySkills, projectRoot, openrigHome: OPENRIG_HOME, catalogGitReads: NODE_CATALOG_GIT_READS, ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}) });
+      const resolved = resolveSkillLoadout({ catalogRoot, topologySkills, projectRoot, openrigHome: OPENRIG_HOME, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}) });
       if (!resolved.ok) {
         if (opts.json) console.log(JSON.stringify(resolved, null, 2));
         else for (const error of resolved.errors) console.error(`${error.code}: ${error.message}`);
@@ -90,7 +92,7 @@ export function skillCommand(depsOverride?: StatusDeps, options?: { catalogPathJ
       const skippedSkills = resolved.loadout.skipped ?? [];
       if (!opts.json) for (const skip of skippedSkills) console.error(`Warning: ${skip.message}`);
       if (skippedSkills.some((skip) => skip.selectedBy.length > 0)) process.exitCode = 1;
-      const projection = reconcileSkillLoadout({ loadout: resolved.loadout, runtime, cwd, apply: opts.apply === true, catalogGitReads: NODE_CATALOG_GIT_READS });
+      const projection = reconcileSkillLoadout({ loadout: resolved.loadout, runtime, cwd, apply: opts.apply === true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
       if (opts.json) {
         console.log(JSON.stringify({ ...resolved, projection }, null, 2));
       } else {

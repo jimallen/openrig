@@ -9,6 +9,7 @@ import { planProjection } from "../src/domain/projection-planner.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const kernel = path.resolve(import.meta.dirname, "../specs/rigs/launch/kernel");
 const cwd = "/fixture/shared";
@@ -33,7 +34,7 @@ function configFor(id: string, sharedRole = false) {
   } };
   const resolved = resolveAgentRef(member.agentRef, kernel, fsOps);
   if (!resolved.ok) throw Error(JSON.stringify(resolved));
-  const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports,
+  const result = resolveNodeConfig({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, baseSpec: resolved.resolved, importedSpecs: resolved.imports,
     collisions: resolved.collisions, profileName: "default", specRoot: kernel, cwdOverride: cwd,
     member, pod, rig, homedir: "/fixture/home", skillsRoot: "/fixture/empty-catalog" });
   if (!result.ok) throw Error(JSON.stringify(result));

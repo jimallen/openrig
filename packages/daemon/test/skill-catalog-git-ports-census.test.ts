@@ -13,6 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { funnelCarries, portCensus, portDeclarations } from "./helpers/catalog-git-port-census.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const PACKAGES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const ROOTS = [path.join(PACKAGES, "daemon", "src"), path.join(PACKAGES, "cli", "src")];
@@ -56,6 +57,13 @@ describe("the catalog git judgement's port reaches every production call (worksp
     const text = readFileSync(path.join(PACKAGES, "daemon/src/domain/skill-catalog.ts"), "utf8");
     expect(text).not.toMatch(/from "(node:)?child_process"/);
     expect(text.match(/(?<![.\w])(execFileSync|execSync|spawnSync|execFile|exec|spawn)\(/g) ?? []).toEqual([]);
+  });
+
+  // workspaces-je62: the tree reads and the writes go through ports too; the domain file holds no file-system import of its own.
+  it("the catalog reader reads and writes no file of its own", () => {
+    const text = readFileSync(path.join(PACKAGES, "daemon/src/domain/skill-catalog.ts"), "utf8");
+    expect(text).not.toMatch(/from "(node:)?fs(\/promises)?"/);
+    expect(text.match(/(?<![.\w])(existsSync|lstatSync|statSync|readFileSync|readdirSync|mkdirSync|mkdtempSync|rmSync|renameSync|writeFileSync|openSync)\((?!\w+\??: )/g) ?? []).toEqual([]);
   });
 
   it("the instantiator's funnel, catalogJudge(), returns the port it was given", () => {
@@ -106,7 +114,7 @@ describe("the port is required wherever the domain declares it (workspaces-jda9)
 describe("the census reads the syntax tree: one negative fixture per form (verify-sec FAIL at 529d143fe)", () => {
   it("a missing property is a violation; the property with a port reference is not", () => {
     expect(whys("resolveSkillLoadout({ catalogRoot });")).toEqual(["resolveSkillLoadout: no catalogGitReads property, forwarding spread or catalogJudge() funnel"]);
-    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS });")).toEqual([]);
     expect(whys("resolveSkillLoadout({ catalogRoot, catalogGitReads: input.catalogGitReads });")).toEqual([]);
   });
 
@@ -175,13 +183,13 @@ describe("the census reads the syntax tree: one negative fixture per form (verif
     expect(whys("import { resolveSkillLoadout as load } from \"./x.js\"; load({ catalogRoot });")).toEqual([`resolveSkillLoadout: ${why}`]);
     expect(whys("import { other as resolveSkillLoadout } from \"./x.js\";")).toEqual([`resolveSkillLoadout: ${why}`]);
     expect(whys("export { resolveNodeConfig as resolve } from \"./y.js\";")).toEqual([`resolveNodeConfig: ${why}`]);
-    expect(whys("import { resolveSkillLoadout } from \"./x.js\"; resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("import { resolveSkillLoadout } from \"./x.js\"; resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS });")).toEqual([]);
   });
 
   it("the composition root must name the adapter: a forwarded port or the funnel is not enough there", () => {
-    expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS });")).toEqual([]);
+    expect(whys("new PodRigInstantiator({ db, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS });")).toEqual([]);
     expect(whys("new PodRigInstantiator({ db, catalogGitReads: deps.catalogGitReads });")).toHaveLength(1);
     expect(whys("new HostReadinessService({ ...this.catalogJudge() });")).toHaveLength(1);
-    expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS property"]);
+    expect(whys("new HostReadinessService({ io });")).toEqual(["HostReadinessService: no catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS property"]);
   });
 });

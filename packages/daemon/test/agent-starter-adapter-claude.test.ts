@@ -32,6 +32,7 @@ import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 function mockTmux(): TmuxAdapter {
   return mockShellCommand({
@@ -144,7 +145,7 @@ describe("Agent Starter v1 vertical — real Claude adapter delivery (M2 R2)", (
         exists: (p: string) => p === `${RIG_ROOT}/agents/impl/agent.yaml`,
       });
 
-      const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+      const inst = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
         db, rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher,
         startupOrchestrator: startupOrch, fsOps,
         adapters: {

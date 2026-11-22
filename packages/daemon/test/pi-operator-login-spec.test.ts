@@ -27,6 +27,7 @@ import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -83,7 +84,7 @@ describe("the spec member field", () => {
     expect(operatorModelsLinkDiscoveryWarnings(normalized)).toEqual([expect.stringMatching(/^build\.arch: pi\.link_operator_models; the runner links the seat's models\.json to the operator's .*refuses the launch if that setting is unset/)]);
     expect(operatorModelsLinkDiscoveryWarnings(PodRigSpecSchema.normalize(spec({})))).toEqual([]);
     const yaml = RigSpecCodec.serialize(normalized);
-    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, rigSpecYaml: yaml, rigRoot: existingRigRoot("env-rig"), fsOps: { readFile: () => "", exists: () => true } as never });
+    const result = await rigPreflight({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: existingRigRoot("env-rig"), fsOps: { readFile: () => "", exists: () => true } as never });
     expect(result.warnings.filter((w) => w.includes("link_operator_models"))).toHaveLength(1);
   });
 });

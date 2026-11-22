@@ -26,6 +26,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -89,7 +90,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
 
     // 1. Profile resolution: effort resolves from profile preferences
     const resCtx: ResolutionContext = {
-      catalogGitReads: NODE_CATALOG_GIT_READS,
+      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: mockResolvedSpec({ runtime: "claude-code", model: "claude-3-7-sonnet-20250219", effort: "high" }),
       importedSpecs: [],
       collisions: [],
@@ -234,7 +235,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     };
 
     const resCtx: ResolutionContext = {
-      catalogGitReads: NODE_CATALOG_GIT_READS,
+      catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       baseSpec: mockResolvedSpec({ runtime: "codex", model: "o3-mini", effort: "medium" }),
       importedSpecs: [],
       collisions: [],
@@ -449,7 +450,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
 
     // 2. Config refresh: effort is removed from the resolved config
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: tmux });
-    const instantiator = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const instantiator = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: ctx.db,
       rigRepo: ctx.rigRepo,
       podRepo: ctx.podRepo,
@@ -711,7 +712,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const rig = ctx.rigRepo.createRig("prec-refresh");
     const node = ctx.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", effort: "medium", cwd: "/w" });
     ctx.rigRepo.setNodeEffortChoice(node.id, "high");
-    const instantiator = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
+    const instantiator = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: ctx.db, rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,
       nodeLauncher: { db: ctx.db } as any, startupOrchestrator: {} as any, fsOps: lexicalAgentFs(mockFs()), adapters: {}, tmuxAdapter: {} as any,
     });

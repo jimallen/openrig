@@ -11,6 +11,7 @@
 // A port reference is NODE_CATALOG_GIT_READS, a variable or parameter named catalogGitReads, or a property access ending in
 // .catalogGitReads.
 import ts from "typescript";
+import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
 
 type Carry = { at: number; shape: "object" | "positional"; construction?: boolean; adapterByName?: boolean };
 
@@ -126,7 +127,7 @@ export function portCensus(files: Array<{ name: string; text: string }>): Census
             const obj = ts.isObjectLiteralExpression(lit) ? lit : undefined;
             if (!obj) violations.push({ ...site, why: `argument ${spec.at} is not an object literal written in the call` });
             else if (!carriedBy(obj, { funnel: !spec.construction, adapterByName: spec.adapterByName === true })) {
-              violations.push({ ...site, why: spec.adapterByName ? "no catalogGitReads: NODE_CATALOG_GIT_READS property" : "no catalogGitReads property, forwarding spread or catalogJudge() funnel" });
+              violations.push({ ...site, why: spec.adapterByName ? "no catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS property" : "no catalogGitReads property, forwarding spread or catalogJudge() funnel" });
             }
           }
         }

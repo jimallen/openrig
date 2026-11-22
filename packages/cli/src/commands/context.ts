@@ -34,6 +34,8 @@ import { getDaemonStatus, getDaemonUrl, startDaemon, statusGuardMessage} from ".
 import { resolveWorkPosition, type WorkInstallPlan } from "../lib/work-install.js";
 import {
   NODE_CATALOG_GIT_READS,
+  NODE_CATALOG_TREE_READS,
+  NODE_PROJECTION_FILE_OPS,
   reconcileSkillLoadout,
   resolveSkillLoadout,
   type ReconcileSkillLoadoutResult,
@@ -319,7 +321,8 @@ Examples:
         const resolvedSkills = resolveSkillLoadout({
           ...(options?.catalogPathJudgeIo ? { pathJudgeIo: options.catalogPathJudgeIo } : {}),
           openrigHome: OPENRIG_HOME, // workspaces-n31: a catalog root inside the OpenRig home is not judged
-          catalogGitReads: NODE_CATALOG_GIT_READS, // workspaces-7c2: the catalog git judgement's reads, through the adapter
+          catalogGitReads: NODE_CATALOG_GIT_READS,
+          catalogTreeReads: NODE_CATALOG_TREE_READS, // workspaces-7c2: the catalog git judgement's reads, through the adapter
           catalogRoot: String(store.resolveWithSource("skills.root").value),
           systemSkills: result.systemWorld.skills,
           topologySkills,
@@ -344,6 +347,8 @@ Examples:
           cwd: resolve(opts.cwd ?? process.cwd()),
           apply: opts.applySkills === true,
           catalogGitReads: NODE_CATALOG_GIT_READS,
+          catalogTreeReads: NODE_CATALOG_TREE_READS,
+          fileOps: NODE_PROJECTION_FILE_OPS,
         });
         if (!skillProjection.ok) process.exitCode = 1;
       }

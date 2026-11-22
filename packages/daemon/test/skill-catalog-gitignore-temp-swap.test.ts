@@ -33,6 +33,7 @@ import * as fs from "node:fs";
 import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -67,9 +68,9 @@ describe("the managed .gitignore's temp file cannot be swapped (workspaces-727, 
     git(root, "add", ".");
     git(root, "commit", "-qm", "fixture");
 
-    const first = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed"] });
+    const first = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed"] });
     if (!first.ok) throw new Error("fixture: the first loadout did not resolve");
-    expect(reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: first.loadout, runtime: "codex", cwd: project, apply: true })).toMatchObject({ ok: true });
+    expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: first.loadout, runtime: "codex", cwd: project, apply: true })).toMatchObject({ ok: true });
     const ignorePath = nodePath.join(project, ".agents", "skills", ".gitignore");
     fs.chmodSync(ignorePath, 0o644);
     // The outside file the attacker points the temp name at: the user's own, private.
@@ -77,10 +78,10 @@ describe("the managed .gitignore's temp file cannot be swapped (workspaces-727, 
     fs.writeFileSync(victim, "keep me\n", { mode: 0o600 });
     fs.chmodSync(victim, 0o600);
 
-    const both = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed", "second"] });
+    const both = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, projectSkills: ["managed", "second"] });
     if (!both.ok) throw new Error("fixture: the second loadout did not resolve");
     swap.victim = victim;
-    const result = reconcileSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, loadout: both.loadout, runtime: "codex", cwd: project, apply: true });
+    const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: both.loadout, runtime: "codex", cwd: project, apply: true });
     swap.victim = "";
 
     expect(swap.fired).toBeGreaterThan(0); // the swap really happened (not a row that passes because nothing was written)
