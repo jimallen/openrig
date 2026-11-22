@@ -25,10 +25,10 @@ describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", 
     const batchSizes: number[] = [];
     const single: string[] = [];
     const host: TranscriptHost = {
-      capturePaneContent: async (name) => { single.push(name); return "pane text\n"; },
-      capturePanesContent: async (targets) => {
+      capturePaneContent: (name) => { single.push(name); return Promise.resolve("pane text\n"); },
+      capturePanesContent: (targets) => {
         batchSizes.push(targets.length);
-        return new Map<string, PaneCapture>(targets.map((t) => [t, { text: "pane text\n", capturedAt: new Date() }]));
+        return Promise.resolve(new Map<string, PaneCapture>(targets.map((t) => [t, { text: "pane text\n", capturedAt: new Date() }])));
       },
     };
     try {
