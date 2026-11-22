@@ -359,7 +359,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
 
     it("refuses when the successor is no longer exited now, though the snapshot saw it exited (it was resumed in place)", () => {
       const { rig, successor, snapshot } = stoppedSuccessor("m-revived");
-      sessionRegistry.markDetached(successor.id);
+      forceSessionStatus(sessionRegistry, successor.id, "detached"); // the premise: the row is no longer exited (a guarded markDetached leaves an exited row as it is)
       expect(match(rig.id, snapshot)).toBe(false);
     });
 

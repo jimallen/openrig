@@ -218,7 +218,7 @@ export class RigTeardownOrchestrator {
     // A name whose kill failed is still live, so a duplicate row that was ended early only to keep the snapshot readable
     // goes back to running: the failure leaves every row of that name live (OF-68 F8).
     for (const early of c.rowsEndedEarly) {
-      if (c.handledNames.get(early.sessionName) === "failed") this.deps.sessionRegistry.updateStatus(early.sessionId, early.status);
+      if (c.handledNames.get(early.sessionName) === "failed") this.deps.sessionRegistry.restoreStatus(early.sessionId, early.status);
     }
     const killFailures = c.killFailures;
     // Stop live sessions before probing historical rows; bookkeeping must not fail down.
@@ -279,7 +279,7 @@ export class RigTeardownOrchestrator {
       // (nothing of ours stopped it), and leave its tmux session running. `detached`, not
       // `exited`, so the row still holds the name against another seat's kill. OF-155 (Jim, 2026-10-28): the seat's
       // LATEST adopted session is left running too, as rig seat stop leaves it.
-      this.deps.sessionRegistry.updateStatus(session.sessionId, "detached");
+      this.deps.sessionRegistry.markDetached(session.sessionId);
       (result.warnings ??= []).push(older
         ? `Session '${session.sessionName}' is an older row of this seat that was adopted (origin=claimed), not launched by OpenRig: its row was ended and its tmux session was left running.`
         : `Session '${session.sessionName}' was adopted (origin=claimed), not launched by OpenRig: rig down ended its row and left its tmux session running, as rig seat stop would. It is yours to stop: end it yourself if it is no longer wanted.${c.deleting ? " The rig is deleted, so nothing of OpenRig's holds it any more." : ""}`);

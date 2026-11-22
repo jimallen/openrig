@@ -30,6 +30,11 @@ every sequence row and every triage (attention) row; `rigId` stays for every con
 additive. The TUI's restore view reads the rig by name in its progress rows, in `<seat>@<rig>` on a triage row and on a
 not-attempted rig, and shows the id only when the daemon served no name (an older daemon, or an empty name).
 
+### A session row's status has an owner and a transition table (workspaces-pocg.6)
+
+- Symptom: `SessionRegistry.updateStatus(id, status: string)` was a bare setter: any caller could write any word onto any row, and it always cleared the stop intent. `rig unclaim <session>` found an adopted row with no status filter and wrote `detached` onto it, so unclaiming a row that was already `superseded` or `exited` rewrote its history (and an `exited` row stopped on purpose lost the stop mark).
+- Now `src/domain/session-status.ts` owns the rule: six words (`unknown`, `running`, `idle`, `exited`, `detached`, `superseded`), three tiers (live `{running, idle, unknown}`; parked `{detached}`; closed `{exited, superseded}`), and the legal moves (a live row can end; `unknown`/`idle` can start running; a parked or exited row can only be superseded, when a relaunch or a fresh launch replaces it; a superseded row is never moved; `rig down` can record the stop mark on a parked or exited row). `SessionRegistry.transition` is the only forward write: a move onto a row already at the target or already terminal is an explicit no-op that touches only `last_seen_at` (so `rig unclaim` of an ended row leaves it as it was and still frees the discovery claim), and any other move is refused, writes nothing and logs a warning. `restoreStatus` is the one named backward write, used by restore's launch-failure rollback and rig down's put-back. The terminal and live status lists that were written out again in several TypeScript sets and SQL lists across the daemon and in the CLI's `rig down` are generated from the owner, and a census test keeps them that way.
+
 ### A stopped session reads ○ on the graph, as the rig table reads it (workspaces-m1gh)
 
 - Symptom: a seat whose session was stopped (not stopped on purpose) read `○ stopped` in the rig table and `✕` on the graph tab, as if it had failed.

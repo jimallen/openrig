@@ -14,6 +14,7 @@ import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { QitemId } from "./qitem-id.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { isLiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList } from "./session-status.js";
 
 type ClaimedSessionRow = {
   session_id: string;
@@ -244,7 +245,7 @@ export class RigLifecycleService {
     // A discovery record is keyed by tmux name, not by row. When another live row of this node carries the same name (the
     // session was adopted again), the record cannot be told apart from that row's, so it stays claimed (review F1).
     const sharedLiveName = !bound && this.db.prepare(
-      "SELECT 1 FROM sessions WHERE node_id = ? AND id <> ? AND session_name = ? AND status IN ('running', 'idle', 'unknown') LIMIT 1",
+      `SELECT 1 FROM sessions WHERE node_id = ? AND id <> ? AND session_name = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) LIMIT 1`,
     ).get(session.node_id, session.session_id, session.session_name) !== undefined;
 
     // Best-effort: clear OpenRig-owned tmux metadata from the adopted session.
@@ -473,7 +474,7 @@ export class RigLifecycleService {
 
     const preserveDetachedClaimedSession = node.latest_session_origin === "claimed" && node.latest_session_status === "detached";
     // OF-155 (Jim, 2026-10-28): a live adopted session is not OpenRig's to kill, here as in rig down and rig seat stop.
-    const keepLiveAdoptedSession = node.latest_session_origin === "claimed" && ["running", "idle", "unknown"].includes(node.latest_session_status ?? "");
+    const keepLiveAdoptedSession = node.latest_session_origin === "claimed" && isLiveSessionStatus(node.latest_session_status ?? "");
     const keepSession = preserveDetachedClaimedSession || keepLiveAdoptedSession || sessionOwner !== null;
 
     let sessionsKilled = 0;
@@ -511,7 +512,7 @@ export class RigLifecycleService {
     // OF-116 R3: an adopted older row that carries the newest row's name is not "left running" when that newest session
     // was just killed (it is the same tmux session).
     const adoptedOlderNames = (this.db.prepare(
-      "SELECT DISTINCT session_name FROM sessions WHERE node_id = ? AND id <> ? AND origin = 'claimed' AND status IN ('running', 'idle', 'unknown')",
+      `SELECT DISTINCT session_name FROM sessions WHERE node_id = ? AND id <> ? AND origin = 'claimed' AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})`,
     ).all(node.node_id, node.latest_session_id ?? "") as Array<{ session_name: string }>).map((r) => r.session_name)
       .filter((name) => keepSession || name !== node.latest_session_name);
 
@@ -863,7 +864,7 @@ export class RigLifecycleService {
   private olderSessionNamesToKill(node: { node_id: string; latest_session_id: string | null; latest_session_name: string | null }, excludeNodeIds: readonly string[] = []): string[] {
     if (!node.latest_session_id) return [];
     const rows = this.db.prepare(
-      "SELECT session_name, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN ('running', 'idle', 'unknown') ORDER BY created_at, id",
+      `SELECT session_name, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
     ).all(node.node_id, node.latest_session_id) as Array<{ session_name: string; origin: string | null }>;
     // OF-116 N3: a launched row that carries the name of one of the node's adopted rows is not a second session: the name
     // is the person's, so it is not killed through the launched row either.

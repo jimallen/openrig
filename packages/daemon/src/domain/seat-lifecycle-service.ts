@@ -62,10 +62,6 @@ const SEAT_LOOKUP_GUIDANCE = "List seats with: rig ps --nodes";
 /** An adopted (origin=claimed) session is the person's own, and OpenRig never ends a session it did not start. */
 const unclaimGuidance = (_sessionId: string) => "End the adopted session yourself; OpenRig does not stop a session it did not start";
 
-/** Terminal session statuses — rows the clean verb must NOT touch (they already
- *  record an ended tenancy; the vocabulary is shared with seat-handover-service
- *  and the watchdog's TERMINAL_SESSION_STATUSES). */
-const TERMINAL_SESSION_STATUSES = new Set(["superseded", "detached", "exited"]);
 
 /** Read-only, names-only reads of a Claude config home for `set-claude-home`'s findings (wired by the route). */
 export interface ClaudeHomeRead { exists: (p: string) => boolean; isDirectory: (p: string) => boolean; readFile: (p: string) => string }
@@ -371,6 +367,7 @@ import { registeredPaneOf } from "./binding-pane.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence } from "./seat-terminal.js";
+import { isInactiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle & SessionControl;
@@ -843,7 +840,7 @@ export class SeatLifecycleService {
     const session = this.latestSession(seat.nodeId);
     const binding = this.sessionRegistry.getBindingForNode(seat.nodeId);
     const target = registeredPaneOf(binding) ?? binding?.tmuxSession ?? null;
-    if (!session || TERMINAL_SESSION_STATUSES.has(session.status) || !target) {
+    if (!session || isInactiveSessionStatus(session.status) || !target) {
       emitted = { state: "unknown", detail: "The seat has no running session, so no launch to read." };
       observed = { state: "not_verified", detail: "The seat has no running session." };
     } else {
@@ -929,7 +926,7 @@ export class SeatLifecycleService {
   private async runningState(nodeId: string): Promise<{ state: "yes" | "no" | "unknown"; detail?: string }> {
     const session = this.latestSession(nodeId);
     if (!session) return { state: "no", detail: "no session recorded" };
-    if (TERMINAL_SESSION_STATUSES.has(session.status)) return { state: "no", detail: `latest session ${session.status}` };
+    if (isInactiveSessionStatus(session.status)) return { state: "no", detail: `latest session ${session.status}` };
     const probe = await this.probeLiveness(session.session_name, "running is reported as unknown");
     if ("code" in probe) return { state: "unknown", detail: probe.message };
     return probe.state === "present" ? { state: "yes" } : { state: "no", detail: "tmux session absent" };
@@ -1071,7 +1068,7 @@ export class SeatLifecycleService {
   /** The seat's live-status (running / idle / unknown) rows other than `exceptId`, oldest first. */
   private olderLiveSessions(nodeId: string, exceptId: string): LatestSessionRow[] {
     return (this.db.prepare(
-      "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN ('running', 'idle', 'unknown') ORDER BY created_at, id",
+      `SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
     ).all(nodeId, exceptId) as LatestSessionRow[]);
   }
 
@@ -1122,7 +1119,7 @@ export class SeatLifecycleService {
             sessionName: row.session_name, reason: reason.trim(), operator: operator ?? null,
           }));
         } else {
-          this.sessionRegistry.updateStatus(row.id, "exited");
+          this.sessionRegistry.transition(row.id, "exited");
           ended.push({ sessionId: row.id, sessionName: row.session_name, killed: false, staleCleanup: true });
           stale.push(row.session_name);
         }
@@ -1167,7 +1164,7 @@ export class SeatLifecycleService {
     const nonTerminal = (this.db.prepare(
       "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id",
     ).all(resolved.nodeId) as LatestSessionRow[])
-      .filter((s) => !TERMINAL_SESSION_STATUSES.has(s.status));
+      .filter((s) => !isInactiveSessionStatus(s.status));
 
     // Fix r2-F3 (row 30045f39): clean MUTATES every non-terminal session row, so
     // its safety checks must cover exactly that set — probing only the newest row
@@ -1214,7 +1211,7 @@ export class SeatLifecycleService {
       return {
         ok: false,
         code: "nothing_to_clean",
-        message: `Seat "${input.seatRef}" is already clean (checked: no binding row for the node, and no session rows outside terminal statuses ${[...TERMINAL_SESSION_STATUSES].join("/")}).`,
+        message: `Seat "${input.seatRef}" is already clean (checked: no binding row for the node, and no session rows outside terminal statuses ${[...INACTIVE_SESSION_STATUSES].join("/")}).`,
       };
     }
 
@@ -1222,7 +1219,7 @@ export class SeatLifecycleService {
     let persisted: PersistedEvent | null = null;
     const tx = this.db.transaction(() => {
       for (const row of nonTerminal) {
-        this.sessionRegistry.updateStatus(row.id, "exited");
+        this.sessionRegistry.transition(row.id, "exited");
         sessionsExited.push(row.session_name);
       }
       this.sessionRegistry.clearBinding(resolved.nodeId);
@@ -1374,7 +1371,7 @@ export class SeatLifecycleService {
     const currentSession = this.latestSession(resolved.nodeId);
     const currentBinding = this.sessionRegistry.getBindingForNode(resolved.nodeId);
     const currentManaged = currentSession !== null
-      && !TERMINAL_SESSION_STATUSES.has(currentSession.status)
+      && !isInactiveSessionStatus(currentSession.status)
       && currentSession.origin !== "claimed"
       && currentSession.session_name === canonicalSessionName
       && currentBinding?.tmuxSession === canonicalSessionName;
@@ -2154,7 +2151,7 @@ export class SeatLifecycleService {
       return { ok: false, code: "typing_guard_enabled", message: "Typing protection blocks lifecycle operations for this seat; nothing was restarted." };
     }
     const session = this.latestSession(node.id);
-    if (!session || TERMINAL_SESSION_STATUSES.has(session.status)) {
+    if (!session || isInactiveSessionStatus(session.status)) {
       return { ok: false, code: "no_session", message: `Seat "${seatRef}" has no live managed session to restart (checked: latest sessions row).` };
     }
     if (session.origin === "claimed") {
@@ -2220,7 +2217,7 @@ export class SeatLifecycleService {
         this.sessionRegistry.markIntentionallyStopped(session.id);
       } else {
         // An internal replacement stop or an unconfirmed kill must still affect health.
-        this.sessionRegistry.updateStatus(session.id, "exited");
+        this.sessionRegistry.transition(session.id, "exited");
       }
       this.sessionRegistry.clearBinding(resolved.nodeId);
       persisted = this.eventBus.persistWithinTransaction({
@@ -2241,7 +2238,7 @@ export class SeatLifecycleService {
   private nonTerminalSessions(nodeId: string): LatestSessionRow[] {
     return (this.db.prepare(
       "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY created_at, id",
-    ).all(nodeId) as LatestSessionRow[]).filter((row) => !TERMINAL_SESSION_STATUSES.has(row.status));
+    ).all(nodeId) as LatestSessionRow[]).filter((row) => !isInactiveSessionStatus(row.status));
   }
 
   private sessionResumeToken(sessionId: string): string | null {
@@ -2276,7 +2273,7 @@ export class SeatLifecycleService {
     let persisted: PersistedEvent | null = null;
     const tx = this.db.transaction(() => {
       if (stopped) {
-        this.sessionRegistry.updateStatus(input.launch.session.id, "exited");
+        this.sessionRegistry.transition(input.launch.session.id, "exited");
         this.sessionRegistry.clearBinding(input.seat.nodeId);
         this.db.prepare(
           "UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed' WHERE id = ?",

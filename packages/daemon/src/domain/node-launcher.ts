@@ -321,7 +321,7 @@ export class NodeLauncher {
             opts?.continuesConversation === true,
           );
           createdSessionId = session.id;
-          this.sessionRegistry.updateStatus(session.id, "running");
+          this.sessionRegistry.transition(session.id, "running");
           // workspaces-sl1: the id this launch's hook reported before the row existed lands on it now.
           this.sessionRegistry.applyHeldLaunchIdentity(node.id, session.id, occupantGeneration);
           this.sessionRegistry.updateBinding(node.id, {

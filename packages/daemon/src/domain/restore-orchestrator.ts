@@ -102,6 +102,7 @@ import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
+import { isClosedSessionStatus } from "./session-status.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -812,7 +813,7 @@ export class RestoreOrchestrator {
   private captureNodeState(nodeId: string, rigId: RigId): { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } {
     const binding = this.sessionRegistry.getBindingForNode(nodeId);
     const sessions = this.sessionRegistry.getSessionsForRig(rigId)
-      .filter((s) => s.nodeId === nodeId && s.status !== "superseded" && s.status !== "exited")
+      .filter((s) => s.nodeId === nodeId && !isClosedSessionStatus(s.status))
       .map((s) => ({ id: s.id, status: s.status }));
     return { binding, sessions };
   }
@@ -856,7 +857,7 @@ export class RestoreOrchestrator {
     this.sessionRegistry.clearBinding(nodeId);
     const sessions = this.sessionRegistry.getSessionsForRig(rigId);
     for (const sess of sessions) {
-      if (sess.nodeId === nodeId && sess.status !== "superseded" && sess.status !== "exited") {
+      if (sess.nodeId === nodeId && !isClosedSessionStatus(sess.status)) {
         this.sessionRegistry.markSuperseded(sess.id);
       }
     }
@@ -887,7 +888,7 @@ export class RestoreOrchestrator {
     const failures: string[] = [];
     for (const sess of priorState.sessions) {
       try {
-        this.sessionRegistry.updateStatus(sess.id, sess.status);
+        this.sessionRegistry.restoreStatus(sess.id, sess.status);
       } catch (err) {
         failures.push(`session ${sess.id}: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -1434,7 +1435,7 @@ export class RestoreOrchestrator {
       await this.tmuxAdapter.killSession(sessionName);
     } catch { /* best-effort — the row + projection rollback below is the source of truth */ }
     if (launchedSessionId) {
-      try { this.sessionRegistry.updateStatus(launchedSessionId, "superseded"); } catch { /* best-effort */ }
+      try { this.sessionRegistry.markSuperseded(launchedSessionId); } catch { /* best-effort */ }
     }
     // workspaces-mo3k: the launch recorded its continuity outcome; no session runs now, so none is left describing one.
     try { this.rigRepo.recordNodeContinuityOutcome(nodeId, null); } catch { /* best-effort */ }

@@ -3,6 +3,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { RigId } from "./rig-id.js";
 import { type SessionLifecycle } from "./seat-terminal.js";
+import { isInactiveSessionStatus, sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 
 /** What this file needs of a seat's terminal: SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SessionLifecycle;
@@ -23,7 +24,6 @@ interface ReconcilerDeps {
 // Only an active/non-terminal session can become detached. In particular,
 // superseded rows are occupant history: rewriting one to detached resurrects
 // it as a restore candidate and makes the next reboot ambiguous.
-const SKIP_STATUSES = new Set(["detached", "exited", "superseded"]);
 
 export class Reconciler {
   private db: Database.Database;
@@ -53,7 +53,7 @@ export class Reconciler {
     const errors: { sessionId: string; error: string }[] = [];
 
     for (const session of sessions) {
-      if (SKIP_STATUSES.has(session.status)) {
+      if (isInactiveSessionStatus(session.status)) {
         continue;
       }
 
@@ -117,7 +117,7 @@ export class Reconciler {
     const rows = this.db.prepare(
       `SELECT s.id AS id, s.node_id AS node_id, s.session_name AS session_name, n.rig_id AS rig_id
          FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
-        WHERE r.archived_at IS NOT NULL AND s.status NOT IN ('detached', 'exited', 'superseded')
+        WHERE r.archived_at IS NOT NULL AND s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})
           AND (? IS NULL OR r.id = ?)
         ORDER BY s.created_at, s.id`,
     ).all(rigId ?? null, rigId ?? null) as { id: string; node_id: string; session_name: string; rig_id: RigId }[];
@@ -133,7 +133,7 @@ export class Reconciler {
         const persisted = this.db.transaction(() => {
           const still = this.db.prepare(
             `SELECT 1 FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
-              WHERE s.id = ? AND r.archived_at IS NOT NULL AND s.status NOT IN ('detached', 'exited', 'superseded')`,
+              WHERE s.id = ? AND r.archived_at IS NOT NULL AND s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})`,
           ).get(row.id);
           if (!still) return null;
           this.sessionRegistry.markDetached(row.id);

@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 
 export interface SessionOwnerRow {
   node_id: string;
@@ -53,7 +54,7 @@ export function findOtherSessionOwner(
     FROM sessions s
     JOIN nodes n ON n.id = s.node_id
     JOIN rigs r ON r.id = n.rig_id
-    WHERE s.session_name = ? AND ${notExcluded} AND (s.status NOT IN ('superseded', 'detached', 'exited')${released})${live}
+    WHERE s.session_name = ? AND ${notExcluded} AND (s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})${released})${live}
     LIMIT 1
   `).get(tmuxSession, ...excluded) as SessionOwnerRow | undefined ?? null;
 }

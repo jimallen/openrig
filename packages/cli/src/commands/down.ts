@@ -7,6 +7,7 @@ import type { StatusDeps } from "./status.js";
 import { resolveRigHandle } from "../rig-handle.js";
 import { inferRigFromFolder } from "../rig-folder.js";
 import { setOff, shellWord } from "@openrig/daemon/command-text";
+import { isLiveSessionStatus } from "@openrig/daemon/session-status";
 
 interface TeardownResult {
   rigId: string;
@@ -37,7 +38,7 @@ async function showAgentsBeforeDown(rigId: string, readInventory: () => Promise<
     if (Array.isArray(inventory) && inventory.every(n => n && typeof n.nodeKind === "string"
       && typeof n.logicalId === "string" && (n.sessionStatus === null || typeof n.sessionStatus === "string"))) {
       const agents = (inventory as DownAgentEntry[]).filter(n => n.nodeKind === "agent"
-        && ["running", "idle", "unknown"].includes(n.sessionStatus ?? ""));
+        && isLiveSessionStatus(n.sessionStatus ?? ""));
       facts = agents.length === 0 ? "no agent sessions reported live" : "recorded agent sessions: " + agents.map(n => {
         // A running process or an assigned queue row does not prove work in progress.
         // Prefer the daemon's arbitrated activity; older daemons expose agentActivity.

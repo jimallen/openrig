@@ -6,10 +6,10 @@ import {
   type WatchdogJobsRepository,
 } from "./watchdog-jobs-repository.js";
 import type { RigId } from "./rig-id.js";
+import { isInactiveSessionStatus } from "./session-status.js";
 
 const POLICY = "idle-gate-qitem";
 const REGISTRAR = "daemon@kernel";
-const TERMINAL_SESSION_STATUSES = new Set(["superseded", "detached", "exited"]);
 
 export class WatchdogAutoRegistrationError extends Error {
   constructor(
@@ -186,7 +186,7 @@ export class WatchdogAutoRegistration {
     for (const row of rows) {
       if (seen.has(row.node_id)) continue;
       seen.add(row.node_id);
-      if (TERMINAL_SESSION_STATUSES.has(row.status)) continue;
+      if (isInactiveSessionStatus(row.status)) continue;
       if (!this.isEligibleSessionName(row.session_name)) continue;
       try {
         // B6 — assertCoverage is gate-aware: a non-opted seat with no job returns

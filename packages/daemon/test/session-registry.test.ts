@@ -332,9 +332,9 @@ describe("SessionRegistry", () => {
     expect(session.nodeId).toBe("node-1");
   });
 
-  it("updateStatus changes status", () => {
+  it("transition moves a registered row to running", () => {
     const session = registry.registerSession("node-1", "r01-dev1-impl");
-    forceSessionStatus(registry, session.id, "running");
+    expect(registry.transition(session.id, "running")).toEqual({ ok: true });
 
     const rows = db
       .prepare("SELECT status FROM sessions WHERE id = ?")

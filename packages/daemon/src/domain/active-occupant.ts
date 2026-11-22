@@ -15,6 +15,7 @@
 
 import type { SnapshotData, Session, SnapshotOccupantState } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
+import { isClosedSessionStatus } from "./session-status.js";
 
 /** The minimal row shape the ladder needs — satisfied by Session and by the
  *  preview's narrower session rows alike, so ONE ladder serves every consumer
@@ -270,7 +271,7 @@ export function resolveRehydrateOccupant<T extends OccupantCandidateRow>(
 ): ActiveOccupantResolution<T> {
   const all = sessions.filter((session) => session.nodeId === nodeId);
   const stops = all.filter((row) => row.status === "exited" && row.intentionallyStopped === true);
-  const candidates = all.filter((row) => row.status !== "superseded" && row.status !== "exited" && !stops.some((stop) => stop.id > row.id));
+  const candidates = all.filter((row) => !isClosedSessionStatus(row.status) && !stops.some((stop) => stop.id > row.id));
   const hasRelation = Object.prototype.hasOwnProperty.call(recorded, nodeId);
   if (hasRelation) {
     const named = recorded[nodeId];

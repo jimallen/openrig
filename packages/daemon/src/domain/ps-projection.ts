@@ -12,6 +12,7 @@ import type { SeatActivityService } from "./seat-activity-service.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js";
 import type { RigId } from "./rig-id.js";
+import { LIVE_SESSION_STATUSES, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 
 /** The rungs that can answer the needs-input signal (the ones `arbitrate` consults,
  *  chrome > self-report while live > hooks; workspaces-bode). Sampling carries no needs-input evidence. */
@@ -185,11 +186,12 @@ export function deriveRigLifecycleFromInventory(
  *  exited, detached, failed, superseded); or null, which the daemon cannot tell (`unknown`, the row's default until a launch
  *  reports, and any status it does not recognise). workspaces-qtwx: an ended session, however it ended, is not live; before, a
  *  failed, detached or superseded one read unknown, and the Explorer marked its rig "?". */
-const LIVE_SESSION_STATUSES: ReadonlySet<string> = new Set(["running", "idle"]);
-const ENDED_SESSION_STATUSES: ReadonlySet<string> = new Set(["stopped", "exited", "detached", "failed", "superseded"]);
+// The owner's live words, less `unknown` (the daemon cannot tell); and its terminal words plus the two display words a seat row can also show.
+const PRESENT_SESSION_STATUSES: ReadonlySet<string> = new Set(LIVE_SESSION_STATUSES.filter((status) => status !== "unknown"));
+const ENDED_SESSION_STATUSES: ReadonlySet<string> = new Set<string>([...INACTIVE_SESSION_STATUSES, "stopped", "failed"]);
 export function sessionAgentPresence(sessionStatus: string | null): boolean | null {
   if (sessionStatus === null) return false;
-  if (LIVE_SESSION_STATUSES.has(sessionStatus)) return true;
+  if (PRESENT_SESSION_STATUSES.has(sessionStatus)) return true;
   return ENDED_SESSION_STATUSES.has(sessionStatus) ? false : null;
 }
 

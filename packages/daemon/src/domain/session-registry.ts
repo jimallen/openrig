@@ -9,6 +9,10 @@ const ulid = monotonicFactory();
 import type { Session, Binding, BindingAttachmentType } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
+import { canTransition, isSessionStatus, sqlStatusList, INACTIVE_SESSION_STATUSES, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
+
+/** What a status transition did: written, an explicit no-op (the row is already at, or past, the target), or refused with a reason. */
+export type StatusTransitionResult = { ok: true; noop?: true } | { ok: false; reason: string };
 import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-process-lineage.js";
 import type { RigId } from "./rig-id.js";
 
@@ -601,18 +605,50 @@ export class SessionRegistry {
     };
   }
 
-  updateStatus(sessionId: string, status: string): void {
-    this.db
-      .prepare("UPDATE sessions SET status = ?, intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?")
-      .run(status, sessionId);
+  /** The ONE forward write of a session row's status (workspaces-pocg.6). The row's CURRENT status is read and the move is judged by
+   *  the SessionStatus table (session-status.ts): a legal move is written (stamping last_seen_at, and setting `intentionally_stopped`
+   *  only for `exited` with `stopIntent`, else clearing it, as the bare setter did); a write onto a row that is already at the target
+   *  or already terminal is an explicit no-op that touches ONLY last_seen_at (a stop racing a supersede, an unclaim of an ended row);
+   *  anything else is REFUSED: nothing is written, a warning names the move and the caller, and the reason is returned. A caller that
+   *  can react (a launch, a stop) may; a best-effort one is safe, because the refused write never lands. */
+  transition(sessionId: string, to: SessionStatus, opts?: { stopIntent?: boolean }): StatusTransitionResult {
+    const row = this.db.prepare("SELECT status, intentionally_stopped AS stopped FROM sessions WHERE id = ?").get(sessionId) as { status: string; stopped: number } | undefined;
+    if (!row) return this.refuseStatusWrite(sessionId, `no session row ${sessionId}`);
+    const stopIntent = to === "exited" && opts?.stopIntent === true;
+    // A stop already recorded on this exited row is the same stop again: a no-op, not a second write of the mark.
+    const verdict = stopIntent && row.status === "exited" && row.stopped === 1 ? { kind: "noop" as const } : canTransition(row.status, to, { stopIntent });
+    if (verdict.kind === "refused") return this.refuseStatusWrite(sessionId, verdict.reason);
+    if (verdict.kind === "noop") {
+      this.db.prepare("UPDATE sessions SET last_seen_at = datetime('now') WHERE id = ?").run(sessionId);
+      return { ok: true, noop: true };
+    }
+    this.db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = ?, last_seen_at = datetime('now') WHERE id = ?").run(to, stopIntent ? 1 : 0, sessionId);
+    return { ok: true };
+  }
+
+  /** The one BACKWARD write: a compensation that puts a status it captured before a step back, after the step moved the row (restore's
+   *  launch-failure rollback; rig down's put-back of a row it ended early after a failed kill). It bypasses the forward table on purpose
+   *  and is named so a reviewer sees it. STATUS ONLY, and it clears the stop intent, as the old setter did: the rows it restores are
+   *  never stopped on purpose, because `intentionally_stopped = 1` has exactly two writers (this file) and always comes with `exited`,
+   *  and restore's captureNodeState keeps only rows that are neither exited nor superseded. If a terminal row is ever allowed into a
+   *  captured state, revisit this: it would then need to carry the intent. */
+  restoreStatus(sessionId: string, status: string): StatusTransitionResult {
+    if (!isSessionStatus(status)) return this.refuseStatusWrite(sessionId, `"${status}" is not a session status`);
+    const written = this.db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?").run(status, sessionId);
+    return written.changes === 0 ? this.refuseStatusWrite(sessionId, `no session row ${sessionId}`) : { ok: true };
+  }
+
+  /** A refused status write: nothing written, a warning with the reason and the calling frame, the reason returned. */
+  private refuseStatusWrite(sessionId: string, reason: string): { ok: false; reason: string } {
+    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
+    console.warn(`session-registry: refused a session status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
+    return { ok: false, reason };
   }
 
   /** A supported stop is distinct from an observed exit. Any later status write
    * clears the intent, including a resume of this same session row. */
-  markIntentionallyStopped(sessionId: string): void {
-    this.db.prepare(
-      "UPDATE sessions SET status = 'exited', intentionally_stopped = 1, last_seen_at = datetime('now') WHERE id = ?",
-    ).run(sessionId);
+  markIntentionallyStopped(sessionId: string): StatusTransitionResult {
+    return this.transition(sessionId, "exited", { stopIntent: true });
   }
 
   /** Did a supported stop (`rig down`, `rig seat stop`) end the seat's NEWEST session row? A stop clears the seat's binding,
@@ -1055,12 +1091,12 @@ export class SessionRegistry {
       .run(sessionId);
   }
 
-  markDetached(sessionId: string): void {
-    this.updateStatus(sessionId, "detached");
+  markDetached(sessionId: string): StatusTransitionResult {
+    return this.transition(sessionId, "detached");
   }
 
-  markSuperseded(sessionId: string): void {
-    this.updateStatus(sessionId, "superseded");
+  markSuperseded(sessionId: string): StatusTransitionResult {
+    return this.transition(sessionId, "superseded");
   }
 
   /** workspaces-fcw: the resume id a session row holds, as stored (untrimmed); null for a row without one, and for no row. */
@@ -1082,7 +1118,7 @@ export class SessionRegistry {
    *  No transaction of its own: seat handover calls it inside its commit transaction. */
   supersedeLiveSessions(nodeId: string): string[] {
     const ids = (this.db.prepare(
-      "SELECT id FROM sessions WHERE node_id = ? AND status NOT IN ('superseded', 'detached', 'exited') ORDER BY id"
+      `SELECT id FROM sessions WHERE node_id = ? AND status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)}) ORDER BY id`
     ).all(nodeId) as Array<{ id: string }>).map((row) => row.id);
     if (ids.length > 0) {
       this.db.prepare(
@@ -1129,7 +1165,7 @@ export class SessionRegistry {
       JOIN sessions s ON s.node_id = n.id
       WHERE n.rig_id = ?
         AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
-        AND s.status IN ('running', 'idle', 'unknown')
+        AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
     `).all(rigId) as Array<{ node_id: string; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
 
     return rows.map((r) => ({
@@ -1157,7 +1193,7 @@ export class SessionRegistry {
       JOIN sessions s ON s.node_id = n.id
       WHERE n.rig_id = ?
         AND s.id <> (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
-        AND s.status IN ('running', 'idle', 'unknown')
+        AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
       ORDER BY s.created_at, s.id
     `).all(rigId) as Array<{ node_id: string; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
 
@@ -1184,10 +1220,10 @@ export class SessionRegistry {
       FROM nodes n
       JOIN sessions s ON s.node_id = n.id
       WHERE n.rig_id = ?
-        AND s.status IN ('running', 'idle', 'unknown')
+        AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
         AND EXISTS (
           SELECT 1 FROM sessions later
-          WHERE later.node_id = n.id AND later.status IN ('running', 'idle', 'unknown')
+          WHERE later.node_id = n.id AND later.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
             AND (later.created_at > s.created_at OR (later.created_at = s.created_at AND later.id > s.id))
         )
       ORDER BY s.created_at, s.id
@@ -1209,7 +1245,7 @@ export class SessionRegistry {
   getClaimedLiveSessionNames(rigId: RigId): Map<string, Set<string>> {
     const rows = this.db.prepare(`
       SELECT s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
-      WHERE n.rig_id = ? AND s.origin = 'claimed' AND s.status IN ('running', 'idle', 'unknown')
+      WHERE n.rig_id = ? AND s.origin = 'claimed' AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
     `).all(rigId) as Array<{ node_id: string; session_name: string }>;
     const byNode = new Map<string, Set<string>>();
     for (const row of rows) {

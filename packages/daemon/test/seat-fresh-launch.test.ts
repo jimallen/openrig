@@ -271,8 +271,9 @@ describe("SeatLifecycleService.launchFresh", () => {
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "explicit successor" });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    // Reproduce the old build's unsuperseded detached predecessor after reboot.
-    sessionRegistry.markDetached(seat.session!.id);
+    // Reproduce the old build's unsuperseded detached predecessor after reboot. The predecessor is superseded now, and the guard keeps it so,
+    // so the old build's row is put back by the fixture setter; the successor's move to detached is a legal one.
+    forceSessionStatus(sessionRegistry, seat.session!.id, "detached");
     sessionRegistry.markDetached(result.sessionId);
     const history = sessionRegistry.getSessionsForRig(seat.rig.id);
     const recorded = readFreshOccupantRelations(db, seat.rig.id);

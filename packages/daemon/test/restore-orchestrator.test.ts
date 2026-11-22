@@ -6267,11 +6267,11 @@ describe("RestoreOrchestrator", () => {
       const { snap, aId, bId, priorSessionId } = seedTwoSeats();
       const orch = createOrchestrator();
       throwingLauncherFor(orch, "seat-a", "launcher exploded on A");
-      const realUpdateStatus = sessionRegistry.updateStatus.bind(sessionRegistry);
-      vi.spyOn(sessionRegistry, "updateStatus").mockImplementation((id: string, status: string) => {
-        // Only the compensation restores the prior "idle" status; clearing stale state writes "superseded".
+      const realRestoreStatus = sessionRegistry.restoreStatus.bind(sessionRegistry);
+      vi.spyOn(sessionRegistry, "restoreStatus").mockImplementation((id: string, status: string) => {
+        // Only the compensation restores the prior "idle" status (restoreStatus); clearing stale state writes "superseded" through transition.
         if (id === priorSessionId && status === "idle") throw new Error("compensation exploded on A");
-        return realUpdateStatus(id, status);
+        return realRestoreStatus(id, status);
       });
 
       const result = await orch.restore(snap.id);
@@ -6398,10 +6398,10 @@ describe("RestoreOrchestrator", () => {
       forceSessionStatus(sessionRegistry, second.id, "detached");
       const orch = createOrchestrator();
       throwingLauncherFor(orch, "seat-a", "launcher exploded on A");
-      const realUpdateStatus = sessionRegistry.updateStatus.bind(sessionRegistry);
-      vi.spyOn(sessionRegistry, "updateStatus").mockImplementation((id: string, status: string) => {
+      const realRestoreStatus = sessionRegistry.restoreStatus.bind(sessionRegistry);
+      vi.spyOn(sessionRegistry, "restoreStatus").mockImplementation((id: string, status: string) => {
         if (id === priorSessionId && status === "idle") throw new Error("first status write exploded");
-        return realUpdateStatus(id, status);
+        return realRestoreStatus(id, status);
       });
 
       const result = await orch.restore(snap.id);
@@ -6521,10 +6521,10 @@ describe("RestoreOrchestrator", () => {
         return realLaunch(rigId, id, opts);
       });
       const restoreState = vi.spyOn(orch as unknown as { restoreNodeState: (...args: unknown[]) => void }, "restoreNodeState");
-      const realUpdateStatus = sessionRegistry.updateStatus.bind(sessionRegistry);
-      vi.spyOn(sessionRegistry, "updateStatus").mockImplementation((id: string, status: string) => {
+      const realRestoreStatus = sessionRegistry.restoreStatus.bind(sessionRegistry);
+      vi.spyOn(sessionRegistry, "restoreStatus").mockImplementation((id: string, status: string) => {
         if (id === priorSessionId && status === "idle") throw new Error("rollback exploded on A");
-        return realUpdateStatus(id, status);
+        return realRestoreStatus(id, status);
       });
 
       const result = await orch.restore(snap.id);
