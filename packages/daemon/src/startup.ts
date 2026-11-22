@@ -1540,8 +1540,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // started post-bind by index.ts). Off until `idle_alert.minutes` and `idle_alert.seats` are set; both are read fresh each pass.
   const { IdleSeatAlertNotifier } = await import("./domain/idle-seat-alert-notice.js");
   const { parseIdleAlertSeats } = await import("./domain/idle-seat-alert.js");
+  const { inventoryOfLiveRigsWithActivity } = await import("./domain/seat-lost-health.js");
   const idleSeatAlertNotifier = new IdleSeatAlertNotifier({
-    db, queue: queueRepoInstance, inventory: () => inventoryOfLiveRigs(db),
+    db, queue: queueRepoInstance,
+    // The live-state veto reads each seat's activity as `rig ps` does (hooks, pane motion, background jobs): the same enrichment, capture-free.
+    inventory: () => inventoryOfLiveRigsWithActivity(db, {
+      tmuxAdapter, activityStore: agentActivityStore, structuralActivity: seatStructuralActivityService, seatActivity: seatActivityService,
+      seatTerminalStatus, codexOpenCalls,
+    }),
     recentActivity: (nodeId) => agentActivityStore.recentRecorded(nodeId),
     ownedWork: (session) => queueRepoInstance.countOpenFor(session),
     tmux: tmuxAdapter,

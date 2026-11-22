@@ -12,12 +12,13 @@ import type { QueueCreateInput } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
+import { inventoryOfLiveRigsWithActivity } from "../src/domain/seat-lost-health.js";
+import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { IDLE_SEAT_NOTICE_SOURCE, IdleSeatAlertNotifier, liveStateOf } from "../src/domain/idle-seat-alert-notice.js";
 import { IDLE_SEAT_ALERT_TAG, parseIdleAlertSeats } from "../src/domain/idle-seat-alert.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
-import type { AgentActivity, NodeInventoryEntry } from "../src/domain/types.js";
+import type { AgentActivity, SeatActivity } from "../src/domain/types.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -30,14 +31,19 @@ afterEach(() => { for (const f of open.splice(0)) f.stop(); });
 type Runtime = "claude-code" | "pi";
 interface SeatSpec { logicalId: string; runtime: Runtime; startup?: "ready" | "pending"; running?: boolean }
 
-function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; livenessOf?: (e: NodeInventoryEntry) => AgentActivity | undefined } = {}) {
+function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } = {}) {
   const db = createFullTestDb();
   open.push({ db, stop: () => db.close() });
   const rigs = new RigRepository(db);
   const sessions = new SessionRegistry(db);
   const eventBus = new EventBus(db);
   const queue = new QueueRepository(db, eventBus, { validateRig: () => true });
-  const store = new AgentActivityStore({ db, eventBus, now: () => new Date(T0) });
+  // As production wires it (startup.ts): the live occupant generation is the node's current tenure; a carried one is checked against the registry.
+  const store = new AgentActivityStore({
+    db, eventBus, now: () => new Date(T0),
+    resolveOccupantGeneration: (nodeId) => sessions.currentOccupantTenure(nodeId)?.generationUuid ?? null,
+    isRegisteredOccupantGeneration: (nodeId, generation) => sessions.isOccupantGenerationRegistered(nodeId, generation),
+  });
   const rig = rigs.createRig("openrig");
   const cos = rigs.addNode(rig.id, "exec.cos", { runtime: "claude-code" });
   const cosSession = sessions.registerSession(cos.id, "exec-cos@openrig");
@@ -56,10 +62,21 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; l
   });
 
   let clock = T0;
-  const record = (logicalId: string, hookEvent: string, subtype: string | null, minute: number) => {
+  // A hook carries the emitting occupant's generation (activity-relay.cjs); by default the seat's current one. `generation` overrides it (null = untagged).
+  const generationOf = (logicalId: string): string => sessions.currentOccupantTenure(byLogical.get(logicalId)!.nodeId)!.generationUuid;
+  const record = (logicalId: string, hookEvent: string, subtype: string | null, minute: number, generation: string | null = generationOf(logicalId)) => {
     const s = byLogical.get(logicalId)!;
-    const result = store.recordHookEvent({ runtime: s.runtime, sessionName: s.sessionName, hookEvent, subtype, occurredAt: iso(minute) });
+    const result = store.recordHookEvent({ runtime: s.runtime, sessionName: s.sessionName, hookEvent, subtype, occurredAt: iso(minute), ...(generation ? { generation } : {}) });
     expect(result.ok, JSON.stringify(result)).toBe(true);
+  };
+  // The seat is relaunched: a new occupant tenure (a new generation); what the predecessor recorded stays in the node's history.
+  const relaunch = (logicalId: string) => { sessions.mintOccupantTenure(byLogical.get(logicalId)!.nodeId, "fresh", null); };
+  // The pane-motion observation `rig ps` also reads (SeatActivityService): a seat whose terminal is moving is working, whatever its last hook said.
+  const motion = new Set<string>();
+  const seatActivity = {
+    getSeatActivity: (sessionName: string): SeatActivity | null => motion.has(sessionName)
+      ? { paneId: sessionName, isActiveWithinWindow: true, silenceWindowSeconds: 30, lastObservedAt: new Date(clock).toISOString(), lastActivityAt: new Date(clock - 5_000).toISOString() }
+      : null,
   };
   // The measured shapes: the pane's root (a shell) leads the foreground group; Claude and its helpers are in it; a background shell is its own session.
   const jobs = new Map<string, number>();
@@ -92,7 +109,11 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; l
       create: async (input) => { if (failCreate.times > 0) { failCreate.times -= 1; throw new Error("queue unavailable (fixture)"); } created.push(input); return queue.create(input); },
       getById: (id) => queue.getById(id),
     },
-    inventory: () => inventoryOfLiveRigs(db).map((e) => ({ ...e, agentActivity: opts.livenessOf ? opts.livenessOf(e) : undefined })),
+    // THE production composition (startup.ts hands the same function the real services); tmux is never reached on its capture-free path.
+    inventory: () => inventoryOfLiveRigsWithActivity(db, {
+      tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("tmux must not be reached by the capture-free enrichment"))),
+      activityStore: store, seatActivity,
+    }, new Date(clock)),
     recentActivity: (nodeId) => store.recentRecorded(nodeId),
     ownedWork: (session) => queue.countOpenFor(session),
     tmux: { getPanePid: (target) => Promise.resolve(panePid.get(target) ?? null) },
@@ -105,7 +126,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string; l
     .all(`%"${IDLE_SEAT_ALERT_TAG}"%`) as Array<{ qitem_id: string; source_session: string; destination_session: string; state: string; body: string; tags: string }>;
   const seatsOf = () => rows().map((r) => r.body.match(/^Seat: (\S+)/m)![1]);
   const tickAt = async (minute: number) => { clock = T0 + minute * 60_000; await notifier.tick(); };
-  return { db, queue, record, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };
+  return { db, queue, record, relaunch, motion, jobs, config, logs, notifier, rows, seatsOf, created, tickAt, slowTable, setClock: (minute: number) => { clock = T0 + minute * 60_000; }, failCreate, byLogical };
 }
 
 describe("the idle-seat alert, end to end", () => {
@@ -201,15 +222,52 @@ describe("the idle-seat alert, end to end", () => {
     expect(w.rows()).toEqual([]);
   });
 
-  it("an oracle that says the seat is working beats a stale idle history; one that says nothing does not", async () => {
-    const working = world([{ logicalId: "build.impl4", runtime: "claude-code" }], { livenessOf: () => ({ state: "running", reason: "x", evidenceSource: "runtime_hook", sampledAt: iso(0), evidence: null }) });
-    working.record("build.impl4", "Stop", null, 0);
-    await working.tickAt(120);
-    expect(working.rows()).toEqual([]);
-    const silent = world([{ logicalId: "build.impl4", runtime: "claude-code" }], { livenessOf: () => ({ state: "unknown", reason: "stale", evidenceSource: "runtime_hook", sampledAt: iso(0), evidence: null }) });
-    silent.record("build.impl4", "Stop", null, 0);
-    await silent.tickAt(120);
-    expect(silent.rows()).toHaveLength(1);
+  it("a seat whose terminal is moving is working whatever its last hook said (the veto reads the production enrichment); a quiet one is not", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }, { logicalId: "build.impl5", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    w.record("build.impl5", "Stop", null, 0);
+    w.motion.add("build-impl4@openrig"); // pane motion: the hooks went quiet but the terminal did not
+    await w.tickAt(120);
+    expect(w.seatsOf()).toEqual(["build-impl5@openrig"]);
+    w.motion.delete("build-impl4@openrig"); // it stopped moving: idle again, and its spell began at its Stop
+    await w.tickAt(121);
+    expect(w.seatsOf().sort()).toEqual(["build-impl4@openrig", "build-impl5@openrig"]);
+  });
+
+  it("a seat that asks its human something (a fresh needs_input hook) is not idle: nothing is filed", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0);
+    w.record("build.impl4", "PermissionRequest", null, 100);
+    await w.tickAt(110);
+    expect(w.rows()).toEqual([]);
+  });
+
+  // verify-qa2 F1: only the CURRENT occupant's events count.
+  it("a relaunched seat is not alerted from its predecessor's untagged Stop (the reviewer's probe)", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0, null); // the old occupant's Stop, untagged, long ago
+    w.relaunch("build.impl4");
+    w.record("build.impl4", "SessionStart", null, 100); // the new occupant, just started
+    await w.tickAt(120);
+    expect(w.rows()).toEqual([]);
+  });
+
+  it("nor from a predecessor's Stop that carries its own generation", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0); // tagged with the first occupant
+    w.relaunch("build.impl4");
+    await w.tickAt(120);
+    expect(w.rows()).toEqual([]);
+  });
+
+  it("the new occupant's own idle Stop does start a spell, dated from that Stop and not from the predecessor's", async () => {
+    const w = world([{ logicalId: "build.impl4", runtime: "claude-code" }]);
+    w.record("build.impl4", "Stop", null, 0, null);
+    w.relaunch("build.impl4");
+    w.record("build.impl4", "Stop", null, 90);
+    await w.tickAt(120);
+    expect(w.rows()).toHaveLength(1);
+    expect(w.rows()[0]!.body).toContain(`Idle since: ${iso(90)}`);
   });
 
   it("watches the seats the settings name, reads them fresh each pass, and is off at 0 minutes", async () => {
@@ -252,7 +310,8 @@ describe("the idle-seat alert, end to end", () => {
     w.slowTable.gate = new Promise<void>((resolve) => { release = resolve; });
     w.setClock(30);
     const first = w.notifier.tick();
-    await w.notifier.tick(); // returns at once: a pass is in flight
+    await vi.waitFor(() => { expect(w.slowTable.reads).toBe(1); }); // the pass is in flight, waiting on the process table
+    await w.notifier.tick(); // returns at once
     expect(w.slowTable.reads).toBe(1);
     release();
     await first;

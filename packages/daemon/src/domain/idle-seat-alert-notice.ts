@@ -27,8 +27,8 @@ export interface IdleSeatNoticeDeps {
   db: TopologyDb;
   /** The repository the notice is filed through; `getById` answers whether a spell's alert was ever filed, in any state. */
   queue: { create(input: QueueCreateInput): Promise<unknown>; getById(qitemId: string): unknown };
-  /** Every seat of every live rig (the node inventory). */
-  inventory(): readonly NodeInventoryEntry[];
+  /** Every seat of every live rig WITH its activity as `rig ps` reads it (inventoryOfLiveRigsWithActivity): the live-state veto reads `agentActivity`. */
+  inventory(): readonly NodeInventoryEntry[] | Promise<readonly NodeInventoryEntry[]>;
   /** A node's recorded activity, newest first (AgentActivityStore.recentRecorded). */
   recentActivity(nodeId: string): ReadonlyArray<AgentActivity | null | undefined>;
   /** Queue rows addressed to a session that are pending, in progress or blocked; the count may stop at 1. */
@@ -89,7 +89,8 @@ export class IdleSeatAlertNotifier {
     try {
       const config = this.deps.config();
       const now = (this.deps.now ?? (() => new Date()))();
-      const result = await sweepIdleSeats(this.ports(), config, now);
+      const inventory = await this.deps.inventory();
+      const result = await sweepIdleSeats(this.ports(inventory), config, now);
       for (const failure of result.failed) this.once(`${failure.seat}|${failure.error}`, `[idle-seat-alert] ${failure.seat}: ${failure.error}; trying again next pass`);
       if (result.failed.length === 0) this.told.clear();
     } catch (err) {
@@ -99,14 +100,14 @@ export class IdleSeatAlertNotifier {
     }
   }
 
-  private ports(): IdleSeatPorts {
+  private ports(inventory: readonly NodeInventoryEntry[]): IdleSeatPorts {
     const entries = new Map<string, NodeInventoryEntry>();
     let table: Promise<NativeProcessRow[]> | null = null;
     const entry = (seat: IdleSeat): NodeInventoryEntry => entries.get(seat.sessionName)!;
     return {
       listSeats: () => {
         const seats: IdleSeat[] = [];
-        for (const e of this.deps.inventory()) {
+        for (const e of inventory) {
           if (!e.canonicalSessionName) continue;
           entries.set(e.canonicalSessionName, e);
           seats.push({
