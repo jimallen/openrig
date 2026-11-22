@@ -424,6 +424,16 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     const nodes = await cliJson(["ps", "--nodes", "--rig", RIG, "--json"]);
     return (nodes as Array<{ canonicalSessionName: string; sessionStatus: string }>).find((n) => n.canonicalSessionName === PDA_SEAT)?.sessionStatus;
   };
+  /** workspaces-9h7: the daemon's own reading of the pda seat, as the nodes route serves it (`rig ps --nodes --json` does not carry the
+   *  taxonomy state): the arbitrated activity and the rung that decided it. */
+  const seatActivity = async (): Promise<{ activity: string; decidedBy: string | null } | null> => {
+    const rows = await cliJson(["ps", "--nodes", "--rig", RIG, "--json"]) as Array<{ rigId: string }>;
+    const res = await fetch(`${daemon.readEnv.OPENRIG_URL}/api/rigs/${encodeURIComponent(rows[0]!.rigId)}/nodes`);
+    expect(res.status).toBe(200);
+    const nodes = await res.json() as Array<{ canonicalSessionName: string; activityState?: { activity: string; decidedBy: string | null } | null }>;
+    const seat = nodes.find((n) => n.canonicalSessionName === PDA_SEAT);
+    return seat?.activityState ? { activity: seat.activityState.activity, decidedBy: seat.activityState.decidedBy } : null;
+  };
 
   // The runner holds back the last (token length - 1) characters of a streamed reply until more arrives (so a token
   // split across deltas is still caught): a first delta must be longer than that for its head to show mid-stream.
@@ -524,6 +534,12 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     const own = fake.entries("research").at(-1)!;
     fake.emit("research", runStart([own.submissionId]));
     await until("the sidecar to say busy", () => sidecar()?.busy === true);
+    // workspaces-9h7: the real daemon reads that busy runner through the self-report rung: the seat is working, decided by its sidecar.
+    const workingBy = await until("the daemon to read the busy pda seat as working by its sidecar", async () => {
+      const a = await seatActivity();
+      return a?.activity === "working" && a.decidedBy === "self-report" ? a : null;
+    });
+    expect(workingBy).toEqual({ activity: "working", decidedBy: "self-report" });
     fake.emit("research", messageStart(assistantMessage([])));
     fake.emit("research", deltaEvent(STREAM_ALPHA));
     const mid = await until("the first delta on the pane", async () => { const c = await captureText(); return c.includes("STREAM-ALPHA") ? c : null; });
@@ -550,6 +566,12 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     const done = await until("the run to end", async () => { const c = await captureText(); return c.includes("STREAM-BETA") && c.lastIndexOf("── idle ──") > c.indexOf("STREAM-BETA") ? c : null; });
     expect(occurrences(done, "STREAM-ALPHA"), JSON.stringify(done.slice(-1500))).toBe(1);
     await until("the sidecar to say idle", () => sidecar()?.busy === false);
+    // workspaces-9h7: and idle again by the same rung once the run has ended.
+    const idleBy = await until("the daemon to read the idle pda seat as idle by its sidecar", async () => {
+      const a = await seatActivity();
+      return a?.activity === "idle-at-prompt" && a.decidedBy === "self-report" ? a : null;
+    });
+    expect(idleBy).toEqual({ activity: "idle-at-prompt", decidedBy: "self-report" });
     // Let the first fact's post finish before the next run ends (row 11 asserts the rows; this is only a settle).
     const settled = await until("the first usage row", () => usageCount() >= 1, 20_000).catch((error: unknown) => error);
     if (settled !== true) firstRowSettle = `the earlier settle for the first usage row gave up: ${String(settled)}`;

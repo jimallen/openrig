@@ -8,8 +8,9 @@
 // shared language: names, shapes, predicates and the rules more than one lane must apply identically.
 //
 // Everything here is side-effect-free: constants, types, parsers and string builders. It imports only node
-// builtins, so the runner entry can import it without daemon dependencies. Nothing here is reachable from a
-// launch until L2a registers runtime "pda"; until then this module is inert in production.
+// builtins, so the runner entry can import it without daemon dependencies. Runtime "pda" is registered (L2a: startup.ts
+// builds PdaRuntimeAdapter and puts it in the runtime adapter map, and rig specs accept `runtime: pda`), so a launch reaches
+// this module; the daemon reads the sidecar's `busy` and `aliveAt` as the seat's self-report rung (runner-self-report.ts).
 
 import nodePath from "node:path";
 

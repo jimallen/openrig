@@ -216,13 +216,25 @@ export const CODEX_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
  *  authority stays time-bounded (HOOK_AUTHORITY_WINDOW_MS): a runner can die inside a terminal that stays live, and
  *  AM-1's contradiction guard applies wherever sampling answers. Sampling stays the floor.
  *
- *  pi and omp also publish live state in the runner's sidecar (busy, rewritten at every turn edge, and an alive tick):
- *  that is their self-report rung (adapters/runner-self-report.ts), which holds working/idle between hooks and reads
- *  unknown once the runner stops answering. pda has no self-report reader yet: hooks and sampling only. The stub has no
+ *  pi, omp and pda also publish live state in the runner's sidecar (busy, rewritten at every run or turn edge, and an alive
+ *  tick): that is their self-report rung (adapters/runner-self-report.ts), which holds working/idle between hooks and reads
+ *  unknown once the runner stops answering. pda's is PDA_RUNNER_ACTIVITY_RUNG_INVENTORY (workspaces-9h7); the hooks-only
+ *  RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY is the floor for a runner with no sidecar reader, and no runtime maps to it now. The stub has no
  *  live state to report either, but its runner stamps a self-dated alive tick, which bounds its hooks instead of the window
  *  (STUB_RUNNER_ACTIVITY_RUNG_INVENTORY, workspaces-knd). */
 export const PI_RUNNER_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   adapterId: "pi-runner",
+  runtime: "openrig-runner",
+  rungs: [
+    { rung: "self-report", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
+  ],
+};
+
+/** workspaces-9h7: pda's runner, same three rungs as the pi runner's: its sidecar (busy, aliveAt) is the self-report. */
+export const PDA_RUNNER_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
+  adapterId: "pda-runner",
   runtime: "openrig-runner",
   rungs: [
     { rung: "self-report", lifecycleCoverage: "full", initialTrust: "authoritative" },
@@ -264,7 +276,7 @@ export function runtimeRungInventory(runtime: string | null): AdapterRungInvento
   if (runtime === "claude-code") return CLAUDE_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "codex") return CODEX_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "pi" || runtime === "omp") return PI_RUNNER_ACTIVITY_RUNG_INVENTORY;
-  if (runtime === "pda") return RUNNER_HOOKS_ACTIVITY_RUNG_INVENTORY;
+  if (runtime === "pda") return PDA_RUNNER_ACTIVITY_RUNG_INVENTORY;
   if (runtime === "stub") return STUB_RUNNER_ACTIVITY_RUNG_INVENTORY;
   return TMUX_GENERIC_RUNG_INVENTORY;
 }
