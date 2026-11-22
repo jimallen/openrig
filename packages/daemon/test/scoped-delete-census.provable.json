@@ -729,7 +729,7 @@
     "daemon/test/transcript-capture.test.ts": 1,
     "daemon/test/transcript-live-settings.test.ts": 1,
     "daemon/test/transcript-read-redaction.test.ts": 1,
-    "daemon/test/transcript-rotation-join-paths.test.ts": 1,
+    "daemon/test/transcript-rotation-join-paths.test.ts": 2,
     "daemon/test/transcript-rotation-soft-wrap.real.test.ts": 1,
     "daemon/test/transcript-rotation.test.ts": 1,
     "daemon/test/transcript-routes.test.ts": 2,
