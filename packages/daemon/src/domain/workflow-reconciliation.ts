@@ -6,7 +6,7 @@ import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instanc
 import { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import type { WorkflowInstance, WorkflowSpec } from "./workflow-types.js";
 import type { EventBus } from "./event-bus.js";
-import { shellQuote } from "../adapters/shell-quote.js";
+import { shellQuote } from "./shell-quote.js";
 import { UnreadableRowError } from "./unreadable-row.js";
 
 export interface GraphReconciliation {

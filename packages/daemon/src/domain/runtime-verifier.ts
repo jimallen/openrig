@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import type { ExecFn } from "../adapters/tmux.js";
+import type { ShellExec } from "./shell-exec.js";
 import { ProbeTimeoutError } from "../adapters/bounded-probe-exec.js";
 import type { RuntimeVerification, RuntimeStatus } from "./bootstrap-types.js";
 import { HC_GENERATION, HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcHello } from "../adapters/hc-client.js";
@@ -9,11 +9,11 @@ import { HC_TESTED_VERSION, judgeHcVersion, parseHcVersionOutput } from "../adap
 // Which hc versions are accepted is one rule (adapters/hc-version.ts), shared with the core watch and the CLI.
 
 interface RuntimeVerifierDeps {
-  exec: ExecFn;
+  exec: ShellExec;
   db: Database.Database;
   /** Runs the `--version` / `--help` probes (default: exec). The daemon passes boundedProbeExec, so a hung
    *  runtime binary is ended after a bound instead of holding up startup or bootstrap. */
-  probeExec?: ExecFn;
+  probeExec?: ShellExec;
   /** One `hello` to the hc core's socket (default: a client on the core's real socket). It must never start a core. */
   hcHello?: () => Promise<HcHello>;
 }
@@ -50,8 +50,8 @@ export function meetsPiNodeEngineFloor(version: string): boolean {
  */
 export class RuntimeVerifier {
   readonly db: Database.Database;
-  private exec: ExecFn;
-  private probeExec: ExecFn;
+  private exec: ShellExec;
+  private probeExec: ShellExec;
   private hcHello: () => Promise<HcHello>;
 
   constructor(deps: RuntimeVerifierDeps) {

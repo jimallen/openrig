@@ -1,4 +1,4 @@
-import { shellQuote } from "../adapters/shell-quote.js";
+import { shellQuote } from "./shell-quote.js";
 import { claudeCodeModePrefix } from "./claude-code-mode.js";
 import { codexPostureArg } from "../adapters/yolo-mode.js";
 

@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import type { ExecFn } from "../adapters/tmux.js";
+import type { ShellExec } from "./shell-exec.js";
 import type { ExternalInstallAction } from "./external-install-planner.js";
 
 /** A tagged action with its approval decision */
@@ -29,16 +29,16 @@ export interface ExecutionSummary {
 }
 
 /**
- * Executes approved external install actions via injected ExecFn.
+ * Executes approved external install actions via injected ShellExec.
  * Journals everything to bootstrap_actions table.
  * On failure: marks failed, continues to next (no global abort).
  * No automatic uninstall rollback.
  */
 export class ExternalInstallExecutor {
-  private exec: ExecFn;
+  private exec: ShellExec;
   readonly db: Database.Database;
 
-  constructor(deps: { exec: ExecFn; db: Database.Database }) {
+  constructor(deps: { exec: ShellExec; db: Database.Database }) {
     this.exec = deps.exec;
     this.db = deps.db;
   }

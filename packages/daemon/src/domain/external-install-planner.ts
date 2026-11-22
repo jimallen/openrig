@@ -1,5 +1,5 @@
 import type { ProbeResult } from "./requirements-probe.js";
-import { shellQuote } from "../adapters/shell-quote.js";
+import { shellQuote } from "./shell-quote.js";
 
 /** Approval classification for an external install action */
 export type ApprovalClassification = "auto_approvable" | "review_required" | "manual_only";

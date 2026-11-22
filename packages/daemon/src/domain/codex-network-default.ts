@@ -12,7 +12,7 @@
 // read its auth store and fetch managed policy. The read and the launch are not atomic.
 
 import { spawn } from "node:child_process";
-import { shellQuote } from "../adapters/shell-quote.js";
+import { shellQuote } from "./shell-quote.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 
 /** The override added to an eligible launch. */

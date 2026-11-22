@@ -27,7 +27,7 @@ import { startupOwnCollapsedPaste, startupSubmissionEvidence, type StartupSubmis
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
-import { shellQuote } from "../adapters/shell-quote.js";
+import { shellQuote } from "./shell-quote.js";
 import { observedResumeTokenToWrite } from "./resume-token-validation.js";
 import { observeClaudeResumeLaunch, type ClaudeLaunchedProcess, type NativeProcessLister, type NativeRuntime } from "./native-process-lineage.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";

@@ -4,7 +4,7 @@ import { existsSync, accessSync, constants } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { getCompatibleOpenRigPath, getOpenRigHome } from "../openrig-compat.js";
 import { sharedDocsRoot } from "../shared-docs-root.js";
-import { shellQuote as quoteShellArgument } from "../adapters/shell-quote.js";
+import { shellQuote as quoteShellArgument } from "./shell-quote.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import { validatePreRestore } from "./restore-preconditions.js";
 import { freshSeatLaunchCommand, setOff } from "./active-occupant.js";

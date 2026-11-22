@@ -1,5 +1,5 @@
-import type { ExecFn } from "../adapters/tmux.js";
-import { shellQuote } from "../adapters/shell-quote.js";
+import type { ShellExec } from "./shell-exec.js";
+import { shellQuote } from "./shell-quote.js";
 
 /** Probe result status — matches Phase 5 spec */
 export type ProbeStatus = "installed" | "missing" | "unsupported" | "unknown";
@@ -39,14 +39,14 @@ const DEFAULT_TIMEOUT_MS = 10_000;
 
 /**
  * Provider-backed probe registry for CLI tools and system packages.
- * Uses injected ExecFn — no real shell execution in tests.
+ * Uses injected ShellExec — no real shell execution in tests.
  */
 export class RequirementsProbeRegistry {
-  private exec: ExecFn;
+  private exec: ShellExec;
   private timeoutMs: number;
   private platform: string;
 
-  constructor(exec: ExecFn, opts?: ProbeOptions) {
+  constructor(exec: ShellExec, opts?: ProbeOptions) {
     this.exec = exec;
     this.timeoutMs = opts?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
     this.platform = opts?.platform ?? process.platform;

@@ -55,7 +55,7 @@ import {
   ensureWorkflowKeepaliveArmed,
 } from "./workflow-keepalive-arming.js";
 import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
-import { shellQuote } from "../adapters/shell-quote.js";
+import { shellQuote } from "./shell-quote.js";
 
 const WORKFLOW_CONTEXT_SHORTCUT =
   "Context: this workflow packet is a shortcut, not the whole story; inspect additional project, mission, and receipt evidence before choosing an authored exit.";

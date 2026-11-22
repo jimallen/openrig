@@ -2,7 +2,7 @@ import { existsSync, statSync } from "node:fs";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
-import type { ExecFn } from "../adapters/tmux.js";
+import type { ShellExec } from "./shell-exec.js";
 import { runtimeProbeFailure } from "../adapters/preflight-exec.js";
 import { piVersionNotice } from "../adapters/pi-readiness.js";
 import type { LegacyRigSpec as RigSpec, PreflightResult, RigSpec as PodRigSpec, RigSpecPod, RigSpecPodMember } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
@@ -21,7 +21,7 @@ export type SeatRuntimeProbe = (name: string) => Promise<{ path: string; output:
 interface RigSpecPreflightDeps {
   rigRepo: RigRepository;
   tmuxAdapter: TmuxAdapter;
-  exec: ExecFn;
+  exec: ShellExec;
   /** When given, the Pi version is the one a seat would run; without it, the daemon's own `pi --version` (and the notice says so). */
   probeSeatRuntime?: SeatRuntimeProbe;
 }
@@ -31,7 +31,7 @@ export class RigSpecPreflight {
   readonly db: Database.Database;
   private rigRepo: RigRepository;
   private tmuxAdapter: TmuxAdapter;
-  private exec: ExecFn;
+  private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
 
   constructor(deps: RigSpecPreflightDeps) {
@@ -548,7 +548,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
  */
 export async function verifyPiRuntimeAvailable(
   rigSpec: PodRigSpec,
-  exec: ExecFn,
+  exec: ShellExec,
   warnings: string[] = [],
   probeSeatRuntime?: SeatRuntimeProbe,
 ): Promise<string[]> {
@@ -565,7 +565,7 @@ export async function verifyPiRuntimeAvailable(
 }
 
 /** The Pi version notice: from the Pi a seat would launch when a probe is given (naming its path), else from the daemon's PATH. */
-async function piVersionWarning(exec: ExecFn, probeSeatRuntime?: SeatRuntimeProbe): Promise<string> {
+async function piVersionWarning(exec: ShellExec, probeSeatRuntime?: SeatRuntimeProbe): Promise<string> {
   if (!probeSeatRuntime) return piVersionNotice(await exec(RUNTIME_COMMANDS["pi"]!));
   const { path, output } = await probeSeatRuntime("pi");
   return piVersionNotice(output, { seatExecutable: path });
@@ -584,7 +584,7 @@ function piAvailabilityFailure(err: unknown, warnings: string[], onSeatPath = fa
 }
 
 /** Probe only OMP seats. An OMP spec must never depend on the Pi binary. */
-export async function verifyOmpRuntimeAvailable(rigSpec: PodRigSpec, exec: ExecFn): Promise<string[]> {
+export async function verifyOmpRuntimeAvailable(rigSpec: PodRigSpec, exec: ShellExec): Promise<string[]> {
   if (!rigSpec.pods.some((pod) => pod.members.some((member) => member.runtime === "omp"))) return [];
   try {
     await exec(RUNTIME_COMMANDS["omp"]!);

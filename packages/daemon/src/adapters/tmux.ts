@@ -5,14 +5,16 @@ import { join as pathJoin } from "node:path";
 import { randomUUID } from "node:crypto";
 import { parentSessionEnvKeys } from "../domain/parent-session-env.js";
 import { typedShellLine } from "../domain/typed-shell-line.js";
+import type { ShellExec, ShellExecOptions } from "../domain/shell-exec.js";
 import type { LaunchLineObservation } from "../domain/launch-line-observation.js";
 import { partitionLaunchEnv, renderSecretEnvScript } from "./tmux-launch-env-channel.js";
 import type { SeatLaunchHints } from "./hc-remote-control-env.js";
 
 /** Per-call exec options. `timeoutMs` (a positive bound) kills the child when it passes; used by reads that must not outlive their caller. */
-export interface TmuxExecOptions { timeoutMs?: number }
+export type TmuxExecOptions = ShellExecOptions;
 
-export type ExecFn = (cmd: string, options?: TmuxExecOptions) => Promise<string>;
+/** The domain's own shell-exec port (domain/shell-exec.ts); the tmux adapter's name for it. */
+export type ExecFn = ShellExec;
 
 interface TmuxShellCommandOptions {
   /** Pi can send commands within the terminal byte bound directly. */

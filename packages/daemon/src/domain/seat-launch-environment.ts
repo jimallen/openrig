@@ -2,7 +2,7 @@ import { accessSync, closeSync, constants, mkdirSync, openSync, readFileSync, re
 import { createHash } from "node:crypto";
 import path from "node:path";
 import type { TmuxAdapter } from "../adapters/tmux.js";
-import { shellQuote } from "../adapters/shell-quote.js";
+import { shellQuote } from "./shell-quote.js";
 import { shimDir } from "./git-worktree-shim.js";
 
 // Explicit public launch metadata, not a prefix/denylist over credential names.

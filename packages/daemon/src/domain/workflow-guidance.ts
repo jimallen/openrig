@@ -1,4 +1,4 @@
-import { shellQuote as quote } from "../adapters/shell-quote.js";
+import { shellQuote as quote } from "./shell-quote.js";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";

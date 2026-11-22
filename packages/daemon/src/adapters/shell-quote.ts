@@ -1,4 +1,2 @@
-/** Shell-quote a string using single quotes (POSIX-safe). */
-export function shellQuote(s: string): string {
-  return "'" + s.replace(/'/g, "'\"'\"'") + "'";
-}
+// The function lives in the domain (it is pure); adapters and routes keep importing it from here.
+export { shellQuote } from "../domain/shell-quote.js";
