@@ -100,6 +100,7 @@ describe("AgentActivityStore.recentRecorded", () => {
     const a = seat("build.impl4", "claude-code");
     const unresolved = storeWith(() => null);
     record(unresolved, a, "claude-code", "Stop", null, 3, GEN);
+    record(unresolved, a, "claude-code", "Stop", null, 4, null); // an untagged row must not match an unknown occupant either (null === null)
     expect(unresolved.recentRecorded(a.nodeId)).toEqual([]);
     const noResolver = new AgentActivityStore({ db, eventBus, now: () => NOW });
     expect(noResolver.recentRecorded(a.nodeId)).toEqual([]);
