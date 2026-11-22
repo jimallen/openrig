@@ -198,5 +198,9 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     const bad = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));
     expect(bad.status).toBe(409);
     expect(bad.body).toMatchObject({ ok: false, code: "failed", message: "fixture error" });
+    launch.mockResolvedValueOnce({ ok: true } as never);
+    const bare = await show(await post(rig.id, { action: "resume", revision: startupRevision(db, fresh) }));
+    expect(bare.status).toBe(200);
+    expect(bare.body).toMatchObject({ ok: true, message: "Seat launch reconciled." });
   });
 });
