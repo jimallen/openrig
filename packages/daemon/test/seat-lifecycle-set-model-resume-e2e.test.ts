@@ -109,7 +109,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });
 
       // THE VERB UNDER PROOF: set-model AFTER creation, BEFORE the managed successor.
-      const lifecycle = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
+      const lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
       const setResult = await lifecycle.setModel({
         seatRef: SEAT, model: CANONICAL_MODEL,
         reason: "F4 real-resume proof: default -> canonical", operator: "dev50-driver@test",

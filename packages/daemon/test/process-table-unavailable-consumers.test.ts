@@ -22,6 +22,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const unreadable: NativeProcessLister = async () => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
 const readableWithoutClaude: NativeProcessLister = async () => [
@@ -123,7 +124,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
     "the snapshot refresher's null-fill on an %s start time (writes only when merely unknown)", async (_label, claudeProcessStartedAt, writes) => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
-      const refresher = new ResumeMetadataRefresher({
+      const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
@@ -136,7 +137,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
     "the snapshot refresher's freshness re-stamp on an %s start time (stamps only when merely unknown)", async (_label, claudeProcessStartedAt, stamps) => {
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const markResumeProbeResult = vi.fn();
-      const refresher = new ResumeMetadataRefresher({
+      const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), markResumeProbeResult },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);

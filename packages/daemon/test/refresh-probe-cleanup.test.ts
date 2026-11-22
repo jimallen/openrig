@@ -12,6 +12,7 @@ import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** A minimal tmux: sessions with one pane each; pane ids count up from `firstPane` like a fresh server. */
 class FakeTmux {
@@ -113,7 +114,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
   function refresher(tmux: FakeTmux) {
     const adapter = new TmuxAdapter(tmux.exec, fileOps);
     adapter.deliveryGuard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
-    return new ResumeMetadataRefresher({ sessionRegistry, tmuxAdapter: adapter, sleep: async () => {}, homeDir: "/tmp" });
+    return new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRegistry, tmuxAdapter: adapter, sleep: async () => {}, homeDir: "/tmp" });
   }
 
   it("control: a probe whose pane is its own is killed after the probe", async () => {

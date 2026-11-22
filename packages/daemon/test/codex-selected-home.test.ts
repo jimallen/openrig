@@ -16,6 +16,7 @@ import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
@@ -91,7 +92,7 @@ function seed(root: string, id: string) {
 it("selected state root wins without querying PID HOME or falling through to another home", async () => {
   const f = fixture(); seed(path.join(f.home, '.codex'), 'first'); seed(f.selected, 'second');
   const pidHome = vi.fn(() => f.home);
-  const resolver = new CodexThreadIdResolver({ defaultHome: f.home, codexHome: f.selected, resolveHomeDirByPid: pidHome });
+  const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: f.home, codexHome: f.selected, resolveHomeDirByPid: pidHome });
   expect(await resolver.resolve(42, 'Sat Oct  3 00:00:00 2026')).toBe('second'); expect(pidHome).not.toHaveBeenCalled();
   expect(await resolver.resolve(42, 'Sat Oct  3 00:00:00 2037')).toBeUndefined();
   fs.unlinkSync(path.join(f.selected, 'logs_2.sqlite'));

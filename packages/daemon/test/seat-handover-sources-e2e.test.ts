@@ -273,7 +273,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       // The existing late capture (snapshot refresh, fill-null) on the fork's terminal.
       const shellPid = live.pid!;
       let nativeAnswer: string | undefined;
-      const refresher = new ResumeMetadataRefresher({
+      const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
         sessionRegistry: w.sessionRegistry, tmuxAdapter: adapter(),
         listProcesses: () => [{ pid: 999_001, ppid: shellPid, command: "codex fork parent-thread-0001" }],
         readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => {},

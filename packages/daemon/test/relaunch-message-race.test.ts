@@ -115,7 +115,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
       launchHarness: async () => ({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
       checkReady: async () => ({ ready: true }),
     };
-    service = new SeatLifecycleService({
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
       listProcesses: async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude --session-id fresh-native-uuid", startedAt: "Sat Jan  1 12:00:00 2000" }],
       nodeLauncher: new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),

@@ -207,7 +207,7 @@ describe("OF-99: startup files are recorded under the agent_ref path as typed", 
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
     } as never);
-    service = new SeatLifecycleService({
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],

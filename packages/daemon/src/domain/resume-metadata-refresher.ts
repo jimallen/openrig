@@ -1,5 +1,5 @@
 import { claudeCodeModePrefix } from "./claude-code-mode.js";
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type ResumeTokenWrite, type SessionRegistry } from "./session-registry.js";
@@ -7,7 +7,6 @@ import { typedShellLine } from "./typed-shell-line.js";
 import {
   CodexThreadIdResolver,
   defaultResolveHomeDirByPid,
-  readCodexThreadIdFromCandidateHomes,
   type ResolveHomeDirByPid,
 } from "./codex-thread-id.js";
 import {
@@ -37,6 +36,8 @@ export interface ResumeRefreshSession {
 }
 
 interface ResumeMetadataRefresherDeps {
+  /** The host, for the home the default thread-id search and the seat home fall back to. */
+  host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
   sessionRegistry: SessionRegistry;
   tmuxAdapter: SeatTerminal;
   listProcesses?: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
@@ -97,7 +98,8 @@ export class ResumeMetadataRefresher {
     // resolve_home spans, mean 8.24s, in one live slow-span sample). An injected
     // readCodexThreadIdByPid (tests, adoption paths) is untouched.
     const threadIdResolver = new CodexThreadIdResolver({
-      defaultHome: deps.homeDir ?? os.homedir(),
+      host: deps.host,
+      defaultHome: deps.homeDir ?? deps.host.homeDir(),
       codexHome: deps.codexHome,
       resolveHomeDirByPid: this.resolveHomeDirByPid,
     });
@@ -109,7 +111,7 @@ export class ResumeMetadataRefresher {
     this.seatClaudeConfigDir = (session) => deps.seatClaudeConfigDir?.(session) ?? null;
     this.sessionCodeMode = (session) => deps.sessionCodeMode?.(session) === true;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    this.homeDir = deps.homeDir ?? os.homedir();
+    this.homeDir = deps.homeDir ?? deps.host.homeDir();
     this.contextUsageStore = deps.contextUsageStore ?? null;
     this.claudeProcessStartedAt = deps.claudeProcessStartedAt ?? null;
     this.claudeConfigDir = deps.claudeConfigDir ?? process.env.CLAUDE_CONFIG_DIR ?? nodePath.join(this.homeDir, ".claude");
@@ -499,14 +501,6 @@ function findCodexDescendantPids(
 
   visit(parentPid);
   return matches;
-}
-
-function readCodexThreadIdFromLogs(
-  pid: number,
-  resolvedHome: string | undefined,
-  homeDir: string
-): string | undefined {
-  return readCodexThreadIdFromCandidateHomes(pid, [resolvedHome, homeDir, os.homedir()]);
 }
 
 function commandLooksLikeCodex(command: string): boolean {

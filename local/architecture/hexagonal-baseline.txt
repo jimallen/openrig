@@ -48,7 +48,6 @@ src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:child_process value upstream
 src/domain/codex-thread-id.ts node:fs value upstream
-src/domain/codex-thread-id.ts node:os value upstream
 src/domain/context-monitor.ts better-sqlite3 type upstream
 src/domain/context-packs/bundle-assembler.ts node:fs value upstream
 src/domain/context-packs/context-pack-library-service.ts node:fs type upstream
@@ -174,7 +173,6 @@ src/domain/restore-orchestrator.ts src/adapters/non-interruptive.js value upstre
 src/domain/restore-plan-preview.ts better-sqlite3 type upstream
 src/domain/restore-seat-gates.ts better-sqlite3 type fork
 src/domain/resume-metadata-refresher.ts node:fs value upstream
-src/domain/resume-metadata-refresher.ts node:os value upstream
 src/domain/review/freeze.ts node:fs value upstream
 src/domain/review/gather.ts better-sqlite3 type upstream
 src/domain/review/gather.ts node:child_process value upstream

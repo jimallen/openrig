@@ -177,7 +177,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
     } as never);
-    service = new SeatLifecycleService({
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
       listProcesses: async () => [],

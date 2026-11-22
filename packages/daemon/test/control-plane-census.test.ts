@@ -21,6 +21,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -77,7 +78,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const census = new ProcessCensus({ list: underlying, freshnessMs: 0, now: advancingClock() });
     const getPanePid = vi.fn(async () => 10);
     const sleep = vi.fn(async () => {});
-    const refresher = new ResumeMetadataRefresher({
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRegistry,
       tmuxAdapter: { getPanePid } as unknown as TmuxAdapter,
       // The instance lister COUNTS too: if the tick bypassed the census and fell
@@ -108,7 +109,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
   it("addendum: default-home thread-id hit spawns ZERO pid-home resolutions; a non-default home is resolved once then cached; failure is never cached", async () => {
     // Default-home hit: no resolver call.
     const resolveHome = vi.fn(async () => "/other/home");
-    const hitDefault = new CodexThreadIdResolver({
+    const hitDefault = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/home/me" ? "thread-1" : undefined),
@@ -117,7 +118,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     expect(resolveHome).toHaveBeenCalledTimes(0);
 
     // Non-default home: resolved once, then served from the bounded cache.
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-2" : undefined),
@@ -128,7 +129,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
 
     // A FAILED resolution is not cached: the next call retries.
     const failing = vi.fn(async () => { throw new Error("ps died"); });
-    const failed = new CodexThreadIdResolver({
+    const failed = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: failing,
       readFromLogs: () => undefined,
@@ -141,7 +142,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
   it("addendum coalescing: two CONCURRENT resolves for the same non-default pid spawn at most ONE home probe", async () => {
     let release!: (home: string) => void;
     const resolveHome = vi.fn(() => new Promise<string>((r) => { release = r; }));
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-9" : undefined),
@@ -161,7 +162,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // (Bounded-staleness tradeoff on pid reuse is the same class as the
     // non-default cache and is accepted.)
     const resolveHome = vi.fn(async () => "/home/me");
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: () => undefined,
@@ -173,7 +174,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
   });
 
   it("S10 follow-on: resolveUngatedLegacy is the only identity-less read path (the compile pin lives in src/)", () => {
-    const r = new CodexThreadIdResolver({});
+    const r = new CodexThreadIdResolver({ host: fixedHostEnvironment(),});
     // The REVIEW-VISIBLE compile pin — that resolve() must keep identity REQUIRED — lives in
     // src/domain/codex-thread-id.ts (ResolveRequiresIdentity), NOT here: packages/daemon/tsconfig.json
     // excludes "test", so a @ts-expect-error in this file would NEVER be evaluated (r1 finding
@@ -189,7 +190,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     let t = 0;
     let liveHome = "/home/old";
     const resolveHome = vi.fn(async () => liveHome);
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/home/old" ? "old-thread" : home === "/home/new" ? "new-thread" : undefined),
@@ -214,7 +215,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // invalidate at the very next resolve.
     let liveHome = "/home/old";
     const resolveHome = vi.fn(async () => liveHome);
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/home/old" ? "old-thread" : home === "/home/new" ? "new-thread" : undefined),
@@ -250,7 +251,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       const waiters = new Map<string, (home: string) => void>();
       let probeSeq = 0;
       const resolveHome = vi.fn((_pid: number) => new Promise<string>((r) => { waiters.set(`p${++probeSeq}`, r); }));
-      const resolver = new CodexThreadIdResolver({
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
         defaultHome: "/home/me",
         resolveHomeDirByPid: resolveHome,
         readFromLogs: (_pid, home) => (home === "/home/old" ? "old-thread" : home === "/home/new" ? "new-thread" : undefined),
@@ -303,7 +304,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       // live under a non-default home); the zero-subprocess contract is for
       // the HIT path. The probe honestly answers "default home".
       const homeProbes = vi.fn(async () => home);
-      const resolver = new CodexThreadIdResolver({ defaultHome: home, resolveHomeDirByPid: homeProbes });
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes });
 
       // The NEW occupant (started 19:30) must NOT receive the retired thread.
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
@@ -347,7 +348,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       db.close();
 
       const homeProbes = vi.fn(async () => home);
-      const resolver = new CodexThreadIdResolver({ defaultHome: home, resolveHomeDirByPid: homeProbes });
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes });
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
 
       // r2 round-6 superseded round-5's same-second acceptance: ownership
@@ -391,7 +392,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
         .run(startTs, "pid:4242:retired-process-uuid", "retired-thread");
       db.close();
 
-      const resolver = new CodexThreadIdResolver({ defaultHome: home, resolveHomeDirByPid: (async () => home) });
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: (async () => home) });
       // The ambiguous second fails closed: the retired row must not resolve…
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
       // …and even B's OWN same-second row stays unresolved (undecidable ownership).
@@ -427,7 +428,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const BASE = (START + 10) * 1000;
     let t = BASE;
     const resolveHome = vi.fn(async () => "/other/home");
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-x" : undefined),
@@ -469,7 +470,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
     let t = (START + 10) * 1000; // probe STARTS well past the start second: settled
     const resolveHome = vi.fn(async () => "/other/home");
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/other/home" ? "thread-x" : undefined),
@@ -496,7 +497,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     let t = START * 1000 + 500; // probe completes INSIDE the start second
     let liveHome = "/home/old"; // the retired occupant still holds the pid
     const resolveHome = vi.fn(async () => liveHome);
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       // Only the NEW occupant's home ever yields a gated row; the retired
@@ -532,7 +533,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const resolveHome = vi.fn(
       (_pid: number) => new Promise<string>((r) => { release = r; }),
     );
-    const resolver = new CodexThreadIdResolver({
+    const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
       readFromLogs: (_pid, home) => (home === "/home/new" ? "new-thread" : undefined),
@@ -577,7 +578,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const sessionRegistry = new SessionRegistry(db);
     const listProcesses = vi.fn(async () => ROWS);
     const sleep = vi.fn(async () => {});
-    const refresher = new ResumeMetadataRefresher({
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRegistry,
       tmuxAdapter: { getPanePid: async () => 10 } as unknown as TmuxAdapter,
       listProcesses,

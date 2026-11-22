@@ -30,7 +30,7 @@ const STORE = 'cli_auth_credentials_store = "file"\n';
 const put = (p: string, text: string, mode: number) => { fs.writeFileSync(p, text); fs.chmodSync(p, mode); };
 
 describe("the in-place restart reads a seat's config.toml under the rule (o9o.160)", () => {
-  const io = () => defaultInPlaceRestartIo();
+  const io = () => defaultInPlaceRestartIo(fixedHostEnvironment());
 
   it("CONTROL: a plain config.toml of ours is read", () => {
     put(path.join(seat, "config.toml"), STORE, 0o644);

@@ -353,7 +353,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    service = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus: new EventBus(db),
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus: new EventBus(db),
       claudeHomeRead: { exists: fs.existsSync, isDirectory: (p) => fs.statSync(p).isDirectory(), readFile: (p) => fs.readFileSync(p, "utf8") },
       tmuxAdapter: partial<TmuxAdapter>({ probeSession: async () => ({ state: "present" as const }) }) });
   });

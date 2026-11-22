@@ -204,7 +204,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
       skillReconciler: reconciler,
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     } as never);
-    service = new SeatLifecycleService({
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { [runtime]: adapter },
       listProcesses,

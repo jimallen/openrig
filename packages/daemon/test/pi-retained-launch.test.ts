@@ -22,6 +22,7 @@ import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const STATE_ROOT = "/openrig-home/state/pi";
 const SESSION = "verify-ops@eztrack";
@@ -89,7 +90,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     // The seat was created from a spec that did not yet carry the fields (the live case: before jims-team c84c5ba3).
     nodeId = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "pi", cwd, agentRef: "local:agents/ops", profile: "default" }).id;
     new SessionRegistry(db).registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
-    service = new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db),
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db),
       tmuxAdapter: new TmuxAdapter(async (cmd) => { applyTmuxCalls.push(cmd); throw new Error(`apply-spec touched tmux: ${cmd}`); }),
       mcpTrust: { io: trust.io, specRoots: () => [join(root, "spec")] } });
   });

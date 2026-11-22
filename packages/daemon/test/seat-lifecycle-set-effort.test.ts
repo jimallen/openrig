@@ -12,6 +12,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function fakeTmux() {
   const alive = new Map<string, boolean>();
@@ -47,7 +48,7 @@ describe("SeatLifecycleService.setEffort", () => {
     sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
     tmux = fakeTmux();
-    service = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux.adapter });
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux.adapter });
   });
 
   afterEach(() => db.close());

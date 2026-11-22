@@ -129,7 +129,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   });
 
   it("(a) seat lifecycle verbs resolve the canonical ref to the live seat", async () => {
-    const service = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: { killSession } as unknown as TmuxAdapter });
+    const service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: { killSession } as unknown as TmuxAdapter });
     const result = await service.setModel({ seatRef: SEAT, model: "claude-fable-5", reason: "issue 174" });
 
     expect(result.ok || result.code).not.toBe("seat_ambiguous");

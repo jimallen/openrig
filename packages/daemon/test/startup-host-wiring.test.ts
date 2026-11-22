@@ -38,6 +38,8 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["seatRestartEnv", 1],
   ["startupCodexConfigWritePolicy", 1],
   ["NodeLauncher", 1],
+  ["ResumeMetadataRefresher", 1],
+  ["CodexThreadIdResolver", 1],
 ];
 
 describe("startup.ts hands the real HostEnvironment to everything that asks the host", () => {

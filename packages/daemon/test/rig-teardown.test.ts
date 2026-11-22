@@ -20,6 +20,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -352,7 +353,7 @@ describe("RigTeardownOrchestrator", () => {
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const tmux = mockTmux();
     tmux.getPanePid = vi.fn(async () => 100);
-    const refresher = new ResumeMetadataRefresher({ sessionRegistry, tmuxAdapter: tmux,
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRegistry, tmuxAdapter: tmux,
       listProcesses: async () => { throw new Error("process discovery timed out"); } });
     tmux.killSession = vi.fn(async (): Promise<TmuxResult> => {
       const captured = snapshotRepo.findLatestAutoPreDown(mintRigId(rigId));

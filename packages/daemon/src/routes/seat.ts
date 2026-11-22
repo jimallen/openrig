@@ -283,6 +283,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
   const seatLeases = c.get("seatLeases" as never) as SeatLeaseStore | undefined;
   return new SeatLifecycleService({
+    host: c.get("hostEnvironment" as never) as HostEnvironment,
     db: rigRepo.db,
     rigRepo,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,

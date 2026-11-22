@@ -23,6 +23,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -252,7 +253,7 @@ function world(options: WorldOptions = {}) {
     seatCwdFault: (cwd) => options.cwdFault?.(cwd) ?? null, // "/work" is a fake path: the folder check is a fake, never the disk
   };
 
-  const service = new SeatLifecycleService({
+  const service = new SeatLifecycleService({ host: fixedHostEnvironment(),
     db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: codex as never },
     ...(options.productionLister ? {} : { listProcesses: () => {

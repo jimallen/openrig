@@ -23,6 +23,7 @@ import {
 import { processStart } from "../src/adapters/native-inbox-os.js";
 import { LinuxProcStartClock, createProcessStartClock } from "../src/adapters/linux-proc-start-clock.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // What `ps` printed: it reads one whole second (here: more) before the true start, as it does on Sparky after its reboot.
 const PS_SAYS = "Tue Jul 15 09:30:10 2031";
@@ -153,7 +154,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     installEarlyPs();
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
     const identity = (await listNativeProcesses()).find((r) => r.pid === PID)!.startedAt!;
-    expect(await new CodexThreadIdResolver({ codexHome: codexHome(false) }).resolve(PID, identity)).toBeUndefined();
+    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(false) }).resolve(PID, identity)).toBeUndefined();
   });
 
   it("still resolves the new process's own thread, written after its true start", async () => {
@@ -161,7 +162,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
     const identity = (await listNativeProcesses()).find((r) => r.pid === PID)!.startedAt!;
     expect(lstartToMinTs(identity)).toBe(Math.floor(TRUE_START_MS / 1000));
-    expect(await new CodexThreadIdResolver({ codexHome: codexHome(true) }).resolve(PID, identity)).toBe("current-thread");
+    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(true) }).resolve(PID, identity)).toBe("current-thread");
   });
 
   it("gates a transcript turn and a status-line sample against the true start", async () => {

@@ -8,6 +8,7 @@ import { tmuxAttachCommand } from "../src/adapters/tmux-server.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // Every command line OpenRig types into a pane shell is TYPED: a keystroke-rewriting line-editor
 // widget (zsh-autopair inserts the closer for each opener) sees it. A launch whose typed line is
@@ -154,7 +155,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   });
 
   describe("resume-metadata refresher claude probe", () => {
-    const probe = (h: ReturnType<typeof harness>) => (new ResumeMetadataRefresher({
+    const probe = (h: ReturnType<typeof harness>) => (new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRegistry: {} as unknown as SessionRegistry, tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
     }) as unknown as { defaultProbeClaudeResume(s: string, t: string, c: string): Promise<string> })
       .defaultProbeClaudeResume("seat@rig", "tok-1", "/tmp");

@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const fakeTmux = () => ({ probeSession: async () => ({ state: "absent" }) } as unknown as TmuxAdapter);
 
@@ -60,7 +61,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     rigRepo = new RigRepository(db);
     // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
     ({ dir: root, io: TRUST } = mcpTrustFixture("switch"));
-    service = new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(),
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(),
       mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } });
     mkdirSync(join(root, "opt"), { mode: 0o755 });
     chmodSync(join(root, "opt"), 0o755); // independent of a 002 umask: the placement rule refuses group-writable dirs
@@ -350,7 +351,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         exactRoot = join(root, "shared-docs", "rigs");
         mkdirSync(exactRoot, { recursive: true });
         for (const d of [join(root, "shared-docs"), exactRoot]) chmodSync(d, 0o755);
-        bare = new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(),
+        bare = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(),
           mcpTrust: { io: TRUST, specRoots: () => [], exactDepthRoot: () => exactRoot } });
       });
       it("a file beside a trusted recorded source is accepted even when no other root is configured", async () => {
@@ -414,7 +415,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       try {
         const file = join(d, "rig.yaml");
         fs.copyFileSync(goodSpec(), file);
-        const plain = new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(), mcpTrust: { specRoots: () => [d] } });
+        const plain = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(), mcpTrust: { specRoots: () => [d] } });
         await refusedAndNothingStored(seat("eztrack", { spec: false }), file, "the temporary directory", plain);
       } finally { rmSync(d, { recursive: true, force: true }); }
     });
@@ -434,7 +435,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         symlinkSync(release, join(home, ".agents-release", "current"));
         return home;
       }
-      const prodService = (home: string) => new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(),
+      const prodService = (home: string) => new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: fakeTmux(),
         mcpTrust: { io: TRUST, specRoots: () => mcpSpecRoots({ home, specLibraryRoots: [] }) } });
 
       it("accepts the pilot path ~/.agents-release/current/rigs/jims-team/rig.yaml", async () => {

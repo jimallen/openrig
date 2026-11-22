@@ -12,6 +12,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 describe("a seat ref names its rig by id (OF-135)", () => {
   let db: Database.Database;
@@ -24,7 +25,7 @@ describe("a seat ref names its rig by id (OF-135)", () => {
     rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     status = new SeatStatusService({ rigRepo });
-    lifecycle = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus: new EventBus(db), tmuxAdapter: new TmuxAdapter(async () => "") });
+    lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus: new EventBus(db), tmuxAdapter: new TmuxAdapter(async () => "") });
   });
   afterEach(() => db.close());
 

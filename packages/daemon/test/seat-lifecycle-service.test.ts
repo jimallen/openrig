@@ -99,7 +99,7 @@ describe("SeatLifecycleService", () => {
     sessionRegistry = new SessionRegistry(db);
     eventBus = new EventBus(db);
     tmux = fakeTmux();
-    service = new SeatLifecycleService({
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db,
       rigRepo,
       sessionRegistry,
@@ -624,7 +624,7 @@ describe("SeatLifecycleService", () => {
       const realTmux = new TmuxAdapter(async () => {
         throw new Error("no server running on /private/tmp/tmux-501/default");
       });
-      const svc = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
+      const svc = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: realTmux });
       const seat = seatFixture("s5-rig", "dev.impl");
       return { realTmux, svc, seat };
     }
@@ -659,7 +659,7 @@ describe("SeatLifecycleService", () => {
       // non-terminal rows, so its safety probe must cover every row it will
       // touch — probing only the newest fabricates safety for the others.
       const tmuxLocal = fakeTmux();
-      const svcLocal = new SeatLifecycleService({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmuxLocal.adapter });
+      const svcLocal = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmuxLocal.adapter });
       // The fixture session is the OLDER row and stays LIVE in tmux.
       // (seatFixture marks liveness on the OUTER fake; mirror it on this test's own.)
       const seat = seatFixture("s5-rig", "dev.impl");

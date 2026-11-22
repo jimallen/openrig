@@ -21,6 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const NEW_ENV = ["OPENAI_API_KEY"];
 const wins = (w: number) => ({ "openai-codex": { "gpt-6-luna": { contextWindow: w } } });
@@ -68,7 +69,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     rigRepo = new RigRepository(db);
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
     bus = new EventBus(db);
-    service = new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: bus, tmuxAdapter: strictTmux(),
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: bus, tmuxAdapter: strictTmux(),
       mcpTrust: { io: TRUST, specRoots: () => [join(root, "spec")] } });
     mkdirSync(join(root, "spec"));
     chmodSync(join(root, "spec"), 0o755);

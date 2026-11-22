@@ -18,6 +18,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
@@ -66,7 +67,7 @@ describe("Claude current conversation at shutdown", () => {
       getPanePid: vi.fn(async () => 900),
       killSession: vi.fn(async () => ({ ok: true })),
     } as unknown as TmuxAdapter;
-    const refresher = new ResumeMetadataRefresher({
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRegistry: registry, tmuxAdapter: tmux, homeDir: root,
       claudeConfigDir: configDir, listClaudeProcesses, probeClaudeResume: probe,
       ...(seatHome ? { seatClaudeConfigDir: (s: { sessionId: string }) => (s.sessionId === session.id ? seatHome : null) } : {}),

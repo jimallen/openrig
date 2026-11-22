@@ -1179,6 +1179,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return readCodexThreadIdFromCandidateHomes(
       pid,
       this.codexHome ? [] : [await this.resolveHomeDirByPid(pid), this.fs.homedir, os.homedir()],
+      { accountHomeDir: () => os.userInfo().homedir },
       (path) => this.fs.exists(path),
       this.codexHome,
     );

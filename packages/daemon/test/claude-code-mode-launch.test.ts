@@ -16,6 +16,7 @@ import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // workspaces-o9o.123: a member that declares `code_mode: true` runs Claude Code's Code Mode. Measured on Claude Code 2.1.327
 // (o9o.122): a Code Mode session resumes or forks ONLY with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the environment; without it claude
@@ -438,7 +439,7 @@ describe("the refresher hands the probe the session's code_mode only when its co
   it.each([[true], [false]])("declared=%s", async (declared) => {
     const db = createFullTestDb();
     const probe = vi.fn(async (_n: string, _t: string, _c?: string | null, _h?: string | null, _m?: boolean) => "resumable" as const);
-    const refresher = new ResumeMetadataRefresher({ sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
       sleep: async () => {}, sessionCodeMode: () => declared });
     await refresher.refresh([session]);
     // An undeclared seat's call is exactly the four arguments it always was; a declared one adds `true`.

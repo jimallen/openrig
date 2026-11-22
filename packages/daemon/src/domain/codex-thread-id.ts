@@ -1,4 +1,4 @@
-import os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import nodePath from "node:path";
 import fs from "node:fs";
 import { execFile } from "node:child_process";
@@ -35,11 +35,12 @@ export async function defaultResolveHomeDirByPid(pid: number): Promise<string | 
 export function readCodexThreadIdFromCandidateHomes(
   pid: number,
   candidateHomes: Array<string | undefined>,
+  host: Pick<HostEnvironment, "accountHomeDir">,
   exists?: (path: string) => boolean,
   codexHome?: string,
 ): string | undefined {
   if (codexHome) return readCodexThreadIdFromLogs(pid, "", exists, undefined, codexHome);
-  for (const homeDir of uniqueHomes(candidateHomes)) {
+  for (const homeDir of uniqueHomes(candidateHomes, host)) {
     const threadId = readCodexThreadIdFromLogs(pid, homeDir, exists);
     if (threadId) return threadId;
   }
@@ -95,6 +96,8 @@ export class CodexThreadIdResolver {
 
   constructor(
     private readonly opts: {
+      /** The host, for the account's home and the process's home the default-home search falls back to. */
+      host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
       defaultHome?: string;
       /** Explicit provider root; never search another home's logs on a miss. */
       codexHome?: string;
@@ -113,7 +116,7 @@ export class CodexThreadIdResolver {
       homeTtlMs?: number;
       /** Injectable clock (tests). */
       now?: () => number;
-    } = {},
+    },
   ) {}
 
   /**
@@ -147,7 +150,7 @@ export class CodexThreadIdResolver {
     if (this.opts.codexHome) return readCodexThreadIdFromLogs(pid, "", undefined, minTs, this.opts.codexHome);
     const readFromLogs = this.opts.readFromLogs
       ?? ((p: number, home: string) => readCodexThreadIdFromLogs(p, home, undefined, minTs));
-    const defaultHome = this.opts.defaultHome ?? safeUserHomeDir() ?? os.homedir();
+    const defaultHome = this.opts.defaultHome ?? safeUserHomeDir(this.opts.host) ?? this.opts.host.homeDir();
     const now = this.opts.now ?? Date.now;
     const ttl = this.opts.homeTtlMs ?? 60_000;
 
@@ -227,16 +230,16 @@ type ResolveRequiresIdentity =
 const _resolveRequiresIdentityPin: ResolveRequiresIdentity = true;
 void _resolveRequiresIdentityPin;
 
-function uniqueHomes(candidateHomes: Array<string | undefined>): string[] {
+function uniqueHomes(candidateHomes: Array<string | undefined>, host: Pick<HostEnvironment, "accountHomeDir">): string[] {
   const homes = candidateHomes.filter((home): home is string => Boolean(home));
-  const userHome = safeUserHomeDir();
+  const userHome = safeUserHomeDir(host);
   if (userHome) homes.push(userHome);
   return [...new Set(homes)];
 }
 
-function safeUserHomeDir(): string | undefined {
+function safeUserHomeDir(host: Pick<HostEnvironment, "accountHomeDir">): string | undefined {
   try {
-    return os.userInfo().homedir;
+    return host.accountHomeDir();
   } catch {
     return undefined;
   }

@@ -110,7 +110,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(root, "no-catalog"),
     } as never);
-    service = new SeatLifecycleService({
+    service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { terminal },
       listProcesses: async () => [],

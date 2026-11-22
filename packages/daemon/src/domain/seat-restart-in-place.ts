@@ -17,6 +17,7 @@ import { CodexThreadIdResolver, resolveCodexDbPaths } from "./codex-thread-id.js
 import { isShellForeground } from "./shell-classifier.js";
 import { terminatePaneInPlace, type PaneCutoverTiming } from "./pane-cutover.js";
 import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
+import type { HostEnvironment } from "./host-environment.js";
 import type { RunningCodexLaunch } from "./running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./codex-network-default.js";
@@ -82,6 +83,8 @@ export interface InPlaceRestartIo {
 }
 
 export interface InPlaceRestartDeps {
+  /** The host, for the home the thread-id read falls back to. */
+  host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">;
   db: BetterSqlite3.Database;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
@@ -218,7 +221,7 @@ export class CodexInPlaceRestart {
   private readonly daemonStartedAt: Date;
 
   constructor(private readonly deps: InPlaceRestartDeps) {
-    this.io = { ...defaultInPlaceRestartIo(), ...deps.io };
+    this.io = { ...defaultInPlaceRestartIo(deps.host), ...deps.io };
     this.timing = {
       pollMs: deps.timing?.pollMs ?? 100,
       timeoutMs: deps.timing?.timeoutMs ?? 3_000,
@@ -1036,7 +1039,7 @@ export function accountLineNames(line: string, expected: string): boolean {
 
 const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
 
-export function defaultInPlaceRestartIo(): InPlaceRestartIo {
+export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">): InPlaceRestartIo {
   return {
     async readProcess(pid) {
       try {
@@ -1057,7 +1060,7 @@ export function defaultInPlaceRestartIo(): InPlaceRestartIo {
       }
     },
     async readThreadId(pid, startedAt, codexHome) {
-      return new CodexThreadIdResolver({ codexHome }).resolve(pid, startedAt);
+      return new CodexThreadIdResolver({ host, codexHome }).resolve(pid, startedAt);
     },
     readCredentialStore(codexHome) {
       // workspaces-o9o.160: under the credential rule. A seat's config.toml may be OpenRig's link to the shared CODEX_HOME config

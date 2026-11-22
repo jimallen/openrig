@@ -91,6 +91,8 @@ export interface SeatLifecycleDeps {
   activityOracle?: { declareOccupantSwap(nodeId: NodeId, generation: string): void; getSeatState?(nodeId: NodeId): ArbitratedSeatState | null };
   /** Test seams for the in-place restart's OS reads and stop timing; production uses the defaults. */
   inPlaceRestartIo?: Partial<InPlaceRestartIo>;
+  /** The host, for the home the in-place restart's default thread-id read falls back to. */
+  host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir">;
   inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
   inPlaceRestartDaemonStartedAt?: Date;
   /** OF-32: re-reads a fresh seat's startup policy from its rig's recorded spec source (PodRigInstantiator). */
@@ -402,6 +404,7 @@ export class SeatLifecycleService {
   private readonly occupantInvalidator: OccupantInvalidator | null;
   private readonly activityOracle: SeatLifecycleDeps["activityOracle"] | null;
   private readonly inPlaceRestartIo?: Partial<InPlaceRestartIo>;
+  private readonly host: Pick<import("./host-environment.js").HostEnvironment, "homeDir" | "accountHomeDir">;
   private readonly inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
   private readonly inPlaceRestartDaemonStartedAt?: Date;
   private readonly transcripts: SeatLifecycleDeps["transcripts"] | null;
@@ -431,6 +434,7 @@ export class SeatLifecycleService {
     this.occupantInvalidator = deps.occupantInvalidator ?? null;
     this.activityOracle = deps.activityOracle ?? null;
     this.inPlaceRestartIo = deps.inPlaceRestartIo;
+    this.host = deps.host;
     this.inPlaceRestartTiming = deps.inPlaceRestartTiming;
     this.inPlaceRestartDaemonStartedAt = deps.inPlaceRestartDaemonStartedAt;
     this.transcripts = deps.transcripts ?? null;
@@ -889,7 +893,7 @@ export class SeatLifecycleService {
         if (!recorded) return { detail: "No Codex conversation is recorded for this session yet." };
         let own = codexCommandResumeToken(process.command) ?? undefined;
         if (own === undefined && process.startedAt) {
-          const io = { ...defaultInPlaceRestartIo(), ...this.inPlaceRestartIo };
+          const io = { ...defaultInPlaceRestartIo(this.host), ...this.inPlaceRestartIo };
           const facts = await io.readProcess(process.pid);
           const home = facts?.env.CODEX_HOME ?? (facts?.env.HOME ? nodePath.join(facts.env.HOME, ".codex") : undefined);
           own = home ? await io.readThreadId(process.pid, process.startedAt, home) : undefined;
@@ -2133,6 +2137,7 @@ export class SeatLifecycleService {
     }
     const activity = this.activityOracle?.getSeatState ? this.activityOracle as { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } : null;
     return new CodexInPlaceRestart({
+      host: this.host,
       db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmux: this.tmuxAdapter,
       codex: adapter as InPlaceCodexLauncher, activity, listProcesses: this.listProcesses,
       io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt,

@@ -35,6 +35,7 @@ import type { EventBus } from "../domain/event-bus.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import type { PermissionDriftReader } from "../domain/permission-drift-observer.js";
 import { ProcessCensus } from "../domain/process-census.js";
+import type { HostEnvironment } from "../domain/host-environment.js";
 import { CodexThreadIdResolver } from "../domain/codex-thread-id.js";
 import { resolveLiveCodexThreadId } from "../domain/model-divergence/current-generation-record.js";
 import { redactedRecordView } from "../domain/generation-record-view.js";
@@ -53,7 +54,12 @@ import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 
 const generationCensus = new ProcessCensus({ freshnessMs: 0 }); // coalesce concurrent receipts; recheck each later read
-const generationThreadIds = new CodexThreadIdResolver({ codexHome: process.env.CODEX_HOME || undefined });
+// One resolver for the process (its cache outlives a request), built on first use from the app's host; CODEX_HOME is read once, as it was at load.
+const generationCodexHome = process.env.CODEX_HOME || undefined;
+let generationThreadIdResolver: CodexThreadIdResolver | undefined;
+function generationThreadIds(host: HostEnvironment): CodexThreadIdResolver {
+  return (generationThreadIdResolver ??= new CodexThreadIdResolver({ host, codexHome: generationCodexHome }));
+}
 
 export const sessionsRoutes = new Hono();
 export const nodesRoutes = new Hono();
@@ -744,7 +750,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), a
         getPanePid: async () => pid,
         listProcesses: () => generationCensus.list(),
         readThreadIdByPid: (nativePid, startedAt) => startedAt
-          ? generationThreadIds.resolve(nativePid, startedAt) : undefined,
+          ? generationThreadIds(c.get("hostEnvironment" as never) as HostEnvironment).resolve(nativePid, startedAt) : undefined,
       });
       if (!live.ok) return c.json({ error: "record_identity_unverified", message: live.reason }, 409);
       sessionId = live.id;

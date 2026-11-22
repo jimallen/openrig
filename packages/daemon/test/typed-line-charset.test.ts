@@ -13,6 +13,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // OF-75. The daemon types lines into panes and terminals, and records the resume tokens and session
 // names those lines are built from. Production consequences pinned here:
@@ -51,7 +52,7 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
       killSession: vi.fn(async () => ({ ok: true as const })),
       hasSession: vi.fn(async () => true),
     };
-    const refresher = new ResumeMetadataRefresher({
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRegistry: {} as unknown as SessionRegistry, tmuxAdapter: tmux as unknown as TmuxAdapter, sleep: async () => {}, homeDir: "/tmp",
     }) as unknown as { defaultProbeClaudeResume(s: string, t: string, c: string): Promise<string> };
     return { tmux, result: refresher.defaultProbeClaudeResume(sessionName, token, "/tmp") };
@@ -100,7 +101,7 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
 describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
   function fill(sessionId: unknown) {
     const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() } as unknown as SessionRegistry;
-    const refresher = new ResumeMetadataRefresher({
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRegistry,
       tmuxAdapter: { getPaneCommand: vi.fn(async () => "claude") } as unknown as TmuxAdapter,
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: sessionId } }) },
@@ -128,7 +129,7 @@ describe("the codex thread id read from a live process is stored only when well-
   // (`codex resume '<id>'`), so the census write is held to the same format as every other observed token.
   function census(threadId: string) {
     const sessionRegistry = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() } as unknown as SessionRegistry;
-    const refresher = new ResumeMetadataRefresher({
+    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
       sessionRegistry,
       tmuxAdapter: { getPanePid: vi.fn(async () => 100) } as unknown as TmuxAdapter,
       listProcesses: async () => [{ pid: 100, ppid: 1, command: "-zsh" }, { pid: 200, ppid: 100, command: "codex --no-alt-screen" }],
