@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import type { PaneCapture } from "../src/adapters/tmux.js";
+import { CAPTURE_BATCH, type PaneCapture } from "../src/domain/seat-terminal.js";
 import { clearAllTranscriptRotationsForTest, startTranscriptRotation, type TranscriptHost } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 
@@ -14,6 +14,36 @@ const waitFor = async (cond: () => boolean) => {
   for (let i = 0; i < 200 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
   expect(cond()).toBe(true);
 };
+
+// workspaces-pocg.2 (2c): CAPTURE_BATCH is the domain's number now (domain/seat-terminal.ts). Rotation reads at most that many sessions in one
+// chained capture; a session left over from a full chunk reads on its own.
+describe("transcript rotation: one batch reads at most CAPTURE_BATCH sessions", () => {
+  afterEach(() => clearAllTranscriptRotationsForTest());
+
+  it("CAPTURE_BATCH + 1 sessions in one tick: one full batch, and the odd one out read alone", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pocg2-batch-"));
+    const batchSizes: number[] = [];
+    const single: string[] = [];
+    const host: TranscriptHost = {
+      capturePaneContent: async (name) => { single.push(name); return "pane text\n"; },
+      capturePanesContent: async (targets) => {
+        batchSizes.push(targets.length);
+        return new Map<string, PaneCapture>(targets.map((t) => [t, { text: "pane text\n", capturedAt: new Date() }]));
+      },
+    };
+    try {
+      const opts = { lines: 50, pollIntervalMs: 60_000 }; // one tick each: the first
+      for (let i = 0; i < CAPTURE_BATCH + 1; i += 1) startTranscriptRotation(nodeTranscriptFiles(), host, `pocg2-b${i}`, path.join(dir, `b${i}.log`), opts);
+      await waitFor(() => batchSizes.length >= 1 && single.length >= 1);
+      expect(CAPTURE_BATCH).toBe(24);
+      expect(batchSizes).toEqual([CAPTURE_BATCH]);
+      expect(single).toHaveLength(1);
+    } finally {
+      clearAllTranscriptRotationsForTest();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
 
 describe("transcript rotation: the unlisted per-target read joins wrapped rows too", () => {
   afterEach(() => clearAllTranscriptRotationsForTest());
