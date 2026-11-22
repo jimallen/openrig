@@ -40,7 +40,7 @@ export function configCategory(entry: ConfigEntry): string {
   if (/^(daemon|host|db|workspace|files|progress)\./.test(key)) return "instance";
   if (/^(topology|context|skills|onboarding|health)\./.test(key)) return "context";
   if (/^(ui|terminal)\./.test(key)) return "display";
-  if (/^(workflow|queue|policies\.idle_gate_qitem)\./.test(key)) return "waiting";
+  if (/^(workflow|queue|idle_alert|policies\.idle_gate_qitem)\./.test(key)) return "waiting";
   if (/^(recovery|snapshots|policies\.claude_compaction)\./.test(key)) return "recovery";
   if (/^(transcripts|feed|retention)\./.test(key)) return "activity";
   if (/^(agents|runtime)\./.test(key)) return "agents";
@@ -59,6 +59,7 @@ const LABELS: Record<string, string> = {
   "queue.wake_human_rung": "Human escalation",
   "queue.pickup_stall_threshold_minutes": "Stall threshold", "queue.stuck_sweep_interval_seconds": "Stuck sweep cadence",
   "queue.stuck_sweep_unclaimed_age_minutes": "Unclaimed age", "policies.idle_gate_qitem.auto_register": "Auto-registration",
+  "idle_alert.minutes": "Idle alert after (minutes)", "idle_alert.seats": "Idle alert seats",
   "snapshots.periodic.enabled": "Periodic snapshots", "snapshots.periodic.interval_seconds": "Snapshot interval",
   "snapshots.periodic.retention_keep": "Snapshots to retain", "ui.terminal.max_live_terminals": "Legacy web terminal limit",
   "retention.usage_samples_days": "Usage sample retention",

@@ -126,8 +126,11 @@ describe("config routes (User Settings v0)", () => {
     // + 1 simulators.size_cap_gb (OF-208; default 20).
     // + 1 simulators.claim_dirs (OF-222; default empty).
     // + 1 pi.operator_login_dir (OF-279; default "" = no seat's Pi login is linked).
-    expect(Object.keys(body.settings).length).toBe(86);
+    // + 2 idle_alert.minutes / idle_alert.seats (workspaces-ja6y; default 0 and "" = the idle-seat alert is off).
+    expect(Object.keys(body.settings).length).toBe(88);
     expect(body.settings["pi.operator_login_dir"]).toMatchObject({ value: "", source: "default" });
+    expect(body.settings["idle_alert.minutes"]).toMatchObject({ value: 0, source: "default" });
+    expect(body.settings["idle_alert.seats"]).toMatchObject({ value: "", source: "default" });
     expect(body.settings["simulators.size_cap_gb"]).toMatchObject({ value: 20, source: "default", defaultValue: 20 });
     expect(body.settings["recovery.post_restart_prompt"]).toMatchObject({ value: true, source: "default" });
     expect(body.settings["transport.native_claude"]?.value).toBe(true);

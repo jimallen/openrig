@@ -226,6 +226,11 @@ export interface RiggedConfig {
     wakeSwapGraceSeconds: number;
     wakeHumanRung: string;
   };
+  // workspaces-ja6y — the idle-seat alert (twin of the daemon settings-store): off until both are set.
+  idleAlert: {
+    minutes: number;
+    seats: string;
+  };
 }
 
 const DEFAULT_WORKSPACE_ROOT = getDefaultOpenRigPath("workspace");
@@ -400,6 +405,10 @@ const DEFAULTS = {
     wakeSwapGraceSeconds: 180,
     wakeHumanRung: "always",
   },
+  idleAlert: {
+    minutes: 0,
+    seats: "",
+  },
 } as const;
 
 export const VALID_KEYS = [
@@ -522,6 +531,9 @@ export const VALID_KEYS = [
   // S02 — standing-stuck-sweep cadence + unclaimed-obligation age; same lockstep.
   "queue.stuck_sweep_interval_seconds",
   "queue.stuck_sweep_unclaimed_age_minutes",
+  // workspaces-ja6y — the idle-seat alert: minutes (0 = off) and the logical-id prefixes of the seats to watch; lockstep with the daemon store.
+  "idle_alert.minutes",
+  "idle_alert.seats",
   // S01 — wake-or-escalate ladder: retry cadence + cap, F1 window, F2 swap grace.
   "queue.wake_retry_interval_seconds",
   "queue.wake_retry_cap",
@@ -633,6 +645,8 @@ export const ENV_MAP: Record<ValidKey, { primary: string; legacy?: string }> = {
   "queue.pickup_stall_threshold_minutes": { primary: "OPENRIG_QUEUE_PICKUP_STALL_THRESHOLD_MINUTES" },
   "queue.stuck_sweep_interval_seconds": { primary: "OPENRIG_QUEUE_STUCK_SWEEP_INTERVAL_SECONDS" },
   "queue.stuck_sweep_unclaimed_age_minutes": { primary: "OPENRIG_QUEUE_STUCK_SWEEP_UNCLAIMED_AGE_MINUTES" },
+  "idle_alert.minutes": { primary: "OPENRIG_IDLE_ALERT_MINUTES" },
+  "idle_alert.seats": { primary: "OPENRIG_IDLE_ALERT_SEATS" },
   "queue.wake_retry_interval_seconds": { primary: "OPENRIG_QUEUE_WAKE_RETRY_INTERVAL_SECONDS" },
   "queue.wake_retry_cap": { primary: "OPENRIG_QUEUE_WAKE_RETRY_CAP" },
   "queue.wake_unconfirmed_window_minutes": { primary: "OPENRIG_QUEUE_WAKE_UNCONFIRMED_WINDOW_MINUTES" },
@@ -724,6 +738,8 @@ const KEY_TO_PATH: Record<ValidKey, string[]> = {
   "queue.pickup_stall_threshold_minutes": ["queue", "pickupStallThresholdMinutes"],
   "queue.stuck_sweep_interval_seconds": ["queue", "stuckSweepIntervalSeconds"],
   "queue.stuck_sweep_unclaimed_age_minutes": ["queue", "stuckSweepUnclaimedAgeMinutes"],
+  "idle_alert.minutes": ["idleAlert", "minutes"],
+  "idle_alert.seats": ["idleAlert", "seats"],
   "queue.wake_retry_interval_seconds": ["queue", "wakeRetryIntervalSeconds"],
   "queue.wake_retry_cap": ["queue", "wakeRetryCap"],
   "queue.wake_unconfirmed_window_minutes": ["queue", "wakeUnconfirmedWindowMinutes"],
@@ -901,6 +917,15 @@ function positiveIntegerConstraint(key: string) {
   };
 }
 
+/** workspaces-ja6y: 0 is a value (it turns the idle-seat alert off), so this is not positiveIntegerConstraint. */
+function nonNegativeIntegerConstraint(key: string) {
+  return (raw: string, coerced: string | number | boolean): void => {
+    if (!/^\d+$/.test((raw ?? "").trim()) || typeof coerced !== "number" || !Number.isInteger(coerced) || coerced < 0) {
+      throw new Error(`Invalid value for ${key}: must be an integer >= 0 (0 turns it off), got "${raw}"`);
+    }
+  };
+}
+
 function wakeHumanRungConstraint(raw: string): void {
   if (raw !== "always" && raw !== "explicit-only") {
     throw new Error(`Invalid value for queue.wake_human_rung: must be "always" or "explicit-only", got "${raw}"`);
@@ -1066,6 +1091,7 @@ const KEY_CONSTRAINTS: Partial<Record<ValidKey, (raw: string, coerced: string | 
   "queue.pickup_stall_threshold_minutes": positiveIntegerConstraint("queue.pickup_stall_threshold_minutes"),
   "queue.stuck_sweep_interval_seconds": positiveIntegerConstraint("queue.stuck_sweep_interval_seconds"),
   "queue.stuck_sweep_unclaimed_age_minutes": positiveIntegerConstraint("queue.stuck_sweep_unclaimed_age_minutes"),
+  "idle_alert.minutes": nonNegativeIntegerConstraint("idle_alert.minutes"),
   // S01 — wake-or-escalate ladder knobs (same positive-integer contract).
   "queue.wake_retry_interval_seconds": positiveIntegerConstraint("queue.wake_retry_interval_seconds"),
   "queue.wake_retry_cap": positiveIntegerConstraint("queue.wake_retry_cap"),
@@ -1320,6 +1346,10 @@ export class ConfigStore {
         wakeUnconfirmedWindowMinutes: v("queue.wake_unconfirmed_window_minutes") as number,
         wakeSwapGraceSeconds: v("queue.wake_swap_grace_seconds") as number,
         wakeHumanRung: v("queue.wake_human_rung") as string,
+      },
+      idleAlert: {
+        minutes: v("idle_alert.minutes") as number,
+        seats: v("idle_alert.seats") as string,
       },
     };
   }

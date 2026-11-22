@@ -175,6 +175,9 @@ describe("SettingsStore (User Settings v0)", () => {
       // S02 — standing-stuck-sweep cadence + unclaimed-obligation age.
       "queue.stuck_sweep_interval_seconds",
       "queue.stuck_sweep_unclaimed_age_minutes",
+      // workspaces-ja6y — the idle-seat alert.
+      "idle_alert.minutes",
+      "idle_alert.seats",
       // S01 — wake-or-escalate ladder knobs.
       "queue.wake_retry_interval_seconds",
       "queue.wake_retry_cap",
@@ -298,6 +301,33 @@ describe("SettingsStore (User Settings v0)", () => {
     } finally {
       stderr.mockRestore();
     }
+  });
+
+  // workspaces-ja6y: the idle-seat alert is off until both settings are set; 0 minutes is a value (off), not an error.
+  it("the idle-seat alert settings default to off and resolve from the environment", () => {
+    const store = openSettingsStore(configPath);
+    expect(store.resolveOne("idle_alert.minutes")).toMatchObject({ value: 0, source: "default" });
+    expect(store.resolveOne("idle_alert.seats")).toMatchObject({ value: "", source: "default" });
+    process.env["OPENRIG_IDLE_ALERT_MINUTES"] = "25";
+    process.env["OPENRIG_IDLE_ALERT_SEATS"] = "build.impl,verify.";
+    try {
+      expect(store.resolveOne("idle_alert.minutes")).toMatchObject({ value: 25, source: "env" });
+      expect(store.resolveOne("idle_alert.seats")).toMatchObject({ value: "build.impl,verify.", source: "env" });
+    } finally {
+      delete process.env["OPENRIG_IDLE_ALERT_MINUTES"];
+      delete process.env["OPENRIG_IDLE_ALERT_SEATS"];
+    }
+  });
+
+  it("idle_alert.minutes accepts 0 and whole numbers and refuses everything else", () => {
+    const store = openSettingsStore(configPath);
+    for (const raw of ["3junk", "20.5", "-5"]) {
+      expect(() => store.set("idle_alert.minutes", raw), `must reject "${raw}"`).toThrow(/integer >= 0/i);
+    }
+    store.set("idle_alert.minutes", "0");
+    expect(store.resolveOne("idle_alert.minutes")).toMatchObject({ value: 0, source: "file" });
+    store.set("idle_alert.minutes", "20");
+    expect(store.resolveOne("idle_alert.minutes")).toMatchObject({ value: 20, source: "file" });
   });
 
   it("queue integer settings reject partial and fractional strings", () => {

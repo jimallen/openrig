@@ -109,6 +109,10 @@ Keys:
                          wake_human_rung (always | explicit-only — post agent-to-agent escalations to a person;
                            under explicit-only, an ask that needs a person must be addressed to the person;
                            without a human registry, explicit-only posts everything, as always does)
+  idle_alert.*           minutes (tell a seat's orchestrator when a watched seat has been idle this long with no queue work and no
+                           background job, once per idle spell; 0 turns it off, the default),
+                         seats (comma-separated logical-id prefixes of the seats to watch, e.g. build.impl,build.ux,verify.;
+                           empty watches none)
   simulators.*           size_cap_gb (erase a seat's SHUT DOWN iOS simulator bigger than this many GB; default 20, 0 turns the cap off),
                          claim_dirs (comma-separated absolute dirs whose entries claim simulators: a test guard's lock/queue dirs; a claimed device is never erased)
   retention.*            enabled, transitions_days, watchdog_days,

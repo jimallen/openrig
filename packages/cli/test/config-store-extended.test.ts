@@ -202,6 +202,9 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       // S02 — standing-stuck-sweep cadence + unclaimed-obligation age.
       "queue.stuck_sweep_interval_seconds",
       "queue.stuck_sweep_unclaimed_age_minutes",
+      // workspaces-ja6y — the idle-seat alert.
+      "idle_alert.minutes",
+      "idle_alert.seats",
       // S01 — wake-or-escalate ladder knobs.
       "queue.wake_retry_interval_seconds",
       "queue.wake_retry_cap",
@@ -421,6 +424,34 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
       source: "default",
       defaultValue: 60,
     });
+  });
+
+  // workspaces-ja6y: the idle-seat alert is off until both settings are set.
+  it("the idle-seat alert is off by default: no minutes, no seats", () => {
+    const store = new ConfigStore(configPath);
+    expect(store.resolveWithSource("idle_alert.minutes" as never)).toMatchObject({ value: 0, source: "default", defaultValue: 0 });
+    expect(store.resolveWithSource("idle_alert.seats" as never)).toMatchObject({ value: "", source: "default", defaultValue: "" });
+  });
+
+  it("idle_alert.minutes takes a whole number of minutes, 0 included (0 turns it off), and rejects anything else", () => {
+    const store = new ConfigStore(configPath);
+    // numeric-looking input reaches the key's own constraint; anything else is refused earlier, as a non-number
+    for (const raw of ["3junk", "20.5", "-5"]) {
+      expect(() => store.set("idle_alert.minutes", raw), `must reject "${raw}"`).toThrow(/integer >= 0/i);
+    }
+    for (const raw of ["", "twenty"]) {
+      expect(() => store.set("idle_alert.minutes", raw), `must reject "${raw}"`).toThrow(/Invalid value for idle_alert\.minutes/);
+    }
+    store.set("idle_alert.minutes", "0");
+    expect(store.resolveWithSource("idle_alert.minutes" as never)).toMatchObject({ value: 0, source: "file" });
+    store.set("idle_alert.minutes", "20");
+    expect(store.resolveWithSource("idle_alert.minutes" as never)).toMatchObject({ value: 20, source: "file" });
+  });
+
+  it("idle_alert.seats keeps the comma-separated prefixes as written", () => {
+    const store = new ConfigStore(configPath);
+    store.set("idle_alert.seats", "build.impl,build.ux,verify.");
+    expect(store.resolveWithSource("idle_alert.seats" as never)).toMatchObject({ value: "build.impl,build.ux,verify.", source: "file" });
   });
 
   it("queue integer settings reject partial and fractional strings", () => {
