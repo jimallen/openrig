@@ -33,7 +33,7 @@ interface RigInstantiatorDeps {
   eventBus: EventBus;
   nodeLauncher: NodeLauncher;
   preflight: RigSpecPreflight;
-  tmuxAdapter?: import("../adapters/tmux.js").TmuxAdapter;
+  tmuxAdapter?: SeatTerminal;
 }
 
 export class RigInstantiator {
@@ -43,7 +43,7 @@ export class RigInstantiator {
   private eventBus: EventBus;
   private nodeLauncher: NodeLauncher;
   private preflight: RigSpecPreflight;
-  private tmuxAdapter?: import("../adapters/tmux.js").TmuxAdapter;
+  private tmuxAdapter?: SeatTerminal;
 
   constructor(deps: RigInstantiatorDeps) {
     if (deps.db !== deps.rigRepo.db) {
@@ -326,7 +326,6 @@ import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { judgeSpecSource, type SpecSourceTrust, SPEC_SOURCE_REFUSED } from "./recorded-spec-source-judge.js";
 import fs from "node:fs";
 import { resolveConcreteHint } from "./runtime-adapter.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { installTopologyDefaults } from "./topology-defaults-installer.js";
 import type {
   CompactionStrategy,
@@ -336,6 +335,10 @@ import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout, type SkillRuntime } from "./skill-catalog.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
+import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
+
+/** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
+type SeatTerminal = SeatDelivery & SessionLifecycle;
 
 function defaultCultureStartupFile(): ResolvedStartupFile {
   const assetsRoot = nodePath.resolve(import.meta.dirname, "../../assets");
@@ -367,7 +370,7 @@ interface PodInstantiatorDeps {
    *  threading, dropped when the restacked 4.8 instantiator won the warnings-site conflicts. */
   claudeActivityAssets?: { relayPath?: string; manifestPath?: string };
   adapters: Record<string, RuntimeAdapter>;
-  tmuxAdapter?: TmuxAdapter;
+  tmuxAdapter?: SeatTerminal;
   /** PL-016 Item 4: optional agent-image library so AgentSpec
    *  session_source: mode: agent_image entries can resolve to the
    *  image's resume token. Optional — when absent, agent_image session

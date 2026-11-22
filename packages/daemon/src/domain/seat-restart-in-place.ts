@@ -4,7 +4,6 @@ import { credentialFileOpsFrom, readCredentialFileWith, seatCredentialLinkPolicy
 import nodePath from "node:path";
 import Database from "better-sqlite3";
 import type BetterSqlite3 from "better-sqlite3";
-import { isStagedSendScriptPath, type TmuxAdapter } from "../adapters/tmux.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -25,6 +24,8 @@ import { readStoredJsonObject } from "./stored-json.js";
 import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
 import { sameProcessIdentity } from "./process-start-clock.js";
+import { isStagedSendScriptPath } from "./staged-send-script.js";
+import { type SeatTerminalSurface } from "./seat-terminal.js";
 
 /**
  * OPR.0.7.0.5 — restart ONE Codex seat in place so it reads its Codex home's current account: the same
@@ -39,7 +40,7 @@ import { sameProcessIdentity } from "./process-start-clock.js";
  * leaves history intact. Timing is not evidence of either; both are NOT VERIFIED until measured natively.
  */
 
-export type InPlaceRestartTmux = Pick<TmuxAdapter,
+export type InPlaceRestartTmux = Pick<SeatTerminalSurface,
   | "getPanePid" | "getPaneCommand" | "listPanes" | "getSessionEnv" | "signalPid" | "setRemainOnExit"
   | "signalPaneProcess" | "isPaneDead" | "respawnPane" | "getPaneLocalOption" | "restorePaneOption"
   | "capturePaneHistory">;

@@ -2,12 +2,12 @@
 // `claude --resume <id>` and `codex resume <id>` are the pane's foreground for the first moments even when the session
 // does not exist, so a one-shot read that finds the runtime up says "resumed" for a runtime that is about to print
 // "No conversation found" / "No saved session found" and leave. The process tree, not the foreground name, decides.
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { nativePaneOccupancy, type NativeProcessLister, type NativeRuntime } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "../adapters/runner-terminal-ended.js";
 import { joinedPaneEvidence } from "./pane-evidence.js";
+import { type SeatTerminalSurface } from "./seat-terminal.js";
 
 /** How long a resumed runtime is given to exit. Unmeasured: a heuristic window, so typing also re-checks. */
 export const RESUME_SETTLE_MS = 2500;
@@ -21,7 +21,7 @@ export const PRESENT_MEMO_TTL_MS = 2000;
 /** One startup's remembered positive answer; mutated by paneForegroundState. */
 export interface PresentMemo { presentUntil?: number }
 
-type PaneReader = Pick<TmuxAdapter, "getPaneCommand" | "getPanePid"> & TerminalEndedHost;
+type PaneReader = Pick<SeatTerminalSurface, "getPaneCommand" | "getPanePid"> & TerminalEndedHost;
 
 /** Is the resumed runtime still in this pane? A non-shell foreground command is taken as running. A shell-named
  *  foreground is not evidence either way (Claude under a launcher shell shows `zsh`; Codex shows `sh`/`bash` above
@@ -66,7 +66,7 @@ export type SettledResume =
  *  agrees. An unreadable pane is `unreadable`, never `gone`. */
 export async function settleResume(runtime: NativeRuntime, input: {
   session: string;
-  tmux: Pick<TmuxAdapter, "getPaneCommand" | "getPanePid" | "capturePaneContent"> & TerminalEndedHost;
+  tmux: Pick<SeatTerminalSurface, "getPaneCommand" | "getPanePid" | "capturePaneContent"> & TerminalEndedHost;
   listProcesses?: NativeProcessLister;
   sleep: (ms: number) => Promise<void>;
   settleMs?: number;

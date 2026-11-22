@@ -3,7 +3,6 @@ import os from "node:os";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type ResumeTokenWrite, type SessionRegistry } from "./session-registry.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { typedShellLine } from "./typed-shell-line.js";
 import {
   CodexThreadIdResolver,
@@ -21,6 +20,10 @@ import { withTrueStartTimes } from "./process-start-clock.js";
 import { claudeSidecarAge, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
 import { observeClaudePaneRuntime, readProcessTable, reportProcessTableFailure, reportProcessTableRead, type NativeProcessLister } from "./native-process-lineage.js";
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
+import { type PaneObservation, type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
+
+/** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle (domain/seat-terminal.ts). */
+type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle;
 
 
 export interface ResumeRefreshSession {
@@ -34,7 +37,7 @@ export interface ResumeRefreshSession {
 
 interface ResumeMetadataRefresherDeps {
   sessionRegistry: SessionRegistry;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatTerminal;
   listProcesses?: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
   readCodexThreadIdByPid?: (pid: number, identity?: string) => Promise<string | undefined> | string | undefined;
   probeClaudeResume?: (sessionName: string, resumeToken: string, cwd?: string | null) => Promise<"resumable" | "not_resumable" | "inconclusive">;
@@ -66,7 +69,7 @@ interface ResumeMetadataRefresherDeps {
 
 export class ResumeMetadataRefresher {
   private sessionRegistry: SessionRegistry;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatTerminal;
   private listProcesses: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
   private readCodexThreadIdByPid: (pid: number, identity?: string) => Promise<string | undefined> | string | undefined;
   private probeClaudeResume: (sessionName: string, resumeToken: string, cwd?: string | null, seatClaudeConfigDir?: string | null, codeMode?: boolean) => Promise<"resumable" | "not_resumable" | "inconclusive">;

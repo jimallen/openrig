@@ -2,7 +2,6 @@ import { captureSkippingUnreadable } from "./snapshot-capture.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { EventBus } from "./event-bus.js";
 import { RigNotFoundError } from "./errors.js";
@@ -13,6 +12,10 @@ import { removeManagedBlocksFromFile, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE } from "
 import { stopTranscriptRotation } from "./transcript-rotation.js";
 import { findOtherSessionOwner } from "./session-owner.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
+import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
+
+/** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
+type SeatTerminal = SeatDelivery & SessionLifecycle;
 
 export interface TeardownResult {
   rigId: string;
@@ -39,7 +42,7 @@ interface TeardownDeps {
   db: Database.Database;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatTerminal;
   snapshotCapture: SnapshotCapture;
   eventBus: EventBus;
   resumeMetadataRefresher?: ResumeMetadataRefresher;

@@ -7,14 +7,14 @@ import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation, type SessionRegis
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { AgentActivity, SeatIdentityVerdict } from "./types.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess, type NativeProcessRow, type NativeProcessLister, type ClaudeResumeRotation, findExactNativeResumeProcess, listNativeProcesses } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
+import { type SeatTerminalSurface } from "./seat-terminal.js";
 
-type PaneIdentityTmux = Pick<TmuxAdapter, "listPanes" | "getPanePid" | "getPaneCommand">;
+type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;
 type ProcessRow = NativeProcessRow;
 
 export type PaneIdentityReconcileResult =

@@ -1,5 +1,4 @@
 import type Database from "better-sqlite3";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { EventBus } from "./event-bus.js";
 import type { SeatActivity } from "./types.js";
 import type {
@@ -13,6 +12,7 @@ import type {
   RunnerLiveness,
 } from "./activity-taxonomy.js";
 import { EVIDENCE_RUNG_RANK, runtimeRungInventory } from "./activity-taxonomy.js";
+import type { SeatTerminalSurface } from "./seat-terminal.js";
 
 /** Default polling cadence: 1Hz. The default silence window is 3s, so
  *  1Hz polling gives at-most ~1s freshness lag on the cached observation. */
@@ -22,7 +22,7 @@ export const DEFAULT_POLL_INTERVAL_MS = 1000;
  * Slice 15 — daemon owner of the `terminal-active` primitive.
  *
  * Polls tmux's `#{window_activity}` last-activity timestamp per seat
- * (via TmuxAdapter.readPaneLastActivity) and keeps the latest
+ * (via PaneObservation.readPaneLastActivity) and keeps the latest
  * observation keyed by canonical session name. Active/idle is derived
  * by comparing the observed timestamp's age against the silence-window
  * threshold. Downstream consumers (ps-projection, node-inventory, UI
@@ -36,7 +36,7 @@ export const DEFAULT_POLL_INTERVAL_MS = 1000;
  * ps/queue projection and never imports this service either.
  */
 export interface SeatActivityServiceDeps {
-  tmux: Pick<TmuxAdapter, "readPaneLastActivity"> & Partial<Pick<TmuxAdapter, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
+  tmux: Pick<SeatTerminalSurface, "readPaneLastActivity"> & Partial<Pick<SeatTerminalSurface, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
   defaultWindowSeconds: number;
   eventBus?: EventBus;
   now?: () => Date;
@@ -53,7 +53,7 @@ export interface PollSeatOptions {
 }
 
 export class SeatActivityService {
-  private readonly tmux: Pick<TmuxAdapter, "readPaneLastActivity"> & Partial<Pick<TmuxAdapter, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
+  private readonly tmux: Pick<SeatTerminalSurface, "readPaneLastActivity"> & Partial<Pick<SeatTerminalSurface, "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
   private readonly defaultWindowSeconds: number;
   private readonly eventBus: EventBus | null;
   private readonly now: () => Date;

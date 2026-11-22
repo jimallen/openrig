@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
-import { snapshotLacks, type PaneCapture, type TmuxAdapter } from "../adapters/tmux.js";
 import { classifyPaneActivity, detectBackgroundJobs, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
 import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/codex-limit-banner.js";
+import { type PaneCapture, type SeatTerminalSurface, snapshotLacks } from "./seat-terminal.js";
 
 /** A cached STRUCTURAL pane observation: the classifyPaneActivity verdict plus WHEN the pane was read
  *  as motion. observedAt is a LIVENESS timestamp (last time we saw the pane), NOT a hook-arrival age —
@@ -57,7 +57,7 @@ export class SeatStructuralActivityService {
     | null = null;
 
   constructor(
-    private readonly tmuxAdapter: Pick<TmuxAdapter, "capturePaneContent"> & Partial<Pick<TmuxAdapter, "capturePanesContent" | "readSessionWindowSnapshot">>,
+    private readonly tmuxAdapter: Pick<SeatTerminalSurface, "capturePaneContent"> & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readSessionWindowSnapshot">>,
     private readonly now: () => Date = () => new Date(),
     private readonly captureLines: number = 20,
     private readonly staleAfterMs: number = DEFAULT_STRUCTURAL_STALE_MS,

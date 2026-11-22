@@ -1,9 +1,12 @@
 import { accessSync, closeSync, constants, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync, realpathSync, statSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import { shellQuote } from "./shell-quote.js";
 import { shimDir } from "./git-worktree-shim.js";
+import { type PaneObservation, type SessionControl } from "./seat-terminal.js";
+
+/** What this file needs of a seat's terminal: PaneObservation, SessionControl (domain/seat-terminal.ts). */
+type SeatTerminal = PaneObservation & SessionControl;
 
 // Explicit public launch metadata, not a prefix/denylist over credential names.
 // Provider keys and OPENRIG_ACTIVITY_HOOK_TOKEN keep their non-typed channel.
@@ -80,7 +83,7 @@ export function launchExecutable(name: string, searchPath: string, cwd: string):
  * is reasserted for Codex only; an unset selection retains the pane's defaults.
  */
 export class SeatLaunchEnvironment {
-  constructor(private readonly tmux: TmuxAdapter,
+  constructor(private readonly tmux: SeatTerminal,
     private readonly sessionEnv: Readonly<Record<string, string | undefined>>,
     private readonly daemonCwd: string,
     private readonly cliPath?: string,

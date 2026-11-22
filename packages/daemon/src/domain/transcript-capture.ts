@@ -1,13 +1,16 @@
 import type Database from "better-sqlite3";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import {
   startTranscriptRotation,
   getTranscriptRotationOptionsFromEnv,
 } from "./transcript-rotation.js";
+import { type PaneObservation } from "./seat-terminal.js";
+
+/** What this file needs of a seat's terminal: PaneObservation (domain/seat-terminal.ts). */
+type SeatTerminal = PaneObservation;
 
 export async function startTmuxTranscriptCapture(
-  tmuxAdapter: TmuxAdapter | null | undefined,
+  tmuxAdapter: SeatTerminal | null | undefined,
   transcriptStore: TranscriptStore | null | undefined,
   rigName: string,
   sessionName: string,
@@ -45,7 +48,7 @@ interface RunningTranscriptSession {
 /** Restore process-local rotation timers after daemon restart. */
 export async function resumeRunningTranscriptCaptures(
   db: Database.Database,
-  tmuxAdapter: TmuxAdapter | null | undefined,
+  tmuxAdapter: SeatTerminal | null | undefined,
   transcriptStore: TranscriptStore | null | undefined,
 ): Promise<number> {
   if (!tmuxAdapter || !transcriptStore?.enabled) return 0;

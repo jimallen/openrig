@@ -1,7 +1,7 @@
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import { type SeatTerminalSurface } from "./seat-terminal.js";
 
 /** The tmux operations an in-place cutover needs: hold the pane, signal its root process, watch it die. */
-export type PaneCutoverTmux = Pick<TmuxAdapter, "setRemainOnExit" | "signalPaneProcess" | "isPaneDead">;
+export type PaneCutoverTmux = Pick<SeatTerminalSurface, "setRemainOnExit" | "signalPaneProcess" | "isPaneDead">;
 
 export interface PaneCutoverTiming {
   pollMs: number;
@@ -40,7 +40,7 @@ export async function terminatePaneInPlace(
 }
 
 /** Poll `isPaneDead` up to the bounded timeout (count-bounded so injected no-op sleeps stay fast). */
-export async function waitPaneDead(tmux: Pick<TmuxAdapter, "isPaneDead">, paneId: string, timing: PaneCutoverTiming): Promise<boolean> {
+export async function waitPaneDead(tmux: Pick<SeatTerminalSurface, "isPaneDead">, paneId: string, timing: PaneCutoverTiming): Promise<boolean> {
   const maxPolls = Math.max(1, Math.ceil(timing.timeoutMs / timing.pollMs));
   for (let i = 0; i < maxPolls; i++) {
     if (await tmux.isPaneDead(paneId)) return true;

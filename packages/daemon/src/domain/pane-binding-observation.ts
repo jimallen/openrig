@@ -1,6 +1,6 @@
 import { decodeTime } from "ulid";
-import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SeatIdentityVerdict } from "./types.js";
+import { type SeatTerminalSurface } from "./seat-terminal.js";
 
 export type PaneBindingObservation =
   | { ok: true; pane: string }
@@ -12,7 +12,7 @@ export type PaneBindingObservation =
 
 /** Observe the sole pane of one tmux session without mutating either tmux or DB. */
 export async function observeSolePane(
-  tmux: Pick<TmuxAdapter, "listPanes">,
+  tmux: Pick<SeatTerminalSurface, "listPanes">,
   sessionName: string,
 ): Promise<PaneBindingObservation> {
   try {

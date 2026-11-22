@@ -1,7 +1,10 @@
 import type Database from "better-sqlite3";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter } from "../adapters/tmux.js";
+import { type SessionLifecycle } from "./seat-terminal.js";
+
+/** What this file needs of a seat's terminal: SessionLifecycle (domain/seat-terminal.ts). */
+type SeatTerminal = SessionLifecycle;
 
 export interface ReconcileResult {
   checked: number;
@@ -13,7 +16,7 @@ interface ReconcilerDeps {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatTerminal;
 }
 
 // Only an active/non-terminal session can become detached. In particular,
@@ -25,7 +28,7 @@ export class Reconciler {
   private db: Database.Database;
   private sessionRegistry: SessionRegistry;
   private eventBus: EventBus;
-  private tmuxAdapter: TmuxAdapter;
+  private tmuxAdapter: SeatTerminal;
 
   constructor(deps: ReconcilerDeps) {
     if (deps.db !== deps.sessionRegistry.db) {

@@ -14,9 +14,9 @@
 
 import * as path from "node:path";
 import { setImmediate as yieldToLoop } from "node:timers/promises";
-import { CAPTURE_BATCH, type TmuxAdapter } from "../adapters/tmux.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files.js";
+import { type SeatTerminalSurface, CAPTURE_BATCH } from "./seat-terminal.js";
 
 /**
  * What a rotation needs of a seat host: tmux's adapter, or HcAdapter. Captures are requests, not promises. On hc a terminal that is
@@ -26,8 +26,8 @@ import { requireTranscriptFiles, type TranscriptFiles } from "./transcript-files
  * runtime's own files (Claude, Codex and Pi write their sessions), and a byte-complete record of what was shown is the attach stream
  * (HcViewer), which this rotation does not read.
  */
-export type TranscriptHost = Pick<TmuxAdapter, "capturePaneContent">
-  & Partial<Pick<TmuxAdapter, "capturePanesContent" | "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
+export type TranscriptHost = Pick<SeatTerminalSurface, "capturePaneContent">
+  & Partial<Pick<SeatTerminalSurface, "capturePanesContent" | "readAllSessionWindowActivity" | "readSessionWindowSnapshot">>;
 
 export interface TranscriptRotationOptions {
   /** Trailing line count to capture each tick. */

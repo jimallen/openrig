@@ -11,7 +11,6 @@ import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
-import type { TmuxAdapter, SessionProbe } from "../adapters/tmux.js";
 import { shellQuote } from "./shell-quote.js";
 import { findOtherSessionOwner } from "./session-owner.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
@@ -87,7 +86,7 @@ export interface SeatLifecycleDeps {
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   eventBus: EventBus;
-  tmuxAdapter: TmuxAdapter;
+  tmuxAdapter: SeatTerminal;
   listProcesses?: NativeProcessLister;
   nodeLauncher?: NodeLauncher;
   startupOrchestrator?: StartupOrchestrator;
@@ -369,6 +368,10 @@ interface LatestSessionRow {
 import type { FreshStartupSource } from "./seat-startup-source.js";
 import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { registeredPaneOf } from "./binding-pane.js";
+import { type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence } from "./seat-terminal.js";
+
+/** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
+type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle & SessionControl;
 export type { FreshStartupSource };
 
 type ParsedStartupContext = FreshStartupContext;
@@ -390,7 +393,7 @@ export class SeatLifecycleService {
   private readonly rigRepo: RigRepository;
   private readonly sessionRegistry: SessionRegistry;
   private readonly eventBus: EventBus;
-  private readonly tmuxAdapter: TmuxAdapter;
+  private readonly tmuxAdapter: SeatTerminal;
   private readonly listProcesses?: NativeProcessLister;
   private readonly nodeLauncher: NodeLauncher | null;
   private readonly startupOrchestrator: StartupOrchestrator | null;
@@ -2319,7 +2322,7 @@ export class SeatLifecycleService {
     sessionName: string,
     refusalConsequence: string,
   ): Promise<{ state: "present" | "absent" } | SeatRefusal> {
-    let probe: SessionProbe;
+    let probe: SessionPresence;
     try {
       probe = await this.tmuxAdapter.probeSession(sessionName);
     } catch (err) {
