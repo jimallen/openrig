@@ -107,6 +107,15 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
     expect(launch).not.toHaveBeenCalled();
   });
 
+  it("only the selected seat's own history counts: a sibling's conversations do not make start history_present", async () => {
+    const { rig, node } = seat({ history: false });
+    const other = setup.rigRepo.addNode(rig.id, "operator.sibling", { runtime: "codex", model: "m" });
+    setup.sessionRegistry.registerSession(other.id, "operator-sibling@selected");
+    const fresh = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
+    const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));
+    expect(r.body.code).not.toBe("history_present");
+  });
+
   it("a seat that changes while the prerequisites are checked is selection_changed, with its own message", async () => {
     const { rig, node } = seat();
     vi.mocked(defaultProbeRuntimes).mockImplementation(async () => { db.prepare("UPDATE nodes SET model = ? WHERE id = ?").run("changed-during-probe", node.id); return { codex: "ok", claudeCode: "ok" }; });
