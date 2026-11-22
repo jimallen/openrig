@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "./latest-session-name-match.js";
+import { broadcastOver, deleteRigRecord, rigRecordTransitions } from "./rig-record-lifecycle.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
 import type { DiscoveryRepository } from "./discovery-repository.js";
@@ -386,28 +387,9 @@ export class RigLifecycleService {
       ]))];
       pendingMessageIds = openMessageIdsFor(this.db, seatNames);
       heldMessageIds = heldMessageIdsFor(this.db, seatNames);
-      const removedSeats = this.simulatorLifecycle?.seatsForRemoval(rigId) ?? [];
-      let persistedSeq = 0;
-      let persistedAt = "";
-      const tx = this.db.transaction(() => {
-        const event = this.eventBus.persistWithinTransaction({
-          type: "rig.deleted",
-          rigId,
-        });
-        persistedSeq = event.seq;
-        persistedAt = event.createdAt;
-        this.rigRepo.deleteRig(rigId);
-      });
-      tx();
-
-      this.eventBus.notifySubscribers({
-        type: "rig.deleted",
-        rigId,
-        seq: persistedSeq,
-        createdAt: persistedAt,
-      });
+      deleteRigRecord({ transitions: rigRecordTransitions({ unitOfWork: this.db, eventBus: this.eventBus, rigRepo: this.rigRepo }),
+        broadcast: broadcastOver(this.eventBus), ...(this.simulatorLifecycle ? { simulators: this.simulatorLifecycle } : {}) }, rigId);
       deleted = true;
-      void this.simulatorLifecycle?.eraseForRemovedSeats(removedSeats, "rig_deleted");
     }
 
     return {

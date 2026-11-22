@@ -25,11 +25,11 @@ import {
 import { projectionLane } from "../domain/projection-lane.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { Reconciler } from "../domain/reconciler.js";
+import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitions, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
 import { deriveRigAgentPresence, deriveRigLifecycleState, deriveRigLifecycleFromInventory } from "../domain/ps-projection.js";
-import { identityVerdictConfirmsSessionMissing } from "../domain/types.js";
 import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, predictedPlanRefusals, readPreviewContinuity } from "../domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../domain/fresh-occupant-relation.js";
@@ -523,38 +523,34 @@ rigsRoutes.get("/:id/graph", async (c) => {
   return c.json(projectRigToGraph({ ...rig, sessions, pods: projectedPods }, overlay));
 });
 
+// The rig record transitions (delete, archive, unarchive) are domain/rig-record-lifecycle.ts's; this file is their HTTP adapter: the ports over
+// the repository and the event bus, the request fields, the statuses and the words.
+function recordPorts(c: { get: (key: string) => unknown }) {
+  const repo = getRepo(c);
+  const eventBus = c.get("eventBus") as EventBus;
+  const rigs: RigDirectory = { find: (id) => { const rig = repo.getRig(id); return rig ? { name: rig.rig.name } : null; } };
+  const states: RigStates = { seats: (id) => getNodeInventory(repo.db, id) };
+  const transitions = rigRecordTransitions({ unitOfWork: eventBus.db, eventBus, rigRepo: repo });
+  const broadcast = broadcastOver(eventBus);
+  const simulators = c.get("simulatorLifecycle") as import("../domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
+  const tmuxAdapter = c.get("tmuxAdapter") as TmuxAdapter | undefined;
+  const reconciler: ArchivedRigReconciler | undefined = tmuxAdapter
+    ? { reconcile: (id) => new Reconciler({ db: eventBus.db, sessionRegistry: getSessionRegistry(c), eventBus, tmuxAdapter }).reconcileArchivedRigs(id) }
+    : undefined;
+  return { rigs, states, transitions, broadcast, simulators, reconciler };
+}
+
 rigsRoutes.delete("/:id", async (c) => {
   const rigId = c.req.param("id");
-  const repo = getRepo(c);
-  const eventBus = c.get("eventBus" as never) as EventBus;
-
-  // Only emit event + delete if rig exists
-  const rig = repo.getRig(rigId);
+  const rig = getRepo(c).getRig(rigId);
+  // Only delete if the rig exists
   if (!rig) {
     return c.body(null, 204);
   }
-
-  // OF-208: the seats are read before the delete; their simulators are erased after it committed.
-  const simulatorLifecycle = c.get("simulatorLifecycle" as never) as import("../domain/simulator-lifecycle.js").SimulatorLifecycle | undefined;
-  const removedSeats = simulatorLifecycle?.seatsForRemoval(rigId) ?? [];
-
-  // Atomic: event persist + rig delete in one transaction
-  // Uses eventBus.db (same handle as rigRepo.db — enforced by shared AppDeps)
-  const txn = eventBus.db.transaction(() => {
-    const persisted = eventBus.persistWithinTransaction({
-      type: "rig.deleted",
-      rigId,
-    });
-    repo.deleteRig(rigId);
-    return persisted;
-  });
-
   try {
-    const remove = async () => {
-      const persistedEvent = txn();
-      eventBus.notifySubscribers(persistedEvent);
-      void simulatorLifecycle?.eraseForRemovedSeats(removedSeats, "rig_deleted");
-      return c.body(null, 204);
+    const remove = () => {
+      deleteRigRecord(recordPorts(c), rigId);
+      return Promise.resolve(c.body(null, 204));
     };
     const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
     return guard ? await guard.lifecycle(rig.nodes.map(node => node.id), remove) : await remove();
@@ -568,83 +564,37 @@ rigsRoutes.delete("/:id", async (c) => {
 // The rigs row + topology rows + snapshots are RETAINED; only `archived_at` is set.
 rigsRoutes.post("/:id/archive", async (c) => {
   const rigId = c.req.param("id");
-  const repo = getRepo(c);
-  const eventBus = c.get("eventBus" as never) as EventBus;
-  const rig = repo.getRig(rigId);
-  if (!rig) {
-    return c.json({ error: "rig not found" }, 404);
-  }
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
-  const force = body["force"] === true;
-
-  // Preserve main's action decision: only a stored running session with
-  // confirmed absence was attention_required before this read projection.
-  const lifecycleState = deriveRigLifecycleState(getNodeInventory(repo.db, rigId).map((entry) =>
-    entry.storedSessionStatus === "running" && identityVerdictConfirmsSessionMissing(entry.identityVerdict)
-      ? "attention_required"
-      : entry.lifecycleState
-  ));
-  if ((lifecycleState === "running" || lifecycleState === "degraded") && !force) {
-    return c.json({
+  const outcome = await archiveRigRecord(recordPorts(c), rigId, { force: body["force"] === true });
+  switch (outcome.kind) {
+    case "not_found": return c.json({ error: "rig not found" }, 404);
+    case "live_rig": return c.json({
       error: {
-        fact: `Rig '${rig.rig.name}' is ${lifecycleState} (it has live sessions).`,
+        fact: `Rig '${outcome.rigName}' is ${outcome.lifecycleState} (it has live sessions).`,
         consequence: "Archiving it would hide a rig with running seats from the default view.",
         action: `Stop it first ('rig down ${rigId}'), or re-run with --force to archive anyway.`,
       },
     }, 409);
-  }
-
-  const result = eventBus.db.transaction(() => {
-    const changed = repo.archiveRig(rigId);
-    const persisted = changed
-      ? eventBus.persistWithinTransaction({ type: "rig.archived", rigId })
-      : null;
-    return { changed, persisted };
-  })();
-
-  // OF-177: an archived rig must not keep session rows that read `running` for hosts that are gone.
-  // Best effort and after the archive committed: a failed probe leaves the row for the boot reconcile.
-  const archiveAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter | undefined;
-  if (result.changed && archiveAdapter) {
-    try {
-      await new Reconciler({ db: eventBus.db, sessionRegistry: getSessionRegistry(c), eventBus, tmuxAdapter: archiveAdapter }).reconcileArchivedRigs(rigId);
-    } catch { /* the archive itself succeeded; the next boot reconcile retries */ }
-  }
-  try {
-    if (result.persisted) eventBus.notifySubscribers(result.persisted);
-    return c.json({ ok: true, rigId, archived: result.changed });
-  } catch {
-    return c.json({ error: "archive failed" }, 500);
+    case "notify_failed": return c.json({ error: "archive failed" }, 500);
+    case "archived": return c.json({ ok: true, rigId, archived: outcome.changed });
   }
 });
 
 // OPR.0.3.3.19 - POST /api/rigs/:id/unarchive - reverse the archive flag.
 rigsRoutes.post("/:id/unarchive", (c) => {
   const rigId = c.req.param("id");
-  const repo = getRepo(c);
-  const eventBus = c.get("eventBus" as never) as EventBus;
-  const rig = repo.getRig(rigId);
-  if (!rig) {
-    return c.json({ error: "rig not found" }, 404);
+  const outcome = unarchiveRigRecord(recordPorts(c), rigId);
+  switch (outcome.kind) {
+    case "not_found": return c.json({ error: "rig not found" }, 404);
+    case "pda_conflict": {
+      const first = outcome.conflicts[0]!;
+      return c.json({
+        error: `Cannot unarchive rig "${outcome.rigName}": ${describePdaHolder(first.binding, first.holder)}`,
+        conflicts: outcome.conflicts.map((x) => ({ seat: x.seat, agent: x.binding.agent, baseUrl: x.binding.baseUrl, heldBySeat: x.holder.logicalId, heldByRig: x.holder.rigName, unreadable: x.holder.unreadable })),
+      }, 409);
+    }
+    case "unarchived": return c.json({ ok: true, rigId, unarchived: outcome.changed });
   }
-  // pda: bringing a rig back must not leave one pda agent driven by two seats. Check and write are one transaction.
-  const result = eventBus.db.transaction(() => {
-    const restored = repo.unarchiveRigUnlessPdaConflict(rigId);
-    if (!restored.ok) return { refused: restored.conflicts, changed: false, persisted: null };
-    const persisted = restored.changed
-      ? eventBus.persistWithinTransaction({ type: "rig.unarchived", rigId })
-      : null;
-    return { refused: null, changed: restored.changed, persisted };
-  })();
-  if (result.refused) {
-    const first = result.refused[0]!;
-    return c.json({
-      error: `Cannot unarchive rig "${rig.rig.name}": ${describePdaHolder(first.binding, first.holder)}`,
-      conflicts: result.refused.map((x) => ({ seat: x.seat, agent: x.binding.agent, baseUrl: x.binding.baseUrl, heldBySeat: x.holder.logicalId, heldByRig: x.holder.rigName, unreadable: x.holder.unreadable })),
-    }, 409);
-  }
-  if (result.persisted) eventBus.notifySubscribers(result.persisted);
-  return c.json({ ok: true, rigId, unarchived: result.changed });
 });
 
 // POST /api/rigs/:id/release — non-destructive release of claimed sessions

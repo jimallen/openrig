@@ -103,7 +103,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
     it("commits the rig.archived event with the flag, reconciles, THEN notifies; archived is false and nothing more is written the second time", async () => {
       const rig = seededRig("to-archive");
       const notified = watch(rig.id);
-      vi.spyOn(Reconciler.prototype, "reconcileArchivedRigs").mockImplementation(() => { order.push("reconcile"); return Promise.resolve({ reconciled: [], detached: [], errors: [] } as never); });
+      vi.spyOn(Reconciler.prototype, "reconcileArchivedRigs").mockImplementation(() => { order.push("reconcile"); return Promise.resolve({ checked: 0, detached: 0, errors: [] }); });
       expect(await show(await archive(rig.id))).toEqual({ status: 200, body: { ok: true, rigId: rig.id, archived: true } });
       expect(order).toEqual(["reconcile", "notify:rig.archived:rig-present"]);
       expect(eventRows("rig.archived")).toHaveLength(1);

@@ -1,4 +1,5 @@
 import { captureSkippingUnreadable } from "./snapshot-capture.js";
+import { broadcastOver, deleteRigRecord, rigRecordTransitions } from "./rig-record-lifecycle.js";
 import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -381,20 +382,8 @@ export class RigTeardownOrchestrator {
 
   /** Atomically delete rig + persist rig.deleted event */
   private atomicDelete(rigId: string): void {
-    const removedSeats = this.deps.simulatorLifecycle?.seatsForRemoval(rigId) ?? [];
-    let persistedSeq = 0;
-    let persistedAt = "";
-    const tx = this.db.transaction(() => {
-      const event = this.deps.eventBus.persistWithinTransaction({ type: "rig.deleted", rigId });
-      persistedSeq = event.seq;
-      persistedAt = event.createdAt;
-      this.deps.rigRepo.deleteRig(rigId);
-    });
-    tx();
-    this.deps.eventBus.notifySubscribers({
-      type: "rig.deleted", rigId, seq: persistedSeq, createdAt: persistedAt,
-    });
-    void this.deps.simulatorLifecycle?.eraseForRemovedSeats(removedSeats, "rig_deleted");
+    deleteRigRecord({ transitions: rigRecordTransitions({ unitOfWork: this.db, eventBus: this.deps.eventBus, rigRepo: this.deps.rigRepo }),
+      broadcast: broadcastOver(this.deps.eventBus), ...(this.deps.simulatorLifecycle ? { simulators: this.deps.simulatorLifecycle } : {}) }, rigId);
   }
 
   /** Get latest session per node, filtered to live statuses.

@@ -6197,9 +6197,6 @@
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 8
     },
-    "@typescript-eslint/require-await": {
-      "count": 1
-    },
     "no-useless-assignment": {
       "count": 1
     }
