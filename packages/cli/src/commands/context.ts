@@ -241,7 +241,7 @@ async function resolvePack(client: DaemonClient, nameOrRef: string): Promise<Con
 }
 
 /** `options.catalogPathJudgeIo` (workspaces-n31): the catalog root's path judge; the real one (node:fs) unless a test passes another. */
-export function contextCommand(depsOverride?: StatusDeps & { preflightExec?: (cmd: string) => Promise<string> }, options?: { catalogPathJudgeIo?: PathJudgeIo }): Command {
+export function contextCommand(depsOverride?: StatusDeps & { preflightExec?: (cmd: string) => Promise<string>; checkPort?: (host: string, port: number) => Promise<boolean> }, options?: { catalogPathJudgeIo?: PathJudgeIo }): Command {
   const cmd = new Command("context")
     .description("Browse, preview, compose, and manage operator-authored context packs")
     .addHelpText("after", `
@@ -414,7 +414,7 @@ Examples:
         ? new URL(new DaemonClient().baseUrl).hostname
         : new URL(`http://${formatDaemonHostForUrl(String(selection.value))}`).hostname;
       if (["127.0.0.1", "localhost", "[::1]"].includes(host)) {
-        const prepared = await prepareDaemonAutoStart(deps.lifecycleDeps, depsOverride?.preflightExec);
+        const prepared = await prepareDaemonAutoStart(deps.lifecycleDeps, depsOverride?.preflightExec, depsOverride?.checkPort);
         if (!prepared.preflight.ready) {
           throw new Error(prepared.preflight.checks.filter((check) => !check.ok)
             .map((check) => `${check.name}: ${check.error}${check.fix ? ` Fix: ${check.fix}` : ""}`).join("\n"));

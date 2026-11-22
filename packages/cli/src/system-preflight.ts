@@ -32,6 +32,9 @@ export async function quietPreflightExec(cmd: string): Promise<string> {
 
 interface PreflightDeps {
   exec: (cmd: string) => Promise<string>;
+  /** workspaces-6aty: is the daemon port free on this host (true = free)? Default: a real TCP connect to it. A test injects its own, so no
+   *  row depends on what happens to listen on a port the kernel also hands out. */
+  checkPort?: (host: string, port: number) => Promise<boolean>;
   /** One `hello` to the hc core's socket (default: the real socket). Never starts a core. */
   readHcHello?: () => Promise<HcHelloOutcome>;
   configStore: ConfigStore;
@@ -198,7 +201,7 @@ export class SystemPreflight {
       // Our daemon is already running on this exact endpoint — skip
       checks.push({ name: "port_available", ok: true });
     } else {
-      const available = await checkPort(effectiveHost, effectivePort);
+      const available = await (this.deps.checkPort ?? checkPort)(effectiveHost, effectivePort);
       if (available) {
         checks.push({ name: "port_available", ok: true });
       } else {

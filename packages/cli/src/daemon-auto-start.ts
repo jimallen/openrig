@@ -5,6 +5,7 @@ import type { PreflightResult } from "./system-preflight.js";
 export async function prepareDaemonAutoStart(
   deps: LifecycleDeps,
   preflightExec?: (cmd: string) => Promise<string>,
+  checkPort?: (host: string, port: number) => Promise<boolean>,
 ): Promise<{ options: StartOptions; preflight: PreflightResult }> {
   const { ConfigStore } = await import("./config-store.js");
   const { SystemPreflight } = await import("./system-preflight.js");
@@ -24,6 +25,7 @@ export async function prepareDaemonAutoStart(
   const preflight = await new SystemPreflight({
     exec: preflightExec ?? (async (cmd: string) =>
       execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] })),
+    ...(checkPort ? { checkPort } : {}),
     configStore,
     getDaemonStatus: () => getDaemonStatus(deps),
     openrigHome: OPENRIG_DIR,

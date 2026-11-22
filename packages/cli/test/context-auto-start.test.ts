@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
@@ -38,7 +39,10 @@ describe("context add local auto-start", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  function fixture(initial: "stopped" | "running" | "unknown" = "stopped", stale = false) {
+  // workspaces-6aty: the preflight's port-availability check opens a REAL socket to the daemon port. The fixture's port (42761) lies in the
+  // kernel's ephemeral range, so any listener that happens to hold it (another suite's server bound to port 0) failed the start rows
+  // under a loaded full run and not alone. The fixture injects the probe, as the doctor tests do; no row touches the network.
+  function fixture(initial: "stopped" | "running" | "unknown" = "stopped", stale = false, portAvailable = true) {
     let started = initial === "running";
     let state: string | null = stale
       ? JSON.stringify({ pid: 900001, port: 42760, host: "127.0.0.1", db: "fixture.sqlite", startedAt: "2026-01-01T00:00:00Z" })
@@ -72,9 +76,10 @@ describe("context add local auto-start", () => {
     const post = vi.fn(async () => ({ status: 200, data: { count: 1, entries: [], errors: [] } }));
     const clientFactory = vi.fn(() => ({ post }) as unknown as DaemonClient);
     const preflightExec = vi.fn(async (cmd: string) => cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : "");
-    const command = () => new Command().exitOverride().addCommand(contextCommand({ lifecycleDeps, clientFactory, preflightExec }));
+    const checkPort = vi.fn(async (_host: string, _port: number) => portAvailable);
+    const command = () => new Command().exitOverride().addCommand(contextCommand({ lifecycleDeps, clientFactory, preflightExec, checkPort }));
     const add = () => command().parseAsync(["node", "rig", "context", "add", source, "--json"]);
-    return { lifecycleDeps, clientFactory, preflightExec, post, command, add };
+    return { lifecycleDeps, clientFactory, preflightExec, checkPort, post, command, add };
   }
 
   it("starts a stopped local daemon with configured paths then syncs the installed pack", async () => {
@@ -174,6 +179,36 @@ describe("context add local auto-start", () => {
     expect(process.exitCode).toBe(1);
     expect(vi.mocked(console.error).mock.calls.flat().join("\n")).toContain("hc was not found in PATH");
     expect(f.lifecycleDeps.spawn).not.toHaveBeenCalled();
+  });
+
+  describe("the daemon-port probe is the test's own, never the network's", () => {
+    let listener: Server | undefined;
+    afterEach(async () => {
+      if (listener) await new Promise<void>((resolve) => listener!.close(() => resolve()));
+      listener = undefined;
+    });
+
+    it("a process that really listens on the daemon port does not stop an auto-start whose probe says the port is free", async () => {
+      listener = createServer();
+      await new Promise<void>((resolve) => listener!.listen(0, "127.0.0.1", resolve));
+      const address = listener.address();
+      const port = typeof address === "object" && address ? address.port : 0;
+      expect(port).toBeGreaterThan(0);
+      vi.stubEnv("OPENRIG_PORT", String(port));
+      const f = fixture();
+      await f.add();
+      expect(process.exitCode).toBeUndefined();
+      expect(f.checkPort).toHaveBeenCalledWith("127.0.0.1", port);
+      expect(f.lifecycleDeps.spawn).toHaveBeenCalledOnce();
+    });
+
+    it("a probe that says the port is taken is honoured: the start is refused with the occupied port in the message", async () => {
+      const f = fixture("stopped", false, false);
+      await f.add();
+      expect(process.exitCode).toBe(1);
+      expect(vi.mocked(console.error).mock.calls.flat().join("\n")).toContain("Port 42761 is already in use on 127.0.0.1");
+      expect(f.lifecycleDeps.spawn).not.toHaveBeenCalled();
+    });
   });
 
   it("leaves the daemon-free trace command independent", async () => {
