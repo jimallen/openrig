@@ -1,7 +1,7 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
 import { shellWord } from "../active-occupant.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
-import type { MessageStore } from "./message-store.js";
+import type { SeatMessages } from "./message-store.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 import type { LogicalId } from "../logical-id.js";
 import type { RigId } from "../rig-id.js";
@@ -18,7 +18,7 @@ const ENDED_WINDOW_MS = 24 * 60 * 60 * 1000;
 export class SeatMessagingHealthSource implements HealthObservationSource {
   readonly name = "seat-messaging";
   constructor(
-    private readonly store: MessageStore,
+    private readonly store: SeatMessages,
     private readonly ports: SeatMessagingPorts,
     private readonly clock: () => Date = () => new Date(),
     /** The rig id and logical id of a seat's session, for the restart command a stuck hold names; null or absent when they are not known. */

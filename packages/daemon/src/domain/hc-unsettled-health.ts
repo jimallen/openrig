@@ -1,6 +1,6 @@
 import { setOff, shellWord } from "./active-occupant.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
-import type { OutboxEntry, OutboxHandler } from "./outbox-handler.js";
+import type { OutboxEntry, OutboxCustody } from "./outbox-handler.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 
 /**
@@ -54,6 +54,6 @@ export class HcUnsettledHealthSource implements HealthObservationSource {
 }
 
 /** The open rows of an outbox, oldest first. SELECT only. */
-export function outboxHcUnsettledRows(outbox: Pick<OutboxHandler, "listHcUnsettled">): () => HcUnsettledRow[] {
+export function outboxHcUnsettledRows(outbox: Pick<OutboxCustody, "listHcUnsettled">): () => HcUnsettledRow[] {
   return () => outbox.listHcUnsettled(HC_UNSETTLED_READ_LIMIT).map((e: OutboxEntry) => ({ outboxId: e.outboxId, destination: e.destinationSession, since: e.tsDispatched, lost: e.ackEvidence === "send_gone" }));
 }

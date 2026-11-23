@@ -15,11 +15,11 @@
 // listed for `rig health` and an operator's close, and would otherwise sit at the head of the list and starve newer rows.
 // Kept apart from startup so it is tested without a daemon; startup runs it on a timer and once at boot.
 import type { HcDeliveryOutcome, HcPendingSend } from "./hc-delivery-outcome.js";
-import type { OutboxEntry, OutboxHandler } from "./outbox-handler.js";
+import type { OutboxEntry, OutboxCustody } from "./outbox-handler.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export interface HcSweepDeps {
-  outbox: Pick<OutboxHandler, "listHcSweepable" | "settleHcUnsettled" | "markHcSendGone">;
+  outbox: Pick<OutboxCustody, "listHcSweepable" | "settleHcUnsettled" | "markHcSendGone">;
   /** HcDelivery.verify: reads the terminal and the core, sends nothing. */
   verify: (pending: HcPendingSend) => Promise<HcDeliveryOutcome>;
   /** QueueRepository.recordNudgeAttempt: a plain update, a no-op for an id that names no qitem. */

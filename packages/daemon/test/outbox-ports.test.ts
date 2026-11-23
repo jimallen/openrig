@@ -13,6 +13,8 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { OutboxHandler, type OutboxCustody, type OutboxEntry, type OutboxRecordInput } from "../src/domain/outbox-handler.js";
+import { ClaudeNativeInbox, type NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { MessageStore, type MessageOutcome, type SeatMessages, type StoredMessage } from "../src/domain/seat-messaging/message-store.js";
 import { crossHostMessageId } from "../src/domain/seat-messaging/far-daemon.js";
@@ -141,6 +143,57 @@ describe("MessageLedger takes its outbox as a port", () => {
   });
 });
 
+describe("a class that runs custody calls inside its own transaction refuses a custody on another connection (verify-sec2 F1)", () => {
+  let db: Database.Database;
+  let other: Database.Database;
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); other = createDb(); migrate(other, ALL_MIGRATIONS); });
+  afterEach(() => { db.close(); other.close(); });
+
+  it("MessageLedger refuses a custody built on another database, and accepts one on its own (control)", () => {
+    expect(() => new MessageLedger(db, new OutboxHandler(other))).toThrowError(/SAME database connection/);
+    expect(() => new MessageLedger(db, new OutboxHandler(db))).not.toThrow();
+  });
+
+  it("MessageLedger's refusal is at construction: nothing is written to either database", () => {
+    try { new MessageLedger(db, new OutboxHandler(other)); } catch { /* refused */ }
+    expect((other.prepare("SELECT COUNT(*) AS n FROM outbox_entries").get() as { n: number }).n).toBe(0);
+    expect((db.prepare("SELECT COUNT(*) AS n FROM outbox_entries").get() as { n: number }).n).toBe(0);
+  });
+
+  const nativeDeps = (d: Database.Database, outbox: OutboxCustody): NativeInboxDeps => ({
+    db: d, eventLog: new SqliteRigEventLog(d), outbox, enabled: () => false, panePid: () => Promise.resolve(null), listProcesses: () => Promise.resolve([]), socketExists: () => false,
+    write: () => Promise.resolve("none"), fileIncludes: () => false, probeBinary: () => Promise.resolve({ version: "0", literal: true, replacedSinceStart: false }),
+    liveGeneration: () => null,
+  });
+
+  it("ClaudeNativeInbox refuses a custody built on another database, and accepts one on its own (control)", () => {
+    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(other)))).toThrowError(/SAME database connection/);
+    expect(() => new ClaudeNativeInbox(nativeDeps(db, new OutboxHandler(db)))).not.toThrow();
+  });
+});
+
+describe("cancel-redeliveries with an outbox and no seatMessages dep answers as the base did (verify-sec2 F3)", () => {
+  let db: Database.Database;
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); });   // the full migration list: the shared full-test db has no outbox table
+  afterEach(() => { if (db.open) db.close(); });
+
+  it("an outbox on the app's connection and no lane dep: 200 with nothing cancelled (the base built its own store over the outbox's db)", async () => {
+    const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db) });
+    const res = await app.request("/api/transport/cancel-redeliveries/worker@r", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "test" }) });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, seat: "worker@r", cancelled: [] });
+  });
+
+  it("an outbox on ANOTHER connection and no lane dep: 503, never a store over the app's own database (control for the guard)", async () => {
+    const other = createDb(); migrate(other, ALL_MIGRATIONS);
+    try {
+      const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(other) });
+      const res = await app.request("/api/transport/cancel-redeliveries/worker@r", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "test" }) });
+      expect(res.status).toBe(503);
+    } finally { other.close(); }
+  });
+});
+
 describe("no route borrows the outbox handler's database to build the lane (the handle leak U11a-1 closes)", () => {
   const routesDir = join(fileURLToPath(new URL("../src/routes/", import.meta.url)));
   const files = readdirSync(routesDir).filter((n) => n.endsWith(".ts")).map((n) => ({ n, text: readFileSync(join(routesDir, n), "utf8") }));
@@ -156,6 +209,24 @@ describe("no route borrows the outbox handler's database to build the lane (the 
   it("no route builds a MessageStore or reads `.db` off the outbox handler", () => {
     const LEAK = /new MessageStore\(|\boutbox\.db\b|"outboxHandler"[^)]*\)\)?\.db\b/;
     expect(files.filter((f) => LEAK.test(f.text)).map((f) => f.n), `route files scanned: ${files.length}`).toEqual([]);
+  });
+});
+
+describe("the six consumers verify-sec2 named hold the ports, not the classes (F2)", () => {
+  const SIX = ["routes/queue.ts", "domain/claude-native-inbox.ts", "domain/hc-unsettled-health.ts", "domain/hc-unsettled-sweep.ts", "domain/seat-messaging/hand-off.ts", "domain/seat-messaging/message-health.ts"];
+  const CLASS = /\b(OutboxHandler|MessageStore)\b(?!Error)/;
+
+  it("the pattern finds a class name and not a port name (positive and negative control)", () => {
+    expect(CLASS.test("outbox: OutboxHandler;")).toBe(true);
+    expect(CLASS.test("private readonly store: MessageStore,")).toBe(true);
+    expect(CLASS.test("outbox: OutboxCustody; store: SeatMessages")).toBe(false);
+  });
+
+  it("none of the six names the OutboxHandler or MessageStore class in code (population printed)", () => {
+    const hits = SIX.map((f) => ({ f, lines: readFileSync(fileURLToPath(new URL(`../src/${f}`, import.meta.url)), "utf8").split("\n")
+      .filter((l) => CLASS.test(l) && !/^\s*(\/\/|\*|\/\*)/.test(l)) }))
+      .filter((x) => x.lines.length > 0);
+    expect(hits, `files scanned: ${SIX.length}`).toEqual([]);
   });
 });
 

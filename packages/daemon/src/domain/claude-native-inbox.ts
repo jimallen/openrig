@@ -16,7 +16,7 @@
 // non-take (a later boundary, no ack, no marker in the transcript). See `sweep`.
 import { randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
-import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxHandler } from "./outbox-handler.js";
+import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxCustody } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
 import type { NodeId } from "./node-id.js";
 import { trailingMarkers } from "./seat-gate-marker.js";
@@ -70,7 +70,7 @@ export interface NativeInboxDeps {
   db: Database.Database;
   /** The rig event log the inbox asks about recorded hook activity; it must write through `db` (checked at construction). */
   eventLog: RigEventLog;
-  outbox: OutboxHandler;
+  outbox: OutboxCustody;
   gate?: NativeSeatGate;
   /** Seat Messaging: reconcile cleared this record, so the message did not arrive and only the pump can resend it. */
   onGateCleared?: (sessionName: string, marker: { id: string; nonce: string }) => void;
@@ -189,6 +189,9 @@ export class ClaudeNativeInbox {
 
   constructor(private readonly deps: NativeInboxDeps) {
     if (!deps.eventLog.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox: the event log must write through the same database connection as the inbox's own (db)");
+    // The native send's transaction runs OutboxCustody calls inside deps.db's transaction: a custody on another connection would commit outside it.
+    // verify-sec2 F1.
+    if (!deps.outbox.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send");
     this.now = deps.now ?? (() => new Date());
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     // ncomms-3c: 1.5 s (an idle seat acked in about 50 ms, measured end to end), so a native send stays well inside the

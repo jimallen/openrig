@@ -14,7 +14,7 @@ import { requireSenderIdentity, resolveRecordedProvenance, ORIGIN_UNKNOWN_HEADER
 import { hostname as osHostname } from "node:os";
 import type { InboxHandler } from "../domain/inbox-handler.js";
 import { InboxHandlerError } from "../domain/inbox-handler.js";
-import { DAEMON_OUTBOX_ID_PREFIXES, publicOutboxEntry, type OutboxHandler } from "../domain/outbox-handler.js";
+import { DAEMON_OUTBOX_ID_PREFIXES, publicOutboxEntry, type OutboxCustody } from "../domain/outbox-handler.js";
 import { aggregateAttention } from "../domain/feed/attention-aggregator.js";
 import type { AttentionItem } from "../domain/feed/attention-aggregator.js";
 import { loadHostRegistry, resolveHost } from "../domain/hosts/hosts-registry-reader.js";
@@ -132,8 +132,8 @@ export function queueRoutes(): Hono {
   function getInbox(c: { get: (key: string) => unknown }): InboxHandler {
     return c.get("inboxHandler" as never) as InboxHandler;
   }
-  function getOutbox(c: { get: (key: string) => unknown }): OutboxHandler {
-    return c.get("outboxHandler" as never) as OutboxHandler;
+  function getOutbox(c: { get: (key: string) => unknown }): OutboxCustody {
+    return c.get("outboxHandler" as never) as OutboxCustody;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
     return c.get("eventBus" as never) as EventBus;

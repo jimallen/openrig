@@ -228,7 +228,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     // recorded as such (as retire-unsettled does). A named seat must be the message's sender or the configured operator seat: any other
     // seat could otherwise end a message it did not send, with nothing on the row to say who. workspaces-ulss: a relaunch's re-delivery
     // may also be ended by a seat of the destination's own rig (redelivery-cancel.ts); it is recorded by name, as every close is.
-    const store = c.get("seatMessages" as never) as SeatMessages;
+    const store = c.get("seatMessages" as never) as SeatMessages | undefined;
+    if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const seat = c.req.param("seat");
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;
     if (actor !== UNATTRIBUTED_OPERATOR && actor !== store.senderOf(id) && actor !== operatorSeatName(c)
@@ -254,7 +255,8 @@ export function transportRoutes(opts?: { bearerToken?: string | null; hosts?: Ho
     if (actor !== UNATTRIBUTED_OPERATOR && actor !== operatorSeatName(c) && !sameRigSeats(c.get("db" as never) as Database.Database, actor, seat)) {
       return c.json({ error: `${actor} is not a seat of ${seat}'s rig and is not the operator seat; only they, or a person at a plain shell, may cancel its re-deliveries. Nothing was changed.` }, 403);
     }
-    const store = c.get("seatMessages" as never) as SeatMessages;
+    const store = c.get("seatMessages" as never) as SeatMessages | undefined;
+    if (!store) return c.json({ error: "Outbox unavailable" }, 503);
     const handOff = (c.get("sessionTransport" as never) as SessionTransport | undefined)?.messageHandOff;
     const reason = body.reason;
     const atIso = new Date().toISOString();

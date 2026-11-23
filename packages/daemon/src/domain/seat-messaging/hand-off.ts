@@ -1,7 +1,7 @@
 import { nativeMarker } from "../claude-native-inbox.js";
 import { OutboxHandlerError } from "../outbox-handler.js";
 import type { MessagePump } from "./message-pump.js";
-import type { MessageAcceptInput, MessageOutcome, MessageStore, RetiringOccupantHandOver } from "./message-store.js";
+import type { MessageAcceptInput, MessageOutcome, SeatMessages, RetiringOccupantHandOver } from "./message-store.js";
 import { messageId, type MessageId } from "./ports.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
 
@@ -46,7 +46,7 @@ export interface MessageHandOff {
 }
 
 export class PumpHandOff implements MessageHandOff {
-  constructor(private readonly store: MessageStore, private readonly pump: MessagePump, private readonly ports: SeatMessagingPorts) {}
+  constructor(private readonly store: SeatMessages, private readonly pump: MessagePump, private readonly ports: SeatMessagingPorts) {}
 
   takes(seat: string): boolean {
     return this.ports.gateFor(seat) !== null && this.ports.hopFor(seat) !== null;

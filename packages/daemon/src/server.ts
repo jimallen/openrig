@@ -139,7 +139,7 @@ import { createSlowOpRequestMiddleware, type SlowOperationInstrumentation } from
 import type { QueueRepository } from "./domain/queue-repository.js";
 import type { InboxHandler } from "./domain/inbox-handler.js";
 import type { OutboxCustody } from "./domain/outbox-handler.js";
-import type { SeatMessages } from "./domain/seat-messaging/message-store.js";
+import { MessageStore, type SeatMessages } from "./domain/seat-messaging/message-store.js";
 import type { ProjectClassifier } from "./domain/project-classifier.js";
 import type { ClassifierOccupants } from "./domain/classification-ports.js";
 import type { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
@@ -505,6 +505,11 @@ function isUiAssetRequestPath(requestPath: string): boolean {
 export type CreateAppDeps = Omit<AppDeps, "daemonLifecycleStore" | "daemonBootEpoch"> & { daemonBootEpoch?: BootEpoch };
 
 export function createApp(deps: CreateAppDeps): Hono {
+  // verify-sec2 F3: the base's transport routes built their own message store over the outbox's database, so a deps with an outbox and no
+  // seatMessages still answered. Keep that answer: with an outbox on the app's own connection, the app's lane is a store over it. A split-db
+  // outbox gets none (the routes then fail closed, 503), as a custody on another connection must not be read through this one.
+  const seatMessages: SeatMessages | undefined = deps.seatMessages
+    ?? (deps.outboxHandler?.sharesConnectionWith(deps.rigRepo.db) ? new MessageStore(deps.rigRepo.db) : undefined);
   // Hard runtime invariant: all domain services must share the same db handle.
   if (deps.rigRepo.db !== deps.eventBus.db) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
@@ -627,7 +632,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("queueRepo" as never, deps.queueRepo);
     c.set("inboxHandler" as never, deps.inboxHandler);
     c.set("outboxHandler" as never, deps.outboxHandler);
-    c.set("seatMessages" as never, deps.seatMessages);
+    c.set("seatMessages" as never, seatMessages);
     c.set("shadowCapture" as never, deps.shadowCapture);
     c.set("shadowCaptureError" as never, deps.shadowCaptureError);
     c.set("projectClassifier" as never, deps.projectClassifier);
