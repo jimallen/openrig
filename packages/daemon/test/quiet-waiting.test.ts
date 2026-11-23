@@ -20,6 +20,7 @@ import { makeParkedOwnerConsumerPolicy } from "../src/domain/policies/parked-own
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("quiet waits and bounded recovery on existing domain seams", () => {
   let db: Database.Database, bus: EventBus, queue: QueueRepository, jobs: WatchdogJobsRepository;
@@ -35,7 +36,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
     sends = []; worker = "working"; owner = "working"; failed = false;
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queue = new QueueRepository(db, bus, { settings: openSettingsStore(), validateRig: () => true, transport: { send: async (target, message) => {
       sends.push({ target, message, cause: "queue" }); return { ok: true, verified: true };
     } } });

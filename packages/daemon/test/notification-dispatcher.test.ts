@@ -18,6 +18,7 @@ import type {
   NotificationPayload,
 } from "../src/domain/mission-control/notification-adapter-types.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -41,7 +42,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     adapter = new FakeAdapter();
     dispatcher = new MissionControlNotificationDispatcher({ db, eventBus: bus, adapter });

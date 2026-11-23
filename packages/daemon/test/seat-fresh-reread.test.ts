@@ -33,6 +33,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const RIG = (name = "team", agentRef = "local:agents/impl", extra = "") => `version: "0.2"
 name: ${name}
@@ -123,7 +124,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     alive = new Set();
     const panes = new Map<string, string>();
     tmux = {

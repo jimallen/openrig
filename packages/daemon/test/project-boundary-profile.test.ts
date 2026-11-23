@@ -12,6 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const example = parse(readFileSync(new URL("../../../docs/reference/project-release-profile.yaml", import.meta.url), "utf8"));
 // Authored outcome inventory: do not derive the expected set from the fixture under test.
@@ -143,7 +144,7 @@ describe("project-owned boundary profile", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const bus = new EventBus(db);
+      const bus = new EventBus(db, new SqliteRigEventLog(db));
       const queue = new QueueRepository(db, bus, { validateRig: () => true });
       const runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo: queue });
       const created = await runtime.instantiateLifecycle({ missionPath, operationKey: "release", rootObjective: "Ship release", createdBySession: "orch@example" });

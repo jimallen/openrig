@@ -29,6 +29,7 @@ import {
   makeHealthFindingWakePolicy, parseWakeReceipt, scanFindingState, type HealthFindingWakePolicy,
 } from "../src/domain/rsi/health-finding-wake.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // The clock is injected far from wall clock: a wall-clock reversion would land every bucket and
 // every UTC day in 2026, not 2031.
@@ -92,7 +93,7 @@ function harness(script: Script = () => "ok", options: { retentionDays?: () => n
   const logs: string[] = [];
   const sends: Array<{ targetSession: string; message: string; occurrenceId: string; status: string }> = [];
   const engine = new WatchdogPolicyEngine({
-    jobsRepo, historyLog, eventBus: new EventBus(db), now, log: (line) => { logs.push(line); },
+    jobsRepo, historyLog, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now, log: (line) => { logs.push(line); },
     deliver: async (req, src) => {
       const status = script(src);
       sends.push({ targetSession: req.targetSession, message: req.message, occurrenceId: src.occurrenceId!, status });

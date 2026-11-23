@@ -19,6 +19,7 @@ import { HealthDiagnosisService } from "../src/domain/health-diagnosis.js";
 import { healthAuthority, healthSelectedContext, readHealthArtifact } from "../src/domain/health-context.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -32,7 +33,7 @@ async function setup() {
   write("trace.md", "# Retained causal testimony\nReservations outlived a corrected premise.\n");
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   new RigRepository(db).createRig("rig");
-  const queue = new QueueRepository(db, new EventBus(db));
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   const sends: unknown[] = []; queue.attachTransport({ send: async (...args) => { sends.push(args); return { ok: true, verified: true }; } });
   await queue.create({ qitemId: mintQitemId("plan"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Independent planning", tags: ["project:demo"], nudge: false });
   const now = new Date().toISOString(); db.prepare("UPDATE queue_transitions SET ts = ?").run(now);

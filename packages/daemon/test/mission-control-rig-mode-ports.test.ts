@@ -39,6 +39,7 @@ import type {
   OperatorContextModeRecord,
   OperatorContextScope,
 } from "../src/domain/rig-mode/rig-mode-types.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = (...parts: string[]): string => readFileSync(join(here, "..", "src", ...parts), "utf-8");
@@ -235,7 +236,7 @@ describe("one contract table over the fake and the SQLite adapter", () => {
 describe("the write contract's same-connection guard (verify-qa2 F1 on U2)", () => {
   const handle = () => { const db = createFullTestDb(); migrate(db, [missionControlActionsSchema]); return db; };
   const contractOver = (db: ReturnType<typeof handle>, actionDb: ReturnType<typeof handle>) => new MissionControlWriteContract({
-    db, eventBus: new EventBus(db), queueRepo: new QueueRepository(db, new EventBus(db)), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)),
+    db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(actionDb)),
   });
   it("refuses, at construction, an action log whose store writes through another connection, naming both sides", () => {
     const own = handle(); const other = handle();

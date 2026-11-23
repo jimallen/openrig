@@ -27,6 +27,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
@@ -63,7 +64,7 @@ describe("compaction through the pump", () => {
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("demo");
     const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");

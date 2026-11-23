@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
@@ -50,7 +51,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   beforeEach(() => {
     state = "blocked"; episodeRows = []; acceptedAtSink.length = 0;
     db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "prompt-alert-"));
   });
   afterEach(() => { for (const w of wires.splice(0)) w.stop(); db.close(); rmSync(home, { recursive: true, force: true }); });

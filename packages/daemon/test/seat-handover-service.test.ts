@@ -33,6 +33,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -68,7 +69,7 @@ describe("SeatHandoverService", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     discoveryRepo = new SqliteDiscoveryRepository(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     hasSession = vi.fn(async () => true);
     createSession = vi.fn(async () => ({ ok: true }));
     listPanes = vi.fn(async () => [{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]);

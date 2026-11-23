@@ -1,5 +1,6 @@
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 const { readProjectReadiness, resolveProjectRoot } = vi.hoisted(() => ({
   readProjectReadiness: vi.fn(), resolveProjectRoot: vi.fn(),
 }));
@@ -79,7 +80,7 @@ function evidenceWatcher(gaps: { current: string[] | null }) {
 function realBus() {
   const db = createDb();
   migrate(db, [eventsSchema]);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const emit = vi.spyOn(bus, "emit");
   const pushed = () => emit.mock.calls.flatMap(([event]) => (event.type === "proof.sources_changed" ? [event.revision] : []));
   return { bus, emit, pushed };

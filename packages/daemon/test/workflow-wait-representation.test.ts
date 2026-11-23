@@ -13,6 +13,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const AUTHORED_WAIT_SPEC = readFileSync(
   new URL("./fixtures/workflow-authored-wait.yaml", import.meta.url),
@@ -33,7 +34,7 @@ describe("workflow authored waiting re-presentation", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
@@ -87,7 +88,7 @@ describe("workflow authored waiting re-presentation", () => {
 
     const qitemsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM queue_items`).get() as { n: number }).n;
     const jobsBeforeReplay = (db.prepare(`SELECT COUNT(*) AS n FROM watchdog_jobs`).get() as { n: number }).n;
-    const reconstructedBus = new EventBus(db);
+    const reconstructedBus = new EventBus(db, new SqliteRigEventLog(db));
     const reconstructedQueue = new QueueRepository(db, reconstructedBus, { validateRig: () => true });
     reconstructedQueue.attachOutbox(new OutboxHandler(db));
     const reconstructed = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES,

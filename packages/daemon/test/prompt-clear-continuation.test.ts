@@ -14,6 +14,7 @@ import { CLAUDE_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence } from "../src/do
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const seat = "worker@fixture";
 const epoch = Date.parse("2026-01-01T00:00:00.000Z");
@@ -38,7 +39,7 @@ describe("original wake continuation after prompt clearing", () => {
     vi.stubEnv("OPENRIG_WAKE_SUSPEND", "");
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { settings: openSettingsStore(), validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore(), validateRig: () => true });
   });
   afterEach(() => { db.close(); vi.useRealTimers(); vi.unstubAllEnvs(); });
 

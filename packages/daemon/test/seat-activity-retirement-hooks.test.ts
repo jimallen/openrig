@@ -14,6 +14,7 @@ import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // hc has no window-activity clock (design-hc-cutover §3 gap 4; HcAdapter wires none), which is a product call not made here. The
 // first row's subject is the sweep's reading of the core's real membership, so it passes a clock of its own: the seat last moved in
@@ -35,7 +36,7 @@ function fixture(
   const sessions = new SessionRegistry(db);
   const session = sessions.registerSession(node.id, mintSessionName("dev-a@retirement-hooks"));
   forceSessionStatus(sessions, session.id, "running");
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const store = new AgentActivityStore({ db, eventBus,
     resolveOccupantGeneration: id => sessions.currentOccupantTenure(id)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (id, generation) => sessions.isOccupantGenerationRegistered(id, generation) });

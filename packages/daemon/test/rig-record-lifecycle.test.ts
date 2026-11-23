@@ -13,6 +13,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const archivedEvent: PersistedEvent = { type: "rig.archived", rigId: mintRigId("r1"), seq: 7, createdAt: "2026-11-22 23:00:00" };
 const unarchivedEvent: PersistedEvent = { type: "rig.unarchived", rigId: mintRigId("r1"), seq: 8, createdAt: "t" };
@@ -141,7 +142,7 @@ describe("deleting a rig record", () => {
 describe("the commits over the repository and the event bus", () => {
   function real() {
     const db = createFullTestDb();
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rigRepo = new RigRepository(db);
     return { db, eventBus, rigRepo, transitions: rigRecordTransitions({ unitOfWork: db, eventBus, rigRepo }) };
   }

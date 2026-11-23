@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // 0.5.2-07 — THE MONEY PROOF (the EFFECT leg, PM gate). Boot a codex seat PINNED to a CHEAP model,
 // HAND IT OVER through the REAL SeatHandoverService + the REAL CodexRuntimeAdapter, then read the
@@ -107,7 +108,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
       const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
+      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("mf-rig");
       // THE PIN: the seat is spec-pinned to the cheap model.
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd, model: SPEC_MODEL });

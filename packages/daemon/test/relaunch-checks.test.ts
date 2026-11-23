@@ -35,6 +35,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-impl@checks-rig";
 const PANE_PID = 4242;
@@ -65,7 +66,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     seatDir = fs.mkdtempSync(nodePath.join(fs.realpathSync(os.tmpdir()), "o9o8-seat-"));
     alive = new Set();
     processes = [AGENT];

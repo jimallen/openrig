@@ -31,6 +31,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const ALPHA_SPEC = `workflow:
   id: alpha-spec
@@ -73,7 +74,7 @@ describe("GET /api/workflow/specs", () => {
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus, queueRepo });
     cleanupRoot = mkdtempSync(join(tmpdir(), "specs-route-"));

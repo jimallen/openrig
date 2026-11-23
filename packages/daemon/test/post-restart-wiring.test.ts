@@ -17,6 +17,7 @@ import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -27,7 +28,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   dbs.push(db);
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rigRepo = new RigRepository(db);
   const registry = new SessionRegistry(db);
   const outbox = new OutboxHandler(db);

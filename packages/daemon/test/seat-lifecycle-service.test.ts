@@ -20,6 +20,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 interface FakeTmux {
   adapter: TmuxAdapter;
@@ -97,7 +98,7 @@ describe("SeatLifecycleService", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     tmux = fakeTmux();
     service = new SeatLifecycleService({ host: fixedHostEnvironment(),
       db,

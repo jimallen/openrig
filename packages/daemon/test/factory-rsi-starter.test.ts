@@ -39,6 +39,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const BUILTIN_WORKFLOW_DIR = resolve(import.meta.dirname, "../src/builtins/workflow-specs");
 const RSI_SPEC = join(BUILTIN_WORKFLOW_DIR, "factory-rsi.yaml");
@@ -63,7 +64,7 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
       queueItemSummarySchema,
       queueItemEvidenceRefSchema,
     ]);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-factory-rsi', 'factory-rsi')`).run();
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal

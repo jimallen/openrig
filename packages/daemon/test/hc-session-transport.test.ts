@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-impl@my-rig";
 const PENDING: HcPendingSend = { version: 1, seat: SEAT, address: "t4", token: null, sendStartedAtMs: 4_100_000_000_000, preTurn: 3, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
@@ -69,7 +70,7 @@ describe("SessionTransport.send to an hc seat", () => {
     migrate(db, ALL_MIGRATIONS);  // the outbox tables are not in the core fixture
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });

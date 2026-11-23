@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OPR.0.5.5.5 (05-handover-sources-real) — fork/rebuild handover sources EXECUTE
 // the plan they print. The v0 B3 refusal (`source_not_supported`) is replaced by
@@ -61,7 +62,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     discoveryRepo = new SqliteDiscoveryRepository(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     hasSession = vi.fn(async () => true);
     createSession = vi.fn(async () => ({ ok: true }));
     listPanes = vi.fn(async () => [{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]);
@@ -314,7 +315,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       rigRepo = new RigRepository(db);
       sessionRegistry = new SessionRegistry(db);
       discoveryRepo = new SqliteDiscoveryRepository(db);
-      eventBus = new EventBus(db);
+      eventBus = new EventBus(db, new SqliteRigEventLog(db));
       service = newService();
     }
   });
@@ -339,7 +340,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       rigRepo = new RigRepository(db);
       sessionRegistry = new SessionRegistry(db);
       discoveryRepo = new SqliteDiscoveryRepository(db);
-      eventBus = new EventBus(db);
+      eventBus = new EventBus(db, new SqliteRigEventLog(db));
       service = newService();
     }
   });

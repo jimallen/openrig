@@ -34,6 +34,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -54,7 +55,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
   function run(adapter: RuntimeAdapter, isRestore: boolean, resumeToken?: string) {
     db = createFullTestDb();
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: adapter.runtime });
@@ -231,7 +232,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const tmuxCalls: string[] = [];
     const tmux = new Proxy({}, { get: (_t, name) => async () => { tmuxCalls.push(String(name)); return { ok: true }; } }) as TmuxAdapter;
     const service = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db), tmuxAdapter: tmux,
+      db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       runtimeAdapters: { pda: withholding(), codex: { runtime: "codex" } as unknown as RuntimeAdapter }, sleep: async () => {},
     });
     const rig = rigRepo.createRig("seat-rig");

@@ -21,6 +21,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OF-278. An unanswered AskUserQuestion takes its "(Recommended)" answer after the rig's wait; every answer taken is logged and told;
 // a question with no safe answer is held. Dates are far from the wall clock on purpose.
@@ -111,7 +112,7 @@ describe("SeatQuestionService", () => {
     const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
-    activity = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
+    activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
   });
   afterEach(() => db.close());
 
@@ -494,7 +495,7 @@ describe("the note to the human, over the real queue", () => {
     db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);   // every migration: the summary column is one the test helper's subset lacks
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-    queue = new QueueRepository(db, new EventBus(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
   });
   afterEach(() => db.close());
   const note = { qitemId: mintQitemId("qa-0123456789abcdef"), seat: "dev-impl@qrig", summary: "dev-impl@qrig: unanswered question took its recommended answer", body: "dev-impl@qrig asked a question ..." };

@@ -14,6 +14,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const PARALLEL_SPEC = `workflow:
   id: route-parallel
@@ -40,7 +41,7 @@ describe("S06 lifecycle HTTP surface", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queue = new QueueRepository(db, bus, { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db));

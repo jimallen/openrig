@@ -12,6 +12,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const token = "00000000-0000-4000-8000-000000000197";
 const startedAt = "Thu Oct  1 11:00:00 2026";
@@ -44,7 +45,7 @@ const shimChild: Record<string, string> = {
 it.each(modes)("selector and ordinary transport: %s", async (mode) => {
   const db = createFullTestDb();
   try {
-    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db);
+    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("native-test"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@native-test", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");

@@ -29,6 +29,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { parseSessionName } from "../src/domain/session-name.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const PROJECTION_HEADER =
   "# GENERATED FILE — DO NOT EDIT.\n" +
@@ -66,7 +67,7 @@ describe("public human registry -> queue admission journey", () => {
 
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const registry = () => loadHumanRegistry(home);
     const validateRig = (sessionRef: string): boolean => {
       const parsed = parseSessionName(sessionRef);

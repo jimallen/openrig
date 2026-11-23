@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /** The real client to the private core, except that the core cannot be reached for a kill while `failKill` is set. */
 class KillFailingClient extends HcClient {
@@ -48,7 +49,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       expect(await hc.createSession(sessionName, temp)).toEqual({ ok: true });
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("kill-fixture");
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));

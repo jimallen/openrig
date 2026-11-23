@@ -18,6 +18,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -57,7 +58,7 @@ describe("Reconciler", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => {

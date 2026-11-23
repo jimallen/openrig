@@ -37,6 +37,7 @@ import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -138,7 +139,7 @@ describe("launch flag: the inbox setting merged into the ONE --settings (criteri
 
 describe("routes: /api/activity/native-endpoint and /native-ack", () => {
   function app(d: Database.Database, inbox: ClaudeNativeInbox) {
-    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d) });
+    const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
     const a = new Hono();
     a.use("*", async (c, next) => {
       c.set("agentActivityStore" as never, store as never);
@@ -300,7 +301,7 @@ describe("send route: a native send keeps its one row", () => {
 describe("wake drain: a native wake is left to the ack or the sweeper", () => {
   it("native-pending rows stay sending, native / native_written; the nudge result says so", async () => {
     const d = db(); const outbox = new OutboxHandler(d);
-    const repo = new QueueRepository(d, new EventBus(d), { validateRig: () => true });
+    const repo = new QueueRepository(d, new EventBus(d, new SqliteRigEventLog(d)), { validateRig: () => true });
     repo.attachOutbox(outbox);
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig1", destinationSession: "driver@rig1", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig1", toSession: SEAT, body: "y" });

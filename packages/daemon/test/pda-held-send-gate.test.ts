@@ -26,6 +26,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-pda@my-rig";
 const PANE = ["[pda-runner] pda unreachable; retrying", "> "].join("\n");
@@ -36,7 +37,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
   let eventBus: EventBus; let store: AgentActivityStore; let nodeId: string;
   beforeEach(() => {
     db = createFullTestDb(); rigRepo = new RigRepository(db); sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db); store = new AgentActivityStore({ db, eventBus, now: () => NOW });
+    eventBus = new EventBus(db, new SqliteRigEventLog(db)); store = new AgentActivityStore({ db, eventBus, now: () => NOW });
     const rigId = rigRepo.createRig("my-rig").id;
     const node = rigRepo.addNode(rigId, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });
     nodeId = node.id;

@@ -21,6 +21,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -38,7 +39,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),

@@ -23,6 +23,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const T = "0199c0de-0000-7000-8000-00000000d1e1";
 const OTHER = "0199c0de-0000-7000-8000-00000000d1e2";
@@ -300,7 +301,7 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
   function captured(seed: (w: ReturnType<typeof world>) => void) {
     const w = world();
     seed(w);
-    const capture = new SnapshotCapture({ db: w.db, rigRepo: w.rigs, sessionRegistry: w.reg, eventBus: new EventBus(w.db),
+    const capture = new SnapshotCapture({ db: w.db, rigRepo: w.rigs, sessionRegistry: w.reg, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)),
       snapshotRepo: new SqliteSnapshotRepository(w.db), checkpointStore: new SqliteCheckpointStore(w.db) });
     return { w, data: capture.captureSnapshot(w.one.id, "manual").data };
   }

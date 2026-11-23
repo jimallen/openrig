@@ -13,6 +13,7 @@ import { buildOutboundMessage } from "../src/domain/gateway/slack/message.js";
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-owner", class: "human" as const,
   displayName: "Owner", address: "human-owner@external", connectorBindings: [], prefs: {} }] };
@@ -26,7 +27,7 @@ describe("Slack sweep selection", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-selection-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
     serial = 0;
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -98,7 +99,7 @@ describe("Slack sweep selection", () => {
     for (const table of ["queue_transitions", "queue_transitions_archive"]) {
       db.exec(`ALTER TABLE ${table} DROP COLUMN owner_notification_level; ALTER TABLE ${table} DROP COLUMN owner_notification_kind`);
     }
-    repo = new QueueRepository(db, new EventBus(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
     expect(await ports().listHumanAlerts({})).toEqual([]);
   });
 

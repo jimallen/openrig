@@ -37,6 +37,7 @@ import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { Hono } from "hono";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -61,7 +62,7 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
     queueTransitionsSchema, outboxEntriesSchema, queueTransitionsArchiveSchema,
     ownerNotificationLevelsSchema,
   ]);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const sends: Array<{ session: string; text: string }> = [];
   const repo = new QueueRepository(db, bus, {
     transport: {

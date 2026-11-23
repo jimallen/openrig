@@ -28,6 +28,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const sweepMod = () => import("../src/domain/queue-stuck-sweep.js");
 
@@ -39,7 +40,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, { validateRig: () => true });
   });
   afterEach(() => {
@@ -273,7 +274,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
     const sent: string[] = [];
-    repo = new QueueRepository(db, new EventBus(db), {
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
       transport: { send: async (destination) => { sent.push(destination); return { ok: true, verified: true }; } },
@@ -313,7 +314,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // A real topology (so the repository's empty-topology shortcut is off) and an empty human registry.
       db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-      repo = new QueueRepository(db, new EventBus(db), {
+      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
         transport: { send: async () => ({ ok: true, verified: true }) },
@@ -342,7 +343,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
       const registered: HumanFragment = { entityId: "human", class: "human", displayName: "Registered", address: "human@external",
         connectorBindings: [{ kind: "slack", connectorRef: "slack-main", secretsRef: "vault:slack-main", role: "primary" }], prefs: { deliveryClass: "A" } };
-      repo = new QueueRepository(db, new EventBus(db), {
+      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [registered] }),
         transport: { send: async () => ({ ok: true, verified: true }) },
@@ -355,7 +356,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // And a real pane bound to human@kernel.
       db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES ('sess-h', 'fixture-node', 'human@kernel')").run();
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session) VALUES ('binding-h', 'fixture-node', 'tmux', 'human@kernel')").run();
-      repo = new QueueRepository(db, new EventBus(db), {
+      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
         transport: { send: async () => ({ ok: true, verified: true }) },
@@ -968,7 +969,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -1466,7 +1467,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), {
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true as const, entities: [OWNER, ALPHA, BETA, PLAIN] }),
       transport: { send: async () => ({ ok: true, verified: true }) },

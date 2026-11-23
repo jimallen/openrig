@@ -30,6 +30,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -48,7 +49,7 @@ function seat(runtime: string) {
   const rig = repo.createRig("eztrack");
   const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
+  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
   const fire = (hookEvent: string, subtype: string | null, ms: number, toolCallId?: string) =>
     store.recordHookEvent({ sessionName: SEAT, runtime, hookEvent, subtype, occurredAt: new Date(T0 + ms).toISOString(), ...(toolCallId ? { toolCallId } : {}) } as never);
   /** What the real relay would post for a Claude hook payload, its clock reading `ms`: the async relay stamps the time it runs. */
@@ -314,7 +315,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("eztrack");
     const node = rigRepo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");

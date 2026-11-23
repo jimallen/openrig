@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -38,7 +39,7 @@ function seat() {
   const rig = repo.createRig("window");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
+  const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
   const hook = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code" }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();

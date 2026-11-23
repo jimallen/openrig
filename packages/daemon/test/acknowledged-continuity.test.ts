@@ -17,11 +17,12 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(db), registry = new SessionRegistry(db), bus = new EventBus(db);
+  const repo = new RigRepository(db), registry = new SessionRegistry(db), bus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = repo.createRig('attention-specimen');
   const node = repo.addNode(rig.id, mintLogicalId('worker'), {role:'worker',runtime:'claude-code'});
   const name = 'worker@attention-specimen';

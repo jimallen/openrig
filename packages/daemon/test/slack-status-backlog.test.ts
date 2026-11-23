@@ -18,6 +18,7 @@ import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsyst
 import { noSlackHttp } from "./helpers/no-slack-http.js";
 import { DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type WireStatus = Record<string, unknown> & { deadLetterBacklog?: number | null; deadLetterBacklogState?: string; deadLetterBacklogReason?: string };
 
@@ -43,7 +44,7 @@ describe("slack status: durable inbound dead-letter backlog", () => {
   const writeBacklog = (entries: number) => writeRecords("slack-inbound-deadletter.jsonl", entries);
   const writeActionBacklog = (entries: number) => writeRecords("slack-inbound-action-deadletter.jsonl", entries);
   const build = () => {
-    const repo = new QueueRepository(db, new EventBus(db));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
     return buildSlackGatewayWire({ credentialFiles: TMP_CREDENTIAL_FILES, home, queueRepo: repo, transport: noSlackHttp });
   };
 

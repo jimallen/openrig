@@ -24,6 +24,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
@@ -109,7 +110,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     deliver = false;
     preparation = [];
     activity = new AgentActivityStore({
-      db, eventBus: new EventBus(db), now: () => new Date(clock),
+      db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
       resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
     });
     tmux = {

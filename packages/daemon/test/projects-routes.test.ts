@@ -17,6 +17,7 @@ import { StreamStore } from "../src/domain/stream-store.js";
 import { projectsRoutes } from "../src/routes/projects.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -56,7 +57,7 @@ describe("projects routes (PL-004 Phase B)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
     streamStore = new StreamStore(db, bus);

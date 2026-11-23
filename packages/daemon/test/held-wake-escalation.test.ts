@@ -22,13 +22,14 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(runtime = "claude-code") {
   const db = createFullTestDb(); databases.push(db);
-  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), bus = new EventBus(db);
+  const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), bus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, mintLogicalId("worker.a"), { role: "worker", runtime });
   const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessionRegistry, session.id, "running"); sessionRegistry.updateBinding(node.id, { tmuxSession: name });

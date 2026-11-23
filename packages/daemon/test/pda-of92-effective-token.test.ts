@@ -37,6 +37,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -79,7 +80,7 @@ function operatorSets(sessionName: string, token: string) {
   hono.use("*", async (c, next) => {
     c.set("sessionRegistry" as never, sessions);
     c.set("rigRepo" as never, repo);
-    c.set("eventBus" as never, new EventBus(db));
+    c.set("eventBus" as never, new EventBus(db, new SqliteRigEventLog(db)));
     c.set("terminalBearerToken" as never, "term-token" as never);
     await next();
   });
@@ -245,7 +246,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     hono.use("*", async (c, next) => {
       c.set("sessionRegistry" as never, sessions);
       c.set("rigRepo" as never, repo);
-      c.set("eventBus" as never, new EventBus(db));
+      c.set("eventBus" as never, new EventBus(db, new SqliteRigEventLog(db)));
       c.set("runtimeAdapters" as never, { pda: new PdaRuntimeAdapter({ ...(pdaDeps()) }) });
       c.set("terminalBearerToken" as never, "term-token" as never);
       await next();

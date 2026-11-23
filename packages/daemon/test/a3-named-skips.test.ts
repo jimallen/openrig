@@ -29,6 +29,7 @@ import { cleanupFixtures, fixture, stamp } from "./rsi-a2b-fixture.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -42,7 +43,7 @@ describe("audit browse scope filters", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     qitemId = (await repo.create({ sourceSession: A, destinationSession: B, body: "audited", nudge: false })).qitemId;
     log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     browse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
@@ -147,7 +148,7 @@ describe("queue list --tag", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
@@ -251,7 +252,7 @@ describe("stream list hintTag", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    stream = new StreamStore(db, new EventBus(db));
+    stream = new StreamStore(db, new EventBus(db, new SqliteRigEventLog(db)));
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
@@ -417,7 +418,7 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     migrate(db, ALL_MIGRATIONS);
     resetNamedRowThrottle();
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachOutbox(outbox);
     sent = [];
     const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };

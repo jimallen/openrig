@@ -11,6 +11,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const GRAPH = `workflow:
   id: dependency-exception
@@ -43,7 +44,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
-    const bus = new EventBus(db); sent = [];
+    const bus = new EventBus(db, new SqliteRigEventLog(db)); sent = [];
     queue = new QueueRepository(db, bus, { validateRig: () => true, transport: {
       send: async (_target, body) => { sent.push(body); return { ok: false, reason: "controlled terminal is stopped" }; },
     } });

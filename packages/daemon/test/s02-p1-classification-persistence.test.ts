@@ -26,6 +26,7 @@ import {
   DEFAULT_IN_FLIGHT_TIMEOUT_MS,
 } from "../src/domain/classification-attempts.js";
 import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /**
  * 0.6.0 S02 P1 — classification persistence and lease correctness.
@@ -73,7 +74,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     clock = Date.parse("2026-09-26T20:00:00.000Z");
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, projectClassificationsSchema, classifierLeasesSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     stream = new StreamStore(db, bus);
     leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, now });
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now });
@@ -504,7 +505,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     upgraded.close();
     const reopened = createDb(file);
     migrate(reopened, ALL_MIGRATIONS); // idempotent second pass
-    const bus = new EventBus(reopened);
+    const bus = new EventBus(reopened, new SqliteRigEventLog(reopened));
     const leases = new ClassifierLeaseManager(leasesOn(reopened, bus), bus);
     const classifier = new ProjectClassifier(classificationsOn(reopened, bus), bus, leases);
     const old = classifier.getByStreamItemId("old-1")!;
@@ -529,7 +530,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     const open = () => {
       const db = createDb(file);
       migrate(db, ALL_MIGRATIONS);
-      const bus = new EventBus(db);
+      const bus = new EventBus(db, new SqliteRigEventLog(db));
       const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 60 * 60_000, now });
       return { db, bus, leases, ledger: new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now }), classifier: new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now }) };
     };

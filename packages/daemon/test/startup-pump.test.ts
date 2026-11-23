@@ -28,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -109,7 +110,7 @@ describe("startup text through the pump", () => {
   afterEach(() => { pump.stop(); db.close(); });
 
   const orchestrator = (waitMs = 300) => new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-    db, sessionRegistry: sessions, eventBus: new EventBus(db), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
+    db, sessionRegistry: sessions, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
     readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
   });
 

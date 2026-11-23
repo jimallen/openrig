@@ -37,6 +37,7 @@ import { addHostEntry as cliAddHostEntry } from "../../cli/src/host-registry.js"
 import type { HumanFragment, LoadResult } from "../src/domain/gateway/human-registry.js";
 import { hostsRoutes } from "../src/routes/hosts.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const BEARER = "test-bearer-token-fixture";
 
@@ -115,7 +116,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     process.env["OPENRIG_HOME"] = home;
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     app = buildApp(repo, BEARER);
   });
   afterEach(() => {
@@ -200,7 +201,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
     // The REAL gate composition (startup.ts shape): human seats pass
     // before parse — pairing's approval item rides it.
-    repo = new QueueRepository(db, new EventBus(db), {
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
       validateRig: (ref) => {
         if (isHumanSeatSessionRef(ref)) return true;
         return parseSessionName(ref).kind === "canonical";
@@ -405,7 +406,7 @@ describe("local pair-client seam — POST /pair + GET /pair/:id (the browser's w
     process.env["OPENRIG_HOME"] = home;
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    app = buildApp(new QueueRepository(db, new EventBus(db), { validateRig: () => true }), BEARER);
+    app = buildApp(new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true }), BEARER);
 
     targetState = { status: "pending" };
     targetRequests = 0;

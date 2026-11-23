@@ -33,6 +33,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -52,7 +53,7 @@ function fixture(runtime = "codex", file = ":memory:") {
   const registry = new SessionRegistry(db); const session = registry.registerSession(node.id, mintSessionName("dev-owner@permissions"));
   forceSessionStatus(registry, session.id, "running");
   registry.updateResumeToken(session.id, "native-id", "retained-history", "hook");
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const tmux = new Proxy({}, { get: (_, key) => key === "deliveryGuard" ? undefined : () => { throw new Error("No lifecycle effect permitted"); } }) as TmuxAdapter;
   const service = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry: registry, eventBus,
     tmuxAdapter: tmux,

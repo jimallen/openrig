@@ -25,6 +25,7 @@ import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-g
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const KERNEL = (command: string) => `version: "0.2"
 name: kernel
@@ -73,7 +74,7 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     alive = new Set();
     sent = [];
     tmux = {

@@ -9,6 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const OLD = "2026-01-01T00:00:00.000Z";
 const NOW = "2026-09-11T00:00:00.000Z";
@@ -54,7 +55,7 @@ describe("archived audit identity — real migration, writer and history readers
     const db = database();
     const log = seed(db, "archived");
     seed(db, "child", "handed-off", "archived");
-    const repo = new QueueRepository(db, new EventBus(db));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
     const before = repo.listTransitions(mintQitemId("archived"));
     const actorBefore = log.listForActor("owner@rig-a");
     const recentBefore = log.listRecent({ kind: "rig", rig: "rig-a" });

@@ -24,6 +24,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const BANNER = [
   " long output above",
@@ -389,7 +390,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     try {
       const { sessionName } = seedCodexSeat(db);
       const store = new AgentActivityStore({
-        db, eventBus: new EventBus(db), now: () => NOW,
+        db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
         resolveOccupantGeneration: () => "current-generation",
       });
       const recorded = store.recordHookEvent({
@@ -453,7 +454,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       try {
         const { sessionName } = seedCodexSeat(db);
         const store = new AgentActivityStore({
-          db, eventBus: new EventBus(db), now: () => NOW,
+          db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
           resolveOccupantGeneration: () => "current-generation",
         });
         expect(store.recordHookEvent({
@@ -509,7 +510,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const { sessionName } = seedCodexSeat(db);
       let clock = NOW;
       const store = new AgentActivityStore({
-        db, eventBus: new EventBus(db), now: () => clock,
+        db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => clock,
         resolveOccupantGeneration: () => "current-generation",
       });
       const capturePaneContent = vi.fn(async () => BANNER);
@@ -547,7 +548,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     try {
       const { sessionName } = seedCodexSeat(db);
       let clock = NOW;
-      const deps = { db, eventBus: new EventBus(db), now: () => clock, resolveOccupantGeneration: () => "current-generation" };
+      const deps = { db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => clock, resolveOccupantGeneration: () => "current-generation" };
       const store = new AgentActivityStore(deps);
       const capturePaneContent = vi.fn(async () => BANNER);
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
@@ -592,7 +593,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const { sessionName } = seedCodexSeat(db);
       let clock = NOW;
       let generation = "current-generation";
-      const deps = { db, eventBus: new EventBus(db), now: () => clock, resolveOccupantGeneration: () => generation };
+      const deps = { db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => clock, resolveOccupantGeneration: () => generation };
       const store = new AgentActivityStore(deps);
       const capturePaneContent = vi.fn(async (): Promise<string | null> => BANNER);
       const structuralActivity = new SeatStructuralActivityService({ capturePaneContent }, () => clock);
@@ -667,7 +668,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     try {
       const { sessionName } = seedCodexSeat(db);
       const store = new AgentActivityStore({
-        db, eventBus: new EventBus(db), now: () => NOW,
+        db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW,
         resolveOccupantGeneration: () => "current-generation",
       });
       const recorded = store.recordHookEvent({

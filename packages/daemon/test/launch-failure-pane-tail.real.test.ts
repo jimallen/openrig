@@ -22,6 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -84,7 +85,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
       checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
     };
     const orch = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db: database, sessionRegistry, eventBus: new EventBus(database), tmuxAdapter,
+      db: database, sessionRegistry, eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
       sleep: async () => {}, listProcesses: async () => [],
     });
     const result = await orch.startNode({

@@ -18,6 +18,7 @@ import { stripAnsi } from "../src/theme.js";
 import { localClock, localPostureLine, type PostureLinePart } from "../src/time.js";
 import { deriveSeatPosture, formatPostureTime, withTerminalStatus } from "../../daemon/src/domain/seat-posture.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -35,7 +36,7 @@ const SLOT_START: PostureLinePart = { instant: "toolStartedAt" };
 
 function fixture(seatPosture: Posture | undefined) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db));
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());

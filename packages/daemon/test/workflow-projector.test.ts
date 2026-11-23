@@ -20,6 +20,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SPEC = `workflow:
   id: pd-three-step
@@ -116,7 +117,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       workflowInstancesSchema,
       workflowStepTrailsSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     // Seed a rig + node so QueueRepository.validateRig accepts the targets.
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });

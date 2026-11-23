@@ -27,6 +27,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -61,7 +62,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     });
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
     const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-    const store = new AgentActivityStore({ db: handle, eventBus: new EventBus(handle) });
+    const store = new AgentActivityStore({ db: handle, eventBus: new EventBus(handle, new SqliteRigEventLog(handle)) });
     const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: hookAt, generation }).ok).toBe(true);
     handle.close();

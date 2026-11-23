@@ -27,6 +27,7 @@ import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workf
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OPR.0.4.6.FAC1 commit 3 — the capability resolver (AC-2 core; BR-1/2/
 // 3/5; ARCH Q1/Q2/Q3/Q5; GUARD B1-B4). Two layers here:
@@ -245,7 +246,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
       workflowResumeSchema,
       workflowInstanceBoundRigSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.

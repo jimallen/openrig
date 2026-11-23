@@ -29,6 +29,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function tmuxWithPane(getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(async () => ({ ok: true as const }));
@@ -309,7 +310,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
       claudeProcesses(`--resume ${identity === "matching" ? nativeToken : "other"}`).map(row =>
         identity === "different-runtime" && row.pid === 1205
           ? { ...row, executableName: "codex", command: "codex resume other" } : row)));
-    const repo = new QueueRepository(db, new EventBus(db), {
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
       transport, loadHumanRegistry: () => ({ ok: true, entities: [] }),
     });
     repo.attachOutbox(new OutboxHandler(db));

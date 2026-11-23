@@ -11,6 +11,7 @@ import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.j
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler, isDue } from "../src/domain/watchdog-scheduler.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("WatchdogScheduler (PL-004 Phase C)", () => {
   let db: Database.Database;
@@ -22,7 +23,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     deliveries = [];

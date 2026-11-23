@@ -29,6 +29,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0);
@@ -51,7 +52,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
-    store = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(NOW) });
+    store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW) });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -76,7 +77,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi: new PiRuntimeAdapter(deps), omp: new OmpRuntimeAdapter(deps), ...over.extra };
     const transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmux,
-      agentActivityStore: over.store ?? store, eventBus: new EventBus(db), waitForIdlePollMs: 1,
+      agentActivityStore: over.store ?? store, eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { transport, sendText, sendMessage: sendText };
@@ -151,7 +152,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   });
 
   it("an attention reported by a prior occupant (generation mismatch) is not the seat's: no advisory", async () => {
-    const live = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(NOW),
+    const live = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW),
       resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true });
     sidecar(false);
     expect(live.recordHookEvent({ sessionName: SEAT, runtime: "omp", hookEvent: "Notification", subtype: "runtime_error", occurredAt: iso(NOW - 1000), generation: "gen-old" }).ok).toBe(true);

@@ -30,6 +30,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const POD_SPEC = `version: "0.2"
 name: team
@@ -96,7 +97,7 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = {
       createSession: vi.fn(async () => ({ ok: true as const })),
       killSession: vi.fn(async () => ({ ok: true as const })),

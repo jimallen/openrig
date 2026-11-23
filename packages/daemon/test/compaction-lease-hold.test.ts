@@ -29,6 +29,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
@@ -70,7 +71,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     sends = [];
     guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     activity = new AgentActivityStore({
-      db, eventBus: new EventBus(db), now: () => new Date(clock),
+      db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
       resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
     });
     const tmux = {

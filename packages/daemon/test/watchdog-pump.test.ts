@@ -18,6 +18,7 @@ import { WatchdogPolicyEngine, type DeliveryOutcome } from "../src/domain/watchd
 import { writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const dbs: Database.Database[] = [];
 const dirs: string[] = [];
@@ -137,7 +138,7 @@ describe("the engine with a wake the pump carries", () => {
     const seen: { thresholdBeforeDeliver?: string | null } = {};
     const job = repo.register({ policy: "context-usage-threshold", specYaml: JSON.stringify({ policy: "context-usage-threshold", target: { session: SEAT }, message: "too big" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1", watchedFilePath: transcript, thresholdBytes: 1024 });
     const engine = new WatchdogPolicyEngine({
-      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(f.db),
+      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)),
       deliver: async () => { seen.thresholdBeforeDeliver = repo.getByIdOrThrow(job.jobId).lastFiredGeneration ?? null; return answer(); },
       resolveTargetGeneration: () => "gen-1",
       pumpCarries: () => carried,
@@ -172,7 +173,7 @@ describe("a condition's receipt", () => {
     const job = repo.register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: SEAT }, message: "stand by" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1" });
     const ids: string[] = [];
     const engine = new WatchdogPolicyEngine({
-      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(f.db), pumpCarries: () => true,
+      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), pumpCarries: () => true,
       deliver: async (_request, source) => {
         const id = `guard-watchdog-${source.occurrenceId}`;
         ids.push(id);

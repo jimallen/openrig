@@ -37,6 +37,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-pi@my-rig";
 // A reply ending in a question: the pane classifier reads it as a permission prompt.
@@ -135,7 +136,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi, omp };
     const transport = new SessionTransport({ host: fixedHostEnvironment(),
       db, rigRepo: new RigRepository(db), sessionRegistry: new SessionRegistry(db), tmuxAdapter: tmux,
-      agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db) }), eventBus: new EventBus(db), waitForIdlePollMs: 1,
+      agentActivityStore: new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { pi, omp, map, transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, tmux };

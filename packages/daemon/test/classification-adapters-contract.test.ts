@@ -15,6 +15,7 @@ import { SqliteClassifierOccupants } from "../src/adapters/sqlite-classifier-occ
 import type { BeginFacts, FinishFacts, NewClassificationAttempt, RecordFacts } from "../src/domain/classification-ports.js";
 import type { ProjectClassification } from "../src/domain/project-classifier.js";
 import type { RigEvent } from "../src/domain/types.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const AT = "2026-11-23T10:00:00.000Z";
 const ID = { streamItemId: "item-1", classifierVersion: "c1", taxonomyVersion: "t1", evidenceEpoch: "0" };
@@ -39,7 +40,7 @@ describe("classification adapters (real SQLite)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     leases = new SqliteClassifierLeases(db, bus);
     attempts = new SqliteClassificationAttempts(db, leases);
     classifications = new SqliteProjectClassifications(db, bus, leases, attempts);

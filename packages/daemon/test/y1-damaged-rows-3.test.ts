@@ -46,6 +46,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOT_JSON = "{not json";
 
@@ -65,7 +66,7 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     calls = [];
     lines = [];
   });
@@ -261,7 +262,7 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
 
   it("a second sweep over an occurrence whose exception item has damaged tags creates nothing", async () => {
     db = memoryDb();
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
@@ -308,7 +309,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
   let events: EventBus;
   beforeEach(() => {
     db = memoryDb();
-    events = new EventBus(db);
+    events = new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 
@@ -388,7 +389,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
     lines = [];
   });
@@ -529,7 +530,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
   describe("queue-transition-log.ts: the RECENT list", () => {
     let repo: QueueRepository;
     beforeEach(() => {
-      repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     });
     let nextTransitionId = 1;
     function blockedItem(id: string, tagsText: string): void {

@@ -16,6 +16,7 @@ import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.j
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const PARALLEL_SPEC = `workflow:
   id: lifecycle-parallel
@@ -142,7 +143,7 @@ describe("S06 lifecycle productization", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     sentNudges = [];
     queueRepo = new QueueRepository(db, bus, {
@@ -248,7 +249,7 @@ describe("S06 lifecycle productization", () => {
     expect([left.replayed, right.replayed].sort()).toEqual([false, true]);
     const before = mutationCounts();
 
-    const restarted = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: new EventBus(db), queueRepo });
+    const restarted = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo });
     const replay = await restarted.instantiate(input);
     expect(replay.replayed).toBe(true);
     expect(replay.instance.instanceId).toBe(left.instance.instanceId);

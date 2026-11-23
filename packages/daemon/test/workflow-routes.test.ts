@@ -31,6 +31,7 @@ import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow
 import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_json.js";
 import { workflowResumeSchema } from "../src/db/migrations/051_workflow_resume.js";
 import { workflowInstanceBoundRigSchema } from "../src/db/migrations/052_workflow_instance_bound_rig.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SPEC = `workflow:
   id: routes-fixture
@@ -86,7 +87,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
       queueItemsSchema, queueTransitionsSchema,
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
@@ -396,7 +397,7 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus2 = new EventBus(db2);
+    const bus2 = new EventBus(db2, new SqliteRigEventLog(db2));
     db2.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo2 = new QueueRepository(db2, bus2, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
@@ -483,7 +484,7 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus3 = new EventBus(db3);
+    const bus3 = new EventBus(db3, new SqliteRigEventLog(db3));
     db3.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo3 = new QueueRepository(db3, bus3, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
@@ -572,7 +573,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
       workflowInstancesSchema,
       workflowStepTrailsSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
@@ -711,7 +712,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
       workflowInstanceVersionSchema, workflowSpecJsonSchema, workflowResumeSchema,
       workflowInstanceBoundRigSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.

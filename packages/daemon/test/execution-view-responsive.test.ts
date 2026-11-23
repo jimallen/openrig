@@ -9,6 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { migrate } from "../src/db/migrate.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 it("serves health and SQL views while the real execution route waits for Git", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "execution-responsive-"));
@@ -35,7 +36,7 @@ it("serves health and SQL views while the real execution route waits for Git", a
       "done", "normal", "light", JSON.stringify(["mission:trial", "slice:ONE", `candidate:${candidate}`]),
       `worktree_path=${repo}\n`,
     );
-    const projector = new ViewProjector(db, new EventBus(db));
+    const projector = new ViewProjector(db, new EventBus(db, new SqliteRigEventLog(db)));
     projector.setExecutionDeps({ db, slicesRoot: () => missions, rigsRoot: () => path.join(root, "no-rigs"),
       buildInfo: { semver: null, commit: candidate, dirty: null, builtAt: null } });
     const { app } = createTestApp(db, { appDeps: { viewProjector: projector } });

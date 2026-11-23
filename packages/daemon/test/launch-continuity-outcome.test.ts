@@ -21,6 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
@@ -63,7 +64,7 @@ function forkedThenEnded() {
   const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   forceSessionStatus(registry, next.id, "running");
   const orchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(),
-    guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: new EventBus(db),
+    guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     tmuxAdapter: tmuxStub({
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),

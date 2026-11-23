@@ -20,6 +20,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { InboxHandler, InboxHandlerError } from "../src/domain/inbox-handler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
   let db: Database.Database;
@@ -38,7 +39,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     captured = [];
     bus.subscribe((event) => captured.push(event));
   });
@@ -187,7 +188,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     // the full schema has the era-stamp column (migration 067); the writer takes its column branch
     const full = createDb();
     migrate(full, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, i3IdentityProvenanceSchema]);
-    const fullBus = new EventBus(full);
+    const fullBus = new EventBus(full, new SqliteRigEventLog(full));
     const inbox = new InboxHandler(full, fullBus, new QueueRepository(full, fullBus));
     const db = full;
     const a = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "first", identityProvenance: "transport:v1" });

@@ -28,6 +28,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { leasesOn } from "./helpers/classification-stores.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 const captured = vi.hoisted(() => ({ deps: null as null | { resolveOversightSeat(): string | null } }));
@@ -180,7 +181,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     duringGap = () => {};
     const rigRepo = new RigRepository(db);
     registry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     manager = new ClassifierLeaseManager(leasesOn(db, eventBus), eventBus);
     manager.attachIsAlive((session) => isSessionNameRunning(db, session)); // the wire startup.ts makes (pinned above)
     const rig = rigRepo.createRig("alpha");

@@ -25,6 +25,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev.impl";
 const ADOPTED = "dev-adopted@team";
@@ -50,7 +51,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
   }
   /** `rig down`, then the restore `rig up --existing` runs (routes/up.ts selection). */
   async function downThenUp(rigId: string) {
-    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(mintRigId(rigId));
+    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(rigId));
     const afterDown = new Map((h.db.prepare("SELECT id, status, intentionally_stopped AS stopped FROM sessions").all() as Array<{ id: string; status: string; stopped: number }>).map((r) => [r.id, { status: r.status, stopped: r.stopped }]));
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
@@ -122,7 +123,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     h.db.prepare("UPDATE sessions SET origin = 'claimed', status = 'detached' WHERE id = ?").run(adopted.id); // as rig down leaves an adopted row
     await h.tmux.createSession(seat.sessionName); // the person's adopted session, still running
 
-    const eventBus = new EventBus(h.db);
+    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
@@ -148,7 +149,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     expect(node.status, JSON.stringify(node)).toBe("awaiting-decision");
     expect(node.error).toContain(`rig seat launch 'dev.impl@team' --fresh --reason "<why>"`);
 
-    const eventBus = new EventBus(h.db);
+    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux });
     const startupOrchestrator = new StartupOrchestrator({ host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: h.db, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, sleep: async () => undefined });
     const service = new SeatLifecycleService({

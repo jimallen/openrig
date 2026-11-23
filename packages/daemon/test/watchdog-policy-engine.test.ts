@@ -24,6 +24,7 @@ import {
 } from "../src/domain/watchdog-policy-engine.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import type { PolicyEvaluation } from "../src/domain/policies/types.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   let db: Database.Database;
@@ -52,7 +53,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     captured = [];
@@ -404,7 +405,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, watchdogJobsSchema, watchdogHistorySchema, occupantGenerationStampsSchema, watchdogTargetGenerationSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     deliveryCalls = [];
@@ -459,7 +460,7 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
   function makeHarness(opts: { deliver?: DeliveryFn; policyResult: () => Promise<PolicyEvaluation> }) {
     const db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const jobsRepo = new WatchdogJobsRepository(db);
     const log = new WatchdogHistoryLog(db);
     const captured: PersistedEvent[] = [];

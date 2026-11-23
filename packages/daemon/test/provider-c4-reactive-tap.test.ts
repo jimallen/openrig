@@ -12,6 +12,7 @@ import type { AgentActivity } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOW = "2026-08-04T12:00:00.000Z";
 const EVENT_AT = "2026-08-04T11:59:00.000Z";
@@ -76,7 +77,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   db.prepare("INSERT INTO bindings (id, node_id, tmux_session) VALUES (?, ?, ?)")
     .run("binding-1", "node-1", SESSION);
 
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const store = new AgentActivityStore({
     db,
     eventBus: bus,

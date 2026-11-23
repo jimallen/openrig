@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OPR.0.5.4.2 — one honest resolution path. The deterministic injected-exec
 // reproduction (diagnosis row 2b986f35) inverted into regression tests: the
@@ -262,7 +263,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => {

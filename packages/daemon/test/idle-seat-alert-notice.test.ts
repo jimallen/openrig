@@ -26,6 +26,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -43,7 +44,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   open.push({ db, stop: () => db.close() });
   const rigs = new RigRepository(db);
   const sessions = new SessionRegistry(db);
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const queue = new QueueRepository(db, eventBus, { validateRig: () => true });
   // As production wires it (startup.ts): the live occupant generation is the node's current tenure; a carried one is checked against the registry.
   const store = new AgentActivityStore({

@@ -26,6 +26,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -96,7 +97,7 @@ describe("handover packets through the pump", () => {
       launchHarness: async () => { launching(); return { ok: true as const, resumeToken: "tok", resumeType: "codex_id" }; }, checkReady: async () => ({ ready: true }),
     });
     const handovers = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo: new RigRepository(db), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db), tmuxAdapter: adapter,
+      db, rigRepo: new RigRepository(db), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: adapter,
       now: () => new Date("2026-04-24T18:30:00.000Z"), seatCwdFault: () => null, runtimeAdapters: { codex: runtime }, readinessTimeoutMs: 50, sleep: async () => {},
       contextUsageStore: { readSidecar: () => null } as never, resumeTokenCapturer: { captureCodexThreadId: async () => null } as never, packetWaitMs: waitMs,
     });

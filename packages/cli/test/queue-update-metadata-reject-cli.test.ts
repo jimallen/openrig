@@ -25,6 +25,7 @@ import { DaemonClient } from "../src/client.js";
 import { queueCommand } from "../src/commands/queue.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { must } from "./helpers/must.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 let db: Database.Database;
 let bus: EventBus;
@@ -48,7 +49,7 @@ function restoreAmbient(): void { for (const k of AMBIENT_KEYS) { if (savedEnv[k
 beforeAll(async () => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-  bus = new EventBus(db);
+  bus = new EventBus(db, new SqliteRigEventLog(db));
   repo = new QueueRepository(db, bus, { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("eventBus" as never, bus); c.set("queueRepo" as never, repo); await next(); });

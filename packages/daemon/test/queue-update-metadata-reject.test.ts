@@ -21,6 +21,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(bus: EventBus, queueRepo: QueueRepository): Hono {
   const app = new Hono();
@@ -38,7 +39,7 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, { validateRig: () => true });
     app = buildApp(bus, repo);
   });

@@ -20,6 +20,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
@@ -73,7 +74,7 @@ describe("OF-162: SessionRegistry resume proof", () => {
 describe("OF-162: a fresh launch with an unverified first message", () => {
   let db: Database.Database; let reg: SessionRegistry; let bus: EventBus; let seed: { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string };
   beforeEach(() => {
-    db = createFullTestDb(); reg = new SessionRegistry(db); bus = new EventBus(db);
+    db = createFullTestDb(); reg = new SessionRegistry(db); bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
     const node = repo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });

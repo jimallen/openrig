@@ -25,6 +25,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -100,7 +101,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
     questions = new SqliteSeatQuestionStore(db);
     // The daemon's own wiring (startup.ts): every recorded activity is offered to the question store.
-    const activity = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
+    const activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
     const service = new SeatQuestionService({
       store: questions, now: () => new Date(clock), sleep: async (ms) => { clock += ms; }, chunkMs: 1_000,
       resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),

@@ -260,6 +260,7 @@ import type { QitemId } from "./domain/qitem-id.js";
 import type { LogicalId } from "./domain/logical-id.js";
 import type { RigId } from "./domain/rig-id.js";
 import type { NodeId } from "./domain/node-id.js";
+import { SqliteRigEventLog } from "./adapters/sqlite-rig-event-log.js";
 
 interface DaemonOptions {
   dbPath?: string;
@@ -435,7 +436,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const streamStore = new StreamStore(db, eventBus);
   // Explicit source opt-in only. No sink I/O until a separate drain request.
   const shadow = configureShadowCapture(process.env.OPENRIG_SHADOW_CAPTURE);

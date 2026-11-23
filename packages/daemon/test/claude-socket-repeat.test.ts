@@ -29,6 +29,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-10T08:07:12.000Z");
@@ -64,7 +65,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     const gateDir = join(seatGateRoot(home), seatGateFolder(SEAT));
     mkdirSync(gateDir, { recursive: true });
     writeFileSync(join(gateDir, "gate.json"), JSON.stringify({ version: 1 }));
-    activity = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(now) });
+    activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ piRunner: piSeatRunner,

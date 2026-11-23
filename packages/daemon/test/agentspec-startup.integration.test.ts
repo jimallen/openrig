@@ -21,6 +21,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -73,7 +74,7 @@ describe("AgentSpec startup integration", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const tmux = mockTmux();
     // 1. Set up rig spec + agent spec on mock filesystem
     const rigRoot = "/project/rigs/my-rig";

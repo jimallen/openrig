@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.j
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 import { forceStartupStatus } from "../../daemon/test/helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -34,7 +35,7 @@ afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "login required"])("#273 full restore clear-attention composition: %s", async mode => {
   const db = createFullTestDb();
   try {
-    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db);
+    const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";

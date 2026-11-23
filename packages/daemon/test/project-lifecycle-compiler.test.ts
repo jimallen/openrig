@@ -11,6 +11,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { Hono } from "hono";
 import { workflowRoutes } from "../src/routes/workflow.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("project lifecycle compiler", () => {
   let root: string;
@@ -49,7 +50,7 @@ execution:
   function runtime() {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, bus, { validateRig: () => true });
     return { db, runtime: new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo: queue }) };
   }

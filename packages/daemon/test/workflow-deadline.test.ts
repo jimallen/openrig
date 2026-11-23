@@ -43,6 +43,7 @@ import {
   WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS,
 } from "../src/domain/workflow-deadline.js";
 import type { WorkflowInstance } from "../src/domain/workflow-types.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // ── pure-evaluator fixtures ──────────────────────────────────────────
 
@@ -246,7 +247,7 @@ describe("FR-2 named test: claimed → unclaimed → overdue (the arch third sta
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
@@ -365,7 +366,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal

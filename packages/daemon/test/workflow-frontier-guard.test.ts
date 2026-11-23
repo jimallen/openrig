@@ -22,6 +22,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { createWorkflowFrontierPredicate } from "../src/domain/workflow-frontier-guard.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /**
  * OPR.0.4.6.WF3 FR-6 — the frontier close-path guard (pm ruling:
@@ -79,7 +80,7 @@ describe("workflow frontier close-path guard (WF3 FR-6)", () => {
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
       workflowInstanceVersionSchema, workflowSpecJsonSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     // The PRODUCTION wiring shape: predicate INJECTED at construction
     // (startup.ts does exactly this).

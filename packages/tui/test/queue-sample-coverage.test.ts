@@ -13,13 +13,14 @@ import { renderScreen } from "../src/render.js";
 import { buildPulseModel } from "../src/pulse/pulse-model.js";
 import { pulseLaneTargets, renderPulseView } from "../src/pulse/render-pulse.js";
 import type { FleetSnapshot, ViewState } from "../src/types.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(rig = "selected", seat = "dev.worker") {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db));
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());

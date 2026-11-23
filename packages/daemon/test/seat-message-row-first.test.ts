@@ -24,6 +24,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -63,7 +64,7 @@ describe("a seat message's row", () => {
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db); atWrite = []; sendTextResult = { ok: true };
-    new EventBus(db);
+    new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 

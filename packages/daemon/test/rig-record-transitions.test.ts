@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -23,7 +24,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
   beforeEach(() => {
     db = createFullTestDb();
     order = [];
-    sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db) });
+    sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
     setup = createTestApp(db, { simulatorLifecycle: sim });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });

@@ -29,6 +29,7 @@ import type {
 } from "../src/domain/mission-control/notification-adapter-types.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
@@ -108,7 +109,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
       missionControlActionsSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     (bus as unknown as { db: Database.Database }).db = db;
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
   });

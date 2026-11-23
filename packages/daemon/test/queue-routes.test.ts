@@ -21,6 +21,7 @@ import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -63,7 +64,7 @@ describe("queue routes", () => {
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on the queue-spine stores (last: needs all 4 tables)
     ]);
     createWakeContractTable(db);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus);
     inbox = new InboxHandler(db, bus, queueRepo);
     outbox = new OutboxHandler(db);
@@ -1605,7 +1606,7 @@ describe("queue routes", () => {
         outboxEntriesSchema,
         i3IdentityProvenanceSchema, // P21 §4 era-stamp column (last: needs all 4 tables)
       ]);
-      strictBus = new EventBus(strictDb);
+      strictBus = new EventBus(strictDb, new SqliteRigEventLog(strictDb));
       strictRepo = new QueueRepository(strictDb, strictBus, {
         // Topology-backed validator stub: only `@known-rig` is recognized.
         validateRig: (s) => /^[^@]+@known-rig$/.test(s),

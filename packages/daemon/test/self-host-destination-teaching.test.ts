@@ -22,11 +22,12 @@ import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repos
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { parseSessionName, isHumanSeatSessionRef } from "../src/domain/session-name.js";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function setup(): { repo: QueueRepository; db: Database.Database } {
   const db = createDb();
   migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const rigRepo = new RigRepository(db);
   rigRepo.createRig("known-rig");
   // startup.ts:324-334 topologyValidateRig, verbatim, over the real rigRepo:

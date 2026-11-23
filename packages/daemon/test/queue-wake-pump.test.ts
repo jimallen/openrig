@@ -29,6 +29,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -57,7 +58,7 @@ describe("a wake on a seat the pump serves", () => {
     hopResult = { kind: "paused", reason: "seat_stopped" };
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("hr");
     for (const [logical, session] of [["dev", SEAT], ["plain", PLAIN], ["lead", LEAD]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
@@ -405,7 +406,7 @@ describe("a wake on a seat the pump serves", () => {
     });
 
     it("a queue with no pump attached reads no row", async () => {
-      const bare = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
       const { qitemId } = await baton();
       expect(bare.pumpedWake(mintQitemId(qitemId))).toBeNull();
     });

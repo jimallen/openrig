@@ -23,6 +23,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OPR.0.5.5.5 — end-to-end money proof for the two NEW executable handover
 // sources against a PRIVATE hc core (helpers/hc-scratch.ts: own HOME, HC_SESSION and
@@ -88,7 +89,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
       const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
+      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("fork-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
@@ -150,7 +151,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
       const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
+      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("rebuild-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
@@ -210,7 +211,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     const address = await seedPane(seat);
     const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-    const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
+    const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig(seat.split("@")[1]!);
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));

@@ -16,6 +16,7 @@ import { HealthDiagnosisService } from "../src/domain/health-diagnosis.js";
 import { healthAuthority, readHealthArtifact } from "../src/domain/health-context.js";
 import type { CeremonyProgressAssessment } from "../src/domain/health-projection.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
@@ -33,7 +34,7 @@ async function setup(count = 30) {
   const proof = join(slice, "proof", "outcome.md");
   writeFileSync(proof, "# Outcome proof\nThe public product journey works. Corrections belong to this same outcome.");
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const queue = new QueueRepository(db, new EventBus(db), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));

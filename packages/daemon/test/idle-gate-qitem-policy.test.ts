@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOW = new Date("2026-07-03T12:00:00.000Z");
 const FRESH = "2026-07-03T11:59:00.000Z"; // 1 min ago — within 5 min freshness
@@ -102,7 +103,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
   beforeEach(() => {
     db = createFullTestDb();
     migrate(db, [watchdogJobsSchema, watchdogHistorySchema, idleGateFiredConditionSchema]); // idempotent; adds watchdog tables
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     oracleState = null;
     seedSeat();
   });

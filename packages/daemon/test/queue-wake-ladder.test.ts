@@ -39,6 +39,7 @@ import {
 } from "../src/domain/queue-stuck-sweep.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const ladderMod = () => import("../src/domain/queue-wake-ladder.js");
 
@@ -57,7 +58,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     calls = [];
     outcomes = {};
     delete process.env.OPENRIG_WAKE_SUSPEND;

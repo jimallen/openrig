@@ -30,6 +30,7 @@ import { queueRoutes, crossHostProvenanceTags, CROSS_HOST_TAG } from "../src/rou
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -94,7 +95,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 
@@ -268,7 +269,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const receiverDb = createDb();
     migrate(receiverDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     try {
-      const receiver = makeApp({ db: receiverDb, bus: new EventBus(receiverDb) });
+      const receiver = makeApp({ db: receiverDb, bus: new EventBus(receiverDb, new SqliteRigEventLog(receiverDb)) });
       const app = makeApp({
         db, bus,
         fetchImpl: (async (url, init) => receiver.request(new URL(String(url)).pathname, init)) as typeof fetch,
@@ -300,7 +301,7 @@ describe("MH-3 C1 — origin-side PK identity handling (repo)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, { validateRig: () => true });
   });
   afterEach(() => db.close());
@@ -355,7 +356,7 @@ describe("cross-host queue create addressed to the receiving daemon's own host i
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     setSelfHostId("host-self");
   });
   afterEach(() => {

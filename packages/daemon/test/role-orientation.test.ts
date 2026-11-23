@@ -10,6 +10,7 @@ import { resolveStartup } from "../src/domain/startup-resolver.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("explicit role orientation", () => {
   it("validates the marker and preserves it through normalization and startup layering", () => {
@@ -35,7 +36,7 @@ describe("queue whoami role binding", () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "role-binding-"));
     const db = createFullTestDb();
-    f = createTestApp(db, { appDeps: { queueRepo: new QueueRepository(db, new EventBus(db)) } });
+    f = createTestApp(db, { appDeps: { queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))) } });
     const rig = f.rigRepo.createRig("roles");
     a = f.rigRepo.addNode(rig.id, mintLogicalId("a"), { runtime: "codex", cwd: root }).id;
     b = f.rigRepo.addNode(rig.id, mintLogicalId("b"), { runtime: "claude-code", cwd: root }).id;

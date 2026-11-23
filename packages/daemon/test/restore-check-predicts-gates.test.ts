@@ -29,6 +29,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { EventBus } from "../src/domain/event-bus.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type Status = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -108,7 +109,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
     data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node: { id: string }) => [node.id, null]));
   });
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
-    const bus = new EventBus(h.db);
+    const bus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     const lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
       queueRepo: new QueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,

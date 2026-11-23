@@ -59,6 +59,7 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /** A two-step spec: the entry step hands off, so project(handoff) exercises the
  *  projector's ROUTES branch (:466). */
@@ -126,7 +127,7 @@ function makeHarness(): Harness {
     queueItemEvidenceRefSchema,
   ]);
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const outbox = new OutboxHandler(db);
   const transport: QueueNudgeTransport = {
     async send() {

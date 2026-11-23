@@ -7,6 +7,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
 import { queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("recovery lookup work and fresh disposition", () => {
   let db: Database.Database, repo: QueueRepository;
@@ -18,7 +19,7 @@ describe("recovery lookup work and fresh disposition", () => {
   function transition(id: string, ts = at) {
     db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session,transition_note) VALUES (?,?,'pending','owner@r','actual owner change')").run(id, ts);
   }
-  beforeEach(() => { db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS); repo = new QueueRepository(db, new EventBus(db)); });
+  beforeEach(() => { db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS); repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))); });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
   it("reads a complete queue row once without a second unused recovery scan for its delivery receipt", () => {

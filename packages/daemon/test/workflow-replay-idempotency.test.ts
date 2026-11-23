@@ -39,6 +39,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowInstanceError } from "../src/domain/workflow-instance-store.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SPEC = `workflow:
   id: fr5-replay
@@ -87,7 +88,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal

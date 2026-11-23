@@ -22,6 +22,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const WORK_DIR = existingRigRoot("work");
 
@@ -37,7 +38,7 @@ describe("rig edge add / list", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     service = new RigEdgeService({ db, rigRepo, eventBus });
     const rig = rigRepo.createRig("kernel");
     rigId = rig.id;

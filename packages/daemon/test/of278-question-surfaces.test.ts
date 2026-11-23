@@ -20,6 +20,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -33,7 +34,7 @@ describe("the activity store names a question dialog", () => {
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, s.id, "running");
-    now = T0; store = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(now) });
+    now = T0; store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
   });
   afterEach(() => db.close());
   const hook = (hookEvent: string, subtype: string | null, generation: string | null = "g1", at = now) =>
@@ -196,7 +197,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
     const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("exec-cos@eztrack")).id, "running");
     const messages = new MessageStore(db);
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
     store.recordHookEvent({ sessionName: "exec-cos@eztrack", runtime: "claude-code", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: iso(T0) });
     const put = (id: string, ts: string) => db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, ts_dispatched, message_state) VALUES (?, 'b@eztrack', 'exec-cos@eztrack', 'x', 'pending', ?, 'attempting')").run(id, ts);
     return { db, store, put };

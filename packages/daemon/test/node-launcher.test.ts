@@ -30,6 +30,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -82,7 +83,7 @@ describe("NodeLauncher", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => {
@@ -962,7 +963,7 @@ describe("NodeLauncher", () => {
       db = setupDb();
       rigRepo = new RigRepository(db);
       sessionRegistry = new SessionRegistry(db);
-      eventBus = new EventBus(db);
+      eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const noCwd = seatWithCwd(undefined);
       const secondSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
       expect((await createLauncher(mockTmuxAdapter({ createSession: secondSpy })).launchNode(noCwd.id, mintLogicalId("dev1-impl"))).ok).toBe(true);

@@ -11,6 +11,7 @@ import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { pruneWatchdogHistory } from "../src/domain/queue-retention.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("watchdog retention timestamp ties", () => {
   let db: Database.Database;
@@ -55,7 +56,7 @@ describe("watchdog retention timestamp ties", () => {
       specYaml: "policy: context-usage-threshold\ngenerated_by: continuity-policy-materializer\ncontinuity_mode: managed-compaction\nmessage: owned wake\n" });
     const deliveries: string[] = [];
     const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: history,
-      eventBus: new EventBus(db), now: () => new Date(old), resolveTargetGeneration: () => "generation",
+      eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(old), resolveTargetGeneration: () => "generation",
       deliver: async request => { deliveries.push(request.targetSession); return { status: "ok" }; } });
     await engine.evaluate(job);
     expect(deliveries).toEqual(["worker@rig"]);

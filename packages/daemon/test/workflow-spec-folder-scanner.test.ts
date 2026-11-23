@@ -19,6 +19,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { scanWorkflowSpecFolder } from "../src/domain/spec-library-workflow-scanner.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const VALID_YAML = `workflow:
   id: folder-test
@@ -245,7 +246,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
     cache.writeDiagnostic({ sourcePath: missingNeighbor, sourceHash: "fixture", errorMessage: "Previously invalid external source" });
     scanWorkflowSpecFolder({ db, cache, folder: owned, builtinDir: null });
     rmSync(ownFile);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const result = scanWorkflowSpecFolder({ db, cache, folder: owned, builtinDir: null, eventBus });
     expect(result.removed).toBe(1);
     const remaining = db.prepare("SELECT source_path FROM workflow_specs ORDER BY source_path").all() as {source_path: string}[];
@@ -260,7 +261,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
     // clean state but operators can't trace WHICH spec disappeared WHEN.
     writeFileSync(join(folder, "wf.yaml"), VALID_YAML);
     writeFileSync(join(folder, "wf2.yaml"), VALID_YAML_TWO);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     scanWorkflowSpecFolder({ db, cache, folder, builtinDir: null, eventBus });
 
     rmSync(join(folder, "wf.yaml"));
@@ -284,7 +285,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
     // event nor one repeated).
     writeFileSync(join(folder, "a.yaml"), VALID_YAML);
     writeFileSync(join(folder, "b.yaml"), VALID_YAML_TWO);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     scanWorkflowSpecFolder({ db, cache, folder, builtinDir: null, eventBus });
 
     rmSync(join(folder, "a.yaml"));

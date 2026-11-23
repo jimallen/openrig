@@ -24,6 +24,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { hostOfAdapter } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -57,7 +58,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
     registry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => { db.close(); });
 

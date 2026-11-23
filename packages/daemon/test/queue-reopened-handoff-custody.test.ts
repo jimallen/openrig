@@ -10,6 +10,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { deriveCrossHostSuccessorId, QueueRepository } from "../src/domain/queue-repository.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("custody diagnostics after reopening an atomic handoff", () => {
   let db: Database.Database;
@@ -19,7 +20,7 @@ describe("custody diagnostics after reopening an atomic handoff", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db));
     app = new Hono();

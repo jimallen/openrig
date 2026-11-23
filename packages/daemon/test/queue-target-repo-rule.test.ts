@@ -15,13 +15,14 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type Workspaces = Record<string, Array<{ id: string; repos: string[] | null }>>;
 
 function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}) {
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const repo = new QueueRepository(db, bus, { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => {

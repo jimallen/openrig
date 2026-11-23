@@ -27,6 +27,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /** A status-reporting program on a pty: bracketed paste on, idle at rest, echoes what it is typed, logs its stdin as hex. */
 const STUB = `
@@ -84,7 +85,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
   it("send, core restart, lost prompt: the row is there, the sweep leaves it waiting, health names it, an operator closes it", async () => {
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("ucf-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));

@@ -28,6 +28,7 @@ import { Hono } from "hono";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOT_JSON = "{not json";
 const SPEC = `workflow:
@@ -57,7 +58,7 @@ let lines: string[];
 beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
   queueRepo = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
   watchdogRepo = new WatchdogJobsRepository(db);

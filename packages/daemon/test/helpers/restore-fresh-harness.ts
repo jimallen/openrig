@@ -32,6 +32,7 @@ import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-r
 import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 import { fixedHostEnvironment } from "./host-environment.js";
+import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -105,7 +106,7 @@ export function createRestoreHarness(): RestoreHarness {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });

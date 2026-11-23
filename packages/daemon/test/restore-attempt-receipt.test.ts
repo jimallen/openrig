@@ -6,6 +6,7 @@ import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-recei
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("deriveRestoreAttemptReceipt", () => {
   let db: Database.Database;
@@ -13,7 +14,7 @@ describe("deriveRestoreAttemptReceipt", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    events = new EventBus(db);
+    events = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => db.close());

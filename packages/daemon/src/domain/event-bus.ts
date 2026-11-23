@@ -2,7 +2,7 @@ import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { RigEvent, PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
-import type { NodeId } from "./node-id.js";
+import type { RigEventLog, StoredEvent } from "./rig-event-log.js";
 
 type Subscriber = (event: PersistedEvent) => void;
 
@@ -43,7 +43,16 @@ export class EventBus {
     return this.subscribers.size;
   }
 
-  constructor(db: Database.Database) {
+  /**
+   * `db` stays TRANSITIONALLY (pocg.9 U7a, build-arch rule A): the not-yet-ported callers are domain files that open their own transaction on
+   * this connection and call persistWithinTransaction inside it, so the bus still holds the connection and the INSERT for that path, and the same-
+   * connection guards (`deps.db !== eventBus.db`) still read it. Everything else the log keeps (the standalone append, the replay reads, the latest
+   * seq) goes through `log`, which the composition root builds over the SAME connection (sharesConnectionWith is checked here).
+   */
+  constructor(db: Database.Database, private readonly log: RigEventLog) {
+    if (!log.sharesConnectionWith(db)) {
+      throw new Error("EventBus: the event log must write through the same database connection as the bus's own (db)");
+    }
     this.db = db;
     this.notifyDrainStatus = {
       state: "healthy",
@@ -57,7 +66,8 @@ export class EventBus {
    * outside of a caller-managed transaction.
    */
   emit(event: RigEvent): PersistedEvent {
-    const persisted = this.persistWithinTransaction(event);
+    // Inside a notify envelope the token must be tracked (persistWithinTransaction does); outside one the log appends it as its own atomic write.
+    const persisted = this.activeEnvelope ? this.persistWithinTransaction(event) : this.log.append(event);
     this.notifySubscribers(persisted);
     return persisted;
   }
@@ -196,25 +206,17 @@ export class EventBus {
   }
 
   replaySince(seq: number, rigId: RigId): PersistedEvent[] {
-    const rows = this.db
-      .prepare(
-        "SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE rig_id = ? AND seq > ? ORDER BY seq"
-      )
-      .all(rigId, seq) as EventRow[];
-
-    return this.readableEvents(rows);
+    return this.readableEvents(this.log.eventsForRigAfter(rigId, seq));
   }
 
   replayAll(seq: number): PersistedEvent[] {
-    const rows = this.rowsAfter(seq);
-
-    return this.readableEvents(rows);
+    return this.readableEvents(this.log.eventsAfter(seq));
   }
 
   /** OF-51: replay serves the events it can read. A row whose payload is damaged is left out here (live delivery
    *  records the same row as `event.delivery_poisoned`, see drainNotifyRowsToQuiescence) so one bad row never ends
    *  the replay, the event stream or the history route for every other event. */
-  private readableEvents(rows: EventRow[]): PersistedEvent[] {
+  private readableEvents(rows: StoredEvent[]): PersistedEvent[] {
     return rows.flatMap((row) => {
       try {
         return [this.rowToPersistedEvent(row)];
@@ -271,21 +273,14 @@ export class EventBus {
   }
 
   private maxSeq(): number {
-    const row = this.db.prepare("SELECT MAX(seq) AS seq FROM events").get() as {
-      seq: number | null;
-    };
-    return row.seq ?? 0;
+    return this.log.latestSeq();
   }
 
-  private rowsAfter(seq: number): EventRow[] {
-    return this.db
-      .prepare(
-        "SELECT seq, rig_id, node_id, type, payload, created_at FROM events WHERE seq > ? ORDER BY seq",
-      )
-      .all(seq) as EventRow[];
+  private rowsAfter(seq: number): StoredEvent[] {
+    return this.log.eventsAfter(seq);
   }
 
-  private rowToPersistedEvent(row: EventRow): PersistedEvent {
+  private rowToPersistedEvent(row: StoredEvent): PersistedEvent {
     const parsed = JSON.parse(row.payload) as unknown;
     if (
       typeof parsed !== "object" ||
@@ -300,18 +295,9 @@ export class EventBus {
     return {
       ...event,
       seq: row.seq,
-      createdAt: row.created_at,
+      createdAt: row.createdAt,
     };
   }
-}
-
-interface EventRow {
-  seq: number;
-  rig_id: RigId | null;
-  node_id: NodeId | null;
-  type: string;
-  payload: string;
-  created_at: string;
 }
 
 function setsEqual<T>(left: ReadonlySet<T>, right: ReadonlySet<T>): boolean {

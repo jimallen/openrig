@@ -16,6 +16,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("service teardown receipts", () => {
   let db: Database.Database;
@@ -25,7 +26,7 @@ describe("service teardown receipts", () => {
   async function teardown(status: "running" | "exited", failure: boolean) {
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("service-fixture");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@service-fixture"));

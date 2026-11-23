@@ -14,6 +14,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const ADOPTED = "dev-adopted@team";
 
@@ -22,7 +23,7 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
   afterEach(() => h?.cleanup());
 
   function lifecycle(): RigLifecycleService {
-    const eventBus = new EventBus(h.db);
+    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     return new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,

@@ -19,6 +19,7 @@ import { buildPulseModel } from "../src/pulse/pulse-model.js";
 import { renderPulseView } from "../src/pulse/render-pulse.js";
 import { composeHumanUpdates, attentionLines, type DeliveredHumanUpdates } from "../src/attention/attention-model.js";
 import type { FleetSnapshot, QueueRead, ViewState } from "../src/types.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -29,7 +30,7 @@ const SEAT = "dev.worker";
 
 function fixture() {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db));
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());

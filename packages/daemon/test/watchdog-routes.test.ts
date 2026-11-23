@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -47,7 +48,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     app = buildApp({ eventBus: bus, jobsRepo, historyLog: log });

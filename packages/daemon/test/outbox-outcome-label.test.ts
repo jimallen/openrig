@@ -14,6 +14,7 @@ import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-r
 import { OutboxHandler, WAKE_INTENT_PREFIX, labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -182,7 +183,7 @@ describe("the wake drain labels each intent by what its send returned", () => {
   function harness(mode: Mode) {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachOutbox(outbox);
     const transport: QueueNudgeTransport = {
       async send() {
@@ -234,7 +235,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
   async function drainWith(classify: ReturnType<QueueRepository["classifyDestinationOf"]>) {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachOutbox(outbox);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
@@ -266,7 +267,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
   it("a wake whose qitem vanished after its claim → failed, none / no_qitem, nothing typed", async () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachOutbox(outbox);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });

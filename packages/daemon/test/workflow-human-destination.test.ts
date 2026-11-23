@@ -20,6 +20,7 @@ import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-e
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 /** The send QueueRepository takes in its transport option: the slot `terminal` below fills. */
 type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>["transport"]>["send"];
 
@@ -62,7 +63,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES ('r','rig')").run();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     terminal = vi.fn<TransportSend>(async () => ({ ok: true })); // the transport's own result shape; every row asserts it is never called
     queue = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: terminal } });
     queue.attachOutbox(new OutboxHandler(db));

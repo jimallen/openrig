@@ -31,6 +31,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 
 describe("agent pane activity classifier", () => {
@@ -1617,7 +1618,7 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle prefers fresh hook activity and waits for hook idle", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ db, eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -1658,7 +1659,7 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle treats fresh UserPromptSubmit hook evidence as running", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ db, eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -1703,7 +1704,7 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle hard-stops on fresh permission prompt hook evidence", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ db, eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -1736,7 +1737,7 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle treats fresh unknown hook evidence as unknown and does not fall through to pane idle", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ db, eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",

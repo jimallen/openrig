@@ -12,6 +12,7 @@ import type { AgentActivity, NodeInventoryEntry } from "../src/domain/types.js";
 import type { EvidenceRungId } from "../src/domain/activity-taxonomy.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const sessionId = monotonicFactory();
 
@@ -578,7 +579,7 @@ describe("PsProjectionService", () => {
       const n = seedNode(rigId, "dev");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-hook", n, "dev@attn-hook", "running", "ready");
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const store = new AgentActivityStore({ db, eventBus });
       const emit = (eventAt: string) => eventBus.emit({
         type: "agent.activity", rigId, nodeId: n, sessionName: "dev@attn-hook", runtime: "claude-code",
@@ -622,7 +623,7 @@ describe("PsProjectionService", () => {
       const n = seedNode(rigId, "dev");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-stale", n, "dev@attn-stale-hook", "running", "ready");
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const store = new AgentActivityStore({ db, eventBus });
       eventBus.emit({
         type: "agent.activity", rigId, nodeId: n, sessionName: "dev@attn-stale-hook", runtime: "claude-code",
@@ -653,7 +654,7 @@ describe("PsProjectionService", () => {
       const n = seedNode(rigId, "dev");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-codex", n, "dev@attn-codex-trial", "running", "ready");
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const store = new AgentActivityStore({ db, eventBus });
       eventBus.emit({
         type: "agent.activity", rigId, nodeId: n, sessionName: "dev@attn-codex-trial", runtime: "codex",

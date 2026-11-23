@@ -21,6 +21,7 @@ import {
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("QueueRepository", () => {
   let db: Database.Database;
@@ -31,7 +32,7 @@ describe("QueueRepository", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus);
     // W1 MF2: a nudge-intended terminal handoff now requires an attached wake-intent
     // store (production always wires one at startup) — mirror that in the harness.
@@ -812,7 +813,7 @@ describe("QueueRepository summary column (OPR.0.4.1.18)", () => {
     // Includes migration 044 so the summary column exists. (The main suite
     // deliberately omits it, proving the pre-044 degrade path via the guard.)
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);
-    repo = new QueueRepository(db, new EventBus(db));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   });
 
   afterEach(() => db.close());
@@ -878,7 +879,7 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus);
     captured = [];
     bus.subscribe((e) => captured.push(e));
@@ -965,7 +966,7 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
   it("legacy pre-044 schema (no summary column): events still carry summary key with null", async () => {
     const legacyDb = createDb();
     migrate(legacyDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-    const legacyBus = new EventBus(legacyDb);
+    const legacyBus = new EventBus(legacyDb, new SqliteRigEventLog(legacyDb));
     const legacyRepo = new QueueRepository(legacyDb, legacyBus);
     const legacyCaptured: PersistedEvent[] = [];
     legacyBus.subscribe((e) => legacyCaptured.push(e));
@@ -989,7 +990,7 @@ describe("queue_items.evidence_ref column (OPR.0.4.4.19 FR-5 storage)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   });
 
   afterEach(() => db.close());
@@ -1059,7 +1060,7 @@ describe("queue_items.evidence_ref column (OPR.0.4.4.19 FR-5 storage)", () => {
   it("legacy pre-048 schema: evidenceRef input degrades silently; reads are null", async () => {
     const legacyDb = createDb();
     migrate(legacyDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb));
+    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb, new SqliteRigEventLog(legacyDb)));
     const item = await legacyRepo.create({
       sourceSession: "a@rig",
       destinationSession: "b@rig",
@@ -1083,7 +1084,7 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
     db = createDb();
     // 063 ALTERs BOTH queue_items + watchdog_jobs (one migration), so watchdog_jobs must exist too.
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, watchdogJobsSchema, occupantGenerationStampsSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     genBySession = new Map();
     repo = new QueueRepository(db, bus, { resolveOccupantGeneration: (s) => genBySession.get(s) ?? null });
   });
@@ -1154,7 +1155,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus);
     repo.attachOutbox(new OutboxHandler(db));
     captured = [];
@@ -1315,7 +1316,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
   it("recordClosureOverdue with minimal schema (no transitions table) dedups one event per claim across timestamp formats and exact json_extract match", async () => {
     const minDb = createDb();
     migrate(minDb, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema]);
-    const minBus = new EventBus(minDb);
+    const minBus = new EventBus(minDb, new SqliteRigEventLog(minDb));
     const minRepo = new QueueRepository(minDb, minBus);
     minRepo.attachOutbox(new OutboxHandler(minDb));
 

@@ -16,6 +16,7 @@ import {
   ViewProjectorError,
   BUILT_IN_VIEW_NAMES,
 } from "../src/domain/view-projector.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   let db: Database.Database;
@@ -26,7 +27,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus);
     projector = new ViewProjector(db, bus);
     // Seed live qitems for the views to project over.

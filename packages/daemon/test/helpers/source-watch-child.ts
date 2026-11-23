@@ -8,12 +8,13 @@ import { EventBus } from "../../src/domain/event-bus.js";
 import { createDb } from "../../src/db/connection.js";
 import { migrate } from "../../src/db/migrate.js";
 import { eventsSchema } from "../../src/db/migrations/003_events.js";
+import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 
 const missionsRoot = process.argv[2];
 if (!missionsRoot) throw new Error("usage: source-watch-child.ts <missionsRoot>");
 const db = createDb();
 migrate(db, [eventsSchema]);
-const bus = new EventBus(db);
+const bus = new EventBus(db, new SqliteRigEventLog(db));
 const logs: string[] = [];
 const watch = watchProofSources(missionsRoot, () => {}, bus, { watcher: nodeSourceTreeWatcher(), log: (message) => logs.push(message) });
 // With a second argument, create that directory under the missions root after arming (a slice added later).

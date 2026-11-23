@@ -17,6 +17,7 @@ import { workflowRoutes } from "../../daemon/src/routes/workflow.js";
 import { DaemonClient } from "../src/client.js";
 import { realDeps } from "../src/commands/daemon.js";
 import { workflowCommand, type WorkflowDeps } from "../src/commands/workflow.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 const ACCEPTANCE_SPEC = `workflow:
   id: cli-acceptance
@@ -48,7 +49,7 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
   beforeEach(async () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, {
       validateRig: () => true,

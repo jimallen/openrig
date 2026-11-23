@@ -21,6 +21,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 /** What SessionReconciler takes: the slots the mocks below fill. */
 type ReconcilerDeps = ConstructorParameters<typeof SessionReconciler>[0];
 
@@ -51,7 +52,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     mockTmux = tmuxStub({
       setSessionOption: vi.fn(async () => ({ ok: true as const })),
       getSessionOption: vi.fn(async () => null),

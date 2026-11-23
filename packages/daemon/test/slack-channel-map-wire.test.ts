@@ -20,6 +20,7 @@ import { ThreadSeatMap, parsePostedStamp } from "../src/domain/gateway/slack/thr
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import type { ChannelMapEntry } from "../src/domain/gateway/slack/channel-map.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -46,7 +47,7 @@ describe("#192 channel map through the real Slack wire", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "channel-map-wire-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry });
     posts = []; historyChannels = []; sockets = []; landed = []; nextPost = "ok";
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });

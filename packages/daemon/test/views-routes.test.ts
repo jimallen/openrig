@@ -15,6 +15,7 @@ import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import { viewsRoutes } from "../src/routes/views.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -40,7 +41,7 @@ describe("views routes (PL-004 Phase B)", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus);
     // A pinned clock keeps generatedAt equal across the requests a test compares.
     projector = new ViewProjector(db, bus, { now: () => new Date("2026-10-01T00:00:00.000Z") });

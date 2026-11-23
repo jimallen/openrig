@@ -15,6 +15,7 @@ import { ModelDivergenceMonitor, type PinnedSeat } from "../src/domain/model-div
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 
@@ -57,7 +58,7 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
     migrate(db, ALL_MIGRATIONS);
     const calls: Array<{ session: string; text: string }> = [];
     const transport: QueueNudgeTransport = { async send(session: string, text: string) { calls.push({ session, text }); return { ok: true, verified: true }; } };
-    const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachTransport(transport);
     repo.attachOutbox(new OutboxHandler(db));
     return { db, repo, calls };

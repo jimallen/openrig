@@ -35,6 +35,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const FAR_SEAT = "dev@far";
 const LOCAL_SENDER = "lead@near";
@@ -58,7 +59,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("far");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(FAR_SEAT)).id, "running");

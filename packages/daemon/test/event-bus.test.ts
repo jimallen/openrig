@@ -10,6 +10,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -26,7 +27,7 @@ describe("EventBus", () => {
 
   beforeEach(() => {
     db = setupDb();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => {

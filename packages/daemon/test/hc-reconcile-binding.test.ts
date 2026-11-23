@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -50,7 +51,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
   });
   afterEach(() => { db.close(); });
 
-  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db), tmuxAdapter: host, host: hostOfAdapter(host) });
+  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
   const row = (nodeId: string) => db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?")
     .get(nodeId) as { attachment_type: string; tmux_pane: string | null; terminal_address: string | null };
 

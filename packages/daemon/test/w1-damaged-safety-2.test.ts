@@ -56,6 +56,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOT_JSON = "{not json";
 
@@ -70,7 +71,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     calls = [];
     lines = [];
   });
@@ -283,7 +284,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     outbox = new OutboxHandler(db);
     repo = new QueueRepository(db, bus, { validateRig: () => true });
     repo.attachOutbox(outbox);
@@ -349,7 +350,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
     function legacyRepo() {
       const db = createDb();
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema]);
-      const bus = new EventBus(db);
+      const bus = new EventBus(db, new SqliteRigEventLog(db));
       const repo = new QueueRepository(db, bus);
       repo.attachOutbox(new OutboxHandler(db));
       const claimed = new Date(Date.now() - 5 * 60_000).toISOString();
@@ -393,7 +394,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       const db = createFullTestDb();
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
@@ -493,7 +494,7 @@ describe("workflow readers", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo });

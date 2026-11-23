@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
@@ -47,7 +48,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db);
+    const rigRepo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("rotation");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, mintSessionName(name));

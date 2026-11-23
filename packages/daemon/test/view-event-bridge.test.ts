@@ -24,6 +24,7 @@ import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /**
  * View event bridge tests (PL-004 Phase B R1; closes guard BLOCKER 2).
@@ -51,7 +52,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
       streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema,
       classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema, viewsCustomSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus);
     inbox = new InboxHandler(db, bus, queueRepo);
     streamStore = new StreamStore(db, bus);

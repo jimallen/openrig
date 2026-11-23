@@ -146,6 +146,7 @@ import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-rea
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
 import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
+import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -326,7 +327,7 @@ export function createTestApp(
 ) {
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const queueRepo = new QueueRepository(db, eventBus);
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).

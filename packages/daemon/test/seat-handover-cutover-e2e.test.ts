@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // P14 — the committed money-proof e2e for the seat-handover CUTOVER (r1's LOW-optional). Drives the REAL handover
 // (createSuccessor → terminateRetiree → respawn → commit) against a PRIVATE hc core, proving the retiree's process is DEAD,
@@ -68,7 +69,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
 
         const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
         const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-        const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
+        const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
         const rig = rigRepo.createRig(`${graceful ? "graceful" : "forced"}-rig`);
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
         const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));

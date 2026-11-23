@@ -21,6 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
@@ -31,7 +32,7 @@ describe("startup prompt submission", () => {
 
   function fixture(lostEnters: number | ReadonlySet<number>, runtime = "claude-code", challengeOnly = false, realDelivery = false) {
     const db = createFullTestDb(); dbs.push(db); db.exec(outboxEntriesSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
-    const registry = new SessionRegistry(db), eventBus = new EventBus(db);
+    const registry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new RigRepository(db), rig = repo.createRig("startup-submit");
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@startup-submit", session = registry.registerSession(node.id, mintSessionName(name));
@@ -708,7 +709,7 @@ describe("startup prompt submission", () => {
     f.tmux.capturePaneContent.mockResolvedValue(screen("different composer"));
     const sink = vi.fn(() => { throw new Error("diagnostic sink unavailable"); });
     const transport = new SessionTransport({ host: fixedHostEnvironment(), db: f.db, rigRepo: new RigRepository(f.db),
-      sessionRegistry: new SessionRegistry(f.db), eventBus: new EventBus(f.db), tmuxAdapter: f.tmux as unknown as TmuxAdapter });
+      sessionRegistry: new SessionRegistry(f.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: f.tmux as unknown as TmuxAdapter });
     expect(await transport.send("worker@startup-submit", "", {
       submitOnly: true, requireFullStagedText: true, expectedStagedText: "original composer", onStartupMismatch: sink,
     })).toMatchObject({ ok: false, reason: "staged_mismatch" });

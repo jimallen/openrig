@@ -20,6 +20,7 @@ import type { PersistedEvent } from "../src/domain/types.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // S03 R25 RED-FIRST fixture: this is the contract shape migration 073 will ship.
 // Keeping the table local in the RED commit lets every behavior fail on its own
@@ -63,7 +64,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       queueItemEvidenceRefSchema,
     ]);
     createWakeContractTable(db);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus);
     repo.attachOutbox(new OutboxHandler(db));
     sent = [];

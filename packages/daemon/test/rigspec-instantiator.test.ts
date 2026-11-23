@@ -25,6 +25,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -71,7 +72,7 @@ describe("RigInstantiator", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => {

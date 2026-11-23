@@ -12,6 +12,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0)) close(); vi.useRealTimers(); });
@@ -25,7 +26,7 @@ function fixture() {
   };
   const db = createFullTestDb(); closes.push(() => db.close());
   let queueDown = false;
-  const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => !queueDown });
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => !queueDown });
   const seen = new SeenStore("/s/slack-inbound-seen.jsonl", fsops);
   const receipts = new InboundReceiptStore("/s/slack-inbound-receipts.jsonl", fsops);
   const dead = new DeadLetterStore<SlackEvent>("/s/dead", fsops);

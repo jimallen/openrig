@@ -23,6 +23,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { rigMemberExists } from "../src/domain/workflow-role-context.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OPR.0.4.6.FAC3 C2 — the FR-5 member-exists instantiate ADVISORY
 // (plan v1.1 §3 C2; PRD FR-5 ACs + BR-2). The engine bit (B) of the
@@ -288,7 +289,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
       workflowResumeSchema,
       workflowInstanceBoundRigSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     rigRepo = new RigRepository(db);
     podRepo = new PodRepository(db);
@@ -528,7 +529,7 @@ describe("FAC-3 C2: FR-5 member-exists instantiate advisory", () => {
     // A REGISTERED rig so the sweep reaches the member probe (skip (c)
     // passes) — and the probe then errors on the missing snapshots table.
     minimalDb.prepare(`INSERT INTO rigs (id, name) VALUES ('r-min', 'acme-build')`).run();
-    const minimalBus = new EventBus(minimalDb);
+    const minimalBus = new EventBus(minimalDb, new SqliteRigEventLog(minimalDb));
     const minimalRepo = new QueueRepository(minimalDb, minimalBus, { validateRig: () => true });
     const minimalRuntime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db: minimalDb, eventBus: minimalBus, queueRepo: minimalRepo });
     // The probe itself DOES throw on this schema (the precondition that

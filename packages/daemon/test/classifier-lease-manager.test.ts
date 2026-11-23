@@ -12,6 +12,7 @@ import {
 } from "../src/domain/classifier-lease-manager.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { leasesOn } from "./helpers/classification-stores.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   let db: Database.Database;
@@ -22,7 +23,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, classifierLeasesSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     mgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000 });
     captured = [];
     bus.subscribe((e) => captured.push(e));

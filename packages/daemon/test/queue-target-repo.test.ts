@@ -22,6 +22,7 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 let db: Database.Database;
 let repo: QueueRepository;
@@ -29,7 +30,7 @@ let repo: QueueRepository;
 beforeEach(() => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema, outboxEntriesSchema]);
-  repo = new QueueRepository(db, new EventBus(db));
+  repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   // W1 MF2: a nudge-intended terminal handoff requires an attached wake-intent store.
   repo.attachOutbox(new OutboxHandler(db));
 });
@@ -120,7 +121,7 @@ describe("queue target_repo (PL-007)", () => {
   it("legacy fixture without migration 038: degrades gracefully (target_repo NOT persisted, no throws)", async () => {
     const legacyDb = createDb();
     migrate(legacyDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb));
+    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb, new SqliteRigEventLog(legacyDb)));
     // The schema-detect should be false; INSERTs should run the legacy
     // statement; targetRepo input is silently dropped.
     const created = await legacyRepo.create({

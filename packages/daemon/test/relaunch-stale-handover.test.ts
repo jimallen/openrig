@@ -38,6 +38,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
@@ -82,7 +83,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     seatDir = fs.mkdtempSync(nodePath.join(fs.realpathSync(os.tmpdir()), "ulss-seat-"));
     launchOk = false;
     now = Date.now();

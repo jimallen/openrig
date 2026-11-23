@@ -33,6 +33,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SPEC = `workflow:
   id: fr8-honesty
@@ -74,7 +75,7 @@ describe("FR-8: continue is an honest read-only inspector — label AND wire agr
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo });

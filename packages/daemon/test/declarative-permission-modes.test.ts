@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -422,7 +423,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("start-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -788,7 +789,7 @@ description: Custom rig policy
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
       const registry = new SessionRegistry(db);
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -885,7 +886,7 @@ description: Custom member policy
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
       const registry = new SessionRegistry(db);
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -982,7 +983,7 @@ description: Custom member policy
       const db = createTestDb();
       const rigRepo = new RigRepository(db);
       const registry = new SessionRegistry(db);
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-rig-policy");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -1081,7 +1082,7 @@ description: Custom rig policy
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const discoveryRepo = new SqliteDiscoveryRepository(db);
 
     const rig = rigRepo.createRig("handover-rig");

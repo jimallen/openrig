@@ -21,6 +21,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev-pda@my-rig";
 // The review's frame F1, verbatim from its probe: a runner pane whose last reply ends in a question. The
@@ -47,7 +48,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     rigId = rigRepo.createRig("my-rig").id;
     seat(SEAT, "dev.pda", "pda");

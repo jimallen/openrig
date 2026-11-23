@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { InboxHandler, InboxHandlerError } from "../src/domain/inbox-handler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("InboxHandler", () => {
   let db: Database.Database;
@@ -28,7 +29,7 @@ describe("InboxHandler", () => {
       queueTransitionsSchema,
       inboxEntriesSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus);
     inbox = new InboxHandler(db, bus, queueRepo);
     captured = [];

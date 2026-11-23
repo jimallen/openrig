@@ -11,6 +11,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // A seat's name is exact on hc: the terminal is found by the digest of the whole name (hcTerminalName), so a live seat whose
 // name merely starts with a missing seat's name can never stand in for it. tmux resolved `-t name` as a prefix unless
@@ -52,7 +53,7 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const repo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db);
+      const repo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const rig = repo.createRig("demo"), neighborRig = repo.createRig("demo2");
       const missingNode = repo.addNode(rig.id, mintLogicalId("worker"), { runtime: "terminal" });
       const liveNode = repo.addNode(neighborRig.id, mintLogicalId("worker"), { runtime: "terminal" });

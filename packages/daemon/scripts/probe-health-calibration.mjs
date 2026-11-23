@@ -15,6 +15,7 @@ import { createDb } from '../dist/db/connection.js';
 import { migrate } from '../dist/db/migrate.js';
 import { ALL_MIGRATIONS } from '../dist/db/all-migrations.js';
 import { EventBus } from '../dist/domain/event-bus.js';
+import { SqliteRigEventLog } from "../dist/adapters/sqlite-rig-event-log.js";
 import { QueueRepository } from '../dist/domain/queue-repository.js';
 import { HealthPolicyStore } from '../dist/domain/health-policy.js';
 import { HealthCheckpointSource } from '../dist/domain/health-checkpoints.js';
@@ -43,7 +44,7 @@ for (const test of replay.cases) {
   const home = mkdtempSync(join(tmpdir(), 'health-calibration-'));
   const workspace = join(home, 'workspace'); mkdirSync(workspace);
   const db = createDb(join(home, 'openrig.sqlite')); migrate(db, ALL_MIGRATIONS);
-  const queue = new QueueRepository(db, new EventBus(db));
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   const qi = db.prepare('INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,tags,handed_off_from,body) VALUES(?,?,?,?,?,?,?,?,?)');
   const ti = db.prepare('INSERT INTO queue_transitions(transition_id,qitem_id,ts,state,actor_session,identity_provenance) VALUES(?,?,?,?,?,?)');
   for (const r of test.rows) qi.run(r.qitem_id, r.ts_created, r.ts_created, r.source_session, r.destination_session, 'done', r.tags, r.handed_off_from, 'Sealed replay metadata; original body intentionally not imported.');

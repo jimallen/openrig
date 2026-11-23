@@ -15,6 +15,7 @@ import { SeatStructuralActivityService } from "../src/domain/seat-structural-act
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SESSION = "dev-impl@r";
 const RULE = "─".repeat(40);
@@ -32,7 +33,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   // The same persisted rows the production Stop hook writes; the route's own store reads them back.
   const writer = new AgentActivityStore({
     db,
-    eventBus: new EventBus(db),
+    eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation),
   });

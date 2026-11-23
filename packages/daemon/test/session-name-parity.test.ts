@@ -29,6 +29,7 @@ import { HUMAN_SEAT_SESSION_PATTERN } from "../src/domain/human-route-enforcer.j
 import * as daemonCopy from "../src/domain/session-name.js";
 import * as cliCopy from "../../cli/src/session-name.js";
 import * as uiCopy from "../../ui/src/lib/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type ContractCopy = {
   parseSessionName: typeof daemonCopy.parseSessionName;
@@ -257,7 +258,7 @@ describe("session-name contract — the queue-destination gate teeth", () => {
 
     it("rejects the three-part destination; accepts the same member@rig when the rig exists", async () => {
       const known = new Set(["rig"]);
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const queueRepo = new QueueRepository(db, eventBus, {
         validateRig: gateWith((rigName) => (known.has(rigName) ? [{ id: "r-1" }] : [])),
       });

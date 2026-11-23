@@ -6,6 +6,7 @@
 import * as nodePath from "node:path";
 import * as os from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const swap = vi.hoisted(() => ({ victim: "", fired: 0 }));
 vi.mock("node:fs", async (importOriginal) => {
@@ -74,7 +75,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
     const launcher = new NodeLauncher({ host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: tmux,
+      db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));

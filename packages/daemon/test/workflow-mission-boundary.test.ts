@@ -16,6 +16,7 @@ import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const boundary = `
 lifecycle:
@@ -46,7 +47,7 @@ describe("authored mission boundary with event-first wait", () => {
   let delivered: string[];
 
   function wire() {
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     queue = new QueueRepository(db, bus, { validateRig: () => true });
     queue.attachOutbox(new OutboxHandler(db));
     jobs = new WatchdogJobsRepository(db);

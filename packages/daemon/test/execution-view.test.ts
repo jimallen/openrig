@@ -31,6 +31,7 @@ import { buildExecutionView, type ExecutionViewDeps } from "../src/domain/execut
 import { ViewProjector, ViewProjectorError } from "../src/domain/view-projector.js";
 import { Hono } from "hono";
 import { viewsRoutes } from "../src/routes/views.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const MISSION = "release-9.9";
 const SEAT_A = "builder-a@exec-fixture";
@@ -175,7 +176,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       queueTransitionWakesSchema,
       viewsCustomSchema,
     ]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     projector = new ViewProjector(db, bus);
     arbitratedBySession = new Map([
       [SEAT_A, { activity: "working", needsInput: { count: 0, reason: null }, decidedBy: "self-report", changedAt: "2026-08-29T21:59:00.000Z" }],
@@ -759,7 +760,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
       c.set("viewProjector" as never, projector);
-      c.set("eventBus" as never, new EventBus(db));
+      c.set("eventBus" as never, new EventBus(db, new SqliteRigEventLog(db)));
       await next();
     });
     app.route("/api/views", viewsRoutes());

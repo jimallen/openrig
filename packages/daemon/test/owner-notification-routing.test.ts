@@ -25,6 +25,7 @@ import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-rout
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const registry = {
   ok: true as const,
@@ -66,7 +67,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db); // final test bytes can run against the pristine pre-076 base
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, { loadHumanRegistry: () => registry } as never);
     home = mkdtempSync(join(tmpdir(), "s14-owner-notify-"));
   });

@@ -29,6 +29,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -40,7 +41,7 @@ async function setup() {
   const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(db), rig = rigs.createRig("demo");
-  const queue = new QueueRepository(db, new EventBus(db));
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
   const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(db, modes, () => home);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
@@ -310,7 +311,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
   const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(db), sessions = new SessionRegistry(db);
-  const queue = new QueueRepository(db, new EventBus(db)); queue.attachTransport({ send: vi.fn(async () => ({ ok: true, verified: true })) });
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))); queue.attachTransport({ send: vi.fn(async () => ({ ok: true, verified: true })) });
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", catalog);
   for (const project of ["bundle", "mine"]) {

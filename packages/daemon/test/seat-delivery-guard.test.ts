@@ -34,6 +34,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function fixture() {
   const db = new Database(":memory:");
@@ -220,7 +221,7 @@ function queueFixture() {
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
   vi.spyOn(tmux,"listPanes").mockImplementation(async name=>[{id:guard.target(name).pane!} as never]);
   const transport=new SessionTransport({ host: fixedHostEnvironment(),db,tmuxAdapter:tmux,rigRepo,sessionRegistry,sleep:async()=>{}});
-  const bus=new EventBus(db), outbox=new OutboxHandler(db);
+  const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
   const repo=new QueueRepository(db,bus,{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
   repo.attachOutbox(outbox);
   return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,sessionRegistry};

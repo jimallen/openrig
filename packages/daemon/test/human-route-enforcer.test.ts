@@ -20,6 +20,7 @@ import {
   isHumanSeatSession,
   validateHumanRoute,
 } from "../src/domain/human-route-enforcer.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("human-route-enforcer (pure validator)", () => {
   it("§5 predicate leg 1: tier=human-gate is human-routed", () => {
@@ -69,7 +70,7 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   });
 
   afterEach(() => db.close());
@@ -188,7 +189,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db));
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   });
 
   afterEach(() => db.close());
@@ -288,7 +289,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
   });
 
   it("queue.updated event carries the park-time summary (FR-1 x FR-6, the P2 refresh contract)", async () => {
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo2 = new QueueRepository(db, bus);
     const captured: Array<Record<string, unknown>> = [];
     bus.subscribe((e) => captured.push(e as unknown as Record<string, unknown>));

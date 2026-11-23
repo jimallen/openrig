@@ -16,6 +16,7 @@ import {
   renderQueueHandoffNudge,
 } from "../src/domain/queue-nudge-text.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function makeHarness() {
   const db = createDb();
@@ -27,7 +28,7 @@ function makeHarness() {
       return { ok: true, verified: true };
     },
   };
-  const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
   repo.attachTransport(transport);
   repo.attachOutbox(new OutboxHandler(db));
   return { db, repo, calls };

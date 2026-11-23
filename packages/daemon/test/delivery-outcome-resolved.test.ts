@@ -20,6 +20,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const FOUNDER = { entityId: "human-founder", class: "human", displayName: "F", address: "human-founder@external",
   connectorBindings: [{ connector: "slack", ref: "U0F", primary: true }], prefs: {} } as unknown as HumanFragment;
@@ -30,7 +31,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, externalCliAttachmentSchema, eventsSchema, queueItemsSchema,
       queueTransitionsSchema, outboxEntriesSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
-    repo = new QueueRepository(db, new EventBus(db), { transport: { send: async () => ({ ok: true, verified: true }) },
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { transport: { send: async () => ({ ok: true, verified: true }) },
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }) });
     repo.attachOutbox(new OutboxHandler(db));
   });

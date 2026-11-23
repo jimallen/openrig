@@ -16,6 +16,7 @@ import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // verify-sec (9cx review): count the seat-inventory builds the route makes. The wrapper passes every call through unchanged.
 const inventoryBuilds = vi.hoisted(() => ({ count: 0 }));
@@ -56,7 +57,7 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
 }
 
 async function scopes(...scoped: HealthScope[]): Promise<string[]> {
-  const queue = new QueueRepository(db, new EventBus(db));
+  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)));
   const service = new HealthProjectionService([{ read: () => scoped.map((s, i) => observation(s, `episode-${i}`)) }]);
   const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {

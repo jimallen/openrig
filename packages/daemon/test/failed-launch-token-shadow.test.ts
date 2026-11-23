@@ -17,6 +17,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -39,7 +40,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     rigRepo = new RigRepository(db);
     registry = new SessionRegistry(db);
     capture = new SnapshotCapture({
-      db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db),
+      db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db, new SqliteRigEventLog(db)),
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db),
     });
   });

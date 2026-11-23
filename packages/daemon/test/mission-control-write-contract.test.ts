@@ -18,6 +18,7 @@ import {
 } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   let db: Database.Database;
@@ -38,7 +39,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
       queueItemEvidenceRefSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ db, eventBus: bus, queueRepo, actionLog });
@@ -266,7 +267,7 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     sentNudges = [];
     failTransport = false;
     queueRepo = new QueueRepository(db, bus, {

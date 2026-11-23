@@ -27,6 +27,7 @@ import type { WorkflowSpec } from "../src/domain/workflow-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // OPR.0.4.6.FAC1 commit 4 — determinism + zero-regression + handover
 // pins (ARCH F1/F2; QA-3/QA-6; GUARD B1; planner2 §4.8). Tests only.
@@ -291,7 +292,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
       workflowResumeSchema,
       workflowInstanceBoundRigSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.

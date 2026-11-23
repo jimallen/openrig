@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -139,7 +140,7 @@ describe("ordinary transport under current and historical questions", () => {
         registry.updateBinding(node.id, { tmuxSession: name });
         const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
         const now = new Date("2026-10-04T22:40:00Z");
-        const store = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => now,
+        const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => now,
           resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
           isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare(
             "SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?"

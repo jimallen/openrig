@@ -19,6 +19,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
 import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contract.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const TEST_HOST = "host-red-invariant";
 
@@ -31,7 +32,7 @@ describe("local bare identity — no self-host suffix on any intra-instance surf
   beforeEach(() => {
     db = new Database(":memory:");
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox);
     priorSelfId = getSelfHostId();

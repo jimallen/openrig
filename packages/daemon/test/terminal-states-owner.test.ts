@@ -20,6 +20,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // The owner gains a terminal member. Everything else in the module is the real one.
 vi.mock("../src/domain/queue-repository.js", async (importOriginal) => {
@@ -42,7 +43,7 @@ describe("the cross-host handoff re-drive guard follows the queue's terminal-sta
     const db = createDb();
     dbs.push(db);
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new QueueRepository(db, bus, { validateRig: () => true });
     let forwards = 0;
     const app = new Hono();

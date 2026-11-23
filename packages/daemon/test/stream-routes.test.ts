@@ -15,6 +15,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { streamRoutes } from "../src/routes/stream.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: { eventBus: EventBus; streamStore: StreamStore }): Hono {
   const app = new Hono();
@@ -46,7 +47,7 @@ describe("stream routes", () => {
       outboxEntriesSchema,
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on stream_items (+ the other spine stores)
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     store = new StreamStore(db, bus);
     app = buildApp({ eventBus: bus, streamStore: store });
   });

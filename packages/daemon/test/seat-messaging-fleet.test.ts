@@ -20,6 +20,7 @@ import type { SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
@@ -105,7 +106,7 @@ describe("the fleet, as the pump reads it", () => {
   });
 
   describe("back to the sender", () => {
-    const queue = () => new QueueRepository(db, new EventBus(db), { validateRig: (s: string) => s.endsWith("@ok") } as never);
+    const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: (s: string) => s.endsWith("@ok") } as never);
 
     it("makes one queue item carrying the text, and a crash that repeats it finds the same item", async () => {
       seat("ok", "lead");

@@ -10,6 +10,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type Call = { method: string; args: unknown[] };
 
@@ -53,7 +54,7 @@ describe("browser boundary on the real route table", () => {
     const { app } = createTestApp(db, {
       appDeps: {
         sessionTransport: inertTransport(calls) as never,
-        queueRepo: new QueueRepository(db, new EventBus(db), { validateRig: () => true }),
+        queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true }),
         terminalService: { previewView: async (req: unknown) => { previews.push(req); return { ok: false, error: "inert" }; } } as never,
         browserBoundaryObserver: (d) => decisions.push(d),
         ...extra,

@@ -12,6 +12,7 @@ import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function seedRigNodes(db: Database.Database) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "test-rig");
@@ -172,7 +173,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
 
   it("AC-6: the route REQUIRES terminalAuthGuard (401 without the bearer, OK with it)", async () => {
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
 
     const authApp = new Hono();

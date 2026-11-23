@@ -19,6 +19,7 @@ import type Database from "better-sqlite3";
 import { vi } from "vitest";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 let tmp: string;
 
@@ -1207,7 +1208,7 @@ describe("git-worktree-shim", () => {
     const db: Database.Database = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const fakeOs = mkTemp(path.join(os.tmpdir(), "shim-home-"));
     const openrigHome = path.join(fakeOs, ".openrig");
     await fs.mkdir(openrigHome, { recursive: true });

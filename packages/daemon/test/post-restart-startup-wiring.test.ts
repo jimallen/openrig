@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SWITCH_ENV = "OPENRIG_RECOVERY_POST_RESTART_PROMPT";
 const cleanup: Array<() => void> = [];
@@ -95,7 +96,7 @@ describe("OF-184 wiring pin: startup connects restore.completed to the post-rest
     const first = createDb(dbPath);
     migrate(first, ALL_MIGRATIONS);
     const { rig, node } = seed(first, "boot-restart");
-    new EventBus(first).emit({ type: "restore.completed", rigId: rig.id, snapshotId: "s", result: resultFor(node.id) });
+    new EventBus(first, new SqliteRigEventLog(first)).emit({ type: "restore.completed", rigId: rig.id, snapshotId: "s", result: resultFor(node.id) });
     first.close();
 
     // Boot reconciles sessions against tmux, which this test does not have, and marks the seat detached; the seat's

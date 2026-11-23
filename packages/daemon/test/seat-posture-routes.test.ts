@@ -14,6 +14,7 @@ import type { SeatTerminalStatusReader } from "../src/domain/seat-posture.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SESSION = "build-arch@eztrack";
 
@@ -27,7 +28,7 @@ function piSeat(reader: SeatTerminalStatusReader | undefined) {
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   const writer = new AgentActivityStore({
     db,
-    eventBus: new EventBus(db),
+    eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation),
   });

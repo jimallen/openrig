@@ -20,6 +20,7 @@ import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { seatsWaitingOnInput } from "../src/domain/seats-waiting-on-input.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -37,7 +38,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     store = new AgentActivityStore({ db, eventBus });
     seatStates = new Map();
     seatActivity = { getSeatActivity: () => null, getSeatStateBySession: (s) => seatStates.get(s) ?? null };

@@ -42,6 +42,7 @@ import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -61,7 +62,7 @@ function jsonResponse(payload: unknown, status = 201): Response {
 function makeHarness(opts?: { fetchImpl?: typeof fetch; registry?: HostRegistry; destinationAdvisory?: QueueRepository["destinationAdvisory"] }) {
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const repo = new QueueRepository(db, bus, { validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -538,7 +539,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
   function fullHarness() {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const sends: string[] = [];
     const repo = new QueueRepository(db, bus, {
       validateRig: () => true,

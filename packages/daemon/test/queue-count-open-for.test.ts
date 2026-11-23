@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ACTIVE_QUEUE_STATES, QUEUE_STATES, QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("QueueRepository.countOpenFor", () => {
   let db: Database.Database;
@@ -13,7 +14,7 @@ describe("QueueRepository.countOpenFor", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    queue = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
   });
   afterEach(() => { db.close(); });
 

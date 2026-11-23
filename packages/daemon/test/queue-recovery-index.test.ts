@@ -10,6 +10,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
 import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const INDEX = "idx_queue_items_recovery_tags";
 // The pre-099 statement, kept here as the reference the new one must agree with.
@@ -37,7 +38,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   beforeEach(() => {
     db = new Database(":memory:"); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 

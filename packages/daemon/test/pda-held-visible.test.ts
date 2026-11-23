@@ -28,6 +28,7 @@ import { makeRig, runEnd, runStart, snapshotEvent, waitFor, type Rig } from "./h
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
@@ -41,7 +42,7 @@ function seat(runtime: "pda" | "codex" = "pda") {
   const sessions = new SessionRegistry(db);
   const session = sessions.registerSession(node.id, mintSessionName("lab-research@held-visible"));
   forceSessionStatus(sessions, session.id, "running");
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const store = new AgentActivityStore({
     db, eventBus,
     resolveOccupantGeneration: (id) => sessions.currentOccupantTenure(id)?.generationUuid ?? null,

@@ -41,6 +41,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -86,7 +87,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     alive = new Set();
     const panes = new Map<string, string>();
     tmux = Object.assign(mockTmuxAdapter(), {
@@ -443,7 +444,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
-    new EventBus(db);
+    new EventBus(db, new SqliteRigEventLog(db));
     const tmux = Object.assign(mockTmuxAdapter(), {
       hasSession: async () => true,
       probeSession: async () => ({ state: "present" as const }),
@@ -480,7 +481,7 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
   it("the real QueueRepository's wake check reads the carry row as the wake it re-delivers", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const queue = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     const item = await queue.create({ sourceSession: "exec-cos@race-rig", destinationSession: SEAT, body: "work", nudge: false });
     const { transition_id: transitionId } = db.prepare("SELECT transition_id FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1")
       .get(item.qitemId) as { transition_id: number };

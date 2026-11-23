@@ -17,6 +17,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const ADOPTED = "dev-adopted@team";
 
@@ -25,7 +26,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   afterEach(() => h?.cleanup());
 
   function lifecycle(): RigLifecycleService {
-    const eventBus = new EventBus(h.db);
+    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
     return new RigLifecycleService({ host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
@@ -128,7 +129,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
   it("rig down's warning for the older adopted row names no command, and releasing it (rig release's engine) once the seat is relaunched leaves the new occupant bound", async () => {
     const { seat, olderId, adoptedRecord } = await seatWithOlderAdoptedRow();
-    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db) }).teardown(mintRigId(seat.rigId));
+    const down = await new RigTeardownOrchestrator({ db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
     expect(down.warnings?.join(" ")).toContain("its tmux session was left running");
     expect(down.warnings?.join(" ")).not.toContain("rig unclaim");
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(olderId)).toEqual({ status: "detached" });

@@ -20,10 +20,11 @@ import { PsProjectionService } from "../../src/domain/ps-projection.js";
 import { psRoutes } from "../../src/routes/ps.js";
 import { rigsRoutes } from "../../src/routes/rigs.js";
 import { createMigratedDb, seedHostShaped } from "../helpers/seed-host-shaped.js";
+import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 
 export function buildStallApp(db: Database.Database): Hono {
   const repo = new RigRepository(db);
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const agentActivity = new AgentActivityStore({ db, eventBus });
   const psService = new PsProjectionService({ db, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 

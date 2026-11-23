@@ -9,6 +9,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOW = "2026-09-11T23:49:05.118Z";
 const TODAY = "2026-09-11T00:00:00.000Z";
@@ -99,7 +100,7 @@ describe("083 review read access paths", () => {
 
   it("queue create, claim, update and transactional handoff maintain the indexed reads", async () => {
     const db = database();
-    const repo = new QueueRepository(db, new EventBus(db)); repo.attachOutbox(new OutboxHandler(db));
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db))); repo.attachOutbox(new OutboxHandler(db));
     const created = await repo.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", summary: "first", tags: ["slice:test"], nudge: false });
     repo.claim({ qitemId: created.qitemId, destinationSession: "owner@rig" });
     repo.update({ qitemId: created.qitemId, actorSession: "owner@rig", state: "in-progress", transitionNote: "progress" });

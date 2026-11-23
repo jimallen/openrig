@@ -6,6 +6,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { eventsRoute } from "../src/routes/events.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("subscriber-generated events", () => {
   let db: Database.Database;
@@ -13,7 +14,7 @@ describe("subscriber-generated events", () => {
   beforeEach(() => {
     db = createDb();
     db.exec(eventsSchema.sql);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 

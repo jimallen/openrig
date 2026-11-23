@@ -38,6 +38,7 @@ import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { resolveNextStep } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // ── spec fixtures ────────────────────────────────────────────────────
 
@@ -203,7 +204,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       workflowSpecJsonSchema,
       missionControlActionsSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal

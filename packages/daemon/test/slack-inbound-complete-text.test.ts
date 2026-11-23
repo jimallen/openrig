@@ -10,12 +10,13 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 it("keeps complete short and long human briefs durable while bounding summaries and deduplicating retries", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-slack-complete-"));
   const db = createDb(join(home, "state.sqlite"));
   migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
   const seen = new SeenStore(join(home, "seen.jsonl"));
   const deadLetter = new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"));
   const router = new InboundRouter({

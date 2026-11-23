@@ -15,6 +15,7 @@ import { inspectGraph, reviseGraph, recoverGraphOperation } from "../src/domain/
 import { buildExecutionView } from "../src/domain/execution-view.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { Hono } from "hono";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("one preserved running graph and recoverable revision decision", () => {
   let db: ReturnType<typeof createDb>, bus: EventBus, queue: QueueRepository, runtime: WorkflowRuntime;
@@ -37,7 +38,7 @@ describe("one preserved running graph and recoverable revision decision", () => 
     write(join(mission, "slices", "01-child", "slice.yaml"), { kind: "slice", metadata: { id: "child" }, composition: { mission: "../../mission.yaml" } });
     save(); db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('r','rig')").run();
-    bus = new EventBus(db); sends = [];
+    bus = new EventBus(db, new SqliteRigEventLog(db)); sends = [];
     queue = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async (_to, message) => { sends.push(message); return { ok: true, verified: true }; } } });
     queue.attachOutbox(new OutboxHandler(db));
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo: queue });

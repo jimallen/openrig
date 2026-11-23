@@ -20,6 +20,7 @@ import {
   MISSION_CONTROL_VIEWS,
   type CompactStatusRow,
 } from "../src/domain/mission-control/mission-control-read-layer.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
   let db: Database.Database;
@@ -36,7 +37,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
       queueItemsSchema, queueTransitionsSchema, viewsCustomSchema, rigArchiveSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     viewProjector = new ViewProjector(db, bus);
     streamStore = new StreamStore(db, bus);

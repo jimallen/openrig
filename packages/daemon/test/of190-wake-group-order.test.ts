@@ -9,6 +9,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("OF-190: a coalesced wake group is sent in staging order", () => {
   let db: Database.Database;
@@ -20,7 +21,7 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     repo.attachOutbox(outbox);
     texts = [];
     actors = [];

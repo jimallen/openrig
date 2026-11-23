@@ -32,6 +32,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /** A status-reporting program on a pty that starts no run: idle at rest, it echoes what it is typed and stays idle. */
 const STUB = `
@@ -78,7 +79,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const rig = rigRepo.createRig(RIG);
     for (const seat of SEATS) {
       writeFileSync(logOf(seat), "");

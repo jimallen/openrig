@@ -35,6 +35,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -731,7 +732,7 @@ describe("transport routes", () => {
   }
 
   function runnerTransport(tmux: TmuxAdapter, source: RunnerSendReadinessSource): SessionTransport {
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     return new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: tmux, eventBus,
       agentActivityStore: new AgentActivityStore({ db, eventBus }), runnerSendReadiness: source });
   }
@@ -1337,7 +1338,7 @@ describe("transport routes", () => {
 
   it("P21 I4 → S2: --dangerously-interact with NO identity delivers; a non-needs_input target writes NO override audit row", async () => {
     seedRig();
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const app = createApp({ sessionTransport: new SessionTransport({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux(), eventBus, agentActivityStore: new AgentActivityStore({ db, eventBus }) }) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
@@ -1381,7 +1382,7 @@ describe("transport routes", () => {
 
     function spyTransportApp(opts?: { paneContent?: string }) {
       const sentTexts: Array<{ target: string; text: string }> = [];
-      const eventBus = new EventBus(db);
+      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
       const agentActivityStore = new AgentActivityStore({ db, eventBus });
       const tmux = mockTmux({
         get sendMessage() { return senderAlias(this, "sendText"); },

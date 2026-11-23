@@ -19,6 +19,7 @@ import { parseCommand } from "../src/grammar.js";
 import { workflowDetail } from "../src/execution/workflow-model.js";
 import type { ExecutionViewSnap } from "../src/execution/execution-model.js";
 import type { FleetSnapshot } from "../src/types.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 const mission = "release-0.5.11";
 const owner = "orch@example";
@@ -35,7 +36,7 @@ function fixture() {
   writeFileSync(join(root, "project.yaml"), projectBytes);
   writeFileSync(join(missionPath, "mission.yaml"), stringify({ kind: "mission", metadata: { name: mission }, composition: { slices: [] } }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const queue = new QueueRepository(db, bus, { validateRig: () => true });
   const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();

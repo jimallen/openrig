@@ -37,6 +37,7 @@ import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapte
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const RIG = (runtime: string) => `version: "0.2"
 name: team
@@ -146,7 +147,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
@@ -318,7 +319,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
 
   it("RED row 5: rig up --existing --fresh <seat> --startup-from stored warns and records the drift", async () => {
     const seat = await launchRig();
-    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db) }).teardown(seat.rigId);
+    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(seat.rigId);
     expect(down.snapshotId, JSON.stringify(down)).toBeTruthy();
     retarget("bbbbbbb");
     const before = tree(workdir);
@@ -392,7 +393,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     retarget("bbbbbbb");
     expect((await freshLaunch("stored")).ok).toBe(true);
     expect(status().skills_drift).not.toBeNull();
-    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db) }).teardown(seat.rigId);
+    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(seat.rigId);
 
     const outcome = await restore.restore(down.snapshotId!, {
       adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")],
@@ -508,7 +509,7 @@ edges: []
     db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
@@ -567,7 +568,7 @@ edges: []
     const rigId = launched.result.rigId;
     const nodeOf = (logicalId: string) => rigRepo.getRig(rigId)!.nodes.find((n) => n.logicalId === logicalId)!.id;
     const nodes = { impl: nodeOf("dev.impl"), qa: nodeOf("dev.qa") };
-    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db) }).teardown(rigId);
+    const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db, new SqliteRigEventLog(db)) }).teardown(rigId);
     expect(down.snapshotId, JSON.stringify(down)).toBeTruthy();
     fs.unlinkSync(current);
     fs.symlinkSync(path.join(root, "releases", "bbbbbbb"), current);

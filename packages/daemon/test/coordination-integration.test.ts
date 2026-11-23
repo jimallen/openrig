@@ -18,6 +18,7 @@ import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { streamRoutes } from "../src/routes/stream.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 /**
  * Integration tests across the full coordination stack:
@@ -69,7 +70,7 @@ describe("coordination integration — stream → queue → inbox handoff chain"
       inboxEntriesSchema,
       outboxEntriesSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     store = new StreamStore(db, bus);
     repo = new QueueRepository(db, bus);
     inbox = new InboxHandler(db, bus, repo);

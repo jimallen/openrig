@@ -20,6 +20,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -116,21 +117,21 @@ describe("AgentActivityStore.resolveSession answers one node's pair (OF-19.2)", 
   afterEach(() => db.close());
 
   it("a hook event naming an archived node resolves that node's own session, not the live node's", () => {
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ nodeId: mintNodeId(archived.nodeId), sessionName: NAME });
     expect(resolved?.nodeId).toBe(archived.nodeId);
     expect(resolved?.sessionId).toBe(archived.sessionId);
   });
 
   it("a live node's explicit nodeId resolves the live node's own session", () => {
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ nodeId: mintNodeId(live.nodeId) });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);
   });
 
   it("a name alone still resolves live-first", () => {
-    const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
+    const store = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ sessionName: NAME });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);

@@ -44,6 +44,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows
@@ -603,7 +604,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   const NOW = new Date(T0 + MIN * 120);
   const flag = (over: Partial<PublishedModelErrorLoop> = {}): PublishedModelErrorLoop => ({ count: 3, total: 11, since: iso(T0 + 60 * MIN), lastAt: iso(T0 + 100 * MIN), lastError: "terminated", ...over });
   const store = (db: Database.Database, flags: Record<string, PublishedModelErrorLoop | null>) =>
-    new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => NOW, modelErrorLoop: (s) => flags[s] ?? null });
+    new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (s) => flags[s] ?? null });
 
   it("ATTN counts a flagged Pi seat and an OMP seat once each, and a seat with no flag not at all", () => {
     const { db } = world();
@@ -646,7 +647,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   it("only a Pi or OMP seat can be marked: a claude-code seat is never asked", () => {
     const { db } = world();
     const asked: string[] = [];
-    const s = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => NOW, modelErrorLoop: (session) => { asked.push(session); return flag(); } });
+    const s = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (session) => { asked.push(session); return flag(); } });
     expect(s.modelErrorLoopFor("exec-cos@eztrack", "claude-code", NOW)).toBeNull();
     expect(s.modelErrorLoopFor("x@y", null, NOW)).toBeNull();
     expect(asked).toEqual([]);
@@ -656,7 +657,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   it("a reader that throws marks nothing instead of failing the listing", () => {
     const { db } = world();
-    const s = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => NOW, modelErrorLoop: () => { throw new Error("boom"); } });
+    const s = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: () => { throw new Error("boom"); } });
     expect(s.modelErrorLoopFor("verify-qa@eztrack", "pi", NOW)).toBeNull();
     db.close();
   });
@@ -701,7 +702,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
 
   function setup(opts: { cos?: boolean; queueFails?: { n: number } } = {}) {
     const db = createFullTestDb(); open.push(db);
-    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db); const eventBus = new EventBus(db);
+    const rigs = new RigRepository(db); const sessions = new SessionRegistry(db); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, eventBus, { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });

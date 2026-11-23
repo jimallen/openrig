@@ -22,6 +22,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { isHumanSeatSession } from "../src/domain/human-route-enforcer.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SPEC_WITH_ORCH = `workflow:
   id: wf5-exc-pipeline
@@ -81,7 +82,7 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
   const build = (opts?: { validateRig?: (ref: string) => boolean; hostDefault?: () => "orchestrator" | "human_only" | null }) => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     queueRepo = new QueueRepository(db, bus, {
       validateRig: opts?.validateRig ?? (() => true),

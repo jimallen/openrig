@@ -20,6 +20,7 @@ import {
 import { ClassifierLeaseError } from "../src/domain/classifier-lease-manager.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
   let db: Database.Database;
@@ -44,7 +45,7 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
     streamStore = new StreamStore(db, bus);

@@ -13,13 +13,14 @@ import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbo
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { makeInboundFilePort } from "../src/domain/gateway/slack/slack-subsystem.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 it("retains new and still-failing events across overlapping retries while successful work lands once", async () => {
   const home = mkdtempSync(join(tmpdir(), "openrig-dead-retry-"));
   const db = createDb(join(home, "state.sqlite"));
   migrate(db, ALL_MIGRATIONS);
   let unavailable = true;
-  const repo = new QueueRepository(db, new EventBus(db), {
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), {
     validateRig: (destination) => !unavailable || destination !== "worker@missing-rig",
   });
   const seen = new SeenStore(join(home, "seen.jsonl"));

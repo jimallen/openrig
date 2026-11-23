@@ -14,6 +14,7 @@ import {
   BYTES_PER_GB, SIMULATOR_SIZE_CAP_DEFAULT_GB, realSimctlAllowed, enableRealSimctlIfAllowed, buildSimulatorLifecycle, type SimctlExec,
 } from "../src/domain/simulator-lifecycle.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const GB = BYTES_PER_GB;
 
@@ -111,7 +112,7 @@ describe("OF-208 real simctl is fail-closed", () => {
       const repo = new RigRepository(db);
       const rig = repo.createRig("eztrack");
       const node = repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
-      const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db), capGb: () => 1, platform: "darwin", log: () => {} });
+      const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
       expect(sim.enabled).toBe(false);
       expect(await sim.sweepOverCap()).toEqual({ status: "disabled", outcomes: [] });
       const removed = sim.seatsForRemoval(rig.id, node.id);
@@ -132,7 +133,7 @@ describe("OF-208 real simctl is fail-closed", () => {
     const savedPath = process.env["PATH"];
     process.env["PATH"] = `${stub.dir}:/usr/bin:/bin`;
     try {
-      const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db), capGb: () => 1, platform: "darwin", log: () => {} });
+      const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
       sim.enableRealSimctl();
       expect(sim.enabled).toBe(true);
       expect((await sim.sweepOverCap()).status).toBe("ok");
@@ -179,7 +180,7 @@ describe("OF-208 SimulatorLifecycle", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     log = [];
   });
   afterEach(() => db.close());
@@ -881,7 +882,7 @@ describe("OF-208 SimulatorLifecycle", () => {
     it("an event write failure after an erase does not throw", async () => {
       seedRig();
       const fake = fakeSimctl([{ udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 30 * GB }]);
-      const sim = new SimulatorLifecycle({ db, eventBus: new ThrowingEventBus(db), simctl: fake.exec, capGb: () => 20, log: (l) => log.push(l) });
+      const sim = new SimulatorLifecycle({ db, eventBus: new ThrowingEventBus(db, new SqliteRigEventLog(db)), simctl: fake.exec, capGb: () => 20, log: (l) => log.push(l) });
       const res = await sim.sweepOverCap();
       expect(res.outcomes[0]).toMatchObject({ action: "erased" });
       expect(log.some((l) => l.includes("event could not be written"))).toBe(true);
@@ -916,7 +917,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
 
   function wire(devices: FakeDevice[]) {
     const fake = fakeSimctl(devices);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const simulatorLifecycle = new SimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb: () => 0, platform: "linux", log: () => {} });
     const setup = createTestApp(db, { simulatorLifecycle });
     return { fake, setup, simulatorLifecycle };

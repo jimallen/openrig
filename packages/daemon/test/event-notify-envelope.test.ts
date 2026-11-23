@@ -5,6 +5,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("W2b exact-set notify envelope", () => {
   let db: Database.Database;
@@ -12,7 +13,7 @@ describe("W2b exact-set notify envelope", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => db.close());
@@ -215,7 +216,7 @@ describe("W2b exact-set notify envelope", () => {
   it("starts at MAX(seq) so legacy malformed rows remain replay-only", () => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
       .run(null, null, "legacy.malformed", "{not-json");
-    const freshBus = new EventBus(db);
+    const freshBus = new EventBus(db, new SqliteRigEventLog(db));
     const received: PersistedEvent[] = [];
     freshBus.subscribe((event) => received.push(event));
 

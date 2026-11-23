@@ -19,6 +19,7 @@ import nodePath from "node:path";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><body><div id=\"root\">OpenRig UI</div></body></html>";
 
@@ -218,7 +219,7 @@ describe("Hono server (production app)", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
 
-    expect(() => createTestApp(db1, { appDeps: { eventBus: new EventBus(db2) } })).toThrow(/same db handle/);
+    expect(() => createTestApp(db1, { appDeps: { eventBus: new EventBus(db2, new SqliteRigEventLog(db2)) } })).toThrow(/same db handle/);
 
     db1.close();
     db2.close();
@@ -242,7 +243,7 @@ describe("Hono server (production app)", () => {
     // Build a self-consistent snapshotCapture on db2
     const r2 = new RigRepository(db2);
     const s2 = new SessionRegistry(db2);
-    const e2 = new EventBus(db2);
+    const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
     const cs2 = new SqliteCheckpointStore(db2);
     const otherCapture = new SnapshotCapture({ db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2 });
@@ -261,7 +262,7 @@ describe("Hono server (production app)", () => {
     // Build a self-consistent orchestrator on db2
     const r2 = new RigRepository(db2);
     const s2 = new SessionRegistry(db2);
-    const e2 = new EventBus(db2);
+    const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
     const cs2 = new SqliteCheckpointStore(db2);
     const cap2 = new SnapshotCapture({ db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2 });

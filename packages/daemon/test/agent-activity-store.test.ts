@@ -8,6 +8,7 @@ import { AgentActivityStore, hookEventState } from "../src/domain/agent-activity
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOW = new Date("2026-04-24T12:00:00.000Z");
 
@@ -21,7 +22,7 @@ describe("AgentActivityStore", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => {
@@ -286,7 +287,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
 
   afterEach(() => {

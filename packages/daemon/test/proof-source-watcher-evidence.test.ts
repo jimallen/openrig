@@ -16,6 +16,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const open: ProofSourceWatch[] = [];
 const made: string[] = [];
@@ -43,7 +44,7 @@ function host() {
 function watch(missions: string, procSelf?: string): ProofSourceWatch {
   const db = createDb();
   migrate(db, [eventsSchema]);
-  const w = watchProofSources(missions, () => {}, new EventBus(db), { watcher: nodeSourceTreeWatcher("linux", procSelf) });
+  const w = watchProofSources(missions, () => {}, new EventBus(db, new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("linux", procSelf) });
   open.push(w);
   return w;
 }
@@ -184,7 +185,7 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const h = host();
     const db = createDb();
     migrate(db, [eventsSchema]);
-    const w = watchProofSources(h.missions, () => {}, new EventBus(db), { watcher: nodeSourceTreeWatcher("darwin") });
+    const w = watchProofSources(h.missions, () => {}, new EventBus(db, new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("darwin") });
     open.push(w);
     expect(w.observation()).toMatchObject({ state: "watching", verified: false, cause: expect.stringMatching(/^no kernel evidence of the watch/) });
     expect(watch(h.missions).observation()).toMatchObject({ state: "watching", verified: true });

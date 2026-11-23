@@ -10,6 +10,7 @@ import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, QueueReposito
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("recorded legacy cross-host custody", () => {
   const databases: ReturnType<typeof createDb>[] = [];
@@ -19,7 +20,7 @@ describe("recorded legacy cross-host custody", () => {
     const db = createDb();
     databases.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new QueueRepository(db, bus, { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db));
     const app = new Hono();

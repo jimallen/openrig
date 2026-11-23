@@ -35,6 +35,7 @@ import {
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -453,7 +454,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig-one')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('node-1', 'rig-1', 'driver', 'codex')").run();
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('sess-1', 'node-1', 'driver@r', 'running', ?)").run(NOW);
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     eventBus.emit({
       type: "agent.activity",
       rigId: mintRigId("rig-1"),

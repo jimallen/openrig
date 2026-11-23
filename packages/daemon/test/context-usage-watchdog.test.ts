@@ -24,6 +24,7 @@ import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.j
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { watchdogRoutes } from "../src/routes/watchdog.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("context-usage-threshold watchdog", () => {
   let db: Database.Database;
@@ -58,7 +59,7 @@ describe("context-usage-threshold watchdog", () => {
     ).run();
     repo = new WatchdogJobsRepository(db, undefined, () => generation);
     history = new WatchdogHistoryLog(db);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     tmp = mkdtempSync(join(tmpdir(), "context-watchdog-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
     transcript = join(tmp, "session.jsonl");
@@ -534,7 +535,7 @@ describe("context-usage-threshold registration", () => {
 
   function app() {
     const jobsRepo = new WatchdogJobsRepository(db, undefined, () => "gen-1");
-    const eventBus = new EventBus(db);
+    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
     const historyLog = new WatchdogHistoryLog(db);
     const app = new Hono();
     app.use("*", async (c, next) => {

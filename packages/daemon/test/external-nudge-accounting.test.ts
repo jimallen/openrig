@@ -6,6 +6,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // DEFECT qitem-20260827065907-b9ae334c (S1-class, desk-verified live, 3 specimens): the
 // queue NUDGE path fell through to tmux resolution for @external human destinations and
@@ -28,7 +29,7 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     sends = [];
     repo = new QueueRepository(db, bus, {
       transport: {

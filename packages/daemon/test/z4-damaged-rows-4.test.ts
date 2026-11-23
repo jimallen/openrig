@@ -33,6 +33,7 @@ import { REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js"
 import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import { findDamagedTagRows } from "../src/domain/damaged-tag-rows.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOT_JSON = "{not json";
 
@@ -53,7 +54,7 @@ describe("findDamagedTagRows", () => {
   let repo: QueueRepository;
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
   });
   afterEach(() => db.close());
   const make = (id: string, tags: string[]) => repo.create({ qitemId: mintQitemId(id), sourceSession: "s@r", destinationSession: "d@r", body: id, nudge: false, tags });
@@ -86,7 +87,7 @@ describe("OF-159: workflow runtime exception items", () => {
   let errors: string[];
   beforeEach(() => {
     db = memoryDb();
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     repo = new QueueRepository(db, bus, { validateRig: () => true });
     repo.attachOutbox(new OutboxHandler(db));
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo: repo });
@@ -250,7 +251,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
 
   async function setup() {
     db = memoryDb();
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     queueRepo.attachOutbox(new OutboxHandler(db));
@@ -399,7 +400,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
   let wakes: string[];
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
     lines = [];
     wakes = [];
   });

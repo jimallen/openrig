@@ -16,6 +16,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const CLAUDE_SEAT = {
   compactionStrategy: "apprentice-handover" as const,
@@ -266,7 +267,7 @@ describe("continuity policy materializer (S20 P4)", () => {
     const db = new Database(":memory:");
     try {
       migrate(db, ALL_MIGRATIONS);
-      const queue = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+      const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
       const action = {
         type: "create-cutover-baton" as const,
         jobId: "cutover-job",

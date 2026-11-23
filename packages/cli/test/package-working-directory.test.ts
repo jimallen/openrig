@@ -16,6 +16,7 @@ import { InstallRepository } from "../../daemon/src/domain/install-repository.js
 import { InstallEngine } from "../../daemon/src/domain/install-engine.js";
 import { InstallVerifier } from "../../daemon/src/domain/install-verifier.js";
 import { packagesRoutes } from "../../daemon/src/routes/packages.js";
+import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
 
 const execute = promisify(execFile);
 const entry = pathToFileURL(join(import.meta.dirname, "../src/commands/package.ts")).href;
@@ -61,7 +62,7 @@ exports:
       packageRepo, installRepo,
       installEngine: new InstallEngine(installRepo, fsOps),
       installVerifier: new InstallVerifier(installRepo, packageRepo, fsOps),
-      eventBus: new EventBus(db),
+      eventBus: new EventBus(db, new SqliteRigEventLog(db)),
     };
     const app = new Hono();
     app.use("*", async (c, next) => {

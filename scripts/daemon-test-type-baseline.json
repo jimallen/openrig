@@ -28,7 +28,6 @@
   "test/codex-skill-projection.test.ts": 2,
   "test/compaction-generation.test.ts": 1,
   "test/context-monitor-readiness-race.test.ts": 2,
-  "test/context-monitor.test.ts": 1,
   "test/context-usage-store.test.ts": 1,
   "test/crash-cart-conductor.test.ts": 2,
   "test/current-generation-record.test.ts": 6,

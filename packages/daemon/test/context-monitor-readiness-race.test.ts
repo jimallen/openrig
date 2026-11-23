@@ -21,6 +21,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -36,7 +37,7 @@ describe("ContextMonitor readiness ownership", () => {
   let repo: RigRepository;
   let home: string;
   beforeEach(() => {
-    db = createFullTestDb(); registry = new SessionRegistry(db); events = new EventBus(db); repo = new RigRepository(db);
+    db = createFullTestDb(); registry = new SessionRegistry(db); events = new EventBus(db, new SqliteRigEventLog(db)); repo = new RigRepository(db);
     home = mkdtempSync(join(tmpdir(), "readiness-race-"));
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });

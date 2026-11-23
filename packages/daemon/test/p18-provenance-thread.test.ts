@@ -17,6 +17,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 // ── P18 SWEEP — the provenance-laundering RED (dev50-driver's sealed finding).
 //
@@ -66,7 +67,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
       queueTargetRepoSchema,
       i3IdentityProvenanceSchema,
     ]);
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus);
     inbox = new InboxHandler(db, bus, queueRepo);
     outbox = new OutboxHandler(db);

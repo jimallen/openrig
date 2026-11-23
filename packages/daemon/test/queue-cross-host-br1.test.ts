@@ -30,6 +30,7 @@ import { QueueRepository, deriveCrossHostSuccessorId } from "../src/domain/queue
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "MH3B" }],
@@ -45,7 +46,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
   it("session carriers stay ≤2-part everywhere; closure_target alone carries the host-qualified successor key on cross-host closes", async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const repo = new QueueRepository(db, bus, { validateRig: () => true });
     const app = new Hono();
     app.use("*", async (c, next) => {

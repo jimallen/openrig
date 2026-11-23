@@ -17,6 +17,7 @@ import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import { buildSlackGatewayWire } from "../src/domain/gateway/slack/slack-subsystem.js";
 import { buildProductionPackage } from "./helpers/eval-ref-resolution.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 const PLUGIN_ROOT = join(REPO_ROOT, "packages/daemon/assets/plugins/openrig-core");
@@ -180,7 +181,7 @@ describe("S22 OpenRig skill router coverage", () => {
 
     const db: Database.Database = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(db, new EventBus(db), { loadHumanRegistry: () => registry } as never);
+    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { loadHumanRegistry: () => registry } as never);
     const home = mkdtempSync(join(tmpdir(), "s22-human-route-"));
     scratchHomes.push(home);
     try {

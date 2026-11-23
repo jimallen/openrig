@@ -58,6 +58,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -157,7 +158,7 @@ describe("RestoreOrchestrator", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
@@ -552,7 +553,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(() => new RestoreOrchestrator({
       db, rigRepo: otherRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb), eventBus: new EventBus(otherDb), tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
+      checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb), eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: hostOfAdapter(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).toThrow(/same db handle/);
 
@@ -585,7 +586,7 @@ describe("RestoreOrchestrator", () => {
     const otherDb = setupDb();
     const otherRigRepo = new RigRepository(otherDb);
     const otherSessionRegistry = new SessionRegistry(otherDb);
-    const otherEventBus = new EventBus(otherDb);
+    const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
     const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
     const otherCheckpointStore = new SqliteCheckpointStore(otherDb);
     const otherSnapshotCapture = new SnapshotCapture({
@@ -607,7 +608,7 @@ describe("RestoreOrchestrator", () => {
     const otherDb = setupDb();
     const otherRigRepo = new RigRepository(otherDb);
     const otherSessionRegistry = new SessionRegistry(otherDb);
-    const otherEventBus = new EventBus(otherDb);
+    const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
     const tmux = mockTmux();
     const otherLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
       db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry,
@@ -2895,7 +2896,7 @@ describe("RestoreOrchestrator", () => {
       migrate(db, ALL_MIGRATIONS);
       rigRepo = new RigRepository(db);
       sessionRegistry = new SessionRegistry(db);
-      eventBus = new EventBus(db);
+      eventBus = new EventBus(db, new SqliteRigEventLog(db));
       snapshotRepo = new SqliteSnapshotRepository(db);
       checkpointStore = new SqliteCheckpointStore(db);
       snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });

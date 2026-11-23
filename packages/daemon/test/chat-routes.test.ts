@@ -14,6 +14,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { chatRoutes } from "../src/routes/chat.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -45,7 +46,7 @@ describe("chat routes", () => {
     db = setupDb();
     rigRepo = new RigRepository(db);
     chatRepo = new ChatRepository(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
     app = createApp({ db, chatRepo, eventBus });
     const rig = rigRepo.createRig("test-rig");
     rigId = rig.id;

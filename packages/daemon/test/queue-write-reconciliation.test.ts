@@ -15,6 +15,7 @@ import { queueCommand } from "../../cli/src/commands/queue.js";
 import { runProgram } from "../../cli/src/cli-error.js";
 import { claimTestPort } from "./helpers/test-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 vi.mock("../../cli/src/daemon-lifecycle.js", () => ({
   getDaemonStatus: async () => ({ state: "running", healthy: true, port: 12345 }),
@@ -36,7 +37,7 @@ function harness() {
   let endpoint: string | undefined;
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db);
+  const bus = new EventBus(db, new SqliteRigEventLog(db));
   const repo = new QueueRepository(db, bus, { validateRig: () => true });
   repo.attachOutbox(new OutboxHandler(db));
   const app = new Hono();

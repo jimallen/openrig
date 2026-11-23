@@ -12,6 +12,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import type { ProjectStepResult } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const BUILD = `workflow:
   id: build-with-signoff
@@ -80,7 +81,7 @@ describe("dependency graph re-entry through a routed exit", () => {
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
-    const bus = new EventBus(db);
+    const bus = new EventBus(db, new SqliteRigEventLog(db));
     const queue = new QueueRepository(db, bus, { validateRig: () => true, transport: {
       send: async () => ({ ok: false, reason: "controlled terminal is stopped" }),
     } });

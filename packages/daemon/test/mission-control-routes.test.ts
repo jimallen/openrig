@@ -26,6 +26,7 @@ import {
 } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: {
   eventBus: EventBus;
@@ -60,7 +61,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
       identityProvenanceSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db);
+    bus = new EventBus(db, new SqliteRigEventLog(db));
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
     const viewProjector = new ViewProjector(db, bus);
     const streamStore = new StreamStore(db, bus);

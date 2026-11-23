@@ -26,6 +26,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -70,7 +71,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const sessions = new SessionRegistry(handle);
     const rig = repo.createRig("o31-rig");
     rigId = rig.id;
-    const store = new AgentActivityStore({ db: handle, eventBus: new EventBus(handle) });
+    const store = new AgentActivityStore({ db: handle, eventBus: new EventBus(handle, new SqliteRigEventLog(handle)) });
     /** A running Codex seat on a live, silent terminal of the private core (as OF-267's row binds its seat), whose turn the relay opened. */
     const codexSeat = async (member: string, seat: string, tokens: Array<string | null>) => {
       const node = repo.addNode(rig.id, mintLogicalId(member), { role: "worker", runtime: "codex", cwd: dir });

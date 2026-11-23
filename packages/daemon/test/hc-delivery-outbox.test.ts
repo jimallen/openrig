@@ -19,6 +19,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const PENDING: HcPendingSend = { version: 1, seat: "reviewer@rig", address: "t4", token: "tok-9", sendStartedAtMs: 4_100_000_000_000, preTurn: 2, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
@@ -32,7 +33,7 @@ function harness() {
   const calls: string[] = [];
   const next: { result: HcResult } = { result: { ok: true, verified: true } };
   const transport: QueueNudgeTransport = { async send(session) { calls.push(session); return next.result; } };
-  const repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
+  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { validateRig: () => true });
   repo.attachTransport(transport);
   repo.attachOutbox(outbox);
   async function handoff() {

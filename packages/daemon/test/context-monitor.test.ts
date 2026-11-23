@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
-import BetterSqlite3, { type Database } from "better-sqlite3";
+import BetterSqlite3 from "better-sqlite3";
 import { mkdirSync, writeFileSync, rmSync, mkdtempSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { tmpdir } from "node:os";
@@ -20,12 +20,13 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
 type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[2]>;
 
 
 describe("ContextMonitor", () => {
-  let db: Database.Database;
+  let db: BetterSqlite3.Database;
   let rigRepo: RigRepository;
   let sessionRegistry: SessionRegistry;
   let store: ContextUsageStore;
@@ -465,7 +466,7 @@ describe("ContextMonitor", () => {
     const { rig, node, sessionName } = seedClaudeNode();
     const session = sessionRegistry.getSessionsForRig(rig.id)[0]!;
     db.prepare("UPDATE sessions SET startup_status='attention_required' WHERE id=?").run(session.id);
-    const events = new EventBus(db);
+    const events = new EventBus(db, new SqliteRigEventLog(db));
     const pending = () => events.emit({ type: "node.startup_failed", rigId: rig.id, nodeId: node.id,
       error: "consent", sessionId: timing === "other occupant" ? "old-occupant" : session.id, freshContextPending: true });
     if (timing === "before" || timing === "other occupant") pending();

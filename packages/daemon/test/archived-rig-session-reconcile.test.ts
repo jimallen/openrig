@@ -13,6 +13,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type Answer = SessionProbe | Error;
 
@@ -43,7 +44,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessions = new SessionRegistry(db);
-    eventBus = new EventBus(db);
+    eventBus = new EventBus(db, new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 

@@ -25,12 +25,13 @@ import {
 import { activityRoutes } from "../src/routes/activity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const CONTRACT = JSON.stringify([{ path: "role.md", effectiveId: "guidance/role.md" }]);
 
 function setup() {
   const db = createFullTestDb();
-  const eventBus = new EventBus(db);
+  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
   const store = new AgentActivityStore({ db, eventBus });
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
