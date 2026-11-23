@@ -27,6 +27,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/codex-gate-startup-daemon.ts");
@@ -86,9 +87,9 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const rig = repo.createRig("o87-rig");
     const node = repo.addNode(rig.id, mintLogicalId("cx1"), { role: "worker", runtime: "codex", cwd: dir });
     const previous = sessions.registerSession(node.id, SEAT);
-    sessions.updateStatus(previous.id, "exited");
+    forceSessionStatus(sessions, previous.id, "exited");
     const current = sessions.registerSession(node.id, SEAT, "fresh");
-    sessions.updateStatus(current.id, "running");
+    forceSessionStatus(sessions, current.id, "running");
     const terminal = await core.client.call<{ id: string }>("terminal.run", {
       argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(SEAT), labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
     });
@@ -96,7 +97,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const node2 = repo.addNode(rig.id, mintLogicalId("cx2"), { role: "worker", runtime: "codex", cwd: dir });
     const session2 = sessions.registerSession(node2.id, TOKEN_SEAT);
     expect(sessions.updateResumeToken(session2.id, "codex", CURRENT_THREAD, "operator")).toBe(true);
-    sessions.updateStatus(session2.id, "running");
+    forceSessionStatus(sessions, session2.id, "running");
     const terminal2 = await core.client.call<{ id: string }>("terminal.run", {
       argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(TOKEN_SEAT), labels: { "openrig.seat": TOKEN_SEAT }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
     });
@@ -104,7 +105,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     // The live seat with no token yet, then a later archived rig reusing its session name with the old thread's token.
     const node3 = repo.addNode(rig.id, mintLogicalId("cx3"), { role: "worker", runtime: "codex", cwd: dir });
     const live3 = sessions.registerSession(node3.id, LIVE_FIRST_SEAT);
-    sessions.updateStatus(live3.id, "running");
+    forceSessionStatus(sessions, live3.id, "running");
     const terminal3 = await core.client.call<{ id: string }>("terminal.run", {
       argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(LIVE_FIRST_SEAT), labels: { "openrig.seat": LIVE_FIRST_SEAT }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
     });

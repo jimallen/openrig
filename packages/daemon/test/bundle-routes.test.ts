@@ -15,6 +15,7 @@ import * as tar from "tar";
 import { createHash } from "node:crypto";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 
 const VALID_SPEC = `
@@ -1223,7 +1224,7 @@ describe("Bundle API routes", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev@test-rig");
-    setup.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
 
     const installRes = await app.request("/api/bundles/install", {
       method: "POST",

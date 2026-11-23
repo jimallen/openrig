@@ -5,6 +5,7 @@ import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function countSessions(db: Database.Database): number {
   return (db.prepare("SELECT COUNT(*) as c FROM sessions").get() as { c: number }).c;
@@ -83,7 +84,7 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
     const rig = repo.createRig("r-fresh");
     const node = repo.addNode(rig.id, mintLogicalId("dev"), { role: "dev" });
     const session = sessionRegistry.registerSession(node.id, "dev@r-fresh");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
 
     const before = countSessions(db);
     const res = await app.request(`/api/rigs/${rig.id}/launch-plan`, {

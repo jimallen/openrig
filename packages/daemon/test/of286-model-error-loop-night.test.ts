@@ -11,6 +11,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { SeatModelErrorLoopNotifier } from "../src/domain/seat-model-error-loop-notice.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 type Seg = { from: string; to: string; loop: { since: string } | null; observed: boolean };
 // [seat, segments] — from drive.out (real tracker, real event order); relaunch gaps are unobserved (pending sidecar) for 60 s.
@@ -51,10 +52,10 @@ async function night(unobservedGaps: boolean): Promise<string[]> {
     const queue = new QueueRepository(db, eventBus, { validateRig: () => true });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
-    sessions.updateStatus(sessions.registerSession(cos.id, "exec-cos@eztrack").id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(cos.id, "exec-cos@eztrack").id, "running");
     for (const [id, s] of [["verify.qa", "verify-qa@eztrack"], ["verify.sec", "verify-sec@eztrack"]] as const) {
       const n = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "pi" });
-      sessions.updateStatus(sessions.registerSession(n.id, s).id, "running");
+      forceSessionStatus(sessions, sessions.registerSession(n.id, s).id, "running");
       rigs.addEdge(rig.id, cos.id, n.id, "delegates_to");
     }
     let now = Date.parse(T("02:00:00"));

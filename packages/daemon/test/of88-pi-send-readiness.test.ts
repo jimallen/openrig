@@ -33,6 +33,7 @@ import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-pi@my-rig";
 // A reply ending in a question: the pane classifier reads it as a permission prompt.
@@ -99,7 +100,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi" });
     const sessions = new SessionRegistry(db);
     const session = sessions.registerSession(node.id, SEAT);
-    sessions.updateStatus(session.id, "running");
+    forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });

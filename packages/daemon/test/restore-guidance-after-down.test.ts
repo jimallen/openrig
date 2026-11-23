@@ -36,6 +36,7 @@ import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const TOKEN = "tok-lead";
 
@@ -125,7 +126,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     }
     const node = rigRepo.addNode(rig.id, mintLogicalId(opts.podAware ? "orch.lead" : "lead"), { role: "lead", runtime, cwd, ...(podId ? { podId } : {}) });
     const sess = sessionRegistry.registerSession(node.id, sessionName);
-    sessionRegistry.updateStatus(sess.id, "running");
+    forceSessionStatus(sessionRegistry, sess.id, "running");
     if (opts.podAware) {
       sessionRegistry.updateResumeToken(sess.id, runtime === "codex" ? "codex_id" : "claude_id", TOKEN);
     } else {

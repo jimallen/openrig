@@ -23,6 +23,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { recordSessionCodeMode } from "../src/domain/claude-code-mode.js";
 import { SeatQuestionService, activityBackedPorts, settleQuestionsOnActivity, type SeatQuestionState } from "../src/domain/seat-question-policy.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -110,7 +111,7 @@ for (const mode of ["code", "plain"] as const) {
       const rigs = new RigRepository(db); const sessions = new SessionRegistry(db);
       const rig = rigs.createRig("cm-trial");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code" }); nodeId = node.id;
-      const session = sessions.registerSession(node.id, sessionName); sessions.updateStatus(session.id, "running");
+      const session = sessions.registerSession(node.id, sessionName); forceSessionStatus(sessions, session.id, "running");
       if (mode === "code") recordSessionCodeMode(db, session.id, true);
       env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
       questions = new SqliteSeatQuestionStore(db);

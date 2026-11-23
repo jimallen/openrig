@@ -18,6 +18,7 @@ import {
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // OF-278. An unanswered AskUserQuestion takes its "(Recommended)" answer after the rig's wait; every answer taken is logged and told;
 // a question with no safe answer is held. Dates are far from the wall clock on purpose.
@@ -105,7 +106,7 @@ describe("SeatQuestionService", () => {
     const rig = rigRepo.createRig("qrig"); rigId = rig.id;
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig";
-    const session = sessions.registerSession(node.id, sessionName); sessions.updateStatus(session.id, "running");
+    const session = sessions.registerSession(node.id, sessionName); forceSessionStatus(sessions, session.id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
     activity = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
@@ -286,7 +287,7 @@ describe("SeatQuestionService", () => {
     const svc = build();
     await svc.wait(asked());
     const other = new RigRepository(db).addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code" });
-    const s2 = new SessionRegistry(db).registerSession(other.id, "dev-qa@qrig"); new SessionRegistry(db).updateStatus(s2.id, "running");
+    const s2 = new SessionRegistry(db).registerSession(other.id, "dev-qa@qrig"); forceSessionStatus(new SessionRegistry(db), s2.id, "running");
     expect(SeatQuestionService.rowId(other.id, "req-aaaaaaaa")).not.toBe(SeatQuestionService.rowId(nodeId, "req-aaaaaaaa"));
   });
 
@@ -294,7 +295,7 @@ describe("SeatQuestionService", () => {
     expect(await build().wait(asked({ sessionName: "nobody@qrig", nodeId: null }))).toEqual({ action: "none", why: "not a managed Claude seat" });
     const rigRepo = new RigRepository(db);
     const codex = rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.cx"), { runtime: "codex" });
-    const sess = new SessionRegistry(db).registerSession(codex.id, "dev-cx@qrig"); new SessionRegistry(db).updateStatus(sess.id, "running");
+    const sess = new SessionRegistry(db).registerSession(codex.id, "dev-cx@qrig"); forceSessionStatus(new SessionRegistry(db), sess.id, "running");
     expect(await build().wait(asked({ sessionName: "dev-cx@qrig", nodeId: codex.id }))).toEqual({ action: "none", why: "not a managed Claude seat" });
   });
 
@@ -365,7 +366,7 @@ describe("SeatQuestionService", () => {
     });
     it("caps the held polls per seat and in all, refusing above the cap with a 429, and counts a poll out when it ends", async () => {
       const other = new RigRepository(db).addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code" });
-      const sess = new SessionRegistry(db); sess.updateStatus(sess.registerSession(other.id, "dev-qa@qrig").id, "running");
+      const sess = new SessionRegistry(db); forceSessionStatus(sess, sess.registerSession(other.id, "dev-qa@qrig").id, "running");
       activity.recordHookEvent({ runtime: "claude-code", sessionName: "dev-qa@qrig", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: new Date(clock).toISOString(), generation: "gen-1" });
       dialogOpens();
       const releases: Array<() => void> = []; let open = true;
@@ -394,7 +395,7 @@ describe("SeatQuestionService", () => {
 
   it("F4: requests refused at the cap write nothing: no row, no dialog recorded for the seat", async () => {
     const other = new RigRepository(db).addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code" });
-    const sess = new SessionRegistry(db); sess.updateStatus(sess.registerSession(other.id, "dev-qa@qrig").id, "running");
+    const sess = new SessionRegistry(db); forceSessionStatus(sess, sess.registerSession(other.id, "dev-qa@qrig").id, "running");
     dialogOpens();
     const releases: Array<() => void> = []; let open = true;
     const svc = build(5 * MIN, { maxWaitsPerSeat: 2, maxWaitsTotal: 2, sleep: async (ms) => { if (open) await new Promise<void>((r) => releases.push(r)); clock += ms; } });

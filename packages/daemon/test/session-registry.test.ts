@@ -10,6 +10,7 @@ import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_c
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -333,7 +334,7 @@ describe("SessionRegistry", () => {
 
   it("updateStatus changes status", () => {
     const session = registry.registerSession("node-1", "r01-dev1-impl");
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
 
     const rows = db
       .prepare("SELECT status FROM sessions WHERE id = ?")
@@ -343,7 +344,7 @@ describe("SessionRegistry", () => {
 
   it("markDetached sets status to detached", () => {
     const session = registry.registerSession("node-1", "r01-dev1-impl");
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.markDetached(session.id);
 
     const row = db
@@ -454,7 +455,7 @@ describe("SessionRegistry", () => {
 
   it("markSuperseded sets session status to 'superseded'", () => {
     const session = registry.registerSession("node-1", "r01-dev1-impl");
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
 
     registry.markSuperseded(session.id);
 

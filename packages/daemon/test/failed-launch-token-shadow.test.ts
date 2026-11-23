@@ -13,6 +13,7 @@ import { resolveActiveOccupantRow, resolveActiveSnapshotSession } from "../src/d
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -52,7 +53,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     const s = registry.registerSession(nodeId, "impl@r01");
     registry.updateStartupStatus(s.id, "ready", READY_AT);
     if (token) registry.updateResumeToken(s.id, "codex_id", token, "hook");
-    registry.updateStatus(s.id, "exited");
+    forceSessionStatus(registry, s.id, "exited");
     return s;
   }
 
@@ -60,7 +61,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   function failedLaunch(nodeId: string, status: "detached" | "running" | "superseded" = "detached") {
     const s = registry.registerSession(nodeId, "impl@r01");
     registry.updateStartupStatus(s.id, "failed");
-    registry.updateStatus(s.id, status);
+    forceSessionStatus(registry, s.id, status);
     return s;
   }
 
@@ -123,7 +124,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     const { rig, node } = seat();
     ranOccupant(node.id, CODEX_ID);
     const stuck = registry.registerSession(node.id, "impl@r01");
-    registry.updateStatus(stuck.id, "exited");
+    forceSessionStatus(registry, stuck.id, "exited");
     failedLaunch(node.id);
     expect(livePlan(rig.id).intendedAction).toBe("awaiting-decision");
   });
@@ -239,7 +240,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
         ? registry.registerSession(node.id, "impl@r01", "fresh")
         : registry.registerSession(node.id, "impl@r01", "initial", null, true);
       registry.updateStartupStatus(failedFresh.id, "failed");
-      registry.updateStatus(failedFresh.id, "exited"); // compensateFailedFreshLaunch ends it exited
+      forceSessionStatus(registry, failedFresh.id, "exited"); // compensateFailedFreshLaunch ends it exited
       const later = failedLaunch(node.id, "running");
       return { rig, node, later };
     }
@@ -264,7 +265,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
         ? registry.registerSession(node.id, "impl@r01", "fresh")
         : registry.registerSession(node.id, "impl@r01", "initial", null, true);
       registry.updateStartupStatus(failedFresh.id, "failed");
-      registry.updateStatus(failedFresh.id, "running");
+      forceSessionStatus(registry, failedFresh.id, "running");
       const forecast = livePlan(rig.id);
       expect(forecast.intendedAction).toBe("awaiting-decision");
       expect(forecast.reason).toContain(NO_IDENTITY);
@@ -276,7 +277,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
       registry.markSuperseded(donor.id);
       const first = registry.registerSession(node.id, "impl@r01");
       registry.updateStartupStatus(first.id, "failed");
-      registry.updateStatus(first.id, "exited");
+      forceSessionStatus(registry, first.id, "exited");
       failedLaunch(node.id, "running");
       expect(livePlan(rig.id).intendedAction).toBe("resume-original");
     });
@@ -287,7 +288,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
       const fresh = registry.registerSession(node.id, "impl@r01", "fresh");
       registry.updateStartupStatus(fresh.id, "ready", READY_AT);
       registry.updateResumeToken(fresh.id, "codex_id", CODEX_ID, "hook");
-      registry.updateStatus(fresh.id, "exited");
+      forceSessionStatus(registry, fresh.id, "exited");
       failedLaunch(node.id);
       const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
       expect(resolveActiveSnapshotSession(snapshot.data, node.id)).toMatchObject({ session: { resumeToken: CODEX_ID } });

@@ -14,6 +14,7 @@ import { spawnScenarioDaemon, runRig } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // Real daemon, CLI, SQLite and a private hc core (the daemon finds it through HC_SOCKET). The scripted process exits
 // normally on /exit; this checks terminal preservation, not provider authentication.
@@ -61,7 +62,7 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     await until(async () => existsSync(ready) && (await foreground()) === "claude");
     const agentPid = Number(readFileSync(ready, "utf8"));
     const session = sessions.registerSession(node.id, name);
-    sessions.updateStatus(session.id, "running");
+    forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane });
     const snapshot = new SnapshotRepository(db).createSnapshot(rig.id, "manual", {
       rig: { id: rig.id, name: rig.name }, nodes: rigs.getRig(rig.id)!.nodes,

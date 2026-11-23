@@ -23,6 +23,7 @@ import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { DEFAULT_SYSTEM_WORLD_MANIFEST } from "../src/domain/system-world.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
@@ -339,7 +340,7 @@ describe("createDaemon startup composition", () => {
       deps.rigRepo.addNode(target.id, mintLogicalId("product.ba"), { runtime: null as never });
       const stopped = deps.rigRepo.addNode(target.id, mintLogicalId("product.stopped"), { runtime: null as never });
       const session = deps.sessionRegistry.registerSession(stopped.id, "product-stopped@membership-target");
-      deps.sessionRegistry.updateStatus(session.id, "exited");
+      forceSessionStatus(deps.sessionRegistry, session.id, "exited");
       deps.rigRepo.addNode(target.id, mintLogicalId("product.member.dot"), { runtime: null as never });
       deps.rigRepo.addNode(target.id, mintLogicalId("flat"), { runtime: null as never });
       const adopted = deps.rigRepo.addNode(target.id, mintLogicalId("product.adopted"), { runtime: null as never });

@@ -33,6 +33,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -964,7 +965,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     // A seat that was bound and detached (not exited) when the restore began.
     sessionRegistry.updateBinding(seat.nodeId, { tmuxSession: "dev-impl@team" });
     const latest = db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(seat.nodeId) as { id: string };
-    sessionRegistry.updateStatus(latest.id, "detached");
+    forceSessionStatus(sessionRegistry, latest.id, "detached");
     fs.unlinkSync(path.join(root, "library", "team"));
     const before = { binding: sessionRegistry.getBindingForNode(seat.nodeId)?.tmuxSession ?? null,
       statuses: db.prepare("SELECT id, status FROM sessions WHERE node_id = ? ORDER BY id").all(seat.nodeId) };

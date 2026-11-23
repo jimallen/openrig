@@ -18,6 +18,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -67,7 +68,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/w" });
       const session = sessionRegistry.registerSession(node.id, `dev-qa@${rigName}`);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
     }
 
     const underlying = vi.fn(async () => ROWS);

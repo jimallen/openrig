@@ -29,6 +29,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -46,7 +47,7 @@ function fixture(runtime = "codex", file = ":memory:") {
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime, cwd: "/inert/project" });
   const sibling = rigRepo.addNode(rig.id, mintLogicalId("dev.sibling"), { runtime, cwd: "/inert/project" });
   const registry = new SessionRegistry(db); const session = registry.registerSession(node.id, "dev-owner@permissions");
-  registry.updateStatus(session.id, "running");
+  forceSessionStatus(registry, session.id, "running");
   registry.updateResumeToken(session.id, "native-id", "retained-history", "hook");
   const eventBus = new EventBus(db);
   const tmux = new Proxy({}, { get: (_, key) => key === "deliveryGuard" ? undefined : () => { throw new Error("No lifecycle effect permitted"); } }) as TmuxAdapter;

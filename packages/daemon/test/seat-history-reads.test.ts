@@ -7,6 +7,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { sqliteConsentStateReader } from "../src/adapters/sqlite-seat-consent-reader.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("a seat's history: the registry's read and the consent state's read are one set (workspaces-7mwx)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -21,7 +22,7 @@ describe("a seat's history: the registry's read and the consent state's read are
       const node = setup.rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { runtime: "codex" });
       statuses.forEach((status, i) => {
         const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}-${i}@rig`);
-        setup.sessionRegistry.updateStatus(session.id, status);
+        forceSessionStatus(setup.sessionRegistry, session.id, status);
         if (i % 2 === 0) setup.sessionRegistry.updateResumeToken(session.id, "codex_id", `tok-${logicalId}-${i}`, "adoption");
       });
       nodes.push({ rigId, nodeId: node.id, logicalId, sessions: statuses.length });

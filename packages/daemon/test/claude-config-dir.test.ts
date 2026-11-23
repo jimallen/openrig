@@ -26,6 +26,7 @@ import { partitionLaunchEnv } from "../src/adapters/tmux-launch-env-channel.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 /** A test double that implements only what the code under test calls. */
 function partial<T>(implemented: Partial<T>): T { return implemented as T; }
@@ -361,7 +362,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
     const rig = rigRepo.findRigsByName("ch-rig")[0] ?? rigRepo.createRig("ch-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime, cwd: "/project" });
     const session = new SessionRegistry(db).registerSession(node.id, `${logicalId.replace(".", "-")}@ch-rig`);
-    new SessionRegistry(db).updateStatus(session.id, "running");
+    forceSessionStatus(new SessionRegistry(db), session.id, "running");
     return { rig, node, sessionName: `${logicalId.replace(".", "-")}@ch-rig` };
   }
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.claude_home_changed' ORDER BY seq").all() as Array<{ payload: string }>).map(r => JSON.parse(r.payload));

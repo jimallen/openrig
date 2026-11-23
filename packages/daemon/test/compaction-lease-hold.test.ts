@@ -25,6 +25,7 @@ import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delive
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
@@ -57,7 +58,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     nodeId = node.id;
     sessionName = "worker@lease";
     const session = sessionRegistry.registerSession(node.id, sessionName);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     clock = Date.now();
     deliver = false;

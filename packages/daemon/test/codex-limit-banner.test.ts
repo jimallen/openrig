@@ -21,6 +21,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { psCommand } from "../../cli/src/commands/ps.js";
 import { STATE_FILE } from "../../cli/src/daemon-lifecycle.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const BANNER = [
   " long output above",
@@ -357,7 +358,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-qa@test-rig", attachmentType: "tmux" });
     return { sessionName: "dev-qa@test-rig" as string };
   }

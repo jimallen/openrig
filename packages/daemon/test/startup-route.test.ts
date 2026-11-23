@@ -6,6 +6,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existsSync, readFileSync } from "node:fs";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -84,7 +85,7 @@ describe("startup consent and effect boundary", () => {
       const { rig, node, session } = seat();
       db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-1', ?, 'operator', 'Operator')").run(rig.id);
       db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
-      setup.sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(setup.sessionRegistry, session.id, "running");
       setup.sessionRegistry.updateResumeToken(session.id, "codex_id", "tok-1", "adoption");
       setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       if (continuity) db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES ('pod-1', ?, ?)").run(node.id, continuity);

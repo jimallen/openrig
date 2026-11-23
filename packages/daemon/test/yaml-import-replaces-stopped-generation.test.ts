@@ -24,6 +24,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const RIG_ROOT = existingRigRoot("my-rig");
 const AGENT_FILE = resolve(RIG_ROOT, "agents/impl/agent.yaml");
@@ -81,9 +82,9 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "impl", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
-    if (status === "detached") sessionRegistry.updateStatus(session.id, "detached");
+    if (status === "detached") forceSessionStatus(sessionRegistry, session.id, "detached");
     return rig.id;
   };
   const yaml = RigSpecCodec.serialize({

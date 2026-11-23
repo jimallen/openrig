@@ -14,6 +14,7 @@ import { verifyClaudePaneProcess, type NativeProcessRow } from "../src/domain/na
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { resolveIdentityVerifiedClaudeRecord } from "../src/domain/model-divergence/current-generation-record.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
@@ -30,7 +31,7 @@ function fixture(token: string | null = null) {
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   const session = registry.registerSession(node.id, name);
-  registry.updateStatus(session.id, "running");
+  forceSessionStatus(registry, session.id, "running");
   registry.updateStartupStatus(session.id, "attention_required");
   db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run(token, session.id);
   registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane });

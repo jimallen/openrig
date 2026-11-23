@@ -5,6 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatHandoverPlanner, parseHandoverSource } from "../src/domain/seat-handover-planner.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("SeatHandoverPlanner", () => {
   let db: Database.Database;
@@ -27,7 +28,7 @@ describe("SeatHandoverPlanner", () => {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
     return { rig, node, session };
@@ -162,7 +163,7 @@ describe("SeatHandoverPlanner", () => {
     const rig = setup.rigRepo.createRig("seat-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
-    setup.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
 
     const res = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", {
       method: "POST",

@@ -29,6 +29,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SnapshotData, StartupAction } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -54,7 +55,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: adapter.runtime });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const tmux = {
       sendText: vi.fn(async () => ({ ok: true as const })), sendKeys: vi.fn(async () => ({ ok: true as const })),
       hasSession: vi.fn(async () => true), capturePaneContent: vi.fn(async () => "❯ \n"), listPanes: vi.fn(async () => []),
@@ -232,7 +233,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     for (const [logical, runtime] of [["dev.research", "pda"], ["dev.impl", "codex"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { runtime, cwd: "/project" });
       const session = sessionRegistry.registerSession(node.id, `${logical.replace(".", "-")}@seat-rig`);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: `${logical.replace(".", "-")}@seat-rig`, tmuxPane: "%0" });
     }
     const rows = () => JSON.stringify(["nodes", "sessions", "bindings", "events"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));

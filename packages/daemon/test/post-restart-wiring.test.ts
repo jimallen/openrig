@@ -15,6 +15,7 @@ import { wirePostRestartPrompt, sqliteUtcToIso } from "../src/domain/post-restar
 import { postRestartDeliveryId, type PostRestartSendResult } from "../src/domain/post-restart-notifier.js";
 import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -32,7 +33,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const rig = rigRepo.createRig("wired-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
   const session = registry.registerSession(node.id, "dev-impl@wired-rig");
-  registry.updateStatus(session.id, "running");
+  forceSessionStatus(registry, session.id, "running");
   const clock = { t: Date.now() };
   const sent: Sent[] = [];
   const logs: string[] = [];
@@ -81,7 +82,7 @@ describe("OF-184: restore.completed on the event bus reaches the seat (the start
     const w = world();
     w.wiring();
     const newer = new SessionRegistry(w.db).registerSession(w.node.id, "dev-impl-2@wired-rig");
-    new SessionRegistry(w.db).updateStatus(newer.id, "running");
+    forceSessionStatus(new SessionRegistry(w.db), newer.id, "running");
     w.db.prepare("UPDATE sessions SET created_at = '2999-01-01 00:00:00' WHERE id = ?").run(newer.id);
     w.emitRestore();
     await w.settle();

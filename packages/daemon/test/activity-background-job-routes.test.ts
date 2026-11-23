@@ -13,6 +13,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SESSION = "dev-impl@r";
 const RULE = "─".repeat(40);
@@ -25,7 +26,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const sess = reg.registerSession(node.id, SESSION);
-  reg.updateStatus(sess.id, "running");
+  forceSessionStatus(reg, sess.id, "running");
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   // The same persisted rows the production Stop hook writes; the route's own store reads them back.
   const writer = new AgentActivityStore({

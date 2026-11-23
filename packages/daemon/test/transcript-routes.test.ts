@@ -26,6 +26,7 @@ import { vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -75,7 +76,7 @@ describe("transcript routes", () => {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     store.ensureTranscriptDir("my-rig");
@@ -498,7 +499,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     const rig = rigRepo.createRig(rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "orchestrator", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, NAME);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     if (transcript !== undefined) {
       store.ensureTranscriptDir(rigName);
       writeFileSync(store.getTranscriptPath(rigName, NAME), transcript);

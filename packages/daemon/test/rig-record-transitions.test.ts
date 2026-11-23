@@ -11,6 +11,7 @@ import type { PersistedEvent } from "../src/domain/types.js";
 import { DeliveryGuardError, SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -178,7 +179,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       const rig = setup.rigRepo.createRig("forced-rig");
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, "dev-live@forced-rig");
-      setup.sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(setup.sessionRegistry, session.id, "running");
       setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
       expect((await setup.app.request(`/api/rigs/${rig.id}/archive`, { method: "POST", body: "not json" })).status).toBe(409);
       expect((await archive(rig.id, { force: "true" })).status).toBe(409);
@@ -190,7 +191,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       const rig = setup.rigRepo.createRig("busy-rig");
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, "dev-live@busy-rig");
-      setup.sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(setup.sessionRegistry, session.id, "running");
       setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
       const notified = watch(rig.id);
       const refused = await show(await archive(rig.id));

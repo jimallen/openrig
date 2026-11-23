@@ -11,6 +11,7 @@ import { Reconciler } from "../src/domain/reconciler.js";
 import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 type Answer = SessionProbe | Error;
 
@@ -53,7 +54,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     for (const seat of seats) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`n-${seat.name}`), { runtime: "codex" });
       const session = sessions.registerSession(node.id, seat.name);
-      sessions.updateStatus(session.id, seat.status);
+      forceSessionStatus(sessions, session.id, seat.status);
       sessions.updateBinding(node.id, { tmuxSession: seat.name, tmuxPane: "%1", attachmentType: "tmux" });
       ids.push(session.id);
     }
@@ -157,7 +158,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
   // path's end state and a second session.detached event would tell subscribers the seat went away twice.
   it("re-checks inside the write: a row that left active status while the probe was in flight is not written and emits nothing", async () => {
     const { ids } = seed("racy-row", [{ name: "a@racy-row", status: "running" }], true);
-    const adapter = withProbe(async () => { sessions.updateStatus(ids[0]!, "exited"); return { state: "absent" }; });
+    const adapter = withProbe(async () => { forceSessionStatus(sessions, ids[0]!, "exited"); return { state: "absent" }; });
     const result = await reconciler(adapter).reconcileArchivedRigs();
     expect(result).toEqual({ checked: 1, detached: 0, errors: [] });
     expect(statusOf(ids[0]!)).toBe("exited"); // not overwritten with "detached"

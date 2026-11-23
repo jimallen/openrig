@@ -8,6 +8,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   let db: Database.Database;
@@ -28,7 +29,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
     const sessionName = `${logicalId.replace(".", "-")}@seat-rig`;
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", model });
     const session = setup.sessionRegistry.registerSession(node.id, sessionName);
-    setup.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
     return { rig, node, session, sessionName };
   }

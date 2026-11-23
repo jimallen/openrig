@@ -17,6 +17,7 @@ import { deriveOriented } from "../src/domain/startup-proof.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -137,7 +138,7 @@ describe("AgentSpec startup integration", () => {
     const rig = rigRepo.createRig("integration-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
 
     // 7. Build startup input
     const binding: NodeBinding = {

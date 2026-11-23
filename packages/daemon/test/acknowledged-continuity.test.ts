@@ -13,6 +13,7 @@ import { sessionAdminRoutes } from '../src/routes/sessions.js';
 import { SeatStatusService } from '../src/domain/seat-status-service.js';
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
@@ -22,7 +23,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   const node = repo.addNode(rig.id, mintLogicalId('worker'), {role:'worker',runtime:'claude-code'});
   const name = 'worker@attention-specimen';
   const session = registry.registerSession(node.id, name);
-  registry.updateStatus(session.id,'running');
+  forceSessionStatus(registry, session.id,'running');
   registry.updateStartupStatus(session.id,kind === 'startup' ? 'attention_required' : 'ready');
   registry.updateBinding(node.id,{tmuxSession:name,tmuxPane:'%991'});
   db.prepare('UPDATE nodes SET continuity_outcome = ? WHERE id = ?').run(explicit,node.id);

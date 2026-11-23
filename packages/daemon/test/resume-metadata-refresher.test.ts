@@ -12,6 +12,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -417,7 +418,7 @@ describe("ResumeMetadataRefresher", () => {
       const held = "0199c0de-0000-7000-8000-00000000f5f5";
       const mine = registry.registerSession(rigs.addNode(rigs.createRig("one").id, mintLogicalId("dev.a"), { runtime: "claude-code" }).id, "dev-a@one");
       const holder = registry.registerSession(rigs.addNode(rigs.createRig("two").id, mintLogicalId("dev.c"), { runtime: "claude-code" }).id, "dev-c@two");
-      registry.updateStatus(holder.id, "running");
+      forceSessionStatus(registry, holder.id, "running");
       expect(registry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
       const warn = vi.fn();
       const refresher = new ResumeMetadataRefresher({

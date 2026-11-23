@@ -32,6 +32,7 @@ import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-impl@checks-rig";
 const PANE_PID = 4242;
@@ -117,7 +118,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     const rig = rigRepo.createRig("checks-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     alive.add(SEAT);
     // The retiring occupant's tenure began at 08:30Z on the 16th; a handover written before that is an earlier tenure's.

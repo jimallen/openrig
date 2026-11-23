@@ -9,6 +9,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -131,7 +132,7 @@ describe("ordinary transport under current and historical questions", () => {
         const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
         const name = "worker-a@picker-test";
         const session = registry.registerSession(node.id, name);
-        registry.updateStatus(session.id, "running");
+        forceSessionStatus(registry, session.id, "running");
         registry.updateBinding(node.id, { tmuxSession: name });
         const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
         const now = new Date("2026-10-04T22:40:00Z");

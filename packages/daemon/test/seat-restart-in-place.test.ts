@@ -20,6 +20,7 @@ import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-
 import { accountLineNames, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -104,7 +105,7 @@ function world(options: WorldOptions = {}) {
   if (options.savedEffort?.authored) rigRepo.setNodeEffort(node.id, options.savedEffort.authored);
   if (options.savedEffort?.choice) rigRepo.setNodeEffortChoice(node.id, options.savedEffort.choice);
   const session = sessionRegistry.registerSession(node.id, SEAT);
-  sessionRegistry.updateStatus(session.id, "running");
+  forceSessionStatus(sessionRegistry, session.id, "running");
   let livePane = options.hc ? "t1" : "%1";
   if (options.hc) {
     const registered = options.hc.registered === undefined ? "t1" : options.hc.registered;

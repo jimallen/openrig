@@ -25,6 +25,7 @@ import type { ClaudeResumeAdapter, ResumeResult } from "../src/adapters/claude-r
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const ULID_OLD = "01ARZ3NDEKTSV4RRFFQ69G5AAA";
 const ULID_NEW = "01ARZ3NDEKTSV4RRFFQ69G5ZZZ";
@@ -90,7 +91,7 @@ describe("OPR.0.5.7.1 — D1 ambiguity precedes the continuity_state=restoring s
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-seed", "resume_if_possible", sess.id);
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-    sessionRegistry.updateStatus(sess.id, "exited");
+    forceSessionStatus(sessionRegistry, sess.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     // The live continuity state that triggers the bypass under repair.

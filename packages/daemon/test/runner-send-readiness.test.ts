@@ -17,6 +17,7 @@ import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-pda@my-rig";
 // The review's frame F1, verbatim from its probe: a runner pane whose last reply ends in a question. The
@@ -53,7 +54,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
   function seat(name: string, logicalId: string, runtime: string) {
     const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime });
     const session = sessionRegistry.registerSession(node.id, name);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name });
   }
 

@@ -15,6 +15,7 @@ import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { ResumeMetadataRefresher, claudeProbeCommand } from "../src/domain/resume-metadata-refresher.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
@@ -50,7 +51,7 @@ describe("Claude current conversation at shutdown", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
     const name = "worker@clear-test";
     const session = registry.registerSession(node.id, name);
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     registry.updateResumeToken(session.id, "claude_id", oldId, provenance);
     const rows = [
@@ -131,7 +132,7 @@ describe("Claude current conversation at shutdown", () => {
     const live = rigRepo.createRig("clear-test");
     const liveNode = rigRepo.addNode(live.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
     const liveSession = registry.registerSession(liveNode.id, f.name);
-    registry.updateStatus(liveSession.id, "running");
+    forceSessionStatus(registry, liveSession.id, "running");
     registry.updateBinding(liveNode.id, { tmuxSession: f.name, tmuxPane: "%2" });
     registry.updateResumeToken(liveSession.id, "claude_id", newId, "scrape");
     // The name and PID file now belong to the live rig, not the archived row.

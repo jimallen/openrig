@@ -33,6 +33,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // #25 — a rig can send Claude Code's OpenRig-managed blocks to CLAUDE.local.md
 // instead of the (often git-tracked) CLAUDE.md. These drive the real
@@ -324,13 +325,13 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const rigId = await launched(f);
     const node = f.rigRepo.getRig(mintRigId(rigId))!.nodes[0]!;
     const session = f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id)!;
-    f.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(f.sessionRegistry, session.id, "running");
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
     const snapshotRepo = new SnapshotRepository(f.db);
     const checkpointStore = new CheckpointStore(f.db);
     const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, eventBus: f.eventBus, snapshotRepo, checkpointStore })
       .captureSnapshot(mintRigId(rigId), "manual");
-    f.sessionRegistry.updateStatus(session.id, "exited"); // the rig is down before restore
+    forceSessionStatus(f.sessionRegistry, session.id, "exited"); // the rig is down before restore
     f.db.close();
     fs.rmSync(nodePath.join(f.cwd, "CLAUDE.local.md"));
 
@@ -445,7 +446,7 @@ describe("#25 teardown — cleans the selected file only", () => {
   it("strips blocks from CLAUDE.local.md, keeps its user text, and leaves CLAUDE.md with old blocks byte-identical", async () => {
     const f = fixture(LOCAL, { claudeMd: OLD_BLOCKS_CLAUDE_MD, claudeLocalMd: "my local line\n" });
     const rigId = await launched(f);
-    for (const s of f.sessionRegistry.getSessionsForRig(mintRigId(rigId))) f.sessionRegistry.updateStatus(s.id, "running");
+    for (const s of f.sessionRegistry.getSessionsForRig(mintRigId(rigId))) forceSessionStatus(f.sessionRegistry, s.id, "running");
     await teardown(f).teardown(mintRigId(rigId));
     expect(f.read("CLAUDE.local.md")).toBe("my local line\n");
     expect(f.read("CLAUDE.md")).toBe(OLD_BLOCKS_CLAUDE_MD);

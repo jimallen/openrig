@@ -17,6 +17,7 @@ import path from "node:path";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -67,7 +68,7 @@ describe("RigTeardownOrchestrator", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"));
     const session = sessionRegistry.registerSession(node.id, "r01-dev");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
@@ -75,7 +76,7 @@ describe("RigTeardownOrchestrator", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: opts.runtime, cwd: opts.cwd });
     const session = sessionRegistry.registerSession(node.id, "r01-dev");
-    sessionRegistry.updateStatus(session.id, opts.sessionStatus ?? "running");
+    forceSessionStatus(sessionRegistry, session.id, opts.sessionStatus ?? "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
@@ -186,7 +187,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it.each(["detached", "exited"])("records explicit down of an unbound %s seat only after confirmed absence", async status => {
     const { rigId, sessionId } = seedRig();
-    sessionRegistry.updateStatus(sessionId, status);
+    forceSessionStatus(sessionRegistry, sessionId, status);
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
     expect(db.prepare("SELECT intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
@@ -214,7 +215,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("records explicit down of a detached seat bound to an hc terminal once its absence is confirmed, and clears the binding", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateStatus(sessionId, "detached");
+    forceSessionStatus(sessionRegistry, sessionId, "detached");
     sessionRegistry.updateBinding(nodeId, { attachmentType: "hc", tmuxSession: "r01-dev", terminalAddress: "t7" });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (_name: string) => ({ state: "absent" as const }));
@@ -229,7 +230,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("leaves a detached seat bound to an external CLI alone: no probe, no stop intent", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateStatus(sessionId, "detached");
+    forceSessionStatus(sessionRegistry, sessionId, "detached");
     sessionRegistry.updateBinding(nodeId, { attachmentType: "external_cli", tmuxSession: "r01-dev" });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (_name: string) => ({ state: "absent" as const }));
@@ -243,7 +244,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it.each(["present", "transport_unavailable", "throw", "no-probe"])("keeps an unconfirmed detached seat unchanged: %s", async state => {
     const { rigId, sessionId } = seedRig();
-    sessionRegistry.updateStatus(sessionId, "detached");
+    forceSessionStatus(sessionRegistry, sessionId, "detached");
     const tmux = mockTmux();
     if (state !== "no-probe") tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
       if (state === "throw") throw new Error("fixture unavailable");
@@ -257,7 +258,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("preserves a detached node's binding, including a binding created while its absence probe awaited", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateStatus(sessionId, "detached");
+    forceSessionStatus(sessionRegistry, sessionId, "detached");
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
       sessionRegistry.updateBinding(nodeId, { tmuxSession: "new-owner", tmuxPane: "%new" });
@@ -274,12 +275,12 @@ describe("RigTeardownOrchestrator", () => {
 
   it("does not mark an older detached session after a new session appears during the probe", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateStatus(sessionId, "detached");
+    forceSessionStatus(sessionRegistry, sessionId, "detached");
     db.prepare("UPDATE sessions SET created_at = '2000-01-01' WHERE id = ?").run(sessionId);
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
       const newer = sessionRegistry.registerSession(nodeId, "r01-new");
-      sessionRegistry.updateStatus(newer.id, "running");
+      forceSessionStatus(sessionRegistry, newer.id, "running");
       return { state: "absent" };
     });
     await buildTeardown(tmux).teardown(mintRigId(rigId));
@@ -342,7 +343,7 @@ describe("RigTeardownOrchestrator", () => {
     sessionRegistry.updateResumeToken(sessionId, "codex_id", "saved-thread", "operator");
     const missingTokenNode = rigRepo.addNode(mintRigId(rigId), mintLogicalId("new-seat"), { runtime: "codex", cwd: tmpDir });
     const missingTokenSession = sessionRegistry.registerSession(missingTokenNode.id, "new-seat@test-rig");
-    sessionRegistry.updateStatus(missingTokenSession.id, "running");
+    forceSessionStatus(sessionRegistry, missingTokenSession.id, "running");
     const checkpointStore = new CheckpointStore(db);
     checkpointStore.createCheckpoint(nodeId, { summary: "latest work", nextStep: "finish review" });
     const snapshotRepo = new SnapshotRepository(db);
@@ -407,7 +408,7 @@ describe("RigTeardownOrchestrator", () => {
   // T9: Already stopped
   it("already-stopped rig returns alreadyStopped=true", async () => {
     const { rigId, sessionId } = seedRig();
-    sessionRegistry.updateStatus(sessionId, "exited"); // already stopped
+    forceSessionStatus(sessionRegistry, sessionId, "exited"); // already stopped
     const td = buildTeardown();
 
     const result = await td.teardown(mintRigId(rigId));
@@ -455,7 +456,7 @@ describe("RigTeardownOrchestrator", () => {
     if (fileName === "CLAUDE.local.md") rigRepo.setRigClaudeManagedBlockFile(mintRigId(rigId), fileName);
     const sibling = rigRepo.addNode(mintRigId(rigId), mintLogicalId("survivor"), { runtime, cwd: tmpDir });
     const survivingSession = sessionRegistry.registerSession(sibling.id, "survivor@test-rig");
-    sessionRegistry.updateStatus(survivingSession.id, "running");
+    forceSessionStatus(sessionRegistry, survivingSession.id, "running");
     const guidance = path.join(tmpDir, fileName);
     const content = "Operator notes\n<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nworking guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n";
     fs.writeFileSync(guidance, content);
@@ -497,7 +498,7 @@ describe("RigTeardownOrchestrator", () => {
     const other = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("dev"), { runtime: "codex", cwd: tmpDir });
     const session = sessionRegistry.registerSession(otherNode.id, "dev@other-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const guidance = path.join(tmpDir, "AGENTS.md");
     const content = "<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nshared guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n";
     fs.writeFileSync(guidance, content);
@@ -555,7 +556,7 @@ describe("RigTeardownOrchestrator", () => {
     const liveRig = rigRepo.createRig("test-rig");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev"));
     const liveSession = sessionRegistry.registerSession(liveNode.id, "r01-dev");
-    sessionRegistry.updateStatus(liveSession.id, "running");
+    forceSessionStatus(sessionRegistry, liveSession.id, "running");
     sessionRegistry.updateBinding(liveNode.id, { tmuxSession: "r01-dev" });
     db.prepare("UPDATE nodes SET runtime = 'claude-code', cwd = ? WHERE id IN (?, ?)")
       .run(tmpDir, stale.nodeId, liveNode.id);
@@ -617,7 +618,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("preserves guidance shared with a live rig under a different name", async () => {
     const stale = seedRig();
-    sessionRegistry.updateStatus(stale.sessionId, "exited");
+    forceSessionStatus(sessionRegistry, stale.sessionId, "exited");
     rigRepo.archiveRig(mintRigId(stale.rigId));
     const live = rigRepo.createRig("other-name");
     const liveNode = rigRepo.addNode(live.id, mintLogicalId("dev"));
@@ -716,7 +717,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("removes stale guidance when a same-name rig uses a different path", async () => {
     const stale = seedRig();
-    sessionRegistry.updateStatus(stale.sessionId, "exited");
+    forceSessionStatus(sessionRegistry, stale.sessionId, "exited");
     rigRepo.archiveRig(mintRigId(stale.rigId));
     const live = rigRepo.createRig("test-rig");
     const liveNode = rigRepo.addNode(live.id, mintLogicalId("dev"));
@@ -826,9 +827,9 @@ describe("RigTeardownOrchestrator", () => {
       const rig = rigRepo.createRig("test-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code", cwd: tmpDir });
       const older = sessionRegistry.registerSession(node.id, OLD);
-      sessionRegistry.updateStatus(older.id, "running");
+      forceSessionStatus(sessionRegistry, older.id, "running");
       const newer = sessionRegistry.registerSession(node.id, NEW);
-      sessionRegistry.updateStatus(newer.id, newerStatus);
+      forceSessionStatus(sessionRegistry, newer.id, newerStatus);
       db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(older.id);
       db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(newer.id);
       return { rigId: rig.id, nodeId: node.id, olderId: older.id, newerId: newer.id };
@@ -878,7 +879,7 @@ describe("RigTeardownOrchestrator", () => {
       const other = rigRepo.createRig("other-rig");
       const otherNode = rigRepo.addNode(other.id, mintLogicalId("dev"));
       const otherSession = sessionRegistry.registerSession(otherNode.id, OLD);
-      sessionRegistry.updateStatus(otherSession.id, "running");
+      forceSessionStatus(sessionRegistry, otherSession.id, "running");
       const tmux = tmuxWith([OLD]);
 
       const result = await buildTeardown(tmux).teardown(rigId);
@@ -896,9 +897,9 @@ describe("RigTeardownOrchestrator", () => {
       sessionRegistry.updateBinding(nodeId, { tmuxSession: OLD });
       const peer = rigRepo.addNode(rigId, mintLogicalId("peer"), { runtime: "claude-code", cwd: tmpDir });
       const peerOlder = sessionRegistry.registerSession(peer.id, OLD);
-      sessionRegistry.updateStatus(peerOlder.id, "running");
+      forceSessionStatus(sessionRegistry, peerOlder.id, "running");
       const peerNewer = sessionRegistry.registerSession(peer.id, "r01-peer-new");
-      sessionRegistry.updateStatus(peerNewer.id, "exited");
+      forceSessionStatus(sessionRegistry, peerNewer.id, "exited");
       db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(peerOlder.id);
       db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(peerNewer.id);
       const tmux = tmuxWith([OLD]);
@@ -967,9 +968,9 @@ describe("RigTeardownOrchestrator", () => {
         const other = rigRepo.createRig("other-rig");
         const node = rigRepo.addNode(other.id, mintLogicalId("dev"));
         const older = sessionRegistry.registerSession(node.id, OLD);
-        sessionRegistry.updateStatus(older.id, "running");
+        forceSessionStatus(sessionRegistry, older.id, "running");
         const newer = sessionRegistry.registerSession(node.id, "r01-other-new");
-        sessionRegistry.updateStatus(newer.id, "exited");
+        forceSessionStatus(sessionRegistry, newer.id, "exited");
         db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(older.id);
         db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(newer.id);
         const tmux = tmuxWith([OLD]);

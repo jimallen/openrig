@@ -17,6 +17,7 @@ import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-impl@seat-rig";
 const OTHER = "dev-qa@seat-rig";
@@ -40,7 +41,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     const rig = rigRepo.createRig("seat-rig");
     for (const [logicalId, session] of [["dev.impl", SEAT], ["dev.qa", OTHER]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "codex" });
-      sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, session).id, "running");
+      forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, session).id, "running");
       if (session === SEAT) seatNodeId = node.id; else otherNodeId = node.id;
     }
     gen = (session) => sessionRegistry.currentOccupantGenerationForSession(session);
@@ -171,7 +172,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     expect(jobState(wakeRef)).toBe("active");
     queue.routeToFallback(qitemId, OTHER, "test reroute");
     const firstGeneration = gen(SEAT);
-    sessionRegistry.updateStatus(sessionRegistry.registerSession(seatNodeId, SEAT).id, "running");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(seatNodeId, SEAT).id, "running");
     expect(gen(SEAT)).not.toBe(firstGeneration);
 
     swap();
@@ -187,7 +188,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     if (withSwaps) swap();
     queue.routeToFallback(qitemId, OTHER, "test reroute");
     if (withSwaps) {
-      sessionRegistry.updateStatus(sessionRegistry.registerSession(seatNodeId, SEAT).id, "running");
+      forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(seatNodeId, SEAT).id, "running");
       swap();
     }
 

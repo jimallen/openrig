@@ -13,6 +13,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const RUNTIMES = [
   { runtime: "claude-code", resumeType: "claude_id", parent: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", own: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -33,9 +34,9 @@ function handedOver(runtime: string, resumeType: string, retireeId: string, fork
   const reg = new SessionRegistry(db);
   const retiree = reg.registerSession(node.id, SEAT, "initial", RETIREE_GEN);
   reg.updateResumeToken(retiree.id, resumeType, retireeId, "hook");
-  reg.updateStatus(retiree.id, "superseded");
+  forceSessionStatus(reg, retiree.id, "superseded");
   const successor = reg.registerSession(node.id, SEAT, "handover", SUCCESSOR_GEN);
-  reg.updateStatus(successor.id, "running");
+  forceSessionStatus(reg, successor.id, "running");
   if (forked) db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const { app } = createTestApp(db, { activityHookToken: "tok" });
   const post = async (runtimeName: string, sessionId: string, generation?: string) => {

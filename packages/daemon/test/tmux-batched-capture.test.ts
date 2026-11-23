@@ -9,6 +9,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 type Panes = Record<string, string>;
 /** Runs a tmux argv against `panes` the way tmux does: `;` separates commands, and the first failing one ends it. */
@@ -171,7 +172,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     for (const n of names) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime: "claude-code" });
       const sess = reg.registerSession(node.id, `${n}@r`);
-      reg.updateStatus(sess.id, "running");
+      forceSessionStatus(reg, sess.id, "running");
       reg.updateBinding(node.id, { tmuxSession: `${n}@r`, attachmentType: "tmux" });
     }
     return db;

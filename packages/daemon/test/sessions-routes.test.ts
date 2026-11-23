@@ -6,6 +6,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("Session routes", () => {
   let db: Database.Database;
@@ -53,7 +54,7 @@ describe("Session routes", () => {
     const sessionName = "r90-worker";
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     const session = sessionRegistry.registerSession(node.id, sessionName);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready");
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = ? WHERE id = ?")
       .run("tok-abc-123", session.id);
@@ -253,7 +254,7 @@ describe("Session routes", () => {
     });
     // Seed a running session + usable snapshot so launchNodeSubset reaches the probe
     const session = sessionRegistry.registerSession(node.id, "dev-impl@probe-fail-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
     const snapRepo = new SnapshotRepository(db);
     snapRepo.createSnapshot(rig.id, "manual", {
@@ -529,7 +530,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -570,7 +571,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -666,7 +667,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
 
     const res = await app.request("/api/activity/hooks", {
       method: "POST",

@@ -22,6 +22,7 @@ import { CodexRolloutOpenCalls, codexRolloutEvent } from "../src/adapters/codex-
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -174,7 +175,7 @@ function codexSeat(runtime = "codex") {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
   const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
-  sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, SEAT).id, "running");
+  forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, SEAT).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
   const store = new AgentActivityStore({ db, eventBus });
   const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0));
@@ -253,7 +254,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("cx1"), { runtime: "codex" });
       const reg = new SessionRegistry(db);
-      reg.updateStatus(reg.registerSession(node.id, SEAT).id, "running");
+      forceSessionStatus(reg, reg.registerSession(node.id, SEAT).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
       const now = Date.now();  // the routes read on wall clock: this test's records are dated relative to it
       const path = rolloutFile([R.turnStart(-90 * SEC, now), R.call("c1", -30 * SEC, now)]);

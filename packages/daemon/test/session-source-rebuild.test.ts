@@ -19,6 +19,7 @@ import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { RigSpec, SessionSourceRebuildSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // ============================================================================
 // Fixtures
@@ -313,7 +314,7 @@ describe("StartupOrchestrator rebuild integration", () => {
     const rig = rigRepo.createRig("rebuild-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-writer");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 

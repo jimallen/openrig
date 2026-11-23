@@ -24,6 +24,7 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -74,11 +75,11 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
       const node = repo.addNode(rig.id, mintLogicalId(member), { role: "worker", runtime: "codex", cwd: dir });
       let current = null as ReturnType<typeof sessions.registerSession> | null;
       for (const [i, token] of tokens.entries()) {
-        if (current) sessions.updateStatus(current.id, "exited");
+        if (current) forceSessionStatus(sessions, current.id, "exited");
         current = sessions.registerSession(node.id, seat, i === 0 ? "initial" : "fresh");
         if (token) expect(sessions.updateResumeToken(current.id, "codex", token, "operator")).toBe(true);
       }
-      sessions.updateStatus(current!.id, "running");
+      forceSessionStatus(sessions, current!.id, "running");
       const terminal = await core.client.call<{ id: string }>("terminal.run", {
         argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
       });

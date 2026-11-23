@@ -12,6 +12,7 @@ import { materializePodBundle } from "../src/domain/bundle-source-resolver.js";
 import { shellArgv, commandIn } from "./helpers/shell-argv.js";
 import type { BootstrapResult, BootstrapStageResult } from "../src/domain/bootstrap-orchestrator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("bundle reinstall through both public routes", () => {
   let root: string;
@@ -53,7 +54,7 @@ describe("bundle reinstall through both public routes", () => {
     const rig = setup.rigRepo.createRig(name);
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("crew.old"), { runtime: "terminal", cwd: path.join(root, "target") });
     const session = setup.sessionRegistry.registerSession(node.id, `crew-old@${name}`);
-    setup.sessionRegistry.updateStatus(session.id, running ? "running" : "exited");
+    forceSessionStatus(setup.sessionRegistry, session.id, running ? "running" : "exited");
     const run = setup.bootstrapRepo.createRun("rig_bundle", "/retained/original.rigbundle");
     setup.bootstrapRepo.updateRunStatus(run.id, "completed", { rigId: rig.id });
     return rig;

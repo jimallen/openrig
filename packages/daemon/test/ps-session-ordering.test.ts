@@ -7,6 +7,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("ps session ordering", () => {
   let db: Database.Database;
@@ -39,10 +40,10 @@ describe("ps session ordering", () => {
   ] as const)("after a %s clock", (_name, delta) => {
     it.each(["running", "exited"])("uses the current %s registration", (status) => {
       const old = registry.registerClaimedSession("n", "dev@ordering");
-      registry.updateStatus(old.id, status === "running" ? "exited" : "running");
+      forceSessionStatus(registry, old.id, status === "running" ? "exited" : "running");
       vi.setSystemTime(clock + delta);
       const current = registry.registerClaimedSession("n", "dev@ordering");
-      registry.updateStatus(current.id, status);
+      forceSessionStatus(registry, current.id, status);
       expect(current.id > old.id).toBe(true);
       expect(decodeTime(current.id)).toBe(clock + Math.max(delta, 0));
       if (delta < 0) expect(current.createdAt < old.createdAt).toBe(true);
@@ -60,7 +61,7 @@ describe("ps session ordering", () => {
 
   it("does not subtract a missing replacement from another node after clock rollback", () => {
     const old = registry.registerClaimedSession("n", "dev@ordering");
-    registry.updateStatus(old.id, "exited");
+    forceSessionStatus(registry, old.id, "exited");
     vi.setSystemTime(clock - 2_000);
     registry.registerClaimedSession("n", "dev@ordering");
     registry.updateBinding("n", { tmuxSession: "dev@ordering", tmuxPane: "%1" });
@@ -82,7 +83,7 @@ describe("ps session ordering", () => {
 
   it.each([false, true])("excludes a confirmed-missing replacement from uptime (healthy sibling: %s)", (withSibling) => {
     const old = registry.registerClaimedSession("n", "dev@ordering");
-    registry.updateStatus(old.id, "exited");
+    forceSessionStatus(registry, old.id, "exited");
     vi.setSystemTime(clock - 2_000);
     registry.registerClaimedSession("n", "dev@ordering");
     registry.updateBinding("n", { tmuxSession: "dev@ordering", tmuxPane: "%1" });

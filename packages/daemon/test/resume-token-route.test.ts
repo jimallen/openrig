@@ -9,6 +9,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function seedRigNodes(db: Database.Database) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "test-rig");
@@ -110,7 +111,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
         const historical = db.prepare("SELECT * FROM sessions WHERE id = ?").get(old.id);
         vi.setSystemTime(clock + delta);
         const current = sessionRegistry.registerSession("node-1", name);
-        sessionRegistry.updateStatus(current.id, status);
+        forceSessionStatus(sessionRegistry, current.id, status);
         sessionRegistry.updateResumeToken(current.id, "claude_id", "current-hook-token", "hook");
         expect(current.id > old.id).toBe(true);
         if (delta < 0) expect(current.createdAt < old.createdAt).toBe(true);

@@ -25,6 +25,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { leasesOn } from "./helpers/classification-stores.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 const captured = vi.hoisted(() => ({ deps: null as null | { resolveOversightSeat(): string | null } }));
@@ -112,11 +113,11 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
     const registry = new SessionRegistry(db);
     const archivedRig = rigRepo.createRig(rigName);
     const archivedNode = rigRepo.addNode(archivedRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
-    registry.updateStatus(registry.registerSession(archivedNode.id, name).id, "running");
+    forceSessionStatus(registry, registry.registerSession(archivedNode.id, name).id, "running");
     expect(rigRepo.archiveRig(archivedRig.id)).toBe(true);
     const liveRig = rigRepo.createRig(rigName);
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
-    registry.updateStatus(registry.registerSession(liveNode.id, name).id, live);
+    forceSessionStatus(registry, registry.registerSession(liveNode.id, name).id, live);
   }
 
   it("the model-divergence monitor's oversight probe names the seat only while the live-first row is running", () => {
@@ -197,7 +198,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     manager.acquire(NAME);
     probe("running, before the stop");
     const row = db.prepare("SELECT id FROM sessions WHERE session_name = ?").get(NAME) as { id: string };
-    registry.updateStatus(row.id, "exited"); // the stop that precedes a relaunch ...
+    forceSessionStatus(registry, row.id, "exited"); // the stop that precedes a relaunch ...
     db.prepare("DELETE FROM bindings WHERE node_id = (SELECT node_id FROM sessions WHERE id = ?)").run(row.id); // ... releases the binding
   });
   afterEach(() => db.close());

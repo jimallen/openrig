@@ -14,6 +14,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("service teardown receipts", () => {
   let db: Database.Database;
@@ -27,7 +28,7 @@ describe("service teardown receipts", () => {
     const rig = rigRepo.createRig("service-fixture");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
     const session = sessionRegistry.registerSession(node.id, "worker@service-fixture");
-    sessionRegistry.updateStatus(session.id, status);
+    forceSessionStatus(sessionRegistry, session.id, status);
     rigRepo.setServicesRecord(rig.id, { kind: "compose", rigRoot: "/fixture", composeFile: "compose.yml", specJson: JSON.stringify({ kind: "compose", downPolicy: "down" }), latestReceiptJson: "old-service-receipt" });
     const commands: string[] = [];
     const composeAdapter = new ComposeServicesAdapter(async (command) => {

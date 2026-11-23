@@ -24,6 +24,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 interface ReplayCorpus {
   cases: {
@@ -544,7 +545,7 @@ describe("daemon health projection route", () => {
       const rig = setup.rigRepo.createRig("health-route-rig");
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       const session = setup.sessionRegistry.registerSession(node.id, "worker@health-route-rig");
-      setup.sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(setup.sessionRegistry, session.id, "running");
       const baseMs = Date.now() - 60_000;
       const sampleAt = (offsetSeconds: number) => new Date(baseMs + offsetSeconds * 1000).toISOString();
       db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?")

@@ -17,6 +17,7 @@ import { compactionRoutes } from "../src/routes/compaction.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -45,7 +46,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
   const registry = new SessionRegistry(db), rigRepo = new RigRepository(db);
   if (kind === "fresh") {
     const s = registry.registerSession(node, seat);
-    registry.updateStatus(s.id, "running");
+    forceSessionStatus(registry, s.id, "running");
   }
   if (kind === "adopt") registry.registerClaimedSession(node, seat);
   const home = mkdtempSync(join(tmpdir(), "compaction-generation-"));

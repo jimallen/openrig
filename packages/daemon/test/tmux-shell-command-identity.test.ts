@@ -12,6 +12,7 @@ import { Reconciler } from "../src/domain/reconciler.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const INERT_DIR = existingRigRoot("inert");
 
@@ -27,7 +28,7 @@ async function fixture() {
   const nodes = Object.fromEntries(["old", "worker", "sibling"].map((name, i) => {
     const node = rigRepo.addNode(rig.id, mintLogicalId(name), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, `${name}@fixture`);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: `%${i}` });
     return [name, node];
   }));

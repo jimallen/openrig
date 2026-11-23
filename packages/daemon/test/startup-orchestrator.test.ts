@@ -22,6 +22,7 @@ import { LAUNCH_LINE_PENDING } from "../src/domain/launch-failure-report.js";
 import type { LaunchLineObservation } from "../src/domain/launch-line-observation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -139,7 +140,7 @@ describe("StartupOrchestrator", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
@@ -238,7 +239,7 @@ describe("StartupOrchestrator", () => {
     const otherRig = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const holder = sessionRegistry.registerSession(otherNode.id, "r02-impl");
-    sessionRegistry.updateStatus(holder.id, "running");
+    forceSessionStatus(sessionRegistry, holder.id, "running");
     expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
     const launchHarness = vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, resumeToken: held, resumeType: "claude_id" }));
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: "r01-impl" }));

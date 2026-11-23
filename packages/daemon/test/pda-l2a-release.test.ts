@@ -22,6 +22,7 @@ import { pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-pr
 import { makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-research@rig";
 let db: Database.Database;
@@ -43,7 +44,7 @@ function seat(name: string, runtime = "pda"): string {
   const node = repo.addNode(rig.id, mintLogicalId(`dev.${name.replace(/[^a-z]/g, "").slice(0, 8) || "x"}`), { runtime });
   const sessions = new SessionRegistry(db);
   const session = sessions.registerSession(node.id, name);
-  sessions.updateStatus(session.id, "running");
+  forceSessionStatus(sessions, session.id, "running");
   return node.id;
 }
 function sidecar(name: string, over: Partial<PdaRunnerState> = {}, root = stateRoot): void {

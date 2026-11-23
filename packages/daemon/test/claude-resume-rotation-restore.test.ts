@@ -25,6 +25,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 import type { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // #1077 through a real down/up: teardown, NodeLauncher, RestoreOrchestrator, the Claude adapter and
 // the HTTP hook and clear-attention routes, with native observations as fixtures. Claude's
@@ -57,7 +58,7 @@ describe("managed Claude full down/up", () => {
       new NativePermissionStore(db).write(node.id, { runtime: "claude-code", mode: "auto" }, "fixture", "retained Fleet posture");
       const name = "test-c@restore-test";
       const old = sessionRegistry.registerSession(node.id, name);
-      sessionRegistry.updateStatus(old.id, "running");
+      forceSessionStatus(sessionRegistry, old.id, "running");
       sessionRegistry.updateResumeToken(old.id, "claude_id", token, "scrape");
       sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");

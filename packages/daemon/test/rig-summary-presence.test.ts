@@ -10,6 +10,7 @@ import type { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 let db: Database.Database;
 let app: Hono;
@@ -32,7 +33,7 @@ function rigOf(name: string, seats: Array<{ status: string | null; startup?: Sta
     const node = repo.addNode(rig.id, mintLogicalId(`dev.w${i}`), { runtime: "codex" });
     if (status === null) return;
     const session = sessions.registerSession(node.id, `dev-w${i}@${name}`);
-    sessions.updateStatus(session.id, status);
+    forceSessionStatus(sessions, session.id, status);
     if (startup) sessions.updateStartupStatus(session.id, startup);
   });
   return rig;
@@ -84,7 +85,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
     const rig = repo.createRig("missing-terminal");
     const node = repo.addNode(rig.id, mintLogicalId("dev.w0"), { runtime: "codex" });
     const session = sessions.registerSession(node.id, "dev-w0@missing-terminal");
-    sessions.updateStatus(session.id, "running");
+    forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     new SeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
@@ -97,7 +98,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
   it("control: an infrastructure seat (a terminal) is no agent, live or not", async () => {
     const rig = repo.createRig("terminal-only");
     const node = repo.addNode(rig.id, mintLogicalId("infra.shell"), { runtime: "terminal" });
-    sessions.updateStatus(sessions.registerSession(node.id, "infra-shell@terminal-only").id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, "infra-shell@terminal-only").id, "running");
     expect((await presence()).get("terminal-only")).toBe(false);
   });
 });

@@ -8,6 +8,7 @@ import { hydrateSnapshot } from "../src/hydrate.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
+import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 
 describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, through the real summary", () => {
   it.each([[140, 42], [80, 24]])("failed and detached rigs read the dim rig glyph, an unknown seat's rig reads '?', at %ix%i", async (cols, rows) => {
@@ -18,7 +19,7 @@ describe("workspaces-qtwx: the Explorer marks a rig of ended seats not live, thr
         const rig = rigRepo.createRig(name);
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
         const session = sessionRegistry.registerSession(node.id, `dev-worker@${name}`);
-        sessionRegistry.updateStatus(session.id, status);
+        forceSessionStatus(sessionRegistry, session.id, status);
         if (startup) sessionRegistry.updateStartupStatus(session.id, startup);
       };
       rigWith("failed-launch", "failed", "attention_required");

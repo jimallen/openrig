@@ -15,6 +15,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
@@ -42,13 +43,13 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
         const [pane] = await seeder.listPanes(name);
         const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", ...(member === "sibling" ? {} : { podId: pod.id }) });
         const session = sessionRegistry.registerSession(node.id, name);
-        sessionRegistry.updateStatus(session.id, "running");
+        forceSessionStatus(sessionRegistry, session.id, "running");
         sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane!.id });
         seats.set(member, { node, session, name });
       }
       const stopped = seats.get("b")!;
       expect(await seeder.killSession(stopped.name)).toEqual({ ok: true });
-      sessionRegistry.updateStatus(stopped.session.id, "exited");
+      forceSessionStatus(sessionRegistry, stopped.session.id, "exited");
 
       const result = await lifecycle.shrinkPod(rig.id, pod.id);
       expect(result.ok && result.status, JSON.stringify(result)).toBe("ok");

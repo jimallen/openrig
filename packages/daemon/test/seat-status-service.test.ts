@@ -7,6 +7,7 @@ import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("SeatStatusService", () => {
   let db: Database.Database;
@@ -30,7 +31,7 @@ describe("SeatStatusService", () => {
     const rig = repo.createRig("missing-seat");
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = registry.registerSession(node.id, "dev-impl@missing-seat");
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.updateStartupStatus(session.id, "ready");
     registry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     const stored = db.prepare("SELECT * FROM sessions WHERE id = ?").get(session.id);
@@ -53,7 +54,7 @@ describe("SeatStatusService", () => {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
 
     const result = service.getStatus("dev-impl@seat-rig");
@@ -121,7 +122,7 @@ describe("SeatStatusService", () => {
     rigRepo.addNode(rig.id, mintLogicalId("dev.member.dot"), { runtime: "terminal", podId: pod.id });
     const stopped = rigRepo.addNode(rig.id, mintLogicalId("dev.stopped"), { runtime: "terminal", podId: pod.id });
     const session = sessionRegistry.registerSession(stopped.id, "former-alias@seat-rig");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
 
     expect(service.getStatus("dev-impl@seat-rig")).toMatchObject({
       ok: true,
@@ -174,7 +175,7 @@ describe("SeatStatusService", () => {
     const rig = setup.rigRepo.createRig("seat-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
-    setup.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
 
     const res = await setup.app.request("/api/seat/status/dev-impl%40seat-rig");
     expect(res.status).toBe(200);

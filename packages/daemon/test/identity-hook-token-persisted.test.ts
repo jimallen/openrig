@@ -7,6 +7,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const cases = [
   { runtime: "claude-code", resumeType: "claude_id", otherType: "codex_id", incoming: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -23,7 +24,7 @@ async function postIdentity(runtime: string, incoming: string, seed: Seed) {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
     const reg = new SessionRegistry(db);
     const sess = reg.registerSession(node.id, "dev-worker@protected");
-    reg.updateStatus(sess.id, "running");
+    forceSessionStatus(reg, sess.id, "running");
     if (seed) reg.updateResumeToken(sess.id, seed.type, seed.token, "operator");
     const { app } = createTestApp(db, { activityHookToken: "tok" });
 

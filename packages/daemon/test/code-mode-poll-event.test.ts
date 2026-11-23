@@ -17,6 +17,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -78,7 +79,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     const rig = new RigRepository(db).createRig("r");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const reg = new SessionRegistry(db);
-    reg.updateStatus(reg.registerSession(node.id, "dev-impl@r").id, "running");
+    forceSessionStatus(reg, reg.registerSession(node.id, "dev-impl@r").id, "running");
     const questions = new SqliteSeatQuestionStore(db);
     const store = new AgentActivityStore({
       db, eventBus: new EventBus(db), now: () => new Date("2026-11-18T09:00:10.000Z"), onActivityRecorded: settleQuestionsOnActivity(questions),

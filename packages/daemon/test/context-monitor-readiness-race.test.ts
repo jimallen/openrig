@@ -16,6 +16,7 @@ import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-or
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding, ProjectionResult, ReadinessResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -40,7 +41,7 @@ describe("ContextMonitor readiness ownership", () => {
     const rig = repo.createRig(name);
     const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime });
     const session = registry.registerSession(node.id, name);
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.updateStartupStatus(session.id, "failed");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%11" });
     return { rig, node, session };
@@ -69,7 +70,7 @@ describe("ContextMonitor readiness ownership", () => {
     if (change === "binding session") registry.updateBinding(node.id, { tmuxSession: "dev-replacement@fixture" });
     if (change === "clear binding") registry.clearBinding(node.id);
     if (change === "external") registry.updateBinding(node.id, { attachmentType: "external_cli" });
-    if (change === "exited") registry.updateStatus(session.id, "exited");
+    if (change === "exited") forceSessionStatus(registry, session.id, "exited");
     if (change === "pending" || change === "ready") registry.updateStartupStatus(session.id, change);
     if (change === "new failed attempt") {
       events.emit({ type: "node.startup_pending", rigId: rig.id, nodeId: node.id });

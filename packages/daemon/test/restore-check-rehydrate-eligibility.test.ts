@@ -9,6 +9,7 @@ import * as eligibility from "../src/domain/rehydrate-eligibility.js";
 import * as preconditions from "../src/domain/restore-preconditions.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("restore-check current-state eligibility correction", () => {
   let setup: ReturnType<typeof createTestApp>;
@@ -33,7 +34,7 @@ describe("restore-check current-state eligibility correction", () => {
     for (let i = 0; i < (partial ? 2 : 1); i++) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`seat${i}`), { runtime: "claude-code", cwd: home });
       const session = sessionRegistry.registerSession(node.id, `seat${i}@${name}`);
-      sessionRegistry.updateStatus(session.id, partial && i === 1 ? "running" : "stopped");
+      forceSessionStatus(sessionRegistry, session.id, partial && i === 1 ? "running" : "stopped");
       sessionRegistry.updateStartupStatus(session.id, "ready");
       db.prepare("UPDATE sessions SET resume_type='claude_id',resume_token='fixture-native-token' WHERE id=?").run(session.id);
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);

@@ -24,6 +24,7 @@ import { STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";
 import type { StartupAction } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -64,7 +65,7 @@ describe("startup text through the pump", () => {
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     nodeId = node.id;
     sessionId = sessions.registerSession(node.id, SEAT).id;
-    sessions.updateStatus(sessionId, "running");
+    forceSessionStatus(sessions, sessionId, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
     store = new MessageStore(db);

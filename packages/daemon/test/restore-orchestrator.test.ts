@@ -51,6 +51,7 @@ import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -222,7 +223,7 @@ describe("RestoreOrchestrator", () => {
         // OPR.0.5.7.1 repair child (desk ruling on 0ecd79a3): occupancy is a
         // premise the fixture STATES — registerSession's default 'unknown' is
         // not an occupant, and capture records the exactly-one-RUNNING row.
-        sessionRegistry.updateStatus(sess.id, "running");
+        forceSessionStatus(sessionRegistry, sess.id, "running");
       }
     }
 
@@ -456,7 +457,7 @@ describe("RestoreOrchestrator", () => {
     const snap = updateSnapshotData(original, (data) => {
       data.nodeStartupContext = { [node.id]: { runtime: startupRuntime, projectionEntries: [], resolvedStartupFiles: [], startupActions: [] } };
     });
-    sessionRegistry.updateStatus(snap.data.sessions[0]!.id, "exited");
+    forceSessionStatus(sessionRegistry, snap.data.sessions[0]!.id, "exited");
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(liveRuntime, node.id);
     const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
     const tmux = mockTmux();
@@ -481,12 +482,12 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("saved-runtime-pod", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime: "claude-code", podId: "saved-runtime-pod" });
     const session = sessionRegistry.registerSession(node.id, "dev-owner@saved-runtime");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, resumeType, "00000000-0000-4000-8000-000000000086");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)")
       .run(node.id, "[]", "[]", "[]", context);
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(live, node.id);
     const tmux = mockTmux();
@@ -777,7 +778,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("r99");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r99-worker");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // tmux session IS alive — restore should block
@@ -799,7 +800,7 @@ describe("RestoreOrchestrator", () => {
       const rig = rigRepo.createRig("shellrig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("w"), { role: "worker", runtime });
       const session = sessionRegistry.registerSession(node.id, "dev-w@shellrig");
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       return snapshotCapture.captureSnapshot(rig.id, "manual").id;
     }
     function shellHost(paneCommand: string, rows: Array<{ pid: number; ppid: number; command: string }>) {
@@ -895,7 +896,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("wedged");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-worker@wedged");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => new Promise<boolean>(() => { /* never settles */ })) });
     const orch = createOrchestrator({ tmux });
@@ -921,7 +922,7 @@ describe("RestoreOrchestrator", () => {
     for (let i = 0; i < count; i++) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`w${i}`), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, `dev-w${i}@${rigName}`);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
     }
     return snapshotCapture.captureSnapshot(rig.id, "manual").id;
   }
@@ -1044,8 +1045,8 @@ describe("RestoreOrchestrator", () => {
     const node2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const sess1 = sessionRegistry.registerSession(node1.id, "dev-impl@crash-rig");
     const sess2 = sessionRegistry.registerSession(node2.id, "dev-qa@crash-rig");
-    sessionRegistry.updateStatus(sess1.id, "running");
-    sessionRegistry.updateStatus(sess2.id, "running");
+    forceSessionStatus(sessionRegistry, sess1.id, "running");
+    forceSessionStatus(sessionRegistry, sess2.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "pre-crash");
 
     // Simulate post-crash: tmux sessions are gone
@@ -1067,7 +1068,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("live-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@live-rig");
-    sessionRegistry.updateStatus(sess.id, "running");
+    forceSessionStatus(sessionRegistry, sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true) });
@@ -1083,7 +1084,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("snap-order-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@snap-order-rig");
-    sessionRegistry.updateStatus(sess.id, "running");
+    forceSessionStatus(sessionRegistry, sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // tmux session is dead (post-crash) — restore should proceed
@@ -1109,10 +1110,10 @@ describe("RestoreOrchestrator", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     // Older session: running + tmux alive
     const oldSess = sessionRegistry.registerSession(node.id, "worker@multi-sess-rig");
-    sessionRegistry.updateStatus(oldSess.id, "running");
+    forceSessionStatus(sessionRegistry, oldSess.id, "running");
     // Newer session: detached (e.g., from a prior restore attempt)
     const newSess = sessionRegistry.registerSession(node.id, "worker@multi-sess-rig");
-    sessionRegistry.updateStatus(newSess.id, "detached");
+    forceSessionStatus(sessionRegistry, newSess.id, "detached");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // tmux says the OLD session name IS alive
@@ -1129,7 +1130,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("unknown-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@unknown-rig");
-    sessionRegistry.updateStatus(sess.id, "running");
+    forceSessionStatus(sessionRegistry, sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     const snapshotCountBefore = snapshotRepo.listSnapshots(rig.id).length;
 
@@ -1157,7 +1158,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("e2e-probe-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@e2e-probe-rig");
-    sessionRegistry.updateStatus(sess.id, "running");
+    forceSessionStatus(sessionRegistry, sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     const snapshotCountBefore = snapshotRepo.listSnapshots(rig.id).length;
 
@@ -1326,7 +1327,7 @@ describe("RestoreOrchestrator", () => {
 
     // Add a session with known status
     const sess = sessionRegistry.registerSession(nodeId, "r99-worker");
-    sessionRegistry.updateStatus(sess.id, "detached");
+    forceSessionStatus(sessionRegistry, sess.id, "detached");
 
     const tmux = mockTmux();
     (tmux.createSession as ReturnType<typeof vi.fn>).mockResolvedValue(
@@ -1364,7 +1365,7 @@ describe("RestoreOrchestrator", () => {
     const nodeId = snap.data.nodes[0]!.id;
     sessionRegistry.updateBinding(nodeId, { externalSessionName: "surface-99" });
     const sess = sessionRegistry.registerSession(nodeId, "r99-worker");
-    sessionRegistry.updateStatus(sess.id, "idle");
+    forceSessionStatus(sessionRegistry, sess.id, "idle");
 
     // tmux createSession succeeds but NodeLauncher's DB transaction fails.
     // Sabotage: make createSession succeed AND trigger a killSession (cleanup),
@@ -2300,12 +2301,12 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-resume", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime: "codex", podId: "pod-resume" });
     const session = sessionRegistry.registerSession(node.id, "dev-owner@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "codex_id", token);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)")
       .run(node.id, "[]", "[]", "[]", "codex");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     // Modeled startup timing, not a reconstruction of an unrecorded historical
@@ -2396,12 +2397,12 @@ describe("RestoreOrchestrator", () => {
       rigRepo.setRigPermissionPolicy(rig.id, "builtin:yolo");
       rigRepo.setRigPolicyProvenance(rig.id, { origin: "builtin", resolvedTarget: null, declaringDir: null, launchPosture: "full_bypass" });
       const old = sessionRegistry.registerSession(node.id, "dev-owner@headerless");
-      sessionRegistry.updateStatus(old.id, "running");
+      forceSessionStatus(sessionRegistry, old.id, "running");
       if (mode !== "missing-token") sessionRegistry.updateResumeToken(old.id, mode === "requested-codex-type" ? "codex_id" : mode === "requested-legacy-type" ? "claude_name" : "claude_id", token);
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)")
         .run(node.id, "[]", "[]", "[]", "claude-code");
       const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-      sessionRegistry.updateStatus(old.id, "exited");
+      forceSessionStatus(sessionRegistry, old.id, "exited");
       db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
       // Controlled observations through real restore -> startup -> Claude adapter,
@@ -2445,14 +2446,14 @@ describe("RestoreOrchestrator", () => {
               sessionRegistry.updateResumeToken(current.id, "claude_id", "protected-other-token", "hook");
             }
             joinIdentity = db.prepare(identitySql).get(current.id);
-            if (mode.endsWith("-exited")) sessionRegistry.updateStatus(current.id, "exited");
+            if (mode.endsWith("-exited")) forceSessionStatus(sessionRegistry, current.id, "exited");
             if (mode.endsWith("-foreign")) {
               const foreign = rigRepo.addNode(rig.id, mintLogicalId("dev.foreign"), { runtime: "claude-code" });
               db.prepare("UPDATE sessions SET node_id = ?, session_name = ? WHERE id = ?").run(foreign.id, "dev-foreign@headerless", current.id);
             }
             if (mode.endsWith("-replacement")) {
               const replacement = sessionRegistry.registerSession(node.id, "dev-owner@headerless", "fresh");
-              sessionRegistry.updateStatus(replacement.id, "running");
+              forceSessionStatus(sessionRegistry, replacement.id, "running");
               sessionRegistry.updateResumeToken(replacement.id, "claude_id", "replacement-token", "operator");
               // Ensure an unambiguous newer row even within SQLite's one-second timestamp resolution.
               db.prepare("UPDATE sessions SET created_at = datetime('now', '+1 second') WHERE id = ?").run(replacement.id);
@@ -2545,7 +2546,7 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-1", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-1" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     // Set resume token
     sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-123");
     // Startup context
@@ -2553,7 +2554,7 @@ describe("RestoreOrchestrator", () => {
     // Snapshot
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
     // Stop
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const launchSpy = vi.fn(async () => ({ ok: true as const, resumeToken: "resume-token-123", resumeType: "claude_id" }));
@@ -2609,11 +2610,11 @@ describe("RestoreOrchestrator", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "effort-pod", ...(authored ? { effort: authored } : {}) });
     if (choiceAtSnapshot) db.prepare("UPDATE nodes SET effort_choice = ? WHERE id = ?").run(choiceAtSnapshot, node.id);
     const session = sessionRegistry.registerSession(node.id, "dev-impl@effort-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     if (resumable) sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-123");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
     // The snapshot is now older than the live seat.
     if (choiceAfter !== undefined) db.prepare("UPDATE nodes SET effort_choice = ? WHERE id = ?").run(choiceAfter, node.id);
@@ -2652,10 +2653,10 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("legacy-effort-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, effort: authored });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@legacy-effort-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, resumeType, "resume-token-123");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
     if (choiceAfter) db.prepare("UPDATE nodes SET effort_choice = ? WHERE id = ?").run(choiceAfter, node.id);
 
@@ -2680,10 +2681,10 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("regrown-effort-rig");
     const oldNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", effort: "medium" });
     const session = sessionRegistry.registerSession(oldNode.id, "dev-impl@regrown-effort-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-123");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     // The seat is removed and grown back: same logical id, new node id, and the operator then chose xhigh for it.
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(oldNode.id);
     db.prepare("DELETE FROM nodes WHERE id = ?").run(oldNode.id);
@@ -2730,11 +2731,11 @@ describe("RestoreOrchestrator", () => {
     const goneSession = sessionRegistry.registerSession(gone.id, "dev-gone@removed-seat-rig");
     const keptSession = sessionRegistry.registerSession(kept.id, "dev-kept@removed-seat-rig");
     for (const s of [goneSession, keptSession]) {
-      sessionRegistry.updateStatus(s.id, "running");
+      forceSessionStatus(sessionRegistry, s.id, "running");
       sessionRegistry.updateResumeToken(s.id, "claude_id", `token-${s.id}`);
     }
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    for (const s of [goneSession, keptSession]) sessionRegistry.updateStatus(s.id, "exited");
+    for (const s of [goneSession, keptSession]) forceSessionStatus(sessionRegistry, s.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id IN (?, ?)").run(gone.id, kept.id);
     db.prepare("DELETE FROM nodes WHERE id = ?").run(gone.id);
 
@@ -2772,7 +2773,7 @@ describe("RestoreOrchestrator", () => {
     if (opts?.remoteControl) rigRepo.setNodeRemoteControl(oldNode.id, true);
     const sessionName = `dev-impl@${rigName}`;
     const session = sessionRegistry.registerSession(oldNode.id, sessionName);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, runtime === "stub" ? "stub_id" : runtime === "codex" ? "codex_id" : "claude_id", opts?.token ?? "resume-token-123");
     if (opts?.restorePolicy) db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(opts.restorePolicy, session.id);
     if (opts?.checkpoint) checkpointStore.createCheckpoint(oldNode.id, { summary: "Was working on feature X", keyArtifacts: ["src/feature.ts"] });
@@ -2781,9 +2782,9 @@ describe("RestoreOrchestrator", () => {
         .run(oldNode.id, "[]", "[]", "[]", runtime);
     }
     // `absent`: the seat had no running occupant when the snapshot was taken, but an earlier occupant left a token.
-    if (opts?.absent) sessionRegistry.updateStatus(session.id, "exited");
+    if (opts?.absent) forceSessionStatus(sessionRegistry, session.id, "exited");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(oldNode.id);
     db.prepare("DELETE FROM nodes WHERE id = ?").run(oldNode.id);
     if (opts?.livePodId) db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run(opts.livePodId, rig.id, "Moved");
@@ -2804,7 +2805,7 @@ describe("RestoreOrchestrator", () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-stale-rig");
     // Left on the live seat: a binding and a session row that no process backs (tmux reports no session).
     const stale = sessionRegistry.registerSession(newNode.id, sessionName);
-    sessionRegistry.updateStatus(stale.id, "detached");
+    forceSessionStatus(sessionRegistry, stale.id, "detached");
     sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName });
 
     // The delivery guard's lifecycle claim is re-bound for the live seat, never the vanished node id.
@@ -2910,7 +2911,7 @@ describe("RestoreOrchestrator", () => {
       const { rig, snap, newNode } = snapshotThenRegrow("of257-subset-nontarget-rig");
       const other = rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "claude-code" });
       const otherSession = "dev-other@of257-subset-nontarget-rig";
-      sessionRegistry.updateStatus(sessionRegistry.registerSession(other.id, otherSession).id, "running");
+      forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(other.id, otherSession).id, "running");
       const { guard, tmux } = guardedTmux([], () => newNode.id);
       const heldAtProbe: boolean[] = [];
       const probe = tmux.probeSession;
@@ -2949,7 +2950,7 @@ describe("RestoreOrchestrator", () => {
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
         const sessionName = "dev-impl@of247-compose-rig";
         const session = sessionRegistry.registerSession(node.id, sessionName);
-        sessionRegistry.updateStatus(session.id, "running");
+        forceSessionStatus(sessionRegistry, session.id, "running");
         sessionRegistry.updateResumeToken(session.id, "claude_id", "tok-1");
         sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, tmuxPane: "%7" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "test");
@@ -3433,7 +3434,7 @@ describe("RestoreOrchestrator", () => {
   it("single-node launch of a regrown seat with a live session does not launch over it, and claims the lifecycle of the NEW node id", async () => {
     const { rig, snap, oldNode, newNode, sessionName } = snapshotThenRegrow("regrown-live-rig");
     const live = sessionRegistry.registerSession(newNode.id, sessionName);
-    sessionRegistry.updateStatus(live.id, "running");
+    forceSessionStatus(sessionRegistry, live.id, "running");
     const ownsLifecycle = vi.fn(() => true);
     const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: async () => true, deliveryGuard: stubOf<SeatDeliveryGuard>({ ownsLifecycle, lifecycle: async <T>(_ids: string[], fn: () => Promise<T>) => fn(), rebindLifecycle: vi.fn() }) });
     const claude = mockClaudeResume();
@@ -3455,7 +3456,7 @@ describe("RestoreOrchestrator", () => {
     const { rig, snap, newNode, sessionName } = snapshotThenRegrow("regrown-target-rig");
     // A running row nothing backs (tmux reports no session): a non-target in this state is marked detached and held.
     const stale = sessionRegistry.registerSession(newNode.id, sessionName);
-    sessionRegistry.updateStatus(stale.id, "running");
+    forceSessionStatus(sessionRegistry, stale.id, "running");
     const held: string[] = [];
     const unsub = eventBus.subscribe((e) => { if (e.type === "node.held") held.push(e.logicalId); });
 
@@ -3669,10 +3670,10 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("legacy-rc-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", effort: "high", ...(remoteControl ? { remoteControl: true } : {}) });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@legacy-rc-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-123");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const claude = mockClaudeResume();
@@ -3691,13 +3692,13 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-chooser", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-chooser" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "chooser-token-123");
     db.prepare(
       "INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)",
     ).run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const hasSession = vi.fn(async () => false);
@@ -3764,11 +3765,11 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-1", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "stub", podId: "pod-1" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "stub_id", "resume-token-123");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "stub");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const adapter = new StubRuntimeAdapter({ tmux: {} as unknown, runtime: "stub" });
@@ -3784,13 +3785,13 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-fail", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-fail" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "bad-token");
     db.prepare(
       "INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)"
     ).run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const mockAdapter = {
@@ -3818,11 +3819,11 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("r01");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_name", "test-name");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const launchSpy = vi.fn(async () => ({ ok: true as const }));
@@ -3848,11 +3849,11 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("r01");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     db.prepare("UPDATE sessions SET resume_type = ? WHERE id = ?").run("claude_id", session.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const launchHarness = vi.fn(async () => ({ ok: true as const, resumeToken: "fresh-claude-token", resumeType: "claude_id" }));
@@ -3880,10 +3881,10 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("r01");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     db.prepare("UPDATE sessions SET resume_type = ? WHERE id = ?").run("claude_id", session.id);
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const orch = createOrchestrator();
@@ -3901,12 +3902,12 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-2", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code", podId: "pod-2" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     // Set resumeType but NO resumeToken
     db.prepare("UPDATE sessions SET resume_type = ? WHERE id = ?").run("claude_id", session.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const mockAdapter = {
@@ -3935,11 +3936,11 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-claude-retry", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-claude-retry" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "stale-claude-token");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const launchHarness = vi.fn()
@@ -3982,11 +3983,11 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-missing", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", podId: "pod-codex-missing" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     db.prepare("UPDATE sessions SET resume_type = ? WHERE id = ?").run("codex_id", session.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "codex");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const mockAdapter = {
@@ -4015,11 +4016,11 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-retry", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", podId: "pod-codex-retry" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "codex_id", "stale-codex-token");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "codex");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const launchHarness = vi.fn()
@@ -4052,11 +4053,11 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-same-token", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", podId: "pod-codex-same-token" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "codex_id", "stable-codex-token");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "codex");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const launchHarness = vi.fn()
@@ -4092,7 +4093,7 @@ describe("RestoreOrchestrator", () => {
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-rebuilt", rig.id, "Dev");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.ops"), { runtime: "codex", podId: "pod-codex-rebuilt", cwd: tmpDir });
       const session = sessionRegistry.registerSession(node.id, "dev-ops@test-rig");
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateResumeToken(session.id, "codex_id", "stale-codex-token");
       checkpointStore.createCheckpoint(node.id, {
         summary: "Resume this Codex task from checkpoint",
@@ -4100,7 +4101,7 @@ describe("RestoreOrchestrator", () => {
       });
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "codex");
       const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-      sessionRegistry.updateStatus(session.id, "exited");
+      forceSessionStatus(sessionRegistry, session.id, "exited");
       db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
       const launchHarness = vi.fn()
@@ -4135,10 +4136,10 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-3", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-3" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const mockAdapter = {
@@ -4170,12 +4171,12 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-2b", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-2b" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     // A real captured token → resume IS requested (resume_if_possible + token).
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-abc' WHERE id = ?").run(session.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const orch = createOrchestrator();
@@ -4196,10 +4197,10 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-fresh", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-fresh" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
     const mockAdapter = {
       runtime: "claude-code",
@@ -4224,9 +4225,9 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-no-startup-context", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-no-startup-context" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const mockAdapter = {
@@ -4269,13 +4270,13 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-update", rig.id, "Dev");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", podId: "pod-codex-update" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     // FR-7: a DELIBERATE fresh launch (relaunch_fresh) so the fresh-startup update-gate
     // path is still exercised — a no-token resume_if_possible seat now stops-and-asks.
     db.prepare("UPDATE sessions SET restore_policy = 'relaunch_fresh' WHERE id = ?").run(session.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "codex");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const mockAdapter = {
@@ -4320,7 +4321,7 @@ describe("RestoreOrchestrator", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-4", rig.id, "Infra");
     const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), { runtime: "builtin:terminal", podId: "pod-4", cwd: "." });
     const session = sessionRegistry.registerSession(node.id, "infra-ui@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     // FR-7: a DELIBERATE fresh launch (relaunch_fresh) so the fresh_start startup-action
     // replay is still exercised — a no-token resume_if_possible seat now stops-and-asks.
     db.prepare("UPDATE sessions SET restore_policy = 'relaunch_fresh' WHERE id = ?").run(session.id);
@@ -4342,7 +4343,7 @@ describe("RestoreOrchestrator", () => {
       "builtin:terminal",
     );
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
     const tmux = mockTmux();
@@ -4907,7 +4908,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("validation-block");
     const node = rigRepo.addNode(rig.id, mintLogicalId("agent-a"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "agent-a@validation-block");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_name", "resume-token");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", JSON.stringify([{
       path: "required.md",
@@ -5824,7 +5825,7 @@ describe("RestoreOrchestrator", () => {
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-guard03", rig.id, "Dev");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-guard03" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-guard03");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(
         node.id, "[]", "[]",
@@ -5839,7 +5840,7 @@ describe("RestoreOrchestrator", () => {
         "claude-code",
       );
       const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-      sessionRegistry.updateStatus(session.id, "exited");
+      forceSessionStatus(sessionRegistry, session.id, "exited");
       db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
       const launchHarness = vi.fn(async () => ({ ok: true as const, resumeToken: "resume-token-guard03", resumeType: "claude_id" }));
@@ -5903,7 +5904,7 @@ describe("RestoreOrchestrator", () => {
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
         .run("claude_id", "tok-abc", "resume_if_possible", sess.id);
       // A1 premise: occupancy is STATED — capture records the exactly-one-running row.
-      sessionRegistry.updateStatus(sess.id, "running");
+      forceSessionStatus(sessionRegistry, sess.id, "running");
       if (typeof opts.boundName === "string") {
         sessionRegistry.updateBinding(node.id, { tmuxSession: opts.boundName });
       } else if (opts.bindEmpty) {
@@ -6050,12 +6051,12 @@ describe("RestoreOrchestrator", () => {
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-261", rig.id, "Dev");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-261" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       if (resume) sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-261");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)")
         .run(node.id, "[]", JSON.stringify(storedFiles), "[]", "claude-code");
       const snap = snapshotCapture.captureSnapshot(rig.id, "test");
-      sessionRegistry.updateStatus(session.id, "exited");
+      forceSessionStatus(sessionRegistry, session.id, "exited");
       db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
       const deliverStartup = vi.fn<RuntimeAdapter["deliverStartup"]>(async () => ({ delivered: 0, failed: [] }));
       const adapter = {
@@ -6206,7 +6207,7 @@ describe("RestoreOrchestrator", () => {
       // Seat A's prior state: a surface on its binding and an idle (not running) session row.
       sessionRegistry.updateBinding(aId, { externalSessionName: "surface-prior-a" });
       const priorSession = sessionRegistry.registerSession(aId, "r99-seat-a-prior");
-      sessionRegistry.updateStatus(priorSession.id, "idle");
+      forceSessionStatus(sessionRegistry, priorSession.id, "idle");
       return { snap, aId, bId, priorSessionId: priorSession.id };
     }
 
@@ -6394,7 +6395,7 @@ describe("RestoreOrchestrator", () => {
     it("restore: compensation restores every prior session even when one status write throws, and reports it", async () => {
       const { snap, aId, priorSessionId } = seedTwoSeats();
       const second = sessionRegistry.registerSession(aId, "r99-seat-a-prior2");
-      sessionRegistry.updateStatus(second.id, "detached");
+      forceSessionStatus(sessionRegistry, second.id, "detached");
       const orch = createOrchestrator();
       throwingLauncherFor(orch, "seat-a", "launcher exploded on A");
       const realUpdateStatus = sessionRegistry.updateStatus.bind(sessionRegistry);
@@ -6416,7 +6417,7 @@ describe("RestoreOrchestrator", () => {
     it("restore: a seat's older exited session rows are not mistaken for a launch, so its compensation still runs", async () => {
       const { snap, aId } = seedTwoSeats();
       const older = sessionRegistry.registerSession(aId, "r99-seat-a-older");
-      sessionRegistry.updateStatus(older.id, "exited");
+      forceSessionStatus(sessionRegistry, older.id, "exited");
       const orch = createOrchestrator();
       throwingLauncherFor(orch, "seat-a", "launcher exploded on A");
 

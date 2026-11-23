@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -49,7 +50,7 @@ function fixture(opts: { workerToken?: boolean } = {}) {
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
     const name = `${logicalId.replace(".", "-")}@${RIG}`;
     const row = sessionRegistry.registerSession(node.id, name);
-    sessionRegistry.updateStatus(row.id, status);
+    forceSessionStatus(sessionRegistry, row.id, status);
     sessionRegistry.updateStartupStatus(row.id, "ready");
     if (logicalId !== "dev.worker" || opts.workerToken !== false) sessionRegistry.updateResumeToken(row.id, "claude_id", logicalId === "dev.worker" ? "00000000-0000-4000-8000-000000000005" : "00000000-0000-4000-8000-000000000006", "hook");
     if (status === "running") live.add(name);

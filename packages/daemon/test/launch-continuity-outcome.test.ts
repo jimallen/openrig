@@ -18,6 +18,7 @@ import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-or
 import type { HarnessLaunchResult, NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
@@ -52,13 +53,13 @@ function forkedThenEnded() {
   const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
   const parent = registry.registerSession(node.id, "impl@mo3k");
   registry.updateResumeToken(parent.id, "claude_id", PARENT, "hook");
-  registry.updateStatus(parent.id, "superseded");
+  forceSessionStatus(registry, parent.id, "superseded");
   const fork = registry.registerSession(node.id, "impl@mo3k");
   registry.updateResumeToken(fork.id, "claude_id", OWN, "hook");
-  registry.updateStatus(fork.id, "exited");
+  forceSessionStatus(registry, fork.id, "exited");
   db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const next = registry.registerSession(node.id, "impl@mo3k");
-  registry.updateStatus(next.id, "running");
+  forceSessionStatus(registry, next.id, "running");
   const orchestrator = new StartupOrchestrator({
     guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: new EventBus(db),
     tmuxAdapter: tmuxStub({
@@ -171,7 +172,7 @@ function firstFork(parentOn: "another node" | "the fork's node") {
   const rigRepo = new RigRepository(db);
   const target = parentOn === "the fork's node" ? f.node : rigRepo.addNode(f.rig.id, mintLogicalId("forked-member"), { runtime: "claude-code" });
   const row = parentOn === "the fork's node" ? f.nextId : f.registry.registerSession(target.id, "forked-member@mo3k").id;
-  f.registry.updateStatus(row, "running");
+  forceSessionStatus(f.registry, row, "running");
   const continuity = () => (db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(target.id) as { continuity_outcome: string | null }).continuity_outcome;
   expect(continuity(), "premise: the fork's node has never read 'forked'").toBeNull();
   const input = (overrides: Partial<StartupInput>) => f.input({ nodeId: target.id, sessionId: row, forkSource: { kind: "native_id", value: PARENT }, ...overrides,

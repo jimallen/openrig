@@ -23,6 +23,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev@hr";
 
@@ -55,7 +56,7 @@ describe("SessionTransport and the pump", () => {
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("hr");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: extra.runtime ?? "claude-code" });
-    sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, SEAT).id, "running");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, SEAT).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: async (m) => { hopCalls.push(m.ids[0]); return { kind: "sent" }; } };

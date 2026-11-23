@@ -36,6 +36,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
@@ -67,7 +68,7 @@ function seedSeat(db: Database.Database, opts: {
   const rigId = existing?.id ?? rigRepo.createRig(opts.rig ?? "rig").id;
   const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(opts.logicalId), { runtime: opts.runtime ?? "claude-code" });
   const session = registry.registerSession(node.id, opts.sessionName);
-  registry.updateStatus(session.id, "running");
+  forceSessionStatus(registry, session.id, "running");
   registry.updateBinding(node.id, {
     attachmentType: opts.attachmentType,
     tmuxSession: opts.sessionName,

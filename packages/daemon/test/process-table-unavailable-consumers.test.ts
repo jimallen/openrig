@@ -20,6 +20,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { ProcessTableUnavailableError, type NativeProcessLister } from "../src/domain/native-process-lineage.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const unreadable: NativeProcessLister = async () => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
 const readableWithoutClaude: NativeProcessLister = async () => [
@@ -60,7 +61,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@o9o72";
     const session = registry.registerSession(node.id, name);
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     const app = new Hono();
     app.use("*", async (c, next) => {

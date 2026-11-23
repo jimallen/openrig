@@ -18,6 +18,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -49,9 +50,9 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   function seat(rig: { id: string }, logicalId: string, opts: { olderName?: string; newerName?: string; newerStatus?: string; olderOrigin?: "claimed" | "launched"; podId?: string } = {}) {
     const node = rigRepo.addNode(mintRigId(rig.id), mintLogicalId(logicalId), { runtime: "claude-code", cwd: "/" });
     const older = sessionRegistry.registerSession(node.id, opts.olderName ?? OLD);
-    sessionRegistry.updateStatus(older.id, "running");
+    forceSessionStatus(sessionRegistry, older.id, "running");
     const newer = sessionRegistry.registerSession(node.id, opts.newerName ?? NEW);
-    sessionRegistry.updateStatus(newer.id, opts.newerStatus ?? "exited");
+    forceSessionStatus(sessionRegistry, newer.id, opts.newerStatus ?? "exited");
     db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = ? WHERE id = ?").run(opts.olderOrigin ?? "launched", older.id);
     db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(newer.id);
     return { nodeId: node.id, olderId: older.id, newerId: newer.id };
@@ -120,7 +121,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     seat(rig, "dev.impl");
     const other = rigRepo.createRig("other");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("dev.other"));
-    sessionRegistry.updateStatus(sessionRegistry.registerSession(otherNode.id, OLD).id, "running");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(otherNode.id, OLD).id, "running");
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
 
@@ -177,7 +178,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const rig = rigRepo.createRig("team");
     const { nodeId } = seat(rig, "dev.impl");
     const third = sessionRegistry.registerSession(nodeId, OLD);
-    sessionRegistry.updateStatus(third.id, "running");
+    forceSessionStatus(sessionRegistry, third.id, "running");
     db.prepare("UPDATE sessions SET created_at = '2020-06-01 00:00:00' WHERE id = ?").run(third.id);
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
@@ -259,7 +260,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const rig = rigRepo.createRig("team");
     const { nodeId } = seat(rig, "dev.impl", { olderOrigin: "claimed" });
     const launchedTwin = sessionRegistry.registerSession(nodeId, OLD);
-    sessionRegistry.updateStatus(launchedTwin.id, "running");
+    forceSessionStatus(sessionRegistry, launchedTwin.id, "running");
     db.prepare("UPDATE sessions SET created_at = '2020-06-01 00:00:00', origin = 'launched' WHERE id = ?").run(launchedTwin.id);
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");

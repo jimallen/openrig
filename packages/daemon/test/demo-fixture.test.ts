@@ -9,6 +9,7 @@ import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const DEMO_ROOT = path.resolve(__dirname, "../../../demo");
 
@@ -136,7 +137,7 @@ describe("Demo fixture validation", () => {
     const rig = rigRepo.createRig("demo-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "orch-lead@demo-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
 
     const tmux = {
       killSession: async () => ({ ok: true as const }),

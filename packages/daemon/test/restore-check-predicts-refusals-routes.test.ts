@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("refusal prediction through the routes", () => {
   let db: Database.Database;
@@ -20,7 +21,7 @@ describe("refusal prediction through the routes", () => {
     const session = setup.sessionRegistry.registerSession(node.id, "worker@pred-rig");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?").run("claude_name", "tok-1", "running", session.id);
     setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    setup.sessionRegistry.updateStatus(session.id, "detached");
+    forceSessionStatus(setup.sessionRegistry, session.id, "detached");
   });
 
   afterEach(() => db.close());
@@ -108,7 +109,7 @@ describe("refusal prediction through the routes", () => {
     const session = setup.sessionRegistry.registerSession(node.id, "worker@other-rig");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?").run("claude_name", "tok-2", "running", session.id);
     setup.snapshotCapture.captureSnapshot(other.id, "auto-pre-down");
-    setup.sessionRegistry.updateStatus(session.id, "detached");
+    forceSessionStatus(setup.sessionRegistry, session.id, "detached");
 
     const unscoped = await setup.app.request("/api/restore-check?noQueue=true&noHooks=true&fresh=worker");
     expect(unscoped.status).toBe(400);

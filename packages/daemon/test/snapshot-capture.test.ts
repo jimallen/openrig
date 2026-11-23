@@ -25,6 +25,7 @@ import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relatio
 import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -91,16 +92,16 @@ describe("SnapshotCapture", () => {
   it.each(["matching", "older session", "changed token", "changed type", "superseded", "dangling", "conflicting"])("checks a stopped fresh occupant against its pre-down snapshot: %s", (state) => {
     const { rig, n1 } = seedRig();
     const old = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
-    sessionRegistry.updateStatus(old.id, "running");
+    forceSessionStatus(sessionRegistry, old.id, "running");
     const oldSnapshot = capture.captureSnapshot(rig.id, "manual");
-    sessionRegistry.updateStatus(old.id, "exited");
+    forceSessionStatus(sessionRegistry, old.id, "exited");
     const successor = sessionRegistry.registerSession(n1.id, "r99-demo1-lead", "fresh");
-    sessionRegistry.updateStatus(successor.id, "running");
+    forceSessionStatus(sessionRegistry, successor.id, "running");
     sessionRegistry.updateResumeToken(successor.id, "claude_id", "native-successor", "hook");
     const event = { nodeId: n1.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(n1.id)!.generationUuid };
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify(event));
     const snapshot = capture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(successor.id, state === "superseded" ? "superseded" : "exited");
+    forceSessionStatus(sessionRegistry, successor.id, state === "superseded" ? "superseded" : "exited");
 
     if (state === "changed token") sessionRegistry.updateResumeToken(successor.id, "claude_id", "different-native", "hook");
     if (state === "changed type") db.prepare("UPDATE sessions SET resume_type = 'claude_name' WHERE id = ?").run(successor.id);
@@ -113,7 +114,7 @@ describe("SnapshotCapture", () => {
   it("does not let exited history make a legacy detached occupant ambiguous", () => {
     const { rig, n1 } = seedRig();
     const old = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
-    sessionRegistry.updateStatus(old.id, "exited");
+    forceSessionStatus(sessionRegistry, old.id, "exited");
     const current = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
     sessionRegistry.markDetached(current.id);
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
@@ -154,11 +155,11 @@ describe("SnapshotCapture", () => {
   it("persists a versioned intended roster and explicit three-state occupant truth", () => {
     const { rig, n1, n2 } = seedRig();
     const resolved = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
-    sessionRegistry.updateStatus(resolved.id, "running");
+    forceSessionStatus(sessionRegistry, resolved.id, "running");
     const ambiguousA = sessionRegistry.registerSession(n2.id, "r99-worker-a");
     const ambiguousB = sessionRegistry.registerSession(n2.id, "r99-worker-b");
-    sessionRegistry.updateStatus(ambiguousA.id, "running");
-    sessionRegistry.updateStatus(ambiguousB.id, "running");
+    forceSessionStatus(sessionRegistry, ambiguousA.id, "running");
+    forceSessionStatus(sessionRegistry, ambiguousB.id, "running");
 
     const snap = capture.captureSnapshot(rig.id, "manual", { intendedNodeIds: [n1.id, n2.id] });
 

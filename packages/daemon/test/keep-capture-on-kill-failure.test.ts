@@ -20,6 +20,7 @@ import path from "node:path";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 /** The real client to the private core, except that the core cannot be reached for a kill while `failKill` is set. */
 class KillFailingClient extends HcClient {
@@ -50,7 +51,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       const rig = rigRepo.createRig("kill-fixture");
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
       const session = sessionRegistry.registerSession(node.id, sessionName);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus,
         snapshotRepo: new SnapshotRepository(db), checkpointStore: new CheckpointStore(db) });
       const orchestrator = new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture, tmuxAdapter: hc });

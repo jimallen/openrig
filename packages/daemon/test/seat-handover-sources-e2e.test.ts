@@ -18,6 +18,7 @@ import { createDb } from "../src/db/connection.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitUntil } from "./helpers/hc-private-core.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // OPR.0.5.5.5 — end-to-end money proof for the two NEW executable handover
 // sources against a PRIVATE hc core (helpers/hc-scratch.ts: own HOME, HC_SESSION and
@@ -87,7 +88,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const rig = rigRepo.createRig("fork-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
       const session = sessionRegistry.registerSession(node.id, SEAT);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateStartupStatus(session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
       // The incumbent's native conversation id — what fork must resolve + carry.
@@ -149,7 +150,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const rig = rigRepo.createRig("rebuild-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
       const session = sessionRegistry.registerSession(node.id, SEAT);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateStartupStatus(session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
 
@@ -209,7 +210,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     const rig = rigRepo.createRig(seat.split("@")[1]!);
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
     const session = sessionRegistry.registerSession(node.id, seat);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: address });
     sessionRegistry.updateResumeToken(session.id, "codex_id", "parent-thread-0001", "scrape");
@@ -217,7 +218,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       // A fork source on another seat: the parent (that seat's conversation) differs from this seat's retiree.
       const other = rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/tmp" });
       const otherSession = sessionRegistry.registerSession(other.id, opts.forkFrom.seat);
-      sessionRegistry.updateStatus(otherSession.id, "running");
+      forceSessionStatus(sessionRegistry, otherSession.id, "running");
       sessionRegistry.updateResumeToken(otherSession.id, "codex_id", opts.forkFrom.token, "scrape");
     }
     const generationBefore = sessionRegistry.currentOccupantTenure(node.id)?.generationUuid ?? null;

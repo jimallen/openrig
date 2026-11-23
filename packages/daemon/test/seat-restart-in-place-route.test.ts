@@ -5,6 +5,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   let db: Database.Database;
@@ -18,7 +19,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
     const rig = setup.rigRepo.createRig("r");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime, cwd: "/work" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-codex@r");
-    setup.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@r", tmuxPane: "%1" });
     const post = async (route: string, body: Record<string, unknown> = {}) => {
       const res = await setup.app.request(`/api/seat/${route}/dev-codex%40r`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

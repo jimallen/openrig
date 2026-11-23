@@ -15,6 +15,7 @@ import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domai
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 type Seat = "cos" | "arch" | "screen";
 
@@ -43,14 +44,14 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(name), { runtime: "claude-code" });
     const earlier = sessionRegistry.registerSession(node.id, `${name}@eztrack`);
     sessionRegistry.updateResumeToken(earlier.id, "claude_name", `${name}-earlier-native`, "hook");
-    sessionRegistry.updateStatus(earlier.id, "running");
+    forceSessionStatus(sessionRegistry, earlier.id, "running");
     if (fresh) {
       // As a real `rig seat launch --fresh` leaves it: the replaced row is superseded, not exited.
       sessionRegistry.markSuperseded(earlier.id);
     }
     const live = fresh ? sessionRegistry.registerSession(node.id, `${name}@eztrack`, "fresh") : earlier;
     if (fresh) {
-      sessionRegistry.updateStatus(live.id, "running");
+      forceSessionStatus(sessionRegistry, live.id, "running");
       sessionRegistry.updateResumeToken(live.id, "claude_name", `${name}-fresh-native`, "hook");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rigId, JSON.stringify({
         nodeId: node.id, sessionId: live.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
@@ -119,7 +120,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     const arch = seedSeat(rig.id, "arch", true);
     const screen = seedSeat(rig.id, "screen", true);
     snapshotCapture.captureSnapshot(rig.id, "auto-periodic"); // names the screen successor running: it must not be the way back
-    if (deliberate) sessionRegistry.markIntentionallyStopped(screen.live.id); else sessionRegistry.updateStatus(screen.live.id, "exited");
+    if (deliberate) sessionRegistry.markIntentionallyStopped(screen.live.id); else forceSessionStatus(sessionRegistry, screen.live.id, "exited");
     sessionRegistry.markDetached(arch.live.id);
     expect(sessionRegistry.getSessionsForRig(rig.id).find((row) => row.id === cos.live.id)?.status).toBe("running");
     const down = await post("/api/down", { rigId: rig.id, force: true });
@@ -183,7 +184,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const rows = statuses.map((status) => {
         const row = sessionRegistry.registerSession(node.id, "seat@" + rigName);
         sessionRegistry.updateResumeToken(row.id, "claude_name", `native-${row.id}`, "hook");
-        sessionRegistry.updateStatus(row.id, status);
+        forceSessionStatus(sessionRegistry, row.id, status);
         return row;
       });
       return { rig, node, rows };
@@ -229,7 +230,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     // seat that is up; the new rule names it. Confirmed right, and pinned.
     it.each(["idle", "unknown"])("names a %s row as the occupant: it is a live seat, not a missing one", (status) => {
       const { rig, node, rows } = seatWith(`live-${status}`, ["running"]);
-      sessionRegistry.updateStatus(rows[0]!.id, status);
+      forceSessionStatus(sessionRegistry, rows[0]!.id, status);
       expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: rows[0]!.id });
     });
 
@@ -375,9 +376,9 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const other = rigRepo.addNode(rig.id, mintLogicalId("other"), { runtime: "claude-code" });
       const w = sessionRegistry.registerSession(seat.id, `seat@${name}`);
       sessionRegistry.updateResumeToken(w.id, "claude_name", "w-native", "hook");
-      sessionRegistry.updateStatus(w.id, "running");
+      forceSessionStatus(sessionRegistry, w.id, "running");
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "manual"); // names W, the older conversation
-      sessionRegistry.updateStatus(w.id, "exited");
+      forceSessionStatus(sessionRegistry, w.id, "exited");
       const x = sessionRegistry.registerSession(seat.id, `seat@${name}`);
       sessionRegistry.updateResumeToken(x.id, "claude_name", "x-native", "hook");
       sessionRegistry.markDetached(x.id);
@@ -394,7 +395,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     it("an unmarked exit newer than the detached row does not hide it: the snapshot naming the older conversation is refused", () => {
       const { rig, seat, snapshot } = olderConversationThenDetached("m-unmarked");
       const crashed = sessionRegistry.registerSession(seat.id, "seat@m-unmarked");
-      sessionRegistry.updateStatus(crashed.id, "exited");
+      forceSessionStatus(sessionRegistry, crashed.id, "exited");
       expect(match(rig.id, snapshot)).toBe(false);
     });
 

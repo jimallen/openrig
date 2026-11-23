@@ -31,6 +31,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import type { HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -97,12 +98,12 @@ describe("transport routes", () => {
     const rig = rigRepo.createRig("my-rig");
     const node1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const sess1 = sessionRegistry.registerSession(node1.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(sess1.id, "running");
+    forceSessionStatus(sessionRegistry, sess1.id, "running");
     sessionRegistry.updateBinding(node1.id, { tmuxSession: "dev-impl@my-rig" });
 
     const node2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const sess2 = sessionRegistry.registerSession(node2.id, "dev-qa@my-rig");
-    sessionRegistry.updateStatus(sess2.id, "running");
+    forceSessionStatus(sessionRegistry, sess2.id, "running");
     sessionRegistry.updateBinding(node2.id, { tmuxSession: "dev-qa@my-rig" });
     return { rig, node1, node2 };
   }
@@ -709,7 +710,7 @@ describe("transport routes", () => {
     const { rig } = seedRig();
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });
     const sess = sessionRegistry.registerSession(node.id, "dev-pda@my-rig");
-    sessionRegistry.updateStatus(sess.id, "running");
+    forceSessionStatus(sessionRegistry, sess.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-pda@my-rig" });
   }
 

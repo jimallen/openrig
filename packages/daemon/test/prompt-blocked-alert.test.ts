@@ -25,6 +25,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
@@ -491,7 +492,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("the actual transport refuses the permission prompt without any text or key input", async () => {
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("fixture"); const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessions.registerSession(node.id, seat); sessions.updateStatus(session.id, "running");
+    const session = sessions.registerSession(node.id, seat); forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: seat });
     const sendText = vi.fn(), sendKeys = vi.fn();
     const tmuxAdapter = { hasSession: async () => true, probeSession: async () => ({ state: "present" }),

@@ -11,6 +11,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ACTIVITY_SCAN_ROWS, AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const NOW = new Date("2026-11-22T18:00:00.000Z");
 const GEN = "gen-live";
@@ -37,7 +38,7 @@ describe("AgentActivityStore.recentRecorded", () => {
     const node = rigs.addNode(rig.id, mintLogicalId(logicalId), { runtime });
     const sessionName = `${logicalId.replace(".", "-")}@rig`;
     const session = sessions.registerSession(node.id, sessionName);
-    sessions.updateStatus(session.id, "running");
+    forceSessionStatus(sessions, session.id, "running");
     return { nodeId: node.id, sessionName };
   }
   const record = (store: AgentActivityStore, s: { sessionName: string }, runtime: "claude-code" | "pi", hookEvent: string, subtype: string | null, minute: number, generation: string | null = GEN) => {

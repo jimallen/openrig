@@ -18,6 +18,7 @@ import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 type Probe = "present" | "absent" | "throw" | "hang";
 
@@ -85,7 +86,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
       // restore stop each seat for a decision (OF-40), which is not what these rows are about.
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { runtime: "terminal", restorePolicy: "checkpoint_only" });
       const session = sessionRegistry.registerSession(node.id, `${logical}@${rigName}`);
-      sessionRegistry.updateStatus(session.id, state);
+      forceSessionStatus(sessionRegistry, session.id, state);
       if (state === "running") sessionRegistry.updateStartupStatus(session.id, "ready");
       insertStartupContextRow(db, node.id);
     }

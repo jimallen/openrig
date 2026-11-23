@@ -37,6 +37,7 @@ import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { Snapshot } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // Hand-authored ULIDs where lexical order is the trap: OLD sorts before NEW,
 // so "latest = max id" (the retired defect) would pick NEW.
@@ -141,7 +142,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
         .run(node.id, JSON.stringify(opts.startupContext.entries), JSON.stringify(opts.startupContext.files), JSON.stringify(opts.startupContext.actions), "claude-code");
     }
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-    sessionRegistry.updateStatus(sess.id, "exited");
+    forceSessionStatus(sessionRegistry, sess.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
     return { snap, nodeId: node.id };
   }
@@ -305,7 +306,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     const rigA = rigRepo.createRig("rt-a");
     const nodeA = rigRepo.addNode(rigA.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
     const sessA = sessionRegistry.registerSession(nodeA.id, "r78-seat");
-    sessionRegistry.updateStatus(sessA.id, "running");
+    forceSessionStatus(sessionRegistry, sessA.id, "running");
     const snapA = snapshotCapture.captureSnapshot(rigA.id, "manual");
     const rawA = db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapA.id) as { data: string };
     expect(JSON.parse(rawA.data).activeSessionIdByNode[nodeA.id]).toBe(sessA.id);
@@ -316,8 +317,8 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     const nodeB = rigRepo.addNode(rigB.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(nodeB.id, "r79-seat");
     const s2 = sessionRegistry.registerSession(nodeB.id, "r79-seat-v2");
-    sessionRegistry.updateStatus(s1.id, "running");
-    sessionRegistry.updateStatus(s2.id, "running");
+    forceSessionStatus(sessionRegistry, s1.id, "running");
+    forceSessionStatus(sessionRegistry, s2.id, "running");
     const snapB = snapshotCapture.captureSnapshot(rigB.id, "manual");
     const rawB = db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapB.id) as { data: string };
     const mapB = JSON.parse(rawB.data).activeSessionIdByNode;

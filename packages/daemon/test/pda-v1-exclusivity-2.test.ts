@@ -35,6 +35,7 @@ import {
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -76,7 +77,7 @@ function seat(rigName: string, logicalId: string, sessionName: string, binding: 
   const rig = repo.createRig(rigName);
   const node = repo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "pda", pda: binding });
   const session = sessions.registerSession(node.id, sessionName);
-  sessions.updateStatus(session.id, "running");
+  forceSessionStatus(sessions, session.id, "running");
   sessions.updateBinding(node.id, { tmuxSession: sessionName });
   return { rigId: rig.id, nodeId: node.id, sessionId: session.id, sessionName };
 }

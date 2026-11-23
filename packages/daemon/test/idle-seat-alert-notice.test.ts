@@ -21,6 +21,7 @@ import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import type { AgentActivity, SeatActivity } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -49,7 +50,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const rig = rigs.createRig("openrig");
   const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
   const cosSession = sessions.registerSession(cos.id, "exec-cos@openrig");
-  sessions.updateStatus(cosSession.id, "running");
+  forceSessionStatus(sessions, cosSession.id, "running");
   sessions.updateStartupStatus(cosSession.id, "ready", iso(-600));
   const byLogical = new Map<string, { nodeId: string; sessionName: string; runtime: Runtime; pane: number }>();
   byLogical.set("exec.cos", { nodeId: cos.id, sessionName: "exec-cos@openrig", runtime: "claude-code", pane: 1000 });
@@ -57,7 +58,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
     const node = rigs.addNode(rig.id, mintLogicalId(spec.logicalId), { runtime: spec.runtime });
     const sessionName = `${spec.logicalId.replace(".", "-")}@openrig`;
     const session = sessions.registerSession(node.id, sessionName);
-    if (spec.running !== false) sessions.updateStatus(session.id, "running");
+    if (spec.running !== false) forceSessionStatus(sessions, session.id, "running");
     sessions.updateStartupStatus(session.id, spec.startup ?? "ready", iso(-600));
     rigs.addEdge(rig.id, cos.id, node.id, "delegates_to");
     byLogical.set(spec.logicalId, { nodeId: node.id, sessionName, runtime: spec.runtime, pane: 20_000 * (i + 1) });

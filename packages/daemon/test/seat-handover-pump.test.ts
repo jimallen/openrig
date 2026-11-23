@@ -21,6 +21,7 @@ import { messageId, type LastHopResult, type MessageId, type SeatGate, type Seat
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -48,7 +49,7 @@ describe("handover packets through the pump", () => {
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     nodeId = node.id;
     const session = sessions.registerSession(node.id, SEAT);
-    sessions.updateStatus(session.id, "running");
+    forceSessionStatus(sessions, session.id, "running");
     sessions.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.mintOccupantTenure(node.id, "fresh").generationUuid;

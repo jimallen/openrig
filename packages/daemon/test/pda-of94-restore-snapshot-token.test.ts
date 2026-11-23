@@ -26,6 +26,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { pdaSeatPaths } from "../src/adapters/pda-runner-protocol.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const PORT = "http://127.0.0.1:8150";
 const tok = (agent: string) => `${PORT}/agents/${agent}`;
@@ -82,7 +83,7 @@ describe("OF-94: a restore whose snapshot token differs from the live sessions r
     const rig = h.rigRepo.createRig("rig-holder");
     const node = h.rigRepo.addNode(rig.id, mintLogicalId("dev.holder"), { runtime: "pda", pda: { agent: "parked", baseUrl: PORT } });
     const session = h.sessionRegistry.registerSession(node.id, "dev-holder@rig-holder");
-    h.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(h.sessionRegistry, session.id, "running");
     // workspaces-dnec: by SQL, not through the registry. Since dnec the registry refuses a token another live node's row holds, so a
     // holder of the restoring seat's own live token can only be data written before the rule or by an operator override; these rows
     // are about restore's reaction to such a holder, so the state is written as it would be found.

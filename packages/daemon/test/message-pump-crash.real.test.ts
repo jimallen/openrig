@@ -22,6 +22,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-daemon.ts");
@@ -91,7 +92,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     const rig = rigs.createRig(`pump-rig-${serial}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${serial}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(handle);
-    sessions.updateStatus(sessions.registerSession(node.id, seat).id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, seat).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     const leadRig = rigs.createRig(`lead-rig-${serial}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "claude-code" });

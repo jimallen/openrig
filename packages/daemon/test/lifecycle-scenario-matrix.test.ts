@@ -37,6 +37,7 @@ import type { ResumeResult } from "../src/adapters/claude-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -621,14 +622,14 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           role: "worker", runtime: "codex", podId: "pod-codex-attention",
         });
         const session = sessionRegistry.registerSession(node.id, "dev-qa@r96");
-        sessionRegistry.updateStatus(session.id, "running");
+        forceSessionStatus(sessionRegistry, session.id, "running");
         sessionRegistry.updateResumeToken(session.id, "codex_id", "stale-codex-token");
         db.prepare(
           "INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)"
         ).run(node.id, "[]", "[]", "[]", "codex");
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
         // Reset to "exited" so restore actually attempts launch.
-        sessionRegistry.updateStatus(session.id, "exited");
+        forceSessionStatus(sessionRegistry, session.id, "exited");
         db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
         // The Codex runtime adapter's launchHarness returns the new shape

@@ -3,6 +3,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createDefaultRestoreRig } from "../src/domain/crash-cart-conductor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -36,7 +37,7 @@ function fixture(opts: { status?: string; noRow?: boolean; token?: string | null
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
   if (!opts.noRow) {
     const row = sessionRegistry.registerSession(node.id, "dev-worker@stopped-review");
-    sessionRegistry.updateStatus(row.id, opts.status ?? "exited");
+    forceSessionStatus(sessionRegistry, row.id, opts.status ?? "exited");
     sessionRegistry.updateStartupStatus(row.id, "ready");
     if (opts.token !== null) sessionRegistry.updateResumeToken(row.id, "claude_id", opts.token ?? "00000000-0000-4000-8000-000000000005", "hook");
     if (opts.policy) db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(opts.policy, row.id);
@@ -56,7 +57,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
     const name="dev-worker@stopped-review";
     const session=h.sessionRegistry.getSessionsForRig(h.rig.id).find(s=>s.nodeId===h.node.id)!;
     // The chosen snapshot was taken while stopped. A later launch now left a preserved shell.
-    h.sessionRegistry.updateStatus(session.id,"running");
+    forceSessionStatus(h.sessionRegistry, session.id,"running");
     h.sessionRegistry.updateBinding(h.node.id,{tmuxSession:name,tmuxPane:"%fixture"});
     h.live.add(name);vi.mocked(h.tmux.getPaneCommand).mockResolvedValue("bash");
     const endpoint=`/api/rigs/${h.rig.id}/nodes/launch-subset`;
@@ -68,7 +69,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
     expect(advice.launched[0].error).toMatch(/Session alive, agent not running/);
     expect(h.tmux.createSession).not.toHaveBeenCalled();
     // Emulate a successful stop's durable state, retaining the selected snapshot.
-    h.sessionRegistry.updateStatus(session.id,"exited");h.sessionRegistry.clearBinding(h.node.id);h.live.delete(name);
+    forceSessionStatus(h.sessionRegistry, session.id,"exited");h.sessionRegistry.clearBinding(h.node.id);h.live.delete(name);
     vi.mocked(h.tmux.getPaneCommand).mockResolvedValue("claude");
     const applied=await (await h.post(endpoint,body)).json();
     const promised=advice.launched[0].error.includes("start a fresh conversation")?"fresh-primed":"awaiting-decision";

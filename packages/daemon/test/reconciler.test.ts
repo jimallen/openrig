@@ -16,6 +16,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -72,7 +73,7 @@ describe("Reconciler", () => {
     for (const s of statuses) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(s.logicalId), { role: "worker" });
       const session = sessionRegistry.registerSession(node.id, s.sessionName);
-      sessionRegistry.updateStatus(session.id, s.status);
+      forceSessionStatus(sessionRegistry, session.id, s.status);
       nodes.push({ id: node.id, logicalId: s.logicalId });
     }
     return { rig, nodes };

@@ -10,6 +10,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function insertStartupContextRow(db: Database.Database, nodeId: string) {
   db.prepare(
@@ -167,7 +168,7 @@ describe("Rig CRUD routes", () => {
     const missing = repo.addNode(rig.id, mintLogicalId("dev.missing"), { runtime: "codex" });
     const healthySession = sessionRegistry.registerSession(healthy.id, "dev-healthy@mixed-archive");
     const missingSession = sessionRegistry.registerSession(missing.id, "dev-missing@mixed-archive");
-    for (const session of [healthySession, missingSession]) sessionRegistry.updateStatus(session.id, "running");
+    for (const session of [healthySession, missingSession]) forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(missing.id, {
       tmuxSession: missingSession.sessionName, tmuxPane: "%1", attachmentType: "tmux",
     });
@@ -197,8 +198,8 @@ describe("Rig CRUD routes", () => {
     const missing = repo.addNode(rig.id, mintLogicalId("dev.missing"), { runtime: "codex" });
     const healthySession = sessionRegistry.registerSession(healthy.id, "dev-healthy@stored-detached-archive");
     const missingSession = sessionRegistry.registerSession(missing.id, "dev-missing@stored-detached-archive");
-    sessionRegistry.updateStatus(healthySession.id, "running");
-    sessionRegistry.updateStatus(missingSession.id, "detached");
+    forceSessionStatus(sessionRegistry, healthySession.id, "running");
+    forceSessionStatus(sessionRegistry, missingSession.id, "detached");
     sessionRegistry.updateBinding(missing.id, {
       tmuxSession: missingSession.sessionName, tmuxPane: "%1", attachmentType: "tmux",
     });
@@ -236,7 +237,7 @@ describe("Rig CRUD routes", () => {
     const node = repo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker" });
     // Seed session through the app's injected sessionRegistry
     const session = sessionRegistry.registerSession(node.id, "r01-dev1-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await res.json();
@@ -250,7 +251,7 @@ describe("Rig CRUD routes", () => {
     const rig = repo.createRig("gone-rig");
     const node = repo.addNode(rig.id, mintLogicalId("dev.gone"), { runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, "dev-gone@gone-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     new SeatIdentityStore(db).upsert({
       nodeId: node.id, sessionName: session.sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
@@ -274,7 +275,7 @@ describe("Rig CRUD routes", () => {
     const rig = repo.createRig("held-rig");
     const node = repo.addNode(rig.id, mintLogicalId("dev.held"), { runtime: "codex", role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "dev-held@held-rig");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
       .run(rig.id, node.id, "node.held", JSON.stringify({ type: "node.held", rigId: rig.id, nodeId: node.id, logicalId: "dev.held", reason: "waiting for operator" }));
@@ -313,7 +314,7 @@ describe("Rig CRUD routes", () => {
     const rig = repo.createRig("mismatch-rig");
     const node = repo.addNode(rig.id, mintLogicalId("dev.odd"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-odd@mismatch-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     new SeatIdentityStore(db).upsert({
@@ -336,7 +337,7 @@ describe("Rig CRUD routes", () => {
     const rig = repo.createRig("r01");
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@r01");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const ts = "2026-08-28 10:00:00";
     for (const [index, state] of ["pending", "in-progress", "blocked", "done"].entries()) {
       db.prepare(`
@@ -436,7 +437,7 @@ describe("Rig CRUD routes", () => {
       const node = repo.addNode(rig.id, mintLogicalId("worker"), { runtime });
       if (status !== null) {
         const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
-        sessionRegistry.updateStatus(session.id, status);
+        forceSessionStatus(sessionRegistry, session.id, status);
         if (attention) sessionRegistry.updateStartupStatus(session.id, "attention_required");
       }
     };
@@ -568,7 +569,7 @@ describe("Rig CRUD routes", () => {
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-1", rig.id, "Dev");
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-1" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready");
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
@@ -602,7 +603,7 @@ describe("Rig CRUD routes", () => {
     const rig = repo.createRig("rehydrate-rig");
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@rehydrate-rig");
-    sessionRegistry.updateStatus(session.id, "stopped");
+    forceSessionStatus(sessionRegistry, session.id, "stopped");
     sessionRegistry.updateStartupStatus(session.id, "failed");
     insertStartupContextRow(db, node.id);
 
@@ -624,9 +625,9 @@ describe("Rig CRUD routes", () => {
     const session = sessionRegistry.registerSession(node.id, "worker@restore-rig");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-restore", "relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
 
     const res = await app.request(`/api/rigs/${rig.id}/up`, { method: "POST" });
     expect(res.status).toBe(200);
@@ -642,9 +643,9 @@ describe("Rig CRUD routes", () => {
     const session = sessionRegistry.registerSession(fixtureNode.id, "worker@restore-rig");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-blocked", "relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = JSON.parse(JSON.stringify(snap.data));
     const node = data.nodes[0];
     const missingPath = `/tmp/openrig-slice7-rigs-missing-${Date.now()}.md`;
@@ -744,7 +745,7 @@ describe("Rig CRUD routes", () => {
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
         .run("claude_name", "tok-1", "running", sess.id);
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-      sessionRegistry.updateStatus(sess.id, "detached");
+      forceSessionStatus(sessionRegistry, sess.id, "detached");
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
       const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
       const snapshotsBefore = db.prepare("SELECT * FROM snapshots ORDER BY id").all();
@@ -774,7 +775,7 @@ describe("Rig CRUD routes", () => {
       const rig = repo.createRig("explorer-plan-rehydrate");
       const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@explorer-plan-rehydrate");
-      sessionRegistry.updateStatus(session.id, "stopped");
+      forceSessionStatus(sessionRegistry, session.id, "stopped");
       sessionRegistry.updateStartupStatus(session.id, "failed");
       insertStartupContextRow(db, node.id);
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");

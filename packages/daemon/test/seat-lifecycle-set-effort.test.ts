@@ -10,6 +10,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function fakeTmux() {
   const alive = new Map<string, boolean>();
@@ -58,7 +59,7 @@ describe("SeatLifecycleService.setEffort", () => {
       ...(opts?.effort ? { effort: opts.effort } : {}),
     });
     const session = sessionRegistry.registerSession(node.id, sessionName);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_session_id", "resume-uuid-1", "hook");
     tmux.setAlive(sessionName, opts?.alive ?? true);
     return { rig, node, sessionName };

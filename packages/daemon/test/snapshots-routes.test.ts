@@ -12,6 +12,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { createDaemon } from "../src/startup.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("Snapshot routes", () => {
   let db: Database.Database;
@@ -241,9 +242,9 @@ describe("Restore routes", () => {
     const session = sessionRegistry.registerSession(fixtureNode.id, "r99-worker");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-blocked", "relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = JSON.parse(JSON.stringify(snap.data));
     const node = data.nodes[0];
     const missingPath = `/tmp/openrig-slice7-snapshot-missing-${Date.now()}.md`;
@@ -349,7 +350,7 @@ describe("Restore routes", () => {
     const rig = setup.rigRepo.createRig("r99");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = setup.sessionRegistry.registerSession(node.id, "r99-worker");
-    setup.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(setup.sessionRegistry, session.id, "running");
     const snap = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });

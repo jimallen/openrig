@@ -26,6 +26,7 @@ import type { CodexConfigWritePolicy } from "../src/domain/codex-config-write-po
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -558,7 +559,7 @@ describe("NodeLauncher", () => {
   it("returns the newly created session when older sessions already exist for the node", async () => {
     const { rig, node } = seedRigWithNode();
     const older = sessionRegistry.registerSession(node.id, "r01-dev1-impl");
-    sessionRegistry.updateStatus(older.id, "exited");
+    forceSessionStatus(sessionRegistry, older.id, "exited");
 
     const launcher = createLauncher();
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));

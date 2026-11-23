@@ -41,6 +41,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -143,7 +144,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const rig = setupApp.rigRepo.createRig(seat.split("@")[1]!);
     const node = setupApp.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: work });
     const session = setupApp.sessionRegistry.registerSession(node.id, seat);
-    setupApp.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(setupApp.sessionRegistry, session.id, "running");
     setupApp.sessionRegistry.updateResumeToken(session.id, "codex_id", TOKEN, "scrape");
 
     // The running Codex starts with exactly the flags the seat's managed relaunch composes.

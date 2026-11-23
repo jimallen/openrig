@@ -10,6 +10,7 @@ import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delive
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 /** A minimal tmux: sessions with one pane each; pane ids count up from `firstPane` like a fresh server. */
 class FakeTmux {
@@ -103,7 +104,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
     const rig = rigRepo.createRig("first-project-claude");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.check"), { role: "checker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-check@first-project-claude");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@first-project-claude", ...(pane ? { tmuxPane: pane } : {}) });
     return { sessionId: session.id, sessionName: "dev-check@first-project-claude", runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/tmp" };
   }

@@ -21,6 +21,7 @@ import type { RigSpec, SessionSourceSpec } from "../src/domain/types.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // ============================================================================
 // Fixtures
@@ -752,7 +753,7 @@ describe("StartupOrchestrator forkSource integration", () => {
     const rig = rigRepo.createRig("fork-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 

@@ -15,6 +15,7 @@ import { createDb } from "../src/db/connection.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitUntil } from "./helpers/hc-private-core.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // P14 — the committed money-proof e2e for the seat-handover CUTOVER (r1's LOW-optional). Drives the REAL handover
 // (createSuccessor → terminateRetiree → respawn → commit) against a PRIVATE hc core, proving the retiree's process is DEAD,
@@ -68,7 +69,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         const rig = rigRepo.createRig(`${graceful ? "graceful" : "forced"}-rig`);
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
         const session = sessionRegistry.registerSession(node.id, SEAT);
-        sessionRegistry.updateStatus(session.id, "running");
+        forceSessionStatus(sessionRegistry, session.id, "running");
         sessionRegistry.updateStartupStatus(session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
         sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
 

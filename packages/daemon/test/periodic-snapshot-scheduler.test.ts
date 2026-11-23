@@ -12,6 +12,7 @@ import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-sched
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -42,7 +43,7 @@ describe("PeriodicSnapshotScheduler", () => {
     const rig = rigRepo.createRig(name);
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     return rig.id;
   }
 
@@ -121,9 +122,9 @@ describe("PeriodicSnapshotScheduler", () => {
     const rig = rigRepo.createRig("r-latest");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const oldSess = sessionRegistry.registerSession(node.id, "worker@r-latest");
-    sessionRegistry.updateStatus(oldSess.id, "running");
+    forceSessionStatus(sessionRegistry, oldSess.id, "running");
     const newSess = sessionRegistry.registerSession(node.id, "worker@r-latest");
-    sessionRegistry.updateStatus(newSess.id, "exited");
+    forceSessionStatus(sessionRegistry, newSess.id, "exited");
 
     await scheduler.tick();
     const snaps = snapshotRepo.listSnapshots(rig.id, { kind: "auto-periodic" });

@@ -4,6 +4,7 @@ import type { RigWithRelations, Snapshot } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // OPR.0.4.3.20 FR-6 — restore-plan per-seat token state (read-only forecast).
 
@@ -226,7 +227,7 @@ describe("FR-6 live path — DB → collectPreviewSessionRows → plan state", (
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES (?,?,?,?,?)").run("n1", "rig-1", "a", "worker", "claude-code");
     const reg = new SessionRegistry(db);
     const s = reg.registerSession("n1", "r01-a");
-    reg.updateStatus(s.id, "running");
+    forceSessionStatus(reg, s.id, "running");
     reg.updateResumeToken(s.id, "claude_id", "tok-1", "adoption"); // stamps verified + resumable
     reg.markResumeProbeResult(s.id, "not_resumable");              // mark stale, keep the token
     const rig = { rig: { id: "rig-1", name: "t" }, nodes: [{ id: "n1", logicalId: "a", runtime: "claude-code" }], edges: [] } as unknown as RigWithRelations;

@@ -40,6 +40,7 @@ import { containsPasteTerminator, stripPasteTerminators } from "../src/domain/pa
 import { TerminalSessionBroker, type BrokerTmux } from "../src/terminal/TerminalSessionBroker.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const START = "\u001b[200~";
 const END = "\u001b[201~";
@@ -196,7 +197,7 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
     for (const [seat, logical, runtime] of [[SEAT, "dev.impl", "claude-code"], [PI_SEAT, "dev.pi", "pi"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
       const session = sessions.registerSession(node.id, seat);
-      sessions.updateStatus(session.id, "running");
+      forceSessionStatus(sessions, session.id, "running");
       sessions.updateBinding(node.id, { tmuxSession: seat });
     }
   });
@@ -662,7 +663,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
       fs.mkdirSync(paths(root, seat).seatRoot, { recursive: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
       const session = sessions.registerSession(node.id, seat);
-      sessions.updateStatus(session.id, "running");
+      forceSessionStatus(sessions, session.id, "running");
       sessions.updateBinding(node.id, { tmuxSession: seat });
     }
   });

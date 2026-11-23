@@ -20,6 +20,7 @@ import { transcriptRoutes } from "../src/routes/transcripts.js";
 import { HistoryQuery, type ExecDep } from "../src/domain/history-query.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 /** A fake key the shared policy redacts (`sk-` and 16+ word characters), assembled so the source holds no such literal. */
 const SECRET = ["s", "k-"].join("") + "o9o47fixture" + "Q".repeat(12);
@@ -49,7 +50,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: join(root, "transcripts"), enabled: true });
     store.ensureTranscriptDir("my-rig");
     writeFileSync(store.getTranscriptPath("my-rig", "dev-impl@my-rig"), `starting deploy\n${LINE}\ndeploy finished\n`);

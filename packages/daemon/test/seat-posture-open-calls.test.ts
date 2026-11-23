@@ -27,6 +27,7 @@ import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repositor
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -44,7 +45,7 @@ function seat(runtime: string) {
   const sessions = new SessionRegistry(db);
   const rig = repo.createRig("eztrack");
   const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
-  sessions.updateStatus(sessions.registerSession(node.id, SEAT).id, "running");
+  forceSessionStatus(sessions, sessions.registerSession(node.id, SEAT).id, "running");
   const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
   const fire = (hookEvent: string, subtype: string | null, ms: number, toolCallId?: string) =>
     store.recordHookEvent({ sessionName: SEAT, runtime, hookEvent, subtype, occurredAt: new Date(T0 + ms).toISOString(), ...(toolCallId ? { toolCallId } : {}) } as never);
@@ -284,7 +285,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "claude-code" });
       const reg = new SessionRegistry(db);
-      reg.updateStatus(reg.registerSession(node.id, SEAT).id, "running");
+      forceSessionStatus(reg, reg.registerSession(node.id, SEAT).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
       const { app } = createTestApp(db, { activityHookToken: "tok" });
       const post = async (body: unknown) => {
@@ -314,7 +315,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("eztrack");
     const node = rigRepo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, SEAT).id, "running");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, SEAT).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
     const hop: LastHop = { attempt: async () => ({ kind: "sent" }) };

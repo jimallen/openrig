@@ -20,6 +20,7 @@ import { whoamiRoutes } from "../src/routes/whoami.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -55,7 +56,7 @@ describe("whoami routes", () => {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(sess.id, "running");
+    forceSessionStatus(sessionRegistry, sess.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
     return { rig, node, sess };
   }

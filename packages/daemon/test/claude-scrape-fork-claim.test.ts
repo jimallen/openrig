@@ -13,6 +13,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
 const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
@@ -40,9 +41,9 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   const registry = new SessionRegistry(db);
   const retiree = registry.registerSession(node.id, SEAT);
   registry.updateResumeToken(retiree.id, "claude_id", PARENT, "hook");
-  registry.updateStatus(retiree.id, "superseded");
+  forceSessionStatus(registry, retiree.id, "superseded");
   const successor = registry.registerSession(node.id, SEAT);
-  registry.updateStatus(successor.id, "running");
+  forceSessionStatus(registry, successor.id, "running");
   registry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
   if (forked) db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const rows = [

@@ -19,6 +19,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { paneTailQuote } from "../src/domain/launch-failure-report.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -69,7 +70,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     const rig = rigRepo.createRig("o9o3-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, SESSION);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
 
     // The launch types its command the way a runtime adapter does; the prompt's `read` takes it as the answer.
     const adapter: RuntimeAdapter = {

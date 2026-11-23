@@ -20,6 +20,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { claimTestPort, probeStablePort } from "./helpers/test-ports.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const OLD_BUILD = "72f894b1f0f5b0b80ffec3a60b847ca5b6ade741";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -139,7 +140,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       const rigs = new RigRepository(c); const rig = rigs.createRig(`xr${id}`);
       const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime: "codex" });
       const sessions = new SessionRegistry(c);
-      sessions.updateStatus(sessions.registerSession(node.id, name).id, "running");
+      forceSessionStatus(sessions, sessions.registerSession(node.id, name).id, "running");
       sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
       return node.id;
     });

@@ -24,6 +24,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { compactionRoutes } from "../src/routes/compaction.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const POLICY: ClaudeCompactionPolicy = {
   enabled: true,
@@ -107,12 +108,12 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     const rig = rigRepo.createRig("my-rig");
     const claude = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(claude.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(s1.id, "running");
+    forceSessionStatus(sessionRegistry, s1.id, "running");
     sessionRegistry.updateBinding(claude.id, { tmuxSession: "dev-impl@my-rig" });
 
     const codex = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const s2 = sessionRegistry.registerSession(codex.id, "dev-qa@my-rig");
-    sessionRegistry.updateStatus(s2.id, "running");
+    forceSessionStatus(sessionRegistry, s2.id, "running");
     sessionRegistry.updateBinding(codex.id, { tmuxSession: "dev-qa@my-rig" });
     return { claudeNodeId: claude.id, codexNodeId: codex.id };
   }
@@ -173,7 +174,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     const liveRig = rigRepo.createRig("my-rig");
     const live = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(live.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(s1.id, "running");
+    forceSessionStatus(sessionRegistry, s1.id, "running");
     sessionRegistry.updateBinding(live.id, { tmuxSession: "dev-impl@my-rig" });
     usageStore.persist(live.id, knownUsage("dev-impl@my-rig", 42));
     const oldRig = rigRepo.createRig("my-rig-old");

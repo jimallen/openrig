@@ -21,6 +21,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
@@ -83,7 +84,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     const nodes = ["dev.impl", "dev.qa"].map((logicalId) => {
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code" });
       const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}@${name}`);
-      setup.sessionRegistry.updateStatus(session.id, "stopped");
+      forceSessionStatus(setup.sessionRegistry, session.id, "stopped");
       setup.sessionRegistry.updateStartupStatus(session.id, "failed");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
       return node;
@@ -174,7 +175,7 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
     const [seat, other] = ["dev.impl", "dev.qa"].map((logicalId) => {
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}@resume-rig`);
-      setup.sessionRegistry.updateStatus(session.id, "stopped");
+      forceSessionStatus(setup.sessionRegistry, session.id, "stopped");
       setup.sessionRegistry.updateStartupStatus(session.id, "failed");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'codex')").run(node.id);
       return node;

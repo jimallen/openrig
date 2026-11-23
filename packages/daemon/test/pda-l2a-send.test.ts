@@ -19,6 +19,7 @@ import { pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-pr
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-research@my-rig";
 // The review's frame F1: a reply ending in a question, which the pane classifier reads as a permission prompt.
@@ -37,7 +38,7 @@ beforeEach(() => {
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.research"), { role: "worker", runtime: "pda" });
   const sessions = new SessionRegistry(db);
   const session = sessions.registerSession(node.id, SEAT);
-  sessions.updateStatus(session.id, "running");
+  forceSessionStatus(sessions, session.id, "running");
   sessions.updateBinding(node.id, { tmuxSession: SEAT });
 });
 afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });

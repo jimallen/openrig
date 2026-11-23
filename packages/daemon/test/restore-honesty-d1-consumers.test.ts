@@ -25,6 +25,7 @@ import type { Snapshot, SnapshotData, Session } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -202,7 +203,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   it("R-E1: live preview (no snapshot) selects the exactly-one-RUNNING row as the occupant, not the newest row", () => {
     const { rigW, nodeId } = seedRig();
     const s1 = sessionRegistry.registerSession(nodeId, "r77-seat");
-    sessionRegistry.updateStatus(s1.id, "running");
+    forceSessionStatus(sessionRegistry, s1.id, "running");
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-active' WHERE id = ?").run(s1.id);
     const s2 = sessionRegistry.registerSession(nodeId, "r77-seat-v2"); // newer ULID, status unknown, no token
     expect(s2.id > s1.id).toBe(true);
@@ -217,8 +218,8 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const { rigW, nodeId } = seedRig();
     const s1 = sessionRegistry.registerSession(nodeId, "r77-seat");
     const s2 = sessionRegistry.registerSession(nodeId, "r77-seat-v2");
-    sessionRegistry.updateStatus(s1.id, "running");
-    sessionRegistry.updateStatus(s2.id, "running");
+    forceSessionStatus(sessionRegistry, s1.id, "running");
+    forceSessionStatus(sessionRegistry, s2.id, "running");
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-a' WHERE id = ?").run(s1.id);
     const node = previewNode(rigW, null);
     expect(node.intendedAction).toBe("awaiting-decision");
@@ -245,7 +246,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   it("R-E3 parity floor: preview over the CAPTURED snapshot and preview over the same live state agree per node", () => {
     const { rigId, rigW, nodeId } = seedRig();
     const s1 = sessionRegistry.registerSession(nodeId, "r77-seat");
-    sessionRegistry.updateStatus(s1.id, "running");
+    forceSessionStatus(sessionRegistry, s1.id, "running");
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-active' WHERE id = ?").run(s1.id);
     const snap = snapshotCapture.captureSnapshot(rigId, "manual");
     const live = previewNode(rigW, null);

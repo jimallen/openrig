@@ -27,6 +27,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {
@@ -552,7 +553,7 @@ describe("SessionTransport", () => {
       role: "worker", runtime,
     });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
     return { rig, node, session };
   }
@@ -563,7 +564,7 @@ describe("SessionTransport", () => {
       role: "worker", runtime: "claude-code",
     });
     const session = sessionRegistry.registerSession(node.id, "r00-legacy-worker-a");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "r00-legacy-worker-a" });
     return { rig, node, session };
   }
@@ -935,7 +936,7 @@ describe("SessionTransport", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const address = "worker@verification";
     const session = sessionRegistry.registerSession(node.id, address);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: address });
     let message = kind === "raw" ? "Check the blue ledger, then report its total."
       : `From: sender@fixture\nTo: ${address}\nSent: 10-13 10:00Z\n---\nCheck the blue ledger.\nReport its total.\n---\n↩ Reply: rig send sender@fixture '...'`;
@@ -2138,7 +2139,7 @@ describe("SessionTransport", () => {
       role: "ui", runtime: "terminal",
     });
     const session = sessionRegistry.registerSession(node.id, "infra-ui@term-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "infra-ui@term-rig" });
 
     const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
@@ -2421,12 +2422,12 @@ describe("SessionTransport", () => {
     // dev pod
     const devNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const devSess = sessionRegistry.registerSession(devNode.id, "dev-impl@multi-rig");
-    sessionRegistry.updateStatus(devSess.id, "running");
+    forceSessionStatus(sessionRegistry, devSess.id, "running");
     sessionRegistry.updateBinding(devNode.id, { tmuxSession: "dev-impl@multi-rig" });
     // orch pod
     const orchNode = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { role: "orchestrator", runtime: "claude-code" });
     const orchSess = sessionRegistry.registerSession(orchNode.id, "orch-lead@multi-rig");
-    sessionRegistry.updateStatus(orchSess.id, "running");
+    forceSessionStatus(sessionRegistry, orchSess.id, "running");
     sessionRegistry.updateBinding(orchNode.id, { tmuxSession: "orch-lead@multi-rig" });
 
     const transport = createTransport();
@@ -2500,7 +2501,7 @@ describe("SessionTransport", () => {
     function runningSeat(rigId: string, logicalId: string, sessionName: string) {
       const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, sessionName);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     }
     function twins() {
@@ -2782,7 +2783,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, LEASE_SEAT);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: LEASE_SEAT });
 
     target = { nodeId: node.id, session: LEASE_SEAT, occupant: "g1", pane: "%1" };

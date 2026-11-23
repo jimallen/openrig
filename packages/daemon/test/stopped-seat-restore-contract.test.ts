@@ -3,6 +3,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createDefaultRestoreRig } from "../src/domain/crash-cart-conductor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -34,7 +35,7 @@ function fixture(opts: { status?: string; noRow?: boolean; token?: string | null
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
   if (!opts.noRow) {
     const row = sessionRegistry.registerSession(node.id, "dev-worker@stopped-review");
-    sessionRegistry.updateStatus(row.id, opts.status ?? "exited");
+    forceSessionStatus(sessionRegistry, row.id, opts.status ?? "exited");
     sessionRegistry.updateStartupStatus(row.id, "ready");
     if (opts.token !== null) sessionRegistry.updateResumeToken(row.id, "claude_id", opts.token ?? "00000000-0000-4000-8000-000000000005", "hook");
     if (opts.policy) db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(opts.policy, row.id);
@@ -54,7 +55,7 @@ describe("stopped-seat restore contract", () => {
     if (otherSeatRunning) {
       const other = h.rigRepo.addNode(h.rig.id, mintLogicalId("dev.other"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
       const session = h.sessionRegistry.registerSession(other.id, "dev-other@stopped-review");
-      h.sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(h.sessionRegistry, session.id, "running");
       h.live.add("dev-other@stopped-review");
     }
     // Subset restore is permitted while sibling seats are already running.
@@ -173,7 +174,7 @@ describe("stopped-seat history and guidance", () => {
   ] as const)("%s", async (_label, newerPolicy, olderPolicy, expected) => {
     const h = fixture({ policy: olderPolicy === "resume_if_possible" ? undefined : olderPolicy });
     const later = h.sessionRegistry.registerSession(h.node.id, "dev-worker@stopped-review");
-    h.sessionRegistry.updateStatus(later.id, "exited");
+    forceSessionStatus(h.sessionRegistry, later.id, "exited");
     h.sessionRegistry.updateResumeToken(later.id, "claude_id", "00000000-0000-4000-8000-000000000006", "hook");
     if (newerPolicy !== "resume_if_possible") h.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(newerPolicy, later.id);
     h.snapshotCapture.captureSnapshot(h.rig.id, "manual");

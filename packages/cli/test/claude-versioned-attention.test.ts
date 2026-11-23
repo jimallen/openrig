@@ -22,6 +22,7 @@ import { sessionAdminRoutes } from "../../daemon/src/routes/sessions.js";
 import type { TmuxAdapter } from "../../daemon/src/adapters/tmux.js";
 import type { NativeProcessRow } from "../../daemon/src/domain/native-process-lineage.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
+import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -36,7 +37,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, name);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "attention_required");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     if (mode !== "no token") sessionRegistry.updateResumeToken(session.id, "claude_id", "token", "scrape");

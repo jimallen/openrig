@@ -31,6 +31,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
@@ -75,7 +76,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
   });
   afterEach(() => db.close());
@@ -140,7 +141,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
     const rig = rigRepo.createRig("unknown-runtime-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@unknown-runtime-rig");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@unknown-runtime-rig" });
     const separators: string[][] = [[], [""], ["────────────"]];
     for (const separator of separators) {
@@ -410,7 +411,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const node = repo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex" });
     const seat = "dev-codex@codex-rig";
     const session = registry.registerSession(node.id, seat);
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%42" });
     new SeatIdentityStore(db).upsert({ nodeId: node.id, verdict: "verified", evidenceSource: "env", reason: null,
       evidence: { registeredPane: "%42", observedPid: 10, observedCommand: "codex", matchedLayer: 1 },

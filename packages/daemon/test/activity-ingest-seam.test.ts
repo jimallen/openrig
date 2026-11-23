@@ -6,6 +6,7 @@ import { activityRoutes, evidenceFromHookActivity } from "../src/routes/activity
 import { SeatActivityService, HOOK_AUTHORITY_WINDOW_MS } from "../src/domain/seat-activity-service.js";
 import type { AgentActivity } from "../src/domain/types.js";
 import type { AdapterRungInventory } from "../src/domain/activity-taxonomy.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // OPR.0.5.5.19 A4 — ingest unification: hook events reach the ONE oracle through the
 // adapter seam; AgentActivityStore is reduced to the raw-event recorder. The store's
@@ -49,7 +50,7 @@ function makeApp(clock: { now: number }) {
     .run(SEAT, "rig-ing-1", "dev.qa", "claude-code");
   const registry = new SessionRegistry(db);
   const session = registry.registerSession(SEAT, SESSION);
-  registry.updateStatus(session.id, "running");
+  forceSessionStatus(registry, session.id, "running");
   const svc = new SeatActivityService({
     tmux: { readPaneLastActivity: async () => null },
     defaultWindowSeconds: 3,

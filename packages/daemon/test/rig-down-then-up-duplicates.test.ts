@@ -21,6 +21,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev.impl";
 const ADOPTED = "dev-adopted@team";
@@ -37,7 +38,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const launched = h.db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seat.nodeId) as { id: string };
     h.db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00', status = ? WHERE id = ?").run(newest, launched.id);
     const older = h.sessionRegistry.registerSession(seat.nodeId, ADOPTED);
-    h.sessionRegistry.updateStatus(older.id, "running");
+    forceSessionStatus(h.sessionRegistry, older.id, "running");
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = ?, resume_token = 'older-token', resume_type = 'claude_session_id' WHERE id = ?").run(origin, older.id);
     await h.tmux.createSession(ADOPTED);
     // A newest row that is exited has no live session.

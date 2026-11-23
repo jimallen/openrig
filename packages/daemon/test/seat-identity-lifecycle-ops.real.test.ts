@@ -31,6 +31,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
@@ -73,7 +74,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       const [pane] = await seeder.listPanes(name);
       const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", podId: pod.id });
       const session = sessionRegistry.registerSession(node.id, name);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane!.id });   // an hc seat's binding: the terminal's address, no tmux pane
       seats.push({ member, name, nodeId: node.id, sessionId: session.id });
     }

@@ -13,6 +13,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const ADOPTED = "dev-adopted@team";
 
@@ -42,7 +43,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     h = createRestoreHarness();
     const seat = await h.launchRig();
     const older = h.sessionRegistry.registerSession(seat.nodeId, ADOPTED);
-    h.sessionRegistry.updateStatus(older.id, "running");
+    forceSessionStatus(h.sessionRegistry, older.id, "running");
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = 'claimed' WHERE id = ?").run(older.id);
     await h.tmux.createSession(ADOPTED);
     return { seat, olderId: older.id, adoptedRecord: claimedRecord(ADOPTED, seat.nodeId), seatRecord: claimedRecord(seat.sessionName, seat.nodeId) };
@@ -73,7 +74,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     const older = h.sessionRegistry.registerSession(seat.nodeId, ADOPTED);
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = 'claimed', status = 'detached' WHERE id = ?").run(older.id);
     const again = h.sessionRegistry.registerSession(seat.nodeId, ADOPTED); // adopted again: now the seat's latest, live
-    h.sessionRegistry.updateStatus(again.id, "running");
+    forceSessionStatus(h.sessionRegistry, again.id, "running");
     h.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(again.id);
     const shared = claimedRecord(ADOPTED, seat.nodeId);
 
@@ -92,7 +93,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     const first = h.db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seat.nodeId) as { id: string };
     h.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(first.id);
     const later = h.sessionRegistry.registerSession(seat.nodeId, "dev-impl-later@team");
-    h.sessionRegistry.updateStatus(later.id, "running");
+    forceSessionStatus(h.sessionRegistry, later.id, "running");
     h.db.prepare("UPDATE sessions SET created_at = '2026-10-27 12:00:00' WHERE node_id = ?").run(seat.nodeId);
     expect(later.id > first.id, "the population: ULIDs order the two rows").toBe(true);
     const bindingBefore = h.sessionRegistry.getBindingForNode(seat.nodeId);
@@ -131,7 +132,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     // The seat comes back (any relaunch leaves this state: a new newest row, live and bound). The harness cannot resume a
     // conversation, so the relaunch is written as its outcome rather than driven through restore.
     const relaunched = h.sessionRegistry.registerSession(seat.nodeId, seat.sessionName);
-    h.sessionRegistry.updateStatus(relaunched.id, "running");
+    forceSessionStatus(h.sessionRegistry, relaunched.id, "running");
     h.sessionRegistry.updateBinding(seat.nodeId, { tmuxSession: seat.sessionName, tmuxPane: "%2" });
     await h.tmux.createSession(seat.sessionName);
     const relaunchedBinding = h.sessionRegistry.getBindingForNode(seat.nodeId);

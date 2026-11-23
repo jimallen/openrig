@@ -24,6 +24,7 @@ import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -54,11 +55,11 @@ describe("WhoamiService", () => {
     rigRepo.addEdge(rig.id, nodeA.id, nodeB.id, "delegates_to");
 
     const sessA = sessionRegistry.registerSession(nodeA.id, "dev-impl@my-rig");
-    sessionRegistry.updateStatus(sessA.id, "running");
+    forceSessionStatus(sessionRegistry, sessA.id, "running");
     sessionRegistry.updateBinding(nodeA.id, { tmuxSession: "dev-impl@my-rig" });
 
     const sessB = sessionRegistry.registerSession(nodeB.id, "dev-qa@my-rig");
-    sessionRegistry.updateStatus(sessB.id, "running");
+    forceSessionStatus(sessionRegistry, sessB.id, "running");
     sessionRegistry.updateBinding(nodeB.id, { tmuxSession: "dev-qa@my-rig" });
 
     return { rig, nodeA, nodeB, sessA, sessB };
@@ -139,7 +140,7 @@ describe("WhoamiService", () => {
       const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
       for (const row of rows) {
         const sess = sessionRegistry.registerSession(node.id, row.name);
-        sessionRegistry.updateStatus(sess.id, row.status);
+        forceSessionStatus(sessionRegistry, sess.id, row.status);
       }
       if (bindTmux) sessionRegistry.updateBinding(node.id, { tmuxSession: bindTmux });
       return node;

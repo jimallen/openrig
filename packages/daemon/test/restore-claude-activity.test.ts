@@ -24,6 +24,7 @@ import type { ProjectionEntry, ProjectionPlan } from "../src/domain/projection-p
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -106,7 +107,7 @@ describe("contained Claude restore activity resources", () => {
     if (pod) db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "P");
     const node = rigs.addNode(rig.id, mintLogicalId(pod ? "p.seat" : "seat"), { runtime, cwd, ...(pod ? { podId: "pod" } : {}) });
     const session = registry.registerSession(node.id, "seat@restore");
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.updateResumeToken(session.id, runtime === "codex" ? "codex_id" : runtime === "pi" ? "pi_session_file" : "claude_id", token);
     const entries = [
       ...(selected ? [activity()] : []),
@@ -118,7 +119,7 @@ describe("contained Claude restore activity resources", () => {
       .run(node.id, JSON.stringify(entries), JSON.stringify(files), JSON.stringify(actions), runtime);
     const saved = db.prepare("SELECT * FROM node_startup_context WHERE node_id=?").get(node.id);
     const snap = capture.captureSnapshot(rig.id, "manual");
-    registry.updateStatus(session.id, "exited");
+    forceSessionStatus(registry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id=?").run(node.id);
     return { rig, node, snap, saved };
   }

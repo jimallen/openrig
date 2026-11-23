@@ -10,6 +10,7 @@ import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import type Database from "better-sqlite3";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   function setup() {
@@ -29,7 +30,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const pod = ctx.podRepo.createPod(rig.id, "dev", "Dev", { summary: "dev pod", continuityPolicyJson: JSON.stringify({ enabled: true }) });
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", resolvedSpecName: "impl-spec", resolvedSpecVersion: "1.0.0", resolvedSpecHash: "sha256:abc" });
     const session = ctx.sessionRegistry.registerSession(node.id, "r01-impl");
-    ctx.sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     ctx.sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
     return { rig, pod, node, session };
   }
@@ -144,7 +145,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
     // Capture the exactly-one-running occupant, then simulate the stopped rig.
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    ctx.sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(ctx.sessionRegistry, session.id, "exited");
 
     const mockTmux = { createSession: vi.fn(async () => ({ ok: true })), killSession: vi.fn(async () => ({ ok: true })), listSessions: vi.fn(async () => []), hasSession: vi.fn(async () => false), sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []) } as any;
     const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
@@ -254,7 +255,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
     // Capture the exactly-one-running occupant, then simulate the stopped rig.
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
-    ctx.sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(ctx.sessionRegistry, session.id, "exited");
     expect(snapshot.data.nodeStartupContext![node.id]).toBeDefined();
 
     // Create mock adapter that tracks calls
@@ -330,11 +331,11 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
     // Create a second (newer) session with different restorePolicy
     const session2 = ctx.sessionRegistry.registerSession(node.id, "r02-impl");
-    ctx.sessionRegistry.updateStatus(session2.id, "running");
+    forceSessionStatus(ctx.sessionRegistry, session2.id, "running");
     ctx.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE id = ?").run(session2.id);
 
     // Take snapshot — should capture both sessions
-    ctx.sessionRegistry.updateStatus(session2.id, "exited");
+    forceSessionStatus(ctx.sessionRegistry, session2.id, "exited");
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // Verify snapshot has both sessions

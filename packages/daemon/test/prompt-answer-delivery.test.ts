@@ -10,6 +10,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport, type SendOpts } from "../src/domain/session-transport.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 // Harmless terminal model: choices ignore bracketed paste, typed digits choose
 // immediately, and Enter chooses the focused first option. A second prompt
@@ -28,7 +29,7 @@ describe("explicit prompt answer delivery", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@answer-test";
     const session = registry.registerSession(node.id, name);
-    registry.updateStatus(session.id, "running");
+    forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name });
     const eventBus = new EventBus(db);
     const activity = new AgentActivityStore({ db, eventBus });

@@ -12,6 +12,7 @@ import { buildAttentionResponse } from "../src/routes/up.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -106,9 +107,9 @@ describe("Up API route", () => {
     const session = sessionRegistry.registerSession(node.id, "worker@archived-restore");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-archived", "relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     rigRepo.archiveRig(rig.id);
 
     const res = await app.request("/api/up", {
@@ -191,9 +192,9 @@ describe("Up API route", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
       db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run("relaunch_fresh", session.id);
-      sessionRegistry.updateStatus(session.id, "running");
+      forceSessionStatus(sessionRegistry, session.id, "running");
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-      sessionRegistry.updateStatus(session.id, "exited");
+      forceSessionStatus(sessionRegistry, session.id, "exited");
       return { ...rig, snapshotId: snapshot.id };
     }
     const up = (sourceRef: string) => app.request("/api/up", {
@@ -265,9 +266,9 @@ describe("Up API route", () => {
     const session = sessionRegistry.registerSession(node.id, "worker@restore-me");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-restore", "relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
 
     const res = await app.request("/api/up", {
       method: "POST",
@@ -288,9 +289,9 @@ describe("Up API route", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, `worker@${rig.name}`);
     db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run("relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
 
     const res = await app.request("/api/up", {
@@ -332,7 +333,7 @@ describe("Up API route", () => {
     const rig = rigRepo.createRig("fresh-down-up");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@fresh-down-up", "fresh");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_name", "fresh-native-session", "hook");
     db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
       nodeId: node.id, sessionId: session.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
@@ -373,9 +374,9 @@ describe("Up API route", () => {
     const session = sessionRegistry.registerSession(node.id, "worker@saved-choice");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "retained", "relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     const request = (plan: boolean) => app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: "saved-choice", nonInterruptive: option, plan }) });
     expect((await request(true)).status).toBe(200);
     expect(rigRepo.getRigNonInterruptive(rig.id)).toBe(stored);
@@ -391,9 +392,9 @@ describe("Up API route", () => {
     const session = sessionRegistry.registerSession(fixtureNode.id, "worker@restore-blocked");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-blocked", "relaunch_fresh", session.id);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-    sessionRegistry.updateStatus(session.id, "exited");
+    forceSessionStatus(sessionRegistry, session.id, "exited");
     const data = JSON.parse(JSON.stringify(snap.data));
     const node = data.nodes[0];
     const missingPath = `/tmp/openrig-slice7-up-missing-${Date.now()}.md`;
@@ -487,7 +488,7 @@ describe("Up API route", () => {
       const rig = rigRepo.createRig("current-state-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@current-state-rig");
-      sessionRegistry.updateStatus(session.id, "stopped");
+      forceSessionStatus(sessionRegistry, session.id, "stopped");
       sessionRegistry.updateStartupStatus(session.id, "failed");
       insertStartupContextRow(db, node.id);
 
@@ -628,7 +629,7 @@ describe("Up API route", () => {
       db.prepare("UPDATE sessions SET origin = 'claimed', status = 'running' WHERE id = ?").run(sess.id);
       sessionRegistry.updateBinding(node.id, { tmuxSession: "worker@plan-adopted-rig", tmuxPane: "%3" });
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-      sessionRegistry.updateStatus(sess.id, "detached");
+      forceSessionStatus(sessionRegistry, sess.id, "detached");
       // The session is live and carries the seat's marker: the plan used to read that as a reattach. It must not now.
       Object.assign(tmuxAdapter, { hasSession: async () => true, readSessionOption: async () => ({ ok: true as const, value: node.id }) });
 
@@ -652,7 +653,7 @@ describe("Up API route", () => {
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
         .run("claude_name", "tok-1", "running", sess.id);
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-      sessionRegistry.updateStatus(sess.id, "detached");
+      forceSessionStatus(sessionRegistry, sess.id, "detached");
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
       const sessionsBefore = snapshotOf(db, "sessions");
       const snapshotsBefore = snapshotOf(db, "snapshots");
@@ -689,7 +690,7 @@ describe("Up API route", () => {
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = NULL, status = ? WHERE id = ?")
         .run("claude_name", "running", sess.id);
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-      sessionRegistry.updateStatus(sess.id, "detached");
+      forceSessionStatus(sessionRegistry, sess.id, "detached");
 
       const res = await app.request("/api/up", {
         method: "POST",
@@ -713,7 +714,7 @@ describe("Up API route", () => {
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
         .run("claude_name", "tok-1", "running", sess.id);
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
-      sessionRegistry.updateStatus(sess.id, "detached");
+      forceSessionStatus(sessionRegistry, sess.id, "detached");
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
       const sessionsBefore = snapshotOf(db, "sessions");
       const snapshotsBefore = snapshotOf(db, "snapshots");
@@ -766,7 +767,7 @@ describe("Up API route", () => {
       const rig = rigRepo.createRig("plan-rehydrate-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@plan-rehydrate-rig");
-      sessionRegistry.updateStatus(session.id, "stopped");
+      forceSessionStatus(sessionRegistry, session.id, "stopped");
       sessionRegistry.updateStartupStatus(session.id, "failed");
       insertStartupContextRow(db, node.id);
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");

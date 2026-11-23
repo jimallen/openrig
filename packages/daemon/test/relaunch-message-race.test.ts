@@ -37,6 +37,7 @@ import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -123,7 +124,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     const rig = rigRepo.createRig("race-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: SEAT_DIR, model: "claude-current" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
     alive.add(SEAT);
     panes.set(SEAT, "%old");
@@ -437,7 +438,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const rig = rigRepo.createRig("race-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
     new EventBus(db);
     const tmux = Object.assign(mockTmuxAdapter(), {

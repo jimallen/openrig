@@ -26,6 +26,7 @@ import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { claimTestPortSync } from "./helpers/test-ports.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/delivery-daemon.ts");
@@ -71,7 +72,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     const leadRig = rigs.createRig(`lead${id}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });
     const sessions = new SessionRegistry(h);
-    sessions.updateStatus(sessions.registerSession(node.id, name).id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, name).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     h.close();
     const lead = `lead@lead${id}`;

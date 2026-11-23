@@ -17,6 +17,7 @@ import {
   LATEST_WINS_EFFORT_PRECEDENCE, UNDECIDED_EFFORT_PRECEDENCE, effortPrecedence, emittedEffortFromArgv, readNativeEffort, readSeatEffort, resolveSeatEffort,
 } from "../src/domain/seat-effort.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const LSTART = "Tue Oct 13 05:49:17 2026";
 // ps prints lstart in local time; the reader parses it the same way.
@@ -215,7 +216,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
     const rig = rigRepo.createRig("eff");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: "/w", ...(opts.authored ? { effort: opts.authored } : {}) });
     const session = sessionRegistry.registerSession(node.id, "dev-codex@eff");
-    sessionRegistry.updateStatus(session.id, opts.running === false ? "exited" : "running");
+    forceSessionStatus(sessionRegistry, session.id, opts.running === false ? "exited" : "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@eff", tmuxPane: "%1" });
     sessionRegistry.updateResumeToken(session.id, "codex_id", "019a-thread", "scrape");
     return node;
@@ -285,7 +286,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
     const rig = rigRepo.createRig("effc");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code", cwd: "/w", effort: "high" });
     const session = sessionRegistry.registerSession(node.id, "dev-claude@effc");
-    sessionRegistry.updateStatus(session.id, "running");
+    forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-claude@effc", tmuxPane: "%1" });
     transcript = file("claude.jsonl", [{ type: "assistant", timestamp: at(5), effort: "high" }]);
     const claude = (args: string) => {

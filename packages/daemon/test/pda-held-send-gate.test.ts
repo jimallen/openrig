@@ -21,6 +21,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const SEAT = "dev-pda@my-rig";
 const PANE = ["[pda-runner] pda unreachable; retrying", "> "].join("\n");
@@ -36,7 +37,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
     const node = rigRepo.addNode(rigId, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });
     nodeId = node.id;
     const s = sessionRegistry.registerSession(node.id, SEAT);
-    sessionRegistry.updateStatus(s.id, "running");
+    forceSessionStatus(sessionRegistry, s.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT });
   });
   afterEach(() => db.close());

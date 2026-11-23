@@ -18,6 +18,7 @@ import { createViewState } from "../src/state.js";
 import { stripAnsi } from "../src/theme.js";
 import type { ViewState } from "../src/types.js";
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
+import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 
 const SESSION = "dev-odd@k3qe-rig";
 const dbs: Database.Database[] = [];
@@ -30,7 +31,7 @@ async function produced(paneCommand: string) {
   const pod = new PodRepository(db).createPod(rig.id, "dev", "dev");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.odd"), { runtime: "claude-code", podId: pod.id });
   const session = sessionRegistry.registerSession(node.id, SESSION);
-  sessionRegistry.updateStatus(session.id, "running");
+  forceSessionStatus(sessionRegistry, session.id, "running");
   db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
   sessionRegistry.updateBinding(node.id, { tmuxSession: SESSION, tmuxPane: "%1", attachmentType: "tmux" });
 

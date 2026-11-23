@@ -15,6 +15,7 @@ import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { TmuxOptionDefaultsApplier } from "../src/domain/tmux-option-defaults.js";
 import { tmpdir } from "node:os";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -62,7 +63,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
     const rig = built.rigRepo.createRig("seat-rig");
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = reg.registerSession(node.id, SEAT);
-    reg.updateStatus(session.id, "running");
+    forceSessionStatus(reg, session.id, "running");
     reg.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     reg.updateResumeToken(session.id, "codex_id", RETIREE_ID, "scrape");
@@ -201,7 +202,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     const rig = built.rigRepo.createRig("seat-rig");
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = reg.registerSession(node.id, SEAT);
-    reg.updateStatus(session.id, "running");
+    forceSessionStatus(reg, session.id, "running");
     reg.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     reg.updateResumeToken(session.id, "codex_id", RETIREE_ID, "scrape");
@@ -299,7 +300,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() }); // node-launcher checks the folder exists
     const old = built.sessionRegistry.registerSession(node.id, "dev-impl@nl-rig");
     built.sessionRegistry.updateResumeToken(old.id, "codex_id", "old-occupant-id", "scrape");
-    built.sessionRegistry.updateStatus(old.id, "exited");
+    forceSessionStatus(built.sessionRegistry, old.id, "exited");
     const launched = await built.nodeLauncher.launchNode(rig.id, mintLogicalId("dev.impl"));
     expect(launched.ok, JSON.stringify(launched)).toBe(true);
     const fresh = db.prepare("SELECT id, resume_token FROM sessions WHERE node_id = ? AND id != ?").get(node.id, old.id) as { id: string; resume_token: string | null };
@@ -354,7 +355,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const rig = box.built.rigRepo.createRig("nl-rig");
     const node = box.built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() });
     const old = box.built.sessionRegistry.registerSession(node.id, "dev-impl@nl-rig");
-    box.built.sessionRegistry.updateStatus(old.id, "exited");
+    forceSessionStatus(box.built.sessionRegistry, old.id, "exited");
     const reserve = vi.spyOn(box.built.sessionRegistry, "reserveOccupantGeneration");
     return { built: box.built, launcher, rigId: rig.id, nodeId: node.id, reserve, during: () => box.during };
   }
