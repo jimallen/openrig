@@ -94,6 +94,8 @@ import { seatClaudeHomeReaders } from "./adapters/seat-claude-home-readers.js";
 import { claudeAuthStatusReader } from "./domain/provider/claude-auth-status-reader.js";
 import { ClaudeUsageWindows } from "./domain/provider/claude-usage-windows.js";
 import { SqliteUsageSamples } from "./adapters/sqlite-usage-samples.js";
+import { SqliteWorkflowSpecs } from "./adapters/sqlite-workflow-specs.js";
+import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { prepareCodexTeamWorkspace } from "./domain/codex-team-workspace.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { OmpResumeAdapter } from "./adapters/omp-resume.js";
@@ -2022,6 +2024,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // additionalPolicies (orch-ratified Phase D extension point per
   // slice IMPL § Write Set / § Driver Handoff Contract).
   const queueRepoForWorkflow = deps.queueRepo;
+  // The stored workflow specs: one store, over the daemon's connection, for the runtime's spec cache and the spec library routes.
+  const workflowSpecs = new SqliteWorkflowSpecs(db);
+  deps.workflowSpecs = workflowSpecs;
   let workflowRuntime: WorkflowRuntime | undefined;
   let workflowExceptionEnsurer:
     | import("./domain/workflow-exception-escalation.js").EnsureStuckExceptionItem
@@ -2031,6 +2036,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       credentialFiles: nodeCredentialFileReader,
       guidanceLibrary: contextPackLibrary,
       db,
+      workflowSpecs,
       eventBus,
       queueRepo: queueRepoForWorkflow,
       // OPR.0.4.6.WF1 FR-3: instantiate/handoff auto-arm the
@@ -2284,6 +2290,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       settings: daemonSettings,
       repository: workspaceRepository,
       db,
+      specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs),
       slicesRoot: () => slicesRoot || null,
       // S19's locked one-oracle contract: the ARBITRATED seat-keyed read every
       // surface (rig ps, node inventory, parked-query) consumes — never

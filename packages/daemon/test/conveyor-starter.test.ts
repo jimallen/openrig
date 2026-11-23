@@ -22,6 +22,7 @@ import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
 import { loadStarterWorkflowSpecs } from "../src/domain/workflow/starter-spec-loader.js";
 import { getWorkflowReview } from "../src/domain/spec-library-workflow-scanner.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const BUILTIN_WORKFLOW_DIR = resolve(import.meta.dirname, "../src/builtins/workflow-specs");
 const CONVEYOR_SPEC = join(BUILTIN_WORKFLOW_DIR, "conveyor.yaml");
@@ -50,7 +51,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus, queueRepo });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo });
   });
 
   afterEach(() => db.close());
@@ -200,7 +201,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
   it("workflow review graph shows pass-to-close and review-to-build feedback paths", () => {
     runtime.specCache.readThrough(CONVEYOR_SPEC);
     const review = getWorkflowReview({
-      db,
+      specs: new SqliteWorkflowSpecs(db),
       workflowBuiltinSpecsDir: BUILTIN_WORKFLOW_DIR,
       name: "conveyor",
       version: "1",

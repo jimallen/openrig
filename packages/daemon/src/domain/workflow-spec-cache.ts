@@ -13,49 +13,15 @@
 import { setOff } from "./active-occupant.js";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
-import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { RowColumnReader } from "./unreadable-row.js";
 import { parse as parseYaml } from "yaml";
+import { instantOf } from "./time-values.js";
 import type { WorkflowSpec, WorkflowSpecRow } from "./workflow-types.js";
 import { WORKFLOW_AGENT_HARNESSES, WORKFLOW_EXIT_KINDS } from "./workflow-types.js";
+import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs, type WorkflowSpecWrite } from "./workflow-specs.js";
 
-interface SpecRow {
-  spec_id: string;
-  name: string;
-  version: string;
-  purpose: string | null;
-  target_rig: string | null;
-  roles_json: string;
-  steps_json: string;
-  coordination_terminal_turn_rule: string;
-  source_path: string;
-  source_hash: string;
-  cached_at: string;
-  /** Migration 040 diagnostic columns; absent in legacy schema fixtures. */
-  status?: string;
-  error_message?: string | null;
-  /**
-   * OPR.0.4.6.WF1 (migration 050): the FULL parsed spec. NULL on
-   * legacy rows (pre-050 cache writes) — those degrade to the
-   * column-only reconstruction and self-heal on next readThrough.
-   */
-  spec_json?: string | null;
-}
-
-/** Defensive column probe (the detectQueueColumn house pattern) —
- *  older test fixtures bypass the canonical migration list, so
- *  spec_json (migration 050) may be absent. */
-function detectSpecColumn(db: Database.Database, columnName: string): boolean {
-  try {
-    return db
-      .prepare("PRAGMA table_info(workflow_specs)")
-      .all()
-      .some((row) => (row as { name?: string }).name === columnName);
-  } catch {
-    return false;
-  }
-}
+export { RETAINED_STATUS };
 
 export class WorkflowSpecError extends Error {
   constructor(
@@ -550,23 +516,11 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
   };
 }
 
-/**
- * #511 — status of a cached version kept only because unfinished work is pinned to it after its
- * source file disappeared. Readable by name and version; excluded from discovery listings.
- */
-export const RETAINED_STATUS = "retained";
-
 export class WorkflowSpecCache {
-  private readonly hasSpecJsonColumn: boolean;
-  private readonly hasDiagnosticColumns: boolean;
-
   constructor(
-    private readonly db: Database.Database,
+    private readonly specs: WorkflowSpecs,
     private readonly now: () => Date = () => new Date(),
-  ) {
-    this.hasSpecJsonColumn = detectSpecColumn(db, "spec_json");
-    this.hasDiagnosticColumns = detectSpecColumn(db, "status") && detectSpecColumn(db, "error_message");
-  }
+  ) {}
 
   /**
    * Read a workflow spec from disk through the cache. Returns the
@@ -584,38 +538,28 @@ export class WorkflowSpecCache {
     const raw = readFileSync(sourcePath, "utf-8");
     const sourceHash = createHash("sha256").update(raw).digest("hex");
     const spec = parseWorkflowSpec(raw, sourcePath);
-    const named = this.db
-      .prepare(
-        `SELECT * FROM workflow_specs WHERE name = ? AND version = ?`,
-      )
-      .get(spec.id, spec.version) as SpecRow | undefined;
+    const named = this.specs.findByNameVersion(spec.id, spec.version);
     // Diagnostic names are filename fallbacks, not parsed workflow identities.
     // Recover the owning source row in place once that file parses again.
     // An error row that still holds a stored spec was a cached version blanked by an earlier
     // diagnostic writer: it is the only copy of that version, so it is never reused or removed
     // here (#503). Only rows with no stored spec are diagnostic-only.
-    const diagnosticOnly = `status = 'error'${this.hasSpecJsonColumn ? " AND spec_json IS NULL" : ""}`;
-    const diagnostic = !named && this.hasDiagnosticColumns
-      ? this.db.prepare(`SELECT * FROM workflow_specs WHERE source_path = ? AND ${diagnosticOnly}`).get(sourcePath) as SpecRow | undefined
-      : undefined;
+    const diagnostic = !named ? this.specs.findDiagnosticOnlyBySourcePath(sourcePath) : undefined;
     const existing = named ?? diagnostic;
     // A file moved away from a path that no longer exists keeps its cached row: record the new
     // path, so the scanner's removal pass does not delete the current version (#511). A retained
     // row whose file is back is made valid again.
-    const moved = existing !== undefined && existing.source_path !== sourcePath && !existsSync(existing.source_path);
+    const moved = existing !== undefined && existing.sourcePath !== sourcePath && !existsSync(existing.sourcePath);
     // A successful parse supersedes this file's diagnostic-only rows (#503). A versioned row may
     // still back running work and is never touched here.
-    const cleared = this.hasDiagnosticColumns
-      ? this.db
-        .prepare(`DELETE FROM workflow_specs WHERE source_path = ? AND ${diagnosticOnly} AND version = '' AND spec_id != ?`)
-        .run(sourcePath, existing?.spec_id ?? "").changes
-      : 0;
-    if (existing && existing.status !== "error" && existing.status !== RETAINED_STATUS && !moved && existing.source_hash === sourceHash) {
+    const cleared = this.specs.clearDiagnosticOnly(sourcePath, existing?.specId ?? "");
+    if (existing && existing.status !== "error" && existing.status !== RETAINED_STATUS && !moved && existing.sourceHash === sourceHash) {
       // A repair back to the cached bytes records this scan, so the next scan skips the file.
+      let repaired = existing;
       if (cleared > 0) {
-        const repairedAt = this.now().toISOString();
-        this.db.prepare(`UPDATE workflow_specs SET cached_at = ? WHERE spec_id = ?`).run(repairedAt, existing.spec_id);
-        existing.cached_at = repairedAt;
+        const repairedAt = instantOf(this.now());
+        this.specs.recordRepair(existing.specId, repairedAt);
+        repaired = { ...existing, cachedAt: repairedAt };
       }
       // readThrough is file-authoritative: return the freshly parsed
       // file spec so validation sees non-column metadata such as
@@ -624,101 +568,18 @@ export class WorkflowSpecCache {
       // PROJECTION-time consumers (getByNameVersion) also see the full
       // spec (loop_guards/invariants/closure/entry were dropped by the
       // column-only reconstruction before migration 050).
-      if (this.hasSpecJsonColumn && !existing.spec_json) {
-        this.db
-          .prepare(`UPDATE workflow_specs SET spec_json = ? WHERE spec_id = ?`)
-          .run(JSON.stringify(spec), existing.spec_id);
-      }
-      return rowToWorkflowSpec(existing, spec);
+      if (!existing.specJson) this.specs.backfillSpecJson(existing.specId, JSON.stringify(spec));
+      return rowToWorkflowSpec(repaired, spec);
     }
-    const cachedAt = this.now().toISOString();
-    const purpose = spec.objective ?? null;
-    const targetRig = spec.target?.rig ?? null;
-    const rolesJson = JSON.stringify(spec.roles);
-    const stepsJson = JSON.stringify(spec.steps);
-    const coordinationTerminalTurnRule = spec.coordination_terminal_turn_rule ?? "hot_potato";
+    const write = specWrite(spec, sourcePath, sourceHash, instantOf(this.now()));
     if (existing) {
       // Update in place (same name+version, content changed).
-      const specJsonSet = this.hasSpecJsonColumn ? ", spec_json = ?" : "";
-      const diagnosticSet = this.hasDiagnosticColumns ? ", status = 'valid', error_message = NULL" : "";
-      const updateParams: unknown[] = [
-        spec.id,
-        spec.version,
-        purpose,
-        targetRig,
-        rolesJson,
-        stepsJson,
-        coordinationTerminalTurnRule,
-        sourcePath,
-        sourceHash,
-        cachedAt,
-      ];
-      if (this.hasSpecJsonColumn) updateParams.push(JSON.stringify(spec));
-      updateParams.push(existing.spec_id);
-      this.db
-        .prepare(
-          `UPDATE workflow_specs SET
-             name = ?, version = ?,
-             purpose = ?, target_rig = ?, roles_json = ?, steps_json = ?,
-             coordination_terminal_turn_rule = ?, source_path = ?,
-             source_hash = ?, cached_at = ?${specJsonSet}${diagnosticSet}
-           WHERE spec_id = ?`,
-        )
-        .run(...(updateParams as never[]));
-      return rowToWorkflowSpec({
-        ...existing,
-        name: spec.id,
-        version: spec.version,
-        ...(this.hasDiagnosticColumns ? { status: "valid", error_message: null } : {}),
-        purpose,
-        target_rig: targetRig,
-        roles_json: rolesJson,
-        steps_json: stepsJson,
-        coordination_terminal_turn_rule: coordinationTerminalTurnRule,
-        source_path: sourcePath,
-        source_hash: sourceHash,
-        cached_at: cachedAt,
-      }, spec);
+      this.specs.replace(existing.specId, write);
+      return rowToWorkflowSpec({ ...existing, ...stored(existing.specId, write) }, spec);
     }
     const specId = ulid();
-    const insertCols = this.hasSpecJsonColumn ? ", spec_json" : "";
-    const insertPlaceholder = this.hasSpecJsonColumn ? ", ?" : "";
-    const insertParams: unknown[] = [
-      specId,
-      spec.id,
-      spec.version,
-      purpose,
-      targetRig,
-      rolesJson,
-      stepsJson,
-      coordinationTerminalTurnRule,
-      sourcePath,
-      sourceHash,
-      cachedAt,
-    ];
-    if (this.hasSpecJsonColumn) insertParams.push(JSON.stringify(spec));
-    this.db
-      .prepare(
-        `INSERT INTO workflow_specs (
-           spec_id, name, version, purpose, target_rig,
-           roles_json, steps_json, coordination_terminal_turn_rule,
-           source_path, source_hash, cached_at${insertCols}
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${insertPlaceholder})`,
-      )
-      .run(...(insertParams as never[]));
-    return rowToWorkflowSpec({
-      spec_id: specId,
-      name: spec.id,
-      version: spec.version,
-      purpose,
-      target_rig: targetRig,
-      roles_json: rolesJson,
-      steps_json: stepsJson,
-      coordination_terminal_turn_rule: coordinationTerminalTurnRule,
-      source_path: sourcePath,
-      source_hash: sourceHash,
-      cached_at: cachedAt,
-    }, spec);
+    this.specs.add(specId, write);
+    return rowToWorkflowSpec(stored(specId, write), spec);
   }
 
   /**
@@ -728,67 +589,25 @@ export class WorkflowSpecCache {
    * spec-cache row for projection and restart recovery.
    */
   putGenerated(spec: WorkflowSpec, sourcePath: string, sourceHash: string): WorkflowSpecRow {
-    const existing = this.db
-      .prepare(`SELECT * FROM workflow_specs WHERE name = ? AND version = ?`)
-      .get(spec.id, spec.version) as SpecRow | undefined;
-    const cachedAt = this.now().toISOString();
-    const purpose = spec.objective ?? null;
-    const targetRig = spec.target?.rig ?? null;
-    const rolesJson = JSON.stringify(spec.roles);
-    const stepsJson = JSON.stringify(spec.steps);
-    const coordinationTerminalTurnRule = spec.coordination_terminal_turn_rule ?? "hot_potato";
+    const existing = this.specs.findByNameVersion(spec.id, spec.version);
     if (existing) {
-      if (existing.source_hash !== sourceHash) {
+      if (existing.sourceHash !== sourceHash) {
         throw new WorkflowSpecError(
           "generated_spec_identity_collision",
           `generated workflow ${spec.id}@${spec.version} already names different source bytes`,
-          { sourcePath, sourceHash, cachedSourcePath: existing.source_path, cachedSourceHash: existing.source_hash },
+          { sourcePath, sourceHash, cachedSourcePath: existing.sourcePath, cachedSourceHash: existing.sourceHash },
         );
       }
       return rowToWorkflowSpec(existing, spec);
     }
+    const write = specWrite(spec, sourcePath, sourceHash, instantOf(this.now()));
     const specId = ulid();
-    const extraCols = this.hasSpecJsonColumn ? ", spec_json" : "";
-    const extraValue = this.hasSpecJsonColumn ? ", ?" : "";
-    const params: unknown[] = [
-      specId,
-      spec.id,
-      spec.version,
-      purpose,
-      targetRig,
-      rolesJson,
-      stepsJson,
-      coordinationTerminalTurnRule,
-      sourcePath,
-      sourceHash,
-      cachedAt,
-    ];
-    if (this.hasSpecJsonColumn) params.push(JSON.stringify(spec));
-    this.db.prepare(
-      `INSERT INTO workflow_specs (
-         spec_id, name, version, purpose, target_rig, roles_json, steps_json,
-         coordination_terminal_turn_rule, source_path, source_hash, cached_at${extraCols}
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${extraValue})`,
-    ).run(...(params as never[]));
-    return rowToWorkflowSpec({
-      spec_id: specId,
-      name: spec.id,
-      version: spec.version,
-      purpose,
-      target_rig: targetRig,
-      roles_json: rolesJson,
-      steps_json: stepsJson,
-      coordination_terminal_turn_rule: coordinationTerminalTurnRule,
-      source_path: sourcePath,
-      source_hash: sourceHash,
-      cached_at: cachedAt,
-    }, spec);
+    this.specs.add(specId, write);
+    return rowToWorkflowSpec(stored(specId, write), spec);
   }
 
   getByNameVersion(name: string, version: string): WorkflowSpecRow | null {
-    const row = this.db
-      .prepare(`SELECT * FROM workflow_specs WHERE name = ? AND version = ?`)
-      .get(name, version) as SpecRow | undefined;
+    const row = this.specs.findByNameVersion(name, version);
     return row ? rowToWorkflowSpec(row) : null;
   }
 
@@ -811,14 +630,7 @@ export class WorkflowSpecCache {
    * does not depend on a later migration being present.
    */
   resolveSourcePathByName(name: string): string | null {
-    const row = this.db
-      .prepare(
-        `SELECT source_path FROM workflow_specs
-           WHERE name = ? AND version != ''${this.hasDiagnosticColumns ? ` AND status != '${RETAINED_STATUS}'` : ""}
-           ORDER BY version DESC LIMIT 1`,
-      )
-      .get(name) as { source_path: string } | undefined;
-    return row?.source_path ?? null;
+    return this.specs.resolveSourcePathByName(name);
   }
 
   /**
@@ -828,12 +640,9 @@ export class WorkflowSpecCache {
    * authored + built-in starter specs (single-host MVP).
    */
   listAll(): WorkflowSpecRow[] {
-    const rows = this.db
-      .prepare(`SELECT * FROM workflow_specs${this.hasDiagnosticColumns ? ` WHERE status != '${RETAINED_STATUS}'` : ""} ORDER BY name, version`)
-      .all() as SpecRow[];
     // OF-117: the listing serves a spec with a damaged saved column flagged `unreadable`; the by-name and by-id reads a
     // projection runs against refuse (UnreadableRowError), so a run never proceeds on a spec whose guards are unknown.
-    return rows.map((row) => rowToWorkflowSpec(row, undefined, "mark"));
+    return this.specs.listDiscoverable().map((row) => rowToWorkflowSpec(row, undefined, "mark"));
   }
 
   /**
@@ -856,67 +665,16 @@ export class WorkflowSpecCache {
     sourceHash: string;
     errorMessage: string;
   }): void {
-    const cachedAt = this.now().toISOString();
-    const existing = this.db
-      .prepare(`SELECT spec_id FROM workflow_specs WHERE source_path = ? AND status = 'error'`)
-      .get(opts.sourcePath) as { spec_id: string } | undefined;
-    // A diagnostic row is named after its file. When another row already holds that name with no
-    // version (a retained version a previous writer blanked, or a same-named file in another
-    // folder), use the file's path instead, which no other diagnostic row holds (#511).
-    const basename = opts.sourcePath.split("/").pop() ?? opts.sourcePath;
-    const basenameTaken = this.db
-      .prepare(`SELECT 1 FROM workflow_specs WHERE name = ? AND version = '' AND spec_id != ?`)
-      .get(basename, existing?.spec_id ?? "") !== undefined;
-    const fallbackName = basenameTaken ? opts.sourcePath : basename;
-    if (existing) {
-      this.db
-        .prepare(
-          `UPDATE workflow_specs SET
-             status = 'error',
-             error_message = ?,
-             name = ?,
-             version = '',
-             purpose = NULL,
-             target_rig = NULL,
-             roles_json = '{}',
-             steps_json = '[]',
-             coordination_terminal_turn_rule = 'hot_potato',
-             source_hash = ?,
-             cached_at = ?
-           WHERE spec_id = ?`,
-        )
-        .run(opts.errorMessage, fallbackName, opts.sourceHash, cachedAt, existing.spec_id);
-      return;
-    }
-    this.db
-      .prepare(
-        `INSERT INTO workflow_specs (
-           spec_id, name, version, purpose, target_rig,
-           roles_json, steps_json, coordination_terminal_turn_rule,
-           source_path, source_hash, cached_at, status, error_message
-         ) VALUES (?, ?, '', NULL, NULL, '{}', '[]', 'hot_potato', ?, ?, ?, 'error', ?)`,
-      )
-      .run(ulid(), fallbackName, opts.sourcePath, opts.sourceHash, cachedAt, opts.errorMessage);
+    this.specs.recordDiagnostic({ ...opts, cachedAt: instantOf(this.now()) });
   }
 
-  /**
-   * Slice 11 — remove cache row by source_path (used when scanner
-   * detects a workflow YAML was deleted from disk). Returns the
-   * number of rows removed (0 when no row exists for that path).
-   */
   /**
    * #511 — an unfinished workflow instance (active, waiting, or failed and still resumable) reads
    * its pinned spec by name and version. Such a version outlives its source file until that work
    * ends. A missing instances table (older harnesses) pins nothing.
    */
   isPinnedByUnfinishedWork(name: string, version: string): boolean {
-    try {
-      return this.db
-        .prepare(`SELECT 1 FROM workflow_instances WHERE workflow_name = ? AND workflow_version = ? AND status IN ('active', 'waiting', 'failed') LIMIT 1`)
-        .get(name, version) !== undefined;
-    } catch {
-      return false;
-    }
+    return this.specs.isPinnedByUnfinishedWork(name, version);
   }
 
   /**
@@ -925,12 +683,12 @@ export class WorkflowSpecCache {
    * `null` = the row carries no stored identity (nothing to look up); `"unreadable"` = its stored spec is damaged.
    */
   storedIdentity(specId: string): { name: string; version: string } | null | "unreadable" {
-    const row = this.db.prepare(`SELECT * FROM workflow_specs WHERE spec_id = ?`).get(specId) as SpecRow | undefined;
+    const row = this.specs.findById(specId);
     if (!row) return null;
     if (row.version) return { name: row.name, version: row.version };
-    if (!row.spec_json) return null;
+    if (!row.specJson) return null;
     try {
-      const stored = JSON.parse(row.spec_json) as { id?: unknown; version?: unknown };
+      const stored = JSON.parse(row.specJson) as { id?: unknown; version?: unknown };
       return typeof stored.id === "string" && typeof stored.version === "string" ? { name: stored.id, version: stored.version } : null;
     } catch {
       // OF-136: a stored spec that cannot be parsed is NOT a row with no identity. The caller deletes a vanished file's rows
@@ -942,18 +700,15 @@ export class WorkflowSpecCache {
 
   /** #511 — keep a pinned version whose file is gone: readable by name and version, hidden from discovery. */
   retain(specId: string): void {
-    this.db.prepare(`UPDATE workflow_specs SET status = '${RETAINED_STATUS}' WHERE spec_id = ?`).run(specId);
+    this.specs.retain(specId);
   }
 
   removeBySpecId(specId: string): number {
-    return this.db.prepare(`DELETE FROM workflow_specs WHERE spec_id = ?`).run(specId).changes;
+    return this.specs.removeBySpecId(specId);
   }
 
   removeBySourcePath(sourcePath: string): number {
-    const result = this.db
-      .prepare(`DELETE FROM workflow_specs WHERE source_path = ?`)
-      .run(sourcePath);
-    return result.changes;
+    return this.specs.removeBySourcePath(sourcePath);
   }
 
   /**
@@ -978,28 +733,11 @@ export class WorkflowSpecCache {
    * convenience for tests that operate fully outside any install).
    */
   pruneNoiseDirRows(installRoot?: string): number {
-    const guardClause = installRoot ? ` AND source_path NOT LIKE ? || '%'` : "";
-    const params: string[] = installRoot ? [installRoot] : [];
-    const result = this.db
-      .prepare(
-        `DELETE FROM workflow_specs WHERE (
-           source_path LIKE '%/.worktrees/%'
-           OR source_path LIKE '%/node_modules/%'
-           OR source_path LIKE '%/.git/%'
-           OR source_path LIKE '%/dist/%'
-           OR source_path LIKE '%/build/%'
-           OR source_path LIKE '%/.turbo/%'
-           OR source_path LIKE '%/.next/%'
-         )${guardClause}`,
-      )
-      .run(...params);
-    return result.changes;
+    return this.specs.pruneNoiseDirRows(installRoot);
   }
 
   getByIdOrThrow(specId: string): WorkflowSpecRow {
-    const row = this.db
-      .prepare(`SELECT * FROM workflow_specs WHERE spec_id = ?`)
-      .get(specId) as SpecRow | undefined;
+    const row = this.specs.findById(specId);
     if (!row) {
       throw new WorkflowSpecError(
         "spec_not_found",
@@ -1009,6 +747,40 @@ export class WorkflowSpecCache {
     }
     return rowToWorkflowSpec(row);
   }
+}
+
+/** What the cache writes for one parsed spec: the columns a row keeps, plus the full spec. */
+function specWrite(spec: WorkflowSpec, sourcePath: string, sourceHash: string, cachedAt: WorkflowSpecWrite["cachedAt"]): WorkflowSpecWrite {
+  return {
+    name: spec.id,
+    version: spec.version,
+    purpose: spec.objective ?? null,
+    targetRig: spec.target?.rig ?? null,
+    rolesJson: JSON.stringify(spec.roles),
+    stepsJson: JSON.stringify(spec.steps),
+    coordinationTerminalTurnRule: spec.coordination_terminal_turn_rule ?? "hot_potato",
+    sourcePath,
+    sourceHash,
+    cachedAt,
+    specJson: JSON.stringify(spec),
+  };
+}
+
+/** The row a write leaves in the store, as the cache serves it back (without the optional columns a legacy store may lack). */
+function stored(specId: string, write: WorkflowSpecWrite): StoredWorkflowSpec {
+  return {
+    specId,
+    name: write.name,
+    version: write.version,
+    purpose: write.purpose,
+    targetRig: write.targetRig,
+    rolesJson: write.rolesJson,
+    stepsJson: write.stepsJson,
+    coordinationTerminalTurnRule: write.coordinationTerminalTurnRule,
+    sourcePath: write.sourcePath,
+    sourceHash: write.sourceHash,
+    cachedAt: write.cachedAt,
+  };
 }
 
 const warnedLegacyRehydrations = new Set<string>();
@@ -1027,8 +799,8 @@ function warnLegacyRehydrationOnce(name: string, version: string): void {
   );
 }
 
-function rowToWorkflowSpec(row: SpecRow, parsedSpec?: WorkflowSpec, damage: "refuse" | "mark" = "refuse"): WorkflowSpecRow {
-  const columns = new RowColumnReader("workflow_specs", row.spec_id);
+function rowToWorkflowSpec(row: StoredWorkflowSpec, parsedSpec?: WorkflowSpec, damage: "refuse" | "mark" = "refuse"): WorkflowSpecRow {
+  const columns = new RowColumnReader("workflow_specs", row.specId);
   // OPR.0.4.6.WF1: prefer, in order — the freshly file-parsed spec
   // (readThrough's file-authoritative override), then the STORED full
   // spec (migration 050 spec_json — what makes loop_guards/invariants/
@@ -1037,8 +809,8 @@ function rowToWorkflowSpec(row: SpecRow, parsedSpec?: WorkflowSpec, damage: "ref
   // fields are honestly absent until the row self-heals on next
   // readThrough).
   const storedSpec: WorkflowSpec | undefined =
-    !parsedSpec && row.spec_json
-      ? (columns.json<WorkflowSpec>("spec_json", row.spec_json) ?? undefined)
+    !parsedSpec && row.specJson
+      ? (columns.json<WorkflowSpec>("spec_json", row.specJson) ?? undefined)
       : undefined;
   const hydrated = parsedSpec ?? storedSpec;
   // OF-117: a damaged spec_json falls through to the legacy column-only reconstruction below, which has NO
@@ -1057,30 +829,30 @@ function rowToWorkflowSpec(row: SpecRow, parsedSpec?: WorkflowSpec, damage: "ref
     ? {
         ...hydrated,
         coordination_terminal_turn_rule:
-          hydrated.coordination_terminal_turn_rule ?? row.coordination_terminal_turn_rule,
+          hydrated.coordination_terminal_turn_rule ?? row.coordinationTerminalTurnRule,
       }
     : {
         id: row.name,
         version: row.version,
         objective: row.purpose ?? undefined,
-        target: row.target_rig ? { rig: row.target_rig } : undefined,
-        roles: (columns.json<WorkflowSpec["roles"]>("roles_json", row.roles_json) ?? []) as WorkflowSpec["roles"],
-        steps: (columns.json<WorkflowSpec["steps"]>("steps_json", row.steps_json) ?? []) as WorkflowSpec["steps"],
-        coordination_terminal_turn_rule: row.coordination_terminal_turn_rule,
+        target: row.targetRig ? { rig: row.targetRig } : undefined,
+        roles: (columns.json<WorkflowSpec["roles"]>("roles_json", row.rolesJson) ?? []) as WorkflowSpec["roles"],
+        steps: (columns.json<WorkflowSpec["steps"]>("steps_json", row.stepsJson) ?? []) as WorkflowSpec["steps"],
+        coordination_terminal_turn_rule: row.coordinationTerminalTurnRule,
       };
   // "refuse" (every read a projection runs against) throws UnreadableRowError; "mark" (the listing) serves the row flagged.
   if (damage === "refuse") columns.refuseIfDamaged();
   return {
     ...(columns.unreadable.length > 0 ? { unreadable: columns.unreadable } : {}),
-    specId: row.spec_id,
+    specId: row.specId,
     name: row.name,
     version: row.version,
     purpose: row.purpose,
-    targetRig: row.target_rig,
+    targetRig: row.targetRig,
     spec,
-    coordinationTerminalTurnRule: row.coordination_terminal_turn_rule,
-    sourcePath: row.source_path,
-    sourceHash: row.source_hash,
-    cachedAt: row.cached_at,
+    coordinationTerminalTurnRule: row.coordinationTerminalTurnRule,
+    sourcePath: row.sourcePath,
+    sourceHash: row.sourceHash,
+    cachedAt: row.cachedAt,
   };
 }

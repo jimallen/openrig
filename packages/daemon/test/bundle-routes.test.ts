@@ -18,6 +18,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 
 
 const VALID_SPEC = `
@@ -2432,10 +2434,10 @@ describe("Bundle API routes", () => {
         const { scanWorkflowSpecFolder } = await import("../src/domain/spec-library-workflow-scanner.js");
         const scanDb = createDb();
         migrate(scanDb, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-        const scanCache = new WorkflowSpecCache(scanDb);
+        const scanCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(scanDb));
         try {
           const scanResult = scanWorkflowSpecFolder({
-            db: scanDb,
+            specs: new SqliteWorkflowSpecs(scanDb),
             cache: scanCache,
             folder: path.join(specsRoot, "workflows"),
             builtinDir: null,

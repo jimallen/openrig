@@ -22,9 +22,9 @@
 import * as path from "node:path";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
-import type Database from "better-sqlite3";
 import type { WorkflowSpec, WorkflowExitKind, WorkflowAgentHarness, WorkflowGateSpec } from "./workflow-types.js";
-import { RETAINED_STATUS, type WorkflowSpecCache } from "./workflow-spec-cache.js";
+import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
+import { RETAINED_STATUS, type StoredWorkflowSpec, type WorkflowSpecs } from "./workflow-specs.js";
 import type { EventBus } from "./event-bus.js";
 
 export interface SpecLibraryWorkflowEntry {
@@ -115,43 +115,17 @@ export interface SpecLibraryWorkflowReview {
 }
 
 export interface ScanWorkflowSpecsOpts {
-  db: Database.Database;
+  /** The stored specs the library lists. */
+  specs: WorkflowSpecs;
   /** Absolute path to the daemon's bundled builtin starter dir;
    *  null/undefined → no isBuiltIn detection (all rows render as user_file). */
   workflowBuiltinSpecsDir: string | null;
 }
 
-interface SpecRow {
-  spec_id: string;
-  name: string;
-  version: string;
-  purpose: string | null;
-  target_rig: string | null;
-  roles_json: string;
-  steps_json: string;
-  coordination_terminal_turn_rule: string;
-  source_path: string;
-  source_hash: string;
-  cached_at: string;
-  // Slice 11 — diagnostic columns from migration 040. May be missing
-  // when the test harness applies only the 033 schema; treat absence
-  // as status='valid', error_message=null to preserve back-compat.
-  status?: string;
-  error_message?: string | null;
-}
-
 export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkflowEntry[] {
-  let rows: SpecRow[] = [];
-  try {
-    rows = opts.db.prepare(
-      `SELECT * FROM workflow_specs ORDER BY name, version`,
-    ).all() as SpecRow[];
-  } catch {
-    // workflow_specs table absent (test harness without the migration):
-    // empty library. Same graceful degradation as Slice Story View
-    // v0's slice indexer.
-    return [];
-  }
+  // A store with no workflow_specs table (a test harness without the migration) lists an empty library: the same graceful degradation as Slice Story View
+  // v0's slice indexer.
+  const rows: StoredWorkflowSpec[] = opts.specs.listForLibrary();
 
   const out: SpecLibraryWorkflowEntry[] = [];
   for (const row of rows) {
@@ -159,7 +133,7 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
     if (row.status === RETAINED_STATUS) continue;
     const status: "valid" | "error" = row.status === "error" ? "error" : "valid";
     const isBuiltIn = opts.workflowBuiltinSpecsDir
-      ? isUnderDir(row.source_path, opts.workflowBuiltinSpecsDir)
+      ? isUnderDir(row.sourcePath, opts.workflowBuiltinSpecsDir)
       : false;
 
     // Slice 11 — diagnostic rows render without parsed payload. Use the
@@ -170,22 +144,22 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
         // Diagnostic rows don't have stable name+version (version is
         // empty when YAML couldn't be parsed); the library id falls
         // back to source_path so the UI can route uniquely.
-        id: `workflow:error:${row.source_path}`,
+        id: `workflow:error:${row.sourcePath}`,
         kind: "workflow",
         name: row.name,
         version: row.version,
         sourceType: isBuiltIn ? "builtin" : "user_file",
-        sourcePath: row.source_path,
-        relativePath: row.source_path,
-        updatedAt: row.cached_at,
-        summary: row.error_message ?? undefined,
+        sourcePath: row.sourcePath,
+        relativePath: row.sourcePath,
+        updatedAt: row.cachedAt,
+        summary: row.errorMessage ?? undefined,
         isBuiltIn,
         rolesCount: 0,
         stepsCount: 0,
-        terminalTurnRule: row.coordination_terminal_turn_rule || "hot_potato",
+        terminalTurnRule: row.coordinationTerminalTurnRule || "hot_potato",
         targetRig: null,
         status: "error",
-        errorMessage: row.error_message ?? null,
+        errorMessage: row.errorMessage ?? null,
       });
       continue;
     }
@@ -193,26 +167,26 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
     let roles: WorkflowSpec["roles"];
     let steps: WorkflowSpec["steps"];
     try {
-      roles = JSON.parse(row.roles_json) as WorkflowSpec["roles"];
-      steps = JSON.parse(row.steps_json) as WorkflowSpec["steps"];
+      roles = JSON.parse(row.rolesJson) as WorkflowSpec["roles"];
+      steps = JSON.parse(row.stepsJson) as WorkflowSpec["steps"];
     } catch {
       // OF-136: malformed JSON in the cache row. It used to be left out of the library, so a damaged spec looked like a spec
       // that was never there. It is listed as an error entry (the same shape a diagnostic row has), its message naming the
       // damage, and the specs beside it are listed as before.
       out.push({
-        id: `workflow:error:${row.source_path}`,
+        id: `workflow:error:${row.sourcePath}`,
         kind: "workflow",
         name: row.name,
         version: row.version,
         sourceType: isBuiltIn ? "builtin" : "user_file",
-        sourcePath: row.source_path,
-        relativePath: row.source_path,
-        updatedAt: row.cached_at,
+        sourcePath: row.sourcePath,
+        relativePath: row.sourcePath,
+        updatedAt: row.cachedAt,
         summary: undefined,
         isBuiltIn,
         rolesCount: 0,
         stepsCount: 0,
-        terminalTurnRule: row.coordination_terminal_turn_rule || "hot_potato",
+        terminalTurnRule: row.coordinationTerminalTurnRule || "hot_potato",
         targetRig: null,
         status: "error",
         errorMessage: `Saved roles or steps of this workflow spec are not readable JSON. Repair the file and rescan, or remove the cached row.`,
@@ -228,15 +202,15 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
       name: row.name,
       version: row.version,
       sourceType: isBuiltIn ? "builtin" : "user_file",
-      sourcePath: row.source_path,
-      relativePath: row.source_path,
-      updatedAt: row.cached_at,
+      sourcePath: row.sourcePath,
+      relativePath: row.sourcePath,
+      updatedAt: row.cachedAt,
       summary: row.purpose ?? undefined,
       isBuiltIn,
       rolesCount: Object.keys(roles ?? {}).length,
       stepsCount: Array.isArray(steps) ? steps.length : 0,
-      terminalTurnRule: row.coordination_terminal_turn_rule || "hot_potato",
-      targetRig: row.target_rig,
+      terminalTurnRule: row.coordinationTerminalTurnRule || "hot_potato",
+      targetRig: row.targetRig,
       status: "valid",
       errorMessage: null,
     });
@@ -245,27 +219,20 @@ export function scanWorkflowSpecs(opts: ScanWorkflowSpecsOpts): SpecLibraryWorkf
 }
 
 export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; version: string }): SpecLibraryWorkflowReview | null {
-  let row: SpecRow | undefined;
-  try {
-    row = opts.db.prepare(
-      `SELECT * FROM workflow_specs WHERE name = ? AND version = ?`,
-    ).get(opts.name, opts.version) as SpecRow | undefined;
-  } catch {
-    return null;
-  }
+  const row: StoredWorkflowSpec | undefined = opts.specs.findForLibrary(opts.name, opts.version);
   if (!row || row.status === RETAINED_STATUS) return null;
 
   let roles: WorkflowSpec["roles"];
   let steps: WorkflowSpec["steps"];
   try {
-    roles = JSON.parse(row.roles_json) as WorkflowSpec["roles"];
-    steps = JSON.parse(row.steps_json) as WorkflowSpec["steps"];
+    roles = JSON.parse(row.rolesJson) as WorkflowSpec["roles"];
+    steps = JSON.parse(row.stepsJson) as WorkflowSpec["steps"];
   } catch {
     return null;
   }
 
   const isBuiltIn = opts.workflowBuiltinSpecsDir
-    ? isUnderDir(row.source_path, opts.workflowBuiltinSpecsDir)
+    ? isUnderDir(row.sourcePath, opts.workflowBuiltinSpecsDir)
     : false;
 
   // Project the topology — same shape as Slice Story View v1 uses.
@@ -273,8 +240,8 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
   for (const step of steps ?? []) {
     if (!stepByRole.has(step.actor_role)) stepByRole.set(step.actor_role, step);
   }
-  const entryRole = (row as unknown as { entry_role?: string }).entry_role
-    ?? steps?.[0]?.actor_role;
+  // The stored row carries no entry-role column; the entry is the first step's role.
+  const entryRole = steps?.[0]?.actor_role;
   const entryStepId = entryRole ? stepByRole.get(entryRole)?.id : undefined;
 
   const stepIds = new Set((steps ?? []).map((s) => s.id));
@@ -337,13 +304,13 @@ export function getWorkflowReview(opts: ScanWorkflowSpecsOpts & { name: string; 
     name: row.name,
     version: row.version,
     purpose: row.purpose,
-    targetRig: row.target_rig,
-    terminalTurnRule: row.coordination_terminal_turn_rule || "hot_potato",
+    targetRig: row.targetRig,
+    terminalTurnRule: row.coordinationTerminalTurnRule || "hot_potato",
     rolesCount: Object.keys(roles ?? {}).length,
     stepsCount: (steps ?? []).length,
     isBuiltIn,
-    sourcePath: row.source_path,
-    cachedAt: row.cached_at,
+    sourcePath: row.sourcePath,
+    cachedAt: row.cachedAt,
     topology: { nodes: topologyNodes, edges: topologyEdges },
     steps: stepDetails,
   };
@@ -403,8 +370,8 @@ function isUnderDir(childPath: string, parentDir: string): boolean {
 // mtime nonetheless advanced, e.g., touch).
 
 export interface ScanWorkflowSpecFolderOpts {
-  /** SQLite handle (used for direct lookups). */
-  db: Database.Database;
+  /** The stored specs the scan looks up (the newest mark of a path, what lies under the folder). */
+  specs: WorkflowSpecs;
   /** Cache handle for readThrough / writeDiagnostic / removeBySourcePath. */
   cache: WorkflowSpecCache;
   /** Absolute path to the workspace's workflows folder
@@ -483,11 +450,9 @@ export function scanWorkflowSpecFolder(
     // exactly `T` and never skip.
     // A path can hold several cached versions plus a diagnostic row (#503); the most
     // recently written row is the one that reflects the file's last scan.
-    const cachedAt = opts.db
-      .prepare(`SELECT cached_at, source_hash FROM workflow_specs WHERE source_path = ? AND status != '${RETAINED_STATUS}' ORDER BY cached_at DESC, rowid DESC LIMIT 1`)
-      .get(filePath) as { cached_at: string; source_hash: string } | undefined;
+    const cachedAt = opts.specs.newestScanMark(filePath);
     if (cachedAt) {
-      const cachedAtMs = Date.parse(cachedAt.cached_at);
+      const cachedAtMs = Date.parse(cachedAt.cachedAt);
       const cachedAtSec = Math.floor(cachedAtMs / 1000);
       const mtimeSec = Math.floor(mtimeMs / 1000);
       if (Number.isFinite(cachedAtMs) && cachedAtSec >= mtimeSec) {
@@ -499,7 +464,7 @@ export function scanWorkflowSpecFolder(
             // Hash the UTF-8 text exactly the way the cache hashes it on
             // write (not the raw bytes): for files that are not clean UTF-8
             // the two digests differ and every scan would re-parse.
-            unchanged = createHash("sha256").update(readFileSync(filePath, "utf-8")).digest("hex") === cachedAt.source_hash;
+            unchanged = createHash("sha256").update(readFileSync(filePath, "utf-8")).digest("hex") === cachedAt.sourceHash;
           } catch { /* The existing readThrough path records the diagnostic. */ }
         }
         if (unchanged) {
@@ -547,36 +512,27 @@ export function scanWorkflowSpecFolder(
   // scope the removal by source_path prefix to avoid touching built-in
   // rows or rows the scanner doesn't own (e.g., other workflows folders).
   const folderPrefix = opts.folder.endsWith(path.sep) ? opts.folder : `${opts.folder}${path.sep}`;
-  const cachedUnderFolder = opts.db
-    .prepare(
-      `SELECT source_path, spec_id, name, version FROM workflow_specs WHERE source_path LIKE ?`,
-    )
-    .all(`${folderPrefix}%`) as Array<{
-      source_path: string;
-      spec_id: string | null;
-      name: string | null;
-      version: string | null;
-    }>;
+  const cachedUnderFolder = opts.specs.listUnderFolder(folderPrefix);
   for (const row of cachedUnderFolder) {
     // LIKE treats _ and % in real folder names as patterns. Only this
     // literal directory owns deletion; neighboring cache rows must survive.
-    if (!row.source_path.startsWith(folderPrefix)) continue;
-    if (seenPaths.has(row.source_path)) continue;
-    if (!row.spec_id) continue;
+    if (!row.sourcePath.startsWith(folderPrefix)) continue;
+    if (seenPaths.has(row.sourcePath)) continue;
+    if (!row.specId) continue;
     // #511: a version that unfinished work is pinned to stays readable until that work ends;
     // a later scan removes it. Every other row of the vanished file goes, one event per version.
-    const identity = opts.cache.storedIdentity(row.spec_id);
+    const identity = opts.cache.storedIdentity(row.specId);
     if (identity === "unreadable") {
       // OF-136: neither deleted nor retained on a guess: whether unfinished work pins this version is unknown. The row stays
       // as it is and is named; a later scan decides once the row is repaired or removed by hand.
-      console.error(`workflow spec scan: ${row.source_path} is gone but its cached spec ${row.spec_id} is not readable JSON, so whether work is pinned to it is unknown; left in place (repair or remove the row)`);
+      console.error(`workflow spec scan: ${row.sourcePath} is gone but its cached spec ${row.specId} is not readable JSON, so whether work is pinned to it is unknown; left in place (repair or remove the row)`);
       continue;
     }
     if (identity && opts.cache.isPinnedByUnfinishedWork(identity.name, identity.version)) {
-      opts.cache.retain(row.spec_id);
+      opts.cache.retain(row.specId);
       continue;
     }
-    const removed = opts.cache.removeBySpecId(row.spec_id);
+    const removed = opts.cache.removeBySpecId(row.specId);
     if (removed > 0) {
       result.removed += removed;
       // OQ-4 audit-log: record the disappearance so operators can trace
@@ -587,8 +543,8 @@ export function scanWorkflowSpecFolder(
         try {
           opts.eventBus.emit({
             type: "workflow_spec.removed",
-            sourcePath: row.source_path,
-            specId: row.spec_id ?? null,
+            sourcePath: row.sourcePath,
+            specId: row.specId ?? null,
             specName: row.name ?? null,
             specVersion: row.version ?? null,
             reason: "file_disappeared",

@@ -305,6 +305,8 @@ export interface AppDeps {
    *  read-through valid YAML and writeDiagnostic for invalid YAML.
    *  Same singleton as workflowRuntime.specCache. */
   workflowSpecCache?: import("./domain/workflow-spec-cache.js").WorkflowSpecCache;
+  /** The stored workflow specs the spec library lists and reviews (the same store the spec cache reads). */
+  workflowSpecs?: import("./domain/workflow-specs.js").WorkflowSpecs;
   missionControlReadLayer?: import("./domain/mission-control/mission-control-read-layer.js").MissionControlReadLayer;
   missionControlWriteContract?: import("./domain/mission-control/mission-control-write-contract.js").MissionControlWriteContract;
   missionControlActionLog?: import("./domain/mission-control/mission-control-action-log.js").MissionControlActionLog;
@@ -657,6 +659,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("workflowBuiltinSpecsDir" as never, deps.workflowBuiltinSpecsDir);
     c.set("workflowsFolderDir" as never, deps.workflowsFolderDir);
     c.set("workflowSpecCache" as never, deps.workflowSpecCache);
+    c.set("workflowSpecs" as never, deps.workflowSpecs);
     c.set("missionControlReadLayer" as never, deps.missionControlReadLayer);
     c.set("missionControlWriteContract" as never, deps.missionControlWriteContract);
     c.set("missionControlActionLog" as never, deps.missionControlActionLog);

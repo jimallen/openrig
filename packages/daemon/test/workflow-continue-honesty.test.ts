@@ -34,6 +34,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SPEC = `workflow:
   id: fr8-honesty
@@ -78,7 +79,7 @@ describe("FR-8: continue is an honest read-only inspector — label AND wire agr
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     const queueRepo = new QueueRepository(db, bus, { validateRig: () => true });
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-honesty-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);

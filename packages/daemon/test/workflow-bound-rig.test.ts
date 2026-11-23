@@ -20,6 +20,7 @@ import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 // OPR.0.4.6.FAC1 commit 2 — the instance is bound to a rig at
 // instantiation (AC-1; ARCH Q4; migration 052).
@@ -101,7 +102,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
     writeFileSync(defaultSpecPath, SPEC_WITH_DEFAULT);
     noTargetSpecPath = join(tmp, "no-target.yaml");
     writeFileSync(noTargetSpecPath, SPEC_NO_TARGET);
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   });
 
   afterEach(() => {

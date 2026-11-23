@@ -46,6 +46,7 @@ import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-de
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SPEC = `workflow:
   id: fr3-arming
@@ -106,7 +107,7 @@ describe("FR-3: keepalive auto-arm in-txn + disarm", () => {
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
-      db,
+      db, workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,
       watchdogJobsRepo: watchdogRepo,
@@ -283,7 +284,7 @@ describe("FR-3/FR-2: the deadline-gated keepalive policy behavior", () => {
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES,
       exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" },
-      db,
+      db, workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,
       watchdogJobsRepo: watchdogRepo,

@@ -40,6 +40,7 @@ import { WorkflowInstanceError } from "../src/domain/workflow-instance-store.js"
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SPEC = `workflow:
   id: fr5-replay
@@ -94,7 +95,7 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-replay-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);

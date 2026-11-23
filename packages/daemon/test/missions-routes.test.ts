@@ -28,6 +28,7 @@ import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { missionsRoutes } from "../src/routes/missions.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 function buildApp(
   indexer: SliceIndexer,
@@ -187,7 +188,7 @@ describe("GET /api/missions/:missionId", () => {
     it("returns topology.specGraph when workflow_spec declared AND the spec is in the cache", async () => {
       // Migrate workflow_specs table for the spec cache to use.
       migrate(db, [workflowSpecsSchema]);
-      const specCache = new WorkflowSpecCache(db);
+      const specCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
 
       // Hand-author a minimal spec file + cache it through.
       const specPath = path.join(cleanupRoot, "openrig-velocity.workflow.yaml");

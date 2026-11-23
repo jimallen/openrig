@@ -26,6 +26,7 @@ import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js"
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { loadStarterWorkflowSpecs, defaultBuiltinSpecsDir } from "../src/domain/workflow/starter-spec-loader.js";
 import { projectSpecGraph } from "../src/domain/workflow/slice-workflow-projection.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const ALPHA_SPEC = `workflow:
   id: alpha-spec
@@ -62,7 +63,7 @@ describe("built-in workflow spec loader", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(db);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     cleanupRoot = mkdtempSync(join(tmpdir(), "starter-loader-"));
     builtinDir = join(cleanupRoot, "workflow-specs");
     require("node:fs").mkdirSync(builtinDir, { recursive: true });

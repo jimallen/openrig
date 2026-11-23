@@ -35,6 +35,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -134,7 +135,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     // Live seat has exited; the archived predecessor is (stale) 'running'.
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(live.sessionId);
     const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus, queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }) });
+    const runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }) });
     const probe = (runtime as unknown as { seatLivenessCheck(ref: string): { alive: boolean; reason?: string } }).seatLivenessCheck;
     expect(probe(NAME)).toEqual({ alive: false, reason: "session_status_exited" });
   });

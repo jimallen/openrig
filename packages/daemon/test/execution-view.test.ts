@@ -34,6 +34,8 @@ import { ViewProjector, ViewProjectorError } from "../src/domain/view-projector.
 import { Hono } from "hono";
 import { viewsRoutes } from "../src/routes/views.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 
 const MISSION = "release-9.9";
 const SEAT_A = "builder-a@exec-fixture";
@@ -613,7 +615,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       const refsAsked: string[] = [];
       const real = createNodeWorkspaceRepository();
       const deps = {
-        db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+        db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
         buildInfo: { semver: null, commit: daemonCommit, dirty: null, builtAt: null },
         repository: { ...real, ancestry: (dir: string, sha: string, ref: string) => { refsAsked.push(ref); return real.ancestry(dir, sha, ref); } },
       };
@@ -636,7 +638,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const unfolded = git(laneWorktree, "rev-parse", "HEAD");
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'qitem-lane-31'")
       .run(JSON.stringify([`mission:${MISSION}`, "slice:OPR.9.9.31", `candidate:${unfolded}`]));
-    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: candidateSha, dirty: null, builtAt: null } });
     const before = ((await show()).q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
     expect(before).toMatchObject({ folded: { value: false }, adopted: { value: false } });
@@ -670,7 +672,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
         return tracked<AncestryAnswer>(("code" in failure && failure.code === 1) || ("status" in failure && failure.status === 1) ? { kind: "not_ancestor" } : { kind: "failed", message: "fixture Git failure" });
       },
     };
-    const doc = await buildExecutionView({ db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
+    const doc = await buildExecutionView({ db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: candidateSha, dirty: null, builtAt: null },
       repository: fakeRepository,
     }, { mission: MISSION });
@@ -710,7 +712,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     const drop = path.join(proof, "local-review.md");
     fs.writeFileSync(drop, `---\nslice: OPR.9.9.31\nartifact_type: adjudication\nverdict: CLEAR\ncandidate_sha: ${candidateSha}\n---\nProject local.\n`);
     fs.writeFileSync(path.join(rigsRoot, "exec-fixture", "state", "review-fixture", "S31-verdict.md"), `---\nslice: OPR.9.9.31\nartifact_type: rev1-r2\nverdict: BLOCKING\ncandidate_sha: ${candidateSha}\n---\nUnbound global record.\n`);
-    const doc = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot }, { mission: MISSION, project: "demo" });
+    const doc = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot }, { mission: MISSION, project: "demo" });
     const local = (doc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!.reviewed as Record<string, unknown>;
     expect(local.value).toBe(true);
     expect((local.legs as Record<string, unknown>[]).map(leg => leg.path)).toEqual([drop]);
@@ -946,7 +948,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       ancestry: () => Promise.resolve({ kind: "failed", message: "simulated merge-base failure" }),
     };
     (projector as unknown as { setExecutionDeps: (d: unknown) => void }).setExecutionDeps({
-      db,
+      db, specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
       slicesRoot: () => missionsRoot,
       rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: "adopt-commit-sha", dirty: null, builtAt: null },

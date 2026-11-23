@@ -13,6 +13,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import type { ProjectStepResult } from "../src/domain/workflow-projector.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const BUILD = `workflow:
   id: build-with-signoff
@@ -87,7 +88,7 @@ describe("dependency graph re-entry through a routed exit", () => {
     } });
     queue.attachOutbox(new OutboxHandler(db));
     clock = undefined;
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo: queue, now: () => clock ?? new Date() });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, now: () => clock ?? new Date() });
     dir = mkdtempSync(join(tmpdir(), "dependency-reentry-"));
   });
   afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });

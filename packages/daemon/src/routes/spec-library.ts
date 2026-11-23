@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import type Database from "better-sqlite3";
 import { readFileSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -13,6 +12,7 @@ import {
   scanWorkflowSpecFolder,
 } from "../domain/spec-library-workflow-scanner.js";
 import type { WorkflowSpecCache } from "../domain/workflow-spec-cache.js";
+import type { WorkflowSpecs } from "../domain/workflow-specs.js";
 import type { EventBus } from "../domain/event-bus.js";
 
 export function specLibraryRoutes(): Hono {
@@ -20,10 +20,9 @@ export function specLibraryRoutes(): Hono {
 
   function refreshWorkflowEntries(c: { get: (k: string) => unknown }): SpecLibraryService {
     const lib = c.get("specLibraryService" as never) as SpecLibraryService;
-    const db = c.get("rigRepoDb" as never) as Database.Database | undefined
-      ?? (c.get("rigRepo" as never) as { db: Database.Database } | undefined)?.db;
+    const specs = c.get("workflowSpecs" as never) as WorkflowSpecs | undefined;
     const builtinDir = c.get("workflowBuiltinSpecsDir" as never) as string | undefined;
-    if (db) {
+    if (specs) {
       // Slice 11 (workflow-spec-folder-discovery) — opportunistically
       // walk the operator's workspace workflows folder (if wired) so
       // newly-dropped YAML files materialize as cache rows (valid or
@@ -35,14 +34,14 @@ export function specLibraryRoutes(): Hono {
       const eventBus = c.get("eventBus" as never) as EventBus | undefined;
       if (cache && folder) {
         try {
-          scanWorkflowSpecFolder({ db, cache, folder, builtinDir: builtinDir ?? null, eventBus });
+          scanWorkflowSpecFolder({ specs, cache, folder, builtinDir: builtinDir ?? null, eventBus });
         } catch { /* best-effort — folder scan failure must not break Library list */ }
       }
       // Re-scan workflow specs on each list request — cheap (single
       // SELECT against the workflow_specs cache) and means lens-driven
       // surfaces always see the freshest cache state without a separate
       // POST /sync.
-      const workflowEntries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: builtinDir ?? null });
+      const workflowEntries = scanWorkflowSpecs({ specs, workflowBuiltinSpecsDir: builtinDir ?? null });
       lib.setWorkflowEntries(workflowEntries);
     }
     return lib;
@@ -123,11 +122,11 @@ export function specLibraryRoutes(): Hono {
     if (result.entry.kind === "workflow") {
       const parsed = parseWorkflowLibraryId(id);
       if (!parsed) return c.json({ error: `Workflow library id '${id}' could not be parsed` }, 400);
-      const db = (c.get("rigRepo" as never) as { db: Database.Database } | undefined)?.db;
+      const specs = c.get("workflowSpecs" as never) as WorkflowSpecs | undefined;
       const builtinDir = c.get("workflowBuiltinSpecsDir" as never) as string | undefined;
-      if (!db) return c.json({ error: "workflow_specs_db_unavailable" }, 503);
+      if (!specs) return c.json({ error: "workflow_specs_db_unavailable" }, 503);
       const review = getWorkflowReview({
-        db,
+        specs,
         workflowBuiltinSpecsDir: builtinDir ?? null,
         name: parsed.name,
         version: parsed.version,

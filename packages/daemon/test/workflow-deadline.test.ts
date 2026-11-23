@@ -253,7 +253,7 @@ describe("FR-2 named test: claimed → unclaimed → overdue (the arch third sta
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-deadline-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -372,7 +372,7 @@ describe("FR-6: loop_guards.max_hops enforced at projection (G4 — migration 03
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db));
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     events = [];
     bus.subscribe((e) => events.push(e as never));
     tmp = mkdtempSync(join(tmpdir(), "wf-maxhops-"));
@@ -525,6 +525,7 @@ import {
   resetLegacyRehydrationWarnings,
 } from "../src/domain/workflow-spec-cache.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 describe("legacy pre-050 rehydration degrades VISIBLY, never a silent no-guards run", () => {
   it("a pre-050 cache row resolved via getByNameVersion warns once naming the missing fidelity + the heal path", () => {
@@ -540,7 +541,7 @@ describe("legacy pre-050 rehydration degrades VISIBLY, never a silent no-guards 
       workflowInstancesSchema,
       workflowStepTrailsSchema,
     ]);
-    const cache = new WorkflowSpecCache(legacyDb);
+    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(legacyDb));
     const legacyTmp = mkdtempSync(join(tmpdir(), "wf-legacy-"));
     const legacySpecPath = join(legacyTmp, "legacy.yaml");
     writeFileSync(legacySpecPath, CYCLIC_SPEC);

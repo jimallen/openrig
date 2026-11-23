@@ -21,6 +21,7 @@ import {
   workflowLibraryId,
   parseWorkflowLibraryId,
 } from "../src/domain/spec-library-workflow-scanner.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SAMPLE_SPEC = (id: string) => `workflow:
   id: ${id}
@@ -67,7 +68,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(db);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-scanner-"));
     builtinDir = join(tmp, "builtins", "workflow-specs");
     userDir = join(tmp, "user-specs");
@@ -80,7 +81,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
   });
 
   it("returns empty array when workflow_specs table is empty", () => {
-    const entries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: builtinDir });
+    const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
     expect(entries).toEqual([]);
   });
 
@@ -89,7 +90,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     writeFileSync(path, SAMPLE_SPEC("alpha"));
     cache.readThrough(path);
 
-    const entries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: builtinDir });
+    const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
     expect(entries).toHaveLength(1);
     const entry = entries[0]!;
     expect(entry.kind).toBe("workflow");
@@ -107,7 +108,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     writeFileSync(path, SAMPLE_SPEC("user-spec"));
     cache.readThrough(path);
 
-    const entries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: builtinDir });
+    const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
     expect(entries).toHaveLength(1);
     expect(entries[0]!.sourceType).toBe("user_file");
     expect(entries[0]!.isBuiltIn).toBe(false);
@@ -124,7 +125,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     writeFileSync(path, SAMPLE_SPEC("sibling"));
     cache.readThrough(path);
 
-    const entries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: builtinDir });
+    const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
     const entry = entries.find((e) => e.name === "sibling")!;
     expect(entry.sourceType).toBe("user_file");
   });
@@ -134,7 +135,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     writeFileSync(path, SAMPLE_SPEC("user-spec"));
     cache.readThrough(path);
 
-    const entries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: null });
+    const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null });
     expect(entries[0]!.isBuiltIn).toBe(false);
     expect(entries[0]!.sourceType).toBe("user_file");
   });
@@ -143,7 +144,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     const bareDb = createDb();
     migrate(bareDb, [coreSchema]);
     try {
-      const entries = scanWorkflowSpecs({ db: bareDb, workflowBuiltinSpecsDir: builtinDir });
+      const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(bareDb), workflowBuiltinSpecsDir: builtinDir });
       expect(entries).toEqual([]);
     } finally {
       bareDb.close();
@@ -158,7 +159,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
     cache.readThrough(pathB);
     cache.readThrough(pathA);
 
-    const entries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: builtinDir });
+    const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: builtinDir });
     expect(entries.map((e) => e.name)).toEqual(["a-spec", "b-spec"]);
   });
 });
@@ -171,7 +172,7 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(db);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-review-"));
   });
   afterEach(() => {
@@ -185,7 +186,7 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
     cache.readThrough(path);
 
     const review = getWorkflowReview({
-      db,
+      specs: new SqliteWorkflowSpecs(db),
       workflowBuiltinSpecsDir: null,
       name: "topo",
       version: "1",
@@ -206,7 +207,7 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
     cache.readThrough(path);
 
     const review = getWorkflowReview({
-      db,
+      specs: new SqliteWorkflowSpecs(db),
       workflowBuiltinSpecsDir: null,
       name: "entry-terminal",
       version: "1",
@@ -221,7 +222,7 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
 
   it("returns null for an unknown name+version", () => {
     const review = getWorkflowReview({
-      db,
+      specs: new SqliteWorkflowSpecs(db),
       workflowBuiltinSpecsDir: null,
       name: "missing",
       version: "1",
@@ -243,7 +244,7 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(db);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     tmp = mkdtempSync(join(tmpdir(), "wf-c1-"));
   });
   afterEach(() => {
@@ -258,7 +259,7 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
     writeFileSync(p, yaml);
     cache.readThrough(p);
     // builtin YAMLs are `id: <name>` version 1
-    const review = getWorkflowReview({ db, workflowBuiltinSpecsDir: null, name, version: "1" });
+    const review = getWorkflowReview({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null, name, version: "1" });
     expect(review, `builtin ${name} projected`).not.toBeNull();
     return review!;
   }
@@ -288,7 +289,7 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
     const p = join(tmp, "c1-branch.yaml");
     writeFileSync(p, spec);
     cache.readThrough(p);
-    const review = getWorkflowReview({ db, workflowBuiltinSpecsDir: null, name: "c1-branch", version: "1" })!;
+    const review = getWorkflowReview({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null, name: "c1-branch", version: "1" })!;
 
     const build = review.topology.nodes.find((n) => n.stepId === "build")!;
     expect(build.isTerminal).toBe(false); // the false-terminal defect, fixed

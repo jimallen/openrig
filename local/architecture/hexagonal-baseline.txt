@@ -218,7 +218,6 @@ src/domain/slices/slice-indexer.ts node:fs value upstream
 src/domain/snapshot-capture.ts better-sqlite3 type upstream
 src/domain/spec-library-service.ts node:fs type upstream
 src/domain/spec-library-service.ts node:fs value upstream
-src/domain/spec-library-workflow-scanner.ts better-sqlite3 type upstream
 src/domain/spec-library-workflow-scanner.ts node:fs value upstream
 src/domain/startup-orchestrator.ts better-sqlite3 type upstream
 src/domain/startup-proof.ts better-sqlite3 type upstream
@@ -248,7 +247,6 @@ src/domain/workflow-reconciliation.ts better-sqlite3 type upstream
 src/domain/workflow-reconciliation.ts node:fs value upstream
 src/domain/workflow-role-context.ts better-sqlite3 type upstream
 src/domain/workflow-runtime.ts better-sqlite3 type upstream
-src/domain/workflow-spec-cache.ts better-sqlite3 type upstream
 src/domain/workflow-spec-cache.ts node:fs value upstream
 src/domain/workflow-step-trail-log.ts better-sqlite3 type upstream
 src/domain/workflow/slice-workflow-binding.ts better-sqlite3 type upstream

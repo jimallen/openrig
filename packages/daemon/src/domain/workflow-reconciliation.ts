@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { lstatSync } from "node:fs";
 import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest } from "./project-lifecycle-compiler.js";
 import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
-import { WorkflowSpecCache } from "./workflow-spec-cache.js";
+import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import type { WorkflowInstance, WorkflowSpec } from "./workflow-types.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
@@ -38,11 +38,11 @@ const caches = new WeakMap<Database.Database, Map<string, { signature: string; r
 
 /** One derived comparison for CLI/TUI. Unchanged reads stat bound inputs,
  * not recompile every proof/manifest; replacement, deletion and revision invalidate it. */
-export function inspectGraph(db: Database.Database, instanceId: string): GraphReconciliation {
-  return proposal(db, new WorkflowInstanceStore(db).getByIdOrThrow(instanceId)).view;
+export function inspectGraph(db: Database.Database, instanceId: string, specCache: WorkflowSpecCache): GraphReconciliation {
+  return proposal(db, specCache, new WorkflowInstanceStore(db).getByIdOrThrow(instanceId)).view;
 }
 
-function proposal(db: Database.Database, instance: WorkflowInstance, fresh = false): ReturnType<typeof compare> {
+function proposal(db: Database.Database, specCache: WorkflowSpecCache, instance: WorkflowInstance, fresh = false): ReturnType<typeof compare> {
   let cache = caches.get(db);
   if (!cache) { cache = new Map(); caches.set(db, cache); }
   const old = cache.get(instance.instanceId);
@@ -54,14 +54,14 @@ function proposal(db: Database.Database, instance: WorkflowInstance, fresh = fal
       } catch { return [path, "unavailable"]; }
     })]);
   if (!fresh && old?.result.view.status !== "unavailable" && old?.signature === signatureFor(old?.result.compilation?.sources)) return old.result;
-  const result = compare(db, instance);
+  const result = compare(db, specCache, instance);
   cache.set(instance.instanceId, { signature: signatureFor(result.compilation?.sources), result });
   return result;
 }
 
-function compare(db: Database.Database, instance: WorkflowInstance): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
+function compare(db: Database.Database, specCache: WorkflowSpecCache, instance: WorkflowInstance): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
   const binding = instance.lifecycleBinding;
-  const oldSpec = new WorkflowSpecCache(db).getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
+  const oldSpec = specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
   const mode = String((binding?.graphSource as { mode?: string } | undefined)?.mode ?? "unbound");
   const view: GraphReconciliation = {
     status: "unbound", adopted: null, boundDigest: instance.compiledInputDigest, proposedDigest: null,
@@ -194,7 +194,7 @@ export function recoverGraphOperation(db: Database.Database, key: string): { kin
 
 export function reviseGraph(db: Database.Database, bus: EventBus, input: {
   instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string;
-}) {
+}, specCache: WorkflowSpecCache) {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
   if (typeof input.operationKey !== "string" || !input.operationKey.trim() || typeof input.actorSession !== "string" || !input.actorSession.trim() || typeof input.reason !== "string" || !input.reason.trim() || !Number.isSafeInteger(input.expectedVersion) || typeof input.expectedDigest !== "string" || !input.expectedDigest)
     fail("Revision needs the inspected version/digest, stable operation key, actor and decision. Run rig workflow revise <instance>.");
@@ -211,7 +211,7 @@ export function reviseGraph(db: Database.Database, bus: EventBus, input: {
     if (recoverGraphOperation(db, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
     const store = new WorkflowInstanceStore(db), instance = store.getByIdOrThrow(input.instanceId);
     if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
-    const { view, compilation } = proposal(db, instance, true);
+    const { view, compilation } = proposal(db, specCache, instance, true);
     if (view.proposedDigest !== input.expectedDigest) fail("Authored input changed since inspection. Inspect the new proposal before applying it.", { expectedDigest: input.expectedDigest, actualDigest: view.proposedDigest });
     if (!view.compatible || view.adopted || !compilation?.workflowSpec) fail("Revision refused; existing work is preserved.", { reconciliation: view });
     const binding = instance.lifecycleBinding!;
@@ -221,7 +221,7 @@ export function reviseGraph(db: Database.Database, bus: EventBus, input: {
       compiledInputDigest: compilation!.compiledInputDigest, workflowVersion: compilation!.workflowSpec!.version,
       actorSession: input.actorSession, reason: input.reason, at: new Date().toISOString(), sourceOnly: view.status === "source-only",
       preservedFrontier: instance.currentFrontier, changes: view.changes };
-    new WorkflowSpecCache(db).putGenerated(compilation!.workflowSpec!, compilation!.sources.find(s => s.kind === "mission")!.path, compilation!.compiledInputDigest);
+    specCache.putGenerated(compilation!.workflowSpec!, compilation!.sources.find(s => s.kind === "mission")!.path, compilation!.compiledInputDigest);
     store.reviseLifecycle(instance.instanceId, instance.version, compilation!.workflowSpec!.version, compilation!.compiledInputDigest, {
       ...binding, initialInputDigest: binding.initialInputDigest ?? instance.compiledInputDigest,
       sources: compilation!.sources, dependencies: compilation!.dependencies, graphSource: compilation!.graphSource,

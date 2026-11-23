@@ -8,6 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { WorkflowSpecCache, WorkflowSpecError, parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SAMPLE_SPEC = `workflow:
   id: test-three-step
@@ -58,7 +59,7 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(db);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     tmp = mkdtempSync(join(tmpdir(), "wf-spec-"));
   });
   afterEach(() => {

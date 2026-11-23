@@ -47,6 +47,7 @@ import { loadHostRegistry } from "./hosts/hosts-registry-reader.js";
 import type { HostRegistryLookupFn } from "./workflow-validator.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import { WorkflowSpecCache, WorkflowSpecError } from "./workflow-spec-cache.js";
+import type { WorkflowSpecs } from "./workflow-specs.js";
 import { WorkflowStepTrailLog } from "./workflow-step-trail-log.js";
 import {
   type SeatLivenessCheckFn,
@@ -86,6 +87,8 @@ export interface WorkflowRuntimeDeps {
   /** workspaces-o9o.151: reads hosts.yaml and bearer files under the credential rule (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   db: Database.Database;
+  /** The stored workflow specs the spec cache reads and writes (wired in startup.ts over the same connection as `db`). */
+  workflowSpecs: WorkflowSpecs;
   eventBus: EventBus;
   queueRepo: QueueRepository;
   now?: () => Date;
@@ -184,7 +187,11 @@ export class WorkflowRuntime {
     this.watchdogJobsRepo = deps.watchdogJobsRepo;
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
-    this.specCache = new WorkflowSpecCache(this.db, this.now);
+    // The spec store reads workflow_instances (which versions unfinished work pins) beside workflow_specs: it must be this runtime's connection.
+    if (!deps.workflowSpecs.sharesConnectionWith(deps.db)) {
+      throw new Error("WorkflowRuntime: workflowSpecs must read the same database connection as db (the spec cache reads workflow_instances to see which versions unfinished work pins)");
+    }
+    this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.now);
     this.instanceStore = new WorkflowInstanceStore(this.db, this.now);
     this.trailLog = new WorkflowStepTrailLog(this.db);
     this.validator = new WorkflowValidator();
@@ -210,9 +217,9 @@ export class WorkflowRuntime {
     });
   }
 
-  inspectGraph(instanceId: string) { return inspectGraph(this.db, instanceId); }
+  inspectGraph(instanceId: string) { return inspectGraph(this.db, instanceId, this.specCache); }
   recoverOperation(key: string) { return recoverGraphOperation(this.db, key); }
-  reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.db, this.eventBus, input); }
+  reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.db, this.eventBus, input, this.specCache); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
     const compiled = compileProjectLifecycle({ missionPath, operationKey });

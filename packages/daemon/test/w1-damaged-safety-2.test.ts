@@ -57,6 +57,7 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const NOT_JSON = "{not json";
 
@@ -497,7 +498,7 @@ describe("workflow readers", () => {
     const bus = new EventBus(db, new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
     queueRepo = new QueueRepository(db, bus, { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
-    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo });
+    runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "w1-wf-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -579,13 +580,13 @@ describe("workflow readers", () => {
     let tick: number;
     beforeEach(() => {
       tick = 0;
-      cache = new WorkflowSpecCache(db, () => new Date((base + tick + 1) * 1000));
+      cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), () => new Date((base + tick + 1) * 1000));
       folder = mkdtempSync(join(tmpdir(), "w1-specs-"));
       file = join(folder, "flow.yaml");
     });
     afterEach(() => rmSync(folder, { recursive: true, force: true }));
     const write = (content: string) => { writeFileSync(file, content); tick += 10; utimesSync(file, base + tick, base + tick); };
-    const scan = () => scanWorkflowSpecFolder({ db, cache, folder, builtinDir: null });
+    const scan = () => scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null });
     const specRows = () => db.prepare("SELECT spec_id, status FROM workflow_specs").all() as Array<{ spec_id: string; status: string }>;
 
     it("a vanished file whose cached row cannot say which version it holds is left in place and named: it is neither deleted nor retained on a guess", () => {
@@ -628,7 +629,7 @@ describe("workflow readers", () => {
       expect(specRows()).toHaveLength(2);
       db.prepare("UPDATE workflow_specs SET roles_json = ? WHERE spec_id = ?").run(NOT_JSON, row!.spec_id);
 
-      const entries = scanWorkflowSpecs({ db, workflowBuiltinSpecsDir: null });
+      const entries = scanWorkflowSpecs({ specs: new SqliteWorkflowSpecs(db), workflowBuiltinSpecsDir: null });
 
       expect(entries).toHaveLength(2);
       const flagged = entries.filter((entry) => entry.status === "error");

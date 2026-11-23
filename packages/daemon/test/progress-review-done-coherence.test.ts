@@ -84,6 +84,7 @@ import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { extractProofContract } from "../src/domain/review/compose.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 // BASE-COMPAT (the VM-005 §D-bis lesson, honored by construction): every
 // static import above exists at base 704ddb58, so this file LOADS at base and
@@ -131,7 +132,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     // without ever mutating the committed bytes.
     cpSync(FIXTURE_DIR, join(slicesRoot, SLICE), { recursive: true });
     indexer = new SliceIndexer({ slicesRoot, dogfoodEvidenceRoot: null, db });
-    projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(db) });
+    projector = new SliceDetailProjector({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
   });
 
   afterEach(() => {

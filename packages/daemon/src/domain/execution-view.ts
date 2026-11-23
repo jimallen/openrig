@@ -1,6 +1,7 @@
 import { resolveNodeFile } from "./scope/node-file.js";
 import { belongsToProject } from "./workspace/project-catalog.js";
 import { inspectGraph } from "./workflow-reconciliation.js";
+import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import { createProofPolicyRead, readMissionReadiness, readProjectReadiness } from "./proof/judgments.js";
 import { lifecycleObligations, requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { QueueWakeRepository } from "./queue-wake-repository.js";
@@ -53,6 +54,8 @@ export interface ExecutionViewDeps {
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
   db: Database.Database;
+  /** The workflow spec cache the graph reconciliation reads a bound instance's stored spec through (wired in startup.ts). */
+  specCache: WorkflowSpecCache;
   /** The missions root (workspace.slices_root). Null => fs-derived sections floor
    *  to INDETERMINATE; the queue-derived sections still answer. */
   slicesRoot: () => string | null;
@@ -321,7 +324,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(db: Database.Database, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(db: Database.Database, specCache: WorkflowSpecCache, mission: string, project?: string): Array<Record<string, unknown>> {
   if (!hasColumn(db, "workflow_instances", "lifecycle_binding_json")) return [];
   const rows = db.prepare(
     `SELECT wi.*, ws.spec_json
@@ -423,7 +426,7 @@ function readLifecycleExecutions(db: Database.Database, mission: string, project
       sources: Array.isArray(binding["sources"]) ? binding["sources"] : [],
       dependencies: Array.isArray(binding["dependencies"]) ? binding["dependencies"] : [],
       graph_source: binding["graphSource"] ?? null,
-      reconciliation: inspectGraph(db, instanceId),
+      reconciliation: inspectGraph(db, instanceId, specCache),
       boundary_obligations: lifecycleObligations(db, instanceId, binding,
         steps.filter((step) => typeof step["id"] === "string").map((step) => ({ id: String(step["id"]) })), frontier),
       frontier_packets: packets,
@@ -841,7 +844,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const targetRef = arrangement?.state === "valid" && arrangement.integrationRef
     ? arrangement.integrationRef
     : "main";
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, mission, opts?.project);
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.db, deps.specCache, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;

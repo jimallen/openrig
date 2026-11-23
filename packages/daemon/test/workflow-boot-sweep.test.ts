@@ -37,6 +37,7 @@ import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { findArmedKeepaliveJob } from "../src/domain/workflow-keepalive-arming.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SPEC = `workflow:
   id: fr4-sweep
@@ -101,7 +102,7 @@ describe("runWorkflowBootSweep (FR-4)", () => {
     });
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES,
-      db,
+      db, workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
       queueRepo,
       watchdogJobsRepo: watchdogRepo,

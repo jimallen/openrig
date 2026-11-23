@@ -19,6 +19,7 @@ import { SpecLibraryService } from "../src/domain/spec-library-service.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { ActiveLensStore } from "../src/domain/active-lens-store.js";
 import { specLibraryRoutes } from "../src/routes/spec-library.js";
+import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SAMPLE_SPEC = (id: string) => `workflow:
   id: ${id}
@@ -67,7 +68,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(db);
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-routes-"));
     builtinDir = join(tmp, "builtins", "workflow-specs");
     mkdirSync(builtinDir, { recursive: true });
@@ -90,7 +91,7 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
       c.set("specLibraryService" as never, lib);
       c.set("specReviewService" as never, new SpecReviewService());
       c.set("activeLensStore" as never, lensStore);
-      c.set("rigRepo" as never, { db });
+      c.set("workflowSpecs" as never, new SqliteWorkflowSpecs(db));
       c.set("workflowBuiltinSpecsDir" as never, builtinDir);
       await next();
     });
