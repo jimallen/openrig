@@ -7,6 +7,7 @@ import { runGatewayProcess, type GatewayProcessHandle } from "../src/domain/gate
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { encodeGatewayMessage, decodeGatewayMessage, type CapabilityDescriptor, type OutboundDecision } from "../src/domain/gateway/protocol.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { dialConnectorSocket } from "../src/adapters/node-connector-socket.js";
 
 // M1 A4a — the process BRAIN in-process (fast, fine-grained). This does NOT prove liveness
 // (a spawned process's silent-exit is masked by vitest's own event loop — that is proven by
@@ -56,7 +57,7 @@ describe("A4a runGatewayProcess (in-process brain)", () => {
     home = mkdtempSync(join(tmpdir(), "a4a-proc-"));
     const sockPath = join(home, "g.sock");
     const stub = await startStub(sockPath, true);
-    handle = runGatewayProcess({ socketPath: sockPath, home, reconnectMs: 100 });
+    handle = runGatewayProcess({ socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
     await waitFor(() => handle!.connected() && handle!.connection()?.dispatcher.connectorId === "slack-1");
     expect(handle.connected()).toBe(true);
     handle.stop();
@@ -70,7 +71,7 @@ describe("A4a runGatewayProcess (in-process brain)", () => {
 
     // round 1: connector never acks; dispatch d1 -> retained durably.
     const stub1 = await startStub(sockPath, false);
-    handle = runGatewayProcess({ socketPath: sockPath, home, reconnectMs: 100 });
+    handle = runGatewayProcess({ socketPath: sockPath, dial: dialConnectorSocket, home, reconnectMs: 100 });
     await waitFor(() => handle!.connection()?.dispatcher.connectorId === "slack-1");
     const r = handle.connection()!.dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
     expect(r.ok).toBe(true);

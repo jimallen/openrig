@@ -17,10 +17,13 @@
 // on `new Promise(() => {})` (no ref'd handle -> silent exit) — the interval is the anchor.
 
 import { DispatchBuffer } from "./dispatch-buffer.js";
+import type { DialConnector } from "./connector-socket.js";
 import { connectGateway, type GatewayConnection } from "./transport.js";
 
 export interface GatewayProcessOpts {
   socketPath: string;
+  /** How the connector's socket is dialled. */
+  dial: DialConnector;
   home?: string;
   /** Re-dial cadence while disconnected (also the heartbeat/keepalive tick). */
   reconnectMs?: number;
@@ -50,6 +53,7 @@ export function runGatewayProcess(opts: GatewayProcessOpts): GatewayProcessHandl
     connected = true; // optimistic: onClose flips it back if the dial fails/drops
     conn = connectGateway({
       socketPath: opts.socketPath,
+      dial: opts.dial,
       buffer,
       onError: opts.onError,
       onProtocolError: opts.onProtocolError,

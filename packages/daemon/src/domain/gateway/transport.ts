@@ -19,7 +19,7 @@
 // NOTE (sun_path ~104-byte cap): the caller MUST pass a socketPath in a SHORT runtime dir,
 // never a deep scratchpad path.
 
-import { createConnection, type Socket } from "node:net";
+import type { DialConnector } from "./connector-socket.js";
 import type { DispatchBuffer } from "./dispatch-buffer.js";
 import { GatewayDispatcher } from "./dispatcher.js";
 import { decodeGatewayMessage, encodeGatewayMessage } from "./protocol.js";
@@ -31,6 +31,8 @@ export interface GatewayConnection {
 
 export interface ConnectOpts {
   socketPath: string;
+  /** How the connector's socket is dialled (the node adapter in production). */
+  dial: DialConnector;
   buffer: DispatchBuffer;
   /** LOUD surface for a refused/malformed frame (never a silent drop). */
   onProtocolError?: (error: string) => void;
@@ -47,19 +49,18 @@ export interface ConnectOpts {
  *  handshake the dispatcher becomes ready and replays any un-Acked decisions (reconnect no-loss);
  *  Ack frames drain the buffer. Returns the dispatcher so the daemon can dispatch decisions. */
 export function connectGateway(opts: ConnectOpts): GatewayConnection {
-  const socket: Socket = createConnection(opts.socketPath);
+  const socket = opts.dial(opts.socketPath);
   const dispatcher = new GatewayDispatcher({
     buffer: opts.buffer,
-    send: (decision) => socket.write(encodeGatewayMessage(decision)),
+    send: (decision) => { socket.write(encodeGatewayMessage(decision)); },
     newDecisionId: opts.newDecisionId,
   });
 
   let acc = "";
-  socket.setEncoding("utf8");
   // Always-attached error handler: a down/dropped connector must not throw uncaught.
-  socket.on("error", (err: Error) => opts.onError?.(err));
-  socket.on("close", () => opts.onClose?.());
-  socket.on("data", (chunk: string) => {
+  socket.onError((err: Error) => opts.onError?.(err));
+  socket.onClose(() => opts.onClose?.());
+  socket.onText((chunk: string) => {
     acc += chunk;
     let nl: number;
     while ((nl = acc.indexOf("\n")) >= 0) {
@@ -95,6 +96,6 @@ export function connectGateway(opts: ConnectOpts): GatewayConnection {
 
   return {
     dispatcher,
-    close: () => { try { socket.end(); socket.destroy(); } catch { /* best-effort */ } },
+    close: () => { socket.close(); },
   };
 }

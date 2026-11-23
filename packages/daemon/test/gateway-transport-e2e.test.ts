@@ -12,6 +12,7 @@ import {
   type OutboundDecision,
 } from "../src/domain/gateway/protocol.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { dialConnectorSocket } from "../src/adapters/node-connector-socket.js";
 
 // M1 A4a — proof-9 over a REAL unix socket (not an in-memory sink): the gateway out-dials a
 // stub connector, exchanges newline-framed JSON, and we prove:
@@ -101,7 +102,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     setup();
     const stub = await startStub(sockPath, { ackAll: true });
     const buf = new DispatchBuffer(home);
-    const conn = connectGateway({ socketPath: sockPath, buffer: buf });
+    const conn = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf });
     cleanup.push(() => conn.close());
     await waitFor(() => conn.dispatcher.connectorId === "slack-1"); // handshake landed
 
@@ -118,7 +119,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     setup();
     const stub = await startStub(sockPath, { ackAll: true });
     const buf = new DispatchBuffer(home);
-    const conn = connectGateway({ socketPath: sockPath, buffer: buf, newDecisionId: () => "d1" });
+    const conn = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1" });
     cleanup.push(() => conn.close());
     await waitFor(() => conn.dispatcher.connectorId === "slack-1");
 
@@ -137,7 +138,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // round 1: connector receives but the ack path is DOWN (never acks).
     const stub1 = await startStub(sockPath, { ackAll: false });
     const buf = new DispatchBuffer(home);
-    const conn1 = connectGateway({ socketPath: sockPath, buffer: buf, newDecisionId: () => "d1" });
+    const conn1 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1" });
     await waitFor(() => conn1.dispatcher.connectorId === "slack-1");
     conn1.dispatcher.dispatch("post_message", "mike#slack-1", { text: "hi" });
     await waitFor(() => stub1.received.length === 1);
@@ -149,7 +150,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // On the handshake the transport replays pending -> connector re-receives d1 (byte-identical)
     // -> acks -> drain. No loss across the outage.
     const stub2 = await startStub(sockPath, { ackAll: true });
-    const conn2 = connectGateway({ socketPath: sockPath, buffer: new DispatchBuffer(home) });
+    const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home) });
     cleanup.push(() => conn2.close());
     await waitFor(() => stub2.received.some((x) => x.decisionId === "d1")); // replayed on reconnect
     await waitFor(() => buf.pending().length === 0); // acked + drained
@@ -166,7 +167,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     const stub1 = await startStub(sockPath, { ackAll: true, failClass: "http-500" });
     const buf = new DispatchBuffer(home);
     const conn1 = connectGateway({
-      socketPath: sockPath, buffer: buf, newDecisionId: () => "d1",
+      socketPath: sockPath, dial: dialConnectorSocket, buffer: buf, newDecisionId: () => "d1",
       onError: (e) => { failErr = e.message; },
     });
     cleanup.push(() => conn1.close());
@@ -184,7 +185,7 @@ describe("A4a gateway transport e2e (real unix socket)", () => {
     // round 2: the connector recovers (acks ok:true). Reconnect replays the retained d1 -> delivered
     // -> drained. End-to-end: a failed delivery is never lost.
     const stub2 = await startStub(sockPath, { ackAll: true });
-    const conn2 = connectGateway({ socketPath: sockPath, buffer: new DispatchBuffer(home) });
+    const conn2 = connectGateway({ socketPath: sockPath, dial: dialConnectorSocket, buffer: new DispatchBuffer(home) });
     cleanup.push(() => conn2.close());
     await waitFor(() => stub2.received.some((x) => x.decisionId === "d1")); // replayed after the failure
     await waitFor(() => buf.pending().length === 0); // finally delivered + drained

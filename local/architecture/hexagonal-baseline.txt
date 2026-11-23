@@ -78,8 +78,6 @@ src/domain/gateway/slack/slack-delivery.ts node:fs value upstream
 src/domain/gateway/slack/slack-subsystem.ts node:fs value upstream
 src/domain/gateway/slack/state-store.ts node:fs value upstream
 src/domain/gateway/slack/thread-seat-map.ts better-sqlite3 type upstream
-src/domain/gateway/spawn-gateway.ts node:child_process value upstream
-src/domain/gateway/transport.ts node:net value upstream
 src/domain/generated-file-hygiene.ts node:child_process value upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
 src/domain/health-checkpoints.ts node:fs value upstream

@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { createServer, type Server, type Socket } from "node:net";
-import { spawnGatewayProcess } from "../src/domain/gateway/spawn-gateway.js";
+import { spawnGatewayProcess } from "../src/adapters/spawn-gateway.js";
 import { encodeGatewayMessage, type CapabilityDescriptor } from "../src/domain/gateway/protocol.js";
 import { mkdtempSync, rmSync, existsSync, unlinkSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -26,7 +26,7 @@ const CAP: CapabilityDescriptor = {
 };
 
 // dist entry, resolved relative to this test file: <pkg>/test/.. -> <pkg>/dist/...
-const DIST_ENTRY = fileURLToPath(new URL("../dist/domain/gateway/gateway-process-main.js", import.meta.url));
+const DIST_ENTRY = fileURLToPath(new URL("../dist/adapters/gateway-process-main.js", import.meta.url));
 
 interface Stub { server: Server; connections: number; sockets: Socket[]; }
 function startStub(path: string): Promise<Stub> {

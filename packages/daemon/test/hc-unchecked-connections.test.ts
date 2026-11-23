@@ -48,8 +48,7 @@ const CLASSIFIED: Record<string, Classified> = {
   "adapters/hc-core-watch.ts:HcCoreWatch.connectOnce": { why: "where openStream's and probeCore's hellos are judged: verifyHello against the pin, then pinFromHello", propagates: false },
   "adapters/native-inbox-os.ts:writeSocketLines": { why: "not the hc core: the native inbox socket (lines out, nothing read back); its path comes from its caller", propagates: true },
   "startup.ts:createDaemon": { why: "writeSocketLines' only caller: the path is the native inbox's own socket, not the hc core's", propagates: false },
-  "domain/gateway/transport.ts:connectGateway": { why: "not the hc core: the Slack connector's socket; its path comes from its caller", propagates: true },
-  "domain/gateway/gateway-process.ts:dial": { why: "connectGateway's only caller: the path is the Slack connector's socket", propagates: false },
+  "adapters/node-connector-socket.ts:dialConnectorSocket": { why: "not the hc core: the Slack connector's socket; its path comes from its caller (the gateway domain reaches it through the DialConnector port)", propagates: true },
   "routes/hosts.ts:probeHost": { why: "not the hc core: a TCP reachability probe to a registered remote host's host and port", propagates: false },
   "domain/skill-mirror-drift.ts:checkMirrorDriftSafe": { why: "a computed import() of the skill-mirror check script by its file URL: loads a module, opens no connection", propagates: false },
 };
