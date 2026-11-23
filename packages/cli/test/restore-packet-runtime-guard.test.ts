@@ -45,7 +45,10 @@ describe("restore-packet write: the runtime guard is the native-runtime set", ()
     }
     return { target, stderr: errors.join("\n"), exitCode };
   }
-  const targetRuntimeOf = (target: string): unknown => JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf8")).target_runtime;
+  const targetRuntimeOf = (target: string): unknown => {
+    const summary: unknown = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf8"));
+    return typeof summary === "object" && summary !== null && "target_runtime" in summary ? summary.target_runtime : undefined;
+  };
 
   it("--target-runtime accepts codex and claude-code as given; the vendor spelling 'claude' falls back to claude-code", async () => {
     expect(targetRuntimeOf((await write(["--target-runtime", "codex", "--source-runtime", "claude-code"])).target)).toBe("codex");
