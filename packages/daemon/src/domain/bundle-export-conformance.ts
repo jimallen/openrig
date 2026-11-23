@@ -46,18 +46,6 @@ export function assessSpecLiveDrift(rawParsed: unknown, live: LiveRigTopology | 
 }
 
 /**
- * The same assessment for a REPORTING caller (a banner): it never throws. A banner must never be the reason an export fails, so a failed
- * read is a missing banner here. Enforcement does not share this contract: it calls `assessSpecLiveDrift` and fails closed.
- */
-export function reportSpecLiveDrift(rawParsed: unknown, live: LiveRigTopology | undefined): ConformanceResult | null {
-  try {
-    return assessSpecLiveDrift(rawParsed, live);
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Does this spec describe a different rig than the one on record, in EITHER direction?
  *
  * Direction is not the test; disagreement is. `nodes` is the rig's PERSISTED topology, not a list of running sessions: a restore that

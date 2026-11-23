@@ -13,7 +13,7 @@ import { computeIntegrity, writeIntegrity, verifyIntegrity, type IntegrityFsOps 
 import { pack, unpack, verifyArchiveDigest, collectUnsafeArchiveEntries, unsafeArchiveEntryReason } from "../domain/bundle-archive.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
-import { assessSpecLiveDrift, decideBundleExport, reportSpecLiveDrift } from "../domain/bundle-export-conformance.js";
+import { assessSpecLiveDrift, decideBundleExport } from "../domain/bundle-export-conformance.js";
 import { SqliteLiveRigTopology } from "../adapters/sqlite-live-rig-topology.js";
 import { LegacyRigSpecCodec } from "../domain/rigspec-codec.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
@@ -248,24 +248,6 @@ function realFsOps(): FsOps {
       return r;
     },
   };
-}
-
-/**
- * Build B — compare the spec about to be exported against the RUNNING rig of the same name.
- *
- * The assembler copies the spec text VERBATIM into the bundle and never reads the live DB, so a rig
- * expanded at runtime (nothing writes the spec back) exports as the smaller, stale topology in
- * complete silence. This says the delta out loud.
- *
- * Returns null — and the caller then says nothing at all — when there is genuinely nothing to
- * report: no repo, a spec whose rig is not running (authoring a NEW rig is not drift), or agreement.
- * Reporting only: never mutates, never blocks, never throws into the export path.
- */
-export function describeSpecLiveDrift(rawParsed: unknown, rigRepo: RigRepository | undefined): string | null {
-  // REPORTING contract, deliberately different from the enforcement one below: a banner must never be the reason an export fails
-  // (the domain's `reportSpecLiveDrift` never throws). Enforcement cannot afford this and does not share it.
-  const result = reportSpecLiveDrift(rawParsed, rigRepo ? new SqliteLiveRigTopology(rigRepo) : undefined);
-  return result ? bundleExportWarning(result) : null;
 }
 
 /** The refusal an operator can act on: what disagrees, and the way through. */

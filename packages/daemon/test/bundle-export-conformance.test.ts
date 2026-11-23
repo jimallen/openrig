@@ -11,7 +11,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteLiveRigTopology } from "../src/adapters/sqlite-live-rig-topology.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import {
-  assessSpecLiveDrift, decideBundleExport, reportSpecLiveDrift, specDivergesFromLive, type LiveRigTopology,
+  assessSpecLiveDrift, decideBundleExport, specDivergesFromLive, type LiveRigTopology,
 } from "../src/domain/bundle-export-conformance.js";
 import type { ConformanceResult } from "../src/domain/spec-live-conformance.js";
 
@@ -70,15 +70,6 @@ describe("assessSpecLiveDrift: what there is to compare", () => {
   it("a failed read PROPAGATES: enforcement fails closed, never 'no drift'", () => {
     const boom = new Error("database is locked");
     expect(() => assessSpecLiveDrift(POD_SPEC, fakeLive({ r: boom }))).toThrow(boom);
-  });
-});
-
-describe("reportSpecLiveDrift: the reporting contract never throws", () => {
-  it("answers as assessSpecLiveDrift does, and a failed read is a missing report, not an error", () => {
-    expect(reportSpecLiveDrift(POD_SPEC, fakeLive({ r: ["orch.lead"] }))?.conforms).toBe(false);
-    expect(() => reportSpecLiveDrift(POD_SPEC, fakeLive({ r: new Error("boom") }))).not.toThrow();
-    expect(reportSpecLiveDrift(POD_SPEC, fakeLive({ r: new Error("boom") }))).toBeNull();
-    expect(reportSpecLiveDrift(POD_SPEC, undefined)).toBeNull();
   });
 });
 
