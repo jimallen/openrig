@@ -175,6 +175,16 @@ describe("OF-102 rig spec-source route", () => {
     expect(events()).toHaveLength(1);
   });
 
+  it("subscribers are told of the committed change, once, and not of a repeat that changed nothing", async () => {
+    const told: Array<{ type: string }> = [];
+    const unsubscribe = eventBus.subscribe((event) => { told.push(event); });
+    const a = write("a/rig.yaml", GOOD);
+    await set({ path: a, operator: "jim@ops" });
+    await set({ path: a, operator: "jim@ops" });
+    unsubscribe();
+    expect(told.map((event) => event.type)).toEqual(["rig.spec_source_changed"]);
+  });
+
   it("the operator is the transport session when there is one, else the named operator", async () => {
     const a = write("a/rig.yaml", GOOD);
     await set({ path: a, operator: "claimed@ops" }, rigId, { authorization: `Bearer ${OPERATOR_TOKEN}`, "x-openrig-session": "dev-impl@team" });
