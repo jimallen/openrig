@@ -21,6 +21,7 @@ import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history
 import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_repo.js";
 import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity_provenance.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { InboxHandler } from "../src/domain/inbox-handler.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
@@ -62,7 +63,7 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     writer = createDb(file, { observeBusy: true });
     // The lock below is held for the whole request, so any wait is "past the timeout"; a short one only keeps the run fast.
     writer.pragma("busy_timeout = 100");
-    const bus = new EventBus(writer);
+    const bus = new EventBus(writer, new SqliteRigEventLog(writer));
     const repo = new QueueRepository(writer, bus);
     const inbox = new InboxHandler(writer, bus, repo);
     app = new Hono<{ Variables: RouteDeps }>();
