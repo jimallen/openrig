@@ -313,21 +313,21 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
   //        nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl, askInModal, codeMode)
   it("restore sets the variable", async () => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(tmux.sendText.mock.calls[0]![1]).toBe(`OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} ${CM} claude ${FLOOR} --resume 'tok-1'`);
   });
 
   it("restore pre-answers the picker for a code_mode seat (a session started without Code Mode, resumed with it, shows the picker too)", async () => {
     const tmux = mockTmux();
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(tmux, { prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1, prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(prepared).toEqual([{ nodeId: "node-7", cwd: "/repo", permissionMode: undefined }]);
   });
 
   it("restore: a pre-answer that throws is logged and the restore still goes ahead", async () => {
     const tmux = mockTmux();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await new ClaudeResumeAdapter(tmux, { prepareCodeMode: () => { throw new Error("state unreadable"); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
+    const result = await new ClaudeResumeAdapter(tmux, { settleMs: 1, prepareCodeMode: () => { throw new Error("state unreadable"); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("state unreadable"));
     error.mockRestore();
     expect(tmux.sendText.mock.calls[0]![1]).toContain(CM);
@@ -335,7 +335,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
   });
 
   it("restore: the pre-answer's warnings reach the restore result (a kept answer is visible, not only logged)", async () => {
-    const result = await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: () => ["code_mode: kept codeModeCaveatsAcceptedV1=false in /seat-home/.claude.json"] })
+    const result = await new ClaudeResumeAdapter(mockTmux(), { settleMs: 1, prepareCodeMode: () => ["code_mode: kept codeModeCaveatsAcceptedV1=false in /seat-home/.claude.json"] })
       .resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(result.ok).toBe(true);
     expect(result.ok ? result.warnings ?? [] : []).toContain("code_mode: kept codeModeCaveatsAcceptedV1=false in /seat-home/.claude.json");
@@ -343,13 +343,13 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
 
   it.each([[undefined], [false]])("codeMode=%s -> restore never pre-answers (control)", async (flag) => {
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, flag);
+    await new ClaudeResumeAdapter(mockTmux(), { settleMs: 1, prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, flag);
     expect(prepared).toEqual([]);
   });
 
   it.each([[undefined], [false]])("codeMode=%s -> restore command byte-identical to today", async (flag) => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flag);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flag);
     expect(tmux.sendText.mock.calls[0]![1]).toBe(`OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} claude ${FLOOR} --resume 'tok-1'`);
   });
 });

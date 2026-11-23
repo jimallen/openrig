@@ -91,8 +91,8 @@ describe("managed Claude full down/up", () => {
       } });
       const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
       const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-        checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux),
-        codexResume: new CodexResumeAdapter(tmux), listProcesses });
+        checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }),
+        codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }), listProcesses });
       const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
       expect(up.ok).toBe(true);
       if (!up.ok) throw new Error(up.message);
@@ -201,8 +201,8 @@ describe("pod-aware Claude resume failure outcomes", () => {
       fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux),
-      codexResume: new CodexResumeAdapter(tmux), listProcesses });
+      checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }),
+      codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }), listProcesses });
     vi.mocked(tmux.killSession).mockClear();
     const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
     expect(up.ok).toBe(true);

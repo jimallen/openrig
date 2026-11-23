@@ -93,8 +93,8 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
       fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} } });
     const nodeLauncher = new NodeLauncher({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
     const restore = new RestoreOrchestrator({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux),
-      codexResume: new CodexResumeAdapter(tmux), listProcesses });
+      checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }),
+      codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }), listProcesses });
     const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
     if (!up.ok) throw new Error(up.message);
     expect(up.result.nodes[0]).toMatchObject({ status: "resumed" });

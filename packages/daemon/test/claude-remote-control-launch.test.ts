@@ -130,7 +130,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): remote_control is appli
   //        nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl)
   it("restore emits --remote-control <tmux session name> before --resume", async () => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect((tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(
       `OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} claude ${FLOOR} '--remote-control=${SEAT}' --resume 'tok-1'`,
     );
@@ -138,7 +138,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): remote_control is appli
 
   it("restore: a session name that starts with `-` stays inside the one `--remote-control=<name>` token", async () => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(mintSessionName("-seat"), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName("-seat"), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
     const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]![1] as string;
     expect(cmd).toContain(" '--remote-control=-seat' ");
     expect(cmd).not.toMatch(/--remote-control\s/);
@@ -146,7 +146,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): remote_control is appli
 
   it("restore keeps model and effort ahead of it", async () => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, "opus", undefined, undefined, "high", undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, "opus", undefined, undefined, "high", undefined, undefined, undefined, true);
     expect((tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(
       `OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} claude ${FLOOR} --model 'opus' --effort 'high' '--remote-control=${SEAT}' --resume 'tok-1'`,
     );
@@ -154,7 +154,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): remote_control is appli
 
   it.each([[undefined], [false]])("remoteControl=%s -> restore command byte-identical to today", async (flag) => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flag);
+    await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flag);
     expect((tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]![1]).toBe(
       `OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} claude ${FLOOR} --resume 'tok-1'`,
     );
@@ -162,7 +162,7 @@ describe("ClaudeResumeAdapter.resume (the restore path): remote_control is appli
 
   it("an empty tmux session name refuses the restore launch rather than dropping the flag", async () => {
     const tmux = mockTmux();
-    const result = await new ClaudeResumeAdapter(tmux).resume(mintSessionName(" "), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
+    const result = await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName(" "), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(result.ok).toBe(false);
     expect(tmux.sendText).not.toHaveBeenCalled();
   });

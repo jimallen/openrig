@@ -105,7 +105,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
   });
   it.each(["claude", "codex"] as const)("legacy %s resume uses the same correction", async runtime => {
     const f = fixture(); await f.serve();
-    const adapter = runtime === "claude" ? new ClaudeResumeAdapter(f.tmux, { seatLaunchEnvironment: f.launch }) : new CodexResumeAdapter(f.tmux, { seatLaunchEnvironment: f.launch, launchPath: f.env.PATH });
+    const adapter = runtime === "claude" ? new ClaudeResumeAdapter(f.tmux, { settleMs: 1, seatLaunchEnvironment: f.launch }) : new CodexResumeAdapter(f.tmux, { settleMs: 1, seatLaunchEnvironment: f.launch, launchPath: f.env.PATH });
     vi.spyOn(adapter as any, "verifyResume").mockResolvedValue({ ok: true });
     expect((await adapter.resume(mintSessionName("seat@rig"), runtime === "claude" ? "claude_id" : "codex_id", "native-id", f.binding.cwd)).ok).toBe(true);
     await f.execute(f.commands[0]!);

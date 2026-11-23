@@ -2,7 +2,7 @@
 // joined by a fetch that calls the far app in process, so every far answer is the route's own. The far seat's gate and hop are stubs: the real
 // pair of daemons is in cross-host-messages.real.test.ts.
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
@@ -545,11 +545,16 @@ describe("the sender's daemon", () => {
   it("a caller's long wait is cut to the route's own limit, so a far daemon that is down never holds the request", async () => {
     await sendFar({ deliveryId: "warm", waitMs: 2000 });
     farDown = true;
-    const started = Date.now();
+    // workspaces-oa25: the route's limit (8 s) is pinned by what the route ASKS the pump to wait, not by waiting it out in real time (8 s of wall
+    // clock that a loaded host stretches past the test's timeout, and an elapsed assertion that a loaded host fails). The pump then waits a
+    // short time for real, so the far-daemon-down answer is still the pump's own.
+    const asked: number[] = [];
+    const real = near.pump.awaitReceived.bind(near.pump);
+    vi.spyOn(near.pump, "awaitReceived").mockImplementation((id, waitMs) => { asked.push(waitMs); return real(id, 50); });
     expect(await (await sendFar({ deliveryId: "m16", waitMs: 600_000 })).json()).toMatchObject({ outcome: "accepted" });
-    expect(Date.now() - started).toBeLessThan(10_000);
+    expect(asked, "a caller's 600 000 ms wait is cut to the route's own 8 000 ms").toEqual([8_000]);
     near.pump.stop();
-  }, 20_000);
+  });
 
   it("answers far_legacy with the local pump off", async () => {
     const off = side({ gated: false, pumpOff: true, far: daemons(bridge(() => farSide.app)) });

@@ -244,7 +244,7 @@ describe("S03 bound launch across existing paths", () => {
   it.each(["fresh", "resume", "fork", "legacy"])("uses the same context and quotes every argument on %s", async kind => {
     const f = fixture();
     vi.spyOn(f.adapter as any, "verifyResumeLaunch").mockResolvedValue({ ok: true });
-    const resume = new ClaudeResumeAdapter(f.tmux, { claudeManagedLaunch: f.managed });
+    const resume = new ClaudeResumeAdapter(f.tmux, { settleMs: 1, claudeManagedLaunch: f.managed });
     vi.spyOn(resume as any, "verifyResume").mockResolvedValue({ ok: true });
     const token = "history's id; literal";
     const result = kind === "legacy" ? await resume.resume(mintSessionName("seat"), "claude_id", token, f.cwd, "floor", f.binding.model, "auto", mintNodeId("node"))
@@ -266,7 +266,7 @@ describe("S03 bound launch across existing paths", () => {
   const rcLaunch = async (kind: string, remoteControl: boolean | undefined) => {
     const f = fixture();
     vi.spyOn(f.adapter as any, "verifyResumeLaunch").mockResolvedValue({ ok: true });
-    const resume = new ClaudeResumeAdapter(f.tmux, { claudeManagedLaunch: f.managed });
+    const resume = new ClaudeResumeAdapter(f.tmux, { settleMs: 1, claudeManagedLaunch: f.managed });
     vi.spyOn(resume as any, "verifyResume").mockResolvedValue({ ok: true });
     const token = "history-id";
     const result = kind === "legacy"

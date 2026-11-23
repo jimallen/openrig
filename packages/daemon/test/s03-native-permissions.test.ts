@@ -211,7 +211,7 @@ describe("S03 selected arguments and unchanged defaults", () => {
     expect(t.send.mock.calls[0]?.[1]).toContain("codex -s danger-full-access -a never");
   });
   it("Codex legacy resume uses the same explicit selection", async () => {
-    const t = refusedTransport(); await new CodexResumeAdapter(t.tmux).resume(mintSessionName("seat"), "codex_id", "original", "/inert", null, "full_bypass");
+    const t = refusedTransport(); await new CodexResumeAdapter(t.tmux, { settleMs: 1 }).resume(mintSessionName("seat"), "codex_id", "original", "/inert", null, "full_bypass");
     expect(t.send.mock.calls[0]?.[1]).toContain("codex -s danger-full-access -a never '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' resume");
   });
   it("does not widen unset, floor, named-profile or environment-only behavior", () => {
@@ -234,11 +234,11 @@ describe("S03 selected arguments and unchanged defaults", () => {
     const adapter = new ClaudeCodeAdapter({ tmux: t.tmux, fsOps, claudeManagedLaunch: fakeManaged(modes) });
     expect(await adapter.launchHarness({ ...binding(), permissionMode: "auto" }, { name: mintSessionName("seat") })).toMatchObject({ ok: false });
     expect(t.send).not.toHaveBeenCalled();
-    expect(await new ClaudeResumeAdapter(t.tmux, { claudeManagedLaunch: fakeManaged(modes) }).resume(mintSessionName("seat"), "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"))).toMatchObject({ ok: false, code: "permission_selection_refused" });
+    expect(await new ClaudeResumeAdapter(t.tmux, { settleMs: 1, claudeManagedLaunch: fakeManaged(modes) }).resume(mintSessionName("seat"), "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"))).toMatchObject({ ok: false, code: "permission_selection_refused" });
     expect(t.send).not.toHaveBeenCalled();
   });
   it("Claude legacy resume carries the supported explicit mode", async () => {
-    const t = refusedTransport(); await new ClaudeResumeAdapter(t.tmux, { claudeManagedLaunch: fakeManaged(["auto"]) }).resume(mintSessionName("seat"), "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"));
+    const t = refusedTransport(); await new ClaudeResumeAdapter(t.tmux, { settleMs: 1, claudeManagedLaunch: fakeManaged(["auto"]) }).resume(mintSessionName("seat"), "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"));
     expect(t.send.mock.calls[0]?.[1]).toContain(`--permission-mode auto ${GUARD_ARGV.join(" ")} --resume`); // OF-250
     expect(observeClaudePermission("--permission-mode auto")).toMatchObject({ value: "auto" });
   });
