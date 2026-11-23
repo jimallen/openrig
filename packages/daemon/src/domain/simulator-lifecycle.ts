@@ -31,7 +31,6 @@
 // `realSimctlAllowed`): a service built any other way (createDaemon in a test child, a scenario daemon with a private
 // OPENRIG_HOME, an in-process harness) has no exec, runs nothing, and starts no timer.
 
-import { execFile } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join as joinPath, resolve as resolvePath } from "node:path";
 import type Database from "better-sqlite3";
@@ -131,24 +130,15 @@ export function realSimctlAllowed(input: { env: Record<string, string | undefine
   return resolvePath(input.openrigHome) === resolvePath(joinPath(input.userHome, ".openrig"));
 }
 
-/** The one place the real simctl is switched on: the production entrypoint asked for it AND this process may. Returns whether it did. */
+/** The one place the real simctl is switched on: the production entrypoint asked for it AND this process may. Returns whether it did. `exec` is the real `xcrun simctl` (the node adapter). */
 export function enableRealSimctlIfAllowed(
-  service: { enableRealSimctl(): void } | undefined,
+  service: { enableRealSimctl(exec: SimctlExec): void } | undefined,
   input: { requested: boolean | undefined; env: Record<string, string | undefined>; userHome: string; openrigHome: string },
+  exec: SimctlExec,
 ): boolean {
   if (!service || input.requested !== true || !realSimctlAllowed(input)) return false;
-  service.enableRealSimctl();
+  service.enableRealSimctl(exec);
   return true;
-}
-
-export function realSimctlExec(args: string[]): Promise<string> {
-  const timeout = args[0] === "erase" ? 120_000 : 20_000;
-  return new Promise((resolve, reject) => {
-    execFile("xcrun", ["simctl", ...args], { timeout, maxBuffer: 32 * 1024 * 1024 }, (err, stdout) => {
-      if (err) reject(err);
-      else resolve(String(stdout));
-    });
-  });
 }
 
 export function parseSimctlDevices(stdout: string): SimulatorDevice[] {
@@ -257,9 +247,9 @@ export class SimulatorLifecycle {
     return c.unreadable === null ? [...c.udids].sort() : null;
   }
 
-  /** Turns the real `xcrun simctl` on. Called by the real launch path only, and only when `realSimctlAllowed`. */
-  enableRealSimctl(): void {
-    this.simctl = realSimctlExec;
+  /** Turns the real `xcrun simctl` on, with the executor the caller hands it. Called by the real launch path only, and only when `realSimctlAllowed`. */
+  enableRealSimctl(exec: SimctlExec): void {
+    this.simctl = exec;
   }
 
   get enabled(): boolean {

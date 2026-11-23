@@ -7,6 +7,7 @@ import { serve, type ServerType } from "@hono/node-server";
 import os from "node:os";
 import path from "node:path";
 import { enableRealSimctlIfAllowed } from "./domain/simulator-lifecycle.js";
+import { nodeSimctlExec } from "./adapters/node-simctl.js";
 import { pathToFileURL } from "node:url";
 import { closeHttpServer, createDaemonShutdown, DAEMON_SHUTDOWN_RECEIPT, trackHttpServerResponses } from "./daemon-shutdown.js";
 import { readOpenRigEnv, OPENRIG_HOME } from "./openrig-compat.js";
@@ -352,7 +353,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
   // imported startServer all keep the service disabled: it runs no simctl and starts no timer. See simulator-lifecycle.ts.
   enableRealSimctlIfAllowed(deps.simulatorLifecycle, {
     requested: opts?.realSimctl, env: process.env, userHome: os.userInfo().homedir, openrigHome: OPENRIG_HOME,
-  });
+  }, nodeSimctlExec);
 
   // Multi-bind via N serve() instances sharing the same Hono app.
   // Hono's serve() targets a single host:port; for multi-bind we spawn

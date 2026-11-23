@@ -218,7 +218,6 @@ src/domain/session-transport.ts better-sqlite3 type upstream
 src/domain/shadow-capture.ts better-sqlite3 type upstream
 src/domain/shadow-capture.ts node:fs/promises value upstream
 src/domain/simulator-lifecycle.ts better-sqlite3 type fork
-src/domain/simulator-lifecycle.ts node:child_process value fork
 src/domain/simulator-lifecycle.ts node:fs value fork
 src/domain/skill-audit.ts node:fs value upstream
 src/domain/skill-discovery.ts node:fs value upstream

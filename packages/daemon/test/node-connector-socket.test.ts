@@ -18,7 +18,7 @@ beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), "ncs-")); });
 afterEach(async () => {
   await new Promise<void>((resolve) => { if (server) server.close(() => resolve()); else resolve(); });
   server = undefined;
-  for (const name of fs.readdirSync(dir)) fs.rmSync(path.join(dir, name), { force: true });
+  for (const name of fs.readdirSync(dir)) fs.unlinkSync(path.join(dir, name));
   fs.rmdirSync(dir);
 });
 

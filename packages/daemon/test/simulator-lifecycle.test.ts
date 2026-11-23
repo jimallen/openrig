@@ -15,6 +15,7 @@ import {
 } from "../src/domain/simulator-lifecycle.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { nodeSimctlExec } from "../src/adapters/node-simctl.js";
 
 const GB = BYTES_PER_GB;
 
@@ -88,8 +89,10 @@ describe("OF-208 real simctl is fail-closed", () => {
     const on = vi.fn();
     const svc = { enableRealSimctl: on };
     const base = { requested: true as boolean | undefined, env: {} as Record<string, string | undefined>, userHome: home, openrigHome: `${home}/.openrig` };
-    expect(enableRealSimctlIfAllowed(svc, base)).toBe(true);
+    const exec: SimctlExec = () => Promise.resolve("");
+    expect(enableRealSimctlIfAllowed(svc, base, exec)).toBe(true);
     expect(on).toHaveBeenCalledTimes(1);
+    expect(on).toHaveBeenCalledWith(exec);
     for (const refused of [
       { ...base, requested: undefined }, // an imported startServer
       { ...base, requested: false },
@@ -97,9 +100,9 @@ describe("OF-208 real simctl is fail-closed", () => {
       { ...base, env: { VITEST: "true" } },
       { ...base, env: { NODE_ENV: "test" } },
     ]) {
-      expect(enableRealSimctlIfAllowed(svc, refused)).toBe(false);
+      expect(enableRealSimctlIfAllowed(svc, refused, exec)).toBe(false);
     }
-    expect(enableRealSimctlIfAllowed(undefined, base)).toBe(false);
+    expect(enableRealSimctlIfAllowed(undefined, base, exec)).toBe(false);
     expect(on).toHaveBeenCalledTimes(1);
   });
 
@@ -134,7 +137,7 @@ describe("OF-208 real simctl is fail-closed", () => {
     process.env["PATH"] = `${stub.dir}:/usr/bin:/bin`;
     try {
       const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
-      sim.enableRealSimctl();
+      sim.enableRealSimctl(nodeSimctlExec);
       expect(sim.enabled).toBe(true);
       expect((await sim.sweepOverCap()).status).toBe("ok");
       expect(stub.calls()).toEqual(["simctl list devices -j"]);
