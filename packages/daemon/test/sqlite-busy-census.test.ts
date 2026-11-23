@@ -20,7 +20,10 @@ const sources = walk(SRC).map((file) => ({ rel: rel(file), text: fs.readFileSync
 const routeFiles = sources.filter((f) => f.rel.startsWith("routes/"));
 const domainFiles = sources.filter((f) => f.rel.startsWith("domain/"));
 const WRITE_HANDLER = /\.(post|put|patch|delete)\(/g;
-const OUTCOME_WORDS = /SQLITE_BUSY|database_busy|database is locked|isSqliteBusyError|runInSqliteBusyScope|SqliteBusyScope|sqlite-busy/;
+// The observer and the outcome: nothing outside the edge names these. The raw error code is a separate matter: a domain may handle it
+// (inbox-handler retries SQLITE_BUSY_SNAPSHOT on a fresh snapshot), but a route file may not decide an answer from it.
+const OUTCOME_WORDS = /database_busy|isSqliteBusyError|runInSqliteBusyScope|SqliteBusyScope|sqlite-busy/;
+const RAW_BUSY_CODE = /SQLITE_BUSY|database is locked/;
 
 describe("lchi census: the busy outcome has one decider", () => {
   it("population: the write routes this rule covers (positive control for the zeros below)", () => {
@@ -31,7 +34,7 @@ describe("lchi census: the busy outcome has one decider", () => {
   });
 
   it("no route file answers, names or imports the busy outcome: it is not decided per route", () => {
-    const deciding = routeFiles.filter((f) => OUTCOME_WORDS.test(f.text)).map((f) => f.rel);
+    const deciding = routeFiles.filter((f) => OUTCOME_WORDS.test(f.text) || RAW_BUSY_CODE.test(f.text)).map((f) => f.rel);
     expect(deciding).toEqual([]);
   });
 
