@@ -11,6 +11,7 @@ import { bootstrapRoutes } from "../../src/routes/bootstrap.js";
 import { lexicalAgentFs } from "../helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
+import type { HostEnvironment } from "../../src/domain/host-environment.js";
 import { fixedHostEnvironment } from "../helpers/host-environment.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
@@ -39,10 +40,10 @@ const fsOps = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(
 // The production startup executor, through the same core used by rig up.
 const core = await rigPreflight({ host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot, fsOps: lexicalAgentFs(fsOps), exec: execPreflightCommand });
 // The production synchronous executor, through the real route.
-const app = new Hono();
+const app = new Hono<{ Variables: { hostEnvironment: HostEnvironment } }>();
 app.use("*", async (c, next) => {
   c.set("podInstantiator" as never, { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) } as never);
-  c.set("hostEnvironment" as never, fixedHostEnvironment());
+  c.set("hostEnvironment", fixedHostEnvironment());
   await next();
 });
 app.route("/api/rigs/import", rigspecImportRoutes);
