@@ -29,7 +29,7 @@ import { HcAttach, type HcAttachment } from "../../../daemon/src/adapters/hc-att
 import { findHc, startHcScratch, type HcScratch } from "../../../daemon/test/helpers/hc-scratch.js";
 import { prepareHermeticEnv } from "../../../daemon/test/helpers/hermetic-env.js";
 import { runRig, spawnScenarioDaemon, type RigResult, type ScenarioDaemon } from "../../../daemon/test/helpers/scenario-daemon.js";
-import { waitBound, waitTimedOut } from "../../../daemon/test/helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "../../../daemon/test/helpers/wait-timeout.js";
 
 /** The shipped `rig` (the built CLI): what `rig tui` and the daemon run from. */
 export const RIG_BIN = resolve(import.meta.dirname, "../../../cli/dist/bin-wrapper.js");
@@ -542,8 +542,11 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
         mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
         writeFileSync(target, readFileSync(file), { flag: "wx", mode: 0o600 });
       }
-      const bound = waitBound(RIG_UP_MS);
-      const up = await runRig(["up", stagedSpec, "--json", "--yes"], daemon.readEnv, RIG_BIN, bound.ms, seats);
+      // workspaces-oa25: the CLI's kill is a CEILING at the load cap (RIG_UP_MS x MAX_LOAD_SCALE), not the load read once at the start: a run
+      // that began at a load of 7 (x1.00) and then met a load of 200 was killed at 180 s having done what a loaded host needs 219 s for. A run
+      // that does not need the ceiling never reaches it. The wait is judged by the bound below, re-read when the CLI is done.
+      const up = await runRig(["up", stagedSpec, "--json", "--yes"], daemon.readEnv, RIG_BIN, RIG_UP_MS * MAX_LOAD_SCALE, seats);
+      const bound = waitBound(RIG_UP_MS);   // the daemon-poll phase and the message below read the load as it is NOW
       const members = staged.map(([member]) => member);
       let started = upAsStaged(up, members, stagedSpec);
       rigUpJudgedBy = "cli";
@@ -559,7 +562,7 @@ export async function startTuiHarness(opts: StartTuiHarnessOptions): Promise<Tui
         settledLast = ` (the CLI stopped waiting; the daemon's seats then read: ${settled.last})`;
       }
       if (!started) {
-        const late = bound.expired() ? ` (${waitTimedOut("rig up ran out of its bound", bound).message})` : "";
+        const late = up.timedOut ? ` (the CLI was killed at its ${RIG_UP_MS * MAX_LOAD_SCALE} ms ceiling, RIG_UP_MS x ${MAX_LOAD_SCALE}; 1-minute load now ${bound.reading.load1.toFixed(2)} on ${bound.reading.cores} cores)` : "";
         throw new Error(`tui harness: rig up ${topology} failed (exit ${up.code})${late}${settledLast}: ${(up.stderr || up.stdout).slice(0, 2000)}`);
       }
     }

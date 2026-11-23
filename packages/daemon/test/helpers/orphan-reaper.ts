@@ -393,7 +393,9 @@ export function reapWhenOwnerDies(targets: OrphanReaperTargets): { disarm: () =>
   const launched = spawnSync(process.execPath, ["-e", WATCHDOG_LAUNCHER, JSON.stringify(["/bin/sh", ...argv])], {
     stdio: ["ignore", "pipe", targets.stderrFd ?? 2],
     encoding: "utf8",
-    timeout: 30_000,
+    // A kill ceiling for a launcher that exits at once: 30 s at the load cap (4x, the shared MAX_LOAD_SCALE; this file cannot import wait-timeout.ts,
+    // which imports vitest and is also loaded by non-vitest children). A launcher that is slow because the host is starved is not a failed launch.
+    timeout: 30_000 * 4,
   });
   const pid = Number(launched.stdout?.trim());
   if (launched.status !== 0 || !Number.isInteger(pid) || pid <= 0) {

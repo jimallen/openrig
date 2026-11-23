@@ -20,7 +20,7 @@ import {
 import { spawnScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { runScenarioFile, ScenarioTeardownError } from "./helpers/scenario-pipeline.js";
 import { prepareTrustedHermeticEnv } from "./helpers/trusted-scaffold.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 let hasTmux = false;
 try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); hasTmux = true; } catch { /* optional dependency */ }
@@ -89,9 +89,9 @@ describe("recorded process identity", () => {
     expect(sameProcess({ ...id, started: id.started + " x" }), "same pid, other start time (a reused pid)").toBe(false);
     expect(sameProcess({ ...id, command: id.command + " x" }), "same pid, other command").toBe(false);
     process.kill(-pid, "SIGKILL");
-    expect(await waitGone(pid, 10_000)).toBe(true);
+    expect(await waitGone(pid, waitBound(10_000).ms)).toBe(true);
     expect(sameProcess(id), "dead").toBe(false);
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   // OF-219: the start time a window test uses. These rows restate the /proc recipe on their own numbers.
   it("procStartedAtMs: field 22 of /proc/<pid>/stat in 1/100 s of uptime, counted after the LAST ')' of a command name that holds spaces and parentheses", () => {
@@ -115,15 +115,15 @@ describe("recorded process identity", () => {
     // Started 1.2 s ago: a window that opens now excludes it, though ps (whole seconds) could not tell 1.2 s from 0.2 s.
     expect(startedWithin(id, Date.now(), Date.now() + 60_000), "a window that opened after the start").toBe(false);
     expect(startedWithin(id, before - 60_000, before - 1_000), "a window that closed before the start").toBe(false);
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it("terminateIdentified signals only a pid that is still the recorded process", async () => {
     const reused = longSleeper(), real = longSleeper();
     const survivors = await terminateIdentified([{ ...identity(reused), started: "Thu Jan  1 00:00:00 1970" }, identity(real)], 300);
     expect(survivors, "nothing recorded survives").toEqual([]);
-    expect(await waitGone(real, 10_000), "the recorded process was stopped (and reaped by its parent)").toBe(true);
+    expect(await waitGone(real, waitBound(10_000).ms), "the recorded process was stopped (and reaped by its parent)").toBe(true);
     expect(processAlive(reused), "a pid whose start time no longer matches was not signalled").toBe(true);
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 });
 
 describe("owned tmux sockets", () => {
@@ -174,7 +174,7 @@ describe("owned tmux sockets", () => {
     expect(ownedDefaultSocket(dir)).toBe(reported);
     await stopOwnedTmuxServer(ownedDefaultSocket(dir), env);
     expect(sameProcess(server)).toBe(false);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 });
 
 describe("reapWhenOwnerDies", () => {
@@ -186,11 +186,11 @@ describe("reapWhenOwnerDies", () => {
     await new Promise((resolve) => setTimeout(resolve, 1500)); // the watchdog has polled at least once
     expect(processAlive(victim), "positive control: owner alive, victim untouched").toBe(true);
     process.kill(owner, "SIGKILL");
-    expect(await waitGone(victim, 30_000), "victim stopped after the owner died").toBe(true);
+    expect(await waitGone(victim, waitBound(30_000).ms), "victim stopped after the owner died").toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(processAlive(bystander), "an unlisted process is never touched").toBe(true);
     expect(processAlive(reused), "a pid whose start time no longer matches the record is never touched").toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("a disarmed watchdog does nothing when the owner later dies", async () => {
     const owner = longSleeper(), victim = longSleeper();
@@ -198,7 +198,7 @@ describe("reapWhenOwnerDies", () => {
     process.kill(owner, "SIGKILL");
     await new Promise((resolve) => setTimeout(resolve, 3500)); // longer than the watchdog's poll plus its grace
     expect(processAlive(victim)).toBe(true);
-  }, 30_000);
+  }, 30_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasTmux)("stops the tmux server on the listed socket once the owner is killed", async () => {
     const { socket, serverPid } = tmuxFixture(), owner = longSleeper();
@@ -206,8 +206,8 @@ describe("reapWhenOwnerDies", () => {
     cleanups.push(() => reaper.disarm());
     expect(processAlive(serverPid), "positive control: the server runs").toBe(true);
     process.kill(owner, "SIGKILL");
-    expect(await waitGone(serverPid, 30_000), "tmux server stopped after the owner died").toBe(true);
-  }, 60_000);
+    expect(await waitGone(serverPid, waitBound(30_000).ms), "tmux server stopped after the owner died").toBe(true);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasTmux)("a starved tmux server does not stall the watchdog: the targets after it are still stopped and no tmux client is left", async () => {
     const { socket, serverPid } = tmuxFixture(), owner = longSleeper(), victim = longSleeper();
@@ -215,11 +215,11 @@ describe("reapWhenOwnerDies", () => {
     const reaper = reapWhenOwnerDies({ ownerPid: owner, tmuxSockets: [socket], identities: [identity(victim)] });
     cleanups.push(() => reaper.disarm());
     process.kill(owner, "SIGKILL");
-    expect(await waitGone(victim, 30_000), "the target listed after the starved server was stopped").toBe(true);
+    expect(await waitGone(victim, waitBound(30_000).ms), "the target listed after the starved server was stopped").toBe(true);
     const leftover = () => watchdogsFor(socket).filter((pid) => pid !== serverPid);
     for (let i = 0; i < 100 && leftover().length > 0; i++) await sleep(100);
     expect(leftover(), "neither the watchdog nor a tmux client waiting on the starved server is left").toEqual([]);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasProcFs())("Linux: stops processes carrying the listed environment entry, and only those", async () => {
     const entry = `A6_REAPER_FIXTURE=${process.pid}-${Date.now()}-${++counter}`;
@@ -228,9 +228,9 @@ describe("reapWhenOwnerDies", () => {
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry] });
     cleanups.push(() => reaper.disarm());
     process.kill(owner, "SIGKILL");
-    expect(await waitGone(victim, 30_000)).toBe(true);
+    expect(await waitGone(victim, waitBound(30_000).ms)).toBe(true);
     expect(processAlive(lookalike) && processAlive(bystander), "a longer value and an unmarked process are never touched").toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 });
 
 const stopVariants: Array<[string, (socket: string, env: NodeJS.ProcessEnv, options?: TmuxStopOptions) => Promise<void>]> = [
@@ -248,14 +248,14 @@ describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
         expect(processAlive(serverPid)).toBe(false);
         expect(await tmuxServerPid(socket, env), "tmux itself says there is no server").toBeNull();
         await stop(socket, env); // idempotent
-      }, 60_000);
+      }, 60_000 * MAX_LOAD_SCALE);
 
       it("a starved (SIGSTOPped) server is still stopped, by its recorded identity, when kill-server cannot answer", async () => {
         const { socket, env, serverPid, server } = tmuxFixture();
         process.kill(serverPid, "SIGSTOP");
         await stop(socket, env, { server, commandTimeoutMs: 500, graceMs: 500 });
         expect(processAlive(serverPid)).toBe(false);
-      }, 60_000);
+      }, 60_000 * MAX_LOAD_SCALE);
 
       it("a pid lookup that fails for any reason other than \"no server\" throws instead of reporting it stopped", async () => {
         const { socket, env, serverPid } = tmuxFixture();
@@ -263,7 +263,7 @@ describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
         // timeout would test the same branch, but whether it fires before a fast tmux answers depends on the host's load.
         await expect(stop(socket, { ...env, PATH: "/nonexistent-a6" }, { commandTimeoutMs: 5_000, graceMs: 300 })).rejects.toThrow(/cannot be verified stopped/);
         expect(processAlive(serverPid), "the live server was not declared stopped").toBe(true);
-      }, 60_000);
+      }, 60_000 * MAX_LOAD_SCALE);
 
       it("a pid lookup that cannot get an answer from a starved server throws instead of reporting it stopped", async () => {
         const { socket, env, serverPid, server } = tmuxFixture();
@@ -273,7 +273,7 @@ describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
         process.kill(serverPid, "SIGCONT");
         await stop(socket, env, { server }); // once it answers again, the verified stop works
         expect(processAlive(serverPid)).toBe(false);
-      }, 60_000);
+      }, 60_000 * MAX_LOAD_SCALE);
 
       it("never signals a recorded server whose pid now belongs to another process (a reused pid)", async () => {
         const socket = path.join(tempDir(), "tmux"); // no server was ever started here
@@ -283,19 +283,19 @@ describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
         const reused = { ...identity(bystander), started: "Thu Jan  1 00:00:00 1970" };
         await stop(socket, env, { server: reused, commandTimeoutMs: 5_000, graceMs: 300 });
         // Waited on, not read at once: a SIGKILLed child stays a zombie (alive to kill(0)) until the event loop reaps it.
-        expect(await waitGone(bystander, 1_000), "the pid is right, the process is not the recorded server").toBe(false);
-      }, 60_000);
+        expect(await waitGone(bystander, waitBound(1_000).ms), "the pid is right, the process is not the recorded server").toBe(false);
+      }, 60_000 * MAX_LOAD_SCALE);
 
       it("is done only when tmux says no server answers: a server started on the socket after the recorded one is stopped too", async () => {
         const { socket, env, serverPid, server } = tmuxFixture();
         execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "kill-server"], { env });
-        expect(await waitGone(serverPid, 10_000)).toBe(true);
+        expect(await waitGone(serverPid, waitBound(10_000).ms)).toBe(true);
         execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "new-session", "-d", "-s", "b", "sleep 600"], { env });
         const second = identity(Number(execFileSync("tmux", ["-S", socket, "-f", "/dev/null", "display-message", "-p", "#{pid}"], { env, encoding: "utf8" }).trim()));
         cleanups.push(() => { if (sameProcess(second)) { try { process.kill(second.pid, "SIGKILL"); } catch { /* gone */ } } });
         await stop(socket, env, { server });
         expect(sameProcess(second), "the server that answers on the socket now is stopped too").toBe(false);
-      }, 60_000);
+      }, 60_000 * MAX_LOAD_SCALE);
     });
   }
 });
@@ -311,7 +311,7 @@ describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () 
     expect(sameProcess(server), "the server is gone").toBe(false);
     expect(fs.existsSync(scaffold.root), "the root is removed").toBe(false);
     expect(watchdogsFor(scaffold.tmuxSocketPath, "hermetic-scaffold"), "and its watchdog is disarmed").toEqual([]);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("cleanup throws and KEEPS the root when the server cannot be verified stopped (a starved server)", async () => {
     const scaffold = prepareHermeticEnv();
@@ -326,7 +326,7 @@ describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () 
     scaffold.cleanup();
     expect(sameProcess(server)).toBe(false);
     expect(fs.existsSync(scaffold.root)).toBe(false);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("the trusted scaffold (under the real home) keeps its base too when the server cannot be verified stopped", async () => {
     const scaffold = prepareTrustedHermeticEnv();
@@ -342,7 +342,7 @@ describe.skipIf(!hasTmux)("the hermetic scaffold reaps its own tmux server", () 
     scaffold.cleanup();
     expect(sameProcess(server)).toBe(false);
     expect(fs.existsSync(base), "and both go once the server is verified stopped").toBe(false);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });
 
 describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-175)", () => {
@@ -366,9 +366,9 @@ describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-17
     cleanups.push(() => { if (carrier !== null && sameProcess(carrier)) { try { process.kill(carrier.pid, "SIGKILL"); } catch { /* gone */ } } });
     expect(sameProcess(server), "positive control: the scaffold's tmux server runs while its worker lives").toBe(true);
     child.kill("SIGKILL");
-    expect(await waitGone(server.pid, 30_000), "the scaffold's tmux server is stopped after its worker was killed").toBe(true);
-    if (carrier !== null) expect(await waitGone(carrier.pid, 30_000), "a process carrying the scaffold's home is stopped too").toBe(true);
-  }, 90_000);
+    expect(await waitGone(server.pid, waitBound(30_000).ms), "the scaffold's tmux server is stopped after its worker was killed").toBe(true);
+    if (carrier !== null) expect(await waitGone(carrier.pid, waitBound(30_000).ms), "a process carrying the scaffold's home is stopped too").toBe(true);
+  }, 90_000 * MAX_LOAD_SCALE);
 });
 
 describe("scenario pipeline teardown surfaces a daemon that cannot be stopped (OF-175)", () => {
@@ -512,9 +512,9 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
     expect(processAlive(pid), "positive control: the daemon runs while its runner lives").toBe(true);
     expect(processAlive(hcPid), "positive control: the scaffold's hc core runs while its runner lives").toBe(true);
     child.kill("SIGKILL");
-    expect(await waitGone(pid, 60_000), "daemon stopped after its runner was killed").toBe(true);
-    expect(await waitGone(hcPid, 60_000), "the scaffold's hc core is stopped after its runner was killed").toBe(true);
-  }, 120_000);
+    expect(await waitGone(pid, waitBound(60_000).ms), "daemon stopped after its runner was killed").toBe(true);
+    expect(await waitGone(hcPid, waitBound(60_000).ms), "the scaffold's hc core is stopped after its runner was killed").toBe(true);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   for (const ignoreTerm of [false, true]) {
     it(`leaves no daemon behind when \`rig daemon stop\` does not stop it${ignoreTerm ? " and it ignores SIGTERM" : ""}`, async () => {
@@ -530,7 +530,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
       expect(processAlive(pid)).toBe(false);
       expect(fs.existsSync(scaffold.root), "the scaffold is still removed").toBe(false);
       expect(watchdogsFor(scaffold.tmuxSocketPath, "scenario-daemon"), "the watchdog is disarmed after a verified stop").toEqual([]);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   }
 
   // OF-219. On Linux `ps -o lstart=` is the kernel's boot time (/proc/stat btime, whole seconds, truncated) plus the process's
@@ -573,7 +573,7 @@ esac
     await daemon.stop();
     expect(processAlive(pid), "the daemon was identified as started by this helper and stopped").toBe(false);
     expect(fs.existsSync(scaffold.root), "the scaffold is removed").toBe(false);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("stop() verifies against what is found now (the listening port), not only daemon.json: a daemon daemon.json does not name is still stopped", async () => {
     const dir = tempDir();
@@ -590,7 +590,7 @@ esac
     await daemon.stop();
     expect(processAlive(pid), "the daemon found by its port is stopped").toBe(false);
     expect(processAlive(bystander), "the unrelated process daemon.json names is not").toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("stop() also stops a replacement the daemon brought up under a new pid (what is found now, not only what was recorded at start)", async () => {
     const dir = tempDir();
@@ -603,7 +603,7 @@ esac
     const replacement = Number(fs.readFileSync(pidFile + ".replacement", "utf8"));
     killGroup(replacement);
     expect(processAlive(replacement), "the replacement daemon is stopped too").toBe(false);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("stop() keeps the scaffold and the watchdog, and throws, when the daemon is still there after the escalation", async () => {
     const dir = tempDir();
@@ -617,7 +617,7 @@ esac
     cleanups.push(() => { for (const w of watchdogs) { try { process.kill(-w, "SIGKILL"); } catch { /* gone */ } } });
     expect(fs.existsSync(scaffold.root), "the scaffold was not deleted").toBe(true);
     expect(watchdogs.length, "the watchdog stays armed").toBeGreaterThan(0);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   // A start that fails after detaching the daemon: found by daemon.json, by the port it listens on, or (Linux) by the
   // scaffold's home in its environment.
@@ -637,7 +637,7 @@ esac
       killGroup(pid);
       expect(processAlive(pid), "the daemon detached by the failed start is stopped").toBe(false);
       expect(watchdogsFor(scaffold.tmuxSocketPath, "scenario-daemon"), "everything was stopped, so the watchdog is disarmed").toEqual([]);
-    }, 60_000);
+    }, 60_000 * MAX_LOAD_SCALE);
   }
 
   it("a failed start whose leftover cannot be stopped keeps the watchdog armed (disarm only if no holder survived)", async () => {
@@ -651,7 +651,7 @@ esac
     const watchdogs = watchdogsFor(scaffold.tmuxSocketPath, "scenario-daemon");
     cleanups.push(() => { for (const w of watchdogs) { try { process.kill(-w, "SIGKILL"); } catch { /* gone */ } } });
     expect(watchdogs.length, "a survivor keeps a watchdog armed").toBeGreaterThan(0);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("never signals a process that daemon.json names but that is not this scaffold's (a stale or reused pid)", async () => {
     const dir = tempDir();
@@ -665,7 +665,7 @@ esac
     await expect(spawnScenarioDaemon(scaffold, { rigBin: bin, timeoutMs: 30_000, stopGraceMs: 500 })).rejects.toThrow(/cannot be identified/);
     killGroup(Number(fs.readFileSync(path.join(dir, "victim.pid"), "utf8")));
     expect(processAlive(bystander), "the unrelated process named by daemon.json is untouched").toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("stop() never signals a process that daemon.json names but that started outside the helper's own rig daemon calls (a pid reused mid-test)", async () => {
     const dir = tempDir();
@@ -676,7 +676,7 @@ esac
     const pid = Number(fs.readFileSync(pidFile, "utf8"));
     killGroup(pid);
     process.kill(-pid, "SIGKILL"); // the daemon dies mid-test
-    expect(await waitGone(pid, 10_000)).toBe(true);
+    expect(await waitGone(pid, waitBound(10_000).ms)).toBe(true);
     await sleep(1200); // a later second than the start call's last
     const bystander = longSleeper();
     await sleep(1200); // an earlier second than stop()'s first
@@ -685,7 +685,7 @@ esac
     expect(processAlive(bystander), "positive control").toBe(true);
     await daemon.stop();
     expect(processAlive(bystander), "a process started outside every rig daemon call is not the daemon").toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("refuses to start on a port that already has a listener, starts nothing and never signals that listener", async () => {
     const dir = tempDir();
@@ -704,7 +704,7 @@ esac
     expect(fs.existsSync(pidFile), "rig daemon start was never run").toBe(false);
     expect(processAlive(listener.pid!), "the listener that was there first is untouched").toBe(true);
     expect(watchdogsFor(scaffold.tmuxSocketPath, "scenario-daemon"), "nothing was started, so no watchdog stays").toEqual([]);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasProcFs())("Linux: a failed start never signals a process that only listens on the port and lacks the scaffold's home", async () => {
     const dir = tempDir();
@@ -717,7 +717,7 @@ esac
     killGroup(foreign);
     expect(processAlive(daemonPid), "the daemon the failed start detached (it carries the home) is stopped").toBe(false);
     expect(processAlive(foreign), "the foreign listener is untouched").toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasTmux)("a failed start stops the tmux server the daemon brought up, verified, before it disarms", async () => {
     const dir = tempDir();
@@ -729,7 +729,7 @@ esac
     expect(fs.existsSync(scaffold.tmuxSocketPath), "positive control: the fixture's tmux server was started").toBe(true);
     expect(await tmuxServerPid(scaffold.tmuxSocketPath, scaffold.tmuxEnv), "no tmux server answers on the scaffold's socket").toBeNull();
     expect(watchdogsFor(scaffold.tmuxSocketPath, "scenario-daemon"), "everything was stopped, so the watchdog is disarmed").toEqual([]);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasTmux)("stop() stops the daemon's tmux server, verified, before it disarms and removes the scaffold", async () => {
     const dir = tempDir();
@@ -744,7 +744,7 @@ esac
     await daemon.stop();
     expect(server !== null && sameProcess(server), "the tmux server is gone").toBe(false);
     expect(fs.existsSync(scaffold.root)).toBe(false);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it.skipIf(!hasTmux)("stop() throws and keeps the watchdog and the scaffold when the daemon's tmux server cannot be verified stopped", async () => {
     const dir = tempDir();
@@ -764,7 +764,7 @@ esac
     cleanups.push(() => { for (const w of watchdogs) { try { process.kill(-w, "SIGKILL"); } catch { /* gone */ } } });
     expect(watchdogs.length, "the watchdog stays armed").toBeGreaterThan(0);
     expect(fs.existsSync(scaffold.root), "the scaffold was not deleted").toBe(true);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 });
 
 // ---- OF-274: what the watchdog may signal is bounded ----------------------------------------------------------------------------------------------------------------------------
@@ -787,7 +787,7 @@ const fixtureEntry = () => `OF274_FIXTURE=${process.pid}-${Date.now()}-${++count
 const asEnv = (entry: string): Record<string, string> => ({ [entry.slice(0, entry.indexOf("="))]: entry.slice(entry.indexOf("=") + 1) });
 const pgidOf = (pid: number): number => Number(execFileSync("ps", ["-o", "pgid=", "-p", String(pid)], { encoding: "utf8" }).trim());
 /** Waits until the watchdog (the group leader `pid`) has ended: its last act is the group kill. */
-const watchdogEnded = (pid: number) => waitGone(pid, 40_000);
+const watchdogEnded = (pid: number) => waitGone(pid, waitBound(40_000).ms);
 
 describe("OF-274: the lstart parser the watchdog uses off Linux (pure awk, no process is touched)", () => {
   const run = (line: string): string => execFileSync("awk", [LSTART_TO_SECONDS_AWK], { input: line + "\n", encoding: "utf8" }).trim();
@@ -819,10 +819,10 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
       const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry], startSource: source });
       cleanups.push(() => reaper.disarm());
       process.kill(owner, "SIGKILL");
-      expect(await waitGone(newer, 30_000), "the newer carrier of the entry is stopped").toBe(true);
+      expect(await waitGone(newer, waitBound(30_000).ms), "the newer carrier of the entry is stopped").toBe(true);
       expect(await watchdogEnded(reaper.pid), "the watchdog has finished its TERM and KILL sweeps").toBe(true);
       expect(processAlive(older), "the carrier that predates the owner is never signalled").toBe(true);
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
   }
 
   it("never signals an ancestor of the owner, even one the clock allows (same second) and that carries the entry; its non-ancestor sibling is signalled", async () => {
@@ -835,10 +835,10 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry], startSource: "ps" });
     cleanups.push(() => reaper.disarm());
     process.kill(owner, "SIGKILL");
-    expect(await waitGone(sibling, 30_000), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
+    expect(await waitGone(sibling, waitBound(30_000).ms), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
     expect(await watchdogEnded(reaper.pid)).toBe(true);
     expect(processAlive(parent.pid!), "the owner's parent, which carries the entry, is an ancestor and is never signalled").toBe(true);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   // NON-BITING guard check (OF-274 review N4): inside a container the kernel ignores signals sent to the namespace's init, so this row stays green even with every pid-1 guard removed
   // (measured by the reviewer: M4b). It records that pid 1 survives an armed watchdog; the row below pins the DECISION for pid 1, which is what can fail.
@@ -850,7 +850,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     process.kill(owner, "SIGKILL");
     expect(await watchdogEnded(reaper.pid)).toBe(true);
     expect(identityOf(1), "pid 1 is still the recorded process (read through ps, which works whoever owns pid 1)").toEqual(init);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("a sweep that selects more than the cap signals none and writes one line to stderr per sweep; at exactly the cap it signals all", async () => {
     const run = async (cap: number) => {
@@ -874,7 +874,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const exact = await run(4);
     expect(exact.alive, "four carriers, cap 4: all signalled").toEqual([false, false, false, false]);
     expect(exact.lines).toEqual([]);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   // This row tests SELECTION, not the cap: the 40 bystanders carry no entry, so a correct selector never picks them (the cap is pinned by the cap row alone). It is the row that fails when a
   // widened selector with the cap removed signals processes that started after the owner (mutant C4).
@@ -887,10 +887,10 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     cleanups.push(() => reaper.disarm());
     console.log(`OF274 PIDNS processes visible: ${execFileSync("sh", ["-c", "ps -e | wc -l"], { encoding: "utf8" }).trim()}`);
     process.kill(owner, "SIGKILL");
-    expect(await waitGone(carrier, 30_000), "the carrier is stopped").toBe(true);
+    expect(await waitGone(carrier, waitBound(30_000).ms), "the carrier is stopped").toBe(true);
     expect(await watchdogEnded(reaper.pid)).toBe(true);
     expect(bystanders.map(processAlive).every(Boolean), "none of the 40 bystanders, all newer than the owner, was signalled").toBe(true);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   it("the gate refuses pid 1 even when the clock would allow it, and allows an ordinary newer process (the decision, checked without signalling anything)", () => {
     const sleeper = plainSleeper();
@@ -911,10 +911,10 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const reaper = reapWhenOwnerDies({ ownerPid: owner, armerPid: armer.pid!, environ: [entry], startSource: "ps" });
     cleanups.push(() => reaper.disarm());
     process.kill(owner, "SIGKILL");
-    expect(await waitGone(sibling, 30_000), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
+    expect(await waitGone(sibling, waitBound(30_000).ms), "positive control: a same-second carrier that is no ancestor is stopped").toBe(true);
     expect(await watchdogEnded(reaper.pid)).toBe(true);
     expect(processAlive(armer.pid!), "the arming process, which carries the entry, is protected by its own chain").toBe(true);
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
   describe("a failed parent read while building an ancestor chain refuses to arm (the macOS ps path, run on Linux through the ps seam)", () => {
     const realPs = execFileSync("sh", ["-c", "command -v ps"], { encoding: "utf8" }).trim();
@@ -986,7 +986,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const canary = Number(out.split("\n")[0]);
     expect(out, "the outer shell got past the watchdog").toContain("done");
     expect(processAlive(canary), "the canary in the outer group survives the watchdog's last line").toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("is not armed when the owner's start time cannot be read", () => {
     const gone = spawn("true", [], { stdio: "ignore" });
@@ -1006,7 +1006,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     process.kill(owner, "SIGKILL");
     expect(await watchdogEnded(wd.pid!)).toBe(true);
     expect(processAlive(carrier)).toBe(true);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 });
 
 // workspaces-o9o.90: a stopped run is killed as a TREE (a tool's stop walks the worker's descendants by parent link and kills
@@ -1042,6 +1042,6 @@ describe("a run stopped as a whole tree still reaps what left the tree (workspac
     }
     expect(tree, "the victim is outside the worker's tree, as a daemonized core is").not.toContain(victim.pid);
     for (const pid of tree) { try { process.kill(pid, "SIGKILL"); } catch { /* gone */ } }
-    expect(await waitGone(victim.pid, 30_000), "the victim is reaped after the worker's whole tree was killed").toBe(true);
-  }, 90_000);
+    expect(await waitGone(victim.pid, waitBound(30_000).ms), "the victim is reaped after the worker's whole tree was killed").toBe(true);
+  }, 90_000 * MAX_LOAD_SCALE);
 });

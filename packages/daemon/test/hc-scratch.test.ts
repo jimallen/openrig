@@ -287,7 +287,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     const targets = [status.pid, ...status.holders.map((h) => h.pid), ...program.map((id) => id.pid)].map((pid) => identityOf(pid));
     expect(targets.every((t) => t !== null && sameProcess(t))).toBe(true);
     process.kill(ownerPid, "SIGKILL");
-    await waitGone(ownerPid, 5_000);
+    await waitGone(ownerPid, waitBound(5_000).ms);
     // The watchdog polls once a second, TERMs, waits 3 s, then KILLs.
     const reaped = waitBound(15_000);
     while (targets.some((t) => t !== null && sameProcess(t))) {
