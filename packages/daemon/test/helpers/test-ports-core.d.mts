@@ -4,6 +4,12 @@ export declare const TEST_PORT_HOST: "127.0.0.1";
 export declare const TEST_PORT_CLAIMS_DIR: string;
 /** The OS's choice of a free loopback port, released at once. */
 export declare function probeFreePort(): Promise<number>;
+/** Where the kernel hands out ports on its own: Linux's ip_local_port_range low bound, else 49152. */
+export declare function ephemeralRangeLow(): number;
+/** The lowest port probeStablePort offers. */
+export declare const STABLE_PORT_FLOOR: number;
+/** A free loopback port below the kernel's own range (no listen on 0 or connection can be handed it); for a port a child binds later. */
+export declare function probeStablePort(): Promise<number>;
 /** How long a claim that is empty or does not hold a pid is still treated as held (a writer mid-write). */
 export declare const CLAIM_WRITE_GRACE_MS: number;
 /** Claims `port` for this process; false when another test process holds it, or when `port` is not a positive integer. */

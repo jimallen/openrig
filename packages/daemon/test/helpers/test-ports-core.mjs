@@ -40,6 +40,39 @@ export function probeFreePort() {
   });
 }
 
+/** Where the kernel hands out ports on its own (a listen on 0, a connection's source port). Linux: its ip_local_port_range; elsewhere the IANA range. */
+export function ephemeralRangeLow() {
+  try {
+    const low = Number(readFileSync("/proc/sys/net/ipv4/ip_local_port_range", "utf8").trim().split(/\s+/)[0]);
+    if (Number.isInteger(low) && low > 0) return low;
+  } catch { /* not Linux */ }
+  return 49152;
+}
+
+/** The lowest port probeStablePort offers: below the registered services a developer machine runs, above the well-known ones. */
+export const STABLE_PORT_FLOOR = 20000;
+
+/**
+ * A free loopback port OUTSIDE the range the kernel hands out by itself (workspaces-tg3o). A port that a child daemon binds later, picked from the
+ * OS's own range (probeFreePort), can be handed to any other process's listen on 0 in the window: the claim files only stop another test that uses
+ * this helper. Measured: the far daemon of cross-host-messages.real died at listen with EADDRINUSE on 127.0.0.1:45315, a port in sparky's
+ * 32768-60999, 2.2 s into a full run, and the file passed alone. The kernel never offers a number below the range, so a stable port cannot be taken
+ * that way; claimTestPort({ probe: probeStablePort }) still keeps two test processes off one number.
+ */
+export async function probeStablePort() {
+  const top = Math.min(ephemeralRangeLow(), 32768) - 1;
+  for (let i = 0; i < 200; i++) {
+    const port = STABLE_PORT_FLOOR + Math.floor(Math.random() * (top - STABLE_PORT_FLOOR + 1));
+    const free = await new Promise((resolve) => {
+      const srv = createServer();
+      srv.once("error", () => resolve(false));
+      srv.listen(port, "127.0.0.1", () => srv.close(() => resolve(true)));   // loopback only, spelled out for the loopback census (test-listen-loopback-census)
+    });
+    if (free) return port;
+  }
+  throw new Error("no free loopback port below the ephemeral range after 200 tries");
+}
+
 function alive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; }

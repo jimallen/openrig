@@ -80,7 +80,11 @@ const toEpoch = (iso: string) => Math.floor(Date.parse(iso) / 1000);
 export const DEFAULT_RESET = "2026-10-20T00:00:00.000Z";
 
 export class UsageHost {
+  /** The requests the host's own routes served (`/api/...`): what a test asserts about the daemon's behaviour. */
   readonly requests: Array<{ method: string; path: string }> = [];
+  /** Anything else that reached this loopback port, e.g. another process probing `/healthz` on a port number the host got from the OS
+   *  (workspaces-tg3o: a stray probe under load is not a request the daemon under test made, so it must not look like one). */
+  readonly strays: Array<{ method: string; path: string }> = [];
   codexReads = 0;
   claudeReads = 0;
   codex: CodexPlan;
@@ -184,7 +188,7 @@ export class UsageHost {
     const svc = this.service();
     const registry = this.opts.registry;
     app.use("*", async (c, next) => {
-      this.requests.push({ method: c.req.method, path: `${c.req.path}${new URL(c.req.url).search}` });
+      (c.req.path.startsWith("/api/") ? this.requests : this.strays).push({ method: c.req.method, path: `${c.req.path}${new URL(c.req.url).search}` });
       const slow = this.opts.slowReadMs;
       if (slow && c.req.method === "GET" && (c.req.path === "/api/provider/status" || c.req.path === "/api/config")) {
         await new Promise((r) => setTimeout(r, slow));

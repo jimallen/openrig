@@ -288,6 +288,25 @@ describe("GET /api/provider/usage/hosts", () => {
     ]));
   });
 
+  // workspaces-tg3o: under load the full suite saw an extra GET /healthz between two reads (the same file passed alone). Nothing the daemon under test
+  // sends is a /healthz: it is another process probing a loopback port number the OS handed this host. Fire exactly that, between the reads.
+  it("a stray probe of a host's port between the reads is not one of the daemon's requests", async () => {
+    const a = await host("a");
+    const off = await host("off", { usageWindows: false });
+    const hub = await host("hub", { registry: [a.entry(), off.entry()] });
+    for (let i = 0; i < 3; i++) {
+      expect((await view(hub)).status).toBe(200);
+      await fetch(`${a.url}/healthz`);
+      await fetch(`${off.url}/healthz`);
+    }
+    expect(a.requests).toEqual(Array(3).fill({ method: "GET", path: "/api/provider/status" }));
+    expect(off.requests).toEqual(Array(3).fill(null).flatMap(() => [
+      { method: "GET", path: "/api/provider/status" }, { method: "GET", path: "/api/config?view=browser" },
+    ]));
+    expect(a.strays).toEqual(Array(3).fill({ method: "GET", path: "/healthz" }));
+    expect(reads([hub, a, off])).toEqual([["hub", 0, 0], ["a", 0, 0], ["off", 0, 0]]);
+  });
+
   it("an entry naming this daemon is skipped and said so; ?hosts narrows; an unknown id is a 400", async () => {
     setSelfHostId("hub-self");
     const a = await host("a");
