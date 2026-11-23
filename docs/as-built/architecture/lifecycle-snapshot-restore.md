@@ -67,15 +67,15 @@ All in `packages/daemon/src/domain/types.ts`. The spec/projection types live in
   `rollupRestoreRigResult` (`restore-orchestrator.ts:81`) produces only the
   first three; `not_attempted` is set when pre-restore validation fails
   (`:281`).
-- **SnapshotData** (`types.ts:351`) — the serialized snapshot payload. It has
+- **SnapshotData** (`snapshot-repository.ts:170`) — the serialized snapshot payload. It has
   **7** optional fields, kept optional so older snapshots still load
-  (`sed -n '/^export interface SnapshotData/,/^}/p' packages/daemon/src/domain/types.ts | grep -c '?:'`):
+  (`sed -n '/^export interface SnapshotData/,/^}/p' packages/daemon/src/domain/snapshot-repository.ts | grep -c '?:'`):
   `activeSessionIdByNode?`, `activeOccupantsByNode?`, `topologyRoster?`,
   `pods?`, `continuityStates?`, `nodeStartupContext?`, `envReceipt?`.
-- **NodeStartupSnapshot** (`types.ts:344`) — persisted restore replay input:
+- **NodeStartupSnapshot** (`snapshot-repository.ts:214`) — persisted restore replay input:
   classification-free projection entries, resolved startup files, startup
   actions, runtime.
-- **PersistedProjectionEntry** (`types.ts:332`) — the classification-free
+- **PersistedProjectionEntry** (`snapshot-repository.ts:202`, module-private) — the classification-free
   restore replay seam: persists only entry identity + source metadata, NOT
   stale `classification`, `conflicts`, or `noOps` (Architecture Rule 10).
   Restore rebuilds each entry as `safe_projection` with empty `conflicts` and
@@ -122,7 +122,7 @@ Restore behavior, each point checked in `restore-orchestrator.ts`:
   records whether it was explicit or automatic, why, and any newer usable
   alternative; it is carried on the result and on `restore.started`.
 - Restores only the nodes the snapshot's topology roster intends
-  (`SnapshotData.topologyRoster`, `types.ts:370`). The roster comes from the
+  (`SnapshotData.topologyRoster`, `snapshot-repository.ts:189`). The roster comes from the
   latest `topology.roster_recorded` event (`snapshot-capture.ts:171`), from
   `rig snapshot <rigId> --intended-seats` (`packages/cli/src/commands/snapshot.ts:20`),
   or, for older snapshots, all current nodes. `resolveSnapshotRestoreTopology`
