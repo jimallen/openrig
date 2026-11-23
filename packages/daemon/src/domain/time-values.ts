@@ -1,0 +1,47 @@
+// workspaces-pocg.15 (verify-sec2's nit on pocg.9 U1, same family as pocg.7's branded ids and Tier 1b's Runtime): a moment and a boot are not bare strings in a domain port.
+//
+//  Instant    one moment, as the ISO-8601 UTC string with milliseconds that Date.prototype.toISOString writes ("2026-11-23T10:00:00.000Z"). It is a string at rest
+//             (the column, the wire) and an Instant inside the daemon, so a boot epoch, an id or a free string can no longer be passed where a moment belongs.
+//  BootEpoch  one daemon boot (what a fresh start mints: a uuid). Compared for equality only, never ordered or parsed.
+//
+// Both are PURE brands: the type carries no behaviour. They are born in exactly three kinds of place: instantOf(date) for a moment the daemon reads off its own clock,
+// parseInstant(text) / mintBootEpoch(text) where a stored or received string becomes the value (an adapter's row mapping, a boot), and nowhere else. The two mints that take
+// a string VALIDATE and refuse a malformed one loudly (InvalidTimeValueError), so a bad row cannot travel as a plausible Instant. The template is QitemId (qitem-id.ts).
+
+export type Instant = string & { readonly __instant: unique symbol };
+export type BootEpoch = string & { readonly __bootEpoch: unique symbol };
+
+/** The most bytes a boot epoch may take: the bound the telemetry source already applies to the epoch it carries (finite-telemetry.ts). */
+export const MAX_BOOT_EPOCH_BYTES = 128;
+
+export class InvalidTimeValueError extends Error {
+  readonly code = "invalid_time_value";
+  constructor(readonly kind: "instant" | "boot-epoch", readonly value: unknown, readonly reason: string, readonly where?: string) {
+    super(`${where ? `${where}: ` : ""}${kind} ${JSON.stringify(typeof value === "string" ? value.slice(0, 80) : String(value))} is invalid: ${reason}`);
+  }
+}
+
+/** A moment the daemon reads off its own clock. An invalid Date (NaN time) is refused, as toISOString itself would. */
+export function instantOf(date: Date): Instant {
+  if (Number.isNaN(date.getTime())) throw new InvalidTimeValueError("instant", "Invalid Date", "the date holds no moment");
+  return date.toISOString() as Instant;
+}
+
+/**
+ * A string that is to become an Instant: it must be the canonical form toISOString writes, so it round-trips (parse, then write back, gives the same text). That refuses an
+ * empty string, free text, an offset or a missing-milliseconds spelling, SQLite's `YYYY-MM-DD HH:MM:SS`, an impossible date (month 13) and surrounding space.
+ */
+export function parseInstant(text: string, where?: string): Instant {
+  const ms = Date.parse(text);
+  if (Number.isNaN(ms)) throw new InvalidTimeValueError("instant", text, "not a date", where);
+  if (new Date(ms).toISOString() !== text) throw new InvalidTimeValueError("instant", text, "not the canonical ISO-8601 UTC form with milliseconds", where);
+  return text as Instant;
+}
+
+/** A string that is to become a BootEpoch: non-blank, no surrounding space, within MAX_BOOT_EPOCH_BYTES. */
+export function mintBootEpoch(text: string, where?: string): BootEpoch {
+  if (typeof text !== "string" || text.trim() === "") throw new InvalidTimeValueError("boot-epoch", text, "blank", where);
+  if (text !== text.trim()) throw new InvalidTimeValueError("boot-epoch", text, "surrounded by whitespace", where);
+  if (new TextEncoder().encode(text).length > MAX_BOOT_EPOCH_BYTES) throw new InvalidTimeValueError("boot-epoch", text, `longer than ${MAX_BOOT_EPOCH_BYTES} bytes`, where);
+  return text as BootEpoch;
+}

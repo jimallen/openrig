@@ -13,6 +13,7 @@ import { stampFields } from "./build-info.js";
 import type { RigRepository } from "./domain/rig-repository.js";
 import type { SessionRegistry } from "./domain/session-registry.js";
 import type { DaemonLifecycle } from "./domain/daemon-lifecycle.js";
+import type { BootEpoch } from "./domain/time-values.js";
 import type { EventBus } from "./domain/event-bus.js";
 import type { NodeLauncher } from "./domain/node-launcher.js";
 import type { TmuxOptionDefaultsApplier } from "./domain/tmux-option-defaults.js";
@@ -160,7 +161,7 @@ export interface AppDeps {
   sessionRegistry: SessionRegistry;
   /** P7 — daemon lifecycle record store + this boot's epoch (heartbeat + clean-shutdown). */
   daemonLifecycleStore: DaemonLifecycle;
-  daemonBootEpoch: string;
+  daemonBootEpoch: BootEpoch;
   eventBus: EventBus;
   nodeLauncher: NodeLauncher;
   /** Seat-scoped explicit fresh launch composes the same startup owner as rig launch. */
@@ -478,7 +479,7 @@ function isUiAssetRequestPath(requestPath: string): boolean {
  * index.ts (heartbeat, clean stop); the routes never read the store and read the epoch as optional
  * (`/api/telemetry`, `deps.daemonBootEpoch ?? null`), so an app built without them is typed as it behaves.
  */
-export type CreateAppDeps = Omit<AppDeps, "daemonLifecycleStore" | "daemonBootEpoch"> & { daemonBootEpoch?: string };
+export type CreateAppDeps = Omit<AppDeps, "daemonLifecycleStore" | "daemonBootEpoch"> & { daemonBootEpoch?: BootEpoch };
 
 export function createApp(deps: CreateAppDeps): Hono {
   // Hard runtime invariant: all domain services must share the same db handle.

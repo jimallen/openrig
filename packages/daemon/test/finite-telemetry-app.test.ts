@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { mintBootEpoch } from "../src/domain/time-values.js";
 
 describe("finite telemetry app registration", () => {
   it("preserves legacy app construction and reports an unavailable epoch honestly", async () => {
@@ -16,7 +17,7 @@ describe("finite telemetry app registration", () => {
   it("binds the real server registration to the supplied process boot epoch", async () => {
     const db = createFullTestDb();
     try {
-      const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: "fixture-process-boot" } });
+      const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot") } });
       const response = await app.request("/api/telemetry/v1/events");
       expect(response.status).toBe(200);
       expect(await response.json()).toMatchObject({

@@ -130,6 +130,7 @@ import { SeatStructuralActivityService } from "./domain/seat-structural-activity
 import { deriveSelfHostIdSource, SeatIdentityReconciler, reconcileSelfHostIdentity } from "./domain/seat-identity-reconciler.js";
 import { SeatIdentityStore, SelfHostIdentityStore } from "./domain/seat-identity-store.js";
 import { SqliteDaemonLifecycle } from "./adapters/sqlite-daemon-lifecycle.js";
+import { instantOf, mintBootEpoch } from "./domain/time-values.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getSelfHostId, setSelfHostId, setSelfHostIdSource } from "./domain/hosts/fanout-contract.js";
 import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } from "./domain/seat-messaging/far-daemon.js";
@@ -429,8 +430,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // while running; a clean shutdown (index.ts shutdown, AFTER stopping the timer)
   // stamps stopped_at for THIS epoch.
   const daemonLifecycleStore = new SqliteDaemonLifecycle(db);
-  const daemonBootEpoch = randomUUID();
-  daemonLifecycleStore.recordBoot(daemonBootEpoch, new Date().toISOString());
+  const daemonBootEpoch = mintBootEpoch(randomUUID());
+  daemonLifecycleStore.recordBoot(daemonBootEpoch, instantOf(new Date()));
 
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);

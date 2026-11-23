@@ -40,6 +40,7 @@ import type { ProviderService } from "./domain/provider/provider-service.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { nodeInstancePrivacy } from "./adapters/instance-privacy-fs.js";
 import { securePrivateDb, securePrivateRoot } from "./domain/instance-privacy.js";
+import { instantOf } from "./domain/time-values.js";
 import {
   ensureOpenRigInstance,
   formatInstanceInitializationConflicts,
@@ -416,7 +417,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         // store guards not-stopped so a tick can never pass stopped_at.
         heartbeatTimer = setInterval(() => {
           try {
-            deps.daemonLifecycleStore.recordHeartbeat(new Date().toISOString());
+            deps.daemonLifecycleStore.recordHeartbeat(instantOf(new Date()));
           } catch (err) {
             console.error("[lifecycle-heartbeat] write failed (non-fatal)", err);
           }
@@ -463,7 +464,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
       }],
     ],
     // A service failure, open connection, or lost recorder drain is never clean.
-    markClean: () => deps.daemonLifecycleStore.recordStop(deps.daemonBootEpoch, new Date().toISOString()),
+    markClean: () => deps.daemonLifecycleStore.recordStop(deps.daemonBootEpoch, instantOf(new Date())),
   });
   // Repeated signals join the first shutdown instead of bypassing its evidence.
   process.on("SIGINT", () => shutdown("SIGINT"));

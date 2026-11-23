@@ -1,10 +1,12 @@
+import type { BootEpoch, Instant } from "./time-values.js";
+
 /** The daemon's lifecycle record (mig-061 singleton) — started / last-seen /
  *  stopped for the current boot epoch. Distinct from the identity record (059). */
 export interface DaemonLifecycleRecord {
-  bootEpoch: string;
-  startedAt: string;
-  lastHeartbeatAt: string | null;
-  stoppedAt: string | null;
+  bootEpoch: BootEpoch;
+  startedAt: Instant;
+  lastHeartbeatAt: Instant | null;
+  stoppedAt: Instant | null;
 }
 
 /**
@@ -15,11 +17,11 @@ export interface DaemonLifecycleRecord {
 export interface DaemonLifecycle {
   /** A new boot: mint a new epoch, set started_at, and CLEAR the prior run's heartbeat + stopped_at (a fresh epoch never shows the
    *  previous run's stop). */
-  recordBoot(bootEpoch: string, nowIso: string): void;
+  recordBoot(bootEpoch: BootEpoch, at: Instant): void;
   /** Advance last-seen — ONLY while not stopped (a stray tick after stopped_at must never move last-seen; stopped_at is terminal per epoch). */
-  recordHeartbeat(nowIso: string): void;
+  recordHeartbeat(at: Instant): void;
   /** Clean-shutdown mark — set stopped_at ONLY for the matching epoch and only if not already stopped (terminal per epoch). */
-  recordStop(bootEpoch: string, nowIso: string): void;
+  recordStop(bootEpoch: BootEpoch, at: Instant): void;
   /** The current record, or null before any boot was recorded. */
   get(): DaemonLifecycleRecord | null;
 }
