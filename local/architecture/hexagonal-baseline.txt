@@ -39,7 +39,6 @@ src/domain/codex-config-write-policy.ts node:fs value fork
 src/domain/codex-git-add-dirs.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:fs value upstream
 src/domain/codex-mcp-servers.ts node:fs value fork
-src/domain/codex-network-default.ts node:child_process value upstream
 src/domain/codex-seat-home.ts node:fs value fork
 src/domain/codex-team-workspace.ts node:fs value upstream
 src/domain/codex-thread-id.ts better-sqlite3 value upstream
@@ -133,7 +132,6 @@ src/domain/provider/claude-auth-status-reader.ts node:child_process value upstre
 src/domain/provider/claude-auth-status-reader.ts node:fs value upstream
 src/domain/provider/claude-usage-reader.ts node:fs value upstream
 src/domain/provider/codex-auth-reader.ts node:fs value upstream
-src/domain/provider/codex-usage-reader.ts node:child_process value upstream
 src/domain/provider/provider-service-impl.ts better-sqlite3 type upstream
 src/domain/ps-projection.ts better-sqlite3 type upstream
 src/domain/queue-owner.ts better-sqlite3 type upstream

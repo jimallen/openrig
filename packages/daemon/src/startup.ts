@@ -38,6 +38,7 @@ import { seatRestartEnv } from "./domain/seat-restart-env.js";
 import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { createNodeProcessTable } from "./adapters/node-process-table.js";
 import { createNodeCliProbe } from "./adapters/node-cli-probe.js";
+import { createNodeCodexAppServer } from "./adapters/node-codex-app-server.js";
 import { installProcessTable } from "./domain/process-table.js";
 import { describeShimRefresh, refreshGitWorktreeShim } from "./domain/git-worktree-shim.js";
 import { nodeShimFiles } from "./adapters/node-shim-files.js";
@@ -591,6 +592,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The default MCP path judgement names this host's temp directory as sandbox-writable (never TMPDIR, TMP or TEMP read in the domain).
   installPathJudgeHost(hostEnvironment);
   const cliProbe = createNodeCliProbe();
+  const codexAppServer = createNodeCodexAppServer();
   installProcessTable(createNodeProcessTable()); // the domain reads the host's process table through this port (domain/process-table.ts)
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
@@ -800,7 +802,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const claudeResume = new ClaudeResumeAdapter(tmuxAdapter, { claudeManagedLaunch, seatLaunchEnvironment, nativeInboxEnabled: nativeClaudeEnabled,
     prepareCodeMode: (binding) => claudeAdapter.ensureCodeModeAccepted(binding) });
   // #275: one reader for both Codex launch adapters, with the PATH, HOME and CODEX_HOME a seat session gets.
-  const readCodexNetworkDefault = codexNetworkDefaultReader({ launchPath: process.env.PATH, home: daemonHome, codexHome });
+  const readCodexNetworkDefault = codexNetworkDefaultReader(codexAppServer, { launchPath: process.env.PATH, home: daemonHome, codexHome });
   // Per-seat Codex MCP servers: the server NAMES the other Codex config layers define for a launch (the shared
   // config every seat home links to, the seat's selected profile copy, project .codex layers), which a
   // `-c mcp_servers.<name>` override would merge with. Read only for a seat with a switched-on server.
@@ -1721,7 +1723,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // samples (usage_samples), read on every view.
       usageWindows: {
         enabled: () => openSettingsStore().resolveOne("provider.usage_windows").value === true,
-        windows: new CodexUsageWindows({ read: codexUsageReader({ launchPath: process.env.PATH, home: daemonHome, codexHome }) }),
+        windows: new CodexUsageWindows({ read: codexUsageReader(codexAppServer, { launchPath: process.env.PATH, home: daemonHome, codexHome }) }),
         claude: new ClaudeUsageWindows({
           readIdentity: claudeAuthStatusReader({ launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),
           listSamples: () => usageSamples.latestWindowSamples(),

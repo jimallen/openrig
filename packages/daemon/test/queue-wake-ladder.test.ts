@@ -40,6 +40,7 @@ import {
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 
 const ladderMod = () => import("../src/domain/queue-wake-ladder.js");
 
@@ -867,7 +868,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const fake = makeFakeCodex();
     fake.setPlan({ mode: "ok", account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({ secondaryUsed: 100 }) });
     const windows = new CodexUsageWindows({
-      read: codexUsageReader({ launchPath: `${fake.binDir}${nodePath.delimiter}${process.env.PATH}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${process.env.PATH}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
     });
     const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(),
       db,

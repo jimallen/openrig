@@ -4,6 +4,7 @@ import nodePath from "node:path";
 import { spawn } from "node:child_process";
 import { afterEach, describe, it, expect } from "vitest";
 import { codexNetworkDefaultReader } from "../src/domain/codex-network-default.js";
+import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 
 // #275 — the production reader against a fake `codex` on a temporary PATH. The fake speaks the
 // app-server JSON-lines exchange from the architecture review's 0.160.0 records and behaves as
@@ -90,7 +91,7 @@ const NO_ANSWER_DEADLINE_MS = 1_000;
 describe("#275 codexNetworkDefaultReader (fake codex)", () => {
   it("runs the seat's executable with its PATH, HOME, CODEX_HOME and cwd, and asks only for config", async () => {
     const f = fakeCodex({});
-    const result = await codexNetworkDefaultReader({ launchPath: f.launchPath, home: f.home, codexHome: f.codexHome, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
+    const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, home: f.home, codexHome: f.codexHome, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
     expect(result.apply).toBe(true);
     expect(result.elapsedMs).toBeGreaterThanOrEqual(0);
     const seen = f.read("seen.json");
@@ -106,19 +107,19 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
 
   it("an explicit opt-out is preserved", async () => {
     const f = fakeCodex({ config: USER_FALSE_CONFIG });
-    const result = await codexNetworkDefaultReader({ launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
+    const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
     expect(result).toMatchObject({ apply: false, reason: "network access is set explicitly in Codex configuration" });
   });
 
   it("an RPC error is not success, even though the process would exit 0", async () => {
     const f = fakeCodex({ configError: true });
-    const result = await codexNetworkDefaultReader({ launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
+    const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
     expect(result).toMatchObject({ apply: false, reason: "codex app-server returned an error for request 2" });
   });
 
   it("no answer by the deadline adds nothing, and the reader is gone", async () => {
     const f = fakeCodex({ hang: true });
-    const result = await codexNetworkDefaultReader({ launchPath: f.launchPath, deadlineMs: NO_ANSWER_DEADLINE_MS, graceMs: 200 })(f.cwd);
+    const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: NO_ANSWER_DEADLINE_MS, graceMs: 200 })(f.cwd);
     expect(result).toMatchObject({ apply: false, reason: `codex app-server did not answer within ${NO_ANSWER_DEADLINE_MS} ms` });
     expect(result.elapsedMs).toBeGreaterThanOrEqual(NO_ANSWER_DEADLINE_MS);
     // The deadline can fire before node has started (the wrapper has already named the pid), so the pid
@@ -131,7 +132,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
     const unrelated = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });
     cleanups.push(() => { try { unrelated.kill("SIGKILL"); } catch { /* gone */ } });
     const f = fakeCodex({ ignoreEof: true, ignoreTerm: true });
-    const result = await codexNetworkDefaultReader({ launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS, graceMs: 200 })(f.cwd);
+    const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS, graceMs: 200 })(f.cwd);
     expect(result.apply).toBe(true); // it answered; cleanup is separate from the decision
     await expectGone(f.read("seen.json").pid, "the reader");
     expect(alive(unrelated.pid!)).toBe(true);
@@ -139,7 +140,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
 
   it("cleanup reaches the reader's own descendants after it exits", async () => {
     const f = fakeCodex({ grandchild: true });
-    const result = await codexNetworkDefaultReader({ launchPath: f.launchPath, graceMs: 200, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
+    const result = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, graceMs: 200, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd);
     expect(result.apply).toBe(true);
     const grandchild = Number(fs.readFileSync(nodePath.join(f.bin, "grandchild.pid"), "utf8"));
     await expectGone(grandchild, "the reader's grandchild");
@@ -147,11 +148,11 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
 
   it("a missing executable or an early exit adds nothing", async () => {
     const f = fakeCodex({ exitEarly: true });
-    expect(await codexNetworkDefaultReader({ launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd))
+    expect(await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: ANSWER_DEADLINE_MS })(f.cwd))
       .toMatchObject({ apply: false, reason: "codex app-server exited before answering" });
     const empty = fs.mkdtempSync(nodePath.join(os.tmpdir(), "or275-empty-"));
     cleanups.push(() => fs.rmSync(empty, { recursive: true, force: true }));
-    const missing = await codexNetworkDefaultReader({ launchPath: empty })(f.cwd);
+    const missing = await codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: empty })(f.cwd);
     expect(missing).toMatchObject({ apply: false });
     expect(missing.apply === false && missing.reason).toMatch(/could not start/);
   });
@@ -159,7 +160,7 @@ describe("#275 codexNetworkDefaultReader (fake codex)", () => {
   it("does not block the daemon's event loop while Codex starts", async () => {
     const f = fakeCodex({ hang: true });
     let settled = false;
-    const pending = codexNetworkDefaultReader({ launchPath: f.launchPath, deadlineMs: 400, graceMs: 100 })(f.cwd).then((r) => { settled = true; return r; });
+    const pending = codexNetworkDefaultReader(createNodeCodexAppServer(), { launchPath: f.launchPath, deadlineMs: 400, graceMs: 100 })(f.cwd).then((r) => { settled = true; return r; });
     let ticked = false;
     setTimeout(() => { ticked = true; }, 10);
     await new Promise((resolve) => setTimeout(resolve, 100));

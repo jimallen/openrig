@@ -1,0 +1,100 @@
+// workspaces-pocg.3 step 4: the node implementation of the domain's CodexAppServerConversation (domain/codex-app-server-conversation.ts): `codex <args>` in its own process group
+// with piped stdin/stdout, JSON lines both ways, bounded in time and output, and its group stopped (stdin EOF, TERM, KILL) before the answer returns.
+import { spawn } from "node:child_process";
+import type {
+  AppServerRequest, AppServerResponse, AppServerScript, CodexAppServerConversation,
+} from "../domain/codex-app-server-conversation.js";
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+async function converse<T>(request: AppServerRequest, script: AppServerScript<T>): Promise<T> {
+  let child: ReturnType<typeof spawn>;
+  try {
+    // Its own process group, so cleanup reaches the reader's descendants and nothing else.
+    child = spawn("codex", [...request.args], { cwd: request.cwd, env: request.env, stdio: ["pipe", "pipe", "ignore"], detached: true });
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    return script.onEnd({ kind: "spawn_failed", ...(code !== undefined ? { code } : {}), message: firstLine(error) });
+  }
+  const answer = await listen(child, request, script);
+  await stopGroup(child, request.graceMs);
+  return answer;
+}
+
+function listen<T>(child: ReturnType<typeof spawn>, request: AppServerRequest, script: AppServerScript<T>): Promise<T> {
+  return new Promise((resolve) => {
+    let buffered = "";
+    let received = 0;
+    let settled = false;
+    const finish = (answer: T) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(deadline);
+      resolve(answer);
+    };
+    const deadline = setTimeout(() => finish(script.onEnd({ kind: "deadline" })), request.deadlineMs);
+    const send = (message: Record<string, unknown>) => {
+      if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
+    };
+    child.on("error", (error: NodeJS.ErrnoException) =>
+      finish(script.onEnd({ kind: "spawn_failed", ...(error.code !== undefined ? { code: error.code } : {}), message: firstLine(error) })));
+    child.on("exit", (code, signal) => finish(script.onEnd({ kind: "exited", code, signal })));
+    child.stdin?.on("error", () => finish(script.onEnd({ kind: "input_closed" })));
+    child.stdout?.setEncoding("utf8");
+    child.stdout?.on("data", (chunk: string) => {
+      received += Buffer.byteLength(chunk);
+      if (received > request.maxOutputBytes) return finish(script.onEnd({ kind: "output_too_large" }));
+      buffered += chunk;
+      let newline: number;
+      while ((newline = buffered.indexOf("\n")) >= 0) {
+        const line = buffered.slice(0, newline).trim();
+        buffered = buffered.slice(newline + 1);
+        if (!line) continue;
+        let message: unknown;
+        try { message = JSON.parse(line); } catch { continue; }
+        // Only responses to our own requests: notifications and server requests carry a method.
+        if (!isRecord(message) || typeof message.id !== "number" || "method" in message) continue;
+        const answer = script.onResponse(message as AppServerResponse, send);
+        if (answer !== undefined) return finish(answer);
+      }
+    });
+    script.start(send);
+  });
+}
+
+/** stdin EOF first; then TERM, then KILL, to the reader's own process group while any member remains. */
+export async function stopGroup(child: ReturnType<typeof spawn>, graceMs: number): Promise<void> {
+  child.stdin?.end();
+  const pid = child.pid;
+  if (pid === undefined) return;
+  const reaped = new Promise<void>((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve();
+    else child.once("exit", () => resolve());
+  });
+  for (const signal of [null, "SIGTERM", "SIGKILL"] as const) {
+    if (signal) {
+      try { process.kill(-pid, signal); } catch { break; }
+    }
+    if (await groupGone(pid, graceMs)) break;
+  }
+  // A dead reader leaves its group before Node reaps it; wait, bounded, for the reap too.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([reaped, new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
+  clearTimeout(timer);
+}
+
+async function groupGone(pid: number, withinMs: number): Promise<boolean> {
+  const until = performance.now() + withinMs;
+  for (;;) {
+    try { process.kill(-pid, 0); } catch { return true; }
+    if (performance.now() >= until) return false;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+const firstLine = (error: unknown) => String(error instanceof Error ? error.message : error).split("\n")[0]!;
+
+export function createNodeCodexAppServer(): CodexAppServerConversation {
+  return { converse };
+}

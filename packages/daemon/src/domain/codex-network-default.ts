@@ -11,7 +11,7 @@
 // Side effects: Codex startup may write its own state, system-skill and temp files in CODEX_HOME,
 // read its auth store and fetch managed policy. The read and the launch are not atomic.
 
-import { spawn } from "node:child_process";
+import type { CodexAppServerConversation } from "./codex-app-server-conversation.js";
 import { shellQuote } from "./shell-quote.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 
@@ -120,7 +120,7 @@ export interface CodexNetworkReaderOptions {
 export const CODEX_NETWORK_READER_DEADLINE_MS = 4_000;
 
 /** The production reader: asynchronous, so the daemon keeps serving while Codex starts. */
-export function codexNetworkDefaultReader(options: CodexNetworkReaderOptions = {}): CodexNetworkDefaultReader {
+export function codexNetworkDefaultReader(conversation: CodexAppServerConversation, options: CodexNetworkReaderOptions = {}): CodexNetworkDefaultReader {
   const deadlineMs = options.deadlineMs ?? CODEX_NETWORK_READER_DEADLINE_MS;
   const graceMs = options.graceMs ?? 500;
   const maxOutputBytes = options.maxOutputBytes ?? 4 * 1024 * 1024;
@@ -135,97 +135,33 @@ export function codexNetworkDefaultReader(options: CodexNetworkReaderOptions = {
     // The launch flag `-s workspace-write` is `sandbox_mode` for the server; plugins and apps are
     // switched off for the reader only. app-server serves stdio by default.
     const args = ["-c", 'sandbox_mode="workspace-write"', "-c", "features.plugins=false", "-c", "features.apps=false", "app-server"];
-    let child: ReturnType<typeof spawn>;
-    try {
-      // Its own process group, so cleanup reaches the reader's descendants and nothing else.
-      child = spawn("codex", args, { cwd, env, stdio: ["pipe", "pipe", "ignore"], detached: true });
-    } catch (error) {
-      return { ...no(`codex app-server could not start: ${firstLine(error)}`), elapsedMs: Math.round(performance.now() - started) };
-    }
-    const decision = await converse(child, cwd, deadlineMs, maxOutputBytes);
-    await stopGroup(child, graceMs);
-    return { ...decision, elapsedMs: Math.round(performance.now() - started) };
-  };
-}
-
-function converse(child: ReturnType<typeof spawn>, cwd: string, deadlineMs: number, maxOutputBytes: number): Promise<CodexNetworkDecision> {
-  return new Promise((resolve) => {
     const answers = new Map<number, Record<string, unknown>>();
-    let buffered = "";
-    let received = 0;
-    let settled = false;
-    const finish = (decision: CodexNetworkDecision) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(deadline);
-      resolve(decision);
-    };
-    const deadline = setTimeout(() => finish(no(`codex app-server did not answer within ${deadlineMs} ms`)), deadlineMs);
-    const send = (message: Record<string, unknown>) => {
-      if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
-    };
-    child.on("error", (error) => finish(no(`codex app-server could not start: ${firstLine(error)}`)));
-    child.on("exit", () => finish(no("codex app-server exited before answering")));
-    child.stdin?.on("error", () => finish(no("codex app-server closed its input before answering")));
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      received += Buffer.byteLength(chunk);
-      if (received > maxOutputBytes) return finish(no("codex app-server answered with more output than expected"));
-      buffered += chunk;
-      let newline: number;
-      while ((newline = buffered.indexOf("\n")) >= 0) {
-        const line = buffered.slice(0, newline).trim();
-        buffered = buffered.slice(newline + 1);
-        if (!line) continue;
-        let message: unknown;
-        try { message = JSON.parse(line); } catch { continue; }
-        // Only responses to our own requests: notifications and server requests carry a method.
-        if (!isRecord(message) || typeof message.id !== "number" || "method" in message) continue;
-        if (message.error !== undefined) return finish(no(`codex app-server returned an error for request ${message.id}`));
+    const decision = await conversation.converse<CodexNetworkDecision>({ args, cwd, env, deadlineMs, graceMs, maxOutputBytes }, {
+      start: (send) => { send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_network_default", version: "1.0.0" }, capabilities: { experimentalApi: true } } }); },
+      onResponse: (message, send) => {
+        if (message.error !== undefined) return no(`codex app-server returned an error for request ${message.id}`);
         if (message.id === 1) {
           send({ method: "initialized", params: {} });
           send({ id: 2, method: "config/read", params: { includeLayers: true, cwd } });
           send({ id: 3, method: "configRequirements/read", params: {} });
-          continue;
+          return undefined;
         }
         answers.set(message.id, message);
-        if (answers.has(2) && answers.has(3)) {
-          return finish(decideCodexNetworkDefault(answers.get(2)!.result, answers.get(3)!.result));
+        if (answers.has(2) && answers.has(3)) return decideCodexNetworkDefault(answers.get(2)!.result, answers.get(3)!.result);
+        return undefined;
+      },
+      onEnd: (end) => {
+        switch (end.kind) {
+          case "spawn_failed": return no(`codex app-server could not start: ${end.message}`);
+          case "exited": return no("codex app-server exited before answering");
+          case "input_closed": return no("codex app-server closed its input before answering");
+          case "output_too_large": return no("codex app-server answered with more output than expected");
+          case "deadline": return no(`codex app-server did not answer within ${deadlineMs} ms`);
         }
-      }
+      },
     });
-    send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_network_default", version: "1.0.0" }, capabilities: { experimentalApi: true } } });
-  });
-}
-
-/** stdin EOF first; then TERM, then KILL, to the reader's own process group while any member remains. */
-export async function stopGroup(child: ReturnType<typeof spawn>, graceMs: number): Promise<void> {
-  child.stdin?.end();
-  const pid = child.pid;
-  if (pid === undefined) return;
-  const reaped = new Promise<void>((resolve) => {
-    if (child.exitCode !== null || child.signalCode !== null) resolve();
-    else child.once("exit", () => resolve());
-  });
-  for (const signal of [null, "SIGTERM", "SIGKILL"] as const) {
-    if (signal) {
-      try { process.kill(-pid, signal); } catch { break; }
-    }
-    if (await groupGone(pid, graceMs)) break;
-  }
-  // A dead reader leaves its group before Node reaps it; wait, bounded, for the reap too.
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([reaped, new Promise((resolve) => { timer = setTimeout(resolve, graceMs); })]);
-  clearTimeout(timer);
-}
-
-async function groupGone(pid: number, withinMs: number): Promise<boolean> {
-  const until = performance.now() + withinMs;
-  for (;;) {
-    try { process.kill(-pid, 0); } catch { return true; }
-    if (performance.now() >= until) return false;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
+    return { ...decision, elapsedMs: Math.round(performance.now() - started) };
+  };
 }
 
 const firstLine = (error: unknown) => String(error instanceof Error ? error.message : error).split("\n")[0];

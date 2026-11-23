@@ -9,8 +9,7 @@
 // installation id, bundled skills), and a backend read may refresh the login's token in auth.json, as
 // any Codex start can. Plugins and apps are off for this read, so no plugin sync runs.
 
-import { spawn } from "node:child_process";
-import { stopGroup } from "../codex-network-default.js";
+import type { CodexAppServerConversation } from "../codex-app-server-conversation.js";
 
 export type CodexUsageFailureReason =
   | "binary_not_found"
@@ -50,9 +49,8 @@ export const CODEX_USAGE_READ_GRACE_MS = 2_000;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-const firstLine = (error: unknown): string => String(error instanceof Error ? error.message : error).split("\n")[0]!;
 
-export function codexUsageReader(options: CodexUsageReaderOptions = {}): CodexUsageReader {
+export function codexUsageReader(conversation: CodexAppServerConversation, options: CodexUsageReaderOptions = {}): CodexUsageReader {
   const deadlineMs = options.deadlineMs ?? CODEX_USAGE_READ_DEADLINE_MS;
   const graceMs = options.graceMs ?? CODEX_USAGE_READ_GRACE_MS;
   const maxOutputBytes = options.maxOutputBytes ?? 1024 * 1024;
@@ -64,62 +62,12 @@ export function codexUsageReader(options: CodexUsageReaderOptions = {}): CodexUs
       ...(options.home ? { HOME: options.home } : {}),
       ...(options.codexHome ? { CODEX_HOME: options.codexHome } : {}),
     };
-    let child: ReturnType<typeof spawn>;
-    try {
-      // Its own process group, so cleanup reaches the reader's descendants and nothing else.
-      // Plugins and apps off, as the #275 network reader starts it: no plugin sync during a usage read.
-      child = spawn("codex", CODEX_USAGE_READER_ARGS, { cwd: options.home, env, stdio: ["pipe", "pipe", "ignore"], detached: true });
-    } catch (error) {
-      return { ok: false, at: now(), reason: "spawn_failed", detail: `codex app-server could not start: ${firstLine(error)}` };
-    }
-    const outcome = await converse(child, deadlineMs, maxOutputBytes, now);
-    await stopGroup(child, graceMs);
-    return outcome;
-  };
-}
-
-function converse(
-  child: ReturnType<typeof spawn>,
-  deadlineMs: number,
-  maxOutputBytes: number,
-  now: () => string,
-): Promise<CodexUsageReadOutcome> {
-  return new Promise((resolve) => {
+    const fail = (reason: CodexUsageFailureReason, detail: string): CodexUsageReadOutcome => ({ ok: false, at: now(), reason, detail });
     let account: unknown;
-    let buffered = "";
-    let received = 0;
-    let settled = false;
-    const finish = (outcome: CodexUsageReadOutcome) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(deadline);
-      resolve(outcome);
-    };
-    const fail = (reason: CodexUsageFailureReason, detail: string) => finish({ ok: false, at: now(), reason, detail });
-    const deadline = setTimeout(() => fail("timeout", `codex app-server did not answer within ${deadlineMs} ms`), deadlineMs);
-    const send = (message: Record<string, unknown>) => {
-      if (child.stdin?.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
-    };
-    child.on("error", (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") fail("binary_not_found", "no codex executable on the daemon's PATH");
-      else fail("spawn_failed", `codex app-server could not start: ${firstLine(error)}`);
-    });
-    child.on("exit", (code, signal) => fail("child_exited", `codex app-server exited before answering (${signal ?? `code ${code}`})`));
-    child.stdin?.on("error", () => fail("child_exited", "codex app-server closed its input before answering"));
-    child.stdout?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      received += Buffer.byteLength(chunk);
-      if (received > maxOutputBytes) return fail("output_too_large", `codex app-server answered with more than ${maxOutputBytes} bytes`);
-      buffered += chunk;
-      let newline: number;
-      while ((newline = buffered.indexOf("\n")) >= 0) {
-        const line = buffered.slice(0, newline).trim();
-        buffered = buffered.slice(newline + 1);
-        if (!line) continue;
-        let message: unknown;
-        try { message = JSON.parse(line); } catch { continue; }
-        // Only responses to our own requests: notifications and server requests carry a method.
-        if (!isRecord(message) || typeof message.id !== "number" || "method" in message) continue;
+    // Plugins and apps off, as the #275 network reader starts it: no plugin sync during a usage read.
+    return conversation.converse<CodexUsageReadOutcome>({ args: CODEX_USAGE_READER_ARGS, cwd: options.home, env, deadlineMs, graceMs, maxOutputBytes }, {
+      start: (send) => { send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_usage_windows", version: "1.0.0" }, capabilities: null } }); },
+      onResponse: (message, send) => {
         if (message.error !== undefined) {
           const method = message.id === 1 ? "initialize" : message.id === 2 ? "account/read" : "account/rateLimits/read";
           const text = isRecord(message.error) && typeof message.error.message === "string" ? `: ${message.error.message.split("\n")[0]}` : "";
@@ -132,10 +80,20 @@ function converse(
           account = message.result;
           send({ id: 3, method: "account/rateLimits/read" });
         } else if (message.id === 3) {
-          return finish({ ok: true, observedAt: now(), account, rateLimits: message.result });
+          return { ok: true, observedAt: now(), account, rateLimits: message.result };
         }
-      }
+        return undefined;
+      },
+      onEnd: (end) => {
+        switch (end.kind) {
+          case "spawn_failed":
+            return end.code === "ENOENT" ? fail("binary_not_found", "no codex executable on the daemon's PATH") : fail("spawn_failed", `codex app-server could not start: ${end.message}`);
+          case "exited": return fail("child_exited", `codex app-server exited before answering (${end.signal ?? `code ${end.code}`})`);
+          case "input_closed": return fail("child_exited", "codex app-server closed its input before answering");
+          case "output_too_large": return fail("output_too_large", `codex app-server answered with more than ${maxOutputBytes} bytes`);
+          case "deadline": return fail("timeout", `codex app-server did not answer within ${deadlineMs} ms`);
+        }
+      },
     });
-    send({ id: 1, method: "initialize", params: { clientInfo: { name: "openrig_usage_windows", version: "1.0.0" }, capabilities: null } });
-  });
+  };
 }

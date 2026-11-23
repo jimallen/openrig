@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { stopGroup } from "../domain/codex-network-default.js";
+import { stopGroup } from "./node-codex-app-server.js";
 import type { ExecFn } from "./tmux.js";
 
 /** How long a runtime's `--version` or `--help` probe may take before it is ended and recorded as an error.

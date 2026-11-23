@@ -15,6 +15,7 @@ import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-
 import { mkTemp } from "./helpers/temp-roots.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 
 const ASOF = "2026-10-12T20:00:00.000Z";
 
@@ -24,7 +25,7 @@ function setup(opts: { enabled: boolean | (() => boolean); withWindows?: boolean
   const home = mkTemp(path.join(os.tmpdir(), "usage-svc-home-"));
   const windows = new CodexUsageWindows({
     now: () => ASOF,
-    read: codexUsageReader({ launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+    read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
   });
   const enabled = typeof opts.enabled === "function" ? opts.enabled : () => opts.enabled as boolean;
   const base = { host: fixedHostEnvironment(), db: createFullTestDb(), listRigs: () => [], env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF };
@@ -154,7 +155,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
     });
     const codex = new CodexUsageWindows({
       now: () => ASOF,
-      read: codexUsageReader({ launchPath: `${base.fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: base.fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${base.fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: base.fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
     const svc = new ProviderServiceImpl({ host: fixedHostEnvironment(), db, listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF,
       usageWindows: { enabled: () => enabled, windows: codex, claude } });

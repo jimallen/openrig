@@ -24,6 +24,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
+import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 
 const ASOF = "2026-10-13T15:00:00.000Z";
 
@@ -239,7 +240,7 @@ describe("seatAccounts through the provider service", () => {
     const env = { CODEX_HOME: fake.codexHome, HOME: home } as NodeJS.ProcessEnv;
     const windows = new CodexUsageWindows({
       now: () => ASOF,
-      read: codexUsageReader({ launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
+      read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
     const base = { host: fixedHostEnvironment(), db, listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
     const svc = new ProviderServiceImpl({ ...base, usageWindows: { enabled: () => enabled, windows } });
