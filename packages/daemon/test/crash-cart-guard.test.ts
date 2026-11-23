@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { assertDaemonDown, DaemonLiveError } from "../src/domain/crash-cart-discovery.js";
+import { assertDaemonDown, DaemonLiveError } from "../src/domain/crash/crash-cart-discovery.js";
 
 // Crash-cart C2 — the fail-closed guard (arch a1344201 Q1). The daemon-down direct read
 // is only safe when NO daemon is live: a live writer means the copy could race, and more

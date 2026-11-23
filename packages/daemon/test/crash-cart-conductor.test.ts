@@ -14,7 +14,7 @@ import {
   attentionRowsFromNodes,
   type PerRigOutcome,
   type ConductorRigResult,
-} from "../src/domain/crash-cart-conductor.js";
+} from "../src/domain/crash/crash-cart-conductor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";

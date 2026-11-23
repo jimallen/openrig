@@ -24,7 +24,7 @@ import {
   type AdoptRigDeps,
   type FleetRollup,
   type ConductorRigResult,
-} from "../domain/crash-cart-conductor.js";
+} from "../domain/crash/crash-cart-conductor.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";

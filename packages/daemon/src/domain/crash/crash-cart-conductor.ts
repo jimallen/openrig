@@ -9,10 +9,10 @@
 // in-flight rig runs to its own outcome; rigs not yet started become
 // `not_attempted` (Atom A/C wire discovery + the fleet rollup; Atom D the TUI ⏎).
 
-import { setOff, shellWord } from "./active-occupant.js";
-import { LogicalId } from "./logical-id.js";
-import { RigId } from "./rig-id.js";
-import type { SessionName } from "./session-name.js";
+import { setOff, shellWord } from "../active-occupant.js";
+import { LogicalId } from "../logical-id.js";
+import { RigId } from "../rig-id.js";
+import type { SessionName } from "../session-name.js";
 
 /** The shipped closed per-rig union (never widened at the fleet layer). `not_attempted`
  *  is first-class — a rig the conductor did not reach (no usable snapshot, or cancelled). */
@@ -111,14 +111,14 @@ export interface RestoreRigDeps {
    * records why crash-cart chose this source; legacy test/integration callers
    * may keep the historical finder-only shape. */
   selectRestoreUsable?: (rigId: RigId) =>
-    | { ok: true; snapshot: { id: string }; selection: import("./types.js").RestoreSnapshotSelection }
+    | { ok: true; snapshot: { id: string }; selection: import("../types.js").RestoreSnapshotSelection }
     | { ok: false };
   /** The shipped per-rig restore. `onAttemptStarted` yields the restore-started event seq = the receipt ref. */
   restore: (
     snapshotId: string,
     opts?: {
       onAttemptStarted?: (attemptId: number) => void;
-      snapshotSelection?: import("./types.js").RestoreSnapshotSelection;
+      snapshotSelection?: import("../types.js").RestoreSnapshotSelection;
     },
   ) => Promise<{ ok: boolean; result?: { rigResult: PerRigOutcome; nodes?: RestoreNodeLite[] } }>;
 }

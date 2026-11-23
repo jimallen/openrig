@@ -3,7 +3,7 @@ import type BetterSqlite3 from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { readCrashCartDiscovery } from "../src/domain/crash-cart-discovery.js";
+import { readCrashCartDiscovery } from "../src/domain/crash/crash-cart-discovery.js";
 
 // Crash-cart C2 read-model — reproduce the daemon's discovery facts from the (copied) DB with the
 // daemon DOWN. Seeded from the CANONICAL ALL_MIGRATIONS (schema parity, not a hand-copied subset).

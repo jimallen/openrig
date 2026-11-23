@@ -1,6 +1,6 @@
 // RULING 1ae863d2 (2026-08-06 live false-hard-down incident) — CLI status honesty:
 // (1) 3-STATE daemon status per the C3 detector semantics (canonical:
-//     packages/daemon/src/domain/crash-cart-detect.ts — kept in lockstep): DOWN
+//     packages/daemon/src/domain/crash/crash-cart-detect.ts — kept in lockstep): DOWN
 //     ("stopped") requires POSITIVE evidence (connection refused); a TIMEOUT NEVER
 //     promotes to stopped — it is "unverified".
 // (2) HOME-RESOLUTION HONESTY: an empty/stale resolved OPENRIG_HOME with a LIVE

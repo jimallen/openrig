@@ -7,7 +7,7 @@ import {
   loadCrashCartDiscovery,
   DaemonLiveError,
   CrashCartReadError,
-} from "../src/domain/crash-cart-discovery.js";
+} from "../src/domain/crash/crash-cart-discovery.js";
 
 // Crash-cart C2 — the compose orchestrator: fail-closed guard FIRST, then copy-then-read, read the
 // discovery view, and ALWAYS clean up the scratch copy. All IO injected → hermetic.

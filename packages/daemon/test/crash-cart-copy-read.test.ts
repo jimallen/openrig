@@ -10,7 +10,7 @@ import {
   snapshotDaemonDb,
   openDaemonDbReadonly,
   CrashCartReadError,
-} from "../src/domain/crash-cart-discovery.js";
+} from "../src/domain/crash/crash-cart-discovery.js";
 
 // Crash-cart C2 keystone (arch a1344201 Q1 + PM gate): copy the {db,-wal,-shm} triple to scratch,
 // open the COPY, and SQLite replays the WAL on the copy → a FRESH view (the last pre-crash frames)

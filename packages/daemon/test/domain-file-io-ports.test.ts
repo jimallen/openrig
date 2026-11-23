@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { parseDaemonState } from "../src/domain/crash-cart-probes.js";
+import { parseDaemonState } from "../src/domain/crash/crash-cart-probes.js";
 import { isProcessAlive } from "../src/adapters/node-crash-cart-probes.js";
 
 const SRC = fileURLToPath(new URL("../src/", import.meta.url));
@@ -27,7 +27,7 @@ describe("workspaces-o9o.161: crash-cart's probes keep their rules in the domain
   });
 
   it("the domain's crash-cart probes import no node: module and make no process call", () => {
-    const file = "domain/crash-cart-probes.ts";
+    const file = "domain/crash/crash-cart-probes.ts";
     expect(ioInDomain({ [file]: readFileSync(SRC + file, "utf8") })).toEqual([]);
   });
 

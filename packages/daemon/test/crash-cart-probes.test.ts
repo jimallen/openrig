@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { createServer } from "node:net";
-import { classifyProbeError, probeHealthz } from "../src/domain/crash-cart-probes.js";
+import { classifyProbeError, probeHealthz } from "../src/domain/crash/crash-cart-probes.js";
 import { claimTestPort } from "./helpers/test-ports.js";
 
 // A GUARANTEED-refused local port: bind an ephemeral port, capture it, close → connecting now refuses
