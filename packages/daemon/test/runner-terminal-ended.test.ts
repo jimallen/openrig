@@ -8,6 +8,7 @@ import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const host = (kind: "tmux" | "hc" | undefined, probe: SessionProbe | Error | undefined): TerminalEndedHost => ({
   ...(kind ? { hostKind: kind } : {}),
@@ -53,7 +54,7 @@ const noFiles = { readFile: () => { throw new Error("ENOENT"); }, writeFile: () 
 describe.each([
   ["Pi", (tmux: unknown) => new PiRuntimeAdapter({ tmux: tmux as never, fsOps: noFiles as never, stateRoot: "/state", runnerEntryPath: "/r.js", sleep: async () => {} }), "pi-runner exited: its terminal has ended"],
   ["OMP", (tmux: unknown) => new OmpRuntimeAdapter({ tmux: tmux as never, fsOps: noFiles as never, stateRoot: "/state", runnerEntryPath: "/r.js", sleep: async () => {} }), "omp-runner exited: its terminal has ended"],
-  ["stub", (tmux: unknown) => new StubRuntimeAdapter({ tmux: tmux as never, fsOps: { ...noFiles, exists: () => true, readFile: () => JSON.stringify({ ready: true }) } as never }), "stub-runner exited: its terminal has ended"],
+  ["stub", (tmux: unknown) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: tmux as never, fsOps: { ...noFiles, exists: () => true, readFile: () => JSON.stringify({ ready: true }) } as never }), "stub-runner exited: its terminal has ended"],
   ["PDA", (tmux: unknown) => new PdaRuntimeAdapter({ tmux: tmux as never, fsOps: { readFile: () => "", exists: () => false, lstat: () => null }, stateRoot: "/state", runnerEntryPath: "/r.js", tokenFile: () => "/t", newLaunchId: () => "l", now: () => new Date(), sleep: async () => {}, pollMs: 1, launchWaitMs: 1 } as never), "pda-runner exited: its terminal has ended"],
 ] as const)("%s checkReady when the runner's terminal has finished", (_name, make, reason) => {
   const binding = { tmuxSession: "dev@rig", cwd: "/work" } as never;

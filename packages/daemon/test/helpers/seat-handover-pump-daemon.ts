@@ -11,6 +11,7 @@ import type { TmuxAdapter } from "../../src/adapters/tmux.js";
 import type { NodeBinding } from "../../src/domain/runtime-adapter.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
+import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 
 const { HPD_DB: db, HPD_DIR: dir, HPD_SEAT: seat, HPD_SEAT_COMMAND: seatCommand } = process.env;
 if (!db || !dir || !seat || !seatCommand) throw new Error("HPD_DB, HPD_DIR, HPD_SEAT and HPD_SEAT_COMMAND are required");
@@ -48,7 +49,7 @@ const daemon = await createDaemon({
 });
 tmux = daemon.deps.tmuxAdapter as TmuxAdapter;
 
-const adapter = Object.assign(new StubRuntimeAdapter({ tmux }), {
+const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux }), {
   async launchHarness(binding: NodeBinding) {
     if (queued) {
       const sent = await daemon.deps.sessionTransport!.send(seat, "queued text", { deliveryId: queued, actorSession: "lead@system" });

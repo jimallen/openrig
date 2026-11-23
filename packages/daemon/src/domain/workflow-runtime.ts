@@ -196,10 +196,10 @@ export class WorkflowRuntime {
       this.trailLog,
       this.specCache,
       this.now,
+      this.workspaceRepository,
       this.watchdogJobsRepo,
       deps.exceptionDial,
       deps.guidanceLibrary,
-      this.workspaceRepository,
     );
     this.queueRepo.attachWorkflowGuidance(packetId => {
       const packet = this.queueRepo.getById(packetId);

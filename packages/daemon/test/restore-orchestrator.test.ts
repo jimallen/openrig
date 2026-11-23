@@ -63,6 +63,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -3013,7 +3014,7 @@ describe("RestoreOrchestrator", () => {
     const { StubRuntimeAdapter } = await import("../src/adapters/stub-runtime-adapter.js") as { StubRuntimeAdapter: new (deps: unknown) => RuntimeAdapter };
     const { snap, newNode } = snapshotThenRegrow("regrown-pod-rig", { podId: "pod-regrow", runtime: "stub" });
     db.prepare("UPDATE nodes SET policy_origin = 'builtin', policy_launch_posture = 'full_bypass' WHERE id = ?").run(newNode.id);
-    const adapter = new StubRuntimeAdapter({ tmux: {} as unknown, runtime: "stub" });
+    const adapter = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: {} as unknown, runtime: "stub" });
     const launchSpy = vi.spyOn(adapter, "launchHarness");
 
     const result = await createOrchestrator().restore(snap.id, { adapters: { stub: adapter } });
@@ -3793,7 +3794,7 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const adapter = new StubRuntimeAdapter({ tmux: {} as unknown, runtime: "stub" });
+    const adapter = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: {} as unknown, runtime: "stub" });
     const launchSpy = vi.spyOn(adapter, "launchHarness");
     const result = await createOrchestrator().restore(snap.id, { adapters: { "stub": adapter } });
     expect(result.ok, "restore of a runtime: stub node must succeed via the real adapter").toBe(true);

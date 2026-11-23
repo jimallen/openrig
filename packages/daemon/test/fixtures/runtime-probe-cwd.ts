@@ -14,6 +14,7 @@ import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-r
 import type { HostEnvironment } from "../../src/domain/host-environment.js";
 import { fixedHostEnvironment } from "../helpers/host-environment.js";
 import { createNodePreflightExec } from "../../src/adapters/node-preflight-exec.js";
+import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");
@@ -65,7 +66,7 @@ const legacyResult = await legacy.check({
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
 const db = {};
-const bootstrap = new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+const bootstrap = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
   db, bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
   runtimeVerifier: { db }, installExecutor: { db }, packageInstallService: { db }, fsOps,

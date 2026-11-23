@@ -37,6 +37,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
@@ -1242,7 +1243,7 @@ profiles:
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
       const dbHandle = { db };
-      const bootstrap = new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
+      const bootstrap = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, rigRepo, serviceOrchestrator, bootstrapRepo: dbHandle,
         runtimeVerifier: dbHandle, installExecutor: dbHandle, packageInstallService: dbHandle,
       } as ConstructorParameters<typeof BootstrapOrchestrator>[0]);
       const predecessor = scenario.startsWith("inherited") ? rigRepo.createRig("test-rig") : undefined;

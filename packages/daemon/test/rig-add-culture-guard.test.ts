@@ -340,7 +340,7 @@ describe("delivery and restore read the culture overlay through the shared guard
     { name: "claude-code", guidance: "CLAUDE.md", make: (cwd) => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, sleep: async () => {}, sessionIdFactory: () => "s" }) as never },
     { name: "codex", guidance: "AGENTS.md", make: (cwd) => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, sleep: async () => {} }) as never },
     { name: "pi", guidance: "AGENTS.md", make: (cwd) => new PiRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, stateRoot: nodePath.join(cwd, "state"), runnerEntryPath: "/nonexistent/runner.js", sleep: async () => {} }) as never },
-    { name: "stub", guidance: "AGENTS.md", make: (cwd) => new StubRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, sleep: async () => {} } as never) as never },
+    { name: "stub", guidance: "AGENTS.md", make: (cwd) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")) as never, sleep: async () => {} } as never) as never },
   ];
 
   const setup = () => {

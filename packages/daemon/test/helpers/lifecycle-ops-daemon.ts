@@ -27,6 +27,7 @@ import { forceSessionStatus } from "./force-session-status.js";
 import { forceStartupStatus } from "./force-startup-status.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
+import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
@@ -130,7 +131,7 @@ Object.defineProperty(tmux, "respawnPane", {
 });
 
 let failLaunch = false;   // the instantiate op: every member's harness fails to start, so the launch of the whole rig fails and its cleanup runs
-const adapter = Object.assign(new StubRuntimeAdapter({ tmux }), {
+const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux }), {
   async launchHarness(binding: NodeBinding) {
     if (failLaunch) return { ok: false as const, error: "OF-241: the stub harness refuses to start" };
     const typed = await tmux.sendShellCommand(binding.tmuxSession!, SEAT_COMMAND);

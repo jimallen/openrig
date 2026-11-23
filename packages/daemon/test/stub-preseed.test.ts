@@ -13,6 +13,7 @@ import { stubSeatSidecarPath } from "../src/adapters/stub-runner-protocol.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNNER = resolve(HERE, "../src/adapters/stub-runner.ts");
@@ -97,6 +98,7 @@ describe("the stub adapter preseeds under the daemon's HOME before the runner st
       getPaneCommand: async () => "node",
     });
     const deps: StubRuntimeAdapterDeps = {
+      workspaceRepository: createNodeWorkspaceRepository(),
       tmux,
       runnerEntryPath: "/r.js",
       newLaunchId: () => "launch-136",

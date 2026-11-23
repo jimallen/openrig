@@ -20,6 +20,7 @@ import { workflowDetail } from "../src/execution/workflow-model.js";
 import type { ExecutionViewSnap } from "../src/execution/execution-model.js";
 import type { FleetSnapshot } from "../src/types.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../../daemon/src/adapters/node-workspace-repository.js";
 
 const mission = "release-0.5.11";
 const owner = "orch@example";
@@ -41,7 +42,7 @@ function fixture() {
   const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();
   const runtime = new WorkflowRuntime({ credentialFiles: NO_CREDENTIAL_FILES, db, eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
-  const projection = async () => await buildExecutionView({ db, slicesRoot: () => join(root, "missions") }, { mission }) as unknown as ExecutionViewSnap;
+  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, slicesRoot: () => join(root, "missions") }, { mission }) as unknown as ExecutionViewSnap;
   const snapshot = async (): Promise<FleetSnapshot> => ({ ...emptySnapshot(), execution: await projection(), executionMission: mission, hydratedAt: new Date().toISOString(), hosts: [{ name: "fixture", reachable: true, rigs: [{ name: "example", pods: [{ name: "orch", agents: [{ name: "orch.lead", session: owner, spec: "analyst", runtime: "codex", model: "gpt-6", context: null, tokens: null, status: "active", live: true }] }] }] }] });
   return { root, missionPath, project, projectBytes, db, queue, jobs, runtime, projection, snapshot, close: () => { stop(); db.close(); rmSync(root, { recursive: true, force: true }); } };
 }

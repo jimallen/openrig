@@ -10,6 +10,7 @@ import { stubSeatScriptPath, stubSeatSidecarPath } from "../src/adapters/stub-ru
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 // workspaces-o9o.29: a stub seat can be held short of ready, so the launch-failure paths o9o.3 reports (a readiness
 // timeout, a runner that exits before ready) can be exercised end to end. The runner used to write its ready sidecar
@@ -47,7 +48,7 @@ function adapterWith(sidecar: () => string | null, pane: string, capture?: (opts
     sendShellCommand: async () => ({ ok: true as const }),
     capturePaneContent: async (_pane: string, _lines?: number, opts?: { joinWrappedLines?: boolean }) => (capture ? capture(opts) : pane),
   });
-  const adapter = new StubRuntimeAdapter({
+  const adapter = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(),
     tmux,
     runnerEntryPath: "/r.js",
     newLaunchId: () => "launch-1",

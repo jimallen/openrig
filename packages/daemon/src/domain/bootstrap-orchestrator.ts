@@ -82,12 +82,12 @@ import type { PodRigInstantiator } from "./rigspec-instantiator.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { RigId } from "./rig-id.js";
 import type { NativeRuntime } from "./runtime.js";
-import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 
 interface BootstrapOrchestratorDeps {
   db: Database.Database;
-  /** The workspace repository the project rig's exclude entry is written through (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
-  workspaceRepository?: WorkspaceRepository;
+  /** The workspace repository the project rig's exclude entry is written through (startup.ts hands the node adapter). */
+  workspaceRepository: WorkspaceRepository;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
   host: Pick<HostEnvironment, "tempDir" | "homeDir">;
   /** Runs the preflight's runtime probes (`<runtime> --version`); the node adapter in production. */
@@ -788,7 +788,7 @@ export class BootstrapOrchestrator {
       }
       if (mode === "apply") {
         try {
-          prepareProjectRigWorkspaces(this.deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY, projectRig.projectRoot, projectRig.workspaceDirs);
+          prepareProjectRigWorkspaces(this.deps.workspaceRepository, projectRig.projectRoot, projectRig.workspaceDirs);
         } catch (err) {
           const msg = `Could not prepare the project rig's workspace folders in ${projectRig.projectRoot}: ${(err as Error).message}`;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig", error: msg } });

@@ -20,6 +20,7 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -49,7 +50,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
       capturePaneScreen: vi.fn(() => Promise.resolve("predecessor screen tail")),
       getDefaultShell: vi.fn(() => Promise.resolve("/bin/zsh")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
     });
-    const codex = Object.assign(new StubRuntimeAdapter({ tmux: tmuxAdapter, runtime: "codex" }), {
+    const codex = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: tmuxAdapter, runtime: "codex" }), {
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });
@@ -188,7 +189,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
       capturePaneScreen: vi.fn(() => Promise.resolve("predecessor screen tail")),
       getDefaultShell: vi.fn(() => Promise.resolve("/bin/zsh")), getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
     });
-    const codex = Object.assign(new StubRuntimeAdapter({ tmux: tmuxAdapter, runtime: "codex" }), {
+    const codex = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: tmuxAdapter, runtime: "codex" }), {
       launchHarness: (): Promise<Launched> => { const launch = onLaunch; onLaunch = () => Promise.resolve(LAUNCHED); return launch(); },
       checkReady: () => Promise.resolve({ ready: true }),
     });

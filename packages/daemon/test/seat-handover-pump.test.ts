@@ -27,6 +27,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -93,7 +94,7 @@ describe("handover packets through the pump", () => {
       deliveryGuard: new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target)),
       messageHandOff: new PumpHandOff(store, pump, { gateFor: () => (gated ? { version: 1, lookup: async () => ({ kind: "not_seen" }) } : null), hopFor: () => (gated ? { attempt: async () => ({ kind: "sent" }) } : null) }),
     });
-    const runtime = Object.assign(new StubRuntimeAdapter({ tmux: adapter, runtime: "codex" }), {
+    const runtime = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: adapter, runtime: "codex" }), {
       launchHarness: async () => { launching(); return { ok: true as const, resumeToken: "tok", resumeType: "codex_id" }; }, checkReady: async () => ({ ready: true }),
     });
     const handovers = new SeatHandoverService({ host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,

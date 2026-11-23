@@ -17,6 +17,7 @@ import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./host-environment.js";
+import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -57,7 +58,7 @@ const sessions = daemon.deps.sessionRegistry;
 
 let minted = false;
 const fsOps: StubAdapterFsOps = { readFile: (path) => readFileSync(path, "utf8"), writeFile: () => undefined, exists: existsSync, mkdirp: () => undefined };
-const adapter = Object.assign(new StubRuntimeAdapter({ tmux, fsOps }), {
+const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, fsOps }), {
   async launchHarness(binding: NodeBinding) {
     if (queued) {
       const sent = await daemon.deps.sessionTransport!.send(seat, "queued text", { deliveryId: queued, actorSession: "lead@system" });

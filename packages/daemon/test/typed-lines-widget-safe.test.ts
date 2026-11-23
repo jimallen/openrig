@@ -9,6 +9,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 // Every command line OpenRig types into a pane shell is TYPED: a keystroke-rewriting line-editor
 // widget (zsh-autopair inserts the closer for each opener) sees it. A launch whose typed line is
@@ -143,7 +144,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   describe("stub runner launch", () => {
     it("types only `/bin/sh <path>`, the runner command stays in the script", async () => {
       const h = harness();
-      const stub = new StubRuntimeAdapter({
+      const stub = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(),
         tmux: h.tmux, runtime: "stub", runnerEntryPath: "/opt/rig/stub (runner).js", sleep: async () => {},
         fsOps: { exists: () => true, readFile: () => { throw new Error("no sidecar"); }, writeFile: () => {}, mkdirp: () => {} },
       });

@@ -29,6 +29,7 @@ import { type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -115,7 +116,7 @@ describe("startup text through the pump", () => {
   });
 
   function adapter(runtime = "codex"): RuntimeAdapter {
-    return Object.assign(new StubRuntimeAdapter({ tmux, runtime, fsOps: { readFile: (p: string) => contents[p]!, writeFile: () => undefined, exists: () => true, mkdirp: () => undefined } as never }), {
+    return Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, runtime, fsOps: { readFile: (p: string) => contents[p]!, writeFile: () => undefined, exists: () => true, mkdirp: () => undefined } as never }), {
       project: async () => ({ projected: [], skipped: [], failed: [] }),
       launchHarness: async () => { launching(); return { ok: true as const }; },
       checkReady: async () => ({ ready: true }),

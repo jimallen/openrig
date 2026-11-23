@@ -155,6 +155,7 @@ import { createNodeProcessTable } from "../../src/adapters/node-process-table.js
 import { nativeProcessListerOf } from "../../src/domain/native-process-lineage.js";
 import { CodexThreadIdResolver, homeResolverOf } from "../../src/domain/codex-thread-id.js";
 import { ProcessCensus, censusListerOf } from "../../src/domain/process-census.js";
+import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -404,7 +405,7 @@ export function createTestApp(
     adapters,
   });
 
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
     db, bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: {

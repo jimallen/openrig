@@ -57,7 +57,7 @@ import {
 import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { shellQuote } from "./shell-quote.js";
 import type { QitemId } from "./qitem-id.js";
-import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
+import type { WorkspaceRepository } from "./workspace-repository.js";
 
 const WORKFLOW_CONTEXT_SHORTCUT =
   "Context: this workflow packet is a shortcut, not the whole story; inspect additional project, mission, and receipt evidence before choosing an authored exit.";
@@ -212,6 +212,8 @@ export class WorkflowProjector {
     private readonly specCache: WorkflowSpecCache,
     private readonly now: () => Date = () => new Date(),
     /** OPR.0.4.6.WF1 FR-3: optional — arms/disarms packet or legacy-instance keepalives in-txn. */
+    /** The workspace repository the guidance locates a catalog's work tree through (WorkflowRuntime hands it). */
+    private readonly workspaceRepository: WorkspaceRepository,
     private readonly watchdogJobsRepo?: WatchdogJobsRepository,
     /** OPR.0.4.6.WF5 FR-2: the maturity-dial inputs, injected at startup
      *  (the validateRig precedent — the projector never reads config
@@ -223,8 +225,6 @@ export class WorkflowProjector {
       humanFallbackSeat: WorkflowHumanDestination;
     },
     private readonly guidanceLibrary?: GuidanceInput["library"],
-    /** The workspace repository the guidance locates a catalog's work tree through; none handed: unavailable, never "not a repository". */
-    private readonly workspaceRepository: WorkspaceRepository = UNAVAILABLE_WORKSPACE_REPOSITORY,
   ) {}
 
   private nodeRuntimeOf(session: string): string | null {

@@ -28,6 +28,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -670,7 +671,7 @@ describe("StartupOrchestrator", () => {
     const { StubRuntimeAdapter } = await import("../src/adapters/stub-runtime-adapter.js") as { StubRuntimeAdapter: new (deps: unknown) => RuntimeAdapter }; // RED now: module absent
     const seed = seedSession();
     const t = mockTmux();
-    const adapter = new StubRuntimeAdapter({ tmux: t, runtime: "stub" });
+    const adapter = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: t, runtime: "stub" });
     const projectSpy = vi.spyOn(adapter, "project");
     const deliverSpy = vi.spyOn(adapter, "deliverStartup");
     const launchSpy = vi.spyOn(adapter, "launchHarness");
