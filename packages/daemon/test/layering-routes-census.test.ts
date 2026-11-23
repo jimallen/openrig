@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { IDENTITY_PROVENANCES, isIdentityProvenance } from "../src/domain/identity-provenance.js";
-import { classifyEdge, scanAdapterRouteImports, scanDomain, violationKey } from "./helpers/fork-hexagonal-boundary.js";
+import { ALLOWED_UNRESOLVED_ADAPTER_IMPORTS, classifyEdge, scanAdapterRouteImports, scanDomain, unprovenAdapterImports, violationKey } from "./helpers/fork-hexagonal-boundary.js";
 
 const probe = (files: Record<string, string>, run: (root: string) => void): void => {
   const root = mkdtempSync(path.join(tmpdir(), "pocg16-"));
@@ -33,6 +33,43 @@ describe("no domain or adapter file imports src/routes (workspaces-pocg.16)", ()
     expect(scan.files.length).toBeGreaterThan(10);
     expect(scan.files).toContain("src/adapters/tmux.ts");
     expect(scan.violations.map(violationKey)).toEqual([]);
+  });
+
+  // verify-qa F1 (workspaces-pocg.16): a computed import(specifier) or require(specifier) could name a route, and the scan used to drop it. It is a violation now unless proved otherwise.
+  it("the adapters: no import is unreadable to the scan (a computed one could name a route), and no case is allowed", () => {
+    const scan = scanAdapterRouteImports();
+    expect(ALLOWED_UNRESOLVED_ADAPTER_IMPORTS).toEqual([]);
+    expect(unprovenAdapterImports(scan).map((u) => `${u.file}:${u.line} ${u.form}`)).toEqual([]);
+  });
+
+  it("an adapter's computed import(specifier), require(specifier) and import of a template with a substitution are each refused (the route cannot be ruled out)", () => {
+    probe({
+      "src/adapters/dyn.ts": 'export const load = (specifier: string) => import(specifier);\n',
+      "src/adapters/req.ts": 'declare const require: (id: string) => unknown;\nexport const load = (specifier: string) => require(specifier);\n',
+      "src/adapters/tpl.ts": 'export const load = (name: string) => import(`../routes/${name}.js`);\n',
+    }, (root) => {
+      const scan = scanAdapterRouteImports(root);
+      expect(scan.violations).toEqual([]);   // nothing static names a route; the census must still not pass them
+      expect(unprovenAdapterImports(scan).map((u) => `${u.file} ${u.form}`)).toEqual([
+        "src/adapters/dyn.ts dynamic-import", "src/adapters/req.ts require", "src/adapters/tpl.ts dynamic-import",
+      ]);
+    });
+  });
+
+  it("control: a LITERAL dynamic import or require (a route, or not) is read statically: a route is a violation, anything else is neither unresolved nor a violation", () => {
+    probe({
+      "src/adapters/lit.ts": 'declare const require: (id: string) => unknown;\nexport const a = () => import("../domain/y.js");\nexport const b = require("node:fs");\nexport const c = () => import("../routes/x.js");\n',
+    }, (root) => {
+      const scan = scanAdapterRouteImports(root);
+      expect(unprovenAdapterImports(scan)).toEqual([]);
+      expect(scan.violations.map(violationKey)).toEqual(["src/adapters/lit.ts src/routes/x.js value"]);
+    });
+  });
+
+  it("the domain already fails closed on a computed import: it shows in the scan's unresolved list, which its census pins exactly", () => {
+    probe({ "src/domain/dyn.ts": 'export const load = (specifier: string) => import(specifier);\n' }, (root) => {
+      expect(scanDomain(root).unresolved.map((u) => `${u.file} ${u.form}`)).toEqual(["src/domain/dyn.ts dynamic-import"]);
+    });
   });
 
   it.each([

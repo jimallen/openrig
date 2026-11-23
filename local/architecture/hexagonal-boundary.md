@@ -91,7 +91,7 @@ reaches much further than the files with that name: 156 domain files import `bet
 `export ... from`, a dynamic `import()`): a concept both layers need (the first one was `IdentityProvenance`, now
 `src/domain/identity-provenance.ts`) is declared in the domain and the route imports it. The domain half is
 `classifyEdge`'s `domain-imports-routes` rule, so the shrink-only baseline governs it (it holds no such line); the adapter
-half is `scanAdapterRouteImports`, with no baseline. `test/layering-routes-census.test.ts` runs both over the real tree and
+half is `scanAdapterRouteImports`, with no baseline; it fails closed: a computed `import(specifier)` or `require(specifier)` in an adapter could name a route, so it is a violation unless listed in `ALLOWED_UNRESOLVED_ADAPTER_IMPORTS` with its proof (none today; the domain pins its unresolved list exactly). `test/layering-routes-census.test.ts` runs both over the real tree and
 over synthetic probes.
 
 ## What the rule does not cover yet

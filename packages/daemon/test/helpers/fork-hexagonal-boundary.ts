@@ -268,14 +268,28 @@ export function scanDomain(daemonRoot = DAEMON_ROOT): DomainScan {
 
 export const ADAPTERS_DIR = "src/adapters";
 
-export interface AdapterRouteScan { files: string[]; violations: Violation[] }
+export interface AdapterRouteScan { files: string[]; violations: Violation[]; unresolved: Array<UnresolvedImport & { file: string }> }
+
+/**
+ * The adapter imports the scan cannot read statically that are ALLOWED: a computed import(specifier) or require(specifier) could name a route, so it is a violation unless
+ * listed here with the proof that it cannot (verify-qa F1, workspaces-pocg.16: fail closed). Every allowed case is named; today there is none, and the domain's equivalent is the
+ * exact `unresolved` list its census pins.
+ */
+export const ALLOWED_UNRESOLVED_ADAPTER_IMPORTS: ReadonlyArray<{ file: string; form: UnresolvedImport["form"]; why: string }> = [];
+
+/** The adapter imports a census cannot prove are not routes: every unresolved one that is not in ALLOWED_UNRESOLVED_ADAPTER_IMPORTS. */
+export function unprovenAdapterImports(scan: AdapterRouteScan): Array<UnresolvedImport & { file: string }> {
+  return scan.unresolved.filter((u) => !ALLOWED_UNRESOLVED_ADAPTER_IMPORTS.some((a) => a.file === u.file && a.form === u.form));
+}
 
 /** workspaces-pocg.16: the adapters (the driven side) import nothing from src/routes. No baseline: there is none to record. */
 export function scanAdapterRouteImports(daemonRoot = DAEMON_ROOT): AdapterRouteScan {
   const files = compiledFilesUnder(ADAPTERS_DIR, daemonRoot);
   const violations: Violation[] = [];
+  const unresolved: Array<UnresolvedImport & { file: string }> = [];
   for (const file of files) {
-    const { edges } = scanImports(file, readFileSync(path.join(daemonRoot, file), "utf8"));
+    const { edges, unresolved: computed } = scanImports(file, readFileSync(path.join(daemonRoot, file), "utf8"));
+    unresolved.push(...computed.map((u) => ({ ...u, file })));
     const byKey = new Map<string, Violation>();
     for (const edge of edges) {
       if (!edge.specifier.startsWith(".")) continue;
@@ -290,7 +304,7 @@ export function scanAdapterRouteImports(daemonRoot = DAEMON_ROOT): AdapterRouteS
     violations.push(...byKey.values());
   }
   violations.sort((a, b) => violationKey(a).localeCompare(violationKey(b)));
-  return { files, violations };
+  return { files, violations, unresolved };
 }
 
 // ---- the baseline -------------------------------------------------------------------------------------------------
