@@ -73,3 +73,20 @@ describe("createNodeCodexAppServer", () => {
     expect(answer).toMatchObject({ kind: "spawn_failed", code: "ENOENT" });
   });
 });
+
+// workspaces-pocg.3 step 4a (verify-qa2 finding 1): once the script has answered, a response the process still prints (it ignores TERM for a moment) never reaches it again.
+describe("after the conversation is settled", () => {
+  it("a later response from the still-running process is not handed to the script", async () => {
+    // First response at once, a second 150 ms later, while the process group is still being stopped (TERM ignored, graceMs 600): the settled answer must stand.
+    stubCodex(`trap "" TERM; printf '%s\\n' '{"id":1,"result":{}}'; sleep 0.15; printf '%s\\n' '{"id":2,"result":{}}'; sleep 3`);
+    const seen: number[] = [];
+    const answer = await createNodeCodexAppServer().converse<string>(request({ graceMs: 600 }), {
+      start: () => undefined,
+      onResponse: (response) => { seen.push(response.id); return "done"; },
+      onEnd: (end) => `ended:${end.kind}`,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));   // the late line has had time to arrive while the group was being stopped
+    expect(answer).toBe("done");
+    expect(seen).toEqual([1]);
+  });
+});

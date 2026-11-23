@@ -58,3 +58,22 @@ describe("connectGateway over the node dial", () => {
     silent.close();
   });
 });
+
+// workspaces-pocg.3 step 4a (verify-qa2 finding 2): close() must destroy the socket, not only end it. A peer that keeps its side open (allowHalfOpen) never ends back, so
+// `end` alone leaves the local socket, and its event-loop reference, alive.
+describe("dialConnectorSocket close()", () => {
+  it("closes a socket whose peer holds its side open: the close is heard within a second", async () => {
+    const sock = path.join(dir, "half.sock");
+    const peers: net.Socket[] = [];
+    server = net.createServer({ allowHalfOpen: true }, (conn) => { peers.push(conn); });
+    await new Promise<void>((resolve) => { server!.listen(sock, resolve); });
+    const socket = dialConnectorSocket(sock);
+    socket.onError(() => undefined);
+    const closed = new Promise<boolean>((resolve) => { socket.onClose(() => resolve(true)); });
+    await new Promise((resolve) => setTimeout(resolve, 100));   // connected
+    socket.close();
+    const heard = await Promise.race([closed, new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 1000))]);
+    for (const peer of peers) peer.destroy();
+    expect(heard).toBe(true);
+  });
+});
