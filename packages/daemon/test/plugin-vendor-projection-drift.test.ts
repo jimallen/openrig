@@ -28,6 +28,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const PLUGIN = "openrig-core";
 const VERSION = "0.1.9";
@@ -119,7 +120,7 @@ function sharedPluginEntry(openrigHome: string): ProjectionEntry {
     sourceSpec: "shared",
     sourcePath: "/specs/agents/shared",
     resourcePath,
-    absolutePath: resolvePluginPath(resourcePath, "/specs/agents/shared", openrigHome),
+    absolutePath: resolvePluginPath(resourcePath, "/specs/agents/shared", fixedHostEnvironment().homeDir(), openrigHome),
     classification: "safe_projection",
     pluginType: "auto",
   };

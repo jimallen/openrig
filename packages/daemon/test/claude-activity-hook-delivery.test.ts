@@ -468,7 +468,7 @@ describe("Claude activity-hook — REAL SHIPPED-spec resolver -> planner -> adap
     if (!rc.ok) return;
     expect(rc.config.selectedResources.runtimeResources.some((qr) => (qr.resource as { type?: string }).type === "claude_activity_hooks")).toBe(true);
     // 3. REAL planner emits the entry.
-    const pr = planProjection({ config: rc.config, collisions: [], fsOps: { readFile: () => "{}", exists: () => true } });
+    const pr = planProjection({ host: fixedHostEnvironment(), config: rc.config, collisions: [], fsOps: { readFile: () => "{}", exists: () => true } });
     expect(pr.ok).toBe(true);
     if (!pr.ok) return;
     const entry = pr.plan.entries.find((e) => e.resourceType === "claude_activity_hooks");

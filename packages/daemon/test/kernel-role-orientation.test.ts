@@ -11,6 +11,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const kernel = path.resolve(import.meta.dirname, "../specs/rigs/launch/kernel");
 const cwd = "/fixture/shared";
@@ -39,7 +40,7 @@ function configFor(id: string, sharedRole = false) {
     collisions: resolved.collisions, profileName: "default", specRoot: kernel, cwdOverride: cwd,
     member, pod, rig, homedir: "/fixture/home", skillsRoot: "/fixture/empty-catalog" });
   if (!result.ok) throw Error(JSON.stringify(result));
-  const projected = planProjection({ config: result.config, collisions: resolved.collisions, fsOps });
+  const projected = planProjection({ host: fixedHostEnvironment(), config: result.config, collisions: resolved.collisions, fsOps });
   if (!projected.ok) throw Error(JSON.stringify(projected));
   return { source, config: result.config, plan: projected.plan };
 }

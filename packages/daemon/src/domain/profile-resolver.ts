@@ -334,7 +334,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
 
   // `uses.plugin_skills` narrows which of a selected plugin's skills the seat gets. The names are checked here for
   // every runtime, so a misspelt name fails preflight and launch with the plugin's real skill names, not silently.
-  const pluginSkillSelection = resolvePluginSkillSelection(ctx.catalogTreeReads, profileName, profile, pool, selectedResult!.plugins, runtime);
+  const pluginSkillSelection = resolvePluginSkillSelection(ctx.catalogTreeReads, profileName, profile, pool, selectedResult!.plugins, runtime, ctx.homedir);
   if (!pluginSkillSelection.ok) return { ok: false, errors: pluginSkillSelection.errors };
 
   // A selected plugin's skills reach Claude Code and Codex seats through the managed
@@ -350,7 +350,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
       const pluginSkills = resolvePluginSkills({
         tree: ctx.catalogTreeReads,
         pluginId: resource.id,
-        pluginRoot: resolvePluginPath(resource.source.path, plugin.sourcePath),
+        pluginRoot: resolvePluginPath(resource.source.path, plugin.sourcePath, ctx.homedir),
         runtime,
         pluginType: resource.pluginType,
         ...(include ? { include } : {}),
@@ -431,6 +431,7 @@ function resolvePluginSkillSelection(
   pool: ResourcePool,
   selectedPlugins: QualifiedResource[],
   runtime: string,
+  home: string,
 ): { ok: true; byPlugin: Map<string, readonly string[]> } | { ok: false; errors: string[] } {
   const byPlugin = new Map<string, readonly string[]>();
   const errors: string[] = [];
@@ -443,7 +444,7 @@ function resolvePluginSkillSelection(
       continue;
     }
     const resource = plugin.resource as PluginResource;
-    const pluginRoot = resolvePluginPath(resource.source.path, plugin.sourcePath);
+    const pluginRoot = resolvePluginPath(resource.source.path, plugin.sourcePath, home);
     const available = listPluginSkillNames(tree, pluginRoot, isNativeRuntime(runtime) ? runtime : "claude-code");
     const unknown = names.filter((name) => !available.includes(name));
     if (unknown.length > 0) {

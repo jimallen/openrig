@@ -154,7 +154,7 @@ describe("bundle-local skills", () => {
       const session = `${adapter.runtime}@portable`;
       const target = adapter.runtime === "pi" ? path.dirname(pi.skillTargetPath(mintSessionName(session), "portable")!)
         : path.join(cwd, adapter.runtime === "codex" ? ".agents" : ".claude", "skills/portable");
-      const makePlan = () => planProjection({ config: result.config, collisions: resolved.collisions, fsOps,
+      const makePlan = () => planProjection({ host: fixedHostEnvironment(), config: result.config, collisions: resolved.collisions, fsOps,
         resolveTargetPath: () => path.join(target, "SKILL.md") });
       const binding = { tmuxSession: session, cwd } as NodeBinding;
       for (let repeat = 0; repeat < 2; repeat++) {
@@ -231,7 +231,7 @@ describe("bundle-local skills", () => {
             expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
             if (kind !== "no-catalog") expect(receipt.receipts.find(r => r.id === "portable")?.sourceRoot).toBe(installed);
           }
-          const plan = planProjection({ config: result.config, collisions: resolved.collisions, fsOps,
+          const plan = planProjection({ host: fixedHostEnvironment(), config: result.config, collisions: resolved.collisions, fsOps,
             resolveTargetPath: (_cat, id) => targetPath(id) });
           if (!plan.ok) throw new Error(plan.errors.join(";"));
           expect((await adapter.project(plan.plan, { tmuxSession: session, cwd } as NodeBinding)).failed).toEqual([]);
@@ -273,7 +273,7 @@ describe("bundle-local skills", () => {
       const binding = { tmuxSession: "worker@portable", cwd: path.join(root, "work") } as NodeBinding;
       const target = path.dirname(pi.skillTargetPath(binding.tmuxSession, "portable")!);
       const project = async (classification: string) => {
-        const planned = planProjection({ config: result.config, collisions: resolved.collisions, fsOps,
+        const planned = planProjection({ host: fixedHostEnvironment(), config: result.config, collisions: resolved.collisions, fsOps,
           resolveTargetPath: (_category, id) => pi.skillTargetPath(binding.tmuxSession, id) });
         expect(planned.ok).toBe(true);
         if (!planned.ok) throw new Error(planned.errors.join("; "));
@@ -330,7 +330,7 @@ describe("bundle-local skills", () => {
       const session = `${adapter.runtime}@portable`;
       const targetOf = (id: string) => adapter.runtime === "pi" ? pi.skillTargetPath(mintSessionName(session), id)!
         : path.join(cwd, adapter.runtime === "codex" ? ".agents" : ".claude", "skills", id, "SKILL.md");
-      const planned = planProjection({ config: result.config, collisions: resolved.collisions, fsOps, resolveTargetPath: (_category, id) => targetOf(id) });
+      const planned = planProjection({ host: fixedHostEnvironment(), config: result.config, collisions: resolved.collisions, fsOps, resolveTargetPath: (_category, id) => targetOf(id) });
       expect(planned.ok).toBe(true);
       if (!planned.ok) throw new Error(planned.errors.join("; "));
       expect((await adapter.project(planned.plan, { tmuxSession: session, cwd } as NodeBinding)).failed).toEqual([]);
@@ -398,7 +398,7 @@ describe("bundle-local skills", () => {
       expect.stringMatching(/^selected_skill_skipped: 'inner' \(selected by topology\) is inside .*edited, which has uncommitted content/),
     ]);
     const targetOf = (id: string) => path.join(cwd, ".agents", "skills", id, "SKILL.md");
-    const planned = planProjection({ config: result.config, collisions: resolved.collisions, fsOps, resolveTargetPath: (_category, id) => targetOf(id) });
+    const planned = planProjection({ host: fixedHostEnvironment(), config: result.config, collisions: resolved.collisions, fsOps, resolveTargetPath: (_category, id) => targetOf(id) });
     expect(planned.ok).toBe(true);
     if (!planned.ok) throw new Error(planned.errors.join("; "));
     const adapter = new CodexRuntimeAdapter({ tmux: {} as TmuxAdapter, fsOps });

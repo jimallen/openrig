@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // P20 WIRING PIN (dead-invalidator / uninjected-service class — orch-named, r1's
 // P7-pin + P17's own uninjected-resolver precedent). The discrimination is proven
@@ -21,7 +22,7 @@ describe("P20 wiring pin — rigspec-instantiator injects the REAL manifest look
   });
 
   it("the planProjection call wires lastHashLookup to that store's lastHash (the enable path)", () => {
-    // the planProjection({...}) options object carries a lastHashLookup that calls
+    // the planProjection({ host: fixedHostEnvironment(),...}) options object carries a lastHashLookup that calls
     // the store — a drop of this line reverts to P17-fallback-forever (dead invalidator).
     expect(src).toMatch(/lastHashLookup:\s*\(targetPath\)\s*=>\s*projectionManifest\.lastHash\(targetPath\)/);
   });

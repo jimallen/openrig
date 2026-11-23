@@ -21,6 +21,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const PLUGIN_ROOT = nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 
@@ -100,7 +101,7 @@ describe("uses.plugin_skills keeps every file the openrig-core hooks read", () =
     if (!resolved.ok) return;
     expect(resolved.config.skillLoadout?.entries.map((entry) => entry.id)).toEqual(["messaging-the-human"]);
 
-    const planned = planProjection({ config: resolved.config, collisions: [], fsOps: realFsOps() });
+    const planned = planProjection({ host: fixedHostEnvironment(), config: resolved.config, collisions: [], fsOps: realFsOps() });
     expect(planned.ok).toBe(true);
     if (!planned.ok) return;
     expect(planned.plan.entries.filter((entry) => entry.category === "plugin").map((entry) => entry.absolutePath)).toEqual([PLUGIN_ROOT]);

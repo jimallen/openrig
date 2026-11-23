@@ -1,5 +1,5 @@
 import nodePath from "node:path";
-import * as os from "node:os";
+import type { HostEnvironment } from "./host-environment.js";
 import { OPENRIG_HOME } from "../openrig-compat.js";
 import type { StartupBlock } from "./types.js";
 import { classifyResourceProjection } from "./conflict-detector.js";
@@ -56,6 +56,8 @@ export interface ProjectionFsOps {
 }
 
 export interface ProjectionInput {
+  /** The host, for the home a plugin source path's leading `~` means. */
+  host: Pick<HostEnvironment, "homeDir">;
   config: ResolvedNodeConfig;
   collisions: ResourceCollision[];
   fsOps: ProjectionFsOps;
@@ -122,7 +124,7 @@ export function planProjection(input: ProjectionInput): PlanResult {
       // Plugins use a different shape: { id, source: { kind, path } } — extract path from source.
       // Plugin paths support four forms:
       //   1. absolute system path → preserved exactly
-      //   2. tilde-home-prefixed (~/... or bare ~) → expanded to os.homedir()
+      //   2. tilde-home-prefixed (~/... or bare ~) → expanded to the host's home
       //   3. openrig-home:... → relative to the configured daemon home
       //   4. relative to spec dir → resolved against qr.sourcePath
       // ~user (with username) is NOT expanded — treated as a literal relative segment
@@ -137,7 +139,7 @@ export function planProjection(input: ProjectionInput): PlanResult {
           errors.push(`Plugin "${qr.effectiveId}": openrig-home: requires a relative path.`);
           return { ok: false, errors };
         }
-        absolutePath = resolvePluginPath(resourcePath, qr.sourcePath, OPENRIG_HOME);
+        absolutePath = resolvePluginPath(resourcePath, qr.sourcePath, input.host.homeDir(), OPENRIG_HOME);
       } else {
         resourcePath = (qr.resource as { path: string }).path;
         absolutePath = nodePath.resolve(qr.sourcePath, resourcePath);
@@ -277,16 +279,16 @@ function checkAmbiguity(selected: ResolvedResources, collisions: ResourceCollisi
  * Resolve a plugin source.path to a concrete absolute path.
  * Four forms supported:
  *   - absolute (`/abs/...`)        → preserved exactly
- *   - tilde-home (`~/...` or `~`)  → expanded to os.homedir()
+ *   - tilde-home (`~/...` or `~`)  → expanded to `home` (the host's home)
  *   - OpenRig home (`openrig-home:plugins/...`) → configured daemon home
  *   - relative (`plugins/...`)     → resolved against specSourcePath
  * `~user/...` (with explicit username) is NOT expanded; treated as a
  * literal relative segment per Node's nodePath convention.
  */
-export function resolvePluginPath(rawPath: string, specSourcePath: string, openrigHome: string = OPENRIG_HOME): string {
+export function resolvePluginPath(rawPath: string, specSourcePath: string, home: string, openrigHome: string = OPENRIG_HOME): string {
   if (rawPath.startsWith("openrig-home:")) return nodePath.resolve(openrigHome, rawPath.slice("openrig-home:".length));
-  if (rawPath === "~") return os.homedir();
-  if (rawPath.startsWith("~/")) return nodePath.join(os.homedir(), rawPath.slice(2));
+  if (rawPath === "~") return home;
+  if (rawPath.startsWith("~/")) return nodePath.join(home, rawPath.slice(2));
   if (nodePath.isAbsolute(rawPath)) return rawPath;
   return nodePath.resolve(specSourcePath, rawPath);
 }

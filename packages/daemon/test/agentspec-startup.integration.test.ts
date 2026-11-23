@@ -131,7 +131,7 @@ describe("AgentSpec startup integration", () => {
     if (!configResult.ok) return;
 
     // 5. Plan projection
-    const planResult = planProjection({
+    const planResult = planProjection({ host: fixedHostEnvironment(),
       config: configResult.config,
       collisions: resolveResult.collisions,
       fsOps: { readFile: fs.readFile, exists: fs.exists },
@@ -272,7 +272,7 @@ profiles: {}
     expect(configResult.ok).toBe(true);
     if (!configResult.ok) return;
 
-    const planResult = planProjection({
+    const planResult = planProjection({ host: fixedHostEnvironment(),
       config: configResult.config,
       collisions: resolveResult.collisions,
       fsOps: { readFile: fs.readFile, exists: fs.exists },

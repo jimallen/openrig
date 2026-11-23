@@ -2771,6 +2771,7 @@ export class PodRigInstantiator {
     // uninjected-service dead-invalidator class the P17 comment below records).
     const projectionManifest = new ProjectionManifestStore(this.db);
     const planResult = planProjection({
+      host: this.deps.host,
       config: input.config,
       collisions: resolveResult.collisions,
       fsOps: this.deps.fsOps,

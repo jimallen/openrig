@@ -21,6 +21,7 @@ import * as nodePath from "node:path";
 import { normalizeAgentSpec, parseAgentSpec } from "../src/domain/agent-manifest.js";
 import { planProjection, type ProjectionInput, type ProjectionFsOps } from "../src/domain/projection-planner.js";
 import type { ResolvedNodeConfig, QualifiedResource, ResolvedResources } from "../src/domain/profile-resolver.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function emptyResources(): ResolvedResources {
   return { skills: [], guidance: [], subagents: [], plugins: [], runtimeResources: [] };
@@ -69,7 +70,7 @@ describe("Projection planner — plugin path semantics", () => {
         effectiveId: resource.id, sourceSpec: spec.name, sourcePath, resource,
       })));
       const { planProjection: configuredPlan } = await import("../src/domain/projection-planner.js");
-      const result = configuredPlan({ config, collisions: [], fsOps: mockFs() });
+      const result = configuredPlan({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.plan.entries).toMatchObject([{
@@ -95,7 +96,7 @@ describe("Projection planner — plugin path semantics", () => {
       vi.stubEnv("OPENRIG_HOME", "/wrong-shell-home");
       vi.stubEnv("RIGGED_HOME", "/wrong-legacy-shell-home");
       vi.stubEnv("HOME", "/wrong-user-home");
-      const result = configuredPlan({ config, collisions: [], fsOps: mockFs() });
+      const result = configuredPlan({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.plan.entries[0]!.absolutePath).toBe("/isolated/daemon-home/plugins/openrig-core");
@@ -105,7 +106,7 @@ describe("Projection planner — plugin path semantics", () => {
   });
 
   it("rejects an absolute suffix in the home-relative form", () => {
-    const result = planProjection({ config: makeConfig([makePluginQR("p", "openrig-home:/elsewhere")]), collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config: makeConfig([makePluginQR("p", "openrig-home:/elsewhere")]), collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.errors).toContain('Plugin "p": openrig-home: requires a relative path.');
   });
@@ -116,7 +117,7 @@ describe("Projection planner — plugin path semantics", () => {
 
   it("absolute plugin source.path yields entry.absolutePath = same absolute path", () => {
     const config = makeConfig([makePluginQR("openrig-core", "/Users/op/.openrig/plugins/openrig-core")]);
-    const input: ProjectionInput = { config, collisions: [], fsOps: mockFs() };
+    const input: ProjectionInput = { host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() };
     const result = planProjection(input);
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -129,7 +130,7 @@ describe("Projection planner — plugin path semantics", () => {
 
   it("absolute path is NOT re-resolved against spec sourcePath", () => {
     const config = makeConfig([makePluginQR("p", "/abs/plugin", "/some/other/spec/dir")]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const entry = result.plan.entries[0]!;
@@ -145,11 +146,11 @@ describe("Projection planner — plugin path semantics", () => {
 
   it("tilde-prefixed plugin source.path expands to $HOME absolute path", () => {
     const config = makeConfig([makePluginQR("openrig-core", "~/.openrig/plugins/openrig-core")]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const entry = result.plan.entries[0]!;
-      const expectedAbs = nodePath.join(os.homedir(), ".openrig/plugins/openrig-core");
+      const expectedAbs = nodePath.join(fixedHostEnvironment().homeDir(), ".openrig/plugins/openrig-core");
       expect(entry.absolutePath).toBe(expectedAbs);
       expect(entry.absolutePath).not.toMatch(/^~/);
     }
@@ -157,10 +158,10 @@ describe("Projection planner — plugin path semantics", () => {
 
   it("bare tilde plugin source.path expands to $HOME exactly", () => {
     const config = makeConfig([makePluginQR("home-plugin", "~")]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.plan.entries[0]!.absolutePath).toBe(os.homedir());
+      expect(result.plan.entries[0]!.absolutePath).toBe(fixedHostEnvironment().homeDir());
     }
   });
 
@@ -168,7 +169,7 @@ describe("Projection planner — plugin path semantics", () => {
     // Per Node's nodePath behavior: only ~/ (with slash) expands; ~user/ doesn't.
     // We follow the same convention to avoid surprising operators with implicit lookups.
     const config = makeConfig([makePluginQR("p", "~bob/plugins/p")]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       // ~bob is treated as a relative path component → joined with sourcePath
@@ -183,7 +184,7 @@ describe("Projection planner — plugin path semantics", () => {
 
   it("relative plugin source.path resolves against qr.sourcePath", () => {
     const config = makeConfig([makePluginQR("local-plugin", "plugins/local-plugin", "/specs/my-agent")]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries[0]!.absolutePath).toBe("/specs/my-agent/plugins/local-plugin");
@@ -192,7 +193,7 @@ describe("Projection planner — plugin path semantics", () => {
 
   it("./-prefixed relative plugin source.path resolves correctly", () => {
     const config = makeConfig([makePluginQR("local", "./plugins/local", "/specs/my-agent")]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries[0]!.absolutePath).toBe("/specs/my-agent/plugins/local");
@@ -210,12 +211,12 @@ describe("Projection planner — plugin path semantics", () => {
       makePluginQR("home-plugin", "~/.openrig/plugins/home-plugin", "/specs/agent-X"),
       makePluginQR("rel-plugin", "plugins/rel-plugin", "/specs/agent-X"),
     ]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const byId = new Map(result.plan.entries.map((e) => [e.effectiveId, e.absolutePath]));
       expect(byId.get("abs-plugin")).toBe("/abs/plugins/abs-plugin");
-      expect(byId.get("home-plugin")).toBe(nodePath.join(os.homedir(), ".openrig/plugins/home-plugin"));
+      expect(byId.get("home-plugin")).toBe(nodePath.join(fixedHostEnvironment().homeDir(), ".openrig/plugins/home-plugin"));
       expect(byId.get("rel-plugin")).toBe("/specs/agent-X/plugins/rel-plugin");
       // All three distinct
       expect(new Set(Array.from(byId.values())).size).toBe(3);
@@ -228,7 +229,7 @@ describe("Projection planner — plugin path semantics", () => {
 
   it("plugin entry preserves category 'plugin' and effectiveId through planner", () => {
     const config = makeConfig([makePluginQR("openrig-core", "/p/openrig-core")]);
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const entry = result.plan.entries.find((e) => e.category === "plugin");
@@ -252,7 +253,7 @@ describe("Projection planner — plugin path semantics", () => {
         plugins: [makePluginQR("z-plugin", "/p/z")],
       },
     };
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       // p < s alphabetically; plugin entry comes first

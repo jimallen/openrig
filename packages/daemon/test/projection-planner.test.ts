@@ -4,6 +4,7 @@ import { hashContent } from "../src/domain/conflict-detector.js";
 import type { ResolvedNodeConfig, QualifiedResource, ResolvedResources } from "../src/domain/profile-resolver.js";
 import type { ResourceCollision } from "../src/domain/agent-resolver.js";
 import type { StartupBlock, StartupFile } from "../src/domain/types.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 function makeFile(path: string): StartupFile {
   return { path, deliveryHint: "auto", required: true, appliesOn: ["fresh_start", "restore"] };
@@ -59,7 +60,7 @@ describe("Projection planner", () => {
     const config = makeConfig({
       selectedResources: { ...emptyResources(), skills: [makeQR("skill-a", "skills/a")] },
     });
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
@@ -74,7 +75,7 @@ describe("Projection planner", () => {
       runtime: "claude-code",
       selectedResources: { ...emptyResources(), runtimeResources: [makeRuntimeResourceQR("codex-ext", "extensions/codex", "codex")] },
     });
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(0);
@@ -87,7 +88,7 @@ describe("Projection planner", () => {
       runtime: "claude-code",
       selectedResources: { ...emptyResources(), runtimeResources: [makeRuntimeResourceQR("claude-ext", "runtime/claude-settings.json", "claude-code", "claude_settings_fragment")] },
     });
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
@@ -103,7 +104,7 @@ describe("Projection planner", () => {
       actions: [],
     };
     const config = makeConfig({ startup });
-    const result = planProjection({ config, collisions: [], fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.startup.files).toHaveLength(3);
@@ -117,7 +118,7 @@ describe("Projection planner", () => {
     const config = makeConfig({
       selectedResources: { ...emptyResources(), guidance: [makeGuidanceQR("tdd-rules", "guidance/tdd.md", "claude_md", "managed_block")] },
     });
-    const result = planProjection({
+    const result = planProjection({ host: fixedHostEnvironment(),
       config, collisions: [], fsOps: mockFs(),
       resolveTargetPath: () => "/project/CLAUDE.md",
     });
@@ -138,7 +139,7 @@ describe("Projection planner", () => {
       "/agents/base/skills/a": "source content",
       "/project/.claude/skills/skill-a/SKILL.md": "different target content",
     });
-    const result = planProjection({
+    const result = planProjection({ host: fixedHostEnvironment(),
       config, collisions: [], fsOps: fs,
       resolveTargetPath: () => "/project/.claude/skills/skill-a/SKILL.md",
     });
@@ -157,7 +158,7 @@ describe("Projection planner", () => {
       "/agents/base/skills/a": "source content NEW",
       "/project/.claude/skills/skill-a/SKILL.md": "old projected content",
     });
-    const result = planProjection({
+    const result = planProjection({ host: fixedHostEnvironment(),
       config, collisions: [], fsOps: fs,
       resolveTargetPath: () => "/project/.claude/skills/skill-a/SKILL.md",
       lastHashLookup: () => hashContent("old projected content"), // manifest: we wrote exactly this
@@ -177,7 +178,7 @@ describe("Projection planner", () => {
       "/agents/base/skills/a": "source content NEW",
       "/project/.claude/skills/skill-a/SKILL.md": "OPERATOR HAND EDIT",
     });
-    const result = planProjection({
+    const result = planProjection({ host: fixedHostEnvironment(),
       config, collisions: [], fsOps: fs,
       resolveTargetPath: () => "/project/.claude/skills/skill-a/SKILL.md",
       lastHashLookup: () => hashContent("what we projected before"), // ≠ current target → operator edited
@@ -203,7 +204,7 @@ describe("Projection planner", () => {
         { specName: "lib-b", qualifiedId: "lib-b:shared" },
       ],
     }];
-    const result = planProjection({ config, collisions, fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions, fsOps: mockFs() });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors[0]).toMatch(/[Aa]mbiguous.*shared/);
@@ -223,7 +224,7 @@ describe("Projection planner", () => {
         { specName: "lib", qualifiedId: "lib:foo" },
       ],
     }];
-    const result = planProjection({ config, collisions, fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions, fsOps: mockFs() });
     expect(result.ok).toBe(true);
   });
 
@@ -240,7 +241,7 @@ describe("Projection planner", () => {
         { specName: "lib-b", qualifiedId: "lib-b:shared" },
       ],
     }];
-    const result = planProjection({ config, collisions, fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions, fsOps: mockFs() });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
@@ -273,7 +274,7 @@ describe("Projection planner", () => {
         { specName: "lib-b", qualifiedId: "lib-b:shared" },
       ],
     }];
-    const result = planProjection({ config, collisions, fsOps: mockFs() });
+    const result = planProjection({ host: fixedHostEnvironment(), config, collisions, fsOps: mockFs() });
     expect(result.ok).toBe(true); // should NOT be rejected
     if (result.ok) {
       expect(result.plan.entries).toHaveLength(1);
@@ -290,7 +291,7 @@ describe("Projection planner", () => {
         plugins: [makePluginQR("plugin-z", "/abs/plugins/z")],
       },
     });
-    const input: ProjectionInput = { config, collisions: [], fsOps: mockFs() };
+    const input: ProjectionInput = { host: fixedHostEnvironment(), config, collisions: [], fsOps: mockFs() };
     const r1 = planProjection(input);
     const r2 = planProjection(input);
     expect(r1).toEqual(r2);
@@ -345,7 +346,7 @@ describe("P17 — dir-shaped skill sources compare the representative SKILL.md",
       "/agents/base/skills/a/SKILL.md": "shipped content",
       "/w/.claude/skills/skill-a/SKILL.md": "OPERATOR EDITED",
     });
-    const result = planProjection({
+    const result = planProjection({ host: fixedHostEnvironment(),
       config, collisions: [], fsOps: fs,
       resolveTargetPath: (cat, id, _cwd, src) => claudeConflictTargetPath(cat, id, "/w", src),
     });
@@ -354,7 +355,7 @@ describe("P17 — dir-shaped skill sources compare the representative SKILL.md",
       expect(result.plan.entries[0]!.classification).toBe("hash_conflict");
       expect(result.plan.conflicts).toHaveLength(1);
     }
-    const clean = planProjection({
+    const clean = planProjection({ host: fixedHostEnvironment(),
       config, collisions: [],
       fsOps: mockFs({
         "/agents/base/skills/a/SKILL.md": "shipped content",

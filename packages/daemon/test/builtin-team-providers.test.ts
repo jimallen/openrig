@@ -87,7 +87,7 @@ describe("built-in team names and resource resolution", () => {
           expect(agent.resolved.spec.name).toBe("pm");
           expect(resolved.config.selectedResources.skills.map((skill) => skill.resource.id)).toEqual(["orchestration-team"]);
         }
-        const projection = planProjection({ config: resolved.config, collisions: agent.collisions, fsOps });
+        const projection = planProjection({ host: fixedHostEnvironment(), config: resolved.config, collisions: agent.collisions, fsOps });
         if (!projection.ok) throw new Error(projection.errors.join("\n"));
         const runtimeResources = projection.plan.entries.filter((entry) => entry.category === "runtime_resource");
         expect(runtimeResources.map((entry) => entry.resourceType).sort()).toEqual(
