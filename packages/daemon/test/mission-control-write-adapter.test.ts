@@ -194,6 +194,22 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       expect(queueRepo.getById(item.qitemId)?.state).toBe(item.state);
     });
 
+    it("W1: a terminal close whose successor's wake intent was never staged rolls the whole act back", async () => {
+      class UnstagedQueue extends QueueRepository {
+        override stageWakeIntent(): void { /* the wake intent is never written */ }
+      }
+      const unstaged = new UnstagedQueue(db, bus, { validateRig: () => true });
+      const item = await pending();
+      const before = snapshot();
+      const contract = new MissionControlWriteContract({
+        store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: unstaged, actionLog: new MissionControlActionLog(actionStore) }),
+        queueRepo: unstaged,
+      });
+      await expect(contract.act({ verb: "handoff", qitemId: item.qitemId, actorSession: "human@r", destinationSession: "next@rig" })).rejects.toThrow();
+      expect(snapshot()).toEqual(before);
+      expect(queueRepo.getById(item.qitemId)?.state).toBe(item.state);
+    });
+
     it("annotate: a failure after its audit row rolls the row back", async () => {
       const item = await pending();
       const before = snapshot();

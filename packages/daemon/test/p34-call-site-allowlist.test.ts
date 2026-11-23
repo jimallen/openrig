@@ -55,9 +55,9 @@ import { join } from "node:path";
  *  label is the point: adding a writer means stating what it does, not just
  *  silencing a checker. */
 const SANCTIONED: Record<string, { sites: number; why: string }> = {
-  "domain/mission-control/mission-control-write-contract.ts": {
+  "adapters/sqlite-mission-control-write-store.ts": {
     sites: 2,
-    why: "P34 terminal close + successor create (route/handoff) at :160; the non-terminal resolve update at :415",
+    why: "P34 terminal close + successor create (route/handoff) in applyClosure; the non-terminal resolve update in applyResolution (moved from the domain contract to its store adapter, workspaces-pocg.18)",
   },
   "domain/workflow-projector.ts": {
     sites: 4,

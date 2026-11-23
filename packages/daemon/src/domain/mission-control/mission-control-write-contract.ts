@@ -10,8 +10,8 @@
 // Composition (workspaces-pocg.18: the rules are the pure decisions in mission-control-write-decisions.ts; the owning adapter applies the plan,
 // one transaction per verb call, on its own connection, through the MissionControlWriteStore port):
 //   1. Verify the target qitem exists and isn't already terminal.
-//   2. Compute the verb-specific queue mutation via Phase D's
-//      QueueRepository.updateWithinTransaction (preserves Phase A
+//   2. Compute the verb-specific queue mutation (Phase D); the store adapter applies it through the
+//      queue repository's transactional update (preserves Phase A
 //      hot-potato closure validation; emits queue.updated event).
 //   3. For handoff: also call QueueRepository.createWithinTransaction
 //      to make the destination packet (the same outer txn).
