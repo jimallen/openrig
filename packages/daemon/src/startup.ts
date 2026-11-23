@@ -22,7 +22,7 @@ import { readHealthArtifact, healthAuthority, healthHumanReadiness } from "./dom
 import type { Hono } from "hono";
 import type Database from "better-sqlite3";
 import type { ArgvExecFn, ExecFn } from "./adapters/tmux.js";
-import { createDb } from "./db/connection.js";
+import { createDb, SqliteBusyCounter } from "./db/connection.js";
 import { migrate } from "./db/migrate.js";
 // P8: apply the CANONICAL migration list — the single source of truth (db/all-migrations.ts),
 // never an inline copy that can drift out of sync with the daemon's schema.
@@ -403,7 +403,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // reader. The resolved default remains the writer/network-reader/session root.
   const dbPath = opts?.dbPath ?? ":memory:";
   // The daemon's writable connection reports a busy lock to the request it ran for (middleware/sqlite-busy.ts answers it).
-  const db = createDb(dbPath, { observeBusy: true });
+  const sqliteBusyCounter = new SqliteBusyCounter();
+  const db = createDb(dbPath, { observeBusy: true, busyCounter: sqliteBusyCounter });
   migrate(db, ALL_MIGRATIONS);
   // Where a running Claude conversation's own files are: the home its session was launched with (sessions.claude_config_dir),
   // else the daemon's own selection. Keyed on the launch, not the seat's current choice (set-claude-home restarts nothing).
@@ -3061,6 +3062,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const eventLoopMonitor = new EventLoopMonitor({ onTick: (at, previous) => requestPhaseObserver?.tick(at, previous) });
   const routeTimingRecorder = new RouteTimingRecorder();
   deps.eventLoopMonitor = eventLoopMonitor;
+  deps.sqliteBusyCounter = sqliteBusyCounter;
   deps.routeTimingRecorder = routeTimingRecorder;
   // S20 — bind provenance rides the health surface (absent = legacy healthz body).
   deps.bindPlan = opts?.bindPlan;

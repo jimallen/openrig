@@ -65,7 +65,8 @@ describe("lchi census: the busy outcome has one decider", () => {
     const sites = sources.flatMap((f) => (f.text.match(/\bcreateDb\(/g) ?? []).map(() => f.rel)).sort();
     expect(sites).toEqual(["db/connection.ts", "seed.ts", "startup.ts"]); // the definition, a CLI tool, the daemon
     const startup = sources.find((f) => f.rel === "startup.ts")?.text ?? "";
-    expect(startup).toContain("createDb(dbPath, { observeBusy: true })");
+    expect(startup).toContain("createDb(dbPath, { observeBusy: true, busyCounter: sqliteBusyCounter })"); // observes AND counts (workspaces-eebq)
+    expect(startup).toContain("deps.sqliteBusyCounter = sqliteBusyCounter"); // the healthz count is the one the connection feeds
     const seed = sources.find((f) => f.rel === "seed.ts")?.text ?? "";
     expect(seed).not.toMatch(/Hono|app\.route|serve\(/);
   });

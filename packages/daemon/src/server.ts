@@ -242,6 +242,8 @@ export interface AppDeps {
   /** S02 — the standing stuck sweep's observable heartbeat (ADDITIVE on healthz;
    *  absent = legacy body). Set by the index.ts scheduler when the loop starts. */
   stuckSweepStatus?: import("./domain/queue-stuck-sweep.js").StuckSweepStatus;
+  /** workspaces-eebq: how many SQLITE_BUSY errors the daemon's writable connection has raised (ADDITIVE on healthz; absent = legacy body). */
+  sqliteBusyCounter?: import("./db/connection.js").SqliteBusyCounter;
   /** S01 — the wake-or-escalate ladder's heartbeat + open-escalations count (ADDITIVE on
    *  healthz; absent = legacy body). Part of the operator rung's stated delivery floor. */
   wakeLadderStatus?: import("./domain/queue-wake-ladder.js").WakeLadderStatus;
@@ -749,6 +751,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     // S02 — quiet is cheap but observable: the standing stuck sweep's heartbeat rides
     // healthz (ADDITIVE; absent = legacy body), so a clean sweep needs no row and a
     // failing sweep is loud without one.
+    const sqliteBusy = deps.sqliteBusyCounter ? { sqliteBusy: deps.sqliteBusyCounter.snapshot() } : {};
     const stuckSweep = deps.stuckSweepStatus ? { stuckSweep: deps.stuckSweepStatus.snapshot() } : {};
     // S01 — the wake ladder's heartbeat is half of the operator rung's honest delivery
     // floor (escalation view + daemon-health); same additive contract.
@@ -756,7 +759,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     // S4h: this daemon takes `/api/messages/accept` and its pump runs. Absent: an older build, or the pump is off (ADDITIVE; absent = legacy body).
     const messaging = deps.sessionTransport?.messageHandOff ? { messaging: MESSAGING_CAPABILITY } : {};
     if (!monitor) {
-      return c.json({ status: "ok", pid: process.pid, ...stamp, ...selfHost, ...slowOperations, ...bind, ...stuckSweep, ...wakeLadder, ...messaging });
+      return c.json({ status: "ok", pid: process.pid, ...stamp, ...selfHost, ...slowOperations, ...bind, ...stuckSweep, ...wakeLadder, ...messaging, ...sqliteBusy });
     }
     const eventLoop = monitor.snapshot();
     return c.json({
@@ -771,6 +774,7 @@ export function createApp(deps: CreateAppDeps): Hono {
       ...stuckSweep,
       ...wakeLadder,
       ...messaging,
+      ...sqliteBusy,
     });
   });
 

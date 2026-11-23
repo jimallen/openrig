@@ -18,17 +18,55 @@ export function runInSqliteBusyScope<T>(scope: SqliteBusyScope, fn: () => T): T 
 }
 
 /** better-sqlite3 sets `.code` on its SqliteError: SQLITE_BUSY, or an extended SQLITE_BUSY_* (a snapshot that cannot upgrade, a timeout). */
-export function isSqliteBusyError(err: unknown): boolean {
+export function isSqliteBusyError(err: unknown): err is Error {
   return err instanceof Error && "code" in err && typeof err.code === "string" && (err.code === "SQLITE_BUSY" || err.code.startsWith("SQLITE_BUSY_"));
 }
 
-/** Runs `run`; a busy error is reported to the request scope the call runs in, then rethrown unchanged. */
-function observed<T>(run: () => T): T {
+/**
+ * How many SQLITE_BUSY errors one connection has raised since the daemon started (workspaces-eebq, from the br14 analysis): the
+ * measurement that says whether write contention happens in production. It counts errors, not requests: a transaction the domain
+ * retries (inbox-handler) counts once per busy error, and an error raised outside any request (a timer) counts too. Read-only to
+ * everything but the connection that owns it; the HTTP edge only reads `snapshot()`.
+ */
+export class SqliteBusyCounter {
+  private count = 0;
+  private lastAt: string | null = null;
+
+  constructor(private readonly now: () => Date = () => new Date()) {}
+
+  record(): void {
+    this.count += 1;
+    this.lastAt = this.now().toISOString();
+  }
+
+  snapshot(): { count: number; lastAt: string | null } {
+    return { count: this.count, lastAt: this.lastAt };
+  }
+}
+
+/** What an observed connection does with a busy error it saw: mark the request scope it ran in, and count it. */
+type BusyReport = (err: unknown) => void;
+
+function busyReporter(counter: SqliteBusyCounter | undefined): BusyReport {
+  // One error propagates through every observed layer it crosses (the statement that raised it, then the transaction function around it):
+  // it is one event, counted once. Measured on a private daemon: a write under a held lock counted 2 before this.
+  const seen = new WeakSet<object>();
+  return (err) => {
+    if (!isSqliteBusyError(err)) return;
+    if (seen.has(err)) return;
+    seen.add(err);
+    const scope = busyScopes.getStore();
+    if (scope) scope.observed = true;
+    counter?.record();
+  };
+}
+
+/** Runs `run`; a busy error is reported (to the request scope the call runs in, and to the counter), then rethrown unchanged. */
+function observed<T>(run: () => T, report: BusyReport): T {
   try {
     return run();
   } catch (err) {
-    const scope = busyScopes.getStore();
-    if (scope && isSqliteBusyError(err)) scope.observed = true;
+    report(err);
     throw err;
   }
 }
@@ -40,11 +78,11 @@ function isNativeFunction(value: unknown): value is NativeFunction {
 }
 
 /** `fn.apply(thisArg, args)` with the result typed `unknown` (Reflect.apply returns `any`), reporting a busy error as `observed` does. */
-function applyObserved(fn: NativeFunction, thisArg: unknown, args: readonly unknown[]): unknown {
+function applyObserved(fn: NativeFunction, thisArg: unknown, args: readonly unknown[], report: BusyReport): unknown {
   return observed((): unknown => {
     const result: unknown = Reflect.apply(fn, thisArg, args);
     return result;
-  });
+  }, report);
 }
 
 const TRANSACTION_MODES: ReadonlySet<string | symbol> = new Set(["deferred", "immediate", "exclusive"]);
@@ -54,13 +92,13 @@ const TRANSACTION_MODES: ReadonlySet<string | symbol> = new Set(["deferred", "im
  * function is called on the real object; a method that returns the object itself (`pluck()`, `safeIntegers()`) returns the proxy, so
  * observation is kept down a chain. `wrapResult` re-wraps what a method hands out (a prepared statement, a transaction function).
  */
-function observeObject<T extends object>(target: T, wrapResult: (member: string | symbol, result: unknown) => unknown): T {
+function observeObject<T extends object>(target: T, report: BusyReport, wrapResult: (member: string | symbol, result: unknown) => unknown): T {
   const proxy: T = new Proxy(target, {
     get(t, prop) {
       const value: unknown = Reflect.get(t, prop, t);
       if (!isNativeFunction(value)) return value;
       return (...args: unknown[]) => {
-        const result = applyObserved(value, t, args);
+        const result = applyObserved(value, t, args, report);
         return result === t ? proxy : wrapResult(prop, result);
       };
     },
@@ -68,33 +106,34 @@ function observeObject<T extends object>(target: T, wrapResult: (member: string 
   return proxy;
 }
 
-function observeTransaction(fn: unknown): unknown {
+function observeTransaction(fn: unknown, report: BusyReport): unknown {
   if (!isNativeFunction(fn)) return fn;
   // better-sqlite3 defines deferred/immediate/exclusive as non-configurable members of the transaction function, which a Proxy cannot
   // replace, so the observed transaction is a wrapper function that carries its own observed copy of each mode.
   const wrapper = function (this: unknown, ...args: unknown[]): unknown {
-    return applyObserved(fn, this, args);
+    return applyObserved(fn, this, args, report);
   };
   for (const mode of TRANSACTION_MODES) {
     if (typeof mode !== "string") continue;
     const run: unknown = Reflect.get(fn, mode);
     if (isNativeFunction(run)) {
       Object.defineProperty(wrapper, mode, {
-        value: function (this: unknown, ...args: unknown[]): unknown { return applyObserved(run, this, args); },
+        value: function (this: unknown, ...args: unknown[]): unknown { return applyObserved(run, this, args, report); },
       });
     }
   }
   return wrapper;
 }
 
-function observeStatement(statement: unknown): unknown {
-  return typeof statement === "object" && statement !== null ? observeObject(statement, (_member, result) => result) : statement;
+function observeStatement(statement: unknown, report: BusyReport): unknown {
+  return typeof statement === "object" && statement !== null ? observeObject(statement, report, (_member, result) => result) : statement;
 }
 
-function observeConnection(db: Database.Database): Database.Database {
-  return observeObject(db, (member, result) => {
-    if (member === "prepare") return observeStatement(result);
-    if (member === "transaction") return observeTransaction(result);
+function observeConnection(db: Database.Database, counter: SqliteBusyCounter | undefined): Database.Database {
+  const report = busyReporter(counter);
+  return observeObject(db, report, (member, result) => {
+    if (member === "prepare") return observeStatement(result, report);
+    if (member === "transaction") return observeTransaction(result, report);
     return result;
   });
 }
@@ -105,6 +144,8 @@ export interface CreateDbOptions {
    * Off by default: a connection created without it is the raw better-sqlite3 object and pays nothing per call.
    */
   observeBusy?: boolean;
+  /** Also count every SQLITE_BUSY error this connection raises (implies observation). The caller owns the counter and reads it. */
+  busyCounter?: SqliteBusyCounter;
 }
 
 /**
@@ -120,5 +161,5 @@ export function createDb(filePath?: string, options?: CreateDbOptions): Database
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
 
-  return options?.observeBusy ? observeConnection(db) : db;
+  return options?.observeBusy || options?.busyCounter ? observeConnection(db, options.busyCounter) : db;
 }
