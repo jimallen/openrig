@@ -35,7 +35,7 @@ import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./g
  * `launchHarness` + readiness poll — the SAME startup/readiness primitives
  * `StartupOrchestrator` drives — WITHOUT the ahead-of-commit managed-session
  * registration those `StartupOrchestrator.startNode` bookkeeping steps would
- * require (updateStartupStatus / node_startup_context / updateResumeToken by
+ * require (transitionStartup / node_startup_context / updateResumeToken by
  * sessionId all need a registered session row). Driving the adapter primitives
  * directly is how we make the successor a live agent while keeping it unmanaged
  * until commit. Any launch/readiness failure UNWINDS the created session and

@@ -9,6 +9,7 @@ import {
 import type { UsageSamplesStore, ProviderWindowSampleInput } from "./usage-samples-store.js";
 import type { ContextUsage } from "./types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
+import { SessionRegistry } from "./session-registry.js";
 import { registeredPaneSql } from "./binding-pane.js";
 
 /** Default polling interval: 30 seconds. */
@@ -56,6 +57,7 @@ interface RuntimeReadinessChecker {
  */
 export class ContextMonitor {
   private db: Database.Database;
+  private sessionRegistry: SessionRegistry;
   private store: ContextUsageStore;
   private claudeContextProvisioner: ClaudeContextProvisioner | null;
   private compactionEnforcer: ClaudeCompactionEnforcer | null;
@@ -75,6 +77,7 @@ export class ContextMonitor {
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
     this.db = db;
+    this.sessionRegistry = new SessionRegistry(db);
     this.store = store;
     this.usageSamples = usageSamples ?? null;
     this.providerWindowSampler = providerWindowSampler ?? null;
@@ -317,21 +320,14 @@ export class ContextMonitor {
           // An unreadable newest startup event cannot show the saved context was delivered: the seat stays as it is
           // (OF-51, review B3), as it did when the parse threw here at base.
           if (readFreshStartupPending(this.db, session.node_id, session.session_id) !== "not_pending") return;
-          this.db.prepare(`
-            UPDATE sessions
-            SET startup_status = 'ready',
-                startup_completed_at = ?
-            WHERE id = ? AND startup_status IN ('failed', 'attention_required')
-          `).run(new Date().toISOString(), session.session_id);
+          // The precondition on THIS row (failed or attention_required) is the registry's onlyFrom; the one above, about the NODE's newer
+          // startup, is not a fact about this row and stays here.
+          this.sessionRegistry.transitionStartup(session.session_id, "ready", { completedAt: new Date().toISOString(), onlyFrom: ["failed", "attention_required"] });
           return;
         }
 
         if (isAttentionRequiredReadinessCode(readiness.code)) {
-          this.db.prepare(`
-            UPDATE sessions
-            SET startup_status = 'attention_required'
-            WHERE id = ?
-          `).run(session.session_id);
+          this.sessionRegistry.transitionStartup(session.session_id, "attention_required");
         }
       }).immediate();
     } catch {

@@ -373,7 +373,7 @@ export class StartupOrchestrator {
     deliveryInput.occupantGeneration = launchGeneration ?? null;
 
     // 1. Mark pending
-    this.sessionRegistry.updateStartupStatus(input.sessionId, "pending");
+    this.sessionRegistry.transitionStartup(input.sessionId, "pending");
     const context = input.isRestore ? "restore" : "fresh_start";
     let startupProof: StartupProofSelection;
     try {
@@ -814,7 +814,7 @@ export class StartupOrchestrator {
     }
 
     // 8. Mark ready
-    this.sessionRegistry.updateStartupStatus(input.sessionId, "ready", new Date().toISOString());
+    this.sessionRegistry.transitionStartup(input.sessionId, "ready", { completedAt: new Date().toISOString() });
     const submission = deliveryInput.submissionWarnings.length
       ? { status: deliveryInput.stagedSubmissionWarning ? "staged" as const : "unverified" as const,
           reasons: deliveryInput.submissionWarnings,
@@ -952,7 +952,7 @@ export class StartupOrchestrator {
         ? `The seat's terminal has ended, so it cannot be continued; to start this seat fresh, run: ${relaunch}`
         : `After resolving it in ${input.binding.tmuxSession}, run: rig seat continue ${shellQuote(input.binding.tmuxSession)}`);
     }
-    this.sessionRegistry.updateStartupStatus(input.sessionId, status);
+    this.sessionRegistry.transitionStartup(input.sessionId, status);
     this.eventBus.emit({
       type: "node.startup_failed",
       rigId: input.rigId,

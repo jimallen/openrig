@@ -89,7 +89,7 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
 // command are the production path. Shared so the stub casts live in one place (daemon test cast baseline).
 function fakeSessionRegistry(db: Database.Database, statuses: string[]): SessionRegistry {
   return { db, currentOccupantTenure: () => null,
-    updateStartupStatus: (_id: string, state: string) => statuses.push(state), updateResumeToken: () => {} } as unknown as SessionRegistry;
+    transitionStartup: (_id: string, state: string) => statuses.push(state), updateResumeToken: () => {} } as unknown as SessionRegistry;
 }
 function fakeEventBus(db: Database.Database): EventBus {
   return { db, emit: () => {} } as unknown as EventBus;

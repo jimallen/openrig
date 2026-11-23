@@ -289,7 +289,7 @@ export type RigEvent =
   // (challengeId + contractHash; the expected answer is recomputed, never
   // stored). `node.startup_proof_verified`/`_rejected` are the verified/rejected
   // evidence; `node.startup_proof_skipped` retires a previous challenge on a
-  // lean launch. None route through updateStartupStatus; `ready` never means oriented.
+  // lean launch. None route through transitionStartup; `ready` never means oriented.
   | { type: "node.startup_challenged"; rigId: RigId; nodeId: string; challengeId: string; contractHash: string }
   | { type: "node.startup_proof_skipped"; rigId: RigId; nodeId: string; reason: "not_selected" | "terminal" | "startup_content_withheld" }
   | { type: "node.startup_proof_verified"; rigId: RigId; nodeId: string; sessionId: string; challengeId: string; contractHash: string }

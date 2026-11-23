@@ -4,8 +4,9 @@
 // setter did. Production code must never import it; test/startup-status-census.test.ts fails if src does.
 import Database from "better-sqlite3";
 import type { SessionRegistry } from "../../src/domain/session-registry.js";
+import type { StartupStatus } from "../../src/domain/startup-status.js";
 
-export function forceStartupStatus(registry: SessionRegistry, sessionId: string, status: string, completedAt?: string): void {
+export function forceStartupStatus(registry: SessionRegistry, sessionId: string, status: StartupStatus, completedAt?: string): void {
   const db: unknown = Reflect.get(registry, "db");
   if (!(db instanceof Database)) throw new Error("forceStartupStatus: the registry has no better-sqlite3 handle");
   if (completedAt) db.prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = ? WHERE id = ?").run(status, completedAt, sessionId);

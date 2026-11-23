@@ -326,7 +326,7 @@ export class SeatAttentionReconciler {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = ["restore_outcome"];
       if (identityClassActive) clearedClasses.push("pane_identity");
       if (startupClassActive) {
-        sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
+        sessionRegistry.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -400,7 +400,7 @@ export class SeatAttentionReconciler {
     if (opts?.reason) {
       const clearedClasses: ("startup_status" | "restore_outcome" | "pane_identity")[] = [];
       if (startupClassActive) {
-        sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
+        sessionRegistry.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
         eventBus.emit({
           type: "seat.attention_cleared",
           rigId: session.rigId,
@@ -522,7 +522,7 @@ export class SeatAttentionReconciler {
     if (identityClassCleared) clearedClasses.push("pane_identity");
 
     if (startupClassActive) {
-      sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
+      sessionRegistry.transitionStartup(session.id, "ready", { completedAt: new Date().toISOString() });
       eventBus.emit({
         type: "seat.attention_cleared",
         rigId: session.rigId,

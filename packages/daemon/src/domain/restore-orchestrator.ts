@@ -1986,7 +1986,7 @@ export class RestoreOrchestrator {
         "SELECT id, session_name, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
       ).get(node.id) as { id: string; session_name: string; status: string } | undefined;
       if (current?.id === sessionId && current.session_name === sessionName && current.status === "running") {
-        this.sessionRegistry.updateStartupStatus(sessionId, "attention_required");
+        this.sessionRegistry.transitionStartup(sessionId, "attention_required");
       }
     };
     if (!identity.ok) {

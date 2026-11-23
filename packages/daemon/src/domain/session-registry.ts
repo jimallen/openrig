@@ -9,6 +9,7 @@ const ulid = monotonicFactory();
 import type { Session, Binding, BindingAttachmentType } from "./types.js";
 import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
+import { canTransitionStartup, isStartupStatus, type StartupStatus } from "./startup-status.js";
 import { canTransition, isSessionStatus, sqlStatusList, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
 
 /** What a status transition did: written, an explicit no-op (the row is already at, or past, the target), or refused with a reason. */
@@ -673,16 +674,33 @@ export class SessionRegistry {
     return !!this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? LIMIT 1").get(nodeId);
   }
 
-  updateStartupStatus(sessionId: string, status: "pending" | "ready" | "attention_required" | "failed", completedAt?: string): void {
-    if (completedAt) {
-      this.db
-        .prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = ? WHERE id = ?")
-        .run(status, completedAt, sessionId);
-    } else {
-      this.db
-        .prepare("UPDATE sessions SET startup_status = ? WHERE id = ?")
-        .run(status, sessionId);
+  /** The ONE write of a session row's startup_status (workspaces-pocg.11). The row's stored word is read and the move is judged by the
+   *  StartupStatus table (startup-status.ts): a legal move is written, with `completedAt` into startup_completed_at when one is given; a
+   *  write onto the status the row already has is an explicit no-op that writes nothing; anything else is REFUSED: nothing written, a
+   *  warning naming the move and the caller, the reason returned. `onlyFrom` is a precondition on the row's own state (a SET of states,
+   *  never a predicate): when the row is anywhere else nothing is written and {ok:false} comes back QUIETLY, because a caller such as the
+   *  context monitor evaluates it on every poll and a miss there is routine, not an illegal move. A precondition about anything but this
+   *  row's own status (the node's newer startup, say) stays in the caller. */
+  transitionStartup(sessionId: string, to: string, opts?: { completedAt?: string; onlyFrom?: readonly StartupStatus[] }): StatusTransitionResult {
+    const row = this.db.prepare("SELECT startup_status AS startup FROM sessions WHERE id = ?").get(sessionId) as { startup: string } | undefined;
+    if (!row) return this.refuseStartupWrite(sessionId, `no session row ${sessionId}`);
+    if (!isStartupStatus(to)) return this.refuseStartupWrite(sessionId, `"${to}" is not a startup status`);
+    if (opts?.onlyFrom && !(opts.onlyFrom as readonly string[]).includes(row.startup)) {
+      return { ok: false, reason: `the row is ${row.startup}, not one of ${opts.onlyFrom.join(", ")}` };
     }
+    const verdict = canTransitionStartup(row.startup, to);
+    if (verdict.kind === "refused") return this.refuseStartupWrite(sessionId, verdict.reason);
+    if (verdict.kind === "noop") return { ok: true, noop: true };
+    if (opts?.completedAt) this.db.prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = ? WHERE id = ?").run(to, opts.completedAt, sessionId);
+    else this.db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run(to, sessionId);
+    return { ok: true };
+  }
+
+  /** A refused startup status write: nothing written, a warning with the reason and the calling frame, the reason returned. */
+  private refuseStartupWrite(sessionId: string, reason: string): { ok: false; reason: string } {
+    const frame = (new Error().stack ?? "").split("\n").slice(3, 4).join("").trim();
+    console.warn(`session-registry: refused a startup status write for ${sessionId}: ${reason}${frame ? ` (caller ${frame})` : ""}`);
+    return { ok: false, reason };
   }
 
   // OPR.0.4.0.22 — resume-token provenance precedence. A deliberate

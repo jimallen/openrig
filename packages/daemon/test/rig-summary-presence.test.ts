@@ -12,6 +12,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import type { StartupStatus } from "../src/domain/startup-status.js";
 
 let db: Database.Database;
 let app: Hono;
@@ -27,7 +28,6 @@ beforeEach(() => {
 });
 
 /** A rig with one agent seat per entry: its latest session's status (null: no session) and, optionally, startup status. */
-type StartupStatus = Parameters<SessionRegistry["updateStartupStatus"]>[1];
 function rigOf(name: string, seats: Array<{ status: string | null; startup?: StartupStatus }>) {
   const rig = repo.createRig(name);
   seats.forEach(({ status, startup }, i) => {

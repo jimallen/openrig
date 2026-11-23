@@ -2425,7 +2425,7 @@ describe("RestoreOrchestrator", () => {
       let untouchedSessions: unknown;
       const sessionsSql = "SELECT * FROM sessions ORDER BY id";
       const lostOwnership = /-(exited|foreign|replacement)$/.test(mode);
-      const startupWrites = vi.spyOn(sessionRegistry, "updateStartupStatus");
+      const startupWrites = vi.spyOn(sessionRegistry, "transitionStartup");
       const rows = managedClaudeRows(mode === "wrong-token" ? "different-session" : token);
       rows[2]!.command = `/fixture/.local/share/claude/versions/2.1.287 --dangerously-skip-permissions --resume ${mode === "wrong-token" ? "different-session" : token} --name dev-owner@headerless`;
       rows[2]!.executableName = mode === "foreign-process" ? "printf" : "2.1.287";

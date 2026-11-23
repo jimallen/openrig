@@ -1866,7 +1866,7 @@ export class SeatLifecycleService {
       listProcesses: this.listProcesses,
     });
     const attentionRequired = !startupResult.ok || !identity.ok;
-    if (!identity.ok) this.sessionRegistry.updateStartupStatus(launch.session.id, "attention_required");
+    if (!identity.ok) this.sessionRegistry.transitionStartup(launch.session.id, "attention_required");
 
     let persisted: PersistedEvent | null = null;
     let driftPersisted: PersistedEvent | null = null;
@@ -2279,7 +2279,7 @@ export class SeatLifecycleService {
           "UPDATE nodes SET occupant_lifecycle = 'unknown', continuity_outcome = 'failed' WHERE id = ?",
         ).run(input.seat.nodeId);
       } else {
-        this.sessionRegistry.updateStartupStatus(input.launch.session.id, "attention_required");
+        this.sessionRegistry.transitionStartup(input.launch.session.id, "attention_required");
         this.db.prepare(
           "UPDATE nodes SET occupant_lifecycle = 'active', continuity_outcome = 'fresh' WHERE id = ?",
         ).run(input.seat.nodeId);

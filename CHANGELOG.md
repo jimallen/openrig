@@ -30,6 +30,13 @@ every sequence row and every triage (attention) row; `rigId` stays for every con
 additive. The TUI's restore view reads the rig by name in its progress rows, in `<seat>@<rig>` on a triage row and on a
 not-attempted rig, and shows the id only when the daemon served no name (an older daemon, or an empty name).
 
+### A seat's startup status has an owner and a transition table (workspaces-pocg.11)
+
+- Symptom: `SessionRegistry.updateStartupStatus(id, status)` was a bare setter, and the context monitor wrote the same column with two raw `UPDATE`s of its own, so any caller could put any of the four words (`pending`, `ready`, `attention_required`, `failed`) onto any row. No live illegal write was found: this is the structural counterpart of the session-status change above, not a defect fix.
+- Now `src/domain/startup-status.ts` owns the rule, and `SessionRegistry.transitionStartup` is its only writer (the monitor's two writes moved behind it). The table was measured, not assumed: an instrumented run logged every change across the whole daemon suite (5073, each with its caller). `pending` ends in `ready`, `attention_required` or `failed`; a `ready` seat can drop to `attention_required` or start again as `pending`; `attention_required` goes back to `ready` or `pending`; `failed` recovers to any of the other three. A write onto the status the row already has is a no-op. `ready -> failed` and `attention_required -> failed` are refused (nothing writes them: `failed` means a startup attempt failed, so it is reachable only from `pending`): nothing is written and a warning names the move and the caller.
+- `onlyFrom` is a precondition on the row's own state (a set of states): the context monitor marks a seat `ready` only from `failed` or `attention_required`. A miss writes nothing and logs nothing, since the monitor evaluates it on every poll. The monitor's separate check that the node has no newer pending startup stays in the monitor.
+- Tests: `startup-status.test.ts` (every cell of the 4x4 table), `session-registry-startup-guard.test.ts` (the registry's writes, refusals, no-ops and `onlyFrom`), `startup-status-census.test.ts` (only the registry writes the column). 93 fixture calls in 43 test files go through the new `forceStartupStatus` helper.
+
 ### A session row's status has an owner and a transition table (workspaces-pocg.6)
 
 - Symptom: `SessionRegistry.updateStatus(id, status: string)` was a bare setter: any caller could write any word onto any row, and it always cleared the stop intent. `rig unclaim <session>` found an adopted row with no status filter and wrote `detached` onto it, so unclaiming a row that was already `superseded` or `exited` rewrote its history (and an `exited` row stopped on purpose lost the stop mark).

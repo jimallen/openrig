@@ -129,7 +129,7 @@ interface ChallengeRow {
  * Verify an agent-emitted startup proof against the persisted per-launch
  * challenge. Identity-bound + anti-replay + content-correct, or an
  * append-only rejection with a per-reason code. Never sets `ready`; never
- * routes through updateStartupStatus.
+ * routes through transitionStartup.
  */
 export function verifyStartupProof(
   deps: { store: AgentActivityStore; eventBus: EventBus },
