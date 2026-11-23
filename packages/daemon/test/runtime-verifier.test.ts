@@ -55,8 +55,8 @@ describe("RuntimeVerifier", () => {
     expect(result.error).toBeNull();
   });
 
-  it("the tested hc is 0.1.16, 0.1.17 and 0.1.18, 0.1.18 the newest, and the generation 1 (restated, so a change must be deliberate)", () => {
-    expect(HC_TESTED_VERSION).toBe("0.1.18");
+  it("the tested hc is 0.1.16, 0.1.17, 0.1.18 and 0.1.22, 0.1.22 the newest, and the generation 1 (restated, so a change must be deliberate)", () => {
+    expect(HC_TESTED_VERSION).toBe("0.1.22");
     expect(HC_GENERATION).toBe(1);
   });
 
@@ -97,7 +97,7 @@ describe("RuntimeVerifier", () => {
     expect(result.version).toBe(v);
     expect(result.error).toContain(v);
     expect(result.error).toContain(PIN);
-    expect(JSON.parse(result.capabilitiesJson!)).toEqual({ generation: HC_GENERATION, coreVersion: v, testedVersion: "0.1.18", untested: true });
+    expect(JSON.parse(result.capabilitiesJson!)).toEqual({ generation: HC_GENERATION, coreVersion: v, testedVersion: "0.1.22", untested: true });
   });
 
   it("the tested version carries no warning", async () => {

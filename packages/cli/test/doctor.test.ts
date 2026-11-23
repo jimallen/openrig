@@ -124,7 +124,7 @@ describe("runDoctorChecks", () => {
     expect(hcCheck?.status).toBe("warn");
     expect(hcCheck?.message).toContain(v);
     expect(hcCheck?.reason).toContain(v);
-    expect(hcCheck?.reason).toContain("0.1.16, 0.1.17 and 0.1.18");
+    expect(hcCheck?.reason).toContain("0.1.16, 0.1.17, 0.1.18 and 0.1.22");
   });
 
   it.each(["0.2.0", "0.2.16", "1.1.16", "0.1.16-rc1"])("hc %s -> fail: another minor, another major or a malformed version", (v) => {
@@ -194,7 +194,7 @@ describe("runDoctorChecks", () => {
       expect(check?.status).toBe("warn");
       expect(check?.message).toContain(v);
       expect(check?.reason).toContain(v);
-      expect(check?.reason).toContain("0.1.16, 0.1.17 and 0.1.18");
+      expect(check?.reason).toContain("0.1.16, 0.1.17, 0.1.18 and 0.1.22");
     });
 
     it.each(["0.2.0", "0.2.16", "1.1.16", "0.1.16-rc1"])("fail on a core of hc %s", async (v) => {

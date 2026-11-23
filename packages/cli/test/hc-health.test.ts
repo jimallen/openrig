@@ -14,9 +14,9 @@ import {
 
 // The pin is restated, not imported: a change to it must fail here and be a deliberate, reviewed edit.
 describe("the pins", () => {
-  it("are hc 0.1.16, 0.1.17 and 0.1.18 tested (0.1.18 the newest), 0.1.15 the oldest accepted, and protocol generation 1", () => {
-    expect([...HC_TESTED_VERSIONS]).toEqual(["0.1.16", "0.1.17", "0.1.18"]);
-    expect(HC_TESTED_VERSION).toBe("0.1.18");
+  it("are hc 0.1.16, 0.1.17, 0.1.18 and 0.1.22 tested (0.1.22 the newest), 0.1.15 the oldest accepted, and protocol generation 1", () => {
+    expect([...HC_TESTED_VERSIONS]).toEqual(["0.1.16", "0.1.17", "0.1.18", "0.1.22"]);
+    expect(HC_TESTED_VERSION).toBe("0.1.22");
     expect(HC_OLDEST_ACCEPTED_VERSION).toBe("0.1.15");
     expect(HC_GENERATION).toBe(1);
   });
@@ -44,7 +44,7 @@ describe("probeHcInstall (hc --version alone)", () => {
     const result = run(() => `hc ${v}\n`);
     expect(result).toMatchObject({ installed: true, available: true, version: v, detail: null, code: "pinned" });
     expect(result.warning).toContain(v);
-    expect(result.warning).toContain("0.1.16, 0.1.17 and 0.1.18");
+    expect(result.warning).toContain("0.1.16, 0.1.17, 0.1.18 and 0.1.22");
   });
 
   it("is not_installed when the command fails, and unhealthy when its output has no version", () => {
@@ -82,7 +82,7 @@ describe("classifyHcCore", () => {
     const core = classifyHcCore({ kind: "hello", generation: 1, version: v });
     expect(core).toMatchObject({ code: "available", available: true, version: v });
     expect(core.warning).toContain(v);
-    expect(core.warning).toContain("0.1.16, 0.1.17 and 0.1.18");
+    expect(core.warning).toContain("0.1.16, 0.1.17, 0.1.18 and 0.1.22");
   });
 
   it("the tested core has no warning", () => {

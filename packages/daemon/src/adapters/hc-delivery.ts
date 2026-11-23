@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
 import { hcTerminalName } from "./hc-seat.js";
 import type { BlockedPolicy, HcSubmitOptions, HcSubmitResult } from "./hc-input.js";
+import { HC_HELD_SEND_CAP_MS, HC_HELD_SEND_MEASURED_VERSIONS, type HeldSendState } from "./hc-held-sends.js";
 import type { SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import { type HcPendingSend, type HcDeliveryOutcome, type HcNotDelivered, type HcWaitingCause, PASTE_ECHOING_RUNTIMES, isBlindRetrySafe, startsLikeCommand } from "../domain/hc-delivery-outcome.js";
 export { PASTE_ECHOING_RUNTIMES, isBlindRetrySafe, startsLikeCommand };
@@ -11,8 +12,10 @@ export type { HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause }
 /**
  * Delivery to a seat on herdr-core, exactly once.
  *
- * `terminal.send` queues in the core, and a queued send outlives the client that made it (spike 1+2, 2.2: the client was
- * killed at +3 s and the text still arrived at +12 s). It does not outlive a core restart. So a send whose reply never
+ * `terminal.send` queues in the core. On hc 0.1.15 and 0.1.18 a queued send outlived the client that made it (spike 1+2, 2.2: the client was
+ * killed at +3 s and the text still arrived at +12 s). On herdr-core 0.1.22 it does NOT: a waiting send is dropped when its client disconnects
+ * (measured 2026-11-23, workspaces-xquh), so this daemon keeps the connection open past a caller's timeout (adapters/hc-held-sends.ts). A queued
+ * send never outlives a core restart. So a send whose reply never
  * came has three possible fates, and a retry is right for only one of them:
  *
  *   - it will still be delivered (the core is the same and the person is still typing): a retry puts the text in twice;
@@ -35,7 +38,11 @@ export type { HcPendingSend, HcDeliveryOutcome, HcNotDelivered, HcWaitingCause }
  *   6. the core restarted after the send, the program is at rest with no turn, the text was not a command, the screen is
  *      byte-identical to its state before the send, AND the program is declared to show a paste on its screen   ->  gone
  *   7. the core restarted after the send, anything else                                       ->  waiting   (restart_unsettled)
- *   8. nothing else                                                                           ->  waiting   (queued_in_core)
+ *   8. nothing else, and a connection of THIS daemon is holding the send for the core (workspaces-xquh, a)  ->  waiting   (held_by_core)
+ *      nothing else, and the hold ended without the core's answer or none was made (b)                       ->  waiting   (held_send_lost)
+ *      nothing else, a record that says nothing about a hold (an older record) (c)                          ->  waiting   (queued_in_core)
+ *      Why 8 is three rows: herdr-core 0.1.22 drops a WAITING send when its client disconnects (measured: hc-held-sends.ts), so "the core still
+ *      holds it" is true only while a connection holds it. Row 1 also covers a held send the core answered after its caller gave up.
  *
  * Why each row is the size it is (all measured on a private core, hc 0.1.15, unless marked):
  *   - Row 3 needs the token. A turn alone is any turn: a person pressing Enter on their own text, a background event. Measured:
@@ -75,6 +82,8 @@ export const TOKEN_HISTORY_LINES = 200;
 /** What `deliver` needs of the input path: HcInput's `submitText`. */
 export interface HcSubmitter {
   submitText(target: string, text: string, options?: HcSubmitOptions): Promise<HcSubmitResult>;
+  /** What became of a send this daemon held a connection for (HcSubmitResult.heldId). Absent: nothing is ever held, so a record says nothing about one. */
+  heldSendState?(heldId: string): HeldSendState;
 }
 
 export interface HcDeliveryOptions {
@@ -95,6 +104,8 @@ export interface HcDeliverOptions {
   ifStatus?: "idle" | "working";
   beforeInput?: () => void;
   timeoutMs?: number;
+  /** Told how a held core connection ended (HcSubmitOptions.onHeldEnd). The record `verify` reads is kept whether or not this is given. */
+  onHeldEnd?: HcSubmitOptions["onHeldEnd"];
 }
 
 interface Facts {
@@ -145,6 +156,7 @@ export class HcDelivery {
     const sent = await this.submitter.submitText(seat, text, {
       ...(blocked === "allow" ? { force: true } : {}), ...(options.ifStatus ? { ifStatus: options.ifStatus } : {}),
       ...(options.beforeInput ? { beforeInput: options.beforeInput } : {}), ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
+      ...(options.onHeldEnd ? { onHeldEnd: options.onHeldEnd } : {}),
     });
     if (sent.ok) {
       return { state: "delivered", evidence: "reply", verified: sent.started === true, started: sent.started, status: sent.status, turn: sent.turn };
@@ -154,6 +166,9 @@ export class HcDelivery {
     // Silence (or a failure this module cannot classify): the send may be queued. Verify; never resend. One path for a send proved
     // gone: the caller gets `waiting` and the row it leaves is what the sweep, on its own read, marks `send_gone` (a `not_delivered`
     // here would have been recorded as a plain failure, outside the unsettled list that `rig health` reads).
+    // What the submit path says about a hold travels in the record: verify (now and on every later sweep) reads it.
+    if (sent.heldId !== undefined) pending.heldId = sent.heldId;
+    if (sent.heldLost !== undefined) pending.heldLost = sent.heldLost;
     const verdict = await this.verify(pending);
     if (verdict.state === "not_delivered" && verdict.reason === "core_restarted_send_gone") {
       return { state: "waiting", reason: "waiting_on_person", cause: "restart_unsettled", pending, message: `${verdict.message} It is listed as lost for a person; nothing sends it again.` };
@@ -174,9 +189,19 @@ export class HcDelivery {
     if (terminal.address !== pending.address) {
       return { state: "unknown", reason: "terminal_replaced", pending, message: `${pending.seat} is a different terminal now (${pending.address} became ${terminal.address}); the old send's fate is not known. Do not resend.` };
     }
+    // The send this daemon held a connection for: the core's own answer settles it (row 1), a refusal means nothing was typed.
+    const held = this.heldOf(pending);
+    if (held.kind === "reply") {
+      const r = (held.result ?? {}) as { started?: boolean | null; status?: string | null; turn?: number };
+      return { state: "delivered", evidence: "reply", verified: r.started === true, started: r.started ?? null, status: r.status ?? null, turn: r.turn ?? null };
+    }
+    if (held.kind === "refused") {
+      return { state: "not_delivered", reason: "refused", code: "hc_refused", message: `the hc core refused the send to ${pending.seat} after its caller gave up (${held.message}); nothing was typed.` };
+    }
     const screen = await this.readScreen(pending.seat);
     const restarted = coreStartedAtMs !== null && coreStartedAtMs >= pending.sendStartedAtMs + CORE_RESTART_MARGIN_MS;
     const verdict = classifyEvidence({
+      held: held.kind,
       screenRead: screen !== null,
       tokenOnScreen: screen !== null && pending.token !== null && screen.includes(pending.token),
       turnStarted: turnAdvanced(pending, terminal),
@@ -193,6 +218,21 @@ export class HcDelivery {
       return { state: "not_delivered", reason: "core_restarted_send_gone", code: "send_gone", message: `the hc core restarted after the send to ${pending.seat} was issued, ${pending.seat} reports no turn started since, and its screen is as it was before the send: the queued send did not survive the restart. Nothing was delivered. It is not sent again for you: send it again by hand.` };
     }
     return { state: "waiting", reason: "waiting_on_person", cause: verdict.cause, pending, message: waitingMessage(verdict.cause, pending.seat) };
+  }
+
+  /** What this daemon knows of the connection it held for a send (hc-held-sends.ts): answered, refused, still open, lost, or never recorded. */
+  private heldOf(pending: HcPendingSend): { kind: "reply"; result: unknown } | { kind: "refused"; message: string } | { kind: "open" } | { kind: "lost" } | { kind: "unrecorded" } {
+    if (pending.heldId !== undefined) {
+      const state = this.submitter.heldSendState?.(pending.heldId) ?? { kind: "unknown" as const };
+      if (state.kind === "open") return { kind: "open" };
+      if (state.kind === "ended") {
+        if (state.end.kind === "reply") return { kind: "reply", result: state.end.result };
+        if (state.end.kind === "error") return { kind: "refused", message: state.end.error.message };
+        return { kind: "lost" };  // the connection closed without an answer, or the cap passed
+      }
+      return { kind: "lost" };  // no record in this process: the daemon that held it has stopped, and its connection went with it
+    }
+    return pending.heldLost !== undefined ? { kind: "lost" } : { kind: "unrecorded" };
   }
 
   /** The screen and its recent history as one string, or null when it could not be read. */
@@ -261,6 +301,9 @@ export interface HcEvidence {
   screenUnchanged: boolean;
   /** The caller declared that this program shows a paste on its screen. */
   pasteEchoes: boolean;
+  /** What this daemon knows of the core connection it held for the send (default `unrecorded`: a record that says nothing about a hold). Only
+   *  row 8 reads it: with other evidence, rows 2-7 settle as before. */
+  held?: "open" | "lost" | "unrecorded";
 }
 
 export type HcVerdict = { state: "delivered" } | { state: "gone" } | { state: "waiting"; cause: HcWaitingCause };
@@ -273,7 +316,9 @@ export function classifyEvidence(e: HcEvidence): HcVerdict {
   if (e.turnStarted) return { state: "waiting", cause: "turn_without_token" };                                 // row 5
   if (e.restarted && e.atRestNoTurn && !e.commandLed && e.screenUnchanged && e.pasteEchoes) return { state: "gone" };  // row 6
   if (e.restarted) return { state: "waiting", cause: "restart_unsettled" };                                    // row 7
-  return { state: "waiting", cause: "queued_in_core" };                                                         // row 8
+  if (e.held === "open") return { state: "waiting", cause: "held_by_core" };                                    // row 8a: a connection holds it now
+  if (e.held === "lost") return { state: "waiting", cause: "held_send_lost" };                                  // row 8b: the hold ended unanswered, or never was
+  return { state: "waiting", cause: "queued_in_core" };                                                         // row 8c: a record that says nothing about a hold
 }
 
 function waitingMessage(cause: HcWaitingCause, seat: string): string {
@@ -282,7 +327,9 @@ function waitingMessage(cause: HcWaitingCause, seat: string): string {
     case "text_present_no_turn": return textPresentMessage(seat, false);
     case "turn_without_token": return `a turn started on ${seat} after this send, but this message's token is not on its screen (or it carries none), so the turn cannot be tied to it: a person may have pressed Enter on their own text, or the message was delivered and has scrolled away. Not told apart. Do not resend: look at the seat (${setOff("rig capture")}), send again only if the text is not there, and close this row once it is dealt with.`;
     case "restart_unsettled": return `the hc core restarted after the send to ${seat} was issued, and the text was either delivered before the restart, typed and unsubmitted, or lost with it; nothing the seat shows tells which. Do not resend: check the seat (${setOff("rig capture")}) and send again only if the text is not there.`;
-    case "queued_in_core": return `the text for ${seat} is queued in the hc core and not delivered yet (a person may be typing there). It will arrive; do not resend.`;
+    case "held_by_core": return `the text for ${seat} is waiting in the hc core (a person may be typing there) and this daemon is holding the connection for its answer, for up to ${Math.round(HC_HELD_SEND_CAP_MS / 60_000)} minutes. That holds only while this daemon runs: do not resend now.`;
+    case "held_send_lost": return `the text for ${seat} was waiting in the hc core when this daemon's connection to it ended (the cap, the daemon stopping, or the core closing it), or was never held; herdr-core ${HC_HELD_SEND_MEASURED_VERSIONS.join("/")} drops a waiting send when its client goes, so it will not arrive by itself. Look at ${seat} for the text and resend only once it is not there; nothing sends it again by itself.`;
+    case "queued_in_core": return `the text for ${seat} may still be queued in the hc core (a person may be typing there), but only if the daemon that sent it is still holding its connection: herdr-core ${HC_HELD_SEND_MEASURED_VERSIONS.join("/")} drops a waiting send when its client goes. Look at ${seat} before resending.`;
   }
 }
 

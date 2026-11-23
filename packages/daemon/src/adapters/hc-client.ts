@@ -216,6 +216,23 @@ export function checkHcHello(socketPath: string, hello: HcHello): void {
   helloChecks.get(socketPath)?.(hello);
 }
 
+/** How a held request ended (workspaces-xquh): the core answered, the core refused, the connection closed without an answer, or the cap passed. */
+export type HcHeldEnd =
+  | { kind: "reply"; result: unknown }
+  | { kind: "error"; error: HcError }
+  | { kind: "closed"; reason: string }
+  | { kind: "cap" };
+
+/** Keep the connection of a request open after the CALLER'S timeout, instead of closing it. herdr-core 0.1.22 drops a send that is waiting
+ *  when its client disconnects (see hc-held-sends.ts), so closing at the caller's timeout loses it. The caller still gets its timeout error on
+ *  time; `onEnd` hears how the connection ended. `capMs` is how long it is kept after the caller's timeout. */
+export interface HcHold {
+  capMs: number;
+  /** The caller's timeout elapsed and the connection is now held. */
+  onHold?: () => void;
+  onEnd: (end: HcHeldEnd) => void;
+}
+
 interface RpcReply { id?: number; result?: unknown; error?: { code: number; message: string; data?: { kind?: string; hint?: string } } }
 
 /** One short-lived connection per call: a queued send can block for as long as a person types, and must never hold up
@@ -255,16 +272,16 @@ export class HcClient {
     }
   }
 
-  async call<T>(method: string, params: Record<string, unknown> = {}, options: { timeoutMs?: number } = {}): Promise<T> {
+  async call<T>(method: string, params: Record<string, unknown> = {}, options: { timeoutMs?: number; hold?: HcHold } = {}): Promise<T> {
     this.refuseIfRefused();
     const conn = await this.open();
     try {
       await this.greet(conn);
-      const result = await conn.request<T>(method, params, options.timeoutMs ?? this.defaultTimeoutMs);
+      const result = await conn.request<T>(method, params, options.timeoutMs ?? this.defaultTimeoutMs, options.hold);
       if (method === "terminal.run") this.launchBlock = null;
       return result;
     } finally {
-      conn.close();
+      if (!conn.holding) conn.close();  // a held connection closes itself when the core answers, the connection ends or the cap passes
     }
   }
 
@@ -300,6 +317,11 @@ class Connection {
   private buffer = "";
   private nextId = 1;
   private pending: { id: number; method: string; resolve: (value: unknown) => void; reject: (err: Error) => void; timer: NodeJS.Timeout } | null = null;
+  /** Set once the caller's timeout elapsed under a hold: the request stays pending, the connection stays open. */
+  private held: HcHold | null = null;
+  private capTimer: NodeJS.Timeout | null = null;
+
+  get holding(): boolean { return this.held !== null; }
 
   constructor(private readonly socket: Socket) {
     socket.setEncoding("utf8");
@@ -308,10 +330,10 @@ class Connection {
     socket.on("close", () => this.fail("the core closed the connection"));
   }
 
-  request<T>(method: string, params: Record<string, unknown>, timeoutMs: number): Promise<T> {
+  request<T>(method: string, params: Record<string, unknown>, timeoutMs: number, hold?: HcHold): Promise<T> {
     return new Promise<T>((resolve, reject) => {
       const id = this.nextId++;
-      const timer = setTimeout(() => this.fail(`no reply in ${timeoutMs} ms`), timeoutMs);
+      const timer = setTimeout(() => (hold ? this.hold(hold, timeoutMs) : this.fail(`no reply in ${timeoutMs} ms`)), timeoutMs);
       this.pending = { id, method, resolve: resolve as (value: unknown) => void, reject, timer };
       this.socket.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
     });
@@ -319,6 +341,28 @@ class Connection {
 
   close(): void {
     this.socket.destroy();
+  }
+
+  /** The caller's timeout elapsed under a hold: tell the caller now (the outcome is unknown), keep the request pending and the socket open. */
+  private hold(hold: HcHold, timeoutMs: number): void {
+    const pending = this.pending;
+    if (!pending) return;
+    this.held = hold;
+    this.capTimer = setTimeout(() => this.endHeld({ kind: "cap" }), hold.capMs);
+    hold.onHold?.();
+    pending.reject(new HcOutcomeUnknownError(`${pending.method}: no reply in ${timeoutMs} ms (the connection is held open for the core's answer)`, pending.method));
+  }
+
+  /** A held connection's last word: report it once, then close the socket. */
+  private endHeld(end: HcHeldEnd): void {
+    const hold = this.held;
+    if (!hold) return;
+    this.held = null;
+    this.pending = null;
+    if (this.capTimer) clearTimeout(this.capTimer);
+    this.capTimer = null;
+    this.socket.destroy();
+    hold.onEnd(end);
   }
 
   private onData(chunk: string): void {
@@ -341,8 +385,13 @@ class Connection {
       return;
     }
     if (reply.id !== pending.id) return;  // a notification, not this reply
-    this.pending = null;
     clearTimeout(pending.timer);
+    if (this.held) {  // the caller was told long ago: this is the core's late answer
+      const { code, message, data } = reply.error ?? { code: 0, message: "" };
+      this.endHeld(reply.error ? { kind: "error", error: new HcError(message, data?.kind ?? "unknown", code, data?.hint) } : { kind: "reply", result: reply.result });
+      return;
+    }
+    this.pending = null;
     if (reply.error) {
       const { code, message, data } = reply.error;
       pending.reject(new HcError(message, data?.kind ?? "unknown", code, data?.hint));
@@ -352,6 +401,7 @@ class Connection {
   }
 
   private fail(reason: string): void {
+    if (this.held) { this.endHeld({ kind: "closed", reason }); return; }
     const pending = this.pending;
     if (!pending) return;
     this.pending = null;

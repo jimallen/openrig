@@ -147,7 +147,10 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     expect(occurrences(stub.stdin(), "\r")).toBe(1);
   }, 40_000 * MAX_LOAD_SCALE);
 
-  it("settles a send by a turn that carries its token, for a program that reports status", async () => {
+  // workspaces-xquh: on herdr-core 0.1.22 a waiting send is dropped when its client goes, so the send this caller gave up on is settled by the
+  // core's own answer to the connection the daemon KEPT OPEN (hc-held-sends.ts), not by a turn found later on a screen: that route needs a send
+  // the core kept without a client, which 0.1.22 no longer does. The turn-and-token rule (row 3) is still the table's, pinned in hc-delivery.test.ts.
+  it("settles a send the caller gave up on by the core's own answer to the held connection, for a program that reports status", async () => {
     const stub = await launch("turns");
     const typing = await person(stub.address);
     const d = delivery(1_500);
@@ -155,8 +158,11 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     expect(first).toMatchObject({ state: "waiting" });
     expect(pending(first)).toMatchObject({ preStatus: "idle", preReported: true, preTurn: 0 });
     await typing.stop();
-    const settled = await until(() => d.verify(pending(first)), (o) => o.state !== "waiting", "the turn to advance", 20_000);
-    expect(settled).toMatchObject({ state: "delivered", evidence: "turn_with_token" });
+    expect(typeof pending(first).heldId).toBe("string");
+    const settled = await until(() => d.verify(pending(first)), (o) => o.state !== "waiting", "the core's answer to the held connection", 20_000);
+    expect(settled).toMatchObject({ state: "delivered", evidence: "reply" });
+    // The core's reply can precede the program's own status report, so the turn is read until it shows (the same assertion: the Enter reached the program).
+    await until(() => core.client.call<HcTerminal>("terminal.get", { terminal: stub.address }), (t) => (t.turn ?? 0) >= 1, "the program's turn after the Enter", 20_000);
     expect(occurrences(stub.stdin(), "\x1b[200~work please <tok-w1>\x1b[201~")).toBe(1);
   }, 45_000 * MAX_LOAD_SCALE);
 
@@ -460,9 +466,10 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
     expect(stub.stdin()).not.toContain("hello n1");  // the message never arrived, and nothing says it was delivered
   }, 60_000);
 
-  it("the daemon dies between the paste and the Enter: the core still presses the Enter, once, and the turn settles it", async () => {
-    // Not a restart of the core: only the client goes (here a 100 ms timeout, the socket is destroyed). Measured: a queued send
-    // outlives its client, so the program gets the paste and then the Enter exactly once.
+  it("the caller times out between the paste and the Enter: the held connection lets the core press the Enter, once, and the turn settles it", async () => {
+    // Not a restart of the core and not a death of the daemon: the CALLER gives up (a 100 ms timeout). On herdr-core 0.1.22 the core
+    // presses the Enter only while a client holds the connection (hc-held-sends.ts), which the daemon now does past the caller's timeout, so
+    // the program gets the paste and then the Enter exactly once. A daemon that really dies is test/hc-held-sends.real.test.ts.
     const stub = await launch("turns,marker");
     const token = deliveryTokenFor("delivery:client-dies");
     const d = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 100 }));

@@ -1,5 +1,6 @@
 import { DAEMON_DELIVERY_BOUND_MS } from "../transport-budget.js";
-import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcTerminal } from "./hc-client.js";
+import { HcError, HcOutcomeUnknownError, HcUnavailableError, type HcClient, type HcHeldEnd, type HcTerminal } from "./hc-client.js";
+import { sharedHeldSends, type HeldSends, type HeldSendState } from "./hc-held-sends.js";
 import { HcAttach, type HcAttachEnd, type HcAttachOpener, type HcAttachment } from "./hc-attach.js";
 import type { HcLifecycle } from "./hc-lifecycle.js";
 import { hcTerminalName } from "./hc-seat.js";
@@ -30,6 +31,8 @@ export interface HcInputOptions {
   /** How long a `terminal.send` or `terminal.keys` may take before the outcome reads as unknown. The core waits for a
    *  person to stop typing and has no ceiling (spike 1+2: 212 s seen), so a timeout is never a failure. */
   deliveryTimeoutMs?: number;
+  /** The registry of connections held open for waiting sends (hc-held-sends.ts). The daemon's one shared registry by default. */
+  heldSends?: HeldSends;
   /** First-paint reading, for the program's bracketed-paste mode: quiet time after the last frame, the longest to
    *  collect after the first, and the longest to wait for any. */
   paintSettleMs?: number;
@@ -58,7 +61,9 @@ type Failure = Extract<TmuxResult, { ok: false }>;
 
 export type HcSubmitResult =
   | { ok: true; started: boolean | null; status: string | null; turn: number; wait?: unknown }
-  | { ok: false; code: string; message: string };
+  /** `heldId`: the caller's timeout elapsed and this daemon is holding the core connection open for the send (hc-held-sends.ts): ask
+   *  `heldSendState`. `heldLost`: the send is NOT held (the concurrent bound was reached), so herdr-core 0.1.22 drops it with this client. */
+  | { ok: false; code: string; message: string; heldId?: string; heldLost?: string };
 
 export interface HcSubmitOptions {
   beforeInput?: () => void;
@@ -70,6 +75,8 @@ export interface HcSubmitOptions {
   wait?: boolean;
   waitTimeoutSec?: number;
   timeoutMs?: number;
+  /** Told how a held connection ended (the core's answer, a refusal, a closed connection, the cap). The record verify reads is kept either way. */
+  onHeldEnd?: (end: HcHeldEnd) => void;
 }
 
 const PASTE_START = "\x1b[200~";
@@ -145,6 +152,7 @@ export class HcInput {
   private readonly fileOps: TmuxFileOps;
   /** workspaces-sgoa: each target's last staged launch script (it removes itself when the shell runs it). */
   private readonly stagedLaunches = new Map<string, string>();
+  private readonly heldSends: HeldSends;
   private readonly timing: Required<Pick<HcInputOptions, "deliveryTimeoutMs" | "paintSettleMs" | "paintMaxMs" | "paintFirstMs">>;
 
   constructor(
@@ -153,6 +161,7 @@ export class HcInput {
     private readonly options: HcInputOptions = {},
   ) {
     this.fileOps = options.fileOps ?? defaultTmuxFileOps();
+    this.heldSends = options.heldSends ?? sharedHeldSends;
     this.timing = {
       deliveryTimeoutMs: options.deliveryTimeoutMs ?? DAEMON_DELIVERY_BOUND_MS,
       paintSettleMs: options.paintSettleMs ?? 40,
@@ -255,22 +264,32 @@ export class HcInput {
     try { return await this.fileOps.exists(path); } catch { return false; }
   }
 
-  /** The submit path: paste the text and press Enter as one `terminal.send`. hc waits until nobody has typed for ~3 s and
-   *  has no ceiling, so a timeout here is `delivery_outcome_unknown`: the send is queued and survives this client, and
-   *  must be verified, never resent blind. A blocked program is refused by hc itself unless `force`. */
+  /** The submit path: paste the text and press Enter as one `terminal.send`. hc waits until nobody has typed for ~3 s (and, on herdr-core
+   *  0.1.22, for a person's unfinished draft up to `draft_wait`) and has no ceiling, so a timeout here is `delivery_outcome_unknown`. The
+   *  send survives only WHILE a client holds the connection (measured on 0.1.22, hc-held-sends.ts): on the caller's timeout this keeps the
+   *  connection open for a bounded time instead of closing it, and `heldId` says so; verify the send, never resend it blind. A blocked
+   *  program is refused by hc itself unless `force`. */
   async submitText(target: string, text: string, options: HcSubmitOptions = {}): Promise<HcSubmitResult> {
     const timeoutMs = options.timeoutMs ?? this.timing.deliveryTimeoutMs + (options.wait ? (options.waitTimeoutSec ?? 180) * 1000 : 0);
-    return this.guarded<HcSubmitResult>(target, async (check) => {
+    const held = this.heldSends.begin(options.onHeldEnd);
+    const result = await this.guarded<HcSubmitResult>(target, async (check) => {
       check();
       options.beforeInput?.();
       const sent = await this.client.call<{ started?: boolean | null; status?: string | null; turn: number; wait?: unknown }>("terminal.send", {
         terminal: hcTerminalName(target), text,
         ...(options.force ? { force: true } : {}), ...(options.ifStatus ? { if: options.ifStatus } : {}),
         ...(options.wait ? { wait: true, ...(options.waitTimeoutSec !== undefined ? { timeout: options.waitTimeoutSec } : {}) } : {}),
-      }, { timeoutMs });
+      }, { timeoutMs, ...(held ? { hold: held.hold } : {}) });
       return { ok: true, started: sent.started ?? null, status: sent.status ?? null, turn: sent.turn, ...(sent.wait !== undefined && sent.wait !== null ? { wait: sent.wait } : {}) };
     });
+    if (result.ok || result.code !== "delivery_outcome_unknown") { if (held) this.heldSends.release(held.id); return result; }
+    if (!held) return { ...result, heldLost: "not_held: too many sends are already being held" };
+    if (this.heldSends.state(held.id).kind === "unknown") { this.heldSends.release(held.id); return result; }  // the call failed without ever holding
+    return { ...result, heldId: held.id };
   }
+
+  /** What became of a send this daemon held a connection for (see HcSubmitResult.heldId). */
+  heldSendState(heldId: string): HeldSendState { return this.heldSends.state(heldId); }
 
   // ---- internals
 
@@ -408,7 +427,7 @@ function classify(err: unknown): Failure {
   }
   if (err instanceof HcUnavailableError) return { ok: false, code: "transport_unavailable", message: "hc core unavailable; nothing was written" };
   if (err instanceof HcOutcomeUnknownError) {
-    return { ok: false, code: "delivery_outcome_unknown", message: `${err.method}: no reply from the core; it may still deliver, so verify before sending again` };
+    return { ok: false, code: "delivery_outcome_unknown", message: `${err.method}: no reply from the core; it may still deliver only while this daemon holds its connection (herdr-core 0.1.22 drops a waiting send when its client goes), so verify before sending again` };
   }
   return { ok: false, code: (err as { code?: string }).code ?? "unknown", message: err instanceof Error ? err.message : String(err) };
 }

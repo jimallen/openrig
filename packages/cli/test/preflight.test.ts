@@ -149,7 +149,7 @@ describe("SystemPreflight", () => {
     expect(hcCheck.ok).toBe(true);
     // Jim's rule: accept and warn. The wording is rig doctor's (hc-health's warning for 0.1.99), the same rule at the same site.
     expect(hcCheck.warning).toContain("0.1.99");
-    expect(hcCheck.warning).toContain("0.1.16, 0.1.17 and 0.1.18");
+    expect(hcCheck.warning).toContain("0.1.16, 0.1.17, 0.1.18 and 0.1.22");
     expect(hcCheck.warning).toBe(probeHcInstall(() => "hc 0.1.99\n").warning);
   });
 

@@ -32,15 +32,23 @@ export interface HcPendingSend {
   /** The caller declares this program shows a paste on its screen. Without it an unchanged screen proves nothing (a program that
    *  renders nothing on a paste looks the same), so `gone` is not available. Absent on a record saved before the field: false. */
   pasteEchoes: boolean;
+  /** workspaces-xquh: the id of the core connection THIS daemon held open for the send after its caller's timeout (adapters/hc-held-sends.ts).
+   *  herdr-core 0.1.22 drops a waiting send when its client disconnects, so "the core still holds it" is true only while that hold is open.
+   *  Absent on a record saved before the field existed or by a daemon that did not hold. */
+  heldId?: string;
+  /** The send was NOT held, and why (the concurrent bound of holds was reached): the core drops it with its client. */
+  heldLost?: string;
 }
 
 export type HcNotDelivered =
   | "not_found" | "finished" | "blocked" | "status_mismatch" | "core_unreachable" | "refused" | "guard_refused" | "core_restarted_send_gone";
 
-/** Why a send is `waiting`, for whoever reads it: the core may still hold the text; the core restarted and the text was
- *  either delivered first or lost; or the text is on the screen and nothing started (typed but not submitted, or taken by a
- *  command: not told apart); or the screen could not be read, so whether the text is on it is not known. */
-export type HcWaitingCause = "queued_in_core" | "restart_unsettled" | "text_present_no_turn" | "screen_unreadable" | "turn_without_token";
+/** Why a send is `waiting`, for whoever reads it: the core holds the text and this daemon holds the connection (`held_by_core`, provisional);
+ *  the core may still hold it (`queued_in_core`, only for a record that says nothing about a hold); a hold ended without the core's answer, or
+ *  was never made, so on herdr-core 0.1.22 the core dropped the send (`held_send_lost`); the core restarted and the text was either delivered
+ *  first or lost; or the text is on the screen and nothing started (typed but not submitted, or taken by a command: not told apart); or the
+ *  screen could not be read, so whether the text is on it is not known. */
+export type HcWaitingCause = "held_by_core" | "held_send_lost" | "queued_in_core" | "restart_unsettled" | "text_present_no_turn" | "screen_unreadable" | "turn_without_token";
 
 export type HcDeliveryOutcome =
   | { state: "delivered"; evidence: "reply" | "turn_with_token"; verified: boolean; started: boolean | null; status: string | null; turn: number | null }

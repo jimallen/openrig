@@ -19,16 +19,16 @@ const T0 = new Date("2031-03-04T05:00:00.000Z");
 const reasonOf = (row: HealthSourceCoverage | undefined): string => (row && "reason" in row ? row.reason : "");
 
 describe("HcUntestedVersionHealthSource", () => {
-  it.each([null, "0.1.16", "0.1.17", "0.1.18", "0.1.14", "0.2.0", "0.2.16", "1.1.16", "0.1.16-rc1", "nonsense"])("says nothing for %j: no core yet, the tested version, or a version the refusal notice speaks for", (version) => {
+  it.each([null, "0.1.16", "0.1.17", "0.1.18", "0.1.22", "0.1.14", "0.2.0", "0.2.16", "1.1.16", "0.1.16-rc1", "nonsense"])("says nothing for %j: no core yet, the tested version, or a version the refusal notice speaks for", (version) => {
     expect(new HcUntestedVersionHealthSource(() => version, () => T0).coverage()).toEqual([]);
   });
 
-  it.each(["0.1.15", "0.1.19", "0.1.99"])("shows one notice for hc %s naming it and the tested 0.1.16, 0.1.17 and 0.1.18, on the injected clock", (version) => {
+  it.each(["0.1.15", "0.1.19", "0.1.99"])("shows one notice for hc %s naming it and the tested 0.1.16, 0.1.17, 0.1.18 and 0.1.22, on the injected clock", (version) => {
     const rows = new HcUntestedVersionHealthSource(() => version, () => T0).coverage();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "hc-untested-version", status: "notice", partial: false, evaluatedAt: "2031-03-04T05:00:00.000Z" });
     expect(reasonOf(rows[0])).toContain(version);
-    expect(reasonOf(rows[0])).toContain("0.1.16, 0.1.17 and 0.1.18");
+    expect(reasonOf(rows[0])).toContain("0.1.16, 0.1.17, 0.1.18 and 0.1.22");
     expect(reasonOf(rows[0])).toContain("Seats keep running");
   });
 

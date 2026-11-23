@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "../src/adapters/hc-client.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import type { HcSubmitOptions, HcSubmitResult } from "../src/adapters/hc-input.js";
+import type { HeldSendState } from "../src/adapters/hc-held-sends.js";
 import {
   CORE_RESTART_MARGIN_MS, HcDelivery, PASTE_ECHOING_RUNTIMES, classifyEvidence, defaultBlockedPolicy, hcPanePid, isBlindRetrySafe, startsLikeCommand, type HcEvidence, type HcDeliveryOutcome, type HcPendingSend, type HcSubmitter,
 } from "../src/adapters/hc-delivery.js";
@@ -789,5 +790,99 @@ describe("the table is the classifier (QA N1, N2; the third round on this state 
     expect(isBlindRetrySafe(outcome)).toBe(false);
     // And the sweep's own verify of the same record is the proof that marks the row.
     expect(await delivery.verify(pendingOf(outcome))).toMatchObject({ state: "not_delivered", reason: "core_restarted_send_gone" });
+  });
+});
+
+// workspaces-xquh: herdr-core 0.1.22 drops a WAITING send when its client disconnects, so "the core still holds it" is true only while a connection of
+// THIS daemon holds it (adapters/hc-held-sends.ts). These rows are the verdicts verify gives for every way a hold can read.
+describe("HcDelivery: a send the daemon held a connection for (workspaces-xquh)", () => {
+  const unknown = (heldId?: string, heldLost?: string): HcSubmitResult => ({ ok: false, code: "delivery_outcome_unknown", message: "no reply from the core", ...(heldId ? { heldId } : {}), ...(heldLost ? { heldLost } : {}) });
+  /** A person is typing (the core holds the send), the caller's timeout elapsed, and `states` says what became of the connection. */
+  async function held(result: HcSubmitResult, states: Record<string, HeldSendState> = {}) {
+    const core = new FakeCore();
+    const send = { ...submitter(core, result), heldSendState: (id: string): HeldSendState => states[id] ?? { kind: "unknown" } };
+    core.queue.push("hello <tok>");   // what the core is holding
+    const delivery = new HcDelivery(new FakeClient(core), send, { now: () => core.clock });
+    const first = await delivery.deliver(SEAT, "hello <tok>", { token: "tok" });
+    return { core, delivery, first, states };
+  }
+
+  it("an open hold reads held_by_core: provisional, says the daemon holds the connection, never that it will arrive", async () => {
+    const { first, delivery } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
+    expect(first).toMatchObject({ state: "waiting", cause: "held_by_core" });
+    expect(pendingOf(first).heldId).toBe("h1");
+    const message = first.state === "waiting" ? first.message : "";
+    expect(message).toMatch(/holding the connection/);
+    expect(message).toMatch(/5 minutes/);
+    expect(message).not.toMatch(/will arrive/);
+    expect(isBlindRetrySafe(first)).toBe(false);
+    expect(await delivery.verify(pendingOf(first))).toMatchObject({ state: "waiting", cause: "held_by_core" });
+  });
+
+  it("the core's answer to the held connection settles it delivered by its reply, with what the core said", async () => {
+    const { first, delivery, states } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
+    states.h1 = { kind: "ended", atMs: 2, end: { kind: "reply", result: { started: true, status: "working", turn: 4 } } };
+    expect(await delivery.verify(pendingOf(first))).toEqual({ state: "delivered", evidence: "reply", verified: true, started: true, status: "working", turn: 4 });
+  });
+
+  it("a refusal the core gave after the caller gave up is not delivered (nothing was typed), and the one outcome a blind retry may follow", async () => {
+    const { first, delivery, states } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
+    states.h1 = { kind: "ended", atMs: 2, end: { kind: "error", error: new HcError("blocked on a dialog", "blocked", -32000) } };
+    const outcome = await delivery.verify(pendingOf(first));
+    expect(outcome).toMatchObject({ state: "not_delivered", reason: "refused", code: "hc_refused" });
+    expect(outcome.state === "not_delivered" && outcome.message).toContain("blocked on a dialog");
+    expect(isBlindRetrySafe(outcome)).toBe(true);
+  });
+
+  it.each<[string, HeldSendState]>([
+    ["the cap passed with no answer", { kind: "ended", atMs: 2, end: { kind: "cap" } }],
+    ["the connection closed without an answer", { kind: "ended", atMs: 2, end: { kind: "closed", reason: "the core closed the connection" } }],
+    ["this process has no record of the hold (the daemon that held it has stopped)", { kind: "unknown" }],
+  ])("%s: the record RETRACTS to held_send_lost: the core drops a waiting send with its client, so it will not arrive, and nobody resends blind", async (_name, state) => {
+    const { first, delivery, states } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
+    states.h1 = state;
+    const outcome = await delivery.verify(pendingOf(first));
+    expect(outcome).toMatchObject({ state: "waiting", cause: "held_send_lost" });
+    const message = outcome.state === "waiting" ? outcome.message : "";
+    expect(message).toMatch(/0\.1\.22/);
+    expect(message).toMatch(/will not arrive by itself/);
+    expect(message).not.toMatch(/It will arrive/);
+    expect(isBlindRetrySafe(outcome)).toBe(false);
+  });
+
+  it("a send that was never held (the bound of holds was reached) is held_send_lost at once, with the reason in the record", async () => {
+    const { first } = await held(unknown(undefined, "not_held: too many sends are already being held"));
+    expect(first).toMatchObject({ state: "waiting", cause: "held_send_lost" });
+    expect(pendingOf(first).heldLost).toMatch(/not_held/);
+    expect(pendingOf(first).heldId).toBeUndefined();
+  });
+
+  it("a record that says nothing about a hold (an older one) keeps queued_in_core, with wording that no longer promises it will arrive", async () => {
+    const { first } = await held(unknown());
+    expect(first).toMatchObject({ state: "waiting", cause: "queued_in_core" });
+    const message = first.state === "waiting" ? first.message : "";
+    expect(message).not.toMatch(/It will arrive/);
+    expect(message).toMatch(/only if the daemon that sent it is still holding its connection/);
+  });
+
+  it("the evidence rows still outrank the hold: a lost hold with this send's token on the screen and a turn is delivered; with no turn, text present", async () => {
+    const { first, delivery, states, core } = await held(unknown("h1"), { h1: { kind: "open", sinceMs: 1 } });
+    states.h1 = { kind: "ended", atMs: 2, end: { kind: "cap" } };
+    core.screen += "hello <tok>\n";
+    expect(await delivery.verify(pendingOf(first))).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
+    core.turn += 1;
+    expect(await delivery.verify(pendingOf(first))).toMatchObject({ state: "delivered", evidence: "turn_with_token" });
+  });
+
+  describe("classifyEvidence row 8", () => {
+    const E: HcEvidence = { screenRead: true, tokenOnScreen: false, turnStarted: false, restarted: false, atRestNoTurn: false, commandLed: false, screenUnchanged: false, pasteEchoes: false };
+    it("is held_by_core, held_send_lost or queued_in_core by what the record says about a hold, and only when no other row matched", () => {
+      expect(classifyEvidence({ ...E, held: "open" })).toEqual({ state: "waiting", cause: "held_by_core" });
+      expect(classifyEvidence({ ...E, held: "lost" })).toEqual({ state: "waiting", cause: "held_send_lost" });
+      expect(classifyEvidence({ ...E, held: "unrecorded" })).toEqual({ state: "waiting", cause: "queued_in_core" });
+      expect(classifyEvidence(E)).toEqual({ state: "waiting", cause: "queued_in_core" });
+      expect(classifyEvidence({ ...E, held: "open", restarted: true })).toEqual({ state: "waiting", cause: "restart_unsettled" });   // row 7 first
+      expect(classifyEvidence({ ...E, held: "lost", tokenOnScreen: true })).toEqual({ state: "waiting", cause: "text_present_no_turn" });   // row 4 first
+    });
   });
 });

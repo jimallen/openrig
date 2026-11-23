@@ -38,8 +38,8 @@
  */
 
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
-import { accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { basename, join, relative, isAbsolute } from "node:path";
 import { registerHcScratchRoot } from "../../../../test/hc-scratch-tripwire.js";
 import { HcClient, resolveHcSocket } from "../../src/adapters/hc-client.js";
@@ -135,8 +135,33 @@ export function hcServerUntilUpResult(
   }
 }
 
+/** What every private core is configured with. herdr-core 0.1.22 holds a send for a person's unfinished draft for `draft_wait` seconds after
+ *  the last key (default 60, hc --skill); 0.1.18 waited only for the ~3 s quiet pause after the last key. The real-hc tests drive a "person"
+ *  that types and then stops, and expect a send to land a few seconds after, so each core keeps ONLY the quiet pause: the core's own
+ *  `draft_wait = 0` (measured 2026-11-23, workspaces-xquh: with it the text reaches the program 3.0 s after the person stops; without it, not
+ *  within the test's bound). A longer timeout would hide the hold, not set it; a test that wants the hold writes its own value over this. */
+export const PRIVATE_CORE_CONFIG = "draft_wait = 0\n";
+
+/** Give a private core its own config.toml, in ITS config home, unless it has one. Refuses an env that would reach the host's config (no
+ *  HOME, or HOME the real home with no XDG_CONFIG_HOME): the live ~/.config/herdr-core is never written. Returns the path. */
+export function ensurePrivateCoreConfig(env: NodeJS.ProcessEnv): string {
+  const home = env.HOME;
+  const base = env.XDG_CONFIG_HOME ?? (home !== undefined ? join(home, ".config") : undefined);
+  if (base === undefined || (env.XDG_CONFIG_HOME === undefined && home === homedir())) {
+    throw new Error("a private hc core's config is only written under the core's own config home: XDG_CONFIG_HOME (or a private HOME) is not set, and the host's is never written");
+  }
+  const dir = join(base, "herdr-core");
+  const file = join(dir, "config.toml");
+  if (!existsSync(file)) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    writeFileSync(file, PRIVATE_CORE_CONFIG, { mode: 0o600 });
+  }
+  return file;
+}
+
 /** `hc server start|restart` with hcServerUntilUpResult's recovery; anything but success throws with hc's own message. */
 export function hcServerUntilUp(hc: string, env: NodeJS.ProcessEnv, verb: "start" | "restart"): void {
+  ensurePrivateCoreConfig(env);  // before the core reads its config: every private core starts through here
   const { result: r, args, attempt } = hcServerUntilUpResult((a) => spawnSync(hc, a, { env, encoding: "utf8" }), verb);
   if (r.status === 0) return;
   const said = `${r.stderr ?? ""}${r.stdout ?? ""}`.trim();

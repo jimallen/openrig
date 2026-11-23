@@ -360,6 +360,7 @@ const SINGLE_TESTS: Record<string, number> = {
   "daemon/test/hc-core-start-failure-surface.test.ts": 1,
   "daemon/test/hc-core-start-guard.test.ts": 1,
   "daemon/test/hc-core-systemd-scope.test.ts": 5,
+  "daemon/test/hc-held-sends.test.ts": 1,   // the fake core's one socket file (workspaces-xquh), removed with rmSync(file, { force: true })
   "daemon/test/hc-input.real.test.ts": 1,
   "daemon/test/helpers/fake-claude-usage.ts": 1,
   "daemon/test/host-readiness.real.test.ts": 1,
