@@ -97,7 +97,7 @@
   "test/restore-plan-parity.test.ts": 3,
   "test/restore-preconditions.test.ts": 1,
   "test/retry-first-start.test.ts": 1,
-  "test/rig-add-culture-guard.test.ts": 3,
+  "test/rig-add-culture-guard.test.ts": 1,
   "test/rig-add-culture.test.ts": 1,
   "test/rig-expansion-snapshot.test.ts": 3,
   "test/rig-spec-source.test.ts": 1,
