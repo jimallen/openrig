@@ -24,6 +24,7 @@ import type { StartupFrom } from "../src/domain/seat-startup-source.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-launch" | "restore-ended" | "awaiting" | "attention";
 
@@ -75,7 +76,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   const tmuxSessions = async () => (await h.tmux.listSessions()).map((s) => s.name);
 
   async function runCheck(opts: { listed: boolean; startupFrom?: StartupFrom }) {
-    const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
+    const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
       ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),

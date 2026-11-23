@@ -18,6 +18,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 type Seat = "cos" | "arch" | "screen";
 
@@ -305,9 +306,9 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const current = rigRepo.getRig(rig.id)!;
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       // match: current state (the stop wins over the older detached row) holds no occupant either, so the snapshot matches.
-      expect(snapshotMatchesCurrentOccupants(db, current, snapshot)).toBe(true);
+      expect(snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), current, snapshot)).toBe(true);
       // preview of the no-snapshot restore: the would-capture derivation, over the live rows.
-      const preview = buildRestorePlanPreview(current, null, collectPreviewSessionRows(db, current, null), undefined, Date.now(), readFreshOccupantRelations(db, rig.id));
+      const preview = buildRestorePlanPreview(current, null, collectPreviewSessionRows(db, current, null), undefined, Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), rig.id));
       expect(preview.nodes[0]!.intendedAction).not.toBe("resume-original");
     });
 
@@ -322,8 +323,8 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   // R1/R2 (round-2 review): the match check is the safety-critical part. One direct row per way a STALE snapshot could be
   // accepted. `S` is the seat's fresh successor, stopped; the snapshot below was captured while it was stopped.
   describe("snapshotMatchesCurrentOccupants refuses every stale snapshot the new rules could admit", () => {
-    const match = (rigId: string, snapshot: Parameters<typeof snapshotMatchesCurrentOccupants>[2]) =>
-      snapshotMatchesCurrentOccupants(db, rigRepo.getRig(mintRigId(rigId))!, snapshot);
+    const match = (rigId: string, snapshot: Parameters<typeof snapshotMatchesCurrentOccupants>[3]) =>
+      snapshotMatchesCurrentOccupants(db, new SqliteRigEventLog(db), rigRepo.getRig(mintRigId(rigId))!, snapshot);
     const withSessions = (snapshot: ReturnType<SnapshotCapture["captureSnapshot"]>, edit: (rows: Array<{ id: string; status: string }>) => unknown[]) =>
       ({ ...snapshot, data: { ...snapshot.data, sessions: edit(snapshot.data.sessions as Array<{ id: string; status: string }>) } }) as typeof snapshot;
 

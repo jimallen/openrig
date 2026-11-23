@@ -6,6 +6,7 @@
 // between that recorded set and the set the spec selects now, both for the seat's OWN topology owner in the skill
 // ownership manifest: seats that share a folder keep each other's skills, so a folder's on-disk union is not this
 // seat's selection. Pure: the caller reads both sides (a read-only spec re-read) and records what this returns.
+import type { RigEventLog } from "./rig-event-log.js";
 import { freshSeatLaunchCommand } from "./active-occupant.js";
 import type { RigEvent } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
@@ -82,11 +83,6 @@ export type SkillsAfterLaunch =
    *  operator did not ask for): whatever was recorded before still stands. */
   | { kind: "unknown" };
 
-/** The minimal read of the events table this module needs: a port, so the core imports no database driver. */
-export interface SkillsDriftEventReader {
-  prepare(sql: string): { get(...params: unknown[]): unknown };
-}
-
 /** A seat's current skill drift as `rig seat status` reports it, or null. */
 export interface SeatSkillDriftStatus extends SeatSkillDrift {
   specSource: string;
@@ -101,9 +97,8 @@ export interface SeatSkillDriftStatus extends SeatSkillDrift {
  * finds the seat's skills in line records an empty observation only while a drift is shown (`skillsDriftEventAfterLaunch`),
  * so the newest event is always the seat's current state.
  */
-export function readSeatSkillDrift(events: SkillsDriftEventReader, nodeId: NodeId): SeatSkillDriftStatus | null {
-  const row = events.prepare("SELECT payload, created_at AS createdAt FROM events WHERE node_id = ? AND type = 'seat.skills_drift_observed' ORDER BY seq DESC LIMIT 1")
-    .get(nodeId) as { payload: string; createdAt: string } | undefined;
+export function readSeatSkillDrift(events: RigEventLog, nodeId: NodeId): SeatSkillDriftStatus | null {
+  const row = events.latestSeatSkillsDriftObservation(nodeId);
   if (!row) return null;
   let event: SkillsDriftEvent;
   try { event = JSON.parse(row.payload) as SkillsDriftEvent; } catch { return null; }

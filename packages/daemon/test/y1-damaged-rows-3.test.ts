@@ -337,10 +337,10 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
     const firstReconciled = reconcile(first);
     const second = attempt("s2");
     reconcile(second);
-    expect(deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), second), "control: nothing damaged").toMatchObject({ ok: true });
+    expect(deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), mintRigId("rig-1"), second), "control: nothing damaged").toMatchObject({ ok: true });
 
     damage(firstReconciled);
-    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), second);
+    const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), mintRigId("rig-1"), second);
 
     expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
     if (!receipt.ok) return;
@@ -355,7 +355,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
     const secondReconciled = reconcile(second);
 
     damage(secondReconciled);
-    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), first);
+    const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), mintRigId("rig-1"), first);
 
     expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
     if (!receipt.ok) return;
@@ -367,7 +367,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
     const reconciled = reconcile(first);
     damage(reconciled);
 
-    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), first);
+    const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), mintRigId("rig-1"), first);
 
     expect(receipt.ok).toBe(false);
     if (receipt.ok) return;

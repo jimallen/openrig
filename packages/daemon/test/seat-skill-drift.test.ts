@@ -233,7 +233,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
   const driftEvents = () => (db.prepare("SELECT payload FROM events WHERE type = 'seat.skills_drift_observed' ORDER BY seq").all() as Array<{ payload: string }>)
     .map((row) => JSON.parse(row.payload) as Record<string, unknown>);
   const status = () => {
-    const result = new SeatStatusService({ rigRepo }).getStatus(SESSION);
+    const result = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo }).getStatus(SESSION);
     if (!result.ok) throw new Error(JSON.stringify(result));
     return result.status;
   };
@@ -588,7 +588,7 @@ edges: []
     const completedSeq = rows.filter((r) => r.type === "restore.completed").at(-1)!.seq;
     expect(rows.filter((r) => r.type === "seat.skills_drift_observed").every((r) => r.seq < completedSeq)).toBe(true);
     const statusOf = (seat: string) => {
-      const result = new SeatStatusService({ rigRepo }).getStatus(seat);
+      const result = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo }).getStatus(seat);
       if (!result.ok) throw new Error(JSON.stringify(result));
       return result.status.skills_drift;
     };

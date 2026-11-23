@@ -1,3 +1,4 @@
+import type { EventBus } from "../domain/event-bus.js";
 import { Hono } from "hono";
 import { RigNotFoundError } from "../domain/errors.js";
 import type { SnapshotCapture } from "../domain/snapshot-capture.js";
@@ -22,6 +23,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     resumeMetadataRefresher: c.get("resumeMetadataRefresher" as never) as ResumeMetadataRefresher | undefined,
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry | undefined,
     rigRepo: c.get("rigRepo" as never) as RigRepository,
+    eventBus: c.get("eventBus") as EventBus,
   };
 }
 
@@ -82,8 +84,8 @@ restoreRoutes.get("/status/:attemptId", (c) => {
   if (!Number.isSafeInteger(attemptId) || attemptId < 1) {
     return c.json({ error: "attemptId must be a positive integer", code: "invalid_attempt_id" }, 400);
   }
-  const { rigRepo } = getDeps(c);
-  const receipt = deriveRestoreAttemptReceipt(rigRepo.db, rigId, attemptId);
+  const { eventBus } = getDeps(c);
+  const receipt = deriveRestoreAttemptReceipt(eventBus.eventLog, rigId, attemptId);
   if (!receipt.ok) {
     const status = receipt.code === "attempt_not_found" || receipt.code === "attempt_wrong_rig" ? 404
       : receipt.code === "attempt_incomplete" ? 409

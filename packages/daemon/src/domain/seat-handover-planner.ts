@@ -2,6 +2,7 @@ import type { RigRepository } from "./rig-repository.js";
 import { SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { RigEventLog } from "./rig-event-log.js";
 
 export type SeatHandoverSourceMode = "fresh" | "rebuild" | "fork" | "discovered";
 
@@ -64,8 +65,8 @@ export type SeatHandoverPlanResult =
 export class SeatHandoverPlanner {
   private statusService: SeatStatusService;
 
-  constructor(deps: { rigRepo: RigRepository }) {
-    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo });
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog }) {
+    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventLog });
   }
 
   plan(input: {

@@ -18,6 +18,7 @@ import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, readPreviewContinuity } from "../src/domain/restore-plan-preview.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("restore-check and --plan say restore refuses a damaged saved row", () => {
   let h: RestoreHarness;
@@ -34,7 +35,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   ] as const;
 
   async function check() {
-    const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
+    const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
     return { result, damage: result.checks.find((c) => c.check === "rig.team.saved-rows") };
   }

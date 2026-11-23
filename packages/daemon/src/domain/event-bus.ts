@@ -39,6 +39,11 @@ export class EventBus {
   private notifyDrainStatus: NotifyDrainStatus;
   readonly db: Database.Database;
 
+  /** The log this bus appends through and reads from, for readers that ask it questions (workspaces-pocg.9 U7b): handed on explicitly, never looked up. */
+  get eventLog(): RigEventLog {
+    return this.log;
+  }
+
   get subscriberCount(): number {
     return this.subscribers.size;
   }

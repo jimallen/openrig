@@ -324,8 +324,8 @@ export class SeatHandoverService {
     this.appliedLaunchObservations = new AppliedLaunchObservationStore(deps.db);
     this.now = deps.now ?? (() => new Date());
     this.runtimeAdapters = deps.runtimeAdapters ?? {};
-    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo });
-    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo });
+    this.statusService = new SeatStatusService({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog });
+    this.planner = new SeatHandoverPlanner({ rigRepo: deps.rigRepo, eventLog: deps.eventBus.eventLog });
     this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {

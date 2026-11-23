@@ -1913,7 +1913,7 @@ export class SeatLifecycleService {
       // that clears a drift `rig seat status` shows).
       const driftEvent = skillsDriftEventAfterLaunch(
         { rigId: seat.rigId, nodeId: node.id, logicalId: seat.logicalId, sessionName: canonicalSessionName },
-        skillsAfterLaunch(startup), readSeatSkillDrift(this.db, node.id) !== null);
+        skillsAfterLaunch(startup), readSeatSkillDrift(this.eventBus.eventLog, node.id) !== null);
       if (driftEvent) driftPersisted = this.eventBus.persistWithinTransaction(driftEvent);
     });
     tx();

@@ -1,5 +1,6 @@
 // The TUI's selection/consent boundary. State comes from existing repositories;
 // effects remain owned by kernel materialization, restore, and seat lifecycle.
+import type { EventBus } from "../domain/event-bus.js";
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
 import { Hono, type Context } from "hono";
@@ -69,7 +70,7 @@ async function exclusive(c: Context, key: string, action: () => Promise<Response
 
 function currentSnapshot(c: Context, rig: RigWithRelations) {
   const snapshot = dep<SnapshotRepository>(c, "snapshotRepo").findLatestRestoreUsable(rig.rig.id);
-  return snapshot && snapshotMatchesCurrentOccupants(repo(c).db, rig, snapshot) ? snapshot : null;
+  return snapshot && snapshotMatchesCurrentOccupants(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, rig, snapshot) ? snapshot : null;
 }
 
 function seatSession(c: Context, rig: RigWithRelations, node: SeatNode): string {
@@ -135,7 +136,7 @@ startupRoutes.get("/:rigId", async (c) => {
   const snapshot = currentSnapshot(c, rig);
   const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
-  const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo(c).db, rig, snapshot), undefined, Date.now(), readFreshOccupantRelations(repo(c).db, rig.rig.id), new Map(), readPreviewContinuity(repo(c).db, rig), rigAdviceHandleIn(repo(c).db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
+  const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo(c).db, rig, snapshot), undefined, Date.now(), readFreshOccupantRelations(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), readPreviewContinuity(repo(c).db, rig), rigAdviceHandleIn(repo(c).db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
   const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"));
   const history = sessions(c).getSessionsForRig(rig.rig.id);
   const seats = [];
@@ -171,7 +172,7 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
   const selectedRig = { ...rig, nodes: [node] };
   let snapshot = currentSnapshot(c, selectedRig);
   if (!snapshot) {
-    const captured = captureCurrentStateForSeat(repo(c).db, sessions(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
+    const captured = captureCurrentStateForSeat(repo(c).db, dep<EventBus>(c, "eventBus").eventLog, sessions(c), dep<SnapshotCapture>(c, "snapshotCapture"), rig, node);
     if (!captured.ok) return { ok: false, code: captured.code, message: captured.message };
     for (const warning of captured.warnings) console.warn(`[startup] ${warning}`);
     snapshot = captured.snapshot;

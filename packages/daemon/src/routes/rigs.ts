@@ -322,7 +322,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
   const snapshot = snapshotRepo.findLatestRestoreUsable(rig.rig.id) ?? null;
   // Read-only per-seat forecast (mutated:false) — the restore-plan signal.
-  const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo.db, rig, snapshot), undefined, Date.now(), readFreshOccupantRelations(repo.db, rig.rig.id), new Map(), readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
+  const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo.db, rig, snapshot), undefined, Date.now(), readFreshOccupantRelations(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
 
   // ps-lifecycle — per-node lifecycleState (never from pane text).
   const nodes: SeatLifecycleInput[] = getNodeInventory(repo.db, rig.rig.id).map((e) => ({
@@ -335,7 +335,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   // contributes nothing (fold still reads plan + lifecycle) rather than 500-ing.
   let recovery: RecoveryPlan | null = null;
   try {
-    recovery = (await createRestoreCheckService(repo, snapshotRepo, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
+    recovery = (await createRestoreCheckService(repo, snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
     })
@@ -380,7 +380,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
   // a2 (OF-171 sibling): a listed seat restore would refuse is named here too.
   const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot, freshLogicalIds);
   return c.json({
-    ...buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo.db, rig, snapshot), freshLogicalIds, Date.now(), readFreshOccupantRelations(repo.db, rig.rig.id), refusals, readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+    ...buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(repo.db, rig, snapshot), freshLogicalIds, Date.now(), readFreshOccupantRelations(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
     ...(refusalPredictionError ? { refusalPredictionError } : {}),
   }, 200);
 });
@@ -658,7 +658,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
   let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
   let staleSnapshot = false;
-  if (snapshot && !snapshotMatchesCurrentOccupants(repo.db, rig, snapshot)) {
+  if (snapshot && !snapshotMatchesCurrentOccupants(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig, snapshot)) {
     snapshot = null;
     snapshotSelection = undefined;
     staleSnapshot = true;
@@ -667,7 +667,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
   if (!snapshot) {
-    const eligibility = assessCurrentStateRehydrateEligibility(repo.db, rig);
+    const eligibility = assessCurrentStateRehydrateEligibility(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig);
     if (!eligibility.ok) {
       return c.json({
         error: `Rig "${rig.rig.name}" exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,
@@ -684,7 +684,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     // (as POST /api/up does). This route restores with the default startup source.
     const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot ?? null, freshLogicalIds);
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, collectPreviewSessionRows(repo.db, rig, snapshot ?? null), freshLogicalIds, Date.now(), readFreshOccupantRelations(repo.db, rig.rig.id), refusals, readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, collectPreviewSessionRows(repo.db, rig, snapshot ?? null), freshLogicalIds, Date.now(), readFreshOccupantRelations(repo.db, (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, readPreviewContinuity(repo.db, rig), rigAdviceHandleIn(repo.db, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }

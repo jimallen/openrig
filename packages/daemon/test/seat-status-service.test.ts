@@ -10,6 +10,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("SeatStatusService", () => {
   let db: Database.Database;
@@ -21,7 +22,13 @@ describe("SeatStatusService", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    service = new SeatStatusService({ rigRepo });
+    service = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
+  });
+
+  it("refuses, at construction, an event log that writes through another connection than the rig repository's", () => {
+    const other = createFullTestDb();
+    expect(() => new SeatStatusService({ eventLog: new SqliteRigEventLog(other), rigRepo })).toThrow(/same database connection/);
+    other.close();
   });
 
   afterEach(() => {

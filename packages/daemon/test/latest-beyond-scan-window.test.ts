@@ -92,7 +92,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
   });
   it("RED (second reader): the socket input point sees the Stop past 26 late rows: a line written after it has been passed", () => {
     const s = stoppedThenLateStarts();
-    expect(seatInputPoint(s.db, s.nodeId, T0 + 2_500)).toBe("passed");
+    expect(seatInputPoint(new SqliteRigEventLog(s.db), s.nodeId, T0 + 2_500)).toBe("passed");
   });
 
   // verify-qa FAIL of e68d2c94a: the question's own Notification/permission_prompt lands ~6.5 s after its PermissionRequest (measured, 2.1.319).

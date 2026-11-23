@@ -29,6 +29,29 @@ export interface RigEventLog {
   eventsForRigAfter(rigId: RigId, seq: number): StoredEvent[];
   /** The newest seq in the log, 0 when it is empty. */
   latestSeq(): number;
+  // ---- Question methods (workspaces-pocg.9 U7b): the reads the domain asks of the log, in its own words. Each answers exactly what the SQL it
+  // replaced answered; the readers keep their own rules for what a row means (a damaged payload, a window, a supersession).
+
+  /** True when the node has a recorded Stop or UserPromptSubmit hook activity whose eventAt is later than `since` (an ISO string, fixed width). */
+  hasAgentBoundarySince(nodeId: NodeId, since: string): boolean;
+  /** True when the node has a recorded agent.activity whose hook (`activity.rawEvent`) is one of `rawEvents` and whose eventAt is later than `since`. */
+  hasAgentActivityOfKindsSince(nodeId: NodeId, rawEvents: readonly string[], since: string): boolean;
+  /** The payload text of the node's newest `limit` agent.activity events, newest first. */
+  recentAgentActivityPayloads(nodeId: NodeId, limit: number): string[];
+  /** The node's newest seat.skills_drift_observed event (payload text and the time it was recorded), or undefined. */
+  latestSeatSkillsDriftObservation(nodeId: NodeId): { payload: string; createdAt: string } | undefined;
+  /** The rig's seat.fresh_launched events, oldest first: the node column and the payload text. */
+  freshLaunchEvents(rigId: RigId): Array<{ nodeId: NodeId | null; payload: string }>;
+  /** The restore.started event with exactly this seq, or undefined. */
+  restoreStartedEvent(seq: number): StoredEvent | undefined;
+  /** The seq of the rig's first restore.started event after `afterSeq`, or undefined. */
+  nextRestoreStartedSeq(rigId: RigId, afterSeq: number): number | undefined;
+  /** The rig's first restore.completed event after `afterSeq` (and before `beforeSeq` when given), or undefined. */
+  firstRestoreCompletedBetween(rigId: RigId, afterSeq: number, beforeSeq: number | undefined): StoredEvent | undefined;
+  /** The rig's readable restore.outcome_reconciled events whose payload names this restore attempt, oldest first. */
+  restoreReconciliationsOfAttempt(rigId: RigId, attemptId: number): StoredEvent[];
+  /** The seqs of the rig's restore.outcome_reconciled events after `afterSeq` (and before `beforeSeq` when given) whose payload is not valid JSON, oldest first. */
+  damagedRestoreReconciliationSeqs(rigId: RigId, afterSeq: number, beforeSeq: number | undefined): number[];
   /**
    * TRANSITIONAL (pocg.9; deleted with U12d, which removes the EventBus in-transaction path): true when this log writes through the same
    * connection as `handle`. The guards that refuse an event bus on another connection than their own database ask this.

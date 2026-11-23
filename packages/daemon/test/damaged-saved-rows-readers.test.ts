@@ -40,6 +40,7 @@ import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const NOT_JSON = "{not json";
 
@@ -189,7 +190,7 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
       const f = seedSeats();
       f.insert(f.goodSeat.id, f.launched(f.goodSeat, "gen-good", "sess-good"));
       f.insert(f.damagedSeat.id, NOT_JSON);
-      expect(readFreshOccupantRelations(db, f.rig.id)).toEqual({ [f.damagedSeat.id]: null, [f.goodSeat.id]: "sess-good" });
+      expect(readFreshOccupantRelations(db, new SqliteRigEventLog(db), f.rig.id)).toEqual({ [f.damagedSeat.id]: null, [f.goodSeat.id]: "sess-good" });
     });
 
     it("the damage stays unavailable whichever side of a readable launch it falls on", () => {
@@ -198,13 +199,13 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
       f.insert(f.damagedSeat.id, f.launched(f.damagedSeat, "gen-damaged", "sess-1"));
       f.insert(f.damagedSeat.id, NOT_JSON);
       f.insert(f.damagedSeat.id, f.launched(f.damagedSeat, "gen-damaged", "sess-1"));
-      expect(readFreshOccupantRelations(db, f.rig.id)[f.damagedSeat.id]).toBeNull();
+      expect(readFreshOccupantRelations(db, new SqliteRigEventLog(db), f.rig.id)[f.damagedSeat.id]).toBeNull();
     });
 
     it("control: with no damaged row the readable launch is the relation", () => {
       const f = seedSeats();
       f.insert(f.damagedSeat.id, f.launched(f.damagedSeat, "gen-damaged", "sess-1"));
-      expect(readFreshOccupantRelations(db, f.rig.id)).toEqual({ [f.damagedSeat.id]: "sess-1" });
+      expect(readFreshOccupantRelations(db, new SqliteRigEventLog(db), f.rig.id)).toEqual({ [f.damagedSeat.id]: "sess-1" });
     });
 
     it("a damaged row naming no current seat (no node_id, or a seat with no current occupant generation) changes nothing", () => {
@@ -213,7 +214,7 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, NULL, 'seat.fresh_launched', ?)").run(f.rig.id, NOT_JSON);
       const ghost = setup.rigRepo.addNode(f.rig.id, mintLogicalId("dev.ghost"), { runtime: "terminal" });
       f.insert(ghost.id, NOT_JSON);
-      expect(readFreshOccupantRelations(db, f.rig.id)).toEqual({ [f.goodSeat.id]: "sess-good" });
+      expect(readFreshOccupantRelations(db, new SqliteRigEventLog(db), f.rig.id)).toEqual({ [f.goodSeat.id]: "sess-good" });
     });
   });
 

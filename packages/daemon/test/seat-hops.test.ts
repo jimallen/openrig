@@ -23,6 +23,7 @@ import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { seatInputPoint } from "../src/domain/seat-messaging/input-point.js";
 import { splitMarkedBlock } from "../src/adapters/seat-gate-marker.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev@r";
 const ID = messageId("m-1");
@@ -120,7 +121,7 @@ describe("the hops", () => {
   });
   // The same hop with the real input-point read over the same database, as the daemon wires it (RuntimeSeatPorts).
   const claudeWithEvidence = () => new ClaudeSeatHop({
-    rows: store, guard, client, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(db, nodeId, sinceMs),
+    rows: store, guard, client, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(new SqliteRigEventLog(db), nodeId, sinceMs),
     eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" }),
     writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
   });
@@ -293,7 +294,7 @@ describe("the hops", () => {
         terminalState = "live";
         now += REPEAT_AFTER_MS;
         const unreadable = new ClaudeSeatHop({
-          rows: store, guard, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(db, nodeId, sinceMs),
+          rows: store, guard, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(new SqliteRigEventLog(db), nodeId, sinceMs),
           eligibility: async () => ({ ok: true, nodeId: mintNodeId("n"), endpoint }), client: { call: async () => { throw new Error("hc down"); } },
           writeToSeat: async (_e, sender, t) => { writes.push({ sender, text: t }); return "all"; },
         });

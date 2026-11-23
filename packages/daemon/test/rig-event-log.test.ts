@@ -4,7 +4,7 @@
 // placement census pins where the SQL lives; and the seam's census pins that no NEW caller of eventBus.persistWithinTransaction appears (build-arch).
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -16,7 +16,7 @@ import { appendEventInTransaction, SqliteRigEventLog } from "../src/adapters/sql
 import { EventBus, NotifyEnvelopeError } from "../src/domain/event-bus.js";
 import type { RigEventLog, StoredEvent } from "../src/domain/rig-event-log.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
-import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import type { PersistedEvent, RigEvent } from "../src/domain/types.js";
 
 const sqliteDb = (): Database.Database => { const db = createDb(); migrate(db, [coreSchema, eventsSchema]); return db; };
@@ -40,6 +40,31 @@ class FakeLog implements RigEventLog {
   eventsForRigAfter(rigId: typeof RIG, seq: number): StoredEvent[] { return this.rows.filter((row) => row.seq > seq && row.rigId === rigId); }
   latestSeq(): number { return this.rows.at(-1)?.seq ?? 0; }
   sharesConnectionWith(handle: object): boolean { return handle === this.handle; }
+  private ofType(type: string): StoredEvent[] { return this.rows.filter((row) => row.type === type); }
+  private activity(nodeId: string): Array<{ row: StoredEvent; activity: { rawEvent?: string; eventAt?: string } }> {
+    return this.ofType("agent.activity").filter((row) => row.nodeId === nodeId).map((row) => ({ row, activity: (JSON.parse(row.payload) as { activity: { rawEvent?: string; eventAt?: string } }).activity }));
+  }
+  hasAgentBoundarySince(nodeId: string, since: string): boolean { return this.hasAgentActivityOfKindsSince(nodeId, ["Stop", "UserPromptSubmit"], since); }
+  hasAgentActivityOfKindsSince(nodeId: string, rawEvents: readonly string[], since: string): boolean {
+    return this.activity(nodeId).some(({ activity }) => rawEvents.includes(activity.rawEvent ?? "") && (activity.eventAt ?? "") > since);
+  }
+  recentAgentActivityPayloads(nodeId: string, limit: number): string[] { return this.activity(nodeId).map(({ row }) => row.payload).reverse().slice(0, limit); }
+  latestSeatSkillsDriftObservation(nodeId: string): { payload: string; createdAt: string } | undefined {
+    const row = this.ofType("seat.skills_drift_observed").filter((r) => r.nodeId === nodeId).at(-1);
+    return row ? { payload: row.payload, createdAt: row.createdAt } : undefined;
+  }
+  freshLaunchEvents(rigId: typeof RIG): Array<{ nodeId: NodeId | null; payload: string }> { return this.ofType("seat.fresh_launched").filter((r) => r.rigId === rigId).map((r) => ({ nodeId: r.nodeId, payload: r.payload })); }
+  restoreStartedEvent(seq: number): StoredEvent | undefined { return this.ofType("restore.started").find((r) => r.seq === seq); }
+  nextRestoreStartedSeq(rigId: typeof RIG, afterSeq: number): number | undefined { return this.ofType("restore.started").find((r) => r.rigId === rigId && r.seq > afterSeq)?.seq; }
+  firstRestoreCompletedBetween(rigId: typeof RIG, afterSeq: number, beforeSeq: number | undefined): StoredEvent | undefined {
+    return this.ofType("restore.completed").find((r) => r.rigId === rigId && r.seq > afterSeq && (beforeSeq === undefined || r.seq < beforeSeq));
+  }
+  restoreReconciliationsOfAttempt(rigId: typeof RIG, attemptId: number): StoredEvent[] {
+    return this.ofType("restore.outcome_reconciled").filter((r) => { try { return r.rigId === rigId && (JSON.parse(r.payload) as { attemptId?: number }).attemptId === attemptId; } catch { return false; } });
+  }
+  damagedRestoreReconciliationSeqs(rigId: typeof RIG, afterSeq: number, beforeSeq: number | undefined): number[] {
+    return this.ofType("restore.outcome_reconciled").filter((r) => { if (r.rigId !== rigId || r.seq <= afterSeq || (beforeSeq !== undefined && r.seq >= beforeSeq)) return false; try { JSON.parse(r.payload); return false; } catch { return true; } }).map((r) => r.seq);
+  }
 }
 
 describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
@@ -121,6 +146,79 @@ describe("one contract table over the fake and the SQLite log", () => {
   }
 });
 
+// ---- the question methods (workspaces-pocg.9 U7b): one table over the fake and the SQLite log; rows are seeded as raw stored events --------------
+type Seed = { rigId: string | null; nodeId: string | null; type: string; payload: string; createdAt: string };
+describe("the question methods answer what the SQL they replaced answered (one table over the fake and the SQLite log)", () => {
+  const N1 = mintNodeId("n1"); const N2 = mintNodeId("n2"); const R2 = mintRigId("rig-2");
+  const makers: Array<[string, () => { log: RigEventLog; seed: (row: Seed) => void }]> = [
+    ["fake", () => { const log = new FakeLog(); return { log, seed: (row) => { log.rows.push({ seq: log.rows.length + 1, rigId: row.rigId === null ? null : mintRigId(row.rigId), nodeId: row.nodeId === null ? null : mintNodeId(row.nodeId), type: row.type, payload: row.payload, createdAt: row.createdAt }); } }; }],
+    ["sqlite", () => { const db = sqliteDb(); return { log: new SqliteRigEventLog(db), seed: (row) => { db.prepare("INSERT INTO events (rig_id, node_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)").run(row.rigId, row.nodeId, row.type, row.payload, row.createdAt); } }; }],
+  ];
+  const activity = (nodeId: string, rawEvent: string, eventAt: string, state = "idle"): Seed => ({ rigId: "rig-1", nodeId, type: "agent.activity", payload: JSON.stringify({ type: "agent.activity", activity: { state, rawEvent, eventAt } }), createdAt: eventAt });
+  for (const [name, make] of makers) {
+    it(`${name}: the agent-activity questions are per node, by hook and by eventAt, and the recent payloads are newest first and limited`, () => {
+      const { log, seed } = make();
+      seed(activity("n1", "PostToolUse", "2026-05-04T10:00:00.000Z", "running"));
+      seed(activity("n1", "Stop", "2026-05-04T10:05:00.000Z"));
+      seed(activity("n2", "UserPromptSubmit", "2026-05-04T11:00:00.000Z"));
+      seed(activity("n1", "Notification", "2026-05-04T12:00:00.000Z", "needs_input"));
+      expect(log.hasAgentBoundarySince(N1, "2026-05-04T10:04:00.000Z")).toBe(true);
+      expect(log.hasAgentBoundarySince(N1, "2026-05-04T10:05:00.000Z"), "strictly after").toBe(false);
+      expect(log.hasAgentBoundarySince(N1, "2026-05-04T09:00:00.000Z"), "a Stop exists after 09:00").toBe(true);
+      expect(log.hasAgentBoundarySince(N2, "2026-05-04T10:59:00.000Z"), "another node's own boundary").toBe(true);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["PostToolUse"], "2026-05-04T09:00:00.000Z")).toBe(true);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["PostToolUse"], "2026-05-04T10:00:00.000Z")).toBe(false);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["Notification"], "2026-05-04T11:59:00.000Z"), "a hook outside the boundary pair").toBe(true);
+      expect(log.hasAgentActivityOfKindsSince(N1, ["SessionStart"], "2026-05-04T00:00:00.000Z"), "no such hook").toBe(false);
+      const recent = log.recentAgentActivityPayloads(N1, 2).map((payload) => (JSON.parse(payload) as { activity: { rawEvent: string } }).activity.rawEvent);
+      expect(recent).toEqual(["Notification", "Stop"]);
+      expect(log.recentAgentActivityPayloads(N2, 5)).toHaveLength(1);
+    });
+    it(`${name}: the newest skills-drift observation of a node, with its recorded time; nothing for another node`, () => {
+      const { log, seed } = make();
+      seed({ rigId: "rig-1", nodeId: "n1", type: "seat.skills_drift_observed", payload: '{"first":true}', createdAt: "2026-05-04T10:00:00.000Z" });
+      seed({ rigId: "rig-1", nodeId: "n1", type: "seat.skills_drift_observed", payload: '{"second":true}', createdAt: "2026-05-04T11:00:00.000Z" });
+      expect(log.latestSeatSkillsDriftObservation(N1)).toEqual({ payload: '{"second":true}', createdAt: "2026-05-04T11:00:00.000Z" });
+      expect(log.latestSeatSkillsDriftObservation(N2)).toBeUndefined();
+    });
+    it(`${name}: the fresh launches of a rig, oldest first, with the node column and the payload as stored`, () => {
+      const { log, seed } = make();
+      seed({ rigId: "rig-1", nodeId: "n1", type: "seat.fresh_launched", payload: '{"a":1}', createdAt: "2026-05-04T10:00:00.000Z" });
+      seed({ rigId: "rig-2", nodeId: "n2", type: "seat.fresh_launched", payload: '{"b":2}', createdAt: "2026-05-04T10:01:00.000Z" });
+      seed({ rigId: "rig-1", nodeId: null, type: "seat.fresh_launched", payload: "{damaged", createdAt: "2026-05-04T10:02:00.000Z" });
+      expect(log.freshLaunchEvents(RIG)).toEqual([{ nodeId: N1, payload: '{"a":1}' }, { nodeId: null, payload: "{damaged" }]);
+      expect(log.freshLaunchEvents(R2)).toEqual([{ nodeId: N2, payload: '{"b":2}' }]);
+    });
+    it(`${name}: the restore questions find an attempt, the next attempt, its completion inside the window, its reconciliations and its damaged ones`, () => {
+      const { log, seed } = make();
+      const at = (n: number) => `2026-05-04T10:0${n}:00.000Z`;
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.started", payload: '{"attempt":1}', createdAt: at(0) });                  // seq 1
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"result":"one"}', createdAt: at(1) });              // seq 2
+      seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: '{"attemptId":1,"nodeId":"n1"}', createdAt: at(2) }); // seq 3
+      seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: "{damaged", createdAt: at(3) });             // seq 4
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.started", payload: '{"attempt":2}', createdAt: at(4) });                  // seq 5
+      seed({ rigId: "rig-1", nodeId: "n1", type: "restore.outcome_reconciled", payload: '{"attemptId":2,"nodeId":"n1"}', createdAt: at(5) }); // seq 6
+      seed({ rigId: "rig-1", nodeId: null, type: "restore.completed", payload: '{"result":"two"}', createdAt: at(6) });              // seq 7
+      seed({ rigId: "rig-2", nodeId: null, type: "restore.started", payload: '{"other":true}', createdAt: at(7) });                 // seq 8
+      expect(log.restoreStartedEvent(1)).toMatchObject({ seq: 1, rigId: RIG, type: "restore.started", payload: '{"attempt":1}', createdAt: at(0) });
+      expect(log.restoreStartedEvent(2), "a seq that is not a restore.started").toBeUndefined();
+      expect(log.restoreStartedEvent(99)).toBeUndefined();
+      expect(log.nextRestoreStartedSeq(RIG, 1)).toBe(5);
+      expect(log.nextRestoreStartedSeq(RIG, 5), "the other rig's attempt is not this rig's next").toBeUndefined();
+      expect(log.firstRestoreCompletedBetween(RIG, 1, 5)?.seq).toBe(2);
+      expect(log.firstRestoreCompletedBetween(RIG, 1, undefined)?.seq).toBe(2);
+      expect(log.firstRestoreCompletedBetween(RIG, 5, undefined)?.seq).toBe(7);
+      expect(log.firstRestoreCompletedBetween(RIG, 2, 5), "none inside the window").toBeUndefined();
+      expect(log.restoreReconciliationsOfAttempt(RIG, 1).map((row) => row.seq)).toEqual([3]);
+      expect(log.restoreReconciliationsOfAttempt(RIG, 2).map((row) => row.seq)).toEqual([6]);
+      expect(log.damagedRestoreReconciliationSeqs(RIG, 1, 5)).toEqual([4]);
+      expect(log.damagedRestoreReconciliationSeqs(RIG, 1, undefined)).toEqual([4]);
+      expect(log.damagedRestoreReconciliationSeqs(RIG, 4, undefined), "strictly after").toEqual([]);
+      expect(log.damagedRestoreReconciliationSeqs(RIG, 1, 4), "strictly before").toEqual([]);
+    });
+  }
+});
+
 describe("appendEventInTransaction rides the caller's transaction (adapter to adapter)", () => {
   it("commits with the caller's write and vanishes with its rollback; the caller tells subscribers after the commit", () => {
     const db = sqliteDb();
@@ -164,6 +262,39 @@ const code = (text: string): string => text.replace(/\/\*[\s\S]*?\*\//g, "").rep
 describe("placement and the transitional seam", () => {
   it("the population is the daemon's whole source (positive control for every zero below)", () => {
     expect(SOURCES.length).toBeGreaterThan(500);
+  });
+  // ---- U7b: who still names the events table (workspaces-pocg.9). Two rows: the converted readers hold none, and the holders still left are an
+  // ONLY-FALLS list, each with the unit that owns it, so none can be added and each leaves when its unit ports it.
+  const EVENTS_TABLE = /\b(FROM|JOIN|INTO|UPDATE|DELETE\s+FROM)\s+events\b/i; // any case, any whitespace (a newline between the keyword and the table is still the table)
+  const CONVERTED_READERS = ["domain/claude-native-inbox.ts", "domain/seat-skill-drift.ts", "domain/fresh-occupant-relation.ts", "domain/seat-messaging/input-point.ts", "domain/restore-attempt-receipt.ts"];
+  it("the events-table pattern reads SQL as SQL: any case, any whitespace, a newline between the keyword and the table (R6 of the U7b review), and nothing else", () => {
+    for (const sql of ["SELECT 1 FROM events WHERE x", "select 1 from events", "SELECT 1\n  FROM\n    events e", "SELECT 1 FROM\tevents", "INSERT INTO events (a)", "UPDATE events SET a = 1", "DELETE\nFROM events", "x JOIN events y ON 1"]) {
+      expect(EVENTS_TABLE.test(sql), sql).toBe(true);
+    }
+    for (const text of ["FROM events_archive", "SELECT 1 FROM eventsAfter", "the events table", "SELECT 1 FROM rigs", "hasEventsFrom(events)"]) expect(EVENTS_TABLE.test(text), text).toBe(false);
+  });
+  it("the converted readers hold no events table name (positive control: the adapter and the pinned holders below do)", () => {
+    for (const path of CONVERTED_READERS) {
+      const file = SOURCES.find((candidate) => candidate.path === path.split("/").join(sep));
+      expect(file, `${path} exists`).toBeDefined();
+      expect(EVENTS_TABLE.test(code(file!.text)), `${path} still names the events table`).toBe(false);
+    }
+    expect(EVENTS_TABLE.test(code(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))!.text))).toBe(true);
+  });
+  const EVENTS_TABLE_HOLDERS: Record<string, string> = {
+    "domain/agent-activity-store.ts": "U12c", "domain/context-monitor.ts": "U12c (a correlated subquery over nodes, sessions and bindings)", "domain/crash/crash-cart-discovery.ts": "U12d (one arm of a UNION over five aggregates; moved from domain/ by pocg.24)",
+    "domain/finite-telemetry.ts": "U11 (the exported events page statement the query-plan controls pin)", "domain/node-inventory.ts": "U12d (six queries; getNodeInventory has ~150 call sites)",
+    "domain/post-restart-wiring.ts": "U7 (mixed: subscribes and reads)", "domain/queue-repository.ts": "U11", "domain/restore-orchestrator.ts": "U12d", "domain/rigspec-instantiator.ts": "U10",
+    "domain/rsi/event-class-source.ts": "U7 (a read-only RSI handle and one snapshot transaction across tables)", "domain/rsi/event-sources.ts": "U12d (detector SQL fragments over events.payload)",
+    "domain/rsi/orphaned-job-source.ts": "U8 (a read-only RSI handle and one snapshot transaction across tables)", "domain/seat-attention-reconciler.ts": "U12c", "domain/seat-lifecycle-service.ts": "U12d",
+    "domain/seat-messaging/seat-history.ts": "U12a (events joined to rigs for the rig name: it moves with the topology port)", "domain/seat-restart-in-place.ts": "U12d", "domain/snapshot-capture.ts": "U4", "domain/startup-orchestrator.ts": "U12d", "domain/startup-proof.ts": "U7 (mixed: emits and reads)",
+  };
+  it("the domain files that still name the events table are exactly the pinned list, each owned by a unit (the list only falls)", () => {
+    const holders = SOURCES.filter((file) => file.path.startsWith(`domain${sep}`) && file.path !== join("domain", "event-bus.ts") && EVENTS_TABLE.test(code(file.text))).map((file) => file.path.split(sep).join("/")).sort();
+    const pinned = Object.keys(EVENTS_TABLE_HOLDERS).sort();
+    expect(holders.filter((path) => !pinned.includes(path)), "a NEW domain file names the events table").toEqual([]);
+    expect(pinned.filter((path) => !holders.includes(path)), "a pinned file no longer names it: delete it from the list").toEqual([]);
+    for (const [path, owner] of Object.entries(EVENTS_TABLE_HOLDERS)) expect(owner, path).toMatch(/^U\d/);
   });
   it("the SELECTs and the standalone INSERT of the log are in the adapter; the bus's reads are not SQL any more", () => {
     const adapter = code(SOURCES.find((file) => file.path === join("adapters", "sqlite-rig-event-log.ts"))!.text);

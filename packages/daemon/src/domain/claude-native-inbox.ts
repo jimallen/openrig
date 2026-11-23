@@ -21,6 +21,7 @@ import { nameEnvelope } from "./native-name-envelope.js";
 import type { NodeId } from "./node-id.js";
 import { trailingMarkers } from "./seat-gate-marker.js";
 import type { SessionName } from "./session-name.js";
+import type { RigEventLog } from "./rig-event-log.js";
 
 /** The marker line appended to a native message. `<id>` is the outbox row, `<nonce>` a per-row secret the sender never sees. */
 export const NATIVE_MARKER_RE = /\[openrig-msg ([A-Za-z0-9._:-]+):([a-f0-9]{16,64})\]/g;
@@ -67,6 +68,8 @@ export interface NativeSeatGate {
 /** OS and tmux access, injected so tests never reach a live seat, socket or process. */
 export interface NativeInboxDeps {
   db: Database.Database;
+  /** The rig event log the inbox asks about recorded hook activity; it must write through `db` (checked at construction). */
+  eventLog: RigEventLog;
   outbox: OutboxHandler;
   gate?: NativeSeatGate;
   /** Seat Messaging: reconcile cleared this record, so the message did not arrive and only the pump can resend it. */
@@ -185,6 +188,7 @@ export class ClaudeNativeInbox {
   readonly hardDeadlineMs: number;
 
   constructor(private readonly deps: NativeInboxDeps) {
+    if (!deps.eventLog.sharesConnectionWith(deps.db)) throw new Error("ClaudeNativeInbox: the event log must write through the same database connection as the inbox's own (db)");
     this.now = deps.now ?? (() => new Date());
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     // ncomms-3c: 1.5 s (an idle seat acked in about 50 ms, measured end to end), so a native send stays well inside the
@@ -581,9 +585,6 @@ export class ClaudeNativeInbox {
 
   /** A Stop or a UserPromptSubmit recorded for the node with an eventAt after `since`. */
   private boundarySince(nodeId: NodeId, since: string): boolean {
-    const row = this.deps.db.prepare(`SELECT 1 FROM events WHERE node_id = ? AND type = 'agent.activity'
-      AND json_extract(payload, '$.activity.rawEvent') IN ('Stop', 'UserPromptSubmit')
-      AND json_extract(payload, '$.activity.eventAt') > ? LIMIT 1`).get(nodeId, since);
-    return row !== undefined;
+    return this.deps.eventLog.hasAgentBoundarySince(nodeId, since);
   }
 }

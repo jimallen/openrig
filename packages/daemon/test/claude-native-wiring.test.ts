@@ -67,7 +67,7 @@ function db(): Database.Database {
 function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "none" | "all" | "partial"; onWrite?: (content: string) => void }) {
   const procs: ProcessRow[] = [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: `claude --settings {${ACCEPT_SETTING_ARGV_FRAGMENT}}` }];
   const outbox = new OutboxHandler(d);
-  const inbox = new ClaudeNativeInbox({
+  const inbox = new ClaudeNativeInbox({ eventLog: new SqliteRigEventLog(d),
     db: d, outbox, enabled: () => opts?.enabled ?? true, panePid: async () => 100, listProcesses: async () => procs,
     socketExists: () => true,
     write: async (_p, lines) => { opts?.onWrite?.((lines[0] as { message: { content: string } }).message.content); return opts?.write ?? "all"; },

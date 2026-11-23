@@ -11,6 +11,7 @@ import {
 } from "../src/domain/claude-native-inbox.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -52,7 +53,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
     probe: { version: "2.1.314", literal: true, replacedSinceStart: false },
     settled: [] as Array<{ id: string; kind: string; detail: string | null }>,
   } as Fake;
-  f.inbox = new ClaudeNativeInbox({
+  f.inbox = new ClaudeNativeInbox({ eventLog: new SqliteRigEventLog(db),
     db, outbox: f.outbox,
     enabled: () => f.enabled,
     panePid: async () => f.panePid,
@@ -855,10 +856,16 @@ describe("sweep: the deadline rule (R3)", () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    const restarted = new ClaudeNativeInbox({ db: f.db, outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
+    const restarted = new ClaudeNativeInbox({ eventLog: new SqliteRigEventLog(f.db), db: f.db, outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
       listProcesses: async () => f.procs, socketExists: () => true, write: async () => "all", fileIncludes: () => false,
       probeBinary: async () => f.probe, liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
     expect(restarted.sweep().fallbacks.map((x) => x.outboxId)).toEqual([id]);
+  });
+
+  it("refuses, at construction, an event log that writes through another connection than the inbox's own", () => {
+    const other = createDb();
+    expect(() => make({ eventLog: new SqliteRigEventLog(other) })).toThrow(/same database connection/);
+    other.close();
   });
 });
 

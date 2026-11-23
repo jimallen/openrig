@@ -96,7 +96,7 @@ seatRoutes.post("/retire-held-message/:seatRef/:id", async c => {
 
 seatRoutes.get("/status/:seatRef", (c) => {
   const rigRepo = c.get("rigRepo" as never) as RigRepository;
-  const service = new SeatStatusService({ rigRepo });
+  const service = new SeatStatusService({ rigRepo, eventLog: (c.get("eventBus" as never) as EventBus).eventLog });
   const result = service.getStatus(c.req.param("seatRef")!);
 
   if (result.ok) {
@@ -552,6 +552,7 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
   const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = new SeatSwitchClientService({
     rigRepo,
+    eventLog: (c.get("eventBus" as never) as EventBus).eventLog,
     tmuxAdapter,
     host: createNodeHostEnvironment(() => tmuxAdapter.hostKind),
   });

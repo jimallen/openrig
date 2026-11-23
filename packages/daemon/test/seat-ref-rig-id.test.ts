@@ -25,7 +25,7 @@ describe("a seat ref names its rig by id (OF-135)", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
-    status = new SeatStatusService({ rigRepo });
+    status = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
     lifecycle = new SeatLifecycleService({ host: fixedHostEnvironment(), db, rigRepo, sessionRegistry, eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: new TmuxAdapter(async () => "") });
   });
   afterEach(() => db.close());

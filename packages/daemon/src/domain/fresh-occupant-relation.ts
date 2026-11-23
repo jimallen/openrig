@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { readStoredJsonObject } from "./stored-json.js";
 import type { RigId } from "./rig-id.js";
+import type { RigEventLog } from "./rig-event-log.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 
 /** Read an existing fresh-launch effect, fenced by the current generation.
@@ -8,7 +9,7 @@ import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
  * event still names the deliberate successor: timestamps and newest-row
  * guesses are unnecessary. No history or native identity is rewritten here.
  */
-export function readFreshOccupantRelations(db: Database.Database, rigId: RigId): Record<string, string | null> {
+export function readFreshOccupantRelations(db: Database.Database, events: RigEventLog, rigId: RigId): Record<string, string | null> {
   const generations = db.prepare(`
     SELECT t.node_id AS nodeId, t.generation_uuid AS generation
     FROM occupant_tenures t JOIN nodes n ON n.id = t.node_id
@@ -16,10 +17,9 @@ export function readFreshOccupantRelations(db: Database.Database, rigId: RigId):
       (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)
   `).all(rigId) as Array<{ nodeId: NodeId; generation: string }>;
   const current = new Map(generations.map((row) => [row.nodeId, row.generation]));
-  const events = db.prepare("SELECT node_id AS nodeId, payload FROM events WHERE rig_id = ? AND type = 'seat.fresh_launched' ORDER BY seq")
-    .all(rigId) as Array<{ nodeId: NodeId | null; payload: string }>;
+  const launches = events.freshLaunchEvents(rigId);
   const relation: Record<string, string | null> = {};
-  for (const row of events) {
+  for (const row of launches) {
     // OF-51: a damaged event row cannot say which session it launched, so the seat it names (the row's own node_id
     // column) has no readable relation: null, the same "unavailable" a contradiction gives, which restore and the plan
     // already fail closed on. It is never a 500 for the route that asks, and never skipped as if it had not happened.

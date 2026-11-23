@@ -119,7 +119,7 @@ export class SnapshotCapture {
     // (a deliberate `rig seat launch --fresh` successor, above all) current state still identifies, and the restore check
     // refused it as naming an older occupant.
     const readsLostOccupants = kind === "auto-rehydrate" || kind === "auto-pre-down";
-    const recorded = readsLostOccupants ? readFreshOccupantRelations(this.db, rigId) : {};
+    const recorded = readsLostOccupants ? readFreshOccupantRelations(this.db, this.eventBus.eventLog, rigId) : {};
     // The stop mark is read for the derivation only; the serialized sessions are the originals.
     const occupantRows = readsLostOccupants ? markDeliberateStops(sessions, readDeliberateStopIds(this.db, rigId)) : sessions;
     const activeSessionIdByNode = readsLostOccupants

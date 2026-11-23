@@ -265,7 +265,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     migrate(db, ALL_MIGRATIONS); // the outbox: this file's database is the core-topology one
     const store = new MessageStore(db);
     const hopInput = vi.fn(async () => ({ ok: true as const }));
-    const ports = new RuntimeSeatPorts({ piRunner: piSeatRunner,
+    const ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates")), stateRoots: { pi: stateRoot, omp: path.join(dir, "state", "omp") },
       client: { call: async () => { throw new Error("no core here"); } }, guard: { operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
       inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,

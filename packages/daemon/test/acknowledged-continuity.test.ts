@@ -115,7 +115,7 @@ describe('restore proof binding in the inventory batch', () => {
     f.db.prepare("UPDATE sessions SET startup_status='ready'").run();
     reconcile(f,receipt(f));
     expect(both(f)).toMatchObject({restoreOutcome:'operator_recovered',continuityOutcome:'resumed',lifecycleState:'running'});
-    const status=new SeatStatusService({rigRepo:f.repo}).getStatus(f.name);
+    const status=new SeatStatusService({ eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo}).getStatus(f.name);
     expect(status).toMatchObject({ok:true,status:{continuity_outcome:'resumed',restore_outcome:'operator_recovered'}});
   });
   it.each([
@@ -150,7 +150,7 @@ describe('restore proof binding in the inventory batch', () => {
     reconcile(f,id);
     reconcile(f,0,{evidence:{source:'operator_attestation',runtimeCwdVerified:false}});
     expect(both(f).continuityOutcome).toBeNull();
-    expect(new SeatStatusService({rigRepo:f.repo}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
+    expect(new SeatStatusService({ eventLog: new SqliteRigEventLog(f.repo.db),rigRepo:f.repo}).getStatus(f.name)).toMatchObject({ok:true,status:{session_status:'running',continuity_outcome:null}});
   });
   it('keeps newer failures and newer reconciliations ordered per node', () => {
     const f=fixture('subset');

@@ -157,7 +157,6 @@ src/domain/rebuild-priming-chain.ts node:fs value upstream
 src/domain/reconciler.ts better-sqlite3 type upstream
 src/domain/rehydrate-eligibility.ts better-sqlite3 type upstream
 src/domain/request-phase-observer.ts node:http type upstream
-src/domain/restore-attempt-receipt.ts better-sqlite3 type upstream
 src/domain/restore-check-service.ts node:fs value upstream
 src/domain/restore-orchestrator.ts better-sqlite3 type upstream
 src/domain/restore-orchestrator.ts node:fs value upstream

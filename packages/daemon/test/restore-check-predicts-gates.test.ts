@@ -49,7 +49,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   };
 
   async function runCheck(listed: boolean, opts: { probe?: boolean } = {}) {
-    const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, opts.probe ? h.tmux : undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
+    const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), opts.probe ? h.tmux : undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [SEAT] } : {}) } as never);
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     return { status: pre.status, evidence: pre.evidence, recovery: result.recovery, verdict: result.verdict, checks: result.checks };

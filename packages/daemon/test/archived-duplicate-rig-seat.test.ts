@@ -123,7 +123,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   });
 
   it("(a) seat status and handover resolution no longer see the archived duplicate", () => {
-    const status = new SeatStatusService({ rigRepo }).getStatus(SEAT);
+    const status = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo }).getStatus(SEAT);
 
     expect(status.ok).toBe(true);
     expect(status.ok && status.status.rig_id).toBe(live.rigId);
@@ -139,7 +139,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
 
   it("control: an unarchived duplicate is still reported as ambiguous", () => {
     seat(RIG, "running", "lead.planner");
-    const status = new SeatStatusService({ rigRepo }).getStatus(SEAT);
+    const status = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo }).getStatus(SEAT);
 
     expect(status.ok).toBe(false);
     expect(!status.ok && status.code).toBe("seat_ambiguous");

@@ -22,6 +22,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-03T13:58:58.000Z");
@@ -55,7 +56,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     gate = SeatGateStore.open(seatGateLogPath(paths.seatRoot));
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1", "--no-approve"], cwd: "/w" };
-    ports = new RuntimeSeatPorts({ piRunner: piSeatRunner,
+    ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: piRoot, omp: join(home, "omp") },
       client: { call: async <T,>(method: string): Promise<T> => (method === "terminal.get" ? { state: "live", status: { state: "working" }, foreground } : { text: "[pi-runner] READY\n" }) as T },
       guard: { operation: (_n, fn) => fn() },

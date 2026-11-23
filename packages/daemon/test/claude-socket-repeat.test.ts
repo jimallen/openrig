@@ -68,7 +68,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     activity = new AgentActivityStore({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
-    ports = new RuntimeSeatPorts({ piRunner: piSeatRunner,
+    ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi"), omp: join(home, "omp") },
       client: {
         call: async <T,>(method: string, params?: { terminal?: string }): Promise<T> => {

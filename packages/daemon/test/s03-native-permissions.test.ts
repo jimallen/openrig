@@ -119,14 +119,14 @@ describe("S03 future native permission selections (offline; no native effect cla
     const observations = new AppliedLaunchObservationStore(f.db);
     expect(observations.recordGeneration(tenure.generationUuid, observeCodexSandbox("-s danger-full-access -a never"))).toBe(true);
     await f.service.setPermissions(input("floor"));
-    const status = new SeatStatusService({ rigRepo: f.rigRepo }).getStatus(input("").seatRef);
+    const status = new SeatStatusService({ eventLog: new SqliteRigEventLog(f.rigRepo.db), rigRepo: f.rigRepo }).getStatus(input("").seatRef);
     expect(status).toMatchObject({ ok: true, status: { permissions: { desired: { mode: "floor" }, lastLaunchArguments: { value: "danger-full-access", approvalPolicy: "never" }, nativeEffect: "unverified" } } });
     f.registry.mintOccupantTenure(f.node.id, "handover");
     expect(observations.readCurrent(f.node.id)).toBeNull();
   });
   it("does not call an unreadable selection inherit", () => {
     const f = fixture(); f.db.exec("DROP TABLE node_permission_selections");
-    expect(new SeatStatusService({ rigRepo: f.rigRepo }).getStatus(input("").seatRef)).toMatchObject({ ok: true, status: { permissions: { selectionState: "unknown", nativeEffect: "unverified" } } });
+    expect(new SeatStatusService({ eventLog: new SqliteRigEventLog(f.rigRepo.db), rigRepo: f.rigRepo }).getStatus(input("").seatRef)).toMatchObject({ ok: true, status: { permissions: { selectionState: "unknown", nativeEffect: "unverified" } } });
     expect(() => f.store.apply(binding(f.node.id), "codex")).toThrow();
   });
   it.each([

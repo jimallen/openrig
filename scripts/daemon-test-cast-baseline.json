@@ -218,7 +218,6 @@
   "test/owner-notification-routing.test.ts": 11,
   "test/p18-provenance-thread.test.ts": 4,
   "test/parked-owner-consumer.test.ts": 2,
-  "test/path-parameter-identity.test.ts": 1,
   "test/pda-client.test.ts": 5,
   "test/pda-held-send-gate.test.ts": 4,
   "test/pda-held-visible.test.ts": 7,

@@ -1163,7 +1163,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(memberNode.id, mintSessionName("member-seat@provenance-rig"));
     registry.registerSession(rigNode.id, mintSessionName("rig-seat@provenance-rig"));
 
-    const statusService = new SeatStatusService({ rigRepo });
+    const statusService = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
 
     // Member-level provenance: member's own builtin:locked is NOT outranked by rig
     const memberStatus = statusService.getStatus("member-seat@provenance-rig");
@@ -1236,7 +1236,7 @@ describe("SeatStatusService Provenance Reporting", () => {
     registry.registerSession(codexNode.id, mintSessionName("codex-seat@fallback-rig"));
     registry.registerSession(piNode.id, mintSessionName("pi-seat@fallback-rig"));
 
-    const statusService = new SeatStatusService({ rigRepo });
+    const statusService = new SeatStatusService({ eventLog: new SqliteRigEventLog(rigRepo.db), rigRepo });
 
     const codexStatus = statusService.getStatus("codex-seat@fallback-rig");
     expect(codexStatus).toMatchObject({

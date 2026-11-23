@@ -17,12 +17,15 @@ import { seatInputPoint } from "../domain/seat-messaging/input-point.js";
 import type { LastHop, MessageId, SeatGate } from "../domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../domain/seat-messaging/pump-ports.js";
 import type { PiSeatRunner } from "../domain/runner-ports.js";
+import type { RigEventLog } from "../domain/rig-event-log.js";
 
 /** The runner sidecar as the pi hop reads it (workspaces-31l: named through the hop, not the pi runner protocol). */
 type PiHopRunnerState = NonNullable<ReturnType<ConstructorParameters<typeof PiSeatHop>[0]["runnerState"]>>;
 
 export interface RuntimeSeatPortsDeps {
   db: Database.Database;
+  /** The rig event log the Claude hop's input point asks about recorded hook activity; it must write through `db` (checked at construction). */
+  eventLog: RigEventLog;
   rows: HopRows & { nonceOf(id: MessageId): string | null };
   hookStore: HookSeenStore;
   stateRoots: { pi: string; omp: string };
@@ -50,11 +53,12 @@ export class RuntimeSeatPorts implements SeatMessagingPorts {
   private readonly piHop: LastHop;
 
   constructor(private readonly deps: RuntimeSeatPortsDeps) {
+    if (!deps.eventLog.sharesConnectionWith(deps.db)) throw new Error("RuntimeSeatPorts: the event log must write through the same database connection as the ports' own (db)");
     const { rows, guard, client, input } = deps;
     this.claudeHop = new ClaudeSeatHop({
       rows, guard, client, input, spool: deps.hookStore,
       foregroundGroup: deps.foregroundGroup, now: deps.now,
-      inputPoint: (nodeId, sinceMs) => seatInputPoint(deps.db, nodeId, sinceMs),
+      inputPoint: (nodeId, sinceMs) => seatInputPoint(deps.eventLog, nodeId, sinceMs),
       eligibility: (seat) => deps.inbox().eligibility(seat),
       writeToSeat: (endpoint, sender, text) => deps.inbox().writeToSeat(endpoint, sender, text),
     });

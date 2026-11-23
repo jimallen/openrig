@@ -19,6 +19,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 
 const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
@@ -180,7 +181,7 @@ describe("Restore check routes", () => {
       return original(id);
     });
     try {
-      const result = createRestoreCheckService(rigRepo, snapshotRepo).check({ noQueue: true, noHooks: true });
+      const result = createRestoreCheckService(rigRepo, snapshotRepo, new SqliteRigEventLog(rigRepo.db)).check({ noQueue: true, noHooks: true });
       expect(result.rigs.find((r) => r.rigId === broken.id)?.status).toBe("unknown");
       expect(result.checks.find((c) => c.check === "rig.good-read.restore-preconditions")?.status).toBe("green");
       expect(result.recovery.unknown[0]?.reason).toContain("fixture snapshot read failure");

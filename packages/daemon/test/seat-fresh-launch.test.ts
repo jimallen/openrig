@@ -283,13 +283,13 @@ describe("SeatLifecycleService.launchFresh", () => {
     forceSessionStatus(sessionRegistry, seat.session!.id, "detached");
     sessionRegistry.markDetached(result.sessionId);
     const history = sessionRegistry.getSessionsForRig(seat.rig.id);
-    const recorded = readFreshOccupantRelations(db, seat.rig.id);
+    const recorded = readFreshOccupantRelations(db, new SqliteRigEventLog(db), seat.rig.id);
     expect(deriveRehydrateSessionIdByNode(history, [seat.node.id], recorded)[seat.node.id]).toBe(result.sessionId);
     expect(sessionRegistry.getSessionsForRig(seat.rig.id)).toEqual(history);
     // A later occupant generation invalidates the old effect; no newest-row fallback.
     sessionRegistry.mintOccupantTenure(seat.node.id, "handover");
-    expect(readFreshOccupantRelations(db, seat.rig.id)).toEqual({});
-    expect(deriveRehydrateSessionIdByNode(history, [seat.node.id], readFreshOccupantRelations(db, seat.rig.id))[seat.node.id]).toBeNull();
+    expect(readFreshOccupantRelations(db, new SqliteRigEventLog(db), seat.rig.id)).toEqual({});
+    expect(deriveRehydrateSessionIdByNode(history, [seat.node.id], readFreshOccupantRelations(db, new SqliteRigEventLog(db), seat.rig.id))[seat.node.id]).toBeNull();
   });
 
   function seedSeat(opts?: { clean?: boolean; adopted?: boolean; model?: string; withContext?: boolean; runtime?: "claude-code" | "codex"; remoteControl?: boolean; askInModal?: boolean; pda?: { agent: string; baseUrl: string } }) {
@@ -1051,7 +1051,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     forceStartupStatus(sessionRegistry, later.id, "failed");
     forceSessionStatus(sessionRegistry, later.id, "running");
     const rig = rigRepo.getRig(seat.rig.id)!;
-    const forecast = buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, rig.id)).nodes[0]!;
+    const forecast = buildRestorePlanPreview(rig, null, collectPreviewSessionRows(db, rig, null), undefined, Date.now(), readFreshOccupantRelations(db, new SqliteRigEventLog(db), rig.id)).nodes[0]!;
     expect(forecast.intendedAction).toBe("awaiting-decision");
   });
 

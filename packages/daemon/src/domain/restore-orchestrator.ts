@@ -1371,7 +1371,7 @@ export class RestoreOrchestrator {
     if (freshStartup) {
       const driftEvent = skillsDriftEventAfterLaunch(
         { rigId, nodeId, logicalId: node.logicalId, sessionName: launchResult.sessionName },
-        skillsAfterLaunch(freshStartup), readSeatSkillDrift(this.db, nodeId) !== null);
+        skillsAfterLaunch(freshStartup), readSeatSkillDrift(this.eventBus.eventLog, nodeId) !== null);
       if (driftEvent) this.eventBus.emit(driftEvent);
     }
 

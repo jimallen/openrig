@@ -10,6 +10,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const SEAT = "dev.impl";
 let h: RestoreHarness;
@@ -28,7 +29,7 @@ const breakCopies = () => {
 };
 
 async function runCheck(listed: boolean, startupFrom?: StartupFrom) {
-  const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
+  const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, new SqliteRigEventLog(h.rigRepo.db), undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst });
   const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [SEAT] } : {}), ...(startupFrom ? { startupFrom } : {}) } as never);
   const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
   return { status: pre.status, evidence: pre.evidence, remediation: pre.remediation };

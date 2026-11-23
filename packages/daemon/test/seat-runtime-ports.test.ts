@@ -18,11 +18,13 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 describe("the seats the pump serves", () => {
   let db: Database.Database;
   let home: string;
   let ports: RuntimeSeatPorts;
+  let portsDeps: ConstructorParameters<typeof RuntimeSeatPorts>[0];
   let n = 0;
   const seat = (runtime: string) => {
     const rigs = new RigRepository(db);
@@ -47,13 +49,20 @@ describe("the seats the pump serves", () => {
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ports-"));
-    ports = new RuntimeSeatPorts({ piRunner: piSeatRunner,
+    portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: async () => { throw new Error("no core here"); } },
       guard: { operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
       inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
-    });
+    };
+    ports = new RuntimeSeatPorts(portsDeps);
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
+
+  it("refuses, at construction, an event log that writes through another connection than the ports' own", () => {
+    const other = createDb();
+    expect(() => new RuntimeSeatPorts({ ...portsDeps, eventLog: new SqliteRigEventLog(other) })).toThrow(/same database connection/);
+    other.close();
+  });
 
   it("a Claude or Codex seat is gated once its relay declared, and not before", () => {
     for (const [runtime, hop] of [["claude-code", ClaudeSeatHop], ["codex", CodexSeatHop]] as const) {

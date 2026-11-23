@@ -4,6 +4,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { EventBus } from "../src/domain/event-bus.js";
+import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { seatRoutes } from "../src/routes/seat.js";
 import { nodesRoutes } from "../src/routes/sessions.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -18,8 +20,8 @@ function fixture() {
   for (const name of ["dev.%", "dev.%20", "dev. ", "dev.%2F", "dev./", "dev.é", "dev.normal"]) {
     repo.addNode(rig.id, mintLogicalId(name), { runtime: "terminal" });
   }
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("rigRepo" as never, repo); await next(); });
+  const app = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus } }>();
+  app.use("*", async (c, next) => { c.set("rigRepo", repo); c.set("eventBus", new EventBus(db, new SqliteRigEventLog(db))); await next(); });
   app.route("/seat", seatRoutes);
   app.route("/rigs/:rigId/nodes", nodesRoutes);
   return { app, rig };

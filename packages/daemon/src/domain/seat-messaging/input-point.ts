@@ -1,3 +1,4 @@
+import type { RigEventLog } from "../rig-event-log.js";
 import { ACTIVITY_SCAN_ROWS, pickLatestByOrdering } from "../agent-activity-store.js";
 import type { AgentActivity } from "../types.js";
 import type { NodeId } from "../node-id.js";
@@ -14,22 +15,14 @@ export type InputPoint = "passed" | "pending" | "unknown";
  *  tool end or Stop is its input point. */
 export const INPUT_POINT_EVENTS: readonly string[] = ["PostToolUse", "PostToolUseFailure", "Stop", "UserPromptSubmit", "SessionStart"];
 
-/** The two reads this needs of the daemon's database, named here so the domain does not import the driver (the hexagonal ratchet). */
-export interface InputPointDb {
-  prepare(sql: string): { get(...params: unknown[]): unknown; all(...params: unknown[]): unknown[] };
-}
-
 /** Reads the seat's recorded hook activity (the `agent.activity` events the relay's hooks write) against a time: `sinceMs` is when this message
  *  was last written to the socket. Never throws: a read that fails is `unknown`. */
-export function seatInputPoint(db: InputPointDb, nodeId: NodeId, sinceMs: number): InputPoint {
+export function seatInputPoint(events: RigEventLog, nodeId: NodeId, sinceMs: number): InputPoint {
   try {
     // eventAt is the hook's own time, stored as an ISO string (Date.toISOString, fixed width), so a string comparison orders it.
-    const after = db.prepare(`SELECT 1 FROM events WHERE node_id = ? AND type = 'agent.activity'
-      AND json_extract(payload, '$.activity.rawEvent') IN (${INPUT_POINT_EVENTS.map(() => "?").join(", ")})
-      AND json_extract(payload, '$.activity.eventAt') > ? LIMIT 1`).get(nodeId, ...INPUT_POINT_EVENTS, new Date(sinceMs).toISOString());
-    if (after !== undefined) return "passed";
-    const rows = db.prepare(`SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`).all(nodeId) as Array<{ payload: string }>;
-    const latest = pickLatestByOrdering(rows.map((row) => JSON.parse(row.payload) as { activity?: AgentActivity }))?.activity;
+    if (events.hasAgentActivityOfKindsSince(nodeId, INPUT_POINT_EVENTS, new Date(sinceMs).toISOString())) return "passed";
+    const payloads = events.recentAgentActivityPayloads(nodeId, ACTIVITY_SCAN_ROWS);
+    const latest = pickLatestByOrdering(payloads.map((payload) => JSON.parse(payload) as { activity?: AgentActivity }))?.activity;
     if (!latest) return "unknown";
     // Nothing since the write. A seat last seen running or asking is still inside what it was doing; one last seen idle is at its prompt.
     if (latest.state === "running" || latest.state === "needs_input") return "pending";

@@ -118,7 +118,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     const { db, store, nodeId } = setup();
     const writtenAt = Date.parse("2026-11-18T09:00:01.000Z");
     store.recordHookEvent(pollEvent);
-    expect(seatInputPoint(db, nodeId, writtenAt)).toBe("pending");
+    expect(seatInputPoint(new SqliteRigEventLog(db), nodeId, writtenAt)).toBe("pending");
     db.close();
   });
 
@@ -139,7 +139,7 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     const { db, store, questions, nodeId } = setup();
     store.recordHookEvent(typed);
     expect(questions.get("q1")?.state).toBe("abandoned");
-    expect(seatInputPoint(db, nodeId, Date.parse("2026-11-18T09:00:01.000Z"))).toBe("passed");
+    expect(seatInputPoint(new SqliteRigEventLog(db), nodeId, Date.parse("2026-11-18T09:00:01.000Z"))).toBe("passed");
     db.close();
   });
 });

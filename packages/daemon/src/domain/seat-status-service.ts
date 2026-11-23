@@ -1,3 +1,4 @@
+import type { RigEventLog } from "./rig-event-log.js";
 import type { RigRepository } from "./rig-repository.js";
 import { rigAdviceHandle, seatRefRigs } from "./rig-ref.js";
 import { deriveCanonicalFromEntry, getNodeInventory } from "./node-inventory.js";
@@ -57,9 +58,12 @@ interface SeatMatch {
 
 export class SeatStatusService {
   private rigRepo: RigRepository;
+  private eventLog: RigEventLog;
 
-  constructor(deps: { rigRepo: RigRepository }) {
+  constructor(deps: { rigRepo: RigRepository; eventLog: RigEventLog }) {
     this.rigRepo = deps.rigRepo;
+    this.eventLog = deps.eventLog;
+    if (!deps.eventLog.sharesConnectionWith(deps.rigRepo.db)) throw new Error("SeatStatusService: the event log must write through the same database connection as the rig repository's");
   }
 
   getStatus(seatRef: string): SeatStatusResult {
@@ -146,7 +150,7 @@ export class SeatStatusService {
       previous_occupant: entry.previousOccupant,
       handover_at: entry.handoverAt,
       restore_outcome: entry.restoreOutcome,
-      skills_drift: readSeatSkillDrift(this.rigRepo.db, entry.nodeId),
+      skills_drift: readSeatSkillDrift(this.eventLog, entry.nodeId),
       permissions: this.permissionStatus(entry.nodeId, entry.runtime),
     };
   }

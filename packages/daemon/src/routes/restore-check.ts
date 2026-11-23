@@ -1,3 +1,5 @@
+import type { EventBus } from "../domain/event-bus.js";
+import type { RigEventLog } from "../domain/rig-event-log.js";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type Database from "better-sqlite3";
@@ -30,10 +32,12 @@ import type { NodeId } from "../domain/node-id.js";
 function getDeps(c: { get(key: never): unknown }): {
   rigRepo: RigRepository;
   snapshotRepo: SnapshotRepository;
+  eventLog: RigEventLog;
 } {
   return {
     rigRepo: c.get("rigRepo" as never) as RigRepository,
     snapshotRepo: c.get("snapshotRepo" as never) as SnapshotRepository,
+    eventLog: (c.get("eventBus" as never) as EventBus).eventLog,
   };
 }
 
@@ -187,6 +191,7 @@ export function restoreParityDeps(rigRepo: RigRepository, runtimeAdapters: Recor
 export function createRestoreCheckService(
   rigRepo: RigRepository,
   snapshotRepo: SnapshotRepository,
+  eventLog: RigEventLog,
   tmuxAdapter?: TmuxAdapter,
   opts?: {
     probeTimeoutMs?: number;
@@ -259,9 +264,9 @@ export function createRestoreCheckService(
       const rig = rigRepo.getRig(rigId);
       if (!rig) return { unavailable: `Rig ${rigId} no longer exists` };
       const selected = snapshotRepo.selectRestoreUsable(rigId);
-      if (!selected.ok || !snapshotMatchesCurrentOccupants(rigRepo.db, rig, selected.snapshot)) {
+      if (!selected.ok || !snapshotMatchesCurrentOccupants(rigRepo.db, eventLog, rig, selected.snapshot)) {
         return {
-          currentStateRehydrate: withOccupantStops(rigRepo.db, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, rig)),
+          currentStateRehydrate: withOccupantStops(rigRepo.db, eventLog, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, eventLog, rig)),
           reason: selected.ok ? "Selected snapshot names an older occupant" : selected.message,
         };
       }
@@ -324,7 +329,7 @@ restoreCheckRoutes.get("/", async (c) => {
   }
 
   try {
-    const service = createRestoreCheckService(deps.rigRepo, deps.snapshotRepo, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
+    const service = createRestoreCheckService(deps.rigRepo, deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
     });
@@ -421,9 +426,9 @@ restoreCheckRoutes.get("/", async (c) => {
  * own derivation); a seat with several running rows is then failed as an active-occupant ambiguity. The eligibility
  * assessment alone says nothing about that, so the check would call it actionable. Same functions, same wording.
  */
-function withOccupantStops(db: import("better-sqlite3").Database, rig: NonNullable<ReturnType<RigRepository["getRig"]>>, eligibility: { ok: boolean; blockers: string[] }): { ok: boolean; blockers: string[]; occupantStops: string[] } {
+function withOccupantStops(db: import("better-sqlite3").Database, events: RigEventLog, rig: NonNullable<ReturnType<RigRepository["getRig"]>>, eligibility: { ok: boolean; blockers: string[] }): { ok: boolean; blockers: string[]; occupantStops: string[] } {
   const sessions = new SessionRegistry(db).getSessionsForRig(rig.rig.id);
-  const states = deriveRehydrateOccupantsByNode(markDeliberateStops(sessions, readDeliberateStopIds(db, rig.rig.id)), rig.nodes.map((n) => n.id), readFreshOccupantRelations(db, rig.rig.id));
+  const states = deriveRehydrateOccupantsByNode(markDeliberateStops(sessions, readDeliberateStopIds(db, rig.rig.id)), rig.nodes.map((n) => n.id), readFreshOccupantRelations(db, events, rig.rig.id));
   const occupantStops: string[] = [];
   for (const node of rig.nodes) {
     const state = states[node.id];

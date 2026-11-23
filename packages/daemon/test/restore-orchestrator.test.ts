@@ -3514,7 +3514,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "resumed" })]);
     expect(result.result.intendedRoster).toEqual([{ nodeId: newNode.id, logicalId: "dev.impl" }]);
 
-    const receipt = deriveRestoreAttemptReceipt(db, rig.id, attemptId);
+    const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), rig.id, attemptId);
     expect(receipt.ok).toBe(true);
     if (!receipt.ok) return;
     expect(receipt.intendedRoster).toEqual([{ nodeId: newNode.id, logicalId: "dev.impl" }]);
@@ -3547,7 +3547,7 @@ describe("RestoreOrchestrator", () => {
     const reconciled = await orch.reconcileNodeRuntimeTruth(rig.id, newNode.id);
     expect(reconciled).toMatchObject({ ok: true, to: "operator_recovered" });
 
-    const receipt = deriveRestoreAttemptReceipt(db, rig.id, attemptId);
+    const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), rig.id, attemptId);
     expect(receipt.ok).toBe(true);
     if (!receipt.ok) return;
     expect(receipt.reconciliations).toEqual([expect.objectContaining({ nodeId: newNode.id, to: "operator_recovered" })]);
@@ -6272,7 +6272,7 @@ describe("RestoreOrchestrator", () => {
       expect(types.filter((t) => t === "restore.started")).toHaveLength(1);
       expect(types.filter((t) => t === "restore.completed")).toHaveLength(1);
 
-      const receipt = deriveRestoreAttemptReceipt(db, snap.rigId, attemptId);
+      const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), snap.rigId, attemptId);
       expect(receipt.ok).toBe(true);
       if (!receipt.ok) return;
       expect(receipt.currentNodes.find((n) => n.nodeId === aId)).toMatchObject({ status: "failed" });

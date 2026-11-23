@@ -64,7 +64,7 @@ describe("deriveRestoreAttemptReceipt", () => {
       evidence: { tmux: true, fgProcess: "codex", resumeTokenUsed: true, paneState: "usable" },
     });
 
-    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), started.seq);
+    const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), mintRigId("rig-1"), started.seq);
 
     expect(receipt.ok).toBe(true);
     if (!receipt.ok) return;
@@ -88,7 +88,7 @@ describe("deriveRestoreAttemptReceipt", () => {
       result: { snapshotId: "s2", preRestoreSnapshotId: null, rigResult: "fully_restored", nodes: [], warnings: [] },
     });
 
-    expect(deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), first.seq)).toMatchObject({ ok: false, code: "attempt_incomplete" });
+    expect(deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), mintRigId("rig-1"), first.seq)).toMatchObject({ ok: false, code: "attempt_incomplete" });
   });
 
   it("keeps an intended seat with no node result visible as unresolved", () => {
@@ -105,7 +105,7 @@ describe("deriveRestoreAttemptReceipt", () => {
       result: { snapshotId: "s1", preRestoreSnapshotId: null, rigResult: "fully_restored", nodes: [], warnings: [] },
     });
 
-    const receipt = deriveRestoreAttemptReceipt(db, mintRigId("rig-1"), started.seq);
+    const receipt = deriveRestoreAttemptReceipt(new SqliteRigEventLog(db), mintRigId("rig-1"), started.seq);
 
     expect(receipt.ok).toBe(true);
     if (!receipt.ok) return;
