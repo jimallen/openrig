@@ -8790,7 +8790,7 @@
       "count": 1
     },
     "@typescript-eslint/require-await": {
-      "count": 6
+      "count": 5
     }
   },
   "packages/daemon/test/hc-launch-refusal.test.ts": {
@@ -8944,7 +8944,7 @@
       "count": 2
     },
     "@typescript-eslint/require-await": {
-      "count": 9
+      "count": 8
     }
   },
   "packages/daemon/test/health-ceremony.test.ts": {

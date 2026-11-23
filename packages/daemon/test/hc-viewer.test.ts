@@ -31,6 +31,10 @@ interface Plan {
   /** Frames delivered before open() returns, as when the first paint shares the reply's chunk. */
   early?: Buffer[];
   reject?: unknown;
+  /** workspaces-jd09: a slow attach handshake (ms) before open() returns. */
+  openMs?: number;
+  /** workspaces-jd09: frames delivered this many ms AFTER open() returned. */
+  after?: { ms: number; chunk: Buffer }[];
 }
 
 class FakeAttachment {
@@ -54,6 +58,8 @@ class FakeOpener implements HcAttachOpener {
     const fake = new FakeAttachment(params, handlers, { ...TERMINAL, ...plan.terminal });
     this.attachments.push(fake);
     for (const chunk of plan.early ?? []) fake.push(chunk);
+    if (plan.openMs) await new Promise((resolve) => setTimeout(resolve, plan.openMs));
+    for (const { ms, chunk } of plan.after ?? []) setTimeout(() => fake.push(chunk), ms);
     return {
       terminal: fake.terminal,
       observe: params.observe ?? false,
@@ -723,6 +729,37 @@ describe("the tmux adapter's viewer methods", () => {
     expect(await viewer.getPaneCursorPosition("dev@rig")).toEqual({ x: 19, y: 11, width: 90, height: 27 });
     expect(opener.asked[0]).toMatchObject({ observe: true });
     expect(opener.attachments[0]!.detaches).toBe(1);
+  });
+
+  describe("the first-paint clock starts when the attach has OPENED, not before the handshake (workspaces-jd09)", () => {
+    const PAINT = bytes("\x1b[!p\x1b[H\x1b[2Jtext\x1b[12;20H");
+    const GEOMETRY = { cols: 90, rows: 27 };
+    const WHERE = { x: 19, y: 11, width: 90, height: 27 };
+    const SLOW_OPEN_MS = 400;   // ten times the 40 ms first-paint budget of rig()
+
+    it("control: a prompt handshake and a paint right after: the cursor is read", async () => {
+      const { opener, viewer } = rig();
+      opener.fallback = { terminal: GEOMETRY, after: [{ ms: 5, chunk: PAINT }] };
+      expect(await viewer.getPaneCursorPosition("dev@rig")).toEqual(WHERE);
+    });
+
+    it("a handshake slower than the whole budget does not spend it: the paint right after the open is read", async () => {
+      const { opener, viewer } = rig();
+      opener.fallback = { terminal: GEOMETRY, openMs: SLOW_OPEN_MS, after: [{ ms: 5, chunk: PAINT }] };
+      expect(await viewer.getPaneCursorPosition("dev@rig")).toEqual(WHERE);
+    });
+
+    it("a paint that came while the handshake was still going counts (the clock is not armed over a frame that is already there)", async () => {
+      const { opener, viewer } = rig();
+      opener.fallback = { terminal: GEOMETRY, openMs: SLOW_OPEN_MS, early: [PAINT] };
+      expect(await viewer.getPaneCursorPosition("dev@rig")).toEqual(WHERE);
+    });
+
+    it("the clock does run, from the open: a slow handshake and then no frame inside the budget reads nothing painted", async () => {
+      const { opener, viewer } = rig();
+      opener.fallback = { terminal: GEOMETRY, openMs: SLOW_OPEN_MS, after: [{ ms: 200, chunk: PAINT }] };   // past the 40 ms budget, inside ten times it
+      expect(await viewer.getPaneCursorPosition("dev@rig")).toBeNull();
+    });
   });
 
   it("getPaneCursorPosition is null for a paint with no cursor, a terminal that is not there, an unreachable core, and nothing painted", async () => {

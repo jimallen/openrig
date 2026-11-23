@@ -43,7 +43,7 @@ function fakeClient(answers: Record<string, unknown | (() => unknown)>): { clien
 interface Attached { opened: HcAttachParams[]; written: Buffer[]; detached: number; events: string[] }
 
 /** An opener whose attachment paints `paint` on open, records writes, and ends as `detach` says. */
-function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttachEnd; failOpen?: Error; endAfterPaint?: HcAttachEnd; streamEveryMs?: number } = {}): { opener: HcAttachOpener; seen: Attached } {
+function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttachEnd; failOpen?: Error; endAfterPaint?: HcAttachEnd; streamEveryMs?: number; openMs?: number; paintDelayMs?: number; framesDuringOpen?: boolean } = {}): { opener: HcAttachOpener; seen: Attached } {
   const seen: Attached = { opened: [], written: [], detached: 0, events: [] };
   const opener: HcAttachOpener = {
     async open(params: HcAttachParams, handlers: HcAttachHandlers): Promise<HcAttachment> {
@@ -51,7 +51,12 @@ function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttac
       seen.opened.push(params);
       seen.events.push("open");
       const chunks = paint === null ? [] : typeof paint === "string" ? [paint] : paint;
-      chunks.forEach((chunk, i) => setTimeout(() => handlers.onData(Buffer.from(chunk, "latin1")), i * 12));
+      // workspaces-jd09: `openMs` is a slow attach handshake (the paint cannot come before it ends); `paintDelayMs` is how long after the open
+      // the first frame comes; `framesDuringOpen` lets the frames come while the handshake is still going, as when the paint shares its chunk.
+      const schedule = () => chunks.forEach((chunk, i) => setTimeout(() => handlers.onData(Buffer.from(chunk, "latin1")), (options.paintDelayMs ?? 0) + i * 12));
+      if (options.framesDuringOpen) schedule();
+      if (options.openMs) await new Promise((resolve) => setTimeout(resolve, options.openMs));
+      if (!options.framesDuringOpen) schedule();
       // A program that never stops painting: output every few ms until the write goes in.
       if (options.streamEveryMs) {
         const timer = setInterval(() => { if (seen.written.length > 0) clearInterval(timer); else handlers.onData(Buffer.from(".")); }, options.streamEveryMs);
@@ -135,6 +140,40 @@ describe("HcInput.sendText", () => {
     const { opener, seen } = fakeAttach(null);
     await expect(new HcInput(fakeClient(live).client, opener, FAST).sendText(SEAT, "3", undefined, { bracketed: false })).resolves.toEqual({ ok: true });
     expect(seen.written.map((b) => b.toString())).toEqual(["3"]);
+  });
+
+  describe("the first-paint clock starts when the attach has OPENED, not before the handshake (workspaces-jd09)", () => {
+    const send = (fake: ReturnType<typeof fakeAttach>) => new HcInput(fakeClient(live).client, fake.opener, FAST).sendText(SEAT, "hello");
+    const SLOW_OPEN_MS = 400;   // five times the 80 ms first-paint budget
+
+    it("control: a prompt handshake and a paint inside the budget: the text goes in, bracketed", async () => {
+      const fake = fakeAttach(BRACKETED_PAINT);
+      await expect(send(fake)).resolves.toEqual({ ok: true });
+      expect(fake.seen.written.map((b) => b.toString()).join("")).toContain("\x1b[200~hello");
+    });
+
+    it("a handshake slower than the whole budget does not spend it: the paint that comes right after the open is read and the text goes in", async () => {
+      const fake = fakeAttach(BRACKETED_PAINT, { openMs: SLOW_OPEN_MS });
+      await expect(send(fake)).resolves.toEqual({ ok: true });
+      expect(fake.seen.written.map((b) => b.toString()).join("")).toContain("\x1b[200~hello");
+    });
+
+    it("a paint that came while the handshake was still going counts too (the clock is not armed over a frame that is already there)", async () => {
+      const fake = fakeAttach(BRACKETED_PAINT, { openMs: SLOW_OPEN_MS, framesDuringOpen: true });
+      await expect(send(fake)).resolves.toEqual({ ok: true });
+    });
+
+    it("the clock does run, from the open: a slow handshake and then no frame inside the budget is still refused, and nothing is written", async () => {
+      const fake = fakeAttach(BRACKETED_PAINT, { openMs: SLOW_OPEN_MS, paintDelayMs: 600 });
+      await expect(send(fake)).resolves.toMatchObject({ ok: false, code: "paste_mode_unknown" });
+      expect(fake.seen.written).toEqual([]);
+    });
+
+    it("a terminal that truly paints nothing is refused after a slow handshake as before", async () => {
+      const fake = fakeAttach(null, { openMs: SLOW_OPEN_MS });
+      await expect(send(fake)).resolves.toMatchObject({ ok: false, code: "paste_mode_unknown" });
+      expect(fake.seen.written).toEqual([]);
+    });
   });
 
   it("writes nothing and says why when no first paint tells the paste mode", async () => {

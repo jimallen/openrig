@@ -343,6 +343,7 @@ export class HcInput {
       if (err instanceof HcOutcomeUnknownError) return { ok: false, code: "transport_unavailable", message: `no reply attaching to ${terminal.address}; nothing was written` };
       return classify(err);
     }
+    painted.start();   // the first-paint budget begins now, with the attach open: not before the handshake (workspaces-jd09)
     let written = false;
     try {
       let payload = text;
@@ -376,18 +377,26 @@ function typedPathArg(path: string): string {
 }
 
 /** The first paint of an attach: collected until it has been quiet for `paintSettleMs`, capped at `paintMaxMs` after its
- *  first frame; `settled()` is false if no frame came in `paintFirstMs`. */
+ *  first frame; `settled()` is false if no frame came in `paintFirstMs` AFTER `start()`. The first-paint clock is armed by `start()`, which
+ *  the caller makes once the attach has OPENED (workspaces-jd09): armed at construction it also counted the attach handshake, so a slow
+ *  handshake (a loaded host) spent the whole budget and a terminal that was about to paint was refused as "painted nothing". */
 class Paint {
   private chunks: Buffer[] = [];
   private first: NodeJS.Timeout | null = null;
   private quiet: NodeJS.Timeout | null = null;
   private max: NodeJS.Timeout | null = null;
   private seen = false;
+  private finished = false;
   private release!: (seen: boolean) => void;
-  private readonly done = new Promise<boolean>((resolve) => { this.release = resolve; });
+  private readonly done = new Promise<boolean>((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
 
-  constructor(private readonly timing: { paintSettleMs: number; paintMaxMs: number; paintFirstMs: number }) {
-    this.first = setTimeout(() => this.release(false), timing.paintFirstMs);
+  constructor(private readonly timing: { paintSettleMs: number; paintMaxMs: number; paintFirstMs: number }) {}
+
+  /** Starts the first-paint clock: no frame within `paintFirstMs` of now settles it as nothing painted. A frame that already came, or an
+   *  end that already settled it, leaves nothing to wait for. */
+  start(): void {
+    if (this.seen || this.finished || this.first) return;
+    this.first = setTimeout(() => this.release(false), this.timing.paintFirstMs);
   }
 
   add(bytes: Buffer): void {

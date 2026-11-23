@@ -363,6 +363,7 @@ export class HcViewer {
       if (isHcFailure(err)) return null;
       throw err;
     }
+    painted.start();
     try {
       if (!(await painted.settled())) return null;
       return { paint: painted.bytes(), cols: attachment.terminal.cols, rows: attachment.terminal.rows };
@@ -617,15 +618,20 @@ class Following implements HcLiveView {
  *  `settled()` is false if no frame came in `firstMs`. */
 class PaintCollector {
   private chunks: Buffer[] = [];
-  private first: NodeJS.Timeout | null;
+  private first: NodeJS.Timeout | null = null;
   private quiet: NodeJS.Timeout | null = null;
   private max: NodeJS.Timeout | null = null;
   private seen = false;
+  private finished = false;
   private release!: (seen: boolean) => void;
-  private readonly done = new Promise<boolean>((resolve) => { this.release = resolve; });
+  private readonly done = new Promise<boolean>((resolve) => { this.release = (seen) => { this.finished = true; resolve(seen); }; });
 
-  constructor(private readonly timing: { settleMs: number; maxMs: number; firstMs: number }) {
-    this.first = setTimeout(() => this.release(false), timing.firstMs);
+  constructor(private readonly timing: { settleMs: number; maxMs: number; firstMs: number }) {}
+
+  /** Starts the first-paint clock once the attach has OPENED (workspaces-jd09): armed at construction it also counted the handshake. */
+  start(): void {
+    if (this.seen || this.finished || this.first) return;
+    this.first = setTimeout(() => this.release(false), this.timing.firstMs);
   }
 
   add(bytes: Buffer): void {
