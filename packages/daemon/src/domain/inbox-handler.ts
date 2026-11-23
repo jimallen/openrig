@@ -3,6 +3,7 @@ import type { EventBus } from "./event-bus.js";
 import { QueueRepository } from "./queue-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
 import type { QitemId } from "./qitem-id.js";
+import type { PersistedEvent } from "./types.js";
 
 export const INBOX_STATES = ["pending", "absorbed", "denied"] as const;
 export type InboxState = (typeof INBOX_STATES)[number];
@@ -155,65 +156,73 @@ export class InboxHandler {
    * Receiver absorbs a pending inbox entry into their main queue.
    * Idempotent on inbox_id: if already absorbed, returns the existing
    * `absorbed_qitem_id` rather than creating a duplicate.
+   *
+   * One unit of work (workspaces-zppa). The read, the claim, the queue item and the absorbed mark are ONE synchronous transaction with no
+   * await inside it, so two absorbs of one inbox id cannot interleave: the second runs after the first committed and finds the entry
+   * absorbed. The claim is also a compare-and-set (`WHERE state = 'pending'`, exactly one row changed): a claim that finds the row no
+   * longer pending (another writer) is a named refusal, and the queue item created after the claim rolls back with it. The queue item
+   * goes through createWithinTransaction, so its subscribers and the inbox event are told only after the commit.
+   *
+   * Inbox-absorb suppresses the default queue create-time nudge: the inbox surface already had its own delivery (the original drop), so a
+   * second nudge on absorb is duplicative. The destination knows it absorbed. (nudge: false, so there is no post-commit nudge to run.)
    */
-  async absorb(inboxId: string, receiverSession: string, identityProvenance?: string | null): Promise<{ entry: InboxEntry; qitemId: QitemId }> {
-    const entry = this.getById(inboxId);
-    if (!entry) {
-      throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
-    }
-    if (entry.destinationSession !== receiverSession) {
-      throw new InboxHandlerError(
-        "absorb_destination_mismatch",
-        `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`
-      );
-    }
-    if (entry.state === "absorbed") {
-      return { entry, qitemId: entry.absorbedQitemId! };
-    }
-    if (entry.state === "denied") {
-      throw new InboxHandlerError(
-        "inbox_already_denied",
-        `inbox ${inboxId} was denied; cannot absorb`
-      );
-    }
+  absorb(inboxId: string, receiverSession: string, identityProvenance?: string | null): Promise<{ entry: InboxEntry; qitemId: QitemId }> {
+    // Callers await it, so it still answers with a promise (a refusal is a rejection); the work itself is synchronous and starts now.
+    return new Promise((resolve) => resolve(this.absorbNow(inboxId, receiverSession, identityProvenance)));
+  }
 
-    // Inbox-absorb suppresses the default queue create-time nudge: the inbox
-    // surface already had its own delivery (the original drop), so a second
-    // nudge on absorb is duplicative. The destination knows it absorbed.
-    const qitem = await this.queueRepo.create({
-      sourceSession: entry.senderSession,
-      destinationSession: entry.destinationSession,
-      body: entry.body,
-      tags: entry.tags ?? undefined,
-      priority: entry.urgency === "critical" ? "critical" : entry.urgency === "urgent" ? "urgent" : "routine",
-      nudge: false,
-      identityProvenance: identityProvenance ?? null, // P21 §4 era-stamp: transport-derived receiver action
-    });
-
-    const ts = new Date().toISOString();
-
-    const txn = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `UPDATE inbox_entries
-             SET state = 'absorbed', absorbed_at = ?, absorbed_qitem_id = ?
-           WHERE inbox_id = ?`
-        )
-        .run(ts, qitem.qitemId, inboxId);
-
-      return this.eventBus.persistWithinTransaction({
+  private absorbNow(inboxId: string, receiverSession: string, identityProvenance?: string | null): { entry: InboxEntry; qitemId: QitemId } {
+    const txn = this.db.transaction((): { entry: InboxEntry; qitemId: QitemId; events: PersistedEvent[] } => {
+      const entry = this.getById(inboxId);
+      if (!entry) {
+        throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);
+      }
+      if (entry.destinationSession !== receiverSession) {
+        throw new InboxHandlerError(
+          "absorb_destination_mismatch",
+          `inbox ${inboxId} is destined for ${entry.destinationSession}, not ${receiverSession}`
+        );
+      }
+      if (entry.state === "absorbed") {
+        return { entry, qitemId: entry.absorbedQitemId!, events: [] };
+      }
+      if (entry.state === "denied") {
+        throw new InboxHandlerError(
+          "inbox_already_denied",
+          `inbox ${inboxId} was denied; cannot absorb`
+        );
+      }
+      const ts = new Date().toISOString();
+      // The claim: only a still-pending row is taken, and exactly one row must change.
+      const claimed = this.db
+        .prepare(`UPDATE inbox_entries SET state = 'absorbed', absorbed_at = ? WHERE inbox_id = ? AND state = 'pending'`)
+        .run(ts, inboxId);
+      if (claimed.changes !== 1) {
+        throw new InboxHandlerError("inbox_absorb_lost", `inbox ${inboxId} was no longer pending when absorb claimed it; nothing was created`);
+      }
+      const created = this.queueRepo.createWithinTransaction({
+        sourceSession: entry.senderSession,
+        destinationSession: entry.destinationSession,
+        body: entry.body,
+        tags: entry.tags ?? undefined,
+        priority: entry.urgency === "critical" ? "critical" : entry.urgency === "urgent" ? "urgent" : "routine",
+        nudge: false,
+        identityProvenance: identityProvenance ?? null, // P21 §4 era-stamp: transport-derived receiver action
+      });
+      this.db.prepare(`UPDATE inbox_entries SET absorbed_qitem_id = ? WHERE inbox_id = ?`).run(created.qitemId, inboxId);
+      const absorbedEvent = this.eventBus.persistWithinTransaction({
         type: "inbox.absorbed",
         inboxId,
         destinationSession: entry.destinationSession,
         senderSession: entry.senderSession,
-        promotedQitemId: qitem.qitemId,
+        promotedQitemId: created.qitemId,
       });
+      return { entry, qitemId: created.qitemId, events: [created.persistedEvent, absorbedEvent] };
     });
 
-    const persistedEvent = txn();
-    this.eventBus.notifySubscribers(persistedEvent);
-
-    return { entry: this.getByIdOrThrow(inboxId), qitemId: qitem.qitemId };
+    const { entry, qitemId, events } = txn();
+    for (const event of events) this.eventBus.notifySubscribers(event);
+    return { entry: events.length === 0 ? entry : this.getByIdOrThrow(inboxId), qitemId };
   }
 
   deny(inboxId: string, receiverSession: string, reason: string): InboxEntry {
