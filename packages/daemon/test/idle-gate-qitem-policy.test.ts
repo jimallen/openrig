@@ -17,6 +17,7 @@ import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NOW = new Date("2026-07-03T12:00:00.000Z");
 const FRESH = "2026-07-03T11:59:00.000Z"; // 1 min ago — within 5 min freshness
@@ -53,7 +54,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     needsInput: ArbitratedSeatState["needsInput"] = { count: 0, reason: null },
   ): void {
     oracleState = {
-      seatNodeId: "node-oracle",
+      seatNodeId: mintNodeId("node-oracle"),
       activity,
       needsInput,
       // Hook-decided, as production records it; a stale (unknown) seat has no current answer.

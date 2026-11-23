@@ -8,6 +8,7 @@ import { sqliteConsentStateReader } from "../src/adapters/sqlite-seat-consent-re
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("a seat's history: the registry's read and the consent state's read are one set (workspaces-7mwx)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -47,7 +48,7 @@ describe("a seat's history: the registry's read and the consent state's read are
     expect(nodes.map((n) => n.sessions)).toContain(0);
     for (const seat of nodes) {
       const fromRegistry = setup.sessionRegistry.getSessionsForRig(mintRigId(seat.rigId)).filter((session) => session.nodeId === seat.nodeId);
-      const history = consent.read(seat.nodeId).history as Array<{ id: string }>;
+      const history = consent.read(mintNodeId(seat.nodeId)).history as Array<{ id: string }>;
       expect(history.length, `${seat.logicalId} count`).toBe(fromRegistry.length);
       expect(history.length, `${seat.logicalId} expected`).toBe(seat.sessions);
       expect(history.map((row) => row.id).sort(), `${seat.logicalId} ids`).toEqual(fromRegistry.map((session) => session.id).sort());
@@ -57,7 +58,7 @@ describe("a seat's history: the registry's read and the consent state's read are
   it("census: every session row belongs to exactly one seat's consent history, so neither read can miss or double one", () => {
     const nodes = populate();
     const consent = sqliteConsentStateReader(db);
-    const perSeat = nodes.map((seat) => (consent.read(seat.nodeId).history as unknown[]).length);
+    const perSeat = nodes.map((seat) => (consent.read(mintNodeId(seat.nodeId)).history as unknown[]).length);
     const total = (db.prepare("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n;
     expect(total).toBeGreaterThan(0);
     expect(perSeat.reduce((sum, n) => sum + n, 0)).toBe(total);
@@ -65,6 +66,6 @@ describe("a seat's history: the registry's read and the consent state's read are
 
   it("a seat that does not exist has an empty history and no registry rows", () => {
     populate();
-    expect(sqliteConsentStateReader(db).read("no-such-node").history).toEqual([]);
+    expect(sqliteConsentStateReader(db).read(mintNodeId("no-such-node")).history).toEqual([]);
   });
 });

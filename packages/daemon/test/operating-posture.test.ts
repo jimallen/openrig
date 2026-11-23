@@ -26,6 +26,7 @@ import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import { healthRoutes } from "../src/routes/health.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 
 const cleanup: Array<() => void> = [];
@@ -234,7 +235,7 @@ it("keeps ordinary context/continuity health and queue reminders effective under
   const t = await diagnosisSetup(), now = "2026-09-09T22:00:00.000Z";
   const source = t.observations[0]!.source;
   t.observations.push({ kind: "context-pressure", scope: { type: "seat", rigId: t.rig.id, seatId: "seat" }, episodeStartedAt: now, lastObservedAt: now,
-    sourceName: "fixture", continuity: "known", source: { ...source, evidence: [{ type: "context-usage", sourceOrder: 0, observedAt: now, nodeId: "seat", sessionId: "session", usedPercentage: 99, available: true, fresh: true }] } });
+    sourceName: "fixture", continuity: "known", source: { ...source, evidence: [{ type: "context-usage", sourceOrder: 0, observedAt: now, nodeId: mintNodeId("seat"), sessionId: "session", usedPercentage: 99, available: true, fresh: true }] } });
   const p = t.policy.read().policy; t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, detectors: [...p.diagnosis.detectors, "context.pressure"] } }, "operator");
   const operational = t.projection.records().find(r => r.category === "context")!;
   expect(operational).toMatchObject({ status: "active", severity: "critical", operatingPosture: { posture: "human-led" } });

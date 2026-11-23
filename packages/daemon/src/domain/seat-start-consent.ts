@@ -22,6 +22,7 @@ import { createHash } from "node:crypto";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
 import type { LogicalId } from "./logical-id.js";
+import type { NodeId } from "./node-id.js";
 
 export type SeatStartAction = "resume" | "start" | "fresh" | "continue";
 export const SEAT_START_ACTIONS: readonly SeatStartAction[] = ["resume", "start", "fresh", "continue"];
@@ -38,7 +39,7 @@ export function consentRevision(state: ConsentState): string {
   return createHash("sha256").update(JSON.stringify({ node: state.node, history: state.history, context: state.context })).digest("hex");
 }
 
-export interface ConsentStateReader { read(nodeId: string): ConsentState }
+export interface ConsentStateReader { read(nodeId: NodeId): ConsentState }
 
 // ---- observing the seat ------------------------------------------------------------------------------------------------------
 
@@ -120,7 +121,7 @@ export interface SeatStartPorts {
   effects: StartEffects;
 }
 /** The seat a request is about. `sessionName` is read when needed, not once: a launch can create the binding that names it. */
-export interface SeatStartSeat { nodeId: string; logicalId: LogicalId; runtime: string | null; rigName: string; sessionName(): string }
+export interface SeatStartSeat { nodeId: NodeId; logicalId: LogicalId; runtime: string | null; rigName: string; sessionName(): string }
 
 /** What the rules decided, and what the effects reported. No status, no body, no wording: the caller owns how each case is said. */
 export type SeatStartDecision =

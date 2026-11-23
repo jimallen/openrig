@@ -11,6 +11,7 @@ import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SeatIdentityVerdict } from "./types.js";
 import { SeatIdentityStore, SelfHostIdentityStore } from "./seat-identity-store.js";
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
+import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
 
 /** Default identity-reconcile cadence: 5s. Process identity changes rarely
@@ -98,7 +99,7 @@ export function classifyPaneRuntimeMatch(
 }
 
 interface RunningSeatRow {
-  node_id: string;
+  node_id: NodeId;
   runtime: string | null;
   session_name: string;
   tmux_pane: string | null;
@@ -117,7 +118,7 @@ export interface SeatIdentityReconcilerDeps {
   now?: () => Date;
   listProcesses?: NativeProcessLister;
   /** OF-235: true while the delivery guard's lifecycle lease holds this seat (`SeatDeliveryGuard.lifecycleHeld`). Absent: no seat is ever excused. */
-  lifecycleHeld?: (nodeId: string) => boolean;
+  lifecycleHeld?: (nodeId: NodeId) => boolean;
   /** OF-235: how many seats the guard's lifecycle leases hold right now (`SeatDeliveryGuard.lifecycleHeldCount`); it scales the ceiling. Absent: one. */
   lifecycleHeldCount?: () => number;
   /** OF-247 (a): the readiness window in force (`resolveReadinessTimeoutMs`), read at a poll that finds a lease holding a seat. Absent: DEFAULT_READINESS_TIMEOUT_MS. */
@@ -147,10 +148,10 @@ export class SeatIdentityReconciler {
   private reconciling = false;
   private generation = 0;
   /** OF-205 (b): the seats whose session read missing on the previous poll, with the session name read (a seat is lost only once two polls in a row say so). */
-  private readonly missingSeen = new Map<string, string>();
+  private readonly missingSeen = new Map<NodeId, string>();
   /** OF-235: per seat, the observation time (ms) of the first poll that found a lifecycle lease holding it; cleared by the first poll that does not. */
-  private readonly heldSince = new Map<string, number>();
-  private readonly lifecycleHeld: ((nodeId: string) => boolean) | undefined;
+  private readonly heldSince = new Map<NodeId, number>();
+  private readonly lifecycleHeld: ((nodeId: NodeId) => boolean) | undefined;
   private readonly lifecycleHeldCount: (() => number) | undefined;
   private readonly readinessTimeoutMs: (() => number) | undefined;
   private readonly excuseBaseMs: number;
@@ -188,7 +189,7 @@ export class SeatIdentityReconciler {
   /** OF-235: a supported operation (stop, `rig down`, restart, handover, restore, launch) holds the seat's lifecycle lease from before it ends the
    *  terminal until after the new one is bound, however long that takes, so a terminal missing under the lease is the operation's doing, not a crash.
    *  True while the lease holds the seat and has held it for less than the ceiling; the clock is the sweep's own observation time. */
-  private excusedByLifecycle(nodeId: string, observedMs: number): boolean {
+  private excusedByLifecycle(nodeId: NodeId, observedMs: number): boolean {
     if (!this.lifecycleHeld?.(nodeId)) { this.heldSince.delete(nodeId); return false; }
     const since = this.heldSince.get(nodeId) ?? observedMs;
     this.heldSince.set(nodeId, since);

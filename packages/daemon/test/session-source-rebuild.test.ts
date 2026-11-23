@@ -20,6 +20,7 @@ import type { RigSpec, SessionSourceRebuildSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // ============================================================================
 // Fixtures
@@ -321,9 +322,9 @@ describe("StartupOrchestrator rebuild integration", () => {
   function makeInput(s: { rigId: string; nodeId: string; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
     return {
       rigId: mintRigId(s.rigId),
-      nodeId: s.nodeId,
+      nodeId: mintNodeId(s.nodeId),
       sessionId: s.sessionId,
-      binding: { id: "b1", nodeId: s.nodeId, tmuxSession: "r01-writer", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: "r01-writer", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
       adapter: makeStubAdapter(),
       plan: emptyPlan(),
       resolvedStartupFiles: [],

@@ -16,6 +16,7 @@ import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delive
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
@@ -61,7 +62,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const sibling = seats.get("sibling")!;
       expect((await hc.probeSession(sibling.name)).state).toBe("present");
       for (const member of ["a", "c"]) expect((await hc.probeSession(seats.get(member)!.name)).state, member).toBe("absent");
-      expect(sessionRegistry.getBindingForNode(sibling.node.id)?.tmuxPane).toBe((await hc.listPanes(sibling.name))[0]!.id);
+      expect(sessionRegistry.getBindingForNode(mintNodeId(sibling.node.id))?.tmuxPane).toBe((await hc.listPanes(sibling.name))[0]!.id);
       expect(podRepo.createPod(rig.id, "crew", "Replacement"), "the removed namespace can be reused").toBeTruthy();
 
       // A conservative refusal control: a core that cannot be reached does not authorize removal. (tmux also had present,

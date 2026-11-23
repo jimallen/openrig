@@ -4,6 +4,7 @@
  * the pump never reads `nodes`, `rigs` or a guard table itself.
  */
 import { messageId, type LastHop, type MessageId, type SeatGate, type SeatMessageClass } from "./ports.js";
+import type { NodeId } from "../node-id.js";
 
 /** Which seats the pump may serve (design: migration note 6). A seat with no gate is left as it is, and shows on health. */
 export interface SeatMessagingPorts {
@@ -33,7 +34,7 @@ export interface SeatDirectory {
 
 /** The identity a typing guard captured when it held a message. */
 export interface HeldBinding {
-  readonly nodeId: string;
+  readonly nodeId: NodeId;
   readonly session: string;
   readonly occupant: string | null;
   readonly pane: string | null;

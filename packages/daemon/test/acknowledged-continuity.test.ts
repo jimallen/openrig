@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
@@ -127,7 +128,7 @@ describe('restore proof binding in the inventory batch', () => {
   it.each(['zero','missing','wrong-rig','wrong-node','superseded','wrong-from','missing-completion','wrong-snapshot','wrong-column'] as const)(
     'does not infer continuity from an unbound receipt: %s', kind => {
       const f=fixture('subset');
-      const id=receipt(f,kind==='wrong-rig'?mintRigId('other-rig'):f.rig.id,kind==='wrong-node'?'other-node':f.node.id);
+      const id=receipt(f,kind==='wrong-rig'?mintRigId('other-rig'):f.rig.id,kind==='wrong-node'?mintNodeId('other-node'):f.node.id);
       if (kind==='superseded') f.bus.emit({type:'restore.started',rigId:f.rig.id,snapshotId:'s2'});
       if (kind==='missing-completion') f.db.prepare("DELETE FROM events WHERE type='restore.completed'").run();
       if (kind==='wrong-snapshot') f.db.prepare("UPDATE events SET payload=json_set(payload,'$.snapshotId','other') WHERE type='restore.completed'").run();

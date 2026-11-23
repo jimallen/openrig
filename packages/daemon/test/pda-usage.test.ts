@@ -11,6 +11,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { PdaUsageEntriesStore, hasPdaUsageEntriesTable } from "../src/domain/pda-usage-store.js";
 import { computeCostView, PDA_COST_COVERAGE } from "../src/domain/usage-series.js";
 import { PDA_SEAT, PDA_NODE, PDA_OTHER_NODE, PDA_OTHER_SEAT, pdaFact, pdaPayload, pdaUsageApp } from "./helpers/pda-usage-route.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const d of dbs.splice(0)) d.close(); });
@@ -56,7 +57,7 @@ describe("migration 116: pda_usage_entries", () => {
 
 describe("PdaUsageEntriesStore", () => {
   const rec = (a: ReturnType<typeof app>, facts: ReturnType<typeof pdaFact>[], seat = PDA_SEAT) =>
-    new PdaUsageEntriesStore(a.db).record({ seatSession: seat, nodeId: PDA_NODE, generation: "gen-1", agent: "research", facts }, NOW);
+    new PdaUsageEntriesStore(a.db).record({ seatSession: seat, nodeId: mintNodeId(PDA_NODE), generation: "gen-1", agent: "research", facts }, NOW);
 
   it("stores each (conversation, entry) once; a replay stores nothing and counts a duplicate", () => {
     const a = app();

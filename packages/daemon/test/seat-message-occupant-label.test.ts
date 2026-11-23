@@ -17,6 +17,7 @@ import type { HeldMessages, SenderReturn, SenderReturnResult } from "../src/doma
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Deliver, labelled (Jim, decision 65): a message that reaches a different occupant than the one it was sent to carries
 // "[sent to the previous occupant of this seat]", whatever state it was in when the seat changed hands. Real proof at cbf6e1ca (Pi seat,
@@ -63,7 +64,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
   const held: HeldMessages = { status: () => "held" };
   const bodies = () => hop.calls.map((c) => c.body);
   /** A new occupant: another native session, so the tenure ledger mints the next generation (a fresh launch). */
-  const newOccupant = (native = "native-B") => registry.mintOccupantTenure(nodeId, "initial", native).generationUuid;
+  const newOccupant = (native = "native-B") => registry.mintOccupantTenure(mintNodeId(nodeId), "initial", native).generationUuid;
   const send = (id: string, body = `body of ${id}`) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r", body });
   const tick = async () => { await pump.tick(); };
 
@@ -73,7 +74,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     registry = new SessionRegistry(db);
     const rig = new RigRepository(db).createRig("r");
     nodeId = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
-    first = registry.mintOccupantTenure(nodeId, "initial", "native-A").generationUuid;
+    first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;
     store = new MessageStore(db);
     now = T0; gate = new StubGate(); hop = new StubHop(); returned = []; returnResult = { kind: "returned", qitemId: mintQitemId("qitem-back") };
     pump = new MessagePump({
@@ -97,7 +98,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "w1").occupant_generation).toBe(first);
     });
     it("by a message the typing guard holds", () => {
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "held" }, { nodeId, session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       expect(row(db, "h1").occupant_generation).toBe(first);
     });
     it("not when the seat has no occupant yet, or is not a seat here", () => {
@@ -185,7 +186,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "m1")).toMatchObject({ message_parts_done: 1, message_previous_occupant: first });
     });
     it("held by the typing guard, and the guard lifts on the successor", async () => {
-      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "body of h1" }, { nodeId, session: SEAT, occupant: first, pane: null });
+      new OutboxHandler(db).retain({ outboxId: "h1", senderSession: "lead@r", destinationSession: SEAT, body: "body of h1" }, { nodeId: mintNodeId(nodeId), session: SEAT, occupant: first, pane: null });
       const changed: HeldMessages = { status: () => "occupant_changed" };
       const heldPump = new MessagePump({ store, directory: new DbSeatDirectory(db), held: changed, senders, clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop } });
       newOccupant();
@@ -223,8 +224,8 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     it("a relaunch that resumes the conversation is the same agent: a new generation, no label (the launch path passes no native session id; see occupant-conversation.test.ts)", async () => {
       send("m1");
       await tick();
-      registry.registerSession(nodeId, SEAT, "initial", null, false, true);
-      expect(registry.currentOccupantTenure(nodeId)!.generationUuid).not.toBe(first);
+      registry.registerSession(mintNodeId(nodeId), SEAT, "initial", null, false, true);
+      expect(registry.currentOccupantTenure(mintNodeId(nodeId))!.generationUuid).not.toBe(first);
       now += 2 * MIN;
       await tick();
       expect(bodies()).toEqual(["body of m1", "body of m1"]);

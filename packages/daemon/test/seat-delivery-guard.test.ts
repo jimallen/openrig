@@ -31,14 +31,15 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function fixture() {
   const db = new Database(":memory:");
   db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a'),('b');");
   db.exec(outboxEntriesSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
   const targets: Record<string, GuardTarget> = {
-    a: { nodeId: "a", session: "a", occupant: "g1", pane: "%1" },
-    b: { nodeId: "b", session: "b", occupant: "g2", pane: "%2" },
+    a: { nodeId: mintNodeId("a"), session: "a", occupant: "g1", pane: "%1" },
+    b: { nodeId: mintNodeId("b"), session: "b", occupant: "g2", pane: "%2" },
   };
   return { db, targets, guard: new SeatDeliveryGuard(db, name => Object.values(targets).find(t => t.nodeId === name || t.session === name || t.pane === name) ?? null), outbox: new OutboxHandler(db) };
 }
@@ -52,23 +53,23 @@ describe("delivery pause and durable custody", () => {
       await guard.input("a", async () => { writes.push("submit"); }); writes.push("lifecycle complete");
     });
     await pasted.ready;
-    const pending = await guard.set("a", true, "actor", "protect draft", 1);
+    const pending = await guard.set(mintNodeId("a"), true, "actor", "protect draft", 1);
     expect(pending).toMatchObject({ desired: true, effective: false, pending: true });
     finish.release(); await running; await new Promise(r => setTimeout(r, 0));
     expect(writes).toEqual(["paste", "submit", "lifecycle complete"]);
-    expect(guard.preference("a")).toMatchObject({ effective: true, pending: false });
+    expect(guard.preference(mintNodeId("a"))).toMatchObject({ effective: true, pending: false });
     await expect(guard.input("a", async () => { writes.push("bad"); })).rejects.toMatchObject({ code: "typing_guard_enabled" });
     db.close();
   });
   it("service-level strict pause permits only explicit human input and sibling", async () => {
-    const { db, guard } = fixture(); await guard.set("a", true, "actor", "draft"); const writes: string[] = [];
+    const { db, guard } = fixture(); await guard.set(mintNodeId("a"), true, "actor", "draft"); const writes: string[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       await expect(guard.input("a", async () => { writes.push("automated"); })).rejects.toMatchObject({ code: "typing_guard_enabled" });
     }
     await guard.humanInput("a", () => guard.input("a", async () => { writes.push("human"); }));
     await guard.input("b", async () => { writes.push("sibling"); });
     expect(writes).toEqual(["human", "sibling"]);
-    await guard.set("a", false, "actor", "resume new delivery");
+    await guard.set(mintNodeId("a"), false, "actor", "resume new delivery");
     await guard.input("a", async () => { writes.push("off"); }); expect(writes.at(-1)).toBe("off"); db.close();
   });
   it("refuses stale occupants, unknown identity and escaped lease writes", async () => {
@@ -80,7 +81,7 @@ describe("delivery pause and durable custody", () => {
     await expect(guard.input("unknown", async () => {})).rejects.toMatchObject({ code: "guard_target_unknown" });
     const go=signal(); let detached!: Promise<void>;
     await guard.operation("a", async () => { detached = go.ready.then(() => guard.input("a", async () => {})); });
-    await guard.set("a", true, "actor", "pause");go.release();
+    await guard.set(mintNodeId("a"), true, "actor", "pause");go.release();
     await expect(detached).rejects.toMatchObject({ code: "typing_guard_enabled" }); db.close();
   });
   it("retains one ID; detects mismatch; retirement frees quota without deleting evidence", () => {
@@ -90,7 +91,7 @@ describe("delivery pause and durable custody", () => {
     expect(() => outbox.retain({ ...input, body: "different" }, targets.a!)).toThrow("different content");
     expect(outbox.markDelivered("id").deliveryState).toBe("retained");
     expect(outbox.retire("id", "person", "read outside pane")).toMatchObject({ deliveryState: "retired", deliveredAt: null, body: "draft-safe", retiredBy: "person" });
-    expect(outbox.heldForNode("a").total).toBe(0);
+    expect(outbox.heldForNode(mintNodeId("a")).total).toBe(0);
     expect(outbox.listPending("id")).toEqual([]); db.close();
   });
   it("rolls back rejected staging but retains committed overflow members with original bodies", () => {
@@ -100,7 +101,7 @@ describe("delivery pause and durable custody", () => {
     expect(() => db.transaction(() => { outbox.retain(next,targets.a!); })()).toThrow("quota");
     expect(outbox.getById("next")).toBeNull();
     for(const id of ["committed1","committed2"]) { outbox.record({...next,outboxId:id,body:id});outbox.claimForDelivery(id);outbox.retain({...next,outboxId:id,body:id},targets.a!,true); }
-    expect(outbox.heldForNode("a",100).total).toBe(102);expect(outbox.heldForNode("a",100).truncated).toBe(true);
+    expect(outbox.heldForNode(mintNodeId("a"),100).total).toBe(102);expect(outbox.heldForNode(mintNodeId("a"),100).truncated).toBe(true);
     expect(outbox.getById("committed2")!.body).toBe("committed2");
     outbox.retire("h0","person","ack");outbox.retire("h1","person","ack");outbox.retire("h2","person","ack");
     expect(outbox.retain(next,targets.a!).deliveryState).toBe("retained");db.close();
@@ -108,7 +109,7 @@ describe("delivery pause and durable custody", () => {
   it("guard DB failure cannot fall through to input; crash activation honors desired", async () => {
     const { db, guard } = fixture(); let writes=0;
     db.prepare("INSERT INTO seat_delivery_guards VALUES ('a',1,0,'actor','crash','now')").run();
-    guard.recoverActivation();expect(guard.preference("a")).toMatchObject({desired:true,effective:true});
+    guard.recoverActivation();expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
     db.exec("DROP TABLE seat_delivery_guards");await expect(guard.input("a", async () => {writes++;})).rejects.toThrow();
     expect(writes).toBe(0);db.close();
   });
@@ -133,7 +134,7 @@ function transportFixture() {
 
 describe("real adapter/transport guard boundaries with no external effects", () => {
   it("retains raw/force/verify/danger sends without even capturing or writing; submit-only refuses", async () => {
-    const f = transportFixture(); await f.guard.set("a", true, "person", "draft");
+    const f = transportFixture(); await f.guard.set(mintNodeId("a"), true, "person", "draft");
     for (const options of [{}, {force:true}, {verify:true}, {dangerouslyInteract:true,reason:"explicit"}, {waitForIdleMs:10}]) {
       const result = await f.transport.send("a", "message", options);
       expect(result).toMatchObject({ok:true,outcome:"retained",sent:false,verified:false});
@@ -141,23 +142,23 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     }
     expect(await f.transport.send("a", "", {submitOnly:true,expectedStagedText:"message"})).toMatchObject({ok:false,reason:"typing_guard_enabled",sent:false});
     expect(f.commands).toEqual([]);expect(f.files).toEqual([]);expect(f.tmux.listPanes).not.toHaveBeenCalled();
-    expect(f.outbox.heldForNode("a").total).toBe(5);f.db.close();
+    expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(5);f.db.close();
   });
   it("one retained ID stays not-delivered after disable/retirement, and preserves committed coalesced IDs", async () => {
-    const f = transportFixture();await f.guard.set("a",true,"person","draft");
+    const f = transportFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
     const opts={deliveryId:"exact",actorSession:"sender"};
     await f.transport.send("a","body",opts);await f.transport.send("a","body",opts);
-    expect(f.outbox.heldForNode("a").total).toBe(1);
+    expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(1);
     expect(await f.transport.send("a","changed",opts)).toMatchObject({ok:false,reason:"delivery_identity_conflict"});
     for (const id of ["wake1","wake2"]) { f.outbox.record({outboxId:id,senderSession:"sender",destinationSession:"a",body:`original ${id}`});f.outbox.claimForDelivery(id); }
     expect(await f.transport.send("a","combined",{committedOutboxIds:["wake1","wake2"]})).toMatchObject({outcome:"retained",outboxIds:["wake1","wake2"]});
     expect(f.outbox.getById("wake2")!.body).toBe("original wake2");
-    await f.guard.set("a",false,"person","new sends only");f.outbox.retire("exact","person","acknowledge");
+    await f.guard.set(mintNodeId("a"),false,"person","new sends only");f.outbox.retire("exact","person","acknowledge");
     expect(await f.transport.send("a","body",opts)).toMatchObject({outcome:"retained",sent:false});
     expect(f.commands).toEqual([]);expect(f.db.prepare("SELECT count(*) AS n FROM outbox_entries").get()).toEqual({n:3});f.db.close();
   });
   it("automatic low-level keys/text/shell and lifecycle creation refuse, human broker path and sibling write", async () => {
-    const f=transportFixture();await f.guard.set("a",true,"person","draft");
+    const f=transportFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
     expect(await f.tmux.sendText("a","automatic")).toMatchObject({ok:false,code:"typing_guard_enabled"});
     expect(await f.tmux.sendKeys("%1",["Enter"])).toMatchObject({ok:false,code:"typing_guard_enabled"});
     expect(await f.tmux.sendShellCommand("a","command")).toMatchObject({ok:false,code:"typing_guard_enabled"});
@@ -178,17 +179,17 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   });
   it("whole multi-node lifecycle keeps activation pending through rebind and final submit", async () => {
     const f=transportFixture();const started=signal(),finish=signal();
-    const work=f.guard.lifecycle(["b","a"],async()=>{
+    const work=f.guard.lifecycle([mintNodeId("b"),mintNodeId("a")],async()=>{
       started.release();await finish.ready;
-      f.targets.a={...f.targets.a!,occupant:"new",pane:"%3"};f.guard.rebindLifecycle("a");
-      await f.guard.lifecycle(["a"],async()=>{expect(await f.tmux.sendKeys("a",["Enter"])).toEqual({ok:true});});
+      f.targets.a={...f.targets.a!,occupant:"new",pane:"%3"};f.guard.rebindLifecycle(mintNodeId("a"));
+      await f.guard.lifecycle([mintNodeId("a")],async()=>{expect(await f.tmux.sendKeys("a",["Enter"])).toEqual({ok:true});});
     });
-    await started.ready;expect(await f.guard.set("a",true,"person","draft",1)).toMatchObject({pending:true,effective:false});
+    await started.ready;expect(await f.guard.set(mintNodeId("a"),true,"person","draft",1)).toMatchObject({pending:true,effective:false});
     finish.release();await work;await new Promise(r=>setTimeout(r,0));
-    expect(f.guard.preference("a").effective).toBe(true);expect(f.commands).toHaveLength(1);expect(f.commands[0]).toContain("%3");f.db.close();
+    expect(f.guard.preference(mintNodeId("a")).effective).toBe(true);expect(f.commands).toHaveLength(1);expect(f.commands[0]).toContain("%3");f.db.close();
   });
   it("private probe exemption requires fresh allocation, never an existing managed or recycled pane", async () => {
-    const f=transportFixture();await f.guard.set("a",true,"person","draft");
+    const f=transportFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
     expect(await f.tmux.createProbeSession("a")).toMatchObject({ok:false,code:"guard_target_managed"});
     expect(f.commands).toEqual([]);
     vi.mocked(f.tmux.listPanes).mockResolvedValue([{id:"%probe"} as never]);
@@ -227,13 +228,13 @@ describe("real queue transaction and retained delivery",()=>{
   async function createWithFullHeldQuota() {
     const f=queueFixture();
     try {
-      await f.guard.set("a",true,"person","draft");
+      await f.guard.set(mintNodeId("a"),true,"person","draft");
       for(let i=0;i<100;i++) f.outbox.retain({outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
       const row=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"keep this task"});
       expect(f.repo.getById(row.qitemId)!.body).toBe("keep this task");
       expect(row.lastNudgeResult).toMatch(/^failed:.*quota/i);
       expect(f.db.prepare("SELECT count(*) n FROM queue_items").get()).toEqual({n:1});
-      expect(f.outbox.heldForNode("a").total).toBe(100);
+      expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(100);
       expect(f.outbox.getById(`wake-intent-${row.qitemId}`)).toBeNull();
       expect(f.writes).toEqual([]);
       return row;
@@ -248,7 +249,7 @@ describe("real queue transaction and retained delivery",()=>{
   });
   it("precommit quota refusal rolls back closure, successor, transitions and events",async()=>{
     const f=queueFixture();const source=await f.repo.create({sourceSession:"sender@test",destinationSession:"relay@test",body:"work",nudge:false});
-    await f.guard.set("a",true,"person","draft");
+    await f.guard.set(mintNodeId("a"),true,"person","draft");
     for(let i=0;i<100;i++) f.outbox.retain({outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
     const before=JSON.stringify(f.db.prepare("SELECT * FROM queue_transitions").all());
     const events=JSON.stringify(f.db.prepare("SELECT * FROM events").all());
@@ -261,15 +262,15 @@ describe("real queue transaction and retained delivery",()=>{
   });
   it("handoff retains one audited intent without duplicate transport record or delivered label",async()=>{
     const f=queueFixture();const source=await f.repo.create({sourceSession:"sender@test",destinationSession:"relay@test",body:"work",nudge:false});
-    await f.guard.set("a",true,"person","draft");
+    await f.guard.set(mintNodeId("a"),true,"person","draft");
     const {created,closed}=await f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"});
     expect(closed.state).toBe("handed-off");expect(created.state).toBe("pending");
     await vi.waitFor(()=>expect(f.repo.getById(created.qitemId)!.lastNudgeResult).toBe("retained:typing_guard"));
-    const held=f.outbox.heldForNode("a");expect(held.total).toBe(1);
+    const held=f.outbox.heldForNode(mintNodeId("a"));expect(held.total).toBe(1);
     expect(held.items[0]).toMatchObject({outboxId:`wake-intent-${created.qitemId}`,auditPointer:created.qitemId,deliveryState:"retained",deliveredAt:null,guardBinding:{nodeId:"a",occupant:"g1",pane:"%1"}});
     expect(held.items[0]!.body).toContain(created.qitemId);
     await f.repo.deliverWakeForSuccessor(created.qitemId,"worker@test",true,"relay@test");
-    await f.guard.set("a",false,"person","new sends");
+    await f.guard.set(mintNodeId("a"),false,"person","new sends");
     expect(await f.repo.drainPendingWakeIntents()).toEqual({delivered:0,indeterminate:0,failed:0,retained:0});
     f.outbox.retire(held.items[0]!.outboxId,"person","read");
     expect(f.repo.getById(created.qitemId)!.state).toBe("pending");expect(f.writes).toEqual([]);f.db.close();
@@ -278,11 +279,11 @@ describe("real queue transaction and retained delivery",()=>{
     const f=queueFixture();const source=await f.repo.create({sourceSession:"sender@test",destinationSession:"relay@test",body:"work",nudge:false});
     for(let i=0;i<100;i++) f.outbox.retain({outboxId:`full${i}`,senderSession:"sender@test",destinationSession:"worker@test",body:"held"},f.guard.target("a"));
     let activation:Promise<unknown>|undefined;
-    const off=f.bus.subscribe(event=>{if(event.type==="queue.handed_off") activation=f.guard.set("a",true,"person","postcommit");});
+    const off=f.bus.subscribe(event=>{if(event.type==="queue.handed_off") activation=f.guard.set(mintNodeId("a"),true,"person","postcommit");});
     const {created,closed}=await f.repo.handoff({qitemId:source.qitemId,fromSession:"relay@test",toSession:"worker@test"});
     await activation;off();expect(closed.state).toBe("handed-off");
     await vi.waitFor(()=>expect(f.repo.getById(created.qitemId)!.lastNudgeResult).toBe("retained:typing_guard"));
-    expect(f.outbox.heldForNode("a").total).toBe(101);expect(f.outbox.getById(`wake-intent-${created.qitemId}`)!.body).toContain(created.qitemId);
+    expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(101);expect(f.outbox.getById(`wake-intent-${created.qitemId}`)!.body).toContain(created.qitemId);
     expect(f.writes).toEqual([]);f.db.close();
   });
   it("pending coalesced members retain individual frozen bodies and refuse a changed occupant",async()=>{
@@ -293,9 +294,9 @@ describe("real queue transaction and retained delivery",()=>{
       f.db.prepare("UPDATE outbox_entries SET tags=? WHERE outbox_id=?").run(JSON.stringify(["queue:return:common"]),ids[i]);
     }
     const bodies=ids.map(id=>f.outbox.getById(id)!.body);
-    await f.guard.set("a",true,"person","pause");await f.repo.drainPendingWakeIntents();
+    await f.guard.set(mintNodeId("a"),true,"person","pause");await f.repo.drainPendingWakeIntents();
     for(let i=0;i<2;i++) expect(f.outbox.getById(ids[i]!)!).toMatchObject({body:bodies[i],deliveryState:"retained",deliveredAt:null});
-    expect(f.outbox.heldForNode("a").total).toBe(2);expect(f.writes).toEqual([]);
+    expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(2);expect(f.writes).toEqual([]);
     const item=await f.repo.create({sourceSession:"sender@test",destinationSession:"sibling@test",body:"old generation",nudge:false});
     f.repo.stageWakeIntent(item.qitemId,"sender@test","sibling@test",null,true);
     f.db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('gb2','b',2,'new','fresh')").run();
@@ -361,34 +362,34 @@ describe("supported route effects and lifecycle preflight",()=>{
     expect(f.writes).toEqual([]);expect(f.db.prepare("SELECT count(*) n FROM seat_delivery_guard_changes").get()).toEqual({n:2});f.db.close();
   });
   it("broadcast and concurrent senders retain protected targets while sibling normal send remains active",async()=>{
-    const f=httpFixture();await f.guard.set("a",true,"person","draft");
+    const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
     const r=await f.post("/api/transport/broadcast",{sessions:["worker@test","sibling@test"],text:"broadcast",force:true});
     expect(r.status).toBe(200);expect(await r.json()).toMatchObject({total:2,sent:1,retained:1,failed:0});
     expect(f.writes.some(x=>x.includes("%2"))).toBe(true);expect(f.writes.some(x=>x.includes("%1"))).toBe(false);
     await Promise.all(["first","second"].map(actor=>f.transport.send("worker@test",actor,{actorSession:actor,deliveryId:actor})));
-    expect(f.outbox.heldForNode("a").total).toBe(3);f.db.close();
+    expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(3);f.db.close();
   });
   it("remove refuses before fallback queue mutation and any terminal effect",async()=>{
     const f=queueFixture();const work=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"owned",nudge:false});
     const lifecycle=new RigLifecycleService({db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
-    await f.guard.set("a",true,"person","draft");
+    await f.guard.set(mintNodeId("a"),true,"person","draft");
     await expect(lifecycle.removeNode(mintRigId("rig"),"a",{fallbackDestination:"sibling@test"})).rejects.toMatchObject({code:"typing_guard_enabled"});
     expect(f.repo.getById(work.qitemId)!.destinationSession).toBe("worker@test");
     expect(f.rigRepo.getRig(mintRigId("rig"))!.nodes).toHaveLength(2);expect(f.writes).toEqual([]);f.db.close();
   });
   it("reopens persisted preference/retention and reconciles attempted wakes without replay",async()=>{
-    const f=queueFixture();await f.guard.set("a",true,"person","draft");await f.transport.send("worker@test","held",{deliveryId:"survivor"});
+    const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");await f.transport.send("worker@test","held",{deliveryId:"survivor"});
     f.outbox.record({outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"});f.outbox.claimForDelivery("wake-intent-crash");
     const db=new Database(f.db.serialize());f.db.close();
     const guard=new SeatDeliveryGuard(db,name=>resolveGuardTarget(db,name));guard.recoverActivation();
-    const outbox=new OutboxHandler(db);expect(guard.preference("a")).toMatchObject({desired:true,effective:true});
+    const outbox=new OutboxHandler(db);expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
     outbox.reconcileAbandonedSending("wake-intent-");expect(outbox.getById("wake-intent-crash")!.deliveryState).toBe("indeterminate");
     expect(outbox.getById("survivor")!).toMatchObject({deliveryState:"retained",body:"held"});expect(outbox.listPending("")).toEqual([]);db.close();
   });
 });
 
 it("automatic reminder records retained custody and no delivered fire or input",async()=>{
-  const f=queueFixture();await f.guard.set("a",true,"person","draft");
+  const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
   const jobs=new WatchdogJobsRepository(f.db), history=new WatchdogHistoryLog(f.db);
   const job=jobs.register({policy:"periodic-reminder",targetSession:"worker@test",specYaml:"target:\n  session: worker@test\nmessage: reminder\n",intervalSeconds:60,registeredBySession:"sender@test"});
   const attempts:string[]=[];
@@ -402,12 +403,12 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const result=await engine.evaluate(job);
   expect(result.delivery?.status).toBe("retained");expect(result.history).toMatchObject({outcome:"skipped",skipReason:"typing_guard_retained",deliveryStatus:"retained"});
   expect(result.history!.evaluationNotes).toMatchObject({retainedNotDelivered:true});
-  expect(attempts).toEqual(["retained"]);expect(f.outbox.heldForNode("a").items[0]!.auditPointer).toBe(job.jobId);
+  expect(attempts).toEqual(["retained"]);expect(f.outbox.heldForNode(mintNodeId("a")).items[0]!.auditPointer).toBe(job.jobId);
   expect(f.writes).toEqual([]);f.db.close();
 });
 
  it("whole lifecycle refuses launch, teardown, stop, clean and delete before effects with typed HTTP refusal",async()=>{
-  const f=httpFixture();await f.guard.set("a",true,"person","draft");
+  const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
   const snapshot={db:f.db,capture:vi.fn()} as never;
   const launcher=new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:f.tmux});
   const teardown=new RigTeardownOrchestrator({db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
@@ -428,14 +429,14 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const launcher=new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:f.tmux});
   const launched=await launcher.launchNode(mintRigId("rig"),mintLogicalId("fresh"));expect(launched.ok).toBe(true);
   expect(f.guard.target("c")).toMatchObject({pane:"%3",session:"r00-test-fresh"});
-  await f.guard.set("c",true,"person","draft");const count=f.writes.length;
+  await f.guard.set(mintNodeId("c"),true,"person","draft");const count=f.writes.length;
   expect(await f.tmux.sendText("r00-test-fresh","no")).toMatchObject({ok:false,code:"typing_guard_enabled"});expect(f.writes).toHaveLength(count);f.db.close();
  });
  it("guarded session termination binds the immutable session ID, never recycled name",async()=>{
   const {db,guard}=fixture();const commands:string[]=[];
   const tmux=new TmuxAdapter(async command=>{commands.push(command);return command.includes("display-message")?"$123\n":"";});tmux.deliveryGuard=guard;
   vi.spyOn(tmux,"listPanes").mockResolvedValue([{id:"%1"} as never]);
-  expect(await guard.lifecycle(["a"],()=>tmux.killSession("a"))).toEqual({ok:true});
+  expect(await guard.lifecycle([mintNodeId("a")],()=>tmux.killSession("a"))).toEqual({ok:true});
   expect(commands.at(-1)).toBe("tmux kill-session -t '$123'");db.close();
  });
 
@@ -458,7 +459,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
  });
 
  it("broker explicit human text survives while its automatic redraw and compaction refuse",async()=>{
-  const f=queueFixture();await f.guard.set("a",true,"person","draft");
+  const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
   const broker=new TerminalSessionBroker("worker@test",f.tmux);
   await broker.input({type:"text",text:"human draft"});
   expect(f.writes.filter(command=>command.includes("paste-buffer"))).toHaveLength(1);
@@ -475,19 +476,19 @@ it("automatic reminder records retained custody and no delivered fire or input",
   expect(f.writes).toHaveLength(count);f.db.close();
  });
  it("model notice channels label retained custody and reuse producer identity without delivery claim",async()=>{
-  const f=queueFixture();await f.guard.set("a",true,"person","draft");const recorded:any[]=[];
-  const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:"b",sessionName:"sibling@test",rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
+  const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");const recorded:any[]=[];
+  const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:mintNodeId("b"),sessionName:"sibling@test",rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
    readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{},
    sendToSession:async(target,message,id)=>{
     const result=await f.transport.send(target,f.outbox.getById(id!)?.body??message,{deliveryId:id,actorSession:"model-monitor@system",auditPointer:id});return {ok:result.ok,outcome:result.outcome};
    }});
   await monitor.checkOnce();expect(recorded).toHaveLength(1);expect(recorded[0].channels[0]).toMatchObject({status:"retained",target:"worker@test"});
-  await monitor.checkOnce();expect(f.outbox.heldForNode("a").total).toBe(1);expect(f.writes).toEqual([]);f.db.close();
+  await monitor.checkOnce();expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(1);expect(f.writes).toEqual([]);f.db.close();
  });
 
  it("two wake drainers preserve one original intent without duplicate retained ownership",async()=>{
   const f=queueFixture();const item=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"work",nudge:false});
   f.repo.stageWakeIntent(item.qitemId,"sender@test","worker@test",null,true);const id=`wake-intent-${item.qitemId}`;const body=f.outbox.getById(id)!.body;
-  await f.guard.set("a",true,"person","draft");await Promise.all([f.repo.drainPendingWakeIntents(),f.repo.drainPendingWakeIntents()]);
-  expect(f.outbox.heldForNode("a").items.map(entry=>entry.outboxId)).toEqual([id]);expect(f.outbox.getById(id)).toMatchObject({body,deliveryState:"retained",deliveredAt:null});expect(f.writes).toEqual([]);f.db.close();
+  await f.guard.set(mintNodeId("a"),true,"person","draft");await Promise.all([f.repo.drainPendingWakeIntents(),f.repo.drainPendingWakeIntents()]);
+  expect(f.outbox.heldForNode(mintNodeId("a")).items.map(entry=>entry.outboxId)).toEqual([id]);expect(f.outbox.getById(id)).toMatchObject({body,deliveryState:"retained",deliveredAt:null});expect(f.writes).toEqual([]);f.db.close();
  });

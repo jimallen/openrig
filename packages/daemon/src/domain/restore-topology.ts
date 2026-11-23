@@ -1,11 +1,12 @@
 import type { RestoreExcludedNode, SnapshotData } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
+import type { NodeId } from "./node-id.js";
 
 export interface SnapshotRestoreTopology {
   intendedNodes: SnapshotData["nodes"];
-  intendedRoster: Array<{ nodeId: string; logicalId: LogicalId }>;
+  intendedRoster: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
   excludedNodes: RestoreExcludedNode[];
-  invalidRosterIds: string[];
+  invalidRosterIds: NodeId[];
 }
 
 /** Resolve immutable attempt membership from the snapshot itself. Legacy

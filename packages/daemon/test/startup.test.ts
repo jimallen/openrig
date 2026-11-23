@@ -24,6 +24,7 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { DEFAULT_SYSTEM_WORLD_MANIFEST } from "../src/domain/system-world.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
@@ -554,7 +555,7 @@ describe("createDaemon startup composition", () => {
       const adapter = result.deps.runtimeAdapters?.codex;
       expect(adapter).toBeDefined();
       await adapter!.deliverStartup([], {
-        id: "gap7-binding", nodeId: "gap7-node", tmuxSession: "gap7-session",
+        id: "gap7-binding", nodeId: mintNodeId("gap7-node"), tmuxSession: "gap7-session",
         tmuxWindow: null, tmuxPane: null,
         updatedAt: "", cwd: workspace,
       });
@@ -591,7 +592,7 @@ describe("createDaemon startup composition", () => {
         tmuxExec: async () => "",
       });
       await result.deps.runtimeAdapters!.codex!.deliverStartup([], {
-        id: "of183-binding", nodeId: "of183-node", tmuxSession: "of183-session",
+        id: "of183-binding", nodeId: mintNodeId("of183-node"), tmuxSession: "of183-session",
         tmuxWindow: null, tmuxPane: null,
         updatedAt: "", cwd: workspace,
       });

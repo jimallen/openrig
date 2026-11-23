@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { activityRoutes } from "../src/routes/activity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type { EventBus } from "../src/domain/event-bus.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OPR.0.5.5.19 AM-R18 — the push substrate: the oracle EMITS arbitrated state changes
 // onto the event bus. Change-notification only — the payload carries identity + seq,
@@ -20,7 +21,7 @@ function makeSvc(emit: ReturnType<typeof vi.fn>, clock: { now: number }) {
     now: () => new Date(clock.now),
     eventBus: { emit } as unknown as EventBus,
   });
-  svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, {
+  svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   });
@@ -33,7 +34,7 @@ describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
     const clock = { now: 7_000_000 };
     const svc = makeSvc(emit, clock);
     svc.reportEvidence({
-      seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
+      seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
       seq: 1, observedAt: new Date(clock.now).toISOString(), activity: "working",
     });
     const calls = emit.mock.calls.map((c) => c[0] as { type: string; seatNodeId?: string; seq?: number });
@@ -47,9 +48,9 @@ describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
     const emit = vi.fn();
     const clock = { now: 7_000_000 };
     const svc = makeSvc(emit, clock);
-    svc.reportEvidence({ seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date(clock.now).toISOString(), activity: "working" });
+    svc.reportEvidence({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date(clock.now).toISOString(), activity: "working" });
     emit.mockClear();
-    svc.reportEvidence({ seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 2, observedAt: new Date(clock.now).toISOString(), activity: "working" });
+    svc.reportEvidence({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 2, observedAt: new Date(clock.now).toISOString(), activity: "working" });
     expect(emit.mock.calls.filter((c) => (c[0] as { type: string }).type === "seat.activity_changed")).toHaveLength(0);
   });
 
@@ -57,9 +58,9 @@ describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
     const emit = vi.fn();
     const clock = { now: 7_000_000 };
     const svc = makeSvc(emit, clock);
-    svc.reportEvidence({ seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date(clock.now).toISOString(), activity: "working" });
+    svc.reportEvidence({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks", seq: 1, observedAt: new Date(clock.now).toISOString(), activity: "working" });
     emit.mockClear();
-    svc.declareOccupantSwap(SEAT, "gen-next");
+    svc.declareOccupantSwap(mintNodeId(SEAT), "gen-next");
     expect(emit.mock.calls.some((c) => (c[0] as { type: string }).type === "seat.activity_changed")).toBe(true);
   });
 });

@@ -52,6 +52,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -210,13 +211,13 @@ describe("RestoreOrchestrator", () => {
       { sourceLogical: "orchestrator", targetLogical: "worker-b", kind: "delegates_to" },
     ];
     for (const e of edges) {
-      rigRepo.addEdge(rig.id, nodeMap[e.sourceLogical]!, nodeMap[e.targetLogical]!, e.kind);
+      rigRepo.addEdge(rig.id, mintNodeId(nodeMap[e.sourceLogical]!), mintNodeId(nodeMap[e.targetLogical]!), e.kind);
     }
 
     // Add session with resume metadata if requested
     if (opts?.resumeType) {
       for (const n of nodes) {
-        const sess = sessionRegistry.registerSession(nodeMap[n.logicalId]!, `r99-${n.logicalId}`);
+        const sess = sessionRegistry.registerSession(mintNodeId(nodeMap[n.logicalId]!), `r99-${n.logicalId}`);
         db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
           .run(opts.resumeType, opts.resumeToken && opts.tokenPerSeat ? seatToken(opts.resumeToken, n.logicalId) : opts.resumeToken ?? null,
             opts.restorePolicy ?? "resume_if_possible", sess.id);
@@ -228,11 +229,11 @@ describe("RestoreOrchestrator", () => {
     }
 
     if (opts?.withBinding) {
-      sessionRegistry.updateBinding(nodeMap[opts.withBinding]!, { tmuxSession: `r99-${opts.withBinding}` });
+      sessionRegistry.updateBinding(mintNodeId(nodeMap[opts.withBinding]!), { tmuxSession: `r99-${opts.withBinding}` });
     }
 
     if (opts?.withCheckpoint) {
-      checkpointStore.createCheckpoint(nodeMap[opts.withCheckpoint]!, {
+      checkpointStore.createCheckpoint(mintNodeId(nodeMap[opts.withCheckpoint]!), {
         summary: "Was working on feature X",
         keyArtifacts: ["src/feature.ts"],
       });
@@ -2887,7 +2888,7 @@ describe("RestoreOrchestrator", () => {
     function guardedTmux(heldAtKill: boolean[], nodeId: () => string) {
       const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const tmux = Object.assign(mockTmux(), { deliveryGuard: guard });
-      vi.mocked(tmux.killSession).mockImplementation(async () => { heldAtKill.push(guard.lifecycleHeld(nodeId())); return { ok: true as const }; });
+      vi.mocked(tmux.killSession).mockImplementation(async () => { heldAtKill.push(guard.lifecycleHeld(mintNodeId(nodeId()))); return { ok: true as const }; });
       return { guard, tmux };
     }
     const failedResume = () => mockClaudeResume({ ok: false, code: "resume_failed", message: "err" } as never);
@@ -5726,11 +5727,11 @@ describe("RestoreOrchestrator", () => {
   describe("OPR.0.3.4.6 honest-restore-status rollup guard", () => {
     it("attention_required + awaiting-decision + mixed -> partially_restored, never failed", () => {
       const nodes = [
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "resumed" as const },
-        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "fresh-primed" as const },
-        { nodeId: "n3", logicalId: mintLogicalId("c"), status: "awaiting-decision" as const },
-        { nodeId: "n4", logicalId: mintLogicalId("d"), status: "attention_required" as const },
-        { nodeId: "n5", logicalId: mintLogicalId("e"), status: "failed" as const },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "resumed" as const },
+        { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b"), status: "fresh-primed" as const },
+        { nodeId: mintNodeId("n3"), logicalId: mintLogicalId("c"), status: "awaiting-decision" as const },
+        { nodeId: mintNodeId("n4"), logicalId: mintLogicalId("d"), status: "attention_required" as const },
+        { nodeId: mintNodeId("n5"), logicalId: mintLogicalId("e"), status: "failed" as const },
       ];
       const result = rollupRestoreRigResult(nodes);
       expect(result).toBe("partially_restored");
@@ -5739,7 +5740,7 @@ describe("RestoreOrchestrator", () => {
 
     it("attention_required alone -> partially_restored (NEVER collapsed to failed)", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "attention_required" },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "attention_required" },
       ]);
       expect(result).toBe("partially_restored");
       expect(result).not.toBe("failed");
@@ -5747,7 +5748,7 @@ describe("RestoreOrchestrator", () => {
 
     it("awaiting-decision alone -> partially_restored (NEVER collapsed to failed)", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "awaiting-decision" },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "awaiting-decision" },
       ]);
       expect(result).toBe("partially_restored");
       expect(result).not.toBe("failed");
@@ -5755,34 +5756,34 @@ describe("RestoreOrchestrator", () => {
 
     it("OF-196: requested fresh-primed seats are clean; an unrequested one, or a requested one with guidance gaps, is partial", () => {
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
-        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "fresh-primed", requestedFresh: true },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
+        { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b"), status: "fresh-primed", requestedFresh: true },
       ])).toBe("fully_restored");
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
-        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "fresh-primed" },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
+        { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b"), status: "fresh-primed" },
       ])).toBe("partially_restored");
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true, guidanceGaps: ["g"] },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true, guidanceGaps: ["g"] },
       ])).toBe("partially_restored");
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
-        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "awaiting-decision" },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
+        { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b"), status: "awaiting-decision" },
       ])).toBe("partially_restored");
     });
 
     it("all-failed -> failed (reserved for genuine all-failure only)", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "failed" },
-        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "failed" },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "failed" },
+        { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b"), status: "failed" },
       ]);
       expect(result).toBe("failed");
     });
 
     it("all-resumed -> fully_restored", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "resumed" },
-        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "resumed" },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a"), status: "resumed" },
+        { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b"), status: "resumed" },
       ]);
       expect(result).toBe("fully_restored");
     });
@@ -5931,7 +5932,7 @@ describe("RestoreOrchestrator", () => {
       expect(names).toContain("pinned-legacy@old-rig"); // the pinned target
       expect(names).not.toContain("r99-worker-a");       // never the re-derived name
       // Drift-amplifier fixed: launcher writes the PINNED name back to the binding.
-      expect(sessionRegistry.getBindingForNode(nodeId)?.tmuxSession).toBe("pinned-legacy@old-rig");
+      expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))?.tmuxSession).toBe("pinned-legacy@old-rig");
     });
 
     it("pod-aware node: restore targets the durably-bound name, not the re-derived canonical name", async () => {
@@ -5961,7 +5962,7 @@ describe("RestoreOrchestrator", () => {
 
     it("OF-138: only the seat's NEWEST row decides: an older stopped row does not hide a lost binding behind a row that was not stopped", async () => {
       const { snapId, nodeId } = seedSeat({ logicalId: "worker-a", boundName: null });
-      const older = sessionRegistry.registerSession(nodeId, "older@r99");
+      const older = sessionRegistry.registerSession(mintNodeId(nodeId), "older@r99");
       sessionRegistry.markIntentionallyStopped(older.id);
       // "Older" means registered earlier: the newest row is the one with the highest id.
       db.prepare("UPDATE sessions SET id = '00000000000000000000000000', created_at = '2001-01-01 00:00:00' WHERE id = ?").run(older.id);

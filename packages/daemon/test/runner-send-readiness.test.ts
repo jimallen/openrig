@@ -18,6 +18,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-pda@my-rig";
 // The review's frame F1, verbatim from its probe: a runner pane whose last reply ends in a question. The
@@ -283,7 +284,7 @@ describe("pda L0: runner send readiness at the SessionTransport seam", () => {
     expect([...built.runtimes]).toEqual(["pda"]);
     expect(await built.ask({ sessionName: "x@r", nodeId: null, runtime: "codex" })).toBeNull();
     expect(calls).toHaveLength(0);
-    expect(await built.ask({ sessionName: SEAT, nodeId: "n1", runtime: "pda" })).toMatchObject({ state: "idle" });
+    expect(await built.ask({ sessionName: SEAT, nodeId: mintNodeId("n1"), runtime: "pda" })).toMatchObject({ state: "idle" });
     expect(calls).toEqual([{ sessionName: SEAT, nodeId: "n1" }]);
   });
 });

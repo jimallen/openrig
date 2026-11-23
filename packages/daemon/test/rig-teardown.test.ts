@@ -18,6 +18,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -113,12 +114,12 @@ describe("RigTeardownOrchestrator", () => {
   // T2: Bindings cleared
   it("bindings cleared after teardown", async () => {
     const { rigId, nodeId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const td = buildTeardown();
 
     await td.teardown(mintRigId(rigId));
 
-    expect(sessionRegistry.getBindingForNode(nodeId)).toBeNull();
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
   });
 
   // T3: Sessions marked exited
@@ -135,7 +136,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it.each([true, false])("keeps the existing teardown result when additional intent bookkeeping throws (live=%s)", async live => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     if (!live) sessionRegistry.markDetached(sessionId);
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: live ? "present" : "absent" }));
@@ -149,7 +150,7 @@ describe("RigTeardownOrchestrator", () => {
         rigId, sessionsKilled: live ? 1 : 0, snapshotId: live ? "snap-1" : null,
         deleted: false, deleteBlocked: false, alreadyStopped: !live, errors: [],
       });
-      expect(sessionRegistry.getBindingForNode(nodeId) === null).toBe(live);
+      expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId)) === null).toBe(live);
       expect(tmux.killSession).toHaveBeenCalledTimes(live ? 1 : 0);
     } finally {
       fault.mockRestore();
@@ -174,11 +175,11 @@ describe("RigTeardownOrchestrator", () => {
 
   it("records stop intent only for a confirmed successful teardown", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     await buildTeardown().teardown(mintRigId(rigId));
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "exited", intentionally_stopped: 1 });
-    expect(sessionRegistry.getBindingForNode(nodeId)).toBeNull();
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
     // Repeating down must not turn a deliberate stop into an ordinary exit.
     await buildTeardown().teardown(mintRigId(rigId));
     expect(db.prepare("SELECT intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
@@ -200,23 +201,23 @@ describe("RigTeardownOrchestrator", () => {
 
   it("records down after reconciliation leaves a detached session's original binding", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev", tmuxPane: "%1" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev", tmuxPane: "%1" });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
     const { Reconciler } = await import("../src/domain/reconciler.js");
     await new Reconciler({ db, sessionRegistry, eventBus, tmuxAdapter: tmux }).reconcile(mintRigId(rigId));
-    expect(sessionRegistry.getBindingForNode(nodeId)).not.toBeNull();
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).not.toBeNull();
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "exited", intentionally_stopped: 1 });
-    expect(sessionRegistry.getBindingForNode(nodeId)).toBeNull();
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
     expect(tmux.killSession).not.toHaveBeenCalled();
   });
 
   it("records explicit down of a detached seat bound to an hc terminal once its absence is confirmed, and clears the binding", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
     forceSessionStatus(sessionRegistry, sessionId, "detached");
-    sessionRegistry.updateBinding(nodeId, { attachmentType: "hc", tmuxSession: "r01-dev", terminalAddress: "t7" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: "r01-dev", terminalAddress: "t7" });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (_name: string) => ({ state: "absent" as const }));
 
@@ -225,13 +226,13 @@ describe("RigTeardownOrchestrator", () => {
     expect(tmux.probeSession).toHaveBeenCalledWith("r01-dev");
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "exited", intentionally_stopped: 1 });
-    expect(sessionRegistry.getBindingForNode(nodeId)).toBeNull();
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
   });
 
   it("leaves a detached seat bound to an external CLI alone: no probe, no stop intent", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
     forceSessionStatus(sessionRegistry, sessionId, "detached");
-    sessionRegistry.updateBinding(nodeId, { attachmentType: "external_cli", tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType: "external_cli", tmuxSession: "r01-dev" });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (_name: string) => ({ state: "absent" as const }));
 
@@ -261,11 +262,11 @@ describe("RigTeardownOrchestrator", () => {
     forceSessionStatus(sessionRegistry, sessionId, "detached");
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
-      sessionRegistry.updateBinding(nodeId, { tmuxSession: "new-owner", tmuxPane: "%new" });
+      sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "new-owner", tmuxPane: "%new" });
       return { state: "absent" };
     });
     await buildTeardown(tmux).teardown(mintRigId(rigId));
-    expect(sessionRegistry.getBindingForNode(nodeId)).toMatchObject({ tmuxSession: "new-owner", tmuxPane: "%new" });
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toMatchObject({ tmuxSession: "new-owner", tmuxPane: "%new" });
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "detached", intentionally_stopped: 0 });
     vi.mocked(tmux.probeSession).mockClear();
@@ -279,7 +280,7 @@ describe("RigTeardownOrchestrator", () => {
     db.prepare("UPDATE sessions SET created_at = '2000-01-01' WHERE id = ?").run(sessionId);
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
-      const newer = sessionRegistry.registerSession(nodeId, "r01-new");
+      const newer = sessionRegistry.registerSession(mintNodeId(nodeId), "r01-new");
       forceSessionStatus(sessionRegistry, newer.id, "running");
       return { state: "absent" };
     });
@@ -345,7 +346,7 @@ describe("RigTeardownOrchestrator", () => {
     const missingTokenSession = sessionRegistry.registerSession(missingTokenNode.id, "new-seat@test-rig");
     forceSessionStatus(sessionRegistry, missingTokenSession.id, "running");
     const checkpointStore = new CheckpointStore(db);
-    checkpointStore.createCheckpoint(nodeId, { summary: "latest work", nextStep: "finish review" });
+    checkpointStore.createCheckpoint(mintNodeId(nodeId), { summary: "latest work", nextStep: "finish review" });
     const snapshotRepo = new SnapshotRepository(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const tmux = mockTmux();
@@ -472,7 +473,7 @@ describe("RigTeardownOrchestrator", () => {
     expect(db.prepare("SELECT intentionally_stopped FROM sessions WHERE id = ?").get(sessionId)).toEqual({ intentionally_stopped: 1 });
     expect(db.prepare("SELECT intentionally_stopped FROM sessions WHERE id = ?").get(survivingSession.id)).toEqual({ intentionally_stopped: 0 });
     expect(fs.readFileSync(guidance, "utf-8")).toBe(content);
-    expect(sessionRegistry.getBindingForNode(nodeId)).toBeNull();
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
 
     // A later successful shutdown releases the file for ordinary cleanup.
     tmux.killSession = vi.fn(async (): Promise<TmuxResult> => ({ ok: true }));
@@ -537,7 +538,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("deletes a failed launch whose recorded session is absent without asking the guard to kill it", async () => {
     const { rigId, nodeId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const tmux = mockTmux({ ok: false, code: "guard_target_unknown", message: "ambiguous target" });
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
 
@@ -551,7 +552,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("deletes an archived duplicate without killing the live rig's same-name session", async () => {
     const stale = seedRig();
-    sessionRegistry.updateBinding(stale.nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(stale.nodeId), { tmuxSession: "r01-dev" });
     rigRepo.archiveRig(mintRigId(stale.rigId));
     const liveRig = rigRepo.createRig("test-rig");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev"));
@@ -589,7 +590,7 @@ describe("RigTeardownOrchestrator", () => {
 
   it("retains the binding when the tmux server is unreachable", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" }));
 
@@ -598,13 +599,13 @@ describe("RigTeardownOrchestrator", () => {
     expect(result).toMatchObject({ deleted: false, deleteBlocked: true, sessionsKilled: 0 });
     expect(tmux.killSession).not.toHaveBeenCalled();
     expect(rigRepo.getRig(mintRigId(rigId))).not.toBeNull();
-    expect(sessionRegistry.getBindingForNode(nodeId)?.tmuxSession).toBe("r01-dev");
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))?.tmuxSession).toBe("r01-dev");
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((session) => session.id === sessionId)?.status).toBe("running");
   });
 
   it("retains the binding if the tmux server vanishes between probe and kill", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const tmux = mockTmux({ ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default" });
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "present" }));
 
@@ -612,7 +613,7 @@ describe("RigTeardownOrchestrator", () => {
 
     expect(result).toMatchObject({ deleted: false, deleteBlocked: true, sessionsKilled: 0 });
     expect(rigRepo.getRig(mintRigId(rigId))).not.toBeNull();
-    expect(sessionRegistry.getBindingForNode(nodeId)?.tmuxSession).toBe("r01-dev");
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))?.tmuxSession).toBe("r01-dev");
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((session) => session.id === sessionId)?.status).toBe("running");
   });
 
@@ -781,7 +782,7 @@ describe("RigTeardownOrchestrator", () => {
   // T14: Per-node cleanup is atomic (status + binding together)
   it("per-node cleanup updates status and clears binding atomically", async () => {
     const { rigId, nodeId, sessionId } = seedRig();
-    sessionRegistry.updateBinding(nodeId, { tmuxSession: "r01-dev" });
+    sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const td = buildTeardown();
 
     await td.teardown(mintRigId(rigId));
@@ -789,7 +790,7 @@ describe("RigTeardownOrchestrator", () => {
     // Both should be updated (transaction succeeded)
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(rigId));
     expect(sessions.find((s) => s.id === sessionId)?.status).toBe("exited");
-    expect(sessionRegistry.getBindingForNode(nodeId)).toBeNull();
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
   });
 
   // T15: --delete event sabotage -> rig not deleted

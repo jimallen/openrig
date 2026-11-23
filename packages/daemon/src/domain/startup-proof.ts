@@ -4,6 +4,7 @@ import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { NodeOriented } from "./types.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 // OPR.0.4.3.06 — startup proof (challenge-verified orientation).
 //
@@ -90,7 +91,7 @@ function buildPromptBlock(challengeId: string, expectedAnswer: string): string {
  */
 export function issueStartupChallenge(
   eventBus: EventBus,
-  input: { rigId: RigId; nodeId: string; contractSource: string },
+  input: { rigId: RigId; nodeId: NodeId; contractSource: string },
 ): IssuedChallenge {
   const challengeId = randomBytes(16).toString("hex");
   const contractHash = computeContractHash(input.contractSource);
@@ -109,14 +110,14 @@ export function issueStartupChallenge(
 
 export interface StartupProofInput {
   sessionName?: string | null;
-  nodeId?: string | null;
+  nodeId?: NodeId | null;
   runtime?: string | null;
   challengeId?: string | null;
   answer?: string | null;
 }
 
 export type StartupProofResult =
-  | { ok: true; nodeId: string; rigId: RigId; challengeId: string }
+  | { ok: true; nodeId: NodeId; rigId: RigId; challengeId: string }
   | { ok: false; code: ProofRejectReason; error: string };
 
 interface ChallengeRow {
@@ -260,7 +261,7 @@ function orientedFromRows(rows: OrientedEventRow[]): NodeOriented {
   return "missing";
 }
 
-export function deriveOriented(db: Database.Database, nodeId: string): NodeOriented {
+export function deriveOriented(db: Database.Database, nodeId: NodeId): NodeOriented {
   const rows = db.prepare(
     "SELECT type, payload, seq FROM events WHERE node_id = ? AND type IN ('node.startup_challenged','node.startup_proof_skipped','node.startup_proof_verified','node.startup_proof_rejected') ORDER BY seq DESC"
   ).all(nodeId) as OrientedEventRow[];
@@ -280,7 +281,7 @@ export function deriveOriented(db: Database.Database, nodeId: string): NodeOrien
 export function buildOrientedMap(db: Database.Database): Map<string, NodeOriented> {
   const rows = db.prepare(
     "SELECT node_id, type, payload, seq FROM events WHERE type IN ('node.startup_challenged','node.startup_proof_skipped','node.startup_proof_verified','node.startup_proof_rejected') ORDER BY node_id, seq DESC"
-  ).all() as Array<{ node_id: string; type: string; payload: string; seq: number }>;
+  ).all() as Array<{ node_id: NodeId; type: string; payload: string; seq: number }>;
   const byNode = new Map<string, OrientedEventRow[]>();
   for (const r of rows) {
     let list = byNode.get(r.node_id);

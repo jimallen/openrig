@@ -23,6 +23,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-daemon.ts");
@@ -220,7 +221,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
   const hold = (f: Fixture, id: string, sender: string, messageClass?: "lifecycle") => {
     const h = createDb(f.db);
     try {
-      new OutboxHandler(h).retain({ outboxId: id, senderSession: sender, destinationSession: f.seat, body: `held ${id}`, messageClass }, { nodeId: f.nodeId, session: f.seat, occupant: "the-old-occupant", pane: null });
+      new OutboxHandler(h).retain({ outboxId: id, senderSession: sender, destinationSession: f.seat, body: `held ${id}`, messageClass }, { nodeId: mintNodeId(f.nodeId), session: f.seat, occupant: "the-old-occupant", pane: null });
     } finally { h.close(); }
   };
 

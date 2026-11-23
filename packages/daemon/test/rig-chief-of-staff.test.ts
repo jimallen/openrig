@@ -9,6 +9,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { agentRefSegment, rigChiefOfStaff } from "../src/domain/rig-chief-of-staff.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("rigChiefOfStaff", () => {
   let db: Database.Database;
@@ -27,7 +28,7 @@ describe("rigChiefOfStaff", () => {
       nodes.set(id, node.id);
       if (session !== false) sessions.registerSession(node.id, `${id.replace(".", "-")}@${name}`);
     }
-    for (const [from, to] of edges) rigs.addEdge(r.id, nodes.get(from)!, nodes.get(to)!, "delegates_to");
+    for (const [from, to] of edges) rigs.addEdge(r.id, mintNodeId(nodes.get(from)!), mintNodeId(nodes.get(to)!), "delegates_to");
     return r;
   }
 

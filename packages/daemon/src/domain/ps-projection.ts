@@ -13,6 +13,7 @@ import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js";
 import type { RigId } from "./rig-id.js";
 import { LIVE_SESSION_STATUSES, INACTIVE_SESSION_STATUSES } from "./session-status.js";
+import type { NodeId } from "./node-id.js";
 
 /** The rungs that can answer the needs-input signal (the ones `arbitrate` consults,
  *  chrome > self-report while live > hooks; workspaces-bode). Sampling carries no needs-input evidence. */
@@ -297,7 +298,7 @@ export class PsProjectionService {
         (SELECT s.created_at FROM sessions s WHERE s.node_id = n.id ORDER BY s.id DESC LIMIT 1) as created_at
       FROM nodes n JOIN rigs r ON r.id = n.rig_id
       ${where}
-    `).all() as Array<{ node_id: string; created_at: string | null }>;
+    `).all() as Array<{ node_id: NodeId; created_at: string | null }>;
     const sessionCreatedAt = new Map(sessionTimes.map((row) => [row.node_id, row.created_at]));
 
     return rows.map((r) => {

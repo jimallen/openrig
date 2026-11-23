@@ -29,6 +29,7 @@ import type {
 } from "./provider-service.js";
 import type { ClaudeHomeLogin, FourBlockReadModel, PrecheckResult, ProviderKind, ProviderSignal } from "./provider-types.js";
 import type { RigId } from "../rig-id.js";
+import type { NodeId } from "../node-id.js";
 
 export interface ProviderServiceImplDeps {
   db: Database.Database;
@@ -132,7 +133,7 @@ export class ProviderServiceImpl implements ProviderService {
   }
 
   /** A node's own Claude config home (migration 129), or null; a database without the column has none. */
-  private seatClaudeHome(nodeId: string): string | null {
+  private seatClaudeHome(nodeId: NodeId): string | null {
     if (this.hasClaudeHomeColumn === undefined) {
       this.hasClaudeHomeColumn = this.deps.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
     }

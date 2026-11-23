@@ -68,6 +68,7 @@ import {
 import { readStoredJsonStrings } from "./stored-json.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import type { NodeId } from "./node-id.js";
 
 export const WAKE_RETRY_INTERVAL_KEY = "queue.wake_retry_interval_seconds";
 export const DEFAULT_WAKE_RETRY_INTERVAL_SECONDS = 300;
@@ -1020,7 +1021,7 @@ export function classifyPromptAfterRefusal(
  *  answers "clear" from the same evidence, as does the oracle's clear; anything else stays "unknown". */
 export function makePromptStateReader(deps: {
   db: Database.Database;
-  getSeatState?: (nodeId: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "needsInputEvidence"> | null | undefined;
+  getSeatState?: (nodeId: NodeId) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "needsInputEvidence"> | null | undefined;
   getLatestHook?: (sessionName: string) => AgentActivity | null | undefined;
 }): (destination: string, refusedAt: string) => "blocked" | "clear" | "unknown" {
   return (destination, refusedAt) => {

@@ -24,6 +24,7 @@ import { isUnreadableSnapshot, type SnapshotRepository } from "../domain/snapsho
 import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import type { RigId } from "../domain/rig-id.js";
+import type { NodeId } from "../domain/node-id.js";
 
 function getDeps(c: { get(key: never): unknown }): {
   rigRepo: RigRepository;
@@ -40,14 +41,14 @@ export const restoreCheckRoutes = new Hono();
 function getNodeIdMap(db: Database.Database, rigId: RigId): Map<string, string> {
   const rows = db.prepare(
     "SELECT id, logical_id FROM nodes WHERE rig_id = ?"
-  ).all(rigId) as Array<{ id: string; logical_id: LogicalId }>;
+  ).all(rigId) as Array<{ id: NodeId; logical_id: LogicalId }>;
   return new Map(rows.map((row) => [row.logical_id, row.id]));
 }
 
 function parseStartupContextJsonField<T>(
   raw: string,
   fieldName: string,
-  nodeId: string,
+  nodeId: NodeId,
 ): { ok: true; value: T } | { ok: false; evidence: string } {
   try {
     const parsed = JSON.parse(raw) as T;
@@ -60,7 +61,7 @@ function parseStartupContextJsonField<T>(
   }
 }
 
-function getStartupContext(db: Database.Database, nodeId: string): StartupContextProbeResult {
+function getStartupContext(db: Database.Database, nodeId: NodeId): StartupContextProbeResult {
   try {
     const row = db.prepare(
       "SELECT projection_entries_json, resolved_files_json, startup_actions_json, runtime FROM node_startup_context WHERE node_id = ?"
@@ -235,7 +236,7 @@ export function createRestoreCheckService(
         nodeId: nodeIdByLogicalId.get(entry.logicalId) ?? null,
       })) as NodeInventoryEntry[];
     },
-    getStartupContext: (nodeId: string) => {
+    getStartupContext: (nodeId: NodeId) => {
       return getStartupContext(rigRepo.db, nodeId);
     },
     // OF-32: a seat started fresh re-reads this recorded spec; the advice and the restore prediction say so.

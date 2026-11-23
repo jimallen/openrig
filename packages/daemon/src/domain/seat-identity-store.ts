@@ -1,9 +1,10 @@
 import type Database from "better-sqlite3";
 import type { SeatIdentityVerdict } from "./types.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 interface VerdictRow {
-  node_id: string;
+  node_id: NodeId;
   verdict: string;
   evidence_source: string | null;
   reason: string | null;
@@ -118,7 +119,7 @@ export class SeatIdentityStore {
   }
 
   /** Read a single node's verdict, or null. Defensive. */
-  getForNode(nodeId: string): SeatIdentityVerdict | null {
+  getForNode(nodeId: NodeId): SeatIdentityVerdict | null {
     try {
       const row = this.db.prepare(
         "SELECT * FROM seat_identity_verdicts WHERE node_id = ?",
@@ -134,7 +135,7 @@ export class SeatIdentityStore {
     try {
       const existing = this.db.prepare(
         "SELECT node_id FROM seat_identity_verdicts",
-      ).all() as Array<{ node_id: string }>;
+      ).all() as Array<{ node_id: NodeId }>;
       const live = new Set(liveNodeIds);
       const del = this.db.prepare("DELETE FROM seat_identity_verdicts WHERE node_id = ?");
       for (const r of existing) {

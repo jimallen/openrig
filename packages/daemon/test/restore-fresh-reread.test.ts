@@ -34,6 +34,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -528,7 +529,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     if (how === "shape") db.prepare("UPDATE node_startup_context SET projection_entries_json = ? WHERE node_id = ?").run(JSON.stringify([{ category: "memory" }]), nodeId);
     else db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run("{not json", nodeId);
   };
-  const storedReads = (nodeId: string) => { const r = readStoredStartupContext(db, nodeId, "."); return r.ok ? "ok" : r.refusal.code; };
+  const storedReads = (nodeId: string) => { const r = readStoredStartupContext(db, mintNodeId(nodeId), "."); return r.ok ? "ok" : r.refusal.code; };
   const launchWithoutFresh = (rigId: string) => restore.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.impl"), { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) } } as never);
 
   // N-C2, review of f55023a1: the advice depends on what the refusal knows. Restated here independently of the source.

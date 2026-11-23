@@ -9,10 +9,11 @@ import { parseClaudePermissionModes } from "./permission-drift.js";
 import { validateNativePermissionSelection } from "./native-permission-selection.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
+import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
 
 export interface ClaudeLaunchTarget {
-  nodeId: string;
+  nodeId: NodeId;
   cwd?: string;
   session?: string;
   pane?: string | null;
@@ -21,7 +22,7 @@ export interface ClaudeLaunchTarget {
 }
 
 interface TargetSnapshot {
-  nodeId: string; runtime: string; cwd: string | null; bindingId: string | null;
+  nodeId: NodeId; runtime: string; cwd: string | null; bindingId: string | null;
   session: string | null; pane: string | null; generation: string | null;
   /** The seat's own Claude config home (nodes.claude_config_dir); null = the daemon's own selection. */
   claudeConfigDir: string | null;
@@ -39,7 +40,7 @@ export class ClaudeManagedLaunch {
     /** The seat PATH head (SeatLaunchEnvironment.pathHead): prepended to the bound PATH, never searched for claude. */
     private readonly pathHead: () => readonly string[]) {}
 
-  private target(nodeId: string): TargetSnapshot {
+  private target(nodeId: NodeId): TargetSnapshot {
     // claude_config_dir arrived in migration 129; without it every seat reads as on the daemon's own home.
     const home = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined
       ? "n.claude_config_dir" : "NULL";
@@ -55,12 +56,12 @@ export class ClaudeManagedLaunch {
   }
 
   /** Bootstrap shares prepare's stored-node cwd when the binding omits it. */
-  boundCwd(nodeId: string): string {
+  boundCwd(nodeId: NodeId): string {
     return this.target(nodeId).cwd!;
   }
 
   /** The seat's own Claude config home, or null when it runs on the daemon's own selection (or the node is unknown). */
-  seatConfigDir(nodeId: string): string | null {
+  seatConfigDir(nodeId: NodeId): string | null {
     if (this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() === undefined) return null;
     const row = this.db.prepare("SELECT claude_config_dir AS dir FROM nodes WHERE id = ?").get(nodeId) as { dir: string | null } | undefined;
     return row?.dir ?? null;

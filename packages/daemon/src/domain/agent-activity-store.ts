@@ -6,13 +6,14 @@ import type { AgentActivity, PersistedEvent } from "./types.js";
 import { describeModelErrorLoop } from "./seat-model-error-loop.js";
 import { PDA_RUNTIME, isPdaHeldCode } from "./runner-vocabulary.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export const AGENT_ACTIVITY_FRESHNESS_MS = 5 * 60 * 1000;
 
 export interface HookActivityInput {
   runtime: string | null;
   sessionName?: string | null;
-  nodeId?: string | null;
+  nodeId?: NodeId | null;
   hookEvent: string;
   subtype?: string | null;
   /** OF-278 / workspaces-o9o.56: on an AskUserQuestion end, the digest of the questions it ended (seat-question-policy questionKeyOf);
@@ -51,23 +52,23 @@ interface AgentActivityStoreDeps {
    *  generation gate — legacy clock-only freshness — so the existing callers are unchanged until the
    *  producer wiring injects the real resolver. Resolution is SYNCHRONOUS (a better-sqlite3 read),
    *  which is why the gate lives inline in the sync read path with no signature churn to 9 callers. */
-  resolveOccupantGeneration?: (nodeId: string) => string | null;
+  resolveOccupantGeneration?: (nodeId: NodeId) => string | null;
   /** Confirm that a carried generation is registered for this node. A side-effect-free reservation
    * that never committed must remain unresolvable, not become positive mismatch evidence. */
-  isRegisteredOccupantGeneration?: (nodeId: string, generation: string) => boolean;
+  isRegisteredOccupantGeneration?: (nodeId: NodeId, generation: string) => boolean;
   /** OF-278: the messages waiting for a seat, for the inventory (best effort: a failure reads as none). */
   heldMessages?: (sessionName: string, now: Date) => import("./seat-messaging/held-messages.js").HeldMessages | null;
   /** OF-286: the model-error flag a Pi or OMP seat's runner publishes (its sidecar), or null. Best effort: a failure reads as no flag. */
   modelErrorLoop?: (sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null;
   /** OF-278: told of every activity this store records, after it is emitted (the seat's open questions settle from it). Never throws into ingest. */
-  onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: string; sessionName: string }) => void;
+  onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: string }) => void;
 }
 
 interface SessionLookupRow {
   /** The session row this lookup landed on, from the SAME node as `node_id`. */
   session_id: string;
   rig_id: RigId;
-  node_id: string;
+  node_id: NodeId;
   session_name: string;
   runtime: string | null;
 }
@@ -82,11 +83,11 @@ export class AgentActivityStore {
   private readonly now: () => Date;
   /** The window within which a stored hook counts as recent (read-only for diagnostics). */
   readonly freshnessMs: number;
-  private readonly resolveOccupantGeneration?: (nodeId: string) => string | null;
-  private readonly isRegisteredOccupantGeneration?: (nodeId: string, generation: string) => boolean;
+  private readonly resolveOccupantGeneration?: (nodeId: NodeId) => string | null;
+  private readonly isRegisteredOccupantGeneration?: (nodeId: NodeId, generation: string) => boolean;
   private readonly heldMessages?: (sessionName: string, now: Date) => import("./seat-messaging/held-messages.js").HeldMessages | null;
   private readonly modelErrorLoop?: (sessionName: string, runtime: string | null) => import("./seat-model-error-loop.js").PublishedModelErrorLoop | null;
-  private readonly onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: string; sessionName: string }) => void;
+  private readonly onActivityRecorded?: (activity: AgentActivity, session: { rigId: RigId; nodeId: NodeId; sessionName: string }) => void;
 
   constructor(deps: AgentActivityStoreDeps) {
     this.db = deps.db;
@@ -209,7 +210,7 @@ export class AgentActivityStore {
    *  is evidence of nothing about the occupant now at the seat. So a row counts only when it is tagged with the live occupant generation; a row
    *  tagged with another generation, or with none, is dropped. When the live occupant cannot be told (no resolver, or it answers null) nothing
    *  counts: the caller then has no idle spell and raises no alert. */
-  recentRecorded(nodeId: string): AgentActivity[] {
+  recentRecorded(nodeId: NodeId): AgentActivity[] {
     const rows = this.db.prepare(
       `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
     ).all(nodeId) as EventPayloadRow[];
@@ -224,13 +225,13 @@ export class AgentActivityStore {
     return own;
   }
 
-  getLatestRecorded(nodeId: string): AgentActivity | null {
+  getLatestRecorded(nodeId: NodeId): AgentActivity | null {
     return this._pickLatest(nodeId)?.activity ?? null;
   }
 
   /** The latest activity of a node: pickLatestByOrdering over its newest ACTIVITY_SCAN_ROWS rows, with the question calls of its current turn
    *  read from the same rows (workspaces-o9o.4 F3: the question's own start can sit far back; workspaces-o9o.57: so can the prompt itself). */
-  private _pickLatest(nodeId: string): ReturnType<typeof parseActivityPayload> | null {
+  private _pickLatest(nodeId: NodeId): ReturnType<typeof parseActivityPayload> | null {
     const rows = this.db.prepare(
       `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
     ).all(nodeId) as EventPayloadRow[];
@@ -243,7 +244,7 @@ export class AgentActivityStore {
    *  gone on past the dialog (no tool other than AskUserQuestion has started, by its own eventAt, since). Null otherwise. Used to tell a question's own delayed Notification from another
    *  tool's permission prompt (workspaces-o9o.57). */
   /** The seat's latest word, as the posture reads it (pickLatestByOrdering over ACTIVITY_SCAN_ROWS rows). */
-  private _latestActivity(nodeId: string): AgentActivity | null {
+  private _latestActivity(nodeId: NodeId): AgentActivity | null {
     const rows = this.db.prepare(
       `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
     ).all(nodeId) as EventPayloadRow[];
@@ -251,7 +252,7 @@ export class AgentActivityStore {
     return pickLatestByOrdering(parsed, questionCallsIn(parsed))?.activity ?? null;
   }
 
-  private _questionStillOpen(nodeId: string): AgentActivity | null {
+  private _questionStillOpen(nodeId: NodeId): AgentActivity | null {
     const rows = this.db.prepare(
       `SELECT payload FROM events WHERE node_id = ? AND type = 'agent.activity' ORDER BY seq DESC LIMIT ${ACTIVITY_SCAN_ROWS}`
     ).all(nodeId) as EventPayloadRow[];
@@ -269,7 +270,7 @@ export class AgentActivityStore {
   }
 
   /** workspaces-o9o.4 F2: the seat's tool calls still open in its current turn, oldest first (openToolCallsIn). Never throws. */
-  openToolCalls(input: { nodeId?: string | null; sessionName?: string | null }): OpenToolCall[] {
+  openToolCalls(input: { nodeId?: NodeId | null; sessionName?: string | null }): OpenToolCall[] {
     try {
       const nodeId = input.nodeId ?? (input.sessionName ? this._resolveSession({ sessionName: input.sessionName })?.node_id : null);
       if (!nodeId) return [];
@@ -285,7 +286,7 @@ export class AgentActivityStore {
   }
 
   getLatestForNode(input: {
-    nodeId?: string | null;
+    nodeId?: NodeId | null;
     sessionName?: string | null;
     now?: Date;
   }): AgentActivity | null {
@@ -439,7 +440,7 @@ export class AgentActivityStore {
     };
   }
 
-  resolveSession(input: { sessionName?: string | null; nodeId?: string | null; runtime?: string | null }): { sessionId: string; rigId: RigId; nodeId: string; sessionName: string; runtime: string | null } | null {
+  resolveSession(input: { sessionName?: string | null; nodeId?: NodeId | null; runtime?: string | null }): { sessionId: string; rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null } | null {
     const row = this._resolveSession(input);
     if (!row) return null;
     // OMP identity is node-scoped so a reused session name on another node can
@@ -453,7 +454,7 @@ export class AgentActivityStore {
     return { sessionId: sessionRow.id, rigId: row.rig_id, nodeId: row.node_id, sessionName: row.session_name, runtime: row.runtime };
   }
 
-  private _resolveSession(input: { sessionName?: string | null; nodeId?: string | null }): SessionLookupRow | null {
+  private _resolveSession(input: { sessionName?: string | null; nodeId?: NodeId | null }): SessionLookupRow | null {
     if (input.nodeId) {
       const row = this.db.prepare(`
         SELECT s.id AS session_id, n.rig_id, n.id AS node_id, s.session_name, n.runtime

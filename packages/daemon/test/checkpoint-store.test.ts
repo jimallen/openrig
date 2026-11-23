@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -33,7 +34,7 @@ describe("CheckpointStore", () => {
   });
 
   it("createCheckpoint persists and returns typed Checkpoint with parsed keyArtifacts", () => {
-    const cp = store.createCheckpoint("node-1", {
+    const cp = store.createCheckpoint(mintNodeId("node-1"), {
       summary: "Implemented auth module",
       currentTask: "auth tests",
       nextStep: "write integration tests",
@@ -62,14 +63,14 @@ describe("CheckpointStore", () => {
       "INSERT INTO checkpoints (id, node_id, summary, key_artifacts, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("cp-mid", "node-1", "second", "[]", "2026-03-23 02:00:00");
 
-    const latest = store.getLatestCheckpoint("node-1");
+    const latest = store.getLatestCheckpoint(mintNodeId("node-1"));
     expect(latest).not.toBeNull();
     expect(latest!.id).toBe("cp-new");
     expect(latest!.summary).toBe("third");
   });
 
   it("getLatestCheckpoint no checkpoints -> null", () => {
-    expect(store.getLatestCheckpoint("node-1")).toBeNull();
+    expect(store.getLatestCheckpoint(mintNodeId("node-1"))).toBeNull();
   });
 
   it("same-second checkpoints resolve by insertion order (rowid DESC) for getLatestCheckpoint", () => {
@@ -80,7 +81,7 @@ describe("CheckpointStore", () => {
     insert.run("cp-z-first", "node-1", "first inserted", "[]", "2026-03-23 01:00:00");
     insert.run("cp-a-second", "node-1", "second inserted", "[]", "2026-03-23 01:00:00");
 
-    const latest = store.getLatestCheckpoint("node-1");
+    const latest = store.getLatestCheckpoint(mintNodeId("node-1"));
     expect(latest).not.toBeNull();
     expect(latest!.id).toBe("cp-a-second");
     expect(latest!.summary).toBe("second inserted");
@@ -94,7 +95,7 @@ describe("CheckpointStore", () => {
     insert.run("cp-a-2", "node-1", "second", "[]", "2026-03-23 01:00:00");
     insert.run("cp-m-3", "node-1", "third", "[]", "2026-03-23 01:00:00");
 
-    const cps = store.getCheckpointsForNode("node-1");
+    const cps = store.getCheckpointsForNode(mintNodeId("node-1"));
     expect(cps.map((c) => c.id)).toEqual(["cp-z-1", "cp-a-2", "cp-m-3"]);
   });
 
@@ -112,10 +113,10 @@ describe("CheckpointStore", () => {
   });
 
   it("createCheckpoint in rapid succession selects the most recently created checkpoint", () => {
-    store.createCheckpoint("node-1", { summary: "rapid 1" });
-    const cp2 = store.createCheckpoint("node-1", { summary: "rapid 2" });
+    store.createCheckpoint(mintNodeId("node-1"), { summary: "rapid 1" });
+    const cp2 = store.createCheckpoint(mintNodeId("node-1"), { summary: "rapid 2" });
 
-    const latest = store.getLatestCheckpoint("node-1");
+    const latest = store.getLatestCheckpoint(mintNodeId("node-1"));
     expect(latest).not.toBeNull();
     expect(latest!.id).toBe(cp2.id);
     expect(latest!.summary).toBe("rapid 2");
@@ -132,7 +133,7 @@ describe("CheckpointStore", () => {
       "INSERT INTO checkpoints (id, node_id, summary, key_artifacts, created_at) VALUES (?, ?, ?, ?, ?)"
     ).run("cp-2", "node-1", "second", "[]", "2026-03-23 02:00:00");
 
-    const cps = store.getCheckpointsForNode("node-1");
+    const cps = store.getCheckpointsForNode(mintNodeId("node-1"));
     expect(cps.map((c) => c.id)).toEqual(["cp-1", "cp-2", "cp-3"]);
   });
 

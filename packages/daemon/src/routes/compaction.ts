@@ -7,6 +7,7 @@ import type { ClaudeCompactionEnforcer, ManualCompactionOutcome } from "../domai
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
 import type { SessionTransport } from "../domain/session-transport.js";
 import { authBearerTokenMiddleware } from "../middleware/auth-bearer-token.js";
+import type { NodeId } from "../domain/node-id.js";
 
 /**
  * OPR.0.4.3.14 — manual configurable compaction trigger route.
@@ -58,7 +59,7 @@ export function compactionRoutes(opts?: { bearerToken?: string | null }): Hono {
       SELECT n.id AS node_id, n.runtime AS runtime, n.cwd AS cwd
       FROM nodes n
       WHERE n.id = ?
-    `).get(latest.node_id) as { node_id: string; runtime: string | null; cwd: string | null } | undefined : undefined;
+    `).get(latest.node_id) as { node_id: NodeId; runtime: string | null; cwd: string | null } | undefined : undefined;
     if (!row) {
       return c.json({
         ok: false,

@@ -22,6 +22,7 @@ import {
 import {
   parsePdaRunnerState, PDA_RUNTIME, PDA_SIDECAR_ALIVE_WINDOW_MS, pdaSeatPaths, pdaSidecarAlive, type PdaRunnerState,
 } from "./pda-runner-protocol.js";
+import type { NodeId } from "../domain/node-id.js";
 
 /** The runtimes whose seats publish a pi-runner sidecar. */
 export const PI_RUNNER_RUNTIMES: ReadonlySet<string> = new Set(["pi", "omp"]);
@@ -31,7 +32,7 @@ export function readPiRunnerSelfReportEvidence(input: {
   state: PiRunnerState | null;
   runtime: string;
   sessionName: string;
-  seatNodeId: string;
+  seatNodeId: NodeId;
   nowMs: number;
 }): ActivityEvidence | null {
   const { state } = input;
@@ -67,7 +68,7 @@ export function readPdaRunnerSelfReportEvidence(input: {
   /** The parsed sidecar (parsePdaRunnerState), or null when there is none or it does not parse. */
   state: PdaRunnerState | null;
   sessionName: string;
-  seatNodeId: string;
+  seatNodeId: NodeId;
   nowMs: number;
 }): ActivityEvidence | null {
   const { state } = input;
@@ -93,12 +94,12 @@ export function readPdaRunnerSelfReportEvidence(input: {
  *  inventory decides whether the rung is consulted at all, so a runtime whose inventory has no self-report never reaches this. */
 export function createSeatSelfReportReader(deps: {
   openrigHome: string;
-  runtimeOf: (seatNodeId: string) => string | null;
+  runtimeOf: (seatNodeId: NodeId) => string | null;
   readFile: (path: string) => string;
-  claude: (sessionName: string, seatNodeId: string) => ActivityEvidence | null;
-  codex?: (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null;
+  claude: (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null;
+  codex?: (sessionName: string, seatNodeId: NodeId, nowMs: number) => ActivityEvidence | null;
   now?: () => number;
-}): (sessionName: string, seatNodeId: string) => ActivityEvidence | null {
+}): (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null {
   const now = deps.now ?? Date.now;
   const lastSeq = new Map<string, number>(); // per seat: strictly increasing, whatever the wall clock does
   return (sessionName, seatNodeId) => {

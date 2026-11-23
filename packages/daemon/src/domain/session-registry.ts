@@ -16,6 +16,7 @@ import { canTransition, isSessionStatus, sqlStatusList, type SessionStatus, LIVE
 export type StatusTransitionResult = { ok: true; noop?: true } | { ok: false; reason: string };
 import type { ClaudeLaunchedProcess, ClaudeResumeRotation } from "./native-process-lineage.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 // GHOST-STAGE atom-B (P12 3548d8eb) — the occupant-generation tenure.
 /** How a Claude session began, as its SessionStart hook reports it (recordHookSessionIdentity). */
@@ -52,7 +53,7 @@ export type ResumeIdentityDecision = { refused: RunnerIdentityRefusal } | { refu
 export type OccupantKind = "initial" | "handover" | "adopt" | "fresh";
 export interface OccupantTenure {
   id: string;
-  nodeId: string;
+  nodeId: NodeId;
   generationOrdinal: number;
   generationUuid: string;
   kind: OccupantKind;
@@ -63,7 +64,7 @@ export interface OccupantTenure {
 }
 interface OccupantTenureRow {
   id: string;
-  node_id: string;
+  node_id: NodeId;
   generation_ordinal: number;
   generation_uuid: string;
   kind: string;
@@ -179,7 +180,7 @@ export const RESUME_PROVENANCE_RANK: Record<string, number> = {
 /** OPR.0.4.3.20 FR-4 — the latest live session per node, shape needed by the
  *  resume-metadata refresher (structurally compatible with ResumeRefreshSession). */
 export interface LatestLiveSession {
-  nodeId: string;
+  nodeId: NodeId;
   sessionId: string;
   sessionName: string;
   status: string;
@@ -201,10 +202,10 @@ export interface LatestNodeSession {
 }
 
 export interface WatchdogRegistrationObserver {
-  ensure(nodeId: string, sessionName: string): unknown;
-  assertCoverage(nodeId: string, sessionName: string): unknown;
+  ensure(nodeId: NodeId, sessionName: string): unknown;
+  assertCoverage(nodeId: NodeId, sessionName: string): unknown;
   isEligibleSessionName?(sessionName: string): boolean;
-  reconcileHandover?(nodeId: string, sessionName: string): unknown;
+  reconcileHandover?(nodeId: NodeId, sessionName: string): unknown;
 }
 
 export class SessionRegistry {
@@ -243,7 +244,7 @@ export class SessionRegistry {
 
   /** Record on the new session row the Claude config home its seat launches with now (nodes.claude_config_dir; NULL = the daemon's
    *  own). Readers of a running conversation's files key on this, not on the seat's later choice (set-claude-home restarts nothing). */
-  private recordLaunchedClaudeHome(sessionId: string, nodeId: string): void {
+  private recordLaunchedClaudeHome(sessionId: string, nodeId: NodeId): void {
     if (!this.hasClaudeHomeColumns()) return;
     this.db.prepare("UPDATE sessions SET claude_config_dir = (SELECT claude_config_dir FROM nodes WHERE id = ?) WHERE id = ?").run(nodeId, sessionId);
   }
@@ -253,7 +254,7 @@ export class SessionRegistry {
   /** workspaces-o9o.123: record on the new session row the seat's Code Mode declaration (nodes.code_mode), the mode a FRESH launch
    *  of it runs in. A launch that continues a conversation (resume, restore, fork) overwrites it with that conversation's recorded
    *  mode once it knows the conversation (claude-code-mode.ts, launchCodeMode), and a re-adoption carries the old row's. */
-  private recordLaunchedCodeMode(sessionId: string, nodeId: string): void {
+  private recordLaunchedCodeMode(sessionId: string, nodeId: NodeId): void {
     if (!this.hasCodeModeColumns()) return;
     this.db.prepare("UPDATE sessions SET code_mode = (SELECT code_mode FROM nodes WHERE id = ?) WHERE id = ?").run(nodeId, sessionId);
   }
@@ -268,7 +269,7 @@ export class SessionRegistry {
 
   /** The Code Mode the seat's newest session of this name runs in (false: none recorded). A re-adoption of that same live process
    *  (reconcile) carries it to the new row, as it carries the Claude home. */
-  launchedCodeModeOf(nodeId: string, sessionName: string): boolean {
+  launchedCodeModeOf(nodeId: NodeId, sessionName: string): boolean {
     if (!this.hasCodeModeColumns()) return false;
     const row = this.db.prepare("SELECT code_mode AS v FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY rowid DESC LIMIT 1")
       .get(nodeId, sessionName) as { v: number | null } | undefined;
@@ -285,7 +286,7 @@ export class SessionRegistry {
 
   /** The Claude home the seat's newest session of this name was launched with (null: none recorded, or the daemon's own). A
    *  re-adoption of that same live process (reconcile, crash-cart, topology converge) carries it to the new row. */
-  launchedClaudeHomeOf(nodeId: string, sessionName: string): string | null {
+  launchedClaudeHomeOf(nodeId: NodeId, sessionName: string): string | null {
     if (!this.hasClaudeHomeColumns()) return null;
     const row = this.db.prepare("SELECT claude_config_dir AS dir FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY rowid DESC LIMIT 1")
       .get(nodeId, sessionName) as { dir: string | null } | undefined;
@@ -304,7 +305,7 @@ export class SessionRegistry {
   }
 
   registerSession(
-    nodeId: string,
+    nodeId: NodeId,
     sessionName: string,
     kind: OccupantKind = "initial",
     reservedGeneration?: string | null,
@@ -355,7 +356,7 @@ export class SessionRegistry {
    *  'launched' for a handover successor OpenRig itself launched (OF-155 review: every origin='claimed' reader, such as
    *  rig seat stop refusing and rig down leaving the session running, means "a session the person started"). */
   registerClaimedSession(
-    nodeId: string,
+    nodeId: NodeId,
     sessionName: string,
     kind: OccupantKind = "adopt",
     reservedGeneration?: string | null,
@@ -421,7 +422,7 @@ export class SessionRegistry {
    *  generation-scoped consumers degrade to loud-pending, never a silent-wrong. Direct callers that
    *  REQUIRE the tenure use `mintOccupantTenure` (which throws). */
   private mintOccupantTenureBestEffort(
-    nodeId: string,
+    nodeId: NodeId,
     kind: OccupantKind,
     reservedGeneration?: string | null,
     continuesConversation = false,
@@ -443,7 +444,7 @@ export class SessionRegistry {
   }
   private static tenureMintWarned = false;
 
-  private observeWatchdogRegistration(nodeId: string, sessionName: string, kind: OccupantKind): void {
+  private observeWatchdogRegistration(nodeId: NodeId, sessionName: string, kind: OccupantKind): void {
     const observer = this.watchdogRegistrationObserver;
     if (!observer) return;
     if (observer.isEligibleSessionName?.(sessionName) === false) {
@@ -463,7 +464,7 @@ export class SessionRegistry {
     }
   }
 
-  private runWatchdogEnsure(nodeId: string, sessionName: string, ensure: () => unknown): void {
+  private runWatchdogEnsure(nodeId: NodeId, sessionName: string, ensure: () => unknown): void {
     try {
       ensure();
     } catch (error) {
@@ -484,7 +485,7 @@ export class SessionRegistry {
    * workspaces-sl1: the reservation is also the node's IN-FLIGHT LAUNCH (in memory only, so a daemon restart forgets it): until
    * the registration that consumes it, a hook naming this generation writes no row and its id is held for that registration
    * (applyHeldLaunchIdentity). A failed launch drops it (abandonLaunch). */
-  reserveOccupantGeneration(nodeId: string): string | null {
+  reserveOccupantGeneration(nodeId: NodeId): string | null {
     try {
       this.db.prepare("SELECT 1 FROM occupant_tenures LIMIT 1").get();
     } catch {
@@ -496,20 +497,20 @@ export class SessionRegistry {
   }
 
   /** workspaces-sl1: the generation of the node's launch in flight (reserved, not yet registered or dropped); null for none. */
-  inFlightLaunch(nodeId: string): string | null {
+  inFlightLaunch(nodeId: NodeId): string | null {
     return this.launches.get(nodeId)?.generation ?? null;
   }
 
   /** workspaces-sl1: a launch that will not register drops its reservation and anything its hook reported. Its generation is then
    *  refused like any other a node with a current tenure did not register. */
-  abandonLaunch(nodeId: string, generation: string | null): void {
+  abandonLaunch(nodeId: NodeId, generation: string | null): void {
     if (generation && this.launches.get(nodeId)?.generation === generation) this.launches.delete(nodeId);
   }
 
   /** workspaces-sl1: the registration that consumed `generation` (now the node's current tenure) applies the id its launch's hook
    *  reported while launching, onto `sessionId`, through the same decision as a live hook (the fork-claim rule included). Call it
    *  once the row exists and the node's continuity is recorded. True when an id was written. Never throws. */
-  applyHeldLaunchIdentity(nodeId: string, sessionId: string, generation: string | null): boolean {
+  applyHeldLaunchIdentity(nodeId: NodeId, sessionId: string, generation: string | null): boolean {
     const launch = generation ? this.launches.get(nodeId) : undefined;
     if (!launch || launch.generation !== generation) return false;
     this.launches.delete(nodeId);
@@ -523,14 +524,14 @@ export class SessionRegistry {
 
   /** True only when this exact generation is registered for this exact node. Throws on ledger faults so
    * callers can preserve the distinct generation_resolver_error verdict. */
-  isOccupantGenerationRegistered(nodeId: string, generationUuid: string): boolean {
+  isOccupantGenerationRegistered(nodeId: NodeId, generationUuid: string): boolean {
     return Boolean(this.db.prepare(
       "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ? LIMIT 1",
     ).get(nodeId, generationUuid));
   }
 
   mintOccupantTenure(
-    nodeId: string,
+    nodeId: NodeId,
     kind: OccupantKind,
     nativeSessionIdAtBoot?: string | null,
     reservedGeneration?: string | null,
@@ -572,7 +573,7 @@ export class SessionRegistry {
 
   /** The LIVE (latest) occupant generation for a node, or null. Consumers compare an entry's minting
    *  generation_uuid to this to gate stale-generation state (the ghost-stage defect). */
-  currentOccupantTenure(nodeId: string): OccupantTenure | null {
+  currentOccupantTenure(nodeId: NodeId): OccupantTenure | null {
     const row = this.db
       .prepare("SELECT * FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal DESC LIMIT 1")
       .get(nodeId) as OccupantTenureRow | undefined;
@@ -657,7 +658,7 @@ export class SessionRegistry {
    *  "Newest" is by `id` alone, as node-inventory.ts picks a seat's latest session: ids are monotonic, so registration order
    *  survives a clock rollback or equal timestamps that `created_at` would misorder.
    *  An unreadable answer is `false`: the caller then keeps warning. */
-  latestSessionWasIntentionallyStopped(nodeId: string): boolean {
+  latestSessionWasIntentionallyStopped(nodeId: NodeId): boolean {
     try {
       const row = this.db.prepare(
         "SELECT intentionally_stopped AS stopped FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1",
@@ -670,7 +671,7 @@ export class SessionRegistry {
 
   /** Has this seat ever had a session row (any status)? workspaces-sue: a seat whose sessions have all ended still has a history
    *  a relaunch restores from; only a seat that never ran has none. */
-  hasSessionHistory(nodeId: string): boolean {
+  hasSessionHistory(nodeId: NodeId): boolean {
     return !!this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? LIMIT 1").get(nodeId);
   }
 
@@ -792,7 +793,7 @@ export class SessionRegistry {
    * an id another row holds is refused all the same (forkClaimsHeldToken).
    * workspaces-kpp: Pi and OMP (RUNNER_REPORTED_RUNTIMES) go through the same decision under the runner policy
    * (decideResumeIdentity). True when an id was written. */
-  recordHookResumeIdentity(input: HookResumeIdentity & { sessionId: string; nodeId: string; generation: string | null }): boolean {
+  recordHookResumeIdentity(input: HookResumeIdentity & { sessionId: string; nodeId: NodeId; generation: string | null }): boolean {
     const decision = this.decideResumeIdentity(input);
     return decision.refused === null && decision.written;
   }
@@ -806,7 +807,7 @@ export class SessionRegistry {
    * Accepted under either policy, the fork-only rule then applies (a forked seat never takes an id another row holds; measured for
    * Pi on pi 1.4.0: `--fork` writes a new session file, so a fork reporting its parent's file reports a conversation not its own).
    * `token: null` is an accepted identity with nothing to record (an OMP file not materialized yet): judged, written nowhere. */
-  decideResumeIdentity(input: Omit<HookResumeIdentity, "token"> & { token: string | null; sessionId: string; nodeId: string; generation: string | null }): ResumeIdentityDecision {
+  decideResumeIdentity(input: Omit<HookResumeIdentity, "token"> & { token: string | null; sessionId: string; nodeId: NodeId; generation: string | null }): ResumeIdentityDecision {
     if (input.runtime !== null && RUNNER_REPORTED_RUNTIMES.has(input.runtime)) {
       const refused = this.runnerGenerationRefusal(input.nodeId, input.generation);
       if (refused) return { refused };
@@ -830,7 +831,7 @@ export class SessionRegistry {
 
   /** The runner policy's generation check (the Pi and OMP routes' gate before workspaces-kpp, kept in its order: the ledger is read
    *  first, so an unreadable one answers generation_resolver_error even for a post that names no generation). */
-  private runnerGenerationRefusal(nodeId: string, generation: string | null): RunnerIdentityRefusal | null {
+  private runnerGenerationRefusal(nodeId: NodeId, generation: string | null): RunnerIdentityRefusal | null {
     try {
       const current = this.currentOccupantTenure(nodeId);
       if (!generation) return "generation_unverifiable";
@@ -866,7 +867,7 @@ export class SessionRegistry {
    *    (nothing backfills tenures: migration 060 creates the table and only registration mints, best effort). Written as today.
    *  verify-qa2 (second review, F3, CoS's narrower rule): a ledger READ that errors fails closed: foreign whenever the node has any
    *  other session row (or that cannot be read either); unknown only when the hook's own row is the node's only one. */
-  private generationStanding(nodeId: string, generation: string, sessionId: string): "current" | "superseded" | "launching" | "foreign" | "unknown" {
+  private generationStanding(nodeId: NodeId, generation: string, sessionId: string): "current" | "superseded" | "launching" | "foreign" | "unknown" {
     try {
       const current = this.currentOccupantTenure(nodeId);
       if (current?.generationUuid === generation) return "current";
@@ -880,7 +881,7 @@ export class SessionRegistry {
   }
 
   /** Does the node have a session row other than `sessionId`? Unreadable counts as yes (fail closed). */
-  private hasOtherSession(nodeId: string, sessionId: string): boolean {
+  private hasOtherSession(nodeId: NodeId, sessionId: string): boolean {
     try {
       return Boolean(this.db.prepare("SELECT 1 FROM sessions WHERE node_id = ? AND id != ? LIMIT 1").get(nodeId, sessionId));
     } catch {
@@ -1071,7 +1072,7 @@ export class SessionRegistry {
    *  Returns null when no session matches. */
   findResumeContextByName(sessionName: string): {
     sessionId: string;
-    nodeId: string;
+    nodeId: NodeId;
     rigId: RigId;
     runtime: string | null;
     currentProvenance: string | null;
@@ -1084,7 +1085,7 @@ export class SessionRegistry {
        WHERE s.id = ?`
     ).get(latest.id) as {
       session_id: string;
-      node_id: string;
+      node_id: NodeId;
       rig_id: RigId;
       runtime: string | null;
       resume_provenance: string | null;
@@ -1125,7 +1126,7 @@ export class SessionRegistry {
 
   /** workspaces-fcw: a node's newest session row by id, whatever its status (seat handover's departing occupant); null for none.
    *  "Newest" is by `id` alone, as latestSessionWasIntentionallyStopped and node-inventory pick it. */
-  latestSessionOf(nodeId: string): LatestNodeSession | null {
+  latestSessionOf(nodeId: NodeId): LatestNodeSession | null {
     return this.db.prepare(
       "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1"
     ).get(nodeId) as LatestNodeSession | undefined ?? null;
@@ -1134,7 +1135,7 @@ export class SessionRegistry {
   /** workspaces-fcw: a handover's commit. Every live row of the node (not superseded, detached or exited) becomes superseded and
    *  has last_seen_at stamped; the ids are returned in id order. Unlike markSuperseded it leaves intentionally_stopped as it is.
    *  No transaction of its own: seat handover calls it inside its commit transaction. */
-  supersedeLiveSessions(nodeId: string): string[] {
+  supersedeLiveSessions(nodeId: NodeId): string[] {
     const ids = (this.db.prepare(
       `SELECT id FROM sessions WHERE node_id = ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY id`
     ).all(nodeId) as Array<{ id: string }>).map((row) => row.id);
@@ -1148,7 +1149,7 @@ export class SessionRegistry {
     return ids;
   }
 
-  clearBinding(nodeId: string): void {
+  clearBinding(nodeId: NodeId): void {
     this.db.prepare("DELETE FROM bindings WHERE node_id = ?").run(nodeId);
   }
 
@@ -1186,7 +1187,7 @@ export class SessionRegistry {
       WHERE n.rig_id = ?
         AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
         AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-    `).all(rigId) as Array<{ node_id: string; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
 
     return rows.map((r) => ({
       nodeId: r.node_id,
@@ -1215,7 +1216,7 @@ export class SessionRegistry {
         AND s.id <> (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
         AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
       ORDER BY s.created_at, s.id
-    `).all(rigId) as Array<{ node_id: string; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
 
     return rows.map((r) => ({
       nodeId: r.node_id,
@@ -1247,7 +1248,7 @@ export class SessionRegistry {
             AND (later.created_at > s.created_at OR (later.created_at = s.created_at AND later.id > s.id))
         )
       ORDER BY s.created_at, s.id
-    `).all(rigId) as Array<{ node_id: string; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
     return rows.map((r) => ({
       nodeId: r.node_id,
       sessionId: r.session_id,
@@ -1266,7 +1267,7 @@ export class SessionRegistry {
     const rows = this.db.prepare(`
       SELECT s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
       WHERE n.rig_id = ? AND s.origin = 'claimed' AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-    `).all(rigId) as Array<{ node_id: string; session_name: string }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_name: string }>;
     const byNode = new Map<string, Set<string>>();
     for (const row of rows) {
       let names = byNode.get(row.node_id);
@@ -1276,7 +1277,7 @@ export class SessionRegistry {
     return byNode;
   }
 
-  getBindingForNode(nodeId: string): Binding | null {
+  getBindingForNode(nodeId: NodeId): Binding | null {
     const row = this.db
       .prepare("SELECT * FROM bindings WHERE node_id = ?")
       .get(nodeId) as BindingRow | undefined;
@@ -1284,7 +1285,7 @@ export class SessionRegistry {
     return row ? this.rowToBinding(row) : null;
   }
 
-  updateBinding(nodeId: string, fields: BindingFields): Binding {
+  updateBinding(nodeId: NodeId, fields: BindingFields): Binding {
     // Fixtures that stop before migration 121 have no terminal_address column; production always has it.
     const withAddress = hasTerminalAddress(this.db);
     // Atomic upsert: entire read-modify-write is inside a transaction
@@ -1388,7 +1389,7 @@ export class SessionRegistry {
 
 interface SessionRow {
   id: string;
-  node_id: string;
+  node_id: NodeId;
   session_name: string;
   status: string;
   resume_type: string | null;
@@ -1408,7 +1409,7 @@ interface SessionRow {
 
 interface BindingRow {
   id: string;
-  node_id: string;
+  node_id: NodeId;
   attachment_type: string | null;
   tmux_session: string | null;
   tmux_window: string | null;

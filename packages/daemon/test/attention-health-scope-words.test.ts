@@ -15,6 +15,7 @@ import type { HealthScope } from "../src/domain/health-projection.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import type { AttentionRead } from "../src/attention-surface.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // verify-sec (9cx review): count the seat-inventory builds the route makes. The wrapper passes every call through unchanged.
 const inventoryBuilds = vi.hoisted(() => ({ count: 0 }));
@@ -50,7 +51,7 @@ function observation(scope: HealthScope, key: string): HealthDetectorObservation
   return { kind: "context-pressure", scope, episodeKey: key, episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null,
     source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 },
       freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 },
-      evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: "fixture", sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }],
+      evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }],
       omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
 }
 

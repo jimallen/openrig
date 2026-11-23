@@ -6,6 +6,7 @@ import { attachTerminalActivityAndWork } from "../src/domain/node-inventory.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type Database from "better-sqlite3";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OPR.0.5.5.19 A8 — consumers render FROM the taxonomy: the enrichment serves the
 // arbitrated state with display pre-derived through the ONE bridge; ps/TUI consume the
@@ -36,7 +37,7 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
       defaultWindowSeconds: 3,
       now: () => new Date(clock.now),
     });
-    svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, {
+    svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [
         { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },
@@ -44,11 +45,11 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
       ],
     });
     svc.reportEvidence({
-      seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
+      seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
       seq: 1, observedAt: new Date(clock.now).toISOString(), activity: "working",
     });
     svc.reportEvidence({
-      seatNodeId: SEAT, sessionName: SESSION, rung: "needs-input-chrome", sourceId: "tmux:chrome",
+      seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "needs-input-chrome", sourceId: "tmux:chrome",
       seq: 2, observedAt: new Date(clock.now).toISOString(), needsInput: { count: 1, reason: "permission prompt" },
     });
     const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { db: fakeDb(), seatActivity: svc });

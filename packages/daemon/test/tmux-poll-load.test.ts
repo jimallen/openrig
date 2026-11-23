@@ -18,6 +18,7 @@ import { clearAllTranscriptRotationsForTest, startTranscriptRotation } from "../
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
@@ -258,7 +259,7 @@ describe("SeatIdentityReconciler sweep", () => {
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);
-    expect(new SeatIdentityStore(db).getForNode(nodeIds.gone!)).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeIds.gone!))).toMatchObject({ verdict: "pane_missing", reason: "session_missing" });
   });
 });
 

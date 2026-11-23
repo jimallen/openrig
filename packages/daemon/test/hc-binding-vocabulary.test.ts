@@ -26,6 +26,7 @@ import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
@@ -82,36 +83,36 @@ describe("writeSeatBinding", () => {
     db.prepare<[], Row>("SELECT attachment_type, tmux_session, tmux_window, tmux_pane, terminal_address, external_session_name FROM bindings WHERE node_id = 'n1'").get();
 
   it("inserts an hc row with its type and address and no pane (the column default is 'tmux')", () => {
-    writeSeatBinding(db, "n1", { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t7" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t7" });
     expect(row()).toEqual({ attachment_type: "hc", tmux_session: "dev-a@r", tmux_window: null, tmux_pane: null, terminal_address: "t7", external_session_name: null });
   });
 
   it("inserts a tmux row with its pane and no address", () => {
-    writeSeatBinding(db, "n1", { attachmentType: "tmux", tmuxSession: "dev-a@r", tmuxWindow: "0", tmuxPane: "%12" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "tmux", tmuxSession: "dev-a@r", tmuxWindow: "0", tmuxPane: "%12" });
     expect(row()).toEqual({ attachment_type: "tmux", tmux_session: "dev-a@r", tmux_window: "0", tmux_pane: "%12", terminal_address: null, external_session_name: null });
   });
 
   it("rewrites a tmux row to hc: the pane goes, the address arrives", () => {
-    writeSeatBinding(db, "n1", { attachmentType: "tmux", tmuxSession: "dev-a@r", tmuxWindow: "0", tmuxPane: "%12" });
-    writeSeatBinding(db, "n1", { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t9" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "tmux", tmuxSession: "dev-a@r", tmuxWindow: "0", tmuxPane: "%12" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t9" });
     expect(row()).toMatchObject({ attachment_type: "hc", tmux_window: null, tmux_pane: null, terminal_address: "t9" });
   });
 
   it("rewrites an hc row to tmux: the address goes, the pane arrives", () => {
-    writeSeatBinding(db, "n1", { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t7" });
-    writeSeatBinding(db, "n1", { attachmentType: "tmux", tmuxSession: "dev-b@r", tmuxWindow: "1", tmuxPane: "%3" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t7" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "tmux", tmuxSession: "dev-b@r", tmuxWindow: "1", tmuxPane: "%3" });
     expect(row()).toEqual({ attachment_type: "tmux", tmux_session: "dev-b@r", tmux_window: "1", tmux_pane: "%3", terminal_address: null, external_session_name: null });
   });
 
   it("an external_cli binding's session name is cleared by either write, as before", () => {
     db.prepare("INSERT INTO bindings (id, node_id, attachment_type, external_session_name) VALUES ('b1', 'n1', 'external_cli', 'ext-1')").run();
-    writeSeatBinding(db, "n1", { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t1" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t1" });
     expect(row()).toMatchObject({ attachment_type: "hc", external_session_name: null });
   });
 
   it("keeps one row per node across repeated writes", () => {
-    writeSeatBinding(db, "n1", { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t1" });
-    writeSeatBinding(db, "n1", { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t2" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t1" });
+    writeSeatBinding(db, mintNodeId("n1"), { attachmentType: "hc", tmuxSession: "dev-a@r", terminalAddress: "t2" });
     expect(db.prepare<[], { n: number }>("SELECT COUNT(*) AS n FROM bindings WHERE node_id = 'n1'").get()?.n).toBe(1);
     expect(row()?.terminal_address).toBe("t2");
   });
@@ -120,7 +121,7 @@ describe("writeSeatBinding", () => {
 describe("applicableVerdict for an hc seat", () => {
   // Dates far from wall clock: the verdict is observed after the session was created.
   const verdictFor = (registeredPane: string | null): SeatIdentityVerdict => ({
-    nodeId: "n1", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
+    nodeId: mintNodeId("n1"), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
     evidence: { registeredPane, observedPid: null, observedCommand: null, matchedLayer: null },
     sessionName: "dev-a@r", observedAt: "2031-01-01T00:00:00.000Z",
   });

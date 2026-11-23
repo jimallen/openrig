@@ -28,6 +28,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // `code_mode: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.code_mode) and land on the launch binding, so that
@@ -260,7 +261,7 @@ describe("code_mode: plumbed across the node-creation paths and onto the launch 
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
     const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { code_mode: true, ...SEAT_HOME } : {})]));
     const pod = edited.pods[0]!;
-    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId });
+    const launched = await setup.podInstantiator.launchBinding({ rigId: mintRigId(rigId), rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId: mintNodeId(nodeId) });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : null);
     const binding = launchedWith("dev.cos");

@@ -1,5 +1,6 @@
 import { parseJsonlExchanges, type JsonlExchange } from "./session-jsonl.js";
 import type { PredecessorRecapResolver, PredecessorRecapResolution } from "./seat-handover-service.js";
+import type { NodeId } from "./node-id.js";
 
 /**
  * Production resolver for the seat-handover boot recap: resolve the DEPARTING seat's provider record
@@ -40,7 +41,7 @@ export interface PredecessorRecapResolverDeps {
   readCodexTranscriptPath: (args: { threadId: string | null; sessionName: string }) => string | null;
   /** Look up the departing session's resume token by node + session name (codex thread id; for a
    *  claude row this is the predecessor's session uuid — the sidecar-ownership verifier). */
-  lookupResumeToken: (nodeId: string, sessionName: string) => string | null;
+  lookupResumeToken: (nodeId: NodeId, sessionName: string) => string | null;
   /** Injectable for tests; defaults to the real JSONL parser. */
   parseExchanges?: (path: string, n: number) => JsonlExchange[];
   /** Bounded recap size (default 6). */

@@ -25,6 +25,7 @@ import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { forceSessionStatus } from "./force-session-status.js";
 import { forceStartupStatus } from "./force-startup-status.js";
+import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
@@ -71,7 +72,7 @@ const sessions = new SessionRegistry(db);
 const nodeOfSeat = (name: string): string | null =>
   (db.prepare("SELECT n.id AS id FROM nodes n JOIN sessions s ON s.node_id = n.id WHERE s.session_name = ? ORDER BY s.created_at DESC LIMIT 1").get(name) as { id: string } | undefined)?.id ?? null;
 const missing = () => (db.prepare("SELECT n.id AS id, s.session_name AS seat FROM nodes n JOIN sessions s ON s.node_id = n.id AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1) WHERE s.status IN ('running','detached')").all() as Array<{ id: string; seat: string }>)
-  .filter((row) => verdicts.getForNode(row.id)?.reason === "session_missing").map((row) => row.seat);
+  .filter((row) => verdicts.getForNode(mintNodeId(row.id))?.reason === "session_missing").map((row) => row.seat);
 async function pollInGap(phase: string, seat: string) {
   for (let i = 0; i < POLLS; i++) { await outside(() => reconciler.reconcileAll()); note({ kind: "poll", phase, seat, missing: missing() }); }
 }
@@ -82,7 +83,7 @@ const nodeOfLabels = (labels: Labels): string | null => {
   const entry = Object.entries(labels).find(([key, value]) => key.endsWith("OPENRIG_NODE_ID") && value !== "1");
   return entry?.[1] ?? (labels["openrig.seat"] ? nodeOfSeat(labels["openrig.seat"]) : null);
 };
-const held = (nodeId: string | null) => nodeId !== null && guard.lifecycleHeld(nodeId);
+const held = (nodeId: string | null) => nodeId !== null && guard.lifecycleHeld(mintNodeId(nodeId));
 
 // Record at the core's own calls, the one place every kill, respawn and creation passes through (HcLifecycle.kill, respawnUnchecked, HcHost.createSession):
 //   terminal.kill -> the seat's terminal is gone: note whether the lease holds the seat, then poll four times in the absence (a respawn runs the new program only after this
@@ -260,7 +261,7 @@ try {
       configurable: true, writable: true,
       value: (rigId: string) => {
         const nodeIds = (db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rigId) as Array<{ id: string }>).map((n) => n.id);
-        note({ kind: "rig-delete", nodes: nodeIds.length, heldNodes: nodeIds.filter((id) => guard.lifecycleHeld(id)).length });
+        note({ kind: "rig-delete", nodes: nodeIds.length, heldNodes: nodeIds.filter((id) => guard.lifecycleHeld(mintNodeId(id))).length });
         return deleteRig(mintRigId(rigId));
       },
     });
@@ -272,7 +273,7 @@ try {
   // current one: a restore or a node launch may name the new session differently.
   seatName = (db.prepare("SELECT session_name FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(controlNode) as { session_name: string }).session_name;
   const after = nodeOfSeat(seatName);
-  note({ kind: "after-op", heldAfterOp: after !== null && guard.lifecycleHeld(after), missing: missing(), rows: process.env.LOD_TRACE ? db.prepare("SELECT session_name, status, startup_status FROM sessions ORDER BY id").all() : undefined });
+  note({ kind: "after-op", heldAfterOp: after !== null && guard.lifecycleHeld(mintNodeId(after)), missing: missing(), rows: process.env.LOD_TRACE ? db.prepare("SELECT session_name, status, startup_status FROM sessions ORDER BY id").all() : undefined });
   await client.call("terminal.kill", { terminal: hcTerminalName(seatName) }).catch((error) => note({ kind: "control-kill-failed", error: String(error) }));
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 1, missing: missing() });
   await outside(() => reconciler.reconcileAll()); note({ kind: "control-poll", n: 2, missing: missing() });

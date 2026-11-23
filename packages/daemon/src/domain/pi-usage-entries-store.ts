@@ -5,6 +5,7 @@
 import type { Database } from "better-sqlite3";
 import type { PiUsageFact, PiUsageFactKind, PiUsageOrigin } from "./pi-usage-facts.js";
 import { OPENROUTER_TEXT_LIMIT, type PiProviderCharge } from "./openrouter-charge.js";
+import type { NodeId } from "./node-id.js";
 
 const KINDS: ReadonlySet<PiUsageFactKind> = new Set(["assistant", "usage", "tool_result", "compaction", "branch_summary"]);
 const ORIGINS: ReadonlySet<PiUsageOrigin> = new Set(["own", "inherited", "unknown"]);
@@ -143,7 +144,7 @@ export class PiUsageEntriesStore {
   }
 
   /** Store each fact once. Returns how many were new (or had an unknown origin settled) and how many were already stored. */
-  record(input: { seatSession: string; nodeId: string | null; generation: string | null; piSessionId: string; facts: PiUsageFact[] }, recordedAt: string):
+  record(input: { seatSession: string; nodeId: NodeId | null; generation: string | null; piSessionId: string; facts: PiUsageFact[] }, recordedAt: string):
     { stored: number; duplicates: number } {
     const insert = this.db.prepare(
       `INSERT INTO pi_usage_entries

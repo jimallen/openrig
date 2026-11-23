@@ -3,6 +3,7 @@ import Database from "better-sqlite3";
 import { Hono } from "hono";
 import { activityRoutes } from "../src/routes/activity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // WAVE O FIX R1 — B2 (R2 verdict 508e383d): `rig parked` claimed rig scope while folding
 // EVERY running rig in the daemon. R2's effect discriminator, preserved: one idle seat in
@@ -38,12 +39,12 @@ describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", ()
       now: () => new Date(clock.now),
     });
     for (const [node, session] of [["node-a", "dev-a@rig-a"], ["node-b", "dev-b@rig-b"]] as const) {
-      svc.declareRungInventory({ seatNodeId: node, sessionName: session }, {
+      svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: session }, {
         adapterId: "tmux-generic", runtime: "tmux-generic",
         rungs: [{ rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" }],
       });
       svc.reportEvidence({
-        seatNodeId: node, sessionName: session, rung: "window-sampling",
+        seatNodeId: mintNodeId(node), sessionName: session, rung: "window-sampling",
         sourceId: "tmux:window-activity", seq: 1, observedAt: new Date(clock.now).toISOString(),
         activity: "idle-at-prompt",
       });

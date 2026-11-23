@@ -10,6 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 /**
  * workspaces-o9o.9: since d0303ca8 `rig send` tells a sender "N queued (seat busy)", but nothing listed those rows: `rig seat held-messages`
@@ -83,7 +84,7 @@ describe("GET /api/seat/queued/:seat lists the rows `rig send` calls queued", ()
 
   it("leaves out the guard's held row until its hold is released, and lists it from then on, as the pump does", async () => {
     const f = fixture(); seed(f);
-    expect(f.outbox.heldForNode("a", 10).total).toBe(1); // control: the held row is there, and held-messages lists it
+    expect(f.outbox.heldForNode(mintNodeId("a"), 10).total).toBe(1); // control: the held row is there, and held-messages lists it
     const before = await f.get("/api/seat/queued/worker%40test");
     expect((before.body["items"] as Array<Record<string, unknown>>).map((i) => i["id"])).not.toContain("h1");
     expect(f.store.adoptHeld(messageId("h1"), new Date().toISOString(), null)).toBe(true);

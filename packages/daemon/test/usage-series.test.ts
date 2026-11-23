@@ -8,6 +8,7 @@ import BetterSqlite3, { type Database } from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { queryUsageSeries, computeTopBurn } from "../src/domain/usage-series.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NOW = "2026-08-07T12:00:00.000Z";
 
@@ -26,7 +27,7 @@ function seedContext(
 ): void {
   store.appendContextSample(
     {
-      nodeId: `n-${seat}`,
+      nodeId: mintNodeId(`n-${seat}`),
       seatSession: seat,
       source: "claude_statusline_json",
       sampledAt: at,
@@ -174,7 +175,7 @@ describe("computeTopBurn — tokens/hour + window velocity, facts not judgments"
 
 describe("top burn across same-name node histories", () => {
   function sample(store: UsageSamplesStore, nodeId: string, at: string, total: number) {
-    store.appendContextSample({ nodeId, seatSession: "dev.qa@reused-rig", source: "codex_token_count_jsonl",
+    store.appendContextSample({ nodeId: mintNodeId(nodeId), seatSession: "dev.qa@reused-rig", source: "codex_token_count_jsonl",
       sampledAt: at, totalInputTokens: total, totalOutputTokens: 0, usedPercentage: 10 }, at);
   }
 

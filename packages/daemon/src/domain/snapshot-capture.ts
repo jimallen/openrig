@@ -17,7 +17,7 @@ import { RigNotFoundError } from "./errors.js";
 /** A node's saved startup context (node_startup_context) exactly as a snapshot copies it; null when it has none.
  *  Throws when a column is not JSON. OF-32: restore reads a seat's own saved context through this too, so a seat it
  *  starts fresh replays its saved setup in the same shape a snapshot would have held it. */
-export function readNodeStartupSnapshot(db: Database.Database, nodeId: string): import("./types.js").NodeStartupSnapshot | null {
+export function readNodeStartupSnapshot(db: Database.Database, nodeId: NodeId): import("./types.js").NodeStartupSnapshot | null {
   const ctx = db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?")
     .get(nodeId) as { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string; runtime: string } | undefined;
   return ctx ? {
@@ -31,6 +31,7 @@ import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations 
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 
 interface SnapshotCaptureDeps {
   db: Database.Database;
@@ -75,18 +76,18 @@ export class SnapshotCapture {
   }
 
   captureSnapshot(rigId: RigId, kind: string, opts?: {
-    intendedNodeIds?: string[];
+    intendedNodeIds?: NodeId[];
     /** N-C3: with this, a seat whose saved startup context has a column that is not JSON is captured with no copy
      *  (null) and reported here, instead of failing the whole capture. Every automatic capture passes it, through
      *  `captureSkippingUnreadable`; the manual `rig snapshot` capture does not. */
-    onUnreadableStartupContext?: (nodeId: string, message: string) => void;
+    onUnreadableStartupContext?: (nodeId: NodeId, message: string) => void;
     /** OF-45: with this, a seat whose saved package_refs / session_source_json is damaged is captured with that
      *  damage kept on the node (`packageRefsUnreadable` / `sessionSourceUnreadable`, never a quiet empty value) and
      *  reported here. Without it the capture refuses, naming the seat. */
-    onUnreadableNodeRow?: (nodeId: string, message: string) => void;
+    onUnreadableNodeRow?: (nodeId: NodeId, message: string) => void;
     /** OF-51: a node's newest checkpoint whose saved key-artifact list is not readable is captured with the flag
      *  (`keyArtifactsUnreadable`, an empty list) and reported here. Never refuses: the list only feeds a resume prompt. */
-    onUnreadableCheckpoint?: (nodeId: string, message: string) => void;
+    onUnreadableCheckpoint?: (nodeId: NodeId, message: string) => void;
   }): Snapshot {
     // 1. Get rig with nodes, edges, bindings
     const rig = this.rigRepo.getRig(rigId);
@@ -141,7 +142,7 @@ export class SnapshotCapture {
     // 3. Get checkpoints as map (latest per node)
     const checkpoints = this.checkpointStore.getCheckpointsForRig(rigId);
     for (const [nodeId, checkpoint] of Object.entries(checkpoints)) {
-      if (checkpoint?.keyArtifactsUnreadable) opts?.onUnreadableCheckpoint?.(nodeId, "its saved key-artifact list is not a JSON list of strings");
+      if (checkpoint?.keyArtifactsUnreadable) opts?.onUnreadableCheckpoint?.(mintNodeId(nodeId), "its saved key-artifact list is not a JSON list of strings");
     }
 
     // 4. Get pods + continuity state + startup context
@@ -150,7 +151,7 @@ export class SnapshotCapture {
     const podIds = podRows.map((p) => p.id);
     const continuityRows = podIds.length > 0
       ? this.db.prepare(`SELECT * FROM continuity_state WHERE pod_id IN (${podIds.map(() => "?").join(",")})`)
-          .all(...podIds) as Array<{ pod_id: string; node_id: string; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }>
+          .all(...podIds) as Array<{ pod_id: string; node_id: NodeId; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }>
       : [];
 
     const nodeStartupContext: Record<string, import("./types.js").NodeStartupSnapshot | null> = {};
@@ -221,7 +222,7 @@ export class SnapshotCapture {
     return snapshot;
   }
 
-  private materializedRoster(rigId: RigId): string[] | null {
+  private materializedRoster(rigId: RigId): NodeId[] | null {
     const row = this.db.prepare(
       "SELECT payload FROM events WHERE rig_id = ? AND type = 'topology.roster_recorded' ORDER BY seq DESC LIMIT 1",
     ).get(rigId) as { payload: string } | undefined;
@@ -231,7 +232,7 @@ export class SnapshotCapture {
       if (!Array.isArray(parsed.intendedNodeIds) || !parsed.intendedNodeIds.every((id) => typeof id === "string")) {
         throw new Error("latest topology roster event has no string intendedNodeIds array");
       }
-      return parsed.intendedNodeIds;
+      return parsed.intendedNodeIds.map((id: string) => mintNodeId(id));
     } catch (error) {
       throw new Error(`Cannot capture snapshot from malformed authoritative topology roster: ${(error as Error).message}`);
     }
@@ -249,7 +250,7 @@ export function captureSkippingUnreadable(
   capture: Pick<SnapshotCapture, "captureSnapshot"> & { db?: Database.Database },
   rigId: RigId,
   kind: string,
-  opts?: { intendedNodeIds?: string[] },
+  opts?: { intendedNodeIds?: NodeId[] },
 ): { snapshot: Snapshot; warnings: string[] } {
   const warnings: string[] = [];
   const snapshot = capture.captureSnapshot(rigId, kind, {
@@ -258,14 +259,14 @@ export function captureSkippingUnreadable(
       warnings.push(`Snapshot (${kind}) records ${message}; that damage is kept on the seat in the snapshot, not read as an empty value. The rest of the rig was captured.`);
     },
     onUnreadableCheckpoint: (nodeId, message) => {
-      let logicalId = nodeId;
+      let logicalId: string = nodeId;
       try {
         logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: LogicalId } | undefined)?.logical_id ?? nodeId;
       } catch { /* the node id names it */ }
       warnings.push(`Snapshot (${kind}) holds ${logicalId}'s newest checkpoint with an empty key-artifact list: ${message}. The snapshot keeps the flag, not a quiet empty list.`);
     },
     onUnreadableStartupContext: (nodeId, message) => {
-      let logicalId = nodeId;
+      let logicalId: string = nodeId;
       try {
         logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: LogicalId } | undefined)?.logical_id ?? nodeId;
       } catch { /* the node id names it */ }

@@ -23,6 +23,7 @@ import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** OPR.0.4.3.20 FR-6 — a present token whose last verification is older than this
  *  is surfaced as `stale` (age-based staleness — the "stale while running" signal
@@ -100,7 +101,7 @@ export interface RestorePlanPreview {
 }
 
 export interface PreviewSessionRow {
-  nodeId: string;
+  nodeId: NodeId;
   restorePolicy: string | null;
   resumeType: string | null;
   resumeToken: string | null;
@@ -200,7 +201,7 @@ export function collectPreviewSessionRows(
   const placeholders = nodeIds.map(() => "?").join(",");
   const rows = db.prepare(
     `SELECT id, node_id, restore_policy, resume_type, resume_token, resume_provenance, resume_last_verified, resume_last_probe_status, startup_status, startup_completed_at, fresh_start, status, intentionally_stopped FROM sessions WHERE node_id IN (${placeholders})`
-  ).all(...nodeIds) as Array<{ id: string; node_id: string; restore_policy: string | null; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null; startup_status: string | null; startup_completed_at: string | null; fresh_start: number | null; status: string | null; intentionally_stopped: number | null }>;
+  ).all(...nodeIds) as Array<{ id: string; node_id: NodeId; restore_policy: string | null; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_last_verified: string | null; resume_last_probe_status: string | null; startup_status: string | null; startup_completed_at: string | null; fresh_start: number | null; status: string | null; intentionally_stopped: number | null }>;
   return rows.map((r) => ({
     nodeId: r.node_id,
     restorePolicy: r.restore_policy,
@@ -263,7 +264,7 @@ export function buildRestorePlanPreview(
   // The gate input restore reads: the captured snapshot, or (no snapshot) the rows an auto-rehydrate capture would copy.
   const data = snapshot ? snapshot.data : ({ nodes: [], sessions: sessionRows } as unknown as SnapshotData);
   const forecast = (input: {
-    logicalId: LogicalId; snapshotNodeId: string; live: { runtime: string | null } | null; continuityStatus: string | null;
+    logicalId: LogicalId; snapshotNodeId: NodeId; live: { runtime: string | null } | null; continuityStatus: string | null;
     freshRequested: boolean; occupant: ActiveOccupantResolution<PreviewSessionRow>;
     /** The folder restore would hand to tmux for this seat (its recorded cwd); null/absent when none is recorded. */
     cwd?: string | null;
@@ -342,7 +343,7 @@ export function buildRestorePlanPreview(
       ...(warning ? { warning } : {}),
     };
   };
-  const resolveOccupant = (savedNodeId: string, nodeId: string): ActiveOccupantResolution<PreviewSessionRow> => snapshot
+  const resolveOccupant = (savedNodeId: NodeId, nodeId: NodeId): ActiveOccupantResolution<PreviewSessionRow> => snapshot
     ? resolveActiveSnapshotSession(snapshot.data, savedNodeId) as unknown as ActiveOccupantResolution<PreviewSessionRow>
     : resolveActiveSnapshotSession({ activeOccupantsByNode: wouldCapture!, sessions: sessionRows } as unknown as SnapshotData, nodeId) as unknown as ActiveOccupantResolution<PreviewSessionRow>;
   const nodes: RestorePlanPreviewNode[] = rig.nodes.map((node) => {

@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("SessionRegistry — W2a producer generation reservation", () => {
   let db: Database.Database;
@@ -24,40 +25,40 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
   afterEach(() => db.close());
 
   it("reserves side-effect-free and both registration verbs persist the exact supplied UUID", () => {
-    const initialGeneration = registry.reserveOccupantGeneration(nodeId);
+    const initialGeneration = registry.reserveOccupantGeneration(mintNodeId(nodeId));
     expect(initialGeneration).toMatch(/^[0-9a-f-]{36}$/i);
     expect(db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures").get()).toEqual({ n: 0 });
 
-    registry.registerSession(nodeId, "dev-impl@producer-rig", "initial", initialGeneration);
-    expect(registry.currentOccupantTenure(nodeId)?.generationUuid).toBe(initialGeneration);
+    registry.registerSession(mintNodeId(nodeId), "dev-impl@producer-rig", "initial", initialGeneration);
+    expect(registry.currentOccupantTenure(mintNodeId(nodeId))?.generationUuid).toBe(initialGeneration);
 
-    const claimedGeneration = registry.reserveOccupantGeneration(secondNodeId);
-    registry.registerClaimedSession(secondNodeId, "dev-qa@producer-rig", "handover", claimedGeneration);
-    expect(registry.currentOccupantTenure(secondNodeId)?.generationUuid).toBe(claimedGeneration);
+    const claimedGeneration = registry.reserveOccupantGeneration(mintNodeId(secondNodeId));
+    registry.registerClaimedSession(mintNodeId(secondNodeId), "dev-qa@producer-rig", "handover", claimedGeneration);
+    expect(registry.currentOccupantTenure(mintNodeId(secondNodeId))?.generationUuid).toBe(claimedGeneration);
   });
 
   it("returns null without mutating when the tenure ledger is unavailable", () => {
     db.exec("DROP TABLE occupant_tenures");
-    expect(registry.reserveOccupantGeneration(nodeId)).toBeNull();
+    expect(registry.reserveOccupantGeneration(mintNodeId(nodeId))).toBeNull();
   });
 
   it("native-session continuation wins and discards an unused reservation", () => {
-    const first = registry.mintOccupantTenure(nodeId, "initial", "native-A");
-    const reserved = registry.reserveOccupantGeneration(nodeId);
+    const first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A");
+    const reserved = registry.reserveOccupantGeneration(mintNodeId(nodeId));
     expect(reserved).not.toBeNull();
 
-    const continued = registry.mintOccupantTenure(nodeId, "initial", "native-A", reserved);
+    const continued = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A", reserved);
 
     expect(continued.generationUuid).toBe(first.generationUuid);
-    expect(registry.isOccupantGenerationRegistered(nodeId, reserved!)).toBe(false);
+    expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), reserved!)).toBe(false);
     expect(db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures WHERE node_id = ?").get(nodeId)).toEqual({ n: 1 });
   });
 
   it("registered-generation membership is node-scoped", () => {
-    const generation = registry.reserveOccupantGeneration(nodeId);
-    registry.registerSession(nodeId, "dev-impl@producer-rig", "initial", generation);
+    const generation = registry.reserveOccupantGeneration(mintNodeId(nodeId));
+    registry.registerSession(mintNodeId(nodeId), "dev-impl@producer-rig", "initial", generation);
 
-    expect(registry.isOccupantGenerationRegistered(nodeId, generation!)).toBe(true);
-    expect(registry.isOccupantGenerationRegistered(secondNodeId, generation!)).toBe(false);
+    expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), generation!)).toBe(true);
+    expect(registry.isOccupantGenerationRegistered(mintNodeId(secondNodeId), generation!)).toBe(false);
   });
 });

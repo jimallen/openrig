@@ -14,6 +14,7 @@ import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProces
 import { isShellForeground } from "./shell-classifier.js";
 import type { RigId } from "./rig-id.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
+import type { NodeId } from "./node-id.js";
 import { programOfNative } from "./runtime.js";
 
 type PaneIdentityTmux = Pick<SeatTerminalSurface, "listPanes" | "getPanePid" | "getPaneCommand">;
@@ -25,7 +26,7 @@ export type PaneIdentityReconcileResult =
 
 /** The rotation recorded with the node's current stored token, when the caller is checking that
  *  stored token (#1077). Exact-resume callers pass the rotation they mean to accept, if any. */
-function storedRotation(db: Database.Database, nodeId: string, expectedToken: string): ClaudeResumeRotation | null {
+function storedRotation(db: Database.Database, nodeId: NodeId, expectedToken: string): ClaudeResumeRotation | null {
   try {
     const row = db.prepare(
       `SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1`,
@@ -40,7 +41,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   db: Database.Database;
   sessionRegistry: SessionRegistry;
   tmux: PaneIdentityTmux;
-  nodeId: string;
+  nodeId: NodeId;
   sessionName: string;
   runtime: string | null;
   expectedResumeToken?: string | null;
@@ -248,7 +249,7 @@ interface ClearAttentionDeps {
   db?: Database.Database;
   tmux?: PaneIdentityTmux;
   listProcesses?: NativeProcessLister;
-  reconcileRestoreOutcome?: (rigId: RigId, nodeId: string) => Promise<
+  reconcileRestoreOutcome?: (rigId: RigId, nodeId: NodeId) => Promise<
     | {
         ok: true;
         attemptId: number;
@@ -508,7 +509,7 @@ export class SeatAttentionReconciler {
   }
 
   private performEvidenceClear(
-    session: { id: string; nodeId: string; rigId: RigId; startupStatus: string },
+    session: { id: string; nodeId: NodeId; rigId: RigId; startupStatus: string },
     sessionName: string,
     startupClassActive: boolean,
     subsetOutcome: "failed" | "attention_required" | null,
@@ -567,7 +568,7 @@ export class SeatAttentionReconciler {
 
   private findLatestSessionByName(sessionName: string): {
     id: string;
-    nodeId: string;
+    nodeId: NodeId;
     rigId: RigId;
     startupStatus: string;
     sessionStatus: string;
@@ -586,7 +587,7 @@ export class SeatAttentionReconciler {
        WHERE s.id = ?`
     ).get(latest.id) as {
       id: string;
-      node_id: string;
+      node_id: NodeId;
       rig_id: RigId;
       startup_status: string;
       status: string;
@@ -622,7 +623,7 @@ export class SeatAttentionReconciler {
   }
 
   private getActiveIdentityVerdict(session: {
-    nodeId: string;
+    nodeId: NodeId;
     sessionStatus: string;
     bindingPane: string | null;
   }, sessionName: string): SeatIdentityVerdict | null {
@@ -634,7 +635,7 @@ export class SeatAttentionReconciler {
     return verdict.verdict === "mismatch" || verdict.verdict === "pane_missing" ? verdict : null;
   }
 
-  private getDerivedAttentionOutcome(session: { nodeId: string; rigId: RigId; sessionStatus: string }): DerivedAttentionOutcome | null {
+  private getDerivedAttentionOutcome(session: { nodeId: NodeId; rigId: RigId; sessionStatus: string }): DerivedAttentionOutcome | null {
     if (!this.deps.db) return null;
 
     const rows = this.deps.db.prepare(
@@ -645,7 +646,7 @@ export class SeatAttentionReconciler {
     for (const row of rows) {
       try {
         if (row.type === "restore.outcome_reconciled") {
-          const ev = JSON.parse(row.payload) as { nodeId: string; attemptId?: number; to: "operator_recovered" };
+          const ev = JSON.parse(row.payload) as { nodeId: NodeId; attemptId?: number; to: "operator_recovered" };
           if (ev.nodeId !== session.nodeId) continue;
           // Before restore receipts, both whole and subset clears used the
           // unscoped attemptId 0. It remains terminal for a subset, but cannot
@@ -656,7 +657,7 @@ export class SeatAttentionReconciler {
           }
           return null;
         }
-        const ev = JSON.parse(row.payload) as { result: { nodes: Array<{ nodeId: string; status: string }> } };
+        const ev = JSON.parse(row.payload) as { result: { nodes: Array<{ nodeId: NodeId; status: string }> } };
         const n = ev.result.nodes.find((nd) => nd.nodeId === session.nodeId);
         if (!n) continue;
         if (sawLegacyReconciliation && row.type === "restore.subset_completed") return null;

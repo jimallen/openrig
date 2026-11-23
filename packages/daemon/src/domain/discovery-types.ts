@@ -1,3 +1,4 @@
+import type { NodeId } from "./node-id.js";
 /** Runtime hint from fingerprinting */
 import type { RuntimeHint } from "./runtime.js";
 export type { RuntimeHint };
@@ -25,7 +26,7 @@ export interface DiscoveredSession {
   evidenceJson: string | null;
   configJson: string | null;
   status: DiscoveryStatus;
-  claimedNodeId: string | null;
+  claimedNodeId: NodeId | null;
   firstSeenAt: string;
   lastSeenAt: string;
 }

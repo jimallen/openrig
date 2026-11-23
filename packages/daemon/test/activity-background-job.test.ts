@@ -16,6 +16,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const RULE = "─".repeat(40);
 const STATUS_ONE = "✻ Churned for 9s · done 4:22 PM · 1 shell still running";
@@ -283,7 +284,7 @@ function arbitratedHarness(initialPane: string) {
     defaultWindowSeconds: 3,
     now: () => new Date(state.clock),
   });
-  seatActivity.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, {
+  seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   });

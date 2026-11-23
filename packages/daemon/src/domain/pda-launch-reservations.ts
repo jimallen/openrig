@@ -12,6 +12,7 @@
 // drives. No migration, nothing persisted, nothing to roll back. Not proven: a SECOND daemon process on one database
 // (OpenRig runs one per OPENRIG_HOME).
 import type { PdaBinding } from "./runner-vocabulary.js";
+import type { NodeId } from "./node-id.js";
 
 /** How long a successful launch keeps its claim while the database does not yet name the seat as holder. The sole
  *  production caller records the token in the same step as the launch returns; this only bounds a missed record. */
@@ -32,7 +33,7 @@ export interface PdaLaunchReservation {
  *  is not recorded yet), `runner_may_live` (it failed, its runner may still be retrying). */
 export type PdaClaimPhase = "in_flight" | "returned" | "runner_may_live";
 
-interface Claim { nodeId: string; launchedAt: number | null; runnerGone: (() => boolean) | null }
+interface Claim { nodeId: NodeId; launchedAt: number | null; runnerGone: (() => boolean) | null }
 
 export class PdaLaunchReservations {
   private readonly claims = new Map<string, Map<string, Claim>>();
@@ -43,7 +44,7 @@ export class PdaLaunchReservations {
     return `${binding.baseUrl}\u0000${binding.agent}`;
   }
 
-  claim(binding: PdaBinding, nodeId: string): PdaLaunchReservation {
+  claim(binding: PdaBinding, nodeId: NodeId): PdaLaunchReservation {
     const key = PdaLaunchReservations.key(binding);
     const byNode = this.claims.get(key) ?? new Map<string, Claim>();
     this.claims.set(key, byNode);
@@ -58,10 +59,10 @@ export class PdaLaunchReservations {
 
   /** Live claims on this agent: in flight, launched and inside the lease, or failed with a runner not yet gone. Expired
    *  and runner-gone ones are dropped here. */
-  claimants(binding: PdaBinding): Array<{ nodeId: string; launched: boolean; phase: PdaClaimPhase }> {
+  claimants(binding: PdaBinding): Array<{ nodeId: NodeId; launched: boolean; phase: PdaClaimPhase }> {
     const byNode = this.claims.get(PdaLaunchReservations.key(binding));
     if (!byNode) return [];
-    const live: Array<{ nodeId: string; launched: boolean; phase: PdaClaimPhase }> = [];
+    const live: Array<{ nodeId: NodeId; launched: boolean; phase: PdaClaimPhase }> = [];
     for (const claim of [...byNode.values()]) {
       if (claim.launchedAt !== null && this.now() - claim.launchedAt >= PDA_RESERVATION_LEASE_MS) { this.release(binding, claim.nodeId, claim); continue; }
       if (claim.runnerGone !== null) {
@@ -78,11 +79,11 @@ export class PdaLaunchReservations {
   }
 
   /** Drop a launched claim the database now backs (or that no longer matters). */
-  settle(binding: PdaBinding, nodeId: string): void {
+  settle(binding: PdaBinding, nodeId: NodeId): void {
     this.release(binding, nodeId);
   }
 
-  private release(binding: PdaBinding, nodeId: string, only?: Claim): void {
+  private release(binding: PdaBinding, nodeId: NodeId, only?: Claim): void {
     const key = PdaLaunchReservations.key(binding);
     const byNode = this.claims.get(key);
     const claim = byNode?.get(nodeId);

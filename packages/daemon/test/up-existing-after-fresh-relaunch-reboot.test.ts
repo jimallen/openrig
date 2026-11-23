@@ -16,6 +16,7 @@ import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relatio
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 type Seat = "cos" | "arch" | "screen";
 
@@ -257,15 +258,15 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       // The registry fences a relation by generation, so a live row behind a stopped successor does not arise through it;
       // the rule is asked directly.
       const rows = [
-        { id: "01A", nodeId: "n", status: "exited", intentionallyStopped: true },
-        { id: "01B", nodeId: "n", status: "running" },
+        { id: "01A", nodeId: mintNodeId("n"), status: "exited", intentionallyStopped: true },
+        { id: "01B", nodeId: mintNodeId("n"), status: "running" },
       ];
-      expect(deriveRehydrateOccupantsByNode(rows, ["n"], { n: "01A" }).n).toEqual({ kind: "ambiguous", candidateIds: ["01B"] });
+      expect(deriveRehydrateOccupantsByNode(rows, [mintNodeId("n")], { n: "01A" }).n).toEqual({ kind: "ambiguous", candidateIds: ["01B"] });
     });
 
     it("still refuses a relation that names a superseded row: only an ended occupant of record reads as stopped", () => {
-      const rows = [{ id: "01A", nodeId: "n", status: "superseded" }];
-      expect(deriveRehydrateOccupantsByNode(rows, ["n"], { n: "01A" }).n).toEqual({ kind: "ambiguous", candidateIds: [] });
+      const rows = [{ id: "01A", nodeId: mintNodeId("n"), status: "superseded" }];
+      expect(deriveRehydrateOccupantsByNode(rows, [mintNodeId("n")], { n: "01A" }).n).toEqual({ kind: "ambiguous", candidateIds: [] });
     });
 
     it("still refuses a relation that names no row of the seat at all", () => {

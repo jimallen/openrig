@@ -27,6 +27,7 @@ import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { type NodeId } from "../src/domain/node-id.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-10T08:07:12.000Z");
@@ -42,7 +43,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
   let store: MessageStore;
   let pump: MessagePump;
   let activity: AgentActivityStore;
-  let nodeId: string;
+  let nodeId: NodeId;
   let ports: RuntimeSeatPorts;
   /** Every line written to Claude's socket: what the seat queues, copy by copy. */
   let writes: string[];
@@ -92,7 +93,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
 
   const hook = (hookEvent: string, subtype: string | null = null) => {
-    const result = activity.recordHookEvent({ runtime: "claude-code", sessionName: SEAT, nodeId, hookEvent, subtype, occurredAt: new Date(now).toISOString() });
+    const result = activity.recordHookEvent({ runtime: "claude-code", sessionName: SEAT, nodeId: nodeId, hookEvent, subtype, occurredAt: new Date(now).toISOString() });
     expect(result.ok).toBe(true);
   };
   /** Claude takes the queued line: the relay's hook records it, as the gate does for a line that landed. */

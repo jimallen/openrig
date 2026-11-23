@@ -17,6 +17,7 @@ import { partId, pastesWhole, splitLongMessage } from "../domain/seat-messaging/
 import { PREVIOUS_OCCUPANT_LABEL } from "../domain/seat-messaging/message-label.js";
 import type { LastHop, LastHopResult, MessageId, SeatMessage } from "../domain/seat-messaging/ports.js";
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
+import type { NodeId } from "../domain/node-id.js";
 import { programOfNative, type NativeRuntime, type SkillRuntime } from "../domain/runtime.js";
 
 export interface HopRows {
@@ -227,7 +228,7 @@ export interface ClaudeHopDeps {
   /** Tests of the on state. Everything else takes `CLAUDE_SPOOL_ROUTE`. */
   spoolRoute?: boolean;
   /** OF-285: has the seat passed a point where Claude takes queued socket lines since `sinceMs`? Absent: every repeat goes, as before. */
-  inputPoint?(nodeId: string, sinceMs: number): InputPoint;
+  inputPoint?(nodeId: NodeId, sinceMs: number): InputPoint;
 }
 
 /** What a long message's last paste looked like, so a blocked repeat of it can be recognised. Writes nothing. */
@@ -297,7 +298,7 @@ export class ClaudeSeatHop implements LastHop {
    *  Fails open: no record, a record that cannot be read, or a terminal that cannot be read all send the repeat, since a held repeat is only ever
    *  a delay, and a lost line held for good is a lost message. The terminal read is the second opinion for a seat whose last hook is stale
    *  (an interrupted turn fires no Stop): it happens only when the hook record would hold, so a seat that is not held costs no hc call. */
-  private async writeStillQueued(seat: string, nodeId: string, sinceMs: number): Promise<boolean> {
+  private async writeStillQueued(seat: string, nodeId: NodeId, sinceMs: number): Promise<boolean> {
     if (this.deps.inputPoint?.(nodeId, sinceMs) !== "pending") return false;
     try {
       const found = await this.deps.client.call<HcTerminal>("terminal.get", { terminal: hcTerminalName(seat) });

@@ -9,6 +9,7 @@ import type { RigEvent, PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -34,7 +35,7 @@ describe("EventBus", () => {
 
   it("emit persists event to DB with monotonic seq", () => {
     const e1 = bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
-    const e2 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("worker") });
+    const e2 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
 
     expect(typeof e1.seq).toBe("number");
     expect(typeof e2.seq).toBe("number");
@@ -117,7 +118,7 @@ describe("EventBus", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("worker") });
+    bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
 
     const event = received[0]!;
     if (event.type === "node.added") {
@@ -146,8 +147,8 @@ describe("EventBus", () => {
 
   it("replaySince returns events after given seq in order", () => {
     const e1 = bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
-    const e2 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("a") });
-    const e3 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n2", logicalId: mintLogicalId("b") });
+    const e2 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a") });
+    const e3 = bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b") });
 
     const replay = bus.replaySince(e1.seq, mintRigId("rig-1"));
     expect(replay).toHaveLength(2);
@@ -164,7 +165,7 @@ describe("EventBus", () => {
 
     bus.emit({ type: "rig.created", rigId: mintRigId("rig-1") });
     bus.emit({ type: "rig.created", rigId: mintRigId("rig-2") });
-    bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: "n1", logicalId: mintLogicalId("worker") });
+    bus.emit({ type: "node.added", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
 
     const replay = bus.replaySince(0, mintRigId("rig-1"));
     expect(replay).toHaveLength(2); // rig.created + node.added for rig-1 only
@@ -195,11 +196,11 @@ describe("EventBus", () => {
     const events: RigEvent[] = [
       { type: "pod.created", rigId: mintRigId("rig-1"), podId: "p1", namespace: "dev", label: "Dev" },
       { type: "pod.deleted", rigId: mintRigId("rig-1"), podId: "p1" },
-      { type: "node.startup_pending", rigId: mintRigId("rig-1"), nodeId: "n1" },
-      { type: "node.startup_ready", rigId: mintRigId("rig-1"), nodeId: "n1" },
-      { type: "node.startup_failed", rigId: mintRigId("rig-1"), nodeId: "n1", error: "timeout" },
-      { type: "continuity.sync", rigId: mintRigId("rig-1"), podId: "p1", nodeId: "n1" },
-      { type: "continuity.degraded", rigId: mintRigId("rig-1"), podId: "p1", nodeId: "n1", reason: "stale artifacts" },
+      { type: "node.startup_pending", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1") },
+      { type: "node.startup_ready", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1") },
+      { type: "node.startup_failed", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n1"), error: "timeout" },
+      { type: "continuity.sync", rigId: mintRigId("rig-1"), podId: "p1", nodeId: mintNodeId("n1") },
+      { type: "continuity.degraded", rigId: mintRigId("rig-1"), podId: "p1", nodeId: mintNodeId("n1"), reason: "stale artifacts" },
     ];
 
     for (const event of events) {

@@ -5,12 +5,13 @@ import { refusedLaunch } from "./hc-launch-refusal.js";
 import { carriedPlacement } from "./hc-placement-carry.js";
 import type { PlacementNameRestorer } from "./hc-placement-names.js";
 import type { SeatLaunchHints, SessionProbe, TmuxResult } from "./tmux.js";
+import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 
 export { SEAT_LABEL, hcTerminalName, seatEnvironment, type SeatEnvironment } from "./hc-seat.js";
 
 export interface HcHostOptions {
   /** The launch lease of a managed seat (the tmux adapter's deliveryGuard.ownsLifecycle). */
-  ownsLifecycle?: (nodeId: string) => boolean;
+  ownsLifecycle?: (nodeId: NodeId) => boolean;
   daemonEnv?: NodeJS.ProcessEnv;
   /** Where a created seat's env is kept for a later respawn (see SeatLaunchRecords). */
   launches?: SeatLaunchRecords;
@@ -25,7 +26,7 @@ export class HcHost {
   /** A seat's terminal, running a login shell as a tmux session does. No `keep`: a lost seat reads as lost. */
   async createSession(name: string, cwd?: string, env?: Record<string, string>, hints?: SeatLaunchHints): Promise<TmuxResult> {
     const { ownsLifecycle } = this.options;
-    if (ownsLifecycle && (!env?.OPENRIG_NODE_ID || !ownsLifecycle(env.OPENRIG_NODE_ID))) {
+    if (ownsLifecycle && (!env?.OPENRIG_NODE_ID || !ownsLifecycle(mintNodeId(env.OPENRIG_NODE_ID)))) {
       return { ok: false, code: "guard_lease_required", message: "Managed launch requires a lifecycle lease before terminal creation." };
     }
     const daemon = this.options.daemonEnv ?? process.env;

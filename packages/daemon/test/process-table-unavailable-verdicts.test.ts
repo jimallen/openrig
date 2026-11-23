@@ -19,6 +19,7 @@ import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refres
 import { defaultResolveHomeDirByPid } from "../src/domain/codex-thread-id.js";
 import { defaultListProcesses as codexDefaultListProcesses } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NOW = () => new Date("2026-11-17T01:00:00Z");
 let scratch: string | undefined;
@@ -64,7 +65,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
     await new SeatIdentityReconciler({ db, tmux: tmux("codex"), now: NOW }).reconcileAll();
-    const verdict = new SeatIdentityStore(db).getForNode("c1");
+    const verdict = new SeatIdentityStore(db).getForNode(mintNodeId("c1"));
     expect(verdict?.verdict).toBe("process_table_unavailable");
     expect(verdict?.reason).toBe("process_table_unavailable");
   });
@@ -75,7 +76,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "k1", "claude-code", "conv-1");
     await new SeatIdentityReconciler({ db, tmux: tmux("bash"), now: NOW }).reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode("k1")?.verdict).toBe("process_table_unavailable");
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId("k1"))?.verdict).toBe("process_table_unavailable");
   });
 
   it("the same seat with a readable table that lacks its process is still a mismatch (the unavailable path is not a blanket pass)", async () => {
@@ -83,7 +84,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
     await new SeatIdentityReconciler({ db, tmux: tmux("codex"), now: NOW }).reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode("c1")?.verdict).toBe("mismatch");
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
   });
 });
 

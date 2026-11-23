@@ -13,6 +13,7 @@ import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-p
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { seedCodexThreads } from "./helpers/codex-state.js";
 import { execFileSync } from "node:child_process";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Verbatim 250-byte Codex 0.160.0 menu capture, SHA-256
 // 45c70fc01c7d33f4652c9d42523f631734c62aac76f449ff0f2c15e99680ac9b.
@@ -58,7 +59,7 @@ function mockFs(files?: Record<string, string>): CodexAdapterFsOps {
 
 function makeBinding(cwd = "/project"): NodeBinding {
   return {
-    id: "b1", nodeId: "n1", tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd,
   };
 }

@@ -22,6 +22,7 @@ import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-pda@my-rig";
 const PANE = ["[pda-runner] pda unreachable; retrying", "> "].join("\n");
@@ -59,7 +60,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
     return { t, sendText };
   }
   const held = (ageMs: number, subtype = "pda_message_held") => store.recordHookEvent({
-    runtime: "pda", sessionName: SEAT, nodeId, hookEvent: "Notification", subtype, occurredAt: new Date(NOW.getTime() - ageMs).toISOString(),
+    runtime: "pda", sessionName: SEAT, nodeId: mintNodeId(nodeId), hookEvent: "Notification", subtype, occurredAt: new Date(NOW.getTime() - ageMs).toISOString(),
   });
   const display = () => store.getLatestForNode({ sessionName: SEAT, now: NOW });
 
@@ -110,7 +111,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
   });
 
   it("control: a permission_prompt hook on the same seat IS read as a blocking prompt by the same reader", () => {
-    store.recordHookEvent({ runtime: "pda", sessionName: SEAT, nodeId, hookEvent: "Notification", subtype: "permission_prompt", occurredAt: NOW.toISOString() });
+    store.recordHookEvent({ runtime: "pda", sessionName: SEAT, nodeId: mintNodeId(nodeId), hookEvent: "Notification", subtype: "permission_prompt", occurredAt: NOW.toISOString() });
     const read = makePromptStateReader({ db, getLatestHook: (sessionName) => store.getLatestForNode({ sessionName, now: NOW }) });
     expect(read(SEAT, new Date(NOW.getTime() - 60_000).toISOString())).toBe("blocked");
   });

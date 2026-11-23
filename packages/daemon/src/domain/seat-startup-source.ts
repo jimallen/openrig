@@ -24,6 +24,7 @@ import { rigAdviceHandleIn } from "./rig-ref.js";
 import { compareSeatSkillSelection, seatSkillDriftFix, seatSkillDriftUncheckedWarning, seatSkillDriftWarning, type ReplayedStartup, type SeatSkillDriftObservation, type SkillsAfterLaunch } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 import { PLUGIN_TYPES } from "./runtime.js";
 
 /** What the operator asked a fresh launch to start from. `snapshot:<id>` (OF-36 Q2, Jim 2026-10-20): that snapshot's
@@ -94,14 +95,14 @@ export interface SeatTopologySelection { owner: string; recorded: string[]; plan
  * never reconciles.
  */
 export interface SeatStartupSpecReader {
-  readSeatStartupFromSpec(input: { rigId: RigId; nodeId: string; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead>;
+  readSeatStartupFromSpec(input: { rigId: RigId; nodeId: NodeId; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead>;
   projectSeatSkills(skills: SeatSkillProjection): SeatSkillProjectionResult;
   /**
    * OF-122: the agent provenance (name, version, hash) of the persona a seat's `path:`, `shipped:` or `agents-release:` agent_ref reaches
    * NOW, for a launch that replays the saved startup files (they follow the path as typed, so they deliver that release).
    * Null when the seat has neither ref or the persona cannot be read: the recorded provenance then stays as it is. Reads only.
    */
-  readSeatAgentProvenance?(input: { nodeId: string }): { name: string; version: string; hash: string } | null;
+  readSeatAgentProvenance?(input: { nodeId: NodeId }): { name: string; version: string; hash: string } | null;
   /**
    * OF-107: whether the rig's recorded spec source is one a fresh launch refuses (`startup_source_untrusted`). Advice that
    * offers "start it from the recorded spec" asks this first, so it never names a route that is refused. False when no
@@ -220,7 +221,7 @@ export async function resolveFreshSeatStartup(
   },
   input: {
     rigId: RigId;
-    nodeId: string;
+    nodeId: NodeId;
     logicalId: LogicalId;
     runtime: string | null;
     cwd: string;
@@ -351,7 +352,7 @@ export async function resolveFreshSeatStartup(
  */
 async function checkReplayedSkillDrift(
   deps: { db: Database.Database; rigRepo: { getRigSpecSource(rigId: RigId): string | null }; specReader: SeatStartupSpecReader | null; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
-  input: { rigId: RigId; nodeId: string; logicalId: LogicalId; runtime: string | null; sessionName: string },
+  input: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; runtime: string | null; sessionName: string },
   context: FreshStartupContext,
   replayed: ReplayedStartup,
 ): Promise<void> {
@@ -424,7 +425,7 @@ interface PersistedStartupContextRow {
 /** The context saved by the seat's last successful launch (node_startup_context), validated and re-anchored. */
 export function readStoredStartupContext(
   db: Database.Database,
-  nodeId: string,
+  nodeId: NodeId,
   cwd: string,
 ): { ok: true; context: Omit<FreshStartupContext, "source" | "sourceWarnings" | "resolvedSpec"> } | { ok: false; refusal: FreshStartupRefusal; unparseable?: true } {
   const row = db.prepare(
@@ -636,7 +637,7 @@ export function startupContextShapeProblem(raw: { projectionEntries: unknown; re
   return parsed.ok ? null : parsed.detail;
 }
 
-function malformedStartupContext(nodeId: string, detail: string): { ok: false; refusal: FreshStartupRefusal } {
+function malformedStartupContext(nodeId: NodeId, detail: string): { ok: false; refusal: FreshStartupRefusal } {
   return {
     ok: false,
     refusal: {

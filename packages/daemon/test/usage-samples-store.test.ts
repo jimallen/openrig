@@ -10,6 +10,7 @@ import {
   type ContextSampleInput,
   type ProviderWindowSampleInput,
 } from "../src/domain/usage-samples-store.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function freshDb(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -18,7 +19,7 @@ function freshDb(): Database {
 }
 
 const ctx = (over: Partial<ContextSampleInput> = {}): ContextSampleInput => ({
-  nodeId: "node-1",
+  nodeId: mintNodeId("node-1"),
   seatSession: "dev50-qa@v-openrig-build",
   source: "claude_statusline_json",
   sampledAt: "2026-08-07T09:00:00.000Z",
@@ -70,7 +71,7 @@ describe("062 usage_samples — append-only series (contract item 1)", () => {
 
   it("advance detection is per SEAT: another seat's identical values append independently", () => {
     store.appendContextSample(ctx(), "t1");
-    expect(store.appendContextSample(ctx({ seatSession: "dev-qa@v-openrig-build", nodeId: "node-2" }), "t1")).toBe(true);
+    expect(store.appendContextSample(ctx({ seatSession: "dev-qa@v-openrig-build", nodeId: mintNodeId("node-2") }), "t1")).toBe(true);
     expect(count()).toBe(2);
     // and the first seat's unchanged sample still refuses growth
     expect(store.appendContextSample(ctx(), "t2")).toBe(false);
@@ -140,11 +141,11 @@ describe("context identity across same-name rig histories", () => {
         sampledAt: "2026-08-07T10:00:00.000Z", totalInputTokens: 1000,
         totalOutputTokens: 100, usedPercentage: 10,
       };
-      expect(store.appendContextSample({ ...sample, nodeId: "archived-node" }, "2026-08-07T10:00:00.000Z")).toBe(true);
-      expect(store.appendContextSample({ ...sample, nodeId: "current-node", totalInputTokens: 100000 }, "2026-08-07T10:00:00.000Z")).toBe(true);
+      expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("archived-node") }, "2026-08-07T10:00:00.000Z")).toBe(true);
+      expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("current-node"), totalInputTokens: 100000 }, "2026-08-07T10:00:00.000Z")).toBe(true);
       for (const capturedAt of ["2026-08-07T11:00:00.000Z", "2026-08-07T12:00:00.000Z"]) {
-        expect(store.appendContextSample({ ...sample, nodeId: "archived-node" }, capturedAt)).toBe(false);
-        expect(store.appendContextSample({ ...sample, nodeId: "current-node", totalInputTokens: 100000 }, capturedAt)).toBe(false);
+        expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("archived-node") }, capturedAt)).toBe(false);
+        expect(store.appendContextSample({ ...sample, nodeId: mintNodeId("current-node"), totalInputTokens: 100000 }, capturedAt)).toBe(false);
       }
       expect(db.prepare("SELECT COUNT(*) AS n FROM usage_samples").get()).toEqual({ n: 2 });
     } finally { db.close(); }

@@ -8,6 +8,7 @@ import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-seat.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // The tmux adapter's guardedInput lets a fresh probe and a fresh launch through before it asks the guard about a seat. Every hc
 // input does the same, by HcLifecycle's one rule. The guard and the lifecycle are real; the core and the attach are fake here, and
@@ -45,7 +46,7 @@ function fixture(terminal: HcTerminal | Error, opts: { admission?: boolean } = {
   // `claimProbeAt`: the Nth time the guard is asked about the probe, a managed record names it.
   const claim = { at: Infinity, asked: 0 };
   const guard = new SeatDeliveryGuard(db, (name) => {
-    if (name === PROBE && ++claim.asked >= claim.at) return { nodeId: "h", session: SEAT, occupant: "g1", pane: "t7" };
+    if (name === PROBE && ++claim.asked >= claim.at) return { nodeId: mintNodeId("h"), session: SEAT, occupant: "g1", pane: "t7" };
     return resolveGuardTarget(db, name);
   });
   const client = new FakeClient(terminal);
@@ -121,7 +122,7 @@ for (const [name, send] of METHODS) {
     });
     it("still refuses a managed seat whose typing guard is on", async () => {
       const f = fixture(term(SEAT, { [SEAT_LABEL]: SEAT }));
-      await f.guard.set("h", true, "person", "typing");
+      await f.guard.set(mintNodeId("h"), true, "person", "typing");
       await expect(send(f.input, SEAT)).resolves.toMatchObject({ ok: false, code: "typing_guard_enabled" });
       expect(f.delivered()).toBe(0);
       f.db.close();
@@ -130,13 +131,13 @@ for (const [name, send] of METHODS) {
       const NAME = "launched-under-its-own-name";
       const f = fixture(term(NAME, { [SEAT_LABEL]: NAME }));
       f.db.exec("DELETE FROM bindings WHERE node_id = 'h'");
-      f.lifecycle.noteLaunched(NAME, "h");
+      f.lifecycle.noteLaunched(NAME, mintNodeId("h"));
       await expect(send(f.input, NAME)).resolves.toMatchObject({ ok: false, code: "guard_target_changed" });
       expect(f.delivered()).toBe(0);
-      await expect(f.guard.lifecycle(["h"], () => send(f.input, NAME))).resolves.toMatchObject({ ok: true });
+      await expect(f.guard.lifecycle([mintNodeId("h")], () => send(f.input, NAME))).resolves.toMatchObject({ ok: true });
       expect(f.delivered()).toBe(1);
       f.lifecycle.finishLaunchBinding(NAME);
-      await expect(f.guard.lifecycle(["h"], () => send(f.input, NAME))).resolves.toMatchObject({ ok: false });
+      await expect(f.guard.lifecycle([mintNodeId("h")], () => send(f.input, NAME))).resolves.toMatchObject({ ok: false });
       expect(f.delivered()).toBe(1);
       f.db.close();
     });
@@ -147,10 +148,10 @@ for (const [name, send] of METHODS) {
         INSERT INTO nodes(id,rig_id,logical_id) VALUES ('o','r','old');
         INSERT INTO bindings(id,node_id,attachment_type,tmux_session,terminal_address) VALUES ('bo','o','hc','${NAME}','t1');`);
       expect(resolveGuardTarget(f.db, NAME)?.nodeId).toBe("o");  // positive control: the guard alone would name the other node
-      f.lifecycle.noteLaunched(NAME, "h");
+      f.lifecycle.noteLaunched(NAME, mintNodeId("h"));
       await expect(send(f.input, NAME)).resolves.toMatchObject({ ok: false, code: "guard_target_changed" });
       expect(f.delivered()).toBe(0);
-      await expect(f.guard.lifecycle(["h"], () => send(f.input, NAME))).resolves.toMatchObject({ ok: true });
+      await expect(f.guard.lifecycle([mintNodeId("h")], () => send(f.input, NAME))).resolves.toMatchObject({ ok: true });
       expect(f.delivered()).toBe(1);
       f.db.close();
     });

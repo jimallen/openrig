@@ -17,6 +17,7 @@ import type { HcDeliveryOutcome, HcPendingSend } from "../src/adapters/hc-delive
 import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const PENDING: HcPendingSend = { version: 1, seat: "reviewer@rig", address: "t4", token: "tok-9", sendStartedAtMs: 4_100_000_000_000, preTurn: 2, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
@@ -112,7 +113,7 @@ describe("a tmux fallback to an hc seat that is not confirmed (the native inbox'
 });
 
 describe("the post-restart prompt to an hc seat", () => {
-  const restore: RestoreResult = { snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [], nodes: [{ nodeId: "node-a", logicalId: mintLogicalId("dev.a"), status: "resumed" }] };
+  const restore: RestoreResult = { snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [], nodes: [{ nodeId: mintNodeId("node-a"), logicalId: mintLogicalId("dev.a"), status: "resumed" }] };
 
   async function run(script: PostRestartSendResult[]) {
     const db = createDb();

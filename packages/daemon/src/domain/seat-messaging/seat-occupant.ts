@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { NodeId } from "../node-id.js";
 
 /** The rows that name a seat: by its binding's session, or, with no binding, by `<logical id with dots as dashes>@<rig>`. `occupant` is the latest
  *  tenure's generation (minted at every launch); `conversation` is the conversation that tenure belongs to (its own generation, unless the launch
@@ -11,7 +12,7 @@ function seatRowsSql(withConversation: boolean): string {
   WHERE b.tmux_session = ? OR (b.tmux_session IS NULL AND replace(n.logical_id, '.', '-') || '@' || r.name = ?)`;
 }
 
-export interface SeatRow { nodeId: string; rig: string; archivedAt: string | null; occupant: string | null; conversation: string | null }
+export interface SeatRow { nodeId: NodeId; rig: string; archivedAt: string | null; occupant: string | null; conversation: string | null }
 
 const conversationColumn = new WeakMap<Database.Database, boolean>();
 function hasConversationColumn(db: Database.Database): boolean {

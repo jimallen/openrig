@@ -44,6 +44,7 @@ import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "../d
 
 import { listNativeProcessesBestEffort, observeCodexPaneProcess, type NativeProcessRow } from "../domain/native-process-lineage.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/codex-hook-trust.js";
 import { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
 export { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
@@ -144,7 +145,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   private readNetworkDefault?: CodexNetworkDefaultReader;
   // The seat's switched-on Codex MCP servers (rig seat set-mcp), read by node id at every launch.
   // Absent (unit tests, other embedders) renders nothing: every command stays byte-identical.
-  private readSeatMcpServers?: (nodeId: string) => SeatMcpSelection;
+  private readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
   // The MCP trust rule's file-system reads. Production never sets it; tests anchor fixtures with it.
   private mcpTrustIo?: PathJudgeIo;
   // Server names other Codex config layers define for this launch (shared config, profile, project layers).
@@ -191,7 +192,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     /** hc host only: the Codex version a seat would run, checked against the floor (hc-runtime-requirements.ts). */
     detectVersion?: CodexVersionDetector;
     readNetworkDefault?: CodexNetworkDefaultReader;
-    readSeatMcpServers?: (nodeId: string) => SeatMcpSelection;
+    readSeatMcpServers?: (nodeId: NodeId) => SeatMcpSelection;
     mcpTrustIo?: PathJudgeIo;
     existingMcpServerNames?: (launch: { cwd: string; sessionName: string; profile: string | null }) => ReturnType<typeof codexConfigServerNames>;
     resolveGitAddDirs?: CodexGitAddDirResolver;

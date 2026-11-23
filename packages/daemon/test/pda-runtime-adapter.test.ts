@@ -11,6 +11,7 @@ import { PdaResumeAdapter } from "../src/adapters/pda-resume.js";
 import { pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { adapterFreshStart, adapterStartupContent, isAttentionRequiredReadinessCode } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SESSION = "research@rig";
 const BASE = "http://127.0.0.1:8150";
@@ -74,7 +75,7 @@ function adapter(over: Partial<PdaRuntimeAdapterDeps> = {}, tmuxOver: Partial<Fa
 }
 
 const binding = (over: Partial<NodeBinding> = {}): NodeBinding => ({
-  id: "b1", nodeId: "node-1", tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("node-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", pda: { agent: "research", baseUrl: BASE }, ...over,
 });
 
@@ -290,7 +291,7 @@ describe("PdaRuntimeAdapter.checkReady", () => {
 });
 
 describe("PdaRuntimeAdapter.sendReadiness", () => {
-  const ask = (over: Partial<PdaRuntimeAdapterDeps> = {}) => adapter(over).adapter.sendReadiness({ sessionName: SESSION, nodeId: "node-1" });
+  const ask = (over: Partial<PdaRuntimeAdapterDeps> = {}) => adapter(over).adapter.sendReadiness({ sessionName: SESSION, nodeId: mintNodeId("node-1") });
 
   it("maps the sidecar: held -> needs_input(code), disconnected -> unknown, busy -> running, otherwise idle", async () => {
     writeSidecar(state({ held: { requestId: "r", code: "pda_message_held", at: NOW.toISOString() }, busy: true }));
@@ -361,11 +362,11 @@ describe("PdaResumeAdapter", () => {
     expect(resume.canResume("pda_agent", token)).toBe(true);
     expect(resume.canResume("pi_session_file", token)).toBe(false);
     expect(resume.canResume("pda_agent", null)).toBe(false);
-    expect(await resume.resume("node-9", SESSION, "pda_agent", token, "/w")).toEqual({ ok: true });
-    expect(await resume.resume("node-9", SESSION, "pda_agent", token, "/w")).toEqual({ ok: false, code: "attention_required", message: "pda launch: the runner stopped (code 3)", evidence: "EXITED" });
-    expect(await resume.resume("node-9", SESSION, "pda_agent", token, "/w")).toEqual({ ok: false, code: "resume_failed", message: "pda launch: timed out" });
+    expect(await resume.resume(mintNodeId("node-9"), SESSION, "pda_agent", token, "/w")).toEqual({ ok: true });
+    expect(await resume.resume(mintNodeId("node-9"), SESSION, "pda_agent", token, "/w")).toEqual({ ok: false, code: "attention_required", message: "pda launch: the runner stopped (code 3)", evidence: "EXITED" });
+    expect(await resume.resume(mintNodeId("node-9"), SESSION, "pda_agent", token, "/w")).toEqual({ ok: false, code: "resume_failed", message: "pda launch: timed out" });
     expect(calls).toEqual([{ nodeId: "node-9", token }, { nodeId: "node-9", token }, { nodeId: "node-9", token }]);
-    expect(await resume.resume("node-9", SESSION, "claude_id", "abc", "/w")).toMatchObject({ ok: false, code: "no_resume" });
+    expect(await resume.resume(mintNodeId("node-9"), SESSION, "claude_id", "abc", "/w")).toMatchObject({ ok: false, code: "no_resume" });
   });
 });
 

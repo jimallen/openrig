@@ -40,6 +40,7 @@ import { findDamagedTagRows } from "./damaged-tag-rows.js";
 import { namedRows, nameRowsThrottled } from "./named-rows.js";
 import { armQueueWait, backOffQueueWait, refreshQueueWaits, evaluateQueueWait, retargetQueueWait, isQueueWait } from "./queue-wait-backoff.js";
 import { parseHumanQuestions, unansweredQuestions, describeTypedReplyPlacement, type HumanQuestion, type HumanAnswers, type TypedHumanReply, type RecordHumanAnswerResult } from "./human-questions.js";
+import type { NodeId } from "./node-id.js";
 import type { UnmatchedDestinationSeat } from "./seat-destination.js";
 
 /**
@@ -3869,7 +3870,7 @@ export class QueueRepository {
       // session rows and bindings, so a live external seat must not read as pane-bound because a
       // same-named archived predecessor was tmux. An archived node counts only when no live node
       // answers the name through either leg (session row, or composed rig name + logical id).
-      const candidates: Array<{ nodeId: string; archived: boolean }> = [];
+      const candidates: Array<{ nodeId: NodeId; archived: boolean }> = [];
       const answering = findLatestSessionNameMatch(this.db, dest);
       if (answering) candidates.push({ nodeId: answering.node_id, archived: isNodeInArchivedRig(this.db, answering.node_id) });
       const at = dest.lastIndexOf("@");

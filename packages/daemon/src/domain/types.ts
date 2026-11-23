@@ -2,6 +2,7 @@ import type { StartupSubmissionDiagnostic } from "./startup-submission-evidence.
 import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 import type { PluginType, Vendor } from "./runtime.js";
 
 export interface Rig {
@@ -23,7 +24,7 @@ export interface Pod {
 
 export interface ContinuityState {
   podId: string;
-  nodeId: string;
+  nodeId: NodeId;
   status: "healthy" | "degraded" | "restoring";
   artifactsJson: string | null;
   lastSyncAt: string | null;
@@ -31,7 +32,7 @@ export interface ContinuityState {
 }
 
 export interface Node {
-  id: string;
+  id: NodeId;
   rigId: RigId;
   logicalId: LogicalId;
   role: string | null;
@@ -87,8 +88,8 @@ export interface Node {
 export interface Edge {
   id: string;
   rigId: RigId;
-  sourceId: string;
-  targetId: string;
+  sourceId: NodeId;
+  targetId: NodeId;
   kind: string;
   createdAt: string;
 }
@@ -99,7 +100,7 @@ export type BindingAttachmentType = "tmux" | "hc" | "external_cli";
 
 export interface Binding {
   id: string;
-  nodeId: string;
+  nodeId: NodeId;
   attachmentType?: BindingAttachmentType;
   tmuxSession: string | null;
   tmuxWindow: string | null;
@@ -112,7 +113,7 @@ export interface Binding {
 
 export interface Session {
   id: string;
-  nodeId: string;
+  nodeId: NodeId;
   sessionName: string;
   status: string;
   resumeType: string | null;
@@ -150,7 +151,7 @@ export type RigEvent =
   | {
       type: "seat.model_divergence";
       rigId: RigId;
-      nodeId: string;
+      nodeId: NodeId;
       sessionName: string;
       runtime: string | null;
       pinnedModel: string;
@@ -159,73 +160,73 @@ export type RigEvent =
       channels: Array<{ channel: string; target: string | null; status: string; detail?: string }>;
     }
   | { type: "rig.deleted"; rigId: RigId }
-  | { type: "node.added"; rigId: RigId; nodeId: string; logicalId: LogicalId }
-  | { type: "node.removed"; rigId: RigId; nodeId: string }
+  | { type: "node.added"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId }
+  | { type: "node.removed"; rigId: RigId; nodeId: NodeId }
   /** OF-208: a seat's iOS simulator was erased (`simctl erase`; the udid stays). `reason` is why; `capBytes` is set for over_size_cap. */
-  | { type: "simulator.erased"; rigId: RigId; nodeId: string; seat: string; udid: string; name: string; sizeBytes: number | null; reason: "seat_removed" | "rig_deleted" | "over_size_cap"; capBytes?: number }
+  | { type: "simulator.erased"; rigId: RigId; nodeId: NodeId; seat: string; udid: string; name: string; sizeBytes: number | null; reason: "seat_removed" | "rig_deleted" | "over_size_cap"; capBytes?: number }
   | { type: "rig.edge_added"; rigId: RigId; edgeId: string; from: string; to: string; kind: string; reason: string | null; operator: string | null }
-  | { type: "binding.updated"; rigId: RigId; nodeId: string }
-  | { type: "session.status_changed"; rigId: RigId; nodeId: string; status: string }
-  | { type: "session.detached"; rigId: RigId; nodeId: string; sessionName: string }
+  | { type: "binding.updated"; rigId: RigId; nodeId: NodeId }
+  | { type: "session.status_changed"; rigId: RigId; nodeId: NodeId; status: string }
+  | { type: "session.detached"; rigId: RigId; nodeId: NodeId; sessionName: string }
   // S5 (OPR.0.5.4.7) — seat-lifecycle audit trail: the three supported seat verbs each persist
   // their mutation with actor + reason in the same transaction as the mutation itself.
-  | { type: "node.model_changed"; rigId: RigId; nodeId: string; logicalId: LogicalId; from: string | null; to: string; reason: string; operator: string | null }
-  | { type: "node.effort_changed"; rigId: RigId; nodeId: string; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
+  | { type: "node.model_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string | null; to: string; reason: string; operator: string | null }
+  | { type: "node.effort_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
   // A seat's own Claude config home set or cleared (rig seat set-claude-home); paths only (null = the daemon's own).
-  | { type: "node.claude_home_changed"; rigId: RigId; nodeId: string; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
+  | { type: "node.claude_home_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
   // Per-seat Codex MCP servers (rig seat set-mcp): one server switched on or off for one seat instance.
-  | { type: "node.mcp_server_changed"; rigId: RigId; nodeId: string; logicalId: LogicalId; server: string; from: "on" | "off"; to: "on" | "off"; reason: string; actor: string; declaredIn: string | null; declarationSha256: string | null; commandSha256: string | null; warning: string | null; specSource: "recorded" | "operator" | null; specSha256: string | null }
+  | { type: "node.mcp_server_changed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; server: string; from: "on" | "off"; to: "on" | "off"; reason: string; actor: string; declaredIn: string | null; declarationSha256: string | null; commandSha256: string | null; warning: string | null; specSource: "recorded" | "operator" | null; specSha256: string | null }
   // OF-283 (rig seat apply-spec): a seat's retained spec fields rewritten from the spec, on an explicit apply (a Pi seat's three, a
   // Claude Code seat's remote_control, ask_in_modal and code_mode). Names only: never an environment value. `fields` are the ones that changed;
   // envAdded and envRemoved are empty for a Claude Code seat.
-  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: string; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "remote_control" | "ask_in_modal" | "code_mode">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
+  | { type: "node.spec_fields_applied"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "remote_control" | "ask_in_modal" | "code_mode">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
       // agent_ref / profile realigned to the spec member, old -> new (present only when one changed). A ref is a path, never a secret.
       identity?: Array<{ field: "agent_ref" | "profile"; from: string | null; to: string | null }>;
       // A surge seat (<member><N>): the spec member it was read from. Its own per-seat fields are not rewritten.
       surgeOf?: string }
-  | { type: "node.permissions_changed"; rigId: RigId; nodeId: string; from: unknown; to: unknown; actor: string; reason: string; source: "seat_selection"; effect: "future_launches_only" }
-  | { type: "session.stopped"; rigId: RigId; nodeId: string; sessionName: string; reason: string; operator: string | null }
-  | { type: "session.cleaned"; rigId: RigId; nodeId: string; sessionName: string | null; reason: string; operator: string | null; actions: { sessionsExited: string[]; bindingCleared: boolean } }
-  | { type: "node.launched"; rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string }
-  | { type: "topology.roster_recorded"; rigId: RigId; intendedNodeIds: string[]; source: "materialized_topology" }
+  | { type: "node.permissions_changed"; rigId: RigId; nodeId: NodeId; from: unknown; to: unknown; actor: string; reason: string; source: "seat_selection"; effect: "future_launches_only" }
+  | { type: "session.stopped"; rigId: RigId; nodeId: NodeId; sessionName: string; reason: string; operator: string | null }
+  | { type: "session.cleaned"; rigId: RigId; nodeId: NodeId; sessionName: string | null; reason: string; operator: string | null; actions: { sessionsExited: string[]; bindingCleared: boolean } }
+  | { type: "node.launched"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string }
+  | { type: "topology.roster_recorded"; rigId: RigId; intendedNodeIds: NodeId[]; source: "materialized_topology" }
   // OPR.0.7.0.5 — in-place restart (same conversation, same pane). Started is persisted before any signal, so
   // a request that waited behind it, or a restart that never recorded a result, is refused rather than repeated.
-  | { type: "seat.restart_in_place_started"; rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string; pane: string; paneShape: "shell_backed" | "direct_native" | "script_backed"; oldPid: number; oldStartedAt: string | null; codexHome: string; reason: string; operator: string | null }
-  | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string }
-  | { type: "seat.fresh_launched"; rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
+  | { type: "seat.restart_in_place_started"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; pane: string; paneShape: "shell_backed" | "direct_native" | "script_backed"; oldPid: number; oldStartedAt: string | null; codexHome: string; reason: string; operator: string | null }
+  | { type: "seat.restart_in_place_finished"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string }
+  | { type: "seat.fresh_launched"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
   /** workspaces-o9o.30: a fresh launch compared a seat's recorded skill selection with its spec's. A replay of saved
    *  startup files (which never reconciles skills) records every drift it finds, with the `fix`; a launch that finds the
    *  skills in line (a spec launch reconciled them, or a replay found no drift) records empty lists, only while a drift
    *  is shown, which clears it. `rig seat status` reports the newest. */
-  | { type: "seat.skills_drift_observed"; rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string }
-  | { type: "seat.fresh_launch_failed"; rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string | null; model: string | null; effort?: string | null; startupPolicyHash: string; reason: string; operator: string | null; errors: string[] }
+  | { type: "seat.skills_drift_observed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string }
+  | { type: "seat.fresh_launch_failed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string | null; model: string | null; effort?: string | null; startupPolicyHash: string; reason: string; operator: string | null; errors: string[] }
   | { type: "snapshot.created"; rigId: RigId; snapshotId: string; kind: string }
-  | { type: "restore.started"; rigId: RigId; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection; intendedRoster?: Array<{ nodeId: string; logicalId: LogicalId }>; excludedNodes?: RestoreExcludedNode[] }
+  | { type: "restore.started"; rigId: RigId; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection; intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>; excludedNodes?: RestoreExcludedNode[] }
   | { type: "restore.completed"; rigId: RigId; snapshotId: string; result: RestoreResult }
   | { type: "restore.subset_completed"; rigId: RigId; snapshotId: string; result: RestoreResult }
-  | { type: "node.held"; rigId: RigId; nodeId: string; logicalId: LogicalId; reason: string }
+  | { type: "node.held"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; reason: string }
   // L3: appended (never replaces) when reconcileNodeRuntimeTruth upgrades a
   // failed/attention_required restoreOutcome to operator_recovered after
   // visible-runtime-evidence preconditions hold. The original failure event
   // is preserved in the log; this event records the audit trail of the upgrade.
-  | { type: "restore.outcome_reconciled"; rigId: RigId; nodeId: string; attemptId: number; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: { tmux: boolean; fgProcess: Vendor | string; resumeTokenUsed: boolean; paneState: "usable" } | { source: string; reason?: string; kind?: string; state?: string; runtimeCwdVerified?: boolean } }
-  | { type: "agent.activity"; rigId: RigId; nodeId: string; sessionName: string; runtime: string | null; activity: AgentActivity }
+  | { type: "restore.outcome_reconciled"; rigId: RigId; nodeId: NodeId; attemptId: number; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: { tmux: boolean; fgProcess: Vendor | string; resumeTokenUsed: boolean; paneState: "usable" } | { source: string; reason?: string; kind?: string; state?: string; runtimeCwdVerified?: boolean } }
+  | { type: "agent.activity"; rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null; activity: AgentActivity }
   // OPR.0.4.1.10 — audit record for a --dangerously-interact send that drove a target's interactive
   // prompt / permission block. overrideReason = caller's --reason; detectedReason/evidenceSource =
   // what the classifier saw (kept distinct so permission_prompt vs selection_prompt vs unknown stays visible).
-  | { type: "transport.prompt_override"; rigId: RigId; nodeId: string; sessionName: string; actorSession: string | null; detectedState: string; detectedReason: string; evidenceSource: string; overrideReason: string | null }
+  | { type: "transport.prompt_override"; rigId: RigId; nodeId: NodeId; sessionName: string; actorSession: string | null; detectedState: string; detectedReason: string; evidenceSource: string; overrideReason: string | null }
   // OPR.0.4.6.PI1 FR-5 — "rpc" provenance is ADDITIVE: Pi session identity comes
   // from the pi-runner's RPC get_state / typed events, never pane scraping.
-  | { type: "agent.session_identity"; rigId: RigId; nodeId: string; sessionName: string; runtime: string; sessionId: string; provenance: "hook" | "scrape" | "rpc" }
+  | { type: "agent.session_identity"; rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string; sessionId: string; provenance: "hook" | "scrape" | "rpc" }
   // OPR.0.4.0.22 — append-only audit of a managed resume-token write. Emitted
   // on an operator set (`operator_set`) and on reconcile capture-on-adopt
   // (`reconcile_capture`). NEVER carries the raw token (credential-class);
   // `redacted: true` marks that the token value is intentionally omitted.
   /** pda L2a: an operator asked a pda seat's runner to retry its held message (ids and codes only, never content). */
-  | { type: "seat.question_auto_answered"; rigId: RigId; nodeId: string; sessionName: string; questionId: string; askedAt: string; takenAt: string; waitedMs: number; waitConfiguredMs: number; questions: Array<{ question: string; chosen: string }> }
-  | { type: "seat.question_held"; rigId: RigId; nodeId: string; sessionName: string; questionId: string; askedAt: string; reason: string }
-  | { type: "seat.pda_release_requested"; rigId: RigId; nodeId: string; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }
-  | { type: "session.resume_token_set"; rigId: RigId; nodeId: string; sessionName: string; sessionId: string; resumeType: string; previousProvenance: "hook" | "scrape" | "operator" | null; newProvenance: "operator" | "scrape"; source: "operator_set" | "reconcile_capture"; reason?: string; operator?: string;
+  | { type: "seat.question_auto_answered"; rigId: RigId; nodeId: NodeId; sessionName: string; questionId: string; askedAt: string; takenAt: string; waitedMs: number; waitConfiguredMs: number; questions: Array<{ question: string; chosen: string }> }
+  | { type: "seat.question_held"; rigId: RigId; nodeId: NodeId; sessionName: string; questionId: string; askedAt: string; reason: string }
+  | { type: "seat.pda_release_requested"; rigId: RigId; nodeId: NodeId; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }
+  | { type: "session.resume_token_set"; rigId: RigId; nodeId: NodeId; sessionName: string; sessionId: string; resumeType: string; previousProvenance: "hook" | "scrape" | "operator" | null; newProvenance: "operator" | "scrape"; source: "operator_set" | "reconcile_capture"; reason?: string; operator?: string;
       /** workspaces-dnec: the operator overrode the refusal of a token other seats held; `heldBy` names them (never the token). */
       heldByOtherSeatOverride?: true; heldBy?: string[]; redacted: true }
   // OPR.0.4.3.20 FR-3 — append-only observability of an adoption-boundary
@@ -241,8 +242,8 @@ export type RigEvent =
   // token value is intentionally omitted; this is observability, NOT a
   // secret-boundary control — resume tokens are not treated as secret per the
   // 2026-07-02 founder ruling).
-  | { type: "session.resume_token_captured"; rigId: RigId; nodeId: string; sessionName: string; sessionId: string; runtime: string; outcome: "captured" | "preserved" | "skipped"; resumeType?: string; provenance?: "adoption"; reason?: "missing_sidecar" | "parse_error" | "probe_timeout" | "invalid_token" | "stale_sidecar" | "higher_rank_present" | "process_table_unavailable" | "held_by_other_seat" | "holders_unreadable" | "no_session_row"; redacted: true }
-  | { type: "seat.attention_cleared"; rigId: RigId; nodeId: string; sessionName: string; from: string; to: "ready"; clearedBy: "evidence" | "operator_attestation"; evidence?: { kind: string; state?: string; reason?: string }; reason?: string; previousError: string | null }
+  | { type: "session.resume_token_captured"; rigId: RigId; nodeId: NodeId; sessionName: string; sessionId: string; runtime: string; outcome: "captured" | "preserved" | "skipped"; resumeType?: string; provenance?: "adoption"; reason?: "missing_sidecar" | "parse_error" | "probe_timeout" | "invalid_token" | "stale_sidecar" | "higher_rank_present" | "process_table_unavailable" | "held_by_other_seat" | "holders_unreadable" | "no_session_row"; redacted: true }
+  | { type: "seat.attention_cleared"; rigId: RigId; nodeId: NodeId; sessionName: string; from: string; to: "ready"; clearedBy: "evidence" | "operator_attestation"; evidence?: { kind: string; state?: string; reason?: string }; reason?: string; previousError: string | null }
   | { type: "rig.imported"; rigId: RigId; specName: string; specVersion: string }
   // Package events (cross-rig, no rigId)
   | { type: "package.validated"; packageName: string; valid: boolean }
@@ -259,12 +260,12 @@ export type RigEvent =
   // Discovery events (cross-rig, no rigId)
   | { type: "session.discovered"; discoveredId: string; tmuxSession: string; tmuxPane: string; runtimeHint: string; confidence: string }
   | { type: "session.vanished"; tmuxSession: string; tmuxPane: string }
-  | { type: "node.claimed"; rigId: RigId; nodeId: string; logicalId: LogicalId; discoveredId: string }
+  | { type: "node.claimed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; discoveredId: string }
   // OPR.0.3.4.3 — a live (hand-resumed) canonical session adopted back into its
   // persisted node WITHOUT launch/relaunch/input. Distinct from node.claimed so
   // the operator is never misled about which op happened.
-  | { type: "node.reconciled"; rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string }
-  | { type: "seat.handover_completed"; rigId: RigId; nodeId: string; logicalId: LogicalId; previousOccupant: string; currentOccupant: string; source: string; reason: string; operator: string | null;
+  | { type: "node.reconciled"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string }
+  | { type: "seat.handover_completed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; previousOccupant: string; currentOccupant: string; source: string; reason: string; operator: string | null;
       /** OPR.0.5.5.5 (fix B2) — the executed source outcome, persisted so the DURABLE
        *  record (not just the command response) carries what primed the successor:
        *  fork provenance, or rebuild's exact primed set / gaps / empty-chain reason. */
@@ -281,21 +282,21 @@ export type RigEvent =
   // AgentSpec reboot events — pods + startup + continuity
   | { type: "pod.created"; rigId: RigId; podId: string; namespace: string; label: string }
   | { type: "pod.deleted"; rigId: RigId; podId: string }
-  | { type: "node.startup_pending"; rigId: RigId; nodeId: string; startupProof?: StartupProofSelection }
-  | { type: "node.startup_ready"; rigId: RigId; nodeId: string; submission?: { status: "unverified" | "staged"; reasons: string[]; warning?: string; diagnostics?: StartupSubmissionDiagnostic[] } }
-  | { type: "node.startup_failed"; rigId: RigId; nodeId: string; error: string; sessionId?: string; freshContextPending?: boolean; submissionDiagnostics?: StartupSubmissionDiagnostic[] }
+  | { type: "node.startup_pending"; rigId: RigId; nodeId: NodeId; startupProof?: StartupProofSelection }
+  | { type: "node.startup_ready"; rigId: RigId; nodeId: NodeId; submission?: { status: "unverified" | "staged"; reasons: string[]; warning?: string; diagnostics?: StartupSubmissionDiagnostic[] } }
+  | { type: "node.startup_failed"; rigId: RigId; nodeId: NodeId; error: string; sessionId?: string; freshContextPending?: boolean; submissionDiagnostics?: StartupSubmissionDiagnostic[] }
   // OPR.0.4.3.06 — startup proof (challenge-verified orientation). Append-only.
   // `node.startup_challenged` freezes this launch's challenge ground truth
   // (challengeId + contractHash; the expected answer is recomputed, never
   // stored). `node.startup_proof_verified`/`_rejected` are the verified/rejected
   // evidence; `node.startup_proof_skipped` retires a previous challenge on a
   // lean launch. None route through transitionStartup; `ready` never means oriented.
-  | { type: "node.startup_challenged"; rigId: RigId; nodeId: string; challengeId: string; contractHash: string }
-  | { type: "node.startup_proof_skipped"; rigId: RigId; nodeId: string; reason: "not_selected" | "terminal" | "startup_content_withheld" }
-  | { type: "node.startup_proof_verified"; rigId: RigId; nodeId: string; sessionId: string; challengeId: string; contractHash: string }
-  | { type: "node.startup_proof_rejected"; rigId: RigId; nodeId: string; challengeId: string | null; reason: "identity_unbound" | "identity_mismatch" | "challenge_stale" | "contract_mismatch" | "bare_ack" }
-  | { type: "continuity.sync"; rigId: RigId; podId: string; nodeId: string }
-  | { type: "continuity.degraded"; rigId: RigId; podId: string; nodeId: string; reason: string }
+  | { type: "node.startup_challenged"; rigId: RigId; nodeId: NodeId; challengeId: string; contractHash: string }
+  | { type: "node.startup_proof_skipped"; rigId: RigId; nodeId: NodeId; reason: "not_selected" | "terminal" | "startup_content_withheld" }
+  | { type: "node.startup_proof_verified"; rigId: RigId; nodeId: NodeId; sessionId: string; challengeId: string; contractHash: string }
+  | { type: "node.startup_proof_rejected"; rigId: RigId; nodeId: NodeId; challengeId: string | null; reason: "identity_unbound" | "identity_mismatch" | "challenge_stale" | "contract_mismatch" | "bare_ack" }
+  | { type: "continuity.sync"; rigId: RigId; podId: string; nodeId: NodeId }
+  | { type: "continuity.degraded"; rigId: RigId; podId: string; nodeId: NodeId; reason: string }
   // V0.3.1 slice 05 kernel-rig-as-default — forward-fix #3 architectural.
   // Emitted exactly once by KernelBootTracker when the kernel rig fails to
   // reach ready / partial_ready within the configurable degraded-timer
@@ -450,7 +451,7 @@ export type SnapshotOccupantState =
 export interface SnapshotTopologyRoster {
   version: 1;
   source: "materialized_topology" | "operator_explicit" | "legacy_current_nodes";
-  intendedNodeIds: string[];
+  intendedNodeIds: NodeId[];
 }
 
 export interface RestoreSnapshotSummary {
@@ -467,7 +468,7 @@ export interface RestoreSnapshotSelection extends RestoreSnapshotSummary {
 }
 
 export interface RestoreExcludedNode {
-  nodeId: string;
+  nodeId: NodeId;
   logicalId: LogicalId;
   reason: "historical_not_in_intended_roster";
 }
@@ -483,7 +484,7 @@ export interface Snapshot {
 
 export interface Checkpoint {
   id: string;
-  nodeId: string;
+  nodeId: NodeId;
   summary: string;
   currentTask: string | null;
   nextStep: string | null;
@@ -507,7 +508,7 @@ export interface RestoreResult {
   warnings: string[];
   blockers?: RestoreValidationBlocker[];
   snapshotSelection?: RestoreSnapshotSelection;
-  intendedRoster?: Array<{ nodeId: string; logicalId: LogicalId }>;
+  intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
   excludedNodes?: RestoreExcludedNode[];
 }
 
@@ -516,7 +517,7 @@ export type RestoreRigResult = "fully_restored" | "partially_restored" | "failed
 export interface RestoreValidationBlocker {
   code: string;
   severity: "critical";
-  nodeId?: string;
+  nodeId?: NodeId;
   logicalId?: LogicalId;
   target?: string;
   path?: string;
@@ -539,7 +540,7 @@ export type RestoreStartupSource =
   | { kind: "snapshot"; reason: "no_saved_context" | "saved_context_unreadable" | "requested"; snapshotId?: string };
 
 export interface RestoreNodeResult {
-  nodeId: string;
+  nodeId: NodeId;
   logicalId: LogicalId;
   // L3: `attention_required` is set when the post-launch probe detects a
   // Claude resume-selection prompt. `operator_recovered` is the terminal
@@ -698,7 +699,7 @@ export type NodeLifecycleState = "running" | "detached" | "recoverable" | "atten
 export type SeatIdentityVerdictKind = "verified" | "mismatch" | "pane_missing" | "binding_absent" | "tmux_unavailable" | "process_table_unavailable";
 
 export interface SeatIdentityVerdict {
-  nodeId: string;
+  nodeId: NodeId;
   verdict: SeatIdentityVerdictKind;
   /** Which observation axis produced the verdict. Null for `verified`. */
   evidenceSource: "pane_process" | "tmux_session" | null;
@@ -751,7 +752,7 @@ export type RigLifecycleState = "running" | "recoverable" | "stopped" | "degrade
 export interface NodeInventoryEntry {
   /** Stable daemon node identity. Health scopes and other canonical records
    * key seats by this value; logicalId remains the human-facing address. */
-  nodeId: string;
+  nodeId: NodeId;
   rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
@@ -1614,7 +1615,7 @@ export interface ExpansionRequest {
 
 export interface ExpansionNodeOutcome {
   logicalId: LogicalId;
-  nodeId: string;
+  nodeId: string; // "" for a member that never got a node: a sentinel, not an id
   // OPR.0.3.2.CT — `attention_required` is a recoverable parked state
   // (e.g., workspace-trust prompt awaiting operator action). The
   // session row's startup_status carries the same signal so `rig ps`

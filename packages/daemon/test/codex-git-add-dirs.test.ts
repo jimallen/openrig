@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Issue #121: in a linked git worktree `<cwd>/.git` is a FILE ("gitdir: ..."), so passing it to Codex as
 // `--add-dir` breaks the Linux sandbox for every command. These tests use real temporary Git repositories
@@ -62,7 +63,7 @@ const fsOps: CodexAdapterFsOps = {
 
 function binding(cwd: string): NodeBinding {
   return {
-    id: "b1", nodeId: "n1", tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd,
   };
 }

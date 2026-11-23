@@ -28,6 +28,7 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
+import type { NodeId } from "./node-id.js";
 
 /**
  * OPR.0.7.0.5 — restart ONE Codex seat in place so it reads its Codex home's current account: the same
@@ -85,7 +86,7 @@ export interface InPlaceRestartDeps {
   eventBus: EventBus;
   tmux: InPlaceRestartTmux;
   codex: InPlaceCodexLauncher;
-  activity?: { getSeatState(nodeId: string): ArbitratedSeatState | null } | null;
+  activity?: { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } | null;
   listProcesses?: NativeProcessLister;
   io?: Partial<InPlaceRestartIo>;
   timing?: Partial<PaneCutoverTiming>;
@@ -96,7 +97,7 @@ export interface InPlaceRestartDeps {
 
 /** The seat as the caller resolved it, under its lifecycle lease. */
 export interface InPlaceRestartTarget {
-  seat: { rigId: RigId; rigName: string; logicalId: LogicalId; nodeId: string };
+  seat: { rigId: RigId; rigName: string; logicalId: LogicalId; nodeId: NodeId };
   sessionId: string;
   sessionName: string;
   /** Saved choices for the seat's next managed launch. The restart keeps EFFECTIVE settings, except effort,
@@ -231,7 +232,7 @@ export class CodexInPlaceRestart {
   }
 
   /** The newest started-event seq for a node; a request records it before waiting for the lifecycle lease. */
-  latestStartedSeq(nodeId: string): number {
+  latestStartedSeq(nodeId: NodeId): number {
     const row = this.deps.db.prepare("SELECT MAX(seq) AS seq FROM events WHERE node_id = ? AND type = ?")
       .get(nodeId, RESTART_STARTED) as { seq: number | null } | undefined;
     return row?.seq ?? 0;
@@ -568,7 +569,7 @@ export class CodexInPlaceRestart {
 
   /** Refuses while a restart of this seat is in flight under THIS daemon, or ran while the request waited.
    *  A started restart from before this daemon started can't still be running: it is reported, not refused. */
-  private restartHistory(nodeId: string, seenStartedSeq: number | null):
+  private restartHistory(nodeId: NodeId, seenStartedSeq: number | null):
     | Pick<InPlaceRestartReport, "staleRestart" | "lastRestart"> | InPlaceRestartRefusal {
     const rows = this.deps.db.prepare("SELECT seq, type, payload, created_at FROM events WHERE node_id = ? AND type IN (?, ?) ORDER BY seq DESC LIMIT 2")
       .all(nodeId, RESTART_STARTED, RESTART_FINISHED) as Array<{ seq: number; type: string; payload: string; created_at: string }>;
@@ -730,7 +731,7 @@ export class CodexInPlaceRestart {
     };
   }
 
-  private activity(nodeId: string): InPlaceRestartReport["activity"] {
+  private activity(nodeId: NodeId): InPlaceRestartReport["activity"] {
     const state = this.deps.activity?.getSeatState(nodeId) ?? null;
     if (!state) return { state: "unknown", needsInput: null, detail: "No activity evidence for this seat." };
     const decided = state.decidedBy ? ` (decided by ${state.decidedBy})` : "";
@@ -763,12 +764,12 @@ export class CodexInPlaceRestart {
     };
   }
 
-  private async peers(nodeId: string, codexHome: string): Promise<PeerReport[]> {
+  private async peers(nodeId: NodeId, codexHome: string): Promise<PeerReport[]> {
     const rows = this.deps.db.prepare(`
       SELECT n.id, n.logical_id, b.tmux_session, ${registeredPaneSql(this.deps.db)} AS tmux_pane FROM nodes n
       LEFT JOIN bindings b ON b.node_id = n.id
       WHERE n.runtime = 'codex' AND n.id != ? ORDER BY n.logical_id`).all(nodeId) as
-      Array<{ id: string; logical_id: LogicalId; tmux_session: string | null; tmux_pane: string | null }>;
+      Array<{ id: NodeId; logical_id: LogicalId; tmux_session: string | null; tmux_pane: string | null }>;
     const reports: PeerReport[] = [];
     for (const row of rows) {
       let home: PeerReport["home"] = "unknown";

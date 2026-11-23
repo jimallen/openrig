@@ -8,6 +8,7 @@ import { buildCodexResumeCore } from "../src/domain/native-resume-probe.js";
 import { codexDaemonSupportProbe, probeCodexDaemonSupport, type CodexDaemonSupport, type CodexDaemonSupportDetector } from "../src/domain/codex-daemon-support.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // #69 — Codex versions using a shared app-server daemon can run tool shells there, so a seat's tools
 // can inherit another seat's OpenRig identity. Supported binaries must launch with
@@ -65,7 +66,7 @@ const mockFs = (): CodexAdapterFsOps => ({
 });
 
 const binding = (): NodeBinding => ({
-  id: "b1", nodeId: "n1", tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/project dir", model: "gpt-5.5",
 });
 

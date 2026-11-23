@@ -14,6 +14,7 @@ import { unrestrictedCodexConfigWrites } from "../src/domain/codex-config-write-
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
@@ -45,7 +46,7 @@ const daemonFs: CodexAdapterFsOps = {
 const tmux = () => ({ sendText: vi.fn(async () => ({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
 const adapter = () => new CodexRuntimeAdapter({ tmux: tmux(), fsOps: daemonFs, activityRelayPath: relay, codexHome, configWritePolicy: unrestrictedCodexConfigWrites });
 const trust = (a: CodexRuntimeAdapter, cwd: string) => a.ensureManagedBootstrap({ cwd });
-const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: "n1", tmuxSession: "r01-dev", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
+const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-dev", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
 const ORIGINAL = 'model = "gpt-test"\n\n[features]\nhooks = true\n';
 
 describe("Codex config.toml read-modify-writes are judged first (workspaces-o9o.182)", () => {

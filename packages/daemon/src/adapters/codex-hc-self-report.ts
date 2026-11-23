@@ -34,6 +34,7 @@
 import type { ActivityEvidence } from "../domain/activity-taxonomy.js";
 import { HC_HEARTBEAT_TIMEOUT_MS, type HcView, type HcViewTerminal } from "./hc-core-watch.js";
 import { isSeatTerminal, SEAT_LABEL } from "./hc-seat.js";
+import type { NodeId } from "../domain/node-id.js";
 
 export const CODEX_HC_STATUS_SOURCE_ID = "codex:hc-status";
 /** How long after the watch last heard the core a live terminal's answer holds: exactly while the watch would call its stream alive. */
@@ -56,7 +57,7 @@ export function codexSeatTerminal(view: HcView, sessionName: string, binding: Co
 export function readCodexHcSelfReportEvidence(input: {
   terminal: HcViewTerminal | null;
   sessionName: string;
-  seatNodeId: string;
+  seatNodeId: NodeId;
   nowMs: number;
   /** When the watch last heard the core (HcCoreWatch.heardAt); null when it has not on its current connection. */
   heardAtMs: number | null;
@@ -91,9 +92,9 @@ export function readCodexHcSelfReportEvidence(input: {
  *  watch last heard the core, so it imports neither the watch nor the store. */
 export function createCodexHcSelfReportReader(
   view: () => HcView,
-  bindingOf: (seatNodeId: string) => CodexSeatBinding | null,
+  bindingOf: (seatNodeId: NodeId) => CodexSeatBinding | null,
   heardAt: () => number | null,
-): (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null {
+): (sessionName: string, seatNodeId: NodeId, nowMs: number) => ActivityEvidence | null {
   return (sessionName, seatNodeId, nowMs) => {
     let terminal: HcViewTerminal | null;
     let heardAtMs: number | null;

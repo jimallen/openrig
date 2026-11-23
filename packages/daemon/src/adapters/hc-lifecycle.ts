@@ -7,6 +7,7 @@ import type { PlacementNameRestorer } from "./hc-placement-names.js";
 import { SEAT_LABEL, hcTerminalName, isSeatTerminal, seatEnvironment, type SeatLaunchRecords } from "./hc-seat.js";
 import { DeliveryGuardError, type SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
 import type { SeatLaunchHints, TmuxResult } from "./tmux.js";
+import type { NodeId } from "../domain/node-id.js";
 
 /** Label a probe terminal carries instead of the seat label, so a probe is never read as a seat. */
 export const PROBE_LABEL = "openrig.probe";
@@ -62,7 +63,7 @@ export class HcLifecycle {
   constructor(private readonly client: HcClient = new HcClient(), private readonly options: HcLifecycleOptions = {}) {}
 
   /** A managed launch made this seat under its lease. */
-  noteLaunched(name: string, nodeId: string): void { this.freshManaged.set(name, nodeId); }
+  noteLaunched(name: string, nodeId: NodeId): void { this.freshManaged.set(name, nodeId); }
 
   /** The launch's binding is committed: the guard resolves the seat from here on. */
   finishLaunchBinding(name: string): void { this.freshManaged.delete(name); }

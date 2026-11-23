@@ -17,6 +17,7 @@ import { codexCommandResumeToken, processArgv } from "../src/domain/native-proce
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SeatMcpSelection } from "../src/domain/codex-mcp-servers.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
 const { dir: scratch, io: TRUST } = mcpTrustFixture("launch");
@@ -81,7 +82,7 @@ function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { po
   const restore = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: async () => "", ...(names ? { existingMcpServerNames: names } : {}), mcpTrustIo: TRUST });
   const posture = opts.posture ?? "floor";
   const binding: NodeBinding = {
-    id: "b1", nodeId, tmuxSession: "r01-ops", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId(nodeId), tmuxSession: "r01-ops", tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd, model: "gpt-5.5", launchPosture: posture, codexConfigProfile: opts.profile,
   };
   const restoreSelection = selection && nodeId === "n1" ? selection : undefined;

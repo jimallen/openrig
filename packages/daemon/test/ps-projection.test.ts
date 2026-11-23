@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { AgentActivity, NodeInventoryEntry } from "../src/domain/types.js";
 import type { EvidenceRungId } from "../src/domain/activity-taxonomy.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const sessionId = monotonicFactory();
 
@@ -727,7 +728,7 @@ describe("Slice-05 item-5 (D5) — ps running honesty vs identity verdict", () =
       ).run();
       // The live tmux session is gone; the reconciler recorded session_missing against THIS binding.
       new SeatIdentityStore(db).upsert({
-        nodeId: "n-d5",
+        nodeId: mintNodeId("n-d5"),
         verdict: "pane_missing",
         evidenceSource: "tmux_session",
         reason: "session_missing",

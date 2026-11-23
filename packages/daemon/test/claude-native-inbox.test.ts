@@ -9,6 +9,7 @@ import { OutboxHandler, WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.
 import {
   ClaudeNativeInbox, nativeMarker, parseNativeMarkers, ACCEPT_SETTING_ARGV_FRAGMENT, type NativeInboxDeps, type NativeSeatGate, type ProcessRow,
 } from "../src/domain/claude-native-inbox.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -72,7 +73,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
 }
 
 async function register(f: Fake, over?: Partial<{ generation: string | null; claudePid: number | null; execPath: string | null; sessionName: string }>) {
-  return f.inbox.registerEndpoint({ nodeId: "node-a", sessionName: over?.sessionName ?? SEAT, generation: over?.generation === undefined ? "gen-1" : over.generation,
+  return f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: over?.sessionName ?? SEAT, generation: over?.generation === undefined ? "gen-1" : over.generation,
     socketPath: SOCK, transcriptPath: TRANSCRIPT, claudePid: over?.claudePid === undefined ? 4242 : over.claudePid, execPath: over?.execPath === undefined ? "/bin/claude" : over.execPath });
 }
 
@@ -167,7 +168,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     const r = await register(s.f, { execPath: null });
     expect([r?.probe_result, r?.claude_version, r?.exec_path, r?.name_envelope, r?.registered_at])
       .toEqual(["pass", "2.1.316", "/opt/claude/bin/claude.exe", 1, new Date(s.f.clock.t).toISOString()]);
-    expect(s.f.inbox.endpointFor("node-a")).toMatchObject({ probe_result: "pass", claude_version: "2.1.316" });
+    expect(s.f.inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ probe_result: "pass", claude_version: "2.1.316" });
     const e = await s.f.inbox.eligibility(SEAT);
     expect(e.ok).toBe(true);
   });
@@ -175,9 +176,9 @@ describe("OF-191: a re-registration of the process that already passed keeps its
   it("a kept pass still records the new transcript and socket facts of this registration (a /clear moves the transcript)", async () => {
     const s = await passedThen();
     s.unreadable();
-    const r = await s.f.inbox.registerEndpoint({ nodeId: "node-a", sessionName: SEAT, generation: "gen-1", socketPath: SOCK,
+    const r = await s.f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: SEAT, generation: "gen-1", socketPath: SOCK,
       transcriptPath: "/fake/after-clear.jsonl", claudePid: 4242, execPath: null });
-    expect([r?.probe_result, r?.transcript_path, s.f.inbox.endpointFor("node-a")?.transcript_path]).toEqual(["pass", "/fake/after-clear.jsonl", "/fake/after-clear.jsonl"]);
+    expect([r?.probe_result, r?.transcript_path, s.f.inbox.endpointFor(mintNodeId("node-a"))?.transcript_path]).toEqual(["pass", "/fake/after-clear.jsonl", "/fake/after-clear.jsonl"]);
   });
 
   it.each([
@@ -255,7 +256,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
   it("another socket → nothing is kept", async () => {
     const s = await passedThen();
     s.unreadable();
-    const r = await s.f.inbox.registerEndpoint({ nodeId: "node-a", sessionName: SEAT, generation: "gen-1", socketPath: "/tmp/cc-socks/9999.sock",
+    const r = await s.f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: SEAT, generation: "gen-1", socketPath: "/tmp/cc-socks/9999.sock",
       transcriptPath: TRANSCRIPT, claudePid: 4242, execPath: null });
     expect(r?.probe_result).toBe("fail:exec_path_unresolved");
   });
@@ -314,7 +315,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     expect(await f.inbox.eligibility(SEAT)).toEqual({ ok: false, reason: "probe_fail:exec_path_unresolved" }); // the asking send does not wait for the probe
     await f.inbox.idle();
     expect((await f.inbox.eligibility(SEAT)).ok).toBe(true);
-    expect(f.inbox.endpointFor("node-a")).toMatchObject({ probe_result: "pass", claude_version: "2.1.317", exec_path: PATH_A, name_envelope: 1, registered_at: first.registered_at });
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))).toMatchObject({ probe_result: "pass", claude_version: "2.1.317", exec_path: PATH_A, name_envelope: 1, registered_at: first.registered_at });
   });
 
   it("at most one probe per interval per seat: a pump retrying every 15 s does not run --version each time", async () => {
@@ -364,12 +365,12 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:inject_format_absent");
     st.release!();                                         // the old re-probe now finishes with a pass
     await f.inbox.idle();
-    expect(f.inbox.endpointFor("node-a")?.probe_result).toBe("fail:inject_format_absent");
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.probe_result).toBe("fail:inject_format_absent");
   });
 
   it("the throttle remembers only seats looked at within the interval (review F5)", async () => {
     const { f } = await failedAtLaunch();
-    await f.inbox.registerEndpoint({ nodeId: "node-b", sessionName: SENDER, generation: "gen-1", socketPath: "/tmp/cc-socks/4343.sock", transcriptPath: null, claudePid: 4343, execPath: null });
+    await f.inbox.registerEndpoint({ nodeId: mintNodeId("node-b"), sessionName: SENDER, generation: "gen-1", socketPath: "/tmp/cc-socks/4343.sock", transcriptPath: null, claudePid: 4343, execPath: null });
     const ask = async (seat: string) => { await f.inbox.eligibility(seat); await f.inbox.idle(); };
     f.clock.t += 31_000; await ask(SEAT);
     f.clock.t += 10_000; await ask(SENDER);
@@ -473,7 +474,7 @@ describe("ncomms-3d: the sender-name envelope", () => {
     const f = make();
     f.probe = { ...probe };
     expect((await register(f))?.name_envelope).toBe(expected);
-    expect(f.inbox.endpointFor("node-a")?.name_envelope).toBe(expected);
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.name_envelope).toBe(expected);
   });
 
   it("a re-registration takes the new probe's answer (a seat relaunched on a binary without the parser)", async () => {
@@ -482,7 +483,7 @@ describe("ncomms-3d: the sender-name envelope", () => {
     await register(f);
     f.probe = { version: "2.1.320", literal: true, replacedSinceStart: false, nameEnvelope: false };
     await register(f, { generation: "gen-2" });
-    expect(f.inbox.endpointFor("node-a")?.name_envelope).toBe(0);
+    expect(f.inbox.endpointFor(mintNodeId("node-a"))?.name_envelope).toBe(0);
   });
 
   async function deliverWith(probe: Fake["probe"], text: string) {
@@ -501,7 +502,7 @@ describe("ncomms-3d: the sender-name envelope", () => {
     expect(content).toBe(`<cross-session-message from-name="${SENDER}">\nhello\n\n${marker}\n</cross-session-message>`);
     const nonce = row(f.db, id)!.nonce!;
     expect(parseNativeMarkers(content)).toEqual([{ id, nonce }]);
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: parseNativeMarkers(content) }).acked).toEqual([id]);
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: parseNativeMarkers(content) }).acked).toEqual([id]);
   });
 
   it("an endpoint that does not parse it: plain content, as before", async () => {
@@ -529,7 +530,7 @@ describe("the seat's gate", () => {
     return { f: make({ gate, ...over }), calls, answers };
   }
   async function pendingRow(f: Fake) {
-    const r = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: f.inbox.endpointFor("node-a")! });
+    const r = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hi", endpoint: f.inbox.endpointFor(mintNodeId("node-a"))! });
     return { id: r.outboxIds[0]!, nonce: row(f.db, r.outboxIds[0]!)!.nonce! };
   }
   const pastDeadline = (f: Fake) => { f.clock.t += 121_000; };
@@ -537,7 +538,7 @@ describe("the seat's gate", () => {
   it("a new process reconciles, against the transcript it left and the one it opened", async () => {
     const { f, calls } = gated();
     await register(f);
-    await f.inbox.registerEndpoint({ nodeId: "node-a", sessionName: SEAT, generation: "gen-1", socketPath: SOCK, transcriptPath: "/new.jsonl", claudePid: 5151, execPath: "/bin/claude" });
+    await f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: SEAT, generation: "gen-1", socketPath: SOCK, transcriptPath: "/new.jsonl", claudePid: 5151, execPath: "/bin/claude" });
     expect(calls.reconcile).toEqual([[null, TRANSCRIPT], [TRANSCRIPT, "/new.jsonl"]]);
   });
 
@@ -553,7 +554,7 @@ describe("the seat's gate", () => {
     await register(f);
     const m = await pendingRow(f);
     answers.received = [m];
-    await f.inbox.registerEndpoint({ nodeId: "node-a", sessionName: SEAT, generation: "gen-1", socketPath: SOCK, transcriptPath: TRANSCRIPT, claudePid: 5151, execPath: "/bin/claude" });
+    await f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: SEAT, generation: "gen-1", socketPath: SOCK, transcriptPath: TRANSCRIPT, claudePid: 5151, execPath: "/bin/claude" });
     expect(row(f.db, m.id)).toMatchObject({ state: "delivered", evidence: "native_transcript", detail: "no_seen_record" });
     expect(f.settled).toEqual([{ id: m.id, kind: "delivered", detail: "no_seen_record" }]);
   });
@@ -622,7 +623,7 @@ describe("eligibility: every condition, or tmux (criteria 4 and 5)", () => {
     ["an unregistered name", "nobody@nowhere"],
   ] as const)("Jim's decision 5: %s takes the socket too; only the seat decides", async (_label, sender) => {
     const f = make(); await register(f);
-    const r = await f.inbox.deliver({ sessionName: SEAT, senderSession: sender ?? "unknown", text: "hi", endpoint: f.inbox.endpointFor("node-a")! });
+    const r = await f.inbox.deliver({ sessionName: SEAT, senderSession: sender ?? "unknown", text: "hi", endpoint: f.inbox.endpointFor(mintNodeId("node-a"))! });
     expect(r).toMatchObject({ kind: "written" });
     expect(f.writes).toHaveLength(1);
   });
@@ -670,7 +671,7 @@ describe("deliver: the row first, then the write (R1)", () => {
     f.onWrite = () => {
       idAtWrite = f.outbox.listNativePending()[0]?.outboxId; // the row exists and is claimed when the bytes leave
       const r = row(f.db, idAtWrite!)!;
-      setTimeout(() => f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id: idAtWrite!, nonce: r.nonce! }] }), 0);
+      setTimeout(() => f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id: idAtWrite!, nonce: r.nonce! }] }), 0);
     };
     const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint });
     expect(res).toMatchObject({ kind: "written", write: "all", acked: true });
@@ -729,7 +730,7 @@ describe("deliver: the row first, then the write (R1)", () => {
   it("a held (retained) or retired id is refused, so the caller keeps today's path (its readback sends nothing)", async () => {
     const f = make();
     const endpoint = await eligible(f);
-    const binding = { nodeId: "node-a", session: SEAT, occupant: null, pane: null };
+    const binding = { nodeId: mintNodeId("node-a"), session: SEAT, occupant: null, pane: null };
     const id = f.outbox.retain({ outboxId: "guard-watchdog-1", senderSession: "watchdog@system", destinationSession: SEAT, body: "x" }, binding).outboxId;
     await expect(f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "x", endpoint, deliveryId: id })).rejects.toThrow(/not claimable/);
     f.outbox.retire(id, "operator@rig1", "done");
@@ -750,39 +751,39 @@ describe("ack: only the matching native row, at the hooking seat (R2); late dupl
 
   it("a wrong nonce (a quoted or forwarded marker) acks nothing and blocks nothing", async () => {
     const f = make(); const { id } = await pending(f);
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce: "f".repeat(24) }] })).toEqual({ acked: [], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce: "f".repeat(24) }] })).toEqual({ acked: [], block: false });
     expect(row(f.db, id)?.state).toBe("sending");
   });
 
   it("the right marker at ANOTHER seat acks nothing", async () => {
     const f = make(); const { id, nonce } = await pending(f);
-    expect(f.inbox.ack({ nodeId: "node-b", sessionName: SENDER, markers: [{ id, nonce }] })).toEqual({ acked: [], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-b"), sessionName: SENDER, markers: [{ id, nonce }] })).toEqual({ acked: [], block: false });
   });
 
   it("the right marker at the seat acks once; a second copy is blocked as a duplicate", async () => {
     const f = make(); const { id, nonce } = await pending(f);
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [], block: true });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [], block: true });
   });
 
   it("a copy arriving while its tmux fallback is in flight is blocked", async () => {
     const f = make(); const { id, nonce } = await pending(f);
     f.outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed" });
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }] }).block).toBe(true);
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] }).block).toBe(true);
   });
 
   it("a copy arriving after the tmux fallback FAILED is the delivery: acked, not blocked", async () => {
     const f = make(); const { id, nonce } = await pending(f);
     f.outbox.settleNative(id, "failed", { path: "native", evidence: "native_unconfirmed" });
     f.outbox.settleFallback(id, "failed", { path: "tmux", evidence: "send_failed", detail: "target_needs_input" });
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
     expect(row(f.db, id)).toMatchObject({ state: "delivered", path: "native", evidence: "native_hook_delivered" });
   });
 
   it("a prompt with one new and one duplicate marker is let through (not every marker is a duplicate)", async () => {
     const f = make(); const a = await pending(f); const b = await pending(f);
-    f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [a] });
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [a, b] })).toEqual({ acked: [b.id], block: false });
+    f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [a] });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [a, b] })).toEqual({ acked: [b.id], block: false });
   });
 });
 
@@ -876,22 +877,22 @@ describe("review F1: a late copy of an indeterminate row is acked, not blocked",
     f.clock.t += 1_800_000;
     f.inbox.sweep();
     expect(row(f.db, id)?.state).toBe("indeterminate"); // positive control: the cause happened
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
     expect(row(f.db, id)).toMatchObject({ state: "delivered", evidence: "native_hook_delivered", detail: "late, after indeterminate (no_boundary_by_hard_deadline)" });
   });
 
   it("indeterminate after a partial write, then taken: acked, delivered (late)", async () => {
     const f = make(); const { id, nonce } = await written(f, "partial");
     expect(row(f.db, id)?.state).toBe("indeterminate");
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
     expect(row(f.db, id)?.state).toBe("delivered");
   });
 
   it("the same prompt's hook running twice is one delivery (not a self-block); another prompt with it is a duplicate", async () => {
     const f = make(); const { id, nonce } = await written(f);
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }], promptId: "p-1" })).toEqual({ acked: [id], block: false });
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }], promptId: "p-1" })).toEqual({ acked: [id], block: false });
-    expect(f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id, nonce }], promptId: "p-2" })).toEqual({ acked: [], block: true });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }], promptId: "p-1" })).toEqual({ acked: [id], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }], promptId: "p-1" })).toEqual({ acked: [id], block: false });
+    expect(f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }], promptId: "p-2" })).toEqual({ acked: [], block: true });
   });
 });
 
@@ -914,13 +915,13 @@ describe("review F2 at the inbox: a repeated delivery id", () => {
     const f = make(); const ep = await endpoint(f);
     await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
     const first = row(f.db, "guard-watchdog-job1")!;
-    f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id: "guard-watchdog-job1", nonce: first.nonce! }] });
+    f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id: "guard-watchdog-job1", nonce: first.nonce! }] });
     const again = await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
     expect([again.kind, again.outboxIds, f.writes.length]).toEqual(["written", ["guard-watchdog-job1.r1"], 2]);
     expect(row(f.db, "guard-watchdog-job1.r1")).toMatchObject({ state: "sending", path: "native", evidence: "native_written" });
     expect(f.db.prepare("SELECT message_id AS m FROM outbox_entries WHERE outbox_id = 'guard-watchdog-job1.r1'").get()).toEqual({ m: "guard-watchdog-job1" }); // the attempt keeps the message's id
     // D4: a second repeat after .r1 settled is .r2, not .r1 again
-    f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [{ id: "guard-watchdog-job1.r1", nonce: row(f.db, "guard-watchdog-job1.r1")!.nonce! }] });
+    f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id: "guard-watchdog-job1.r1", nonce: row(f.db, "guard-watchdog-job1.r1")!.nonce! }] });
     const third = await f.inbox.deliver({ sessionName: SEAT, senderSession: "watchdog@system", text: "wake", endpoint: ep, deliveryId: "guard-watchdog-job1" });
     expect([third.kind, third.outboxIds, f.writes.length]).toEqual(["written", ["guard-watchdog-job1.r2"], 3]);
   });
@@ -933,7 +934,7 @@ describe("review N3 and N5", () => {
     const res = await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
     const id = res.outboxIds[0]!;
     f.files.set(TRANSCRIPT, `...${nativeMarker(id, row(f.db, id)!.nonce!)}...`);
-    await f.inbox.registerEndpoint({ nodeId: "node-a", sessionName: SEAT, generation: "gen-1", socketPath: SOCK, transcriptPath: "/fake/after-clear.jsonl", claudePid: 4242, execPath: "/bin/claude" });
+    await f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: SEAT, generation: "gen-1", socketPath: SOCK, transcriptPath: "/fake/after-clear.jsonl", claudePid: 4242, execPath: "/bin/claude" });
     recordActivity(f.db, "Stop", new Date(f.clock.t + 5_000).toISOString());
     f.clock.t += 130_000;
     expect(f.inbox.sweep().fallbacks).toEqual([]);
@@ -942,7 +943,7 @@ describe("review N3 and N5", () => {
 
   it("N5: a socket named for another pid than the endpoint's claude → tmux", async () => {
     const f = make();
-    await f.inbox.registerEndpoint({ nodeId: "node-a", sessionName: SEAT, generation: "gen-1", socketPath: "/tmp/cc-socks/9999.sock", transcriptPath: TRANSCRIPT, claudePid: 4242, execPath: "/bin/claude" });
+    await f.inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: SEAT, generation: "gen-1", socketPath: "/tmp/cc-socks/9999.sock", transcriptPath: TRANSCRIPT, claudePid: 4242, execPath: "/bin/claude" });
     f.sockets.add("/tmp/cc-socks/9999.sock");
     expect(await f.inbox.eligibility(SEAT)).toEqual({ ok: false, reason: "socket_pid_mismatch" });
   });
@@ -959,8 +960,8 @@ describe("settlement notifications (review F3 and the R3 notice)", () => {
   it("each settlement is reported once, with its kind", async () => {
     const f = make();
     const a = await pending(f);
-    f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [a] });
-    f.inbox.ack({ nodeId: "node-a", sessionName: SEAT, markers: [a] }); // duplicate: no second report
+    f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [a] });
+    f.inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [a] }); // duplicate: no second report
     const b = await pending(f);
     f.clock.t += 1_800_000;
     f.inbox.sweep();

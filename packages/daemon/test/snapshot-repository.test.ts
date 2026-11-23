@@ -10,6 +10,7 @@ import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import type { SnapshotData } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -267,7 +268,7 @@ describe("SnapshotRepository", () => {
         edges: [],
         sessions: [{
           id: "sess-1",
-          nodeId: opts?.nodeId ?? "node-a",
+          nodeId: mintNodeId(opts?.nodeId ?? "node-a"),
           sessionName: opts?.sessionName ?? "r01-worker",
           status: "detached",
           resumeType: null,

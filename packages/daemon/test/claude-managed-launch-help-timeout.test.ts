@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const CHOICES = '  --permission-mode <mode>   Permission mode to use for the session (choices: "acceptEdits", "auto", "default", "plan")';
 const WITHOUT_AUTO = '  --permission-mode <mode>   Permission mode to use for the session (choices: "acceptEdits", "default", "plan")';
@@ -50,7 +51,7 @@ async function prepare(script: string, mode = "auto", target: { cwd?: string } =
   const f = fixture(script);
   const started = Date.now();
   try {
-    await f.managed.prepare({ nodeId: "node", ...target }, mode);
+    await f.managed.prepare({ nodeId: mintNodeId("node"), ...target }, mode);
     return { ok: true as const, ms: Date.now() - started, helpCalls: f.helpCalls() };
   } catch (error) {
     return { ok: false as const, ms: Date.now() - started, helpCalls: f.helpCalls(), message: (error as Error).message };

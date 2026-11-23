@@ -17,6 +17,7 @@
 
 import type { ArbitratedSeatState, NeedsInput } from "./activity-taxonomy.js";
 import type { QitemId } from "./qitem-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** One open obligation row from the queue's obligation face. HELD rows (state=blocked —
  *  the deliberate queue-level hold with an owner and a resolution path) are the
@@ -53,7 +54,7 @@ export interface ObligationRead {
 }
 
 export interface ParkedQueryDeps {
-  getSeatState: (seatNodeId: string) => ArbitratedSeatState | null;
+  getSeatState: (seatNodeId: NodeId) => ArbitratedSeatState | null;
   /** The obligation face, scoped destination + open-state; the query never widens or
    *  narrows this silently — the scope string in the result names exactly what ran. */
   listOpenObligations: (destinationSession: string, limit: number) => ObligationRead;
@@ -62,7 +63,7 @@ export interface ParkedQueryDeps {
 }
 
 export interface SeatParkedDiagnosis {
-  seatNodeId: string;
+  seatNodeId: NodeId;
   sessionName: string;
   /** true / false, or "indeterminate" when an input cannot support the verdict. */
   parked: boolean | "indeterminate";
@@ -117,7 +118,7 @@ function parseWake(value: unknown): ParkWakeDiagnosis | null {
 
 export function diagnoseSeatParked(
   deps: ParkedQueryDeps,
-  seat: { seatNodeId: string; sessionName: string },
+  seat: { seatNodeId: NodeId; sessionName: string },
 ): SeatParkedDiagnosis {
   const state = deps.getSeatState(seat.seatNodeId);
   const scope = `destination=${seat.sessionName} state=pending,in-progress,blocked limit=${PARKED_OBLIGATION_LIMIT}`;
@@ -195,7 +196,7 @@ export function diagnoseSeatParked(
 
 export function diagnoseRigParked(
   deps: ParkedQueryDeps,
-  seats: Array<{ seatNodeId: string; sessionName: string }>,
+  seats: Array<{ seatNodeId: NodeId; sessionName: string }>,
 ): RigParkedDiagnosis {
   const diagnoses = seats.map((s) => diagnoseSeatParked(deps, s));
   const parkedSeats = diagnoses.filter((d) => d.parked === true);

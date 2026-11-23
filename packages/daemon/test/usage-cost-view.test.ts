@@ -20,6 +20,7 @@ import { computeCostView, CODEX_NO_COST_NOTE, queryUsageSeries } from "../src/do
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -60,7 +61,7 @@ function seriesDb(withCost = true): Database.Database {
   return db;
 }
 function claude(samples: UsageSamplesStore, at: string, session: string, cost: number | null, tokens = 100) {
-  return samples.appendContextSample({ nodeId: "n1", seatSession: "dev-claude@r", source: "claude_statusline_json", sampledAt: at,
+  return samples.appendContextSample({ nodeId: mintNodeId("n1"), seatSession: "dev-claude@r", source: "claude_statusline_json", sampledAt: at,
     totalInputTokens: tokens, totalOutputTokens: 10, usedPercentage: 5, nativeSessionId: session, clientCostEstimateUsd: cost }, at);
 }
 
@@ -130,7 +131,7 @@ describe("computeCostView", () => {
   });
 
   it("a Codex seat shows tokens and the method-scoped no-cost note, and no dollar figure", () => {
-    samples.appendContextSample({ nodeId: "n2", seatSession: "dev-codex@r", source: "codex_token_count_jsonl", sampledAt: "2026-10-13T10:04:00.000Z",
+    samples.appendContextSample({ nodeId: mintNodeId("n2"), seatSession: "dev-codex@r", source: "codex_token_count_jsonl", sampledAt: "2026-10-13T10:04:00.000Z",
       totalInputTokens: 5000, totalOutputTokens: 400, usedPercentage: 12, nativeSessionId: "019a-thread", clientCostEstimateUsd: null }, "2026-10-13T10:04:00.000Z");
     const [seat] = computeCostView(db, { nowIso: NOW }).seats;
     expect(seat).toEqual({ seatSession: "dev-codex@r", runtime: "codex", status: "no-cost-method", note: CODEX_NO_COST_NOTE,

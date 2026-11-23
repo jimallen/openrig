@@ -12,13 +12,14 @@ import { diagnoseRuntimePosture, observeClaudePermission, observeCodexSandbox, r
 import { whoamiRoutes } from "../src/routes/whoami.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // No provider process runs: the red control supplies the daemon's different vocabulary.
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 const fsOps = { readFile: () => { throw Error("forbidden read"); }, writeFile: () => { throw Error("forbidden write"); },
   exists: () => false, mkdirp: () => { throw Error("forbidden mkdir"); }, copyFile: () => { throw Error("forbidden copy"); } };
-const binding: NodeBinding = { id: "binding", nodeId: "node", attachmentType: "tmux", tmuxSession: "seat", tmuxWindow: null,
+const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), attachmentType: "tmux", tmuxSession: "seat", tmuxWindow: null,
   tmuxPane: "%1", updatedAt: "", cwd: "/seat/older-cli", permissionMode: "auto" };
 function transport() {
   const sendText = vi.fn(async (_target: string, _text: string) => ({ ok: false as const, message: "offline stop before submission" }));

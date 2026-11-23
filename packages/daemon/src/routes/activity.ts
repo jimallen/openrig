@@ -21,6 +21,7 @@ import { pdaSeatCosts } from "../domain/usage-series.js";
 import { parsePdaUsageFact } from "../adapters/pda-runner-protocol.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
 // (SeatActivityService) through this translation, so AgentActivityStore is reduced to a
@@ -32,7 +33,7 @@ import type { QitemId } from "../domain/qitem-id.js";
  *  COUNT+reason on the hooks rung — never an activity value (the taxonomy's binding
  *  exclusion); the turn's working/idle stays whatever other evidence says. */
 export function evidenceFromHookActivity(input: {
-  seatNodeId: string;
+  seatNodeId: NodeId;
   sessionName: string;
   runtime: string | null;
   activity: AgentActivity;
@@ -114,7 +115,7 @@ function usageListTooLong(c: Context, list: unknown[], what: string): Response |
 /** The shared front of the Pi usage routes: configuration, the local hook token, a JSON object body, and the
  *  managed Pi seat it names. Returns the response to send on any failure. */
 async function piUsageRequest(c: Context, what: string, needs: (db: SessionRegistry["db"]) => boolean):
-  Promise<{ error: Response } | { body: Record<string, unknown>; db: SessionRegistry["db"]; seat: { sessionName: string; nodeId: string }; piSessionId: string }> {
+  Promise<{ error: Response } | { body: Record<string, unknown>; db: SessionRegistry["db"]; seat: { sessionName: string; nodeId: NodeId }; piSessionId: string }> {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
   const expectedToken = c.get("activityHookToken" as never) as string | undefined;
   const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
@@ -134,7 +135,7 @@ async function piUsageRequest(c: Context, what: string, needs: (db: SessionRegis
   if (!sessionName || !piSessionId) {
     return { error: c.json({ ok: false, code: "invalid_pi_usage", error: `${what} require sessionName and piSessionId` }, 400) };
   }
-  const resolved = store.resolveSession({ sessionName, nodeId: stringOrNull(body.nodeId), runtime: "pi" });
+  const resolved = store.resolveSession({ sessionName, nodeId: nodeIdOrNull(body.nodeId), runtime: "pi" });
   if (!resolved || resolved.runtime !== "pi") {
     return { error: c.json({ ok: false, code: "session_not_found", error: `No managed Pi seat named ${sessionName}` }, 404) };
   }
@@ -219,7 +220,7 @@ activityRoutes.post("/pda-usage", async (c) => {
   if (!sessionName || !agent || !Array.isArray(body.facts)) {
     return c.json({ ok: false, code: "invalid_pda_usage", error: "pda-usage requires sessionName, agent and facts[]" }, 400);
   }
-  const seat = store.resolveSession({ sessionName, nodeId: stringOrNull(body.nodeId), runtime: "pda" });
+  const seat = store.resolveSession({ sessionName, nodeId: nodeIdOrNull(body.nodeId), runtime: "pda" });
   if (!seat || seat.runtime !== "pda") {
     return c.json({ ok: false, code: "session_not_found", error: `No managed pda seat named ${sessionName}` }, 404);
   }
@@ -246,7 +247,7 @@ activityRoutes.get("/pda-usage", (c) => {
   if (!sessionName) {
     return c.json({ ok: false, code: "invalid_pda_usage", error: "pda-usage requires ?sessionName=" }, 400);
   }
-  const seat = store.resolveSession({ sessionName, nodeId: stringOrNull(c.req.query("nodeId")), runtime: "pda" });
+  const seat = store.resolveSession({ sessionName, nodeId: nodeIdOrNull(c.req.query("nodeId")), runtime: "pda" });
   if (!seat || seat.runtime !== "pda") {
     return c.json({ ok: false, code: "session_not_found", error: `No managed pda seat named ${sessionName}` }, 404);
   }
@@ -278,7 +279,7 @@ activityRoutes.post("/native-endpoint", async (c) => {
   const req = await nativeRequest(c);
   if (!req.ok) return req.response;
   const { store, inbox, body } = req;
-  const seat = store.resolveSession({ sessionName: stringOrNull(body.sessionName), nodeId: stringOrNull(body.nodeId) });
+  const seat = store.resolveSession({ sessionName: stringOrNull(body.sessionName), nodeId: nodeIdOrNull(body.nodeId) });
   const socketPath = stringOrNull(body.socketPath);
   if (!seat || !socketPath || seat.runtime !== "claude-code") {
     return c.json({ ok: false, code: "native_endpoint_refused", error: "No running Claude seat matches this endpoint." }, 404);
@@ -295,7 +296,7 @@ activityRoutes.post("/native-ack", async (c) => {
   const req = await nativeRequest(c);
   if (!req.ok) return req.response;
   const { store, inbox, body } = req;
-  const seat = store.resolveSession({ sessionName: stringOrNull(body.sessionName), nodeId: stringOrNull(body.nodeId) });
+  const seat = store.resolveSession({ sessionName: stringOrNull(body.sessionName), nodeId: nodeIdOrNull(body.nodeId) });
   if (!seat) return c.json({ ok: false, code: "session_not_found", block: false }, 404);
   const markers = Array.isArray(body.markers)
     ? body.markers.flatMap((m) => (m && typeof m === "object" && typeof (m as { id?: unknown }).id === "string" && typeof (m as { nonce?: unknown }).nonce === "string"
@@ -323,7 +324,7 @@ activityRoutes.post("/question-wait", async (c) => {
   const askedAtMs = typeof body.askedAtMs === "number" && Number.isFinite(body.askedAtMs) ? body.askedAtMs : Date.now();
   if (!requestId || !/^[A-Za-z0-9._-]{8,80}$/.test(requestId)) return c.json({ ok: false, code: "invalid_question_request", error: "question-wait requires a requestId of 8-80 safe characters" }, 400);
   try {
-    const reply = await service.wait({ requestId, sessionName: stringOrNull(body.sessionName), nodeId: stringOrNull(body.nodeId), generation: stringOrNull(body.generation), toolInput: body.toolInput, askedAtMs });
+    const reply = await service.wait({ requestId, sessionName: stringOrNull(body.sessionName), nodeId: nodeIdOrNull(body.nodeId), generation: stringOrNull(body.generation), toolInput: body.toolInput, askedAtMs });
     return c.json({ ok: true, ...reply });
   } catch (error) {
     // A request the service will not take is the caller's to hear about; anything else is a server error and the hook asks again.
@@ -374,7 +375,7 @@ activityRoutes.post("/hooks", async (c) => {
       return c.json({ ok: false, code: "identity_hook_unconfigured", error: "Session registry not available" }, 503);
     }
 
-    const nodeId = stringOrNull(body.nodeId);
+    const nodeId = nodeIdOrNull(body.nodeId);
     const resolved = store.resolveSession({ sessionName, nodeId, runtime });
     if (!resolved) {
       return c.json({ ok: false, code: "session_not_found", error: `No session found for ${sessionName}` }, 404);
@@ -535,7 +536,7 @@ activityRoutes.post("/hooks", async (c) => {
     }
     const result = verifyStartupProof({ store, eventBus }, {
       sessionName: stringOrNull(body.sessionName),
-      nodeId: stringOrNull(body.nodeId),
+      nodeId: nodeIdOrNull(body.nodeId),
       runtime: stringOrNull(body.runtime),
       challengeId: stringOrNull(body.challengeId),
       answer: typeof body.answer === "string" ? body.answer : null,
@@ -552,7 +553,7 @@ activityRoutes.post("/hooks", async (c) => {
   const result = store.recordHookEvent({
     runtime: stringOrNull(body.runtime),
     sessionName: stringOrNull(body.sessionName),
-    nodeId: stringOrNull(body.nodeId),
+    nodeId: nodeIdOrNull(body.nodeId),
     hookEvent: typeof body.hookEvent === "string" ? body.hookEvent : "",
     subtype: stringOrNull(body.subtype),
     toolCallId: stringOrNull(body.toolCallId), // workspaces-o9o.4: the call a tool event belongs to
@@ -576,7 +577,7 @@ activityRoutes.post("/hooks", async (c) => {
 
   // OF-162: a prompt submitted by the CURRENT occupant means Claude has persisted its transcript, so a resume id kept
   // `unproven` after an unverified first message now names a real conversation.
-  const proofEvent = result.event as { nodeId?: string; runtime?: string } | undefined;
+  const proofEvent = result.event as { nodeId?: NodeId; runtime?: string } | undefined;
   const proofRuntime = proofEvent?.runtime ?? stringOrNull(body.runtime);
   if (proofEvent?.nodeId && proofRuntime === "claude-code" && result.activity.rawEvent === "UserPromptSubmit" && result.activity.generation != null) {
     const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
@@ -595,7 +596,7 @@ activityRoutes.post("/hooks", async (c) => {
   const oracle = c.get("seatActivityService" as never) as
     | import("../domain/seat-activity-service.js").SeatActivityService
     | undefined;
-  const emitted = result.event as { nodeId?: string; sessionName?: string; runtime?: string } | undefined;
+  const emitted = result.event as { nodeId?: NodeId; sessionName?: string; runtime?: string } | undefined;
   // Recording a historical hook is valid, but its raw activity cannot staff the
   // current oracle. The store may resolve nodeId to a newer session even when
   // the emitter supplied an old sessionName, so check both identities before
@@ -668,7 +669,7 @@ activityRoutes.get("/parked", (c) => {
 
   const { diagnoseSeatParked, diagnoseRigParked, PARKED_OBLIGATION_LIMIT } = parkedQuery;
   const deps = {
-    getSeatState: (id: string) => oracle.getSeatState(id),
+    getSeatState: (id: NodeId) => oracle.getSeatState(id),
     listOpenObligations: (destination: string, limit: number) => ({
       rows: queueRepo
         .list({ destinationSession: destination, state: ["pending", "in-progress", "blocked"], limit })
@@ -719,7 +720,7 @@ activityRoutes.get("/parked", (c) => {
     JOIN sessions s ON s.node_id = n.id
       AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
     WHERE s.status = 'running' AND s.session_name IS NOT NULL AND r.name = ?
-  `).all(scope.rig) as Array<{ node_id: string; session_name: string }>;
+  `).all(scope.rig) as Array<{ node_id: NodeId; session_name: string }>;
 
   if (seatParam) {
     const match = seats.find((s) => s.node_id === seatParam || s.session_name === seatParam);
@@ -756,4 +757,10 @@ function runnerIdentityRefusal(c: Context, label: "Pi" | "OMP", code: RunnerIden
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === "string" && value.trim().length > 0 ? value : null;
+}
+
+/** A request's node id: the text a caller sent becomes the id here, once. */
+function nodeIdOrNull(value: unknown): NodeId | null {
+  const text = stringOrNull(value);
+  return text === null ? null : mintNodeId(text);
 }

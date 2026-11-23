@@ -13,6 +13,7 @@ import {
 import type { RestoreNodeResult, RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -56,7 +57,7 @@ function make(opts: { script?: PostRestartSendResult[]; enabled?: boolean; sessi
 }
 
 function node(nodeId: string, status: RestoreNodeResult["status"], extra: Partial<RestoreNodeResult> = {}): RestoreNodeResult {
-  return { nodeId, logicalId: mintLogicalId(nodeId.replace("node-", "dev.")), status, ...extra };
+  return { nodeId: mintNodeId(nodeId), logicalId: mintLogicalId(nodeId.replace("node-", "dev.")), status, ...extra };
 }
 
 function result(nodes: RestoreNodeResult[]): RestoreResult {
@@ -183,7 +184,7 @@ describe("delivery and the outbox", () => {
   it("tmux: the row is recorded under the delivery id and settled delivered with the send's label", async () => {
     const f = make({ script: [{ ok: true, verified: true }] });
     await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
-    const row = f.outbox.getById(postRestartDeliveryId(7, "node-a"));
+    const row = f.outbox.getById(postRestartDeliveryId(7, mintNodeId("node-a")));
     expect(row).toMatchObject({ senderSession: "restore@system", destinationSession: "dev-a@rig1", deliveryState: "delivered" });
     expect(f.db.prepare("SELECT delivery_path AS p, ack_evidence AS e FROM outbox_entries WHERE outbox_id = ?").get("post-restart-7-node-a")).toEqual({ p: "tmux", e: "render_verified" });
   });

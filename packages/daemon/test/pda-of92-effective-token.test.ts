@@ -35,6 +35,7 @@ import { pdaSeatPaths } from "../src/adapters/pda-runner-protocol.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -119,7 +120,7 @@ function runnerAttaches(sessionName: string, agent: string, typedBy: { typed: st
 }
 
 const nodeBinding = (nodeId: string, sessionName: string, pdaBinding?: { agent: string; baseUrl: string }): NodeBinding => ({
-  id: "b", nodeId, tmuxSession: sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(nodeId), tmuxSession: sessionName, tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", ...(pdaBinding ? { pda: pdaBinding } : {}),
 });
 

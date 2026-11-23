@@ -38,6 +38,7 @@ import type Database from "better-sqlite3";
 import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** Runs `xcrun simctl <args>` and resolves with stdout; rejects on any failure (absent xcrun, non-zero exit, timeout). */
 export type SimctlExec = (args: string[]) => Promise<string>;
@@ -65,7 +66,7 @@ export type SimulatorEraseReason = "seat_removed" | "rig_deleted" | "over_size_c
 /** A seat whose row is being, or has just been, deleted. Read BEFORE the delete. */
 export interface RemovedSeat {
   rigId: RigId;
-  nodeId: string;
+  nodeId: NodeId;
   logicalId: LogicalId;
 }
 
@@ -103,7 +104,7 @@ export interface SimulatorRunResult {
 }
 
 interface NodeRow {
-  nodeId: string;
+  nodeId: NodeId;
   rigId: RigId;
   logicalId: LogicalId;
 }
@@ -267,7 +268,7 @@ export class SimulatorLifecycle {
 
   /** The seats of one rig, or one node of it, read before a delete so the erase can run after the delete committed.
    *  The kernel rig's seats are never returned: their generic tokens must not claim a hand-made device. */
-  seatsForRemoval(rigId: RigId, nodeId?: string): RemovedSeat[] {
+  seatsForRemoval(rigId: RigId, nodeId?: NodeId): RemovedSeat[] {
     const rig = this.db.prepare("SELECT name FROM rigs WHERE id = ?").get(rigId) as { name: string } | undefined;
     if (!rig || rig.name === KERNEL_RIG_NAME) return [];
     const rows = (nodeId === undefined

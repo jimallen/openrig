@@ -4,6 +4,7 @@ import type { EventBus } from "./event-bus.js";
 import type { RigId } from "./rig-id.js";
 import { type SessionLifecycle } from "./seat-terminal.js";
 import { isInactiveSessionStatus, sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
+import type { NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SessionLifecycle;
@@ -120,7 +121,7 @@ export class Reconciler {
         WHERE r.archived_at IS NOT NULL AND s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})
           AND (? IS NULL OR r.id = ?)
         ORDER BY s.created_at, s.id`,
-    ).all(rigId ?? null, rigId ?? null) as { id: string; node_id: string; session_name: string; rig_id: RigId }[];
+    ).all(rigId ?? null, rigId ?? null) as { id: string; node_id: NodeId; session_name: string; rig_id: RigId }[];
 
     let checked = 0;
     let detached = 0;

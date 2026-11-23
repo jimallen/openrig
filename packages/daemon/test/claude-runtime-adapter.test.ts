@@ -12,6 +12,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { claudePostureFlag } from "../src/adapters/yolo-mode.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function mockTmux(): TmuxAdapter {
   return mockShellCommand({
@@ -43,7 +44,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps {
 
 function makeBinding(cwd = "/project"): NodeBinding {
   return {
-    id: "b1", nodeId: "n1", tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd,
   };
 }

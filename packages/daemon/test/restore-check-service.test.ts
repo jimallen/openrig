@@ -13,6 +13,7 @@ import {
   type StartupContextProbeResult,
 } from "../src/domain/restore-check-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const RELAY_PATH = "/custom-instance/state/claude-activity-hooks/activity-relay.cjs";
 
@@ -140,7 +141,7 @@ describe("RestoreCheckService", () => {
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES ('session-1','node-1','dev-impl@test-rig','running',?,'2026-07-01 00:00:00')").run(stored);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('binding-1','node-1','tmux','dev-impl@test-rig','%1')").run();
       new SeatIdentityStore(db).upsert({
-        nodeId: "node-1", verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_ambiguous",
+        nodeId: mintNodeId("node-1"), verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_ambiguous",
         evidence: { registeredPane: "%1", observedPid: 123, observedCommand: "node", matchedLayer: null },
         sessionName: "dev-impl@test-rig", observedAt: "2026-07-02T12:00:00.000Z",
       });
@@ -166,7 +167,7 @@ describe("RestoreCheckService", () => {
     const node = claudeNode({
       storedStartupStatus: "ready", startupStatus: "attention_required",
       identityVerdict: {
-        nodeId: "node-1", verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
+        nodeId: mintNodeId("node-1"), verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
         evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
         sessionName: "dev-impl@test-rig", observedAt: "2026-07-02T12:00:00.000Z",
       },

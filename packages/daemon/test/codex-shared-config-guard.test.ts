@@ -22,6 +22,7 @@ import {
 } from "../src/domain/codex-config-write-policy.js";
 import { startupCodexConfigWritePolicy } from "../src/domain/codex-config-write-policy.js";
 import { ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
@@ -217,7 +218,7 @@ const plan = (): ProjectionPlan => ({
   } as never],
   startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
 });
-const binding = () => ({ id: "b", nodeId: "n", tmuxSession: "s", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: path.join(tmp, "workspace") });
+const binding = () => ({ id: "b", nodeId: mintNodeId("n"), tmuxSession: "s", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: path.join(tmp, "workspace") });
 
 describe("OF-183 the shared ~/.codex/config.toml, adapter writers", () => {
   /** The installed daemon provisions the host config once; that file is what a second daemon must not touch. */

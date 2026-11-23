@@ -6,6 +6,7 @@ import { buildNativeResumeCommand } from "../src/domain/native-resume-probe.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Claude Code Remote Control: a member that declares `remote_control: true` has EVERY claude launch of
 // its seat carry `--remote-control=<session name>` (claude 2.1.296: `--remote-control [name]` takes an
@@ -42,7 +43,7 @@ const fsOps = {
 } as unknown as ClaudeAdapterFsOps;
 
 const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
-  id: "b1", nodeId: "n1", tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/project", ...extra,
 });
 const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });

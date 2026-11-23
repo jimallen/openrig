@@ -25,6 +25,7 @@ import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -94,7 +95,7 @@ describe("contained Claude restore activity resources", () => {
     return { runtime: "claude-code", cwd, entries, startup: { files: [], actions: [] }, conflicts: [], diagnostics: [], noOps: [] };
   }
   function binding(): NodeBinding {
-    return { id: "b", nodeId: "n", tmuxSession: "seat@restore", tmuxWindow: null, tmuxPane: null,
+    return { id: "b", nodeId: mintNodeId("n"), tmuxSession: "seat@restore", tmuxWindow: null, tmuxPane: null,
       updatedAt: "", cwd };
   }
   function settings() { return JSON.parse(fs.readFileSync(settingsPath, "utf8")); }

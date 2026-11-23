@@ -12,6 +12,7 @@ import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Real services and private SQLite; terminal/file effects are injected, never executed.
 function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) => Promise<string>; realPanes?: boolean } = {}) {
@@ -46,7 +47,7 @@ describe("guard-wired teardown", () => {
   it("cleans positively missing session through actual exec-to-listPanes", async () => {
     const f = fixture({ realPanes: true, exec: async () => { throw Error("can't find session: worker@fixture"); } });
     expect(await f.teardown.teardown(mintRigId("r"))).toMatchObject({ sessionsKilled: 0, errors: [] });
-    expect(f.sessionRegistry.getBindingForNode("a")).toBeNull();
+    expect(f.sessionRegistry.getBindingForNode(mintNodeId("a"))).toBeNull();
     expect(f.db.prepare("SELECT status FROM sessions WHERE id='sa'").get()).toEqual({ status: "exited" });
     expect(f.commands).toHaveLength(1); expect(f.commands[0]).toContain("tmux list-panes"); f.db.close();
   });
@@ -54,22 +55,22 @@ describe("guard-wired teardown", () => {
     const f = fixture({ realPanes: true, exec: async () => { throw Error(message); } });
     const result = await f.teardown.teardown(mintRigId("r"));
     expect(result.sessionsKilled).toBe(0); expect(result.errors).toHaveLength(1);
-    expect(f.sessionRegistry.getBindingForNode("a")?.tmuxPane).toBe("%1");
+    expect(f.sessionRegistry.getBindingForNode(mintNodeId("a"))?.tmuxPane).toBe("%1");
     expect(f.db.prepare("SELECT status FROM sessions WHERE id='sa'").get()).toEqual({ status: "running" });
     expect(f.commands).toHaveLength(1); expect(f.commands[0]).toContain("tmux list-panes"); f.db.close();
   });
   it("refuses before probing when on, and terminates the present immutable session when off", async () => {
     const f = fixture({ realPanes: true });
-    await f.guard.set("a", true, "person", "draft");
+    await f.guard.set(mintNodeId("a"), true, "person", "draft");
     await expect(f.teardown.teardown(mintRigId("r"))).rejects.toMatchObject({ code: "typing_guard_enabled" });
     expect(f.commands).toEqual([]);
-    expect(f.sessionRegistry.getBindingForNode("a")?.tmuxPane).toBe("%1");
-    await f.guard.set("a", false, "person", "stop");
+    expect(f.sessionRegistry.getBindingForNode(mintNodeId("a"))?.tmuxPane).toBe("%1");
+    await f.guard.set(mintNodeId("a"), false, "person", "stop");
     expect(await f.teardown.teardown(mintRigId("r"))).toMatchObject({ sessionsKilled: 1, errors: [] });
     expect(f.commands).toContain("tmux kill-session -t '$1'");
     expect(f.commands.filter(c => c.includes("list-panes"))).toHaveLength(1);
     expect(f.db.prepare("SELECT status FROM sessions WHERE id='sa'").get()).toEqual({ status: "exited" });
-    expect(f.sessionRegistry.getBindingForNode("a")).toBeNull(); f.db.close();
+    expect(f.sessionRegistry.getBindingForNode(mintNodeId("a"))).toBeNull(); f.db.close();
   });
 });
 
@@ -123,11 +124,11 @@ describe("occupant fencing through payload preparation", () => {
     const f = fixture({ file: async () => { entered.release(); await finish.ready; } });
     const sending = f.transport.send("worker@fixture", "old", { force: true }); await entered.ready;
     const before = f.guard.target("a");
-    expect(await f.guard.set("a", true, "person", "draft", 1)).toMatchObject({ pending: true, effective: false });
+    expect(await f.guard.set(mintNodeId("a"), true, "person", "draft", 1)).toMatchObject({ pending: true, effective: false });
     expect(await f.claim.reconcileSession({ sessionName: "worker@fixture" })).toMatchObject({ ok: false });
     expect(f.guard.target("a")).toEqual(before);
     finish.release(); expect((await sending).ok).toBe(true); await new Promise(r => setTimeout(r, 0));
-    expect(f.guard.preference("a").effective).toBe(true);
+    expect(f.guard.preference(mintNodeId("a")).effective).toBe(true);
     const count = f.commands.length;
     expect(await f.transport.send("worker@fixture", "held", { deliveryId: "held", force: true })).toMatchObject({ outcome: "retained", sent: false });
     expect(await f.claim.reconcileSession({ sessionName: "worker@fixture" })).toMatchObject({ ok: false, message: expect.stringContaining("protection is enabled") });

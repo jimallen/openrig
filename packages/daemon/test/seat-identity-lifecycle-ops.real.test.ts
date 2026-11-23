@@ -32,6 +32,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
@@ -67,7 +68,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     const store = new SeatIdentityStore(db);
     const seats: Array<{ member: string; name: string; nodeId: string; sessionId: string }> = [];
     /** The seats whose stored identity verdict says `session_missing`: the verdict seat.lost is built on (seat-lost-health.ts isLost; the health source itself is pinned in seat-identity-lifecycle-hold.test.ts). */
-    const lost = () => seats.filter((s) => store.getForNode(s.nodeId)?.reason === "session_missing").map((s) => s.name);
+    const lost = () => seats.filter((s) => store.getForNode(mintNodeId(s.nodeId))?.reason === "session_missing").map((s) => s.name);
     for (const member of ["a", "b"]) {
       const name = `${member}@${rigName}`;
       expect(await seeder.createSession(name, scratch.root)).toEqual({ ok: true });
@@ -85,7 +86,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     const during: string[][] = [];
     hc.afterKill = async (name) => {
       const seat = seats.find((s) => s.name === name);
-      kills.push({ name, held: seat ? guard.lifecycleHeld(seat.nodeId) : false });
+      kills.push({ name, held: seat ? guard.lifecycleHeld(mintNodeId(seat.nodeId)) : false });
       for (let i = 0; i < POLLS; i++) { await outside(() => rec.reconcileAll()); during.push(lost()); }
     };
     const lifecycle = new RigLifecycleService({ db, rigRepo, sessionRegistry, eventBus, discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
@@ -144,7 +145,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
     try {
       await l.seatService.stopSeat({ seatRef: l.seats[0]!.name, reason: "OF-235 row" });
       await l.rec.reconcileAll(); await l.rec.reconcileAll();
-      expect(l.store.getForNode(l.seats[1]!.nodeId)?.reason).not.toBe("session_missing");
+      expect(l.store.getForNode(mintNodeId(l.seats[1]!.nodeId))?.reason).not.toBe("session_missing");
     } finally { l.db.close(); }
   }, 60_000);
 });

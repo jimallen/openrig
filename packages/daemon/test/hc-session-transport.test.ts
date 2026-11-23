@@ -19,6 +19,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { CaptureObserver, hashSentText, type Observation } from "../src/domain/capture-observer.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-impl@my-rig";
 const PENDING: HcPendingSend = { version: 1, seat: SEAT, address: "t4", token: null, sendStartedAtMs: 4_100_000_000_000, preTurn: 3, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
@@ -76,7 +77,7 @@ describe("SessionTransport.send to an hc seat", () => {
   });
   afterEach(() => db.close());
 
-  const bindAs = (attachmentType: "hc" | "tmux") => sessionRegistry.updateBinding(nodeId, { attachmentType, tmuxSession: SEAT });
+  const bindAs = (attachmentType: "hc" | "tmux") => sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType, tmuxSession: SEAT });
   const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({
     db, rigRepo, sessionRegistry, tmuxAdapter: tmux, agentActivityStore, eventBus,
     sleep: async (ms) => { sleeps.push(ms); },

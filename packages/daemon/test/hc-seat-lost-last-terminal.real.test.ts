@@ -11,6 +11,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a private hc core", () => {
   const core = new PrivateCore();
@@ -34,11 +35,11 @@ describe.skipIf(!HC)("seat.lost when the lost seat is the only terminal of a pri
     const store = new SeatIdentityStore(db);
     const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null }).read();
     await rec.reconcileAll();
-    expect(store.getForNode("n1")?.reason).not.toBe("session_missing");
+    expect(store.getForNode(mintNodeId("n1"))?.reason).not.toBe("session_missing");
     expect(lost()).toEqual([]);
 
     await core.client.call("terminal.kill", { terminal: hcTerminalName(SEAT) });
-    const verdict = await waitUntil(async () => { await rec.reconcileAll(); return store.getForNode("n1"); }, (v) => v?.reason === "session_missing", "session_missing");
+    const verdict = await waitUntil(async () => { await rec.reconcileAll(); return store.getForNode(mintNodeId("n1")); }, (v) => v?.reason === "session_missing", "session_missing");
     expect(verdict).toMatchObject({ verdict: "pane_missing", evidenceSource: "tmux_session" });
     expect(lost().flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []))).toEqual([SEAT]);
   }, 30_000 * MAX_LOAD_SCALE);

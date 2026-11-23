@@ -15,6 +15,7 @@ import { findOtherSessionOwner } from "./session-owner.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { RigId } from "./rig-id.js";
 import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
+import type { NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
@@ -54,7 +55,7 @@ interface TeardownDeps {
 }
 
 interface LatestNodeSession {
-  nodeId: string;
+  nodeId: NodeId;
   sessionId: string;
   sessionName: string;
   status: string;
@@ -362,7 +363,7 @@ export class RigTeardownOrchestrator {
         AND s.id = (SELECT latest.id FROM sessions latest WHERE latest.node_id = n.id
           ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
     `);
-    for (const row of eligible.all(rigId) as Array<{ id: string; node_id: string; session_name: string }>) {
+    for (const row of eligible.all(rigId) as Array<{ id: string; node_id: NodeId; session_name: string }>) {
       const binding = this.deps.sessionRegistry.getBindingForNode(row.node_id);
       if (binding && ((binding.attachmentType !== "tmux" && binding.attachmentType !== "hc") || binding.tmuxSession !== row.session_name)) continue;
       try {

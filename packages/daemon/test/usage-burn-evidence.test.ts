@@ -3,13 +3,14 @@ import BetterSqlite3, { type Database } from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { computeTopBurn } from "../src/domain/usage-series.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 const NOW = "2026-08-07T12:00:00.000Z";
 let db: Database;
 let store: UsageSamplesStore;
 beforeEach(() => { db = new BetterSqlite3(":memory:"); db.exec(usageSamplesSchema.sql); store = new UsageSamplesStore(db); });
 afterEach(() => db.close());
 function sample(at: string, input: number | null, output: number | null) {
-  store.appendContextSample({ nodeId: "node-fixture", seatSession: "dev@fixture", source: "fixture",
+  store.appendContextSample({ nodeId: mintNodeId("node-fixture"), seatSession: "dev@fixture", source: "fixture",
     sampledAt: at, totalInputTokens: input, totalOutputTokens: output, usedPercentage: 50 }, at);
 }
 it("reports unknown instead of zero burn when token counters are unavailable", () => {

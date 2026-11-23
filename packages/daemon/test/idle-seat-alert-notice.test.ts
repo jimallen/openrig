@@ -23,6 +23,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -67,14 +68,14 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
 
   let clock = T0;
   // A hook carries the emitting occupant's generation (activity-relay.cjs); by default the seat's current one. `generation` overrides it (null = untagged).
-  const generationOf = (logicalId: string): string => sessions.currentOccupantTenure(byLogical.get(logicalId)!.nodeId)!.generationUuid;
+  const generationOf = (logicalId: string): string => sessions.currentOccupantTenure(mintNodeId(byLogical.get(logicalId)!.nodeId))!.generationUuid;
   const record = (logicalId: string, hookEvent: string, subtype: string | null, minute: number, generation: string | null = generationOf(logicalId)) => {
     const s = byLogical.get(logicalId)!;
     const result = store.recordHookEvent({ runtime: s.runtime, sessionName: s.sessionName, hookEvent, subtype, occurredAt: iso(minute), ...(generation ? { generation } : {}) });
     expect(result.ok, JSON.stringify(result)).toBe(true);
   };
   // The seat is relaunched: a new occupant tenure (a new generation); what the predecessor recorded stays in the node's history.
-  const relaunch = (logicalId: string) => { sessions.mintOccupantTenure(byLogical.get(logicalId)!.nodeId, "fresh", null); };
+  const relaunch = (logicalId: string) => { sessions.mintOccupantTenure(mintNodeId(byLogical.get(logicalId)!.nodeId), "fresh", null); };
   // The pane-motion observation `rig ps` also reads (SeatActivityService): a seat whose terminal is moving is working, whatever its last hook said.
   const motion = new Set<string>();
   const seatActivity = {

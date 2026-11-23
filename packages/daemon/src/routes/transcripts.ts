@@ -8,9 +8,10 @@ import type { TmuxAdapter } from "../adapters/tmux.js";
 import { startTmuxTranscriptCapture } from "../domain/transcript-capture.js";
 import { isTerminalAttachment } from "../domain/binding-pane.js";
 import type { RigId } from "../domain/rig-id.js";
+import type { NodeId } from "../domain/node-id.js";
 
 interface SessionRow {
-  node_id: string;
+  node_id: NodeId;
 }
 
 interface NodeRow {
@@ -29,7 +30,7 @@ function resolveSessionToRig(
   db: Database.Database,
   rigRepo: RigRepository,
   sessionName: string,
-): { rigName: string; nodeId: string; runtime: string | null } | { error: string; status: number } {
+): { rigName: string; nodeId: NodeId; runtime: string | null } | { error: string; status: number } {
   // Find ALL sessions with this name to detect ambiguity. Live rigs answer before archived
   // ones (findSessionNameMatches).
   const sessionRows = findSessionNameMatches(db, sessionName);
@@ -65,7 +66,7 @@ async function tryStartCaptureForSession(
   transcriptStore: TranscriptStore,
   tmuxAdapter: TmuxAdapter | undefined,
   rigName: string,
-  nodeId: string,
+  nodeId: NodeId,
   sessionName: string,
 ): Promise<boolean> {
   const binding = db
@@ -84,7 +85,7 @@ async function ensureTranscriptIngest(
   db: Database.Database,
   transcriptStore: TranscriptStore,
   tmuxAdapter: TmuxAdapter | undefined,
-  resolution: { rigName: string; nodeId: string; runtime: string | null },
+  resolution: { rigName: string; nodeId: NodeId; runtime: string | null },
   sessionName: string,
 ): Promise<{ health: RouteIngestHealth; started: boolean }> {
   let health = transcriptStore.getIngestHealth(resolution.rigName, sessionName);

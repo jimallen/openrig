@@ -49,6 +49,7 @@ import { registeredPaneOf } from "../domain/binding-pane.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import type { NodeId } from "../domain/node-id.js";
 
 const generationCensus = new ProcessCensus({ freshnessMs: 0 }); // coalesce concurrent receipts; recheck each later read
 const generationThreadIds = new CodexThreadIdResolver({ codexHome: process.env.CODEX_HOME || undefined });
@@ -214,7 +215,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
   const observer = c.get("permissionDriftObserver" as never) as PermissionDriftReader | undefined;
   if (observer) {
     const row = deps.rigRepo.db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?")
-      .get(rigId, logicalId) as { id: string } | undefined;
+      .get(rigId, logicalId) as { id: NodeId } | undefined;
     if (row) detail.permissionDrift = observer.diagnose(row.id);
   }
 
@@ -254,7 +255,8 @@ nodesRoutes.get("/:logicalId", async (c) => {
 // POST /api/rigs/:rigId/nodes/:logicalId/launch
 nodesRoutes.post("/:logicalId/launch", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const logicalId = mintLogicalId(c.req.param("logicalId")!);
+  const seatRef = c.req.param("logicalId")!;
+  const logicalId = mintLogicalId(seatRef);
   const { rigRepo, nodeLauncher } = getDeps(c);
 
   const rig = rigRepo.getRig(rigId);
@@ -262,7 +264,7 @@ nodesRoutes.post("/:logicalId/launch", async (c) => {
     return c.json({ ok: false, code: "rig_not_found", error: `Rig "${rigId}" not found` }, 404);
   }
 
-  const node = rig.nodes.find((entry) => entry.logicalId === logicalId || entry.id === logicalId);
+  const node = rig.nodes.find((entry) => entry.logicalId === logicalId || entry.id === seatRef);
   if (!node) {
     return c.json({ ok: false, code: "node_not_found", error: `Node "${logicalId}" not found in rig "${rigId}"` }, 404);
   }
@@ -381,7 +383,8 @@ nodesRoutes.post("/launch-subset", async (c) => {
 // SessionTransport is missing from context (degraded daemon).
 nodesRoutes.get("/:logicalId/preview", terminalAuthGuard(), async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const logicalId = mintLogicalId(c.req.param("logicalId")!);
+  const seatRef = c.req.param("logicalId")!;
+  const logicalId = mintLogicalId(seatRef);
   const deps = getDeps(c);
   const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
   const rateLimiter = c.get("previewRateLimiter" as never) as PreviewRateLimiter<{
@@ -399,7 +402,7 @@ nodesRoutes.get("/:logicalId/preview", terminalAuthGuard(), async (c) => {
 
   // Resolve canonical session name. The node-detail projector already
   // does this; we re-use the raw rig object to keep the route cheap.
-  const node = rig.nodes.find((n) => n.logicalId === logicalId || n.id === logicalId);
+  const node = rig.nodes.find((n) => n.logicalId === logicalId || n.id === seatRef);
   if (!node) return c.json({ error: `Node "${logicalId}" not found in rig "${rigId}".` }, 404);
   const sessionName = node.binding?.tmuxSession;
   if (!sessionName) {

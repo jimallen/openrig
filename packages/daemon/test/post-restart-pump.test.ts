@@ -15,6 +15,7 @@ import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -23,10 +24,10 @@ afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const T0 = Date.parse("2026-10-30T18:00:00.000Z");
 const SEAT = "dev-a@rig1";
-const ID = postRestartDeliveryId(41, "node-a");
+const ID = postRestartDeliveryId(41, mintNodeId("node-a"));
 const restore = (createdAt?: string): { seq: number; rigId: ReturnType<typeof mintRigId>; result: RestoreResult; createdAt?: string } => ({
   seq: 41, rigId: mintRigId("rig-1"), createdAt,
-  result: { snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [], nodes: [{ nodeId: "node-a", logicalId: mintLogicalId("dev.a"), status: "resumed" }] },
+  result: { snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [], nodes: [{ nodeId: mintNodeId("node-a"), logicalId: mintLogicalId("dev.a"), status: "resumed" }] },
 });
 
 function make(opts: { gated?: boolean; generation?: string | null; startedAt?: string; over?: Partial<PostRestartDeps> } = {}) {

@@ -16,6 +16,7 @@ import {
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
 } from "./codex-mcp-servers.js";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
+import type { NodeId } from "./node-id.js";
 
 /**
  * One seat instance's switched-on Codex MCP servers (`nodes.codex_mcp_servers`, JSON).
@@ -47,7 +48,7 @@ export interface StoredSeatMcpServer {
 
 type Stored = Record<string, StoredSeatMcpServer>;
 
-function readColumn(db: Database.Database, nodeId: string): { present: boolean; value: string | null } {
+function readColumn(db: Database.Database, nodeId: NodeId): { present: boolean; value: string | null } {
   try {
     const row = db.prepare("SELECT codex_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { codex_mcp_servers: string | null } | undefined;
     return { present: true, value: row?.codex_mcp_servers ?? null };
@@ -65,7 +66,7 @@ function parseStored(value: string | null): { ok: true; stored: Stored } | { ok:
 }
 
 /** What every Codex launch of this seat renders. Unreadable or invalid storage is an error, never "none". */
-export function readSeatMcpServers(db: Database.Database, nodeId: string): SeatMcpSelection {
+export function readSeatMcpServers(db: Database.Database, nodeId: NodeId): SeatMcpSelection {
   const column = readColumn(db, nodeId);
   const parsed = parseStored(column.value);
   if (!parsed.ok) return parsed;
@@ -90,13 +91,13 @@ export function readSeatMcpServers(db: Database.Database, nodeId: string): SeatM
 }
 
 /** The names switched on for this seat (for reports); null when the storage cannot be read. */
-export function switchedOnNames(db: Database.Database, nodeId: string): string[] | null {
+export function switchedOnNames(db: Database.Database, nodeId: NodeId): string[] | null {
   const parsed = parseStored(readColumn(db, nodeId).value);
   return parsed.ok ? Object.keys(parsed.stored).sort() : null;
 }
 
 /** Write one server's entry (or remove it with null). False when the column is missing or no row matched. */
-export function writeSeatMcpServer(db: Database.Database, nodeId: string, name: string, entry: StoredSeatMcpServer | null): boolean {
+export function writeSeatMcpServer(db: Database.Database, nodeId: NodeId, name: string, entry: StoredSeatMcpServer | null): boolean {
   const column = readColumn(db, nodeId);
   if (!column.present) return false;
   const parsed = parseStored(column.value);

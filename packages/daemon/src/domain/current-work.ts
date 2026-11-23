@@ -45,6 +45,7 @@ import type Database from "better-sqlite3";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
 import { reanchorBuiltinStartupFile } from "./builtin-startup-files.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import type { NodeId } from "./node-id.js";
 
 export interface RoleOrientation {
   state: "unknown" | "no-record" | "not-declared" | "missing" | "present";
@@ -62,7 +63,7 @@ export interface RoleOrientation {
 }
 
 /** Read the caller's explicit role bindings, not startup content or a guessed basename. */
-export function deriveRole(db: Database.Database | undefined, nodeId: string | null): RoleOrientation {
+export function deriveRole(db: Database.Database | undefined, nodeId: NodeId | null): RoleOrientation {
   const unknown = (reason: string): RoleOrientation => ({ state: "unknown", reason, files: [] });
   if (!db || !nodeId) return unknown("calling node unavailable");
   try {

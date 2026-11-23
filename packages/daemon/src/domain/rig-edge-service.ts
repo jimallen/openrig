@@ -4,6 +4,7 @@ import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import { VALID_EDGE_KINDS } from "./rigspec-schema.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** Only these edge kinds constrain launch order (restore plan). */
 export const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
@@ -11,7 +12,7 @@ export const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
 /** The seat that must launch first and the one that waits, for an edge that constrains launch order; null for a record-only kind.
  *  delegates_to: the source launches before the target. spawned_by: the target (the parent) launches before the source (the child).
  *  The ONE statement of this rule: the restore plan orders by it and the edge verb's cycle check refuses by it. */
-export function launchPrecedence(kind: string, sourceId: string, targetId: string): { first: string; then: string } | null {
+export function launchPrecedence(kind: string, sourceId: NodeId, targetId: NodeId): { first: NodeId; then: NodeId } | null {
   if (!LAUNCH_DEPENDENCY_KINDS.has(kind)) return null;
   return kind === "delegates_to" ? { first: sourceId, then: targetId } : { first: targetId, then: sourceId };
 }
@@ -62,12 +63,12 @@ export class RigEdgeService {
     // A launch-order cycle would drop its seats from the restore plan (the topological sort never frees them).
     const added = launchPrecedence(kind, source.id, target.id);
     if (added) {
-      const next = new Map<string, string[]>();
+      const next = new Map<NodeId, NodeId[]>();
       for (const e of rig.edges) {
         const p = launchPrecedence(e.kind, e.sourceId, e.targetId);
         if (p) next.set(p.first, [...(next.get(p.first) ?? []), p.then]);
       }
-      const seen = new Set<string>();
+      const seen = new Set<NodeId>();
       const stack = [added.then];
       while (stack.length > 0) {
         const at = stack.pop()!;

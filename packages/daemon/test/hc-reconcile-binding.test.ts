@@ -15,6 +15,7 @@ import { registeredPaneOf } from "../src/domain/binding-pane.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -60,16 +61,16 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("a respawned terminal (t3 to t9) moves the registered pane to t9 and leaves tmux_pane NULL", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(nodeId, { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
+    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
     const out = await reconciler(new HcHostStandIn(() => ["t9"])).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     expect(row(nodeId)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: "t9" });
-    expect(registeredPaneOf(registry.getBindingForNode(nodeId))).toBe("t9");
+    expect(registeredPaneOf(registry.getBindingForNode(mintNodeId(nodeId)))).toBe("t9");
   });
 
   it("a migrated row (hc, no address yet) gains its address", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(nodeId, { attachmentType: "hc", tmuxSession: SESSION });
+    registry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: SESSION });
     expect(row(nodeId).terminal_address).toBeNull();
     await reconciler(new HcHostStandIn(() => ["t9"])).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(row(nodeId)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: "t9" });
@@ -77,8 +78,8 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("a node with no binding row yet whose first observation fails is still filed as hc", async () => {
     const { rigId, nodeId } = seat();
-    registry.registerSession(nodeId, SESSION); // the daemon's history maps the name to the node; no binding row exists
-    expect(registry.getBindingForNode(nodeId)).toBeNull();
+    registry.registerSession(mintNodeId(nodeId), SESSION); // the daemon's history maps the name to the node; no binding row exists
+    expect(registry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
     const out = await reconciler(new HcHostStandIn(() => new Error("core unreachable"))).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     expect(row(nodeId)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: null });
@@ -86,7 +87,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("control: on a tmux host the pane id still goes in tmux_pane", async () => {
     const { rigId, nodeId } = seat();
-    registry.updateBinding(nodeId, { tmuxSession: SESSION, tmuxPane: "%1" });
+    registry.updateBinding(mintNodeId(nodeId), { tmuxSession: SESSION, tmuxPane: "%1" });
     // A tmux-kind stand-in: same answers as the hc one, default hostKind.
     class TmuxStandIn extends TmuxAdapter {
       constructor() { super(async () => refuse(), undefined, async () => refuse()); }

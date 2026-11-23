@@ -26,6 +26,7 @@ import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repositor
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -387,7 +388,7 @@ describe("a wake on a seat the pump serves", () => {
   describe("controls: a seat with no gate keeps its ladder", () => {
     it("a held row on an ungated seat is not the pump's", async () => {
       const plain = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "x", nudge: false });
-      new OutboxHandler(db).retain({ outboxId: `wake-intent-${plain.qitemId}`, senderSession: "relay@hr", destinationSession: PLAIN, body: "w", auditPointer: plain.qitemId, messageClass: "nudge" }, { nodeId: "n", session: PLAIN, occupant: null, pane: null });
+      new OutboxHandler(db).retain({ outboxId: `wake-intent-${plain.qitemId}`, senderSession: "relay@hr", destinationSession: PLAIN, body: "w", auditPointer: plain.qitemId, messageClass: "nudge" }, { nodeId: mintNodeId("n"), session: PLAIN, occupant: null, pane: null });
       expect(repo.pumpedWake(plain.qitemId)).toBeNull();
     });
 

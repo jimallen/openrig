@@ -11,9 +11,10 @@
 // exists in the schema and none is accepted here.
 import type { Database } from "better-sqlite3";
 import type { ProviderSignal } from "./provider/provider-types.js";
+import type { NodeId } from "./node-id.js";
 
 export interface ContextSampleInput {
-  nodeId: string;
+  nodeId: NodeId;
   seatSession: string;
   source: string | null;
   sampledAt: string | null;

@@ -23,6 +23,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -105,7 +106,7 @@ describe("handover packets through the pump", () => {
     expect(rows).toHaveLength(1);
     return rows[0]!;
   };
-  const latestTenure = () => sessions.currentOccupantTenure(nodeId)!.generationUuid;
+  const latestTenure = () => sessions.currentOccupantTenure(mintNodeId(nodeId))!.generationUuid;
 
   it("a gated seat takes the restore packet from the pump, in lane 0, under an id naming the successor, and nothing is typed past it", async () => {
     const result = await service().run();

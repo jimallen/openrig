@@ -23,6 +23,7 @@ import {
   buildPiChildEnv, buildPiRunnerCommand, piEnvPassthroughRefusal, piSeatPaths, PI_ENV_PASSTHROUGH_MAX, type PiRunnerLaunchOpts,
 } from "../src/adapters/pi-runner-protocol.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -209,7 +210,7 @@ describe("both launch paths pass the seat's names to the runner", () => {
     });
     return tmux;
   }
-  const binding: NodeBinding = { id: "b-1", nodeId: "n-1", tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
+  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
     updatedAt: "2026-10-31T10:00:00Z", cwd: "/work" };
 
   it("a fresh launch asks for this session's names", async () => {
@@ -273,7 +274,7 @@ describe("instantiating a spec stores the names on the node, on both creation pa
   const stored = (logicalId: string): string[] => {
     const row = db.prepare<[string], { id: string }>("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId);
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return new RigRepository(db).getNodeEnvPassthrough(row!.id);
+    return new RigRepository(db).getNodeEnvPassthrough(mintNodeId(row!.id));
   };
 
   it("materialize (createMemberNode)", async () => {

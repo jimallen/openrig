@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
 import { questionKeyOf, turnEndAbandons, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
 import type { RigId } from "../domain/rig-id.js";
+import type { NodeId } from "../domain/node-id.js";
 
 // OF-278 — the SQLite side of the record of questions seats put to the human (migration 128). Every move is a compare-and-set on `state`.
 
 interface Row {
-  id: string; rig_id: RigId; node_id: string; session_name: string; generation: string | null; state: string; tool_input: string;
+  id: string; rig_id: RigId; node_id: NodeId; session_name: string; generation: string | null; state: string; tool_input: string;
   asked_at: string; due_at: string | null; settled_at: string | null; logged_at: string | null; noted_at: string | null; answers: string | null; note: string | null;
 }
 
@@ -27,7 +28,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
     return row ? toRow(row) : null;
   }
 
-  insert(row: { id: string; rigId: RigId; nodeId: string; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean {
+  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean {
     return this.db.prepare(`INSERT OR IGNORE INTO seat_questions (id, rig_id, node_id, session_name, generation, state, tool_input, asked_at, due_at, note)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.rigId, row.nodeId, row.sessionName, row.generation, row.state, JSON.stringify(row.toolInput), row.askedAt, row.dueAt, row.note).changes === 1;
   }
@@ -52,7 +53,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
    *  order and the digest cannot say whose this is: it settles none of them, and the waiting ones are held as ambiguous, so none is
    *  auto-answered or confirmed by a guess (review of 00eb2e90d). Any other end of the turn abandons what waited, as `turnEndAbandons` decides
    *  (a seat that asks from code keeps its questions across a turn's end, workspaces-0k8). SELECT then CAS per row. */
-  settleFromActivity(nodeId: string, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey: string | null = null): number {
+  settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey: string | null = null): number {
     const answered = (rawEvent === "PostToolUse" || rawEvent === "PostToolUseFailure") && rawSubtype === "AskUserQuestion";
     const ended = turnEndAbandons(rawEvent, () => this.asksFromCode(nodeId));
     if (!answered && !ended) return 0;
@@ -98,7 +99,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
 
   /** workspaces-0k8: the seat's newest session runs in Code Mode (sessions.code_mode = 1, migration 133; the same newest row the node
    *  inventory reads). No session, or one not launched in Code Mode, is false: questions settle as they did before Code Mode. */
-  asksFromCode(nodeId: string): boolean {
+  asksFromCode(nodeId: NodeId): boolean {
     const row = this.db.prepare("SELECT code_mode AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(nodeId) as { v: number | null } | undefined;
     return row?.v === 1;
   }

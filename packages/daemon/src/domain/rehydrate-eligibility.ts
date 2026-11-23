@@ -3,6 +3,7 @@ import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, res
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import type { RigWithRelations, Snapshot } from "./types.js";
 import { captureSkippingUnreadable, type SnapshotCapture } from "./snapshot-capture.js";
+import type { NodeId } from "./node-id.js";
 
 export interface CurrentStateRehydrateEligibility {
   ok: boolean;
@@ -34,7 +35,7 @@ export function snapshotMatchesCurrentOccupants(
        WHERE n.rig_id = ?`
   ).all(rig.rig.id) as Array<{
     id: string;
-    nodeId: string;
+    nodeId: NodeId;
     status: string;
     resumeType: string | null;
     resumeToken: string | null;
@@ -113,7 +114,7 @@ export function assessCurrentStateRehydrateEligibility(
        WHERE node_id IN (${rig.nodes.map(() => "?").join(",") || "NULL"})
          AND status NOT IN ('superseded', 'exited')
        ORDER BY id DESC`
-  ).all(...rig.nodes.map((node) => node.id)) as Array<{ node_id: string; resume_token: string | null }>;
+  ).all(...rig.nodes.map((node) => node.id)) as Array<{ node_id: NodeId; resume_token: string | null }>;
 
   if (rig.nodes.length > 0 && sessions.length === 0) {
     blockers.push(NO_PERSISTED_SESSIONS);
@@ -133,11 +134,11 @@ export function assessCurrentStateRehydrateEligibility(
     `SELECT s.id, s.node_id AS nodeId, s.status, s.resume_type AS resumeType, s.resume_token AS resumeToken,
             s.restore_policy AS restorePolicy, s.intentionally_stopped AS stopMark
        FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ?`,
-  ).all(rig.rig.id) as Array<{ id: string; nodeId: string; status: string; resumeType: string | null; resumeToken: string | null; restorePolicy: string; stopMark: number | null }>;
+  ).all(rig.rig.id) as Array<{ id: string; nodeId: NodeId; status: string; resumeType: string | null; resumeToken: string | null; restorePolicy: string; stopMark: number | null }>;
   const occupantRows = markDeliberateStops(allRows, readDeliberateStopIds(db, rig.rig.id));
   const recorded = readFreshOccupantRelations(db, rig.rig.id);
   // OF-263: likewise a seat whose occupant is ambiguous: restore fails that seat before starting anything in it.
-  const startsNothing = (nodeId: string): boolean => {
+  const startsNothing = (nodeId: NodeId): boolean => {
     const occupant = resolveRehydrateOccupant(occupantRows, nodeId, recorded);
     return occupant.kind === "ambiguous" || (occupant.kind === "none" && absentSeatResumeHistory(allRows, nodeId) !== null);
   };
@@ -174,7 +175,7 @@ export function assessCurrentStateRehydrateEligibility(
  */
 /** The outbound port captureCurrentStateForSeat reads a seat's session history through (SessionRegistry implements it). */
 export interface SeatSessionHistory {
-  hasSessionHistory(nodeId: string): boolean;
+  hasSessionHistory(nodeId: NodeId): boolean;
 }
 
 export function captureCurrentStateForSeat(

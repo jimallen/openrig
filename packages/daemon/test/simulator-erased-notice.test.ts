@@ -15,6 +15,7 @@ import { BYTES_PER_GB, SimulatorLifecycle, type SimctlExec } from "../src/domain
 import { makeSimulatorErasedNotifier, simulatorNoticeId, SIMULATOR_NOTICE_SOURCE, type NoticeQueue, type SimulatorErasedNotice } from "../src/domain/simulator-erased-notice.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -57,7 +58,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     sessions.registerSession(cos.id, `exec-cos@${name}`);
     const nodes: Record<string, { id: string }> = {};
-    for (const id of seats) { nodes[id] = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, nodes[id]!.id, "delegates_to"); }
+    for (const id of seats) { nodes[id] = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, mintNodeId(nodes[id]!.id), "delegates_to"); }
     return { rig, nodes };
   }
   const items = () => db.prepare("SELECT qitem_id, source_session, destination_session, body, priority, tags, last_nudge_attempt FROM queue_items ORDER BY qitem_id").all() as Array<Record<string, string | null>>;
@@ -104,8 +105,8 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   it("a seat removal tells the rig's Chief of Staff, with the removal as the reason", async () => {
     const { rig, nodes } = eztrack();
     const sim = lifecycle([{ udid: U(1), name: "qa-duo-271", size: 8 * GB }]);
-    const removed = sim.seatsForRemoval(rig.id, nodes["verify.qa"]!.id);
-    rigs.deleteNode(nodes["verify.qa"]!.id);
+    const removed = sim.seatsForRemoval(rig.id, mintNodeId(nodes["verify.qa"]!.id));
+    rigs.deleteNode(mintNodeId(nodes["verify.qa"]!.id));
     await sim.eraseForRemovedSeats(removed, "seat_removed");
     const rows = items();
     expect(rows).toHaveLength(1);

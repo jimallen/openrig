@@ -42,6 +42,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -196,7 +197,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     expect(addOutcome.ok).toBe(true);
     const lateNode = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.late'").get() as { id: string } | undefined);
     expect(lateNode, "dev.late node should exist").toBeDefined();
-    const prov = setup.rigRepo.getNodePolicyProvenance(lateNode!.id);
+    const prov = setup.rigRepo.getNodePolicyProvenance(mintNodeId(lateNode!.id));
     // The inherited rig attachment must resolve against the ORIGINAL declaring root —
     // never the add-member operation's unrelated root.
     expect(prov).toMatchObject({
@@ -214,7 +215,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     expect(addOverride.ok).toBe(true);
     const lockedNode = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.locked1'").get() as { id: string } | undefined);
     expect(lockedNode, "dev.locked1 node should exist").toBeDefined();
-    expect(setup.rigRepo.getNodePolicyProvenance(lockedNode!.id)).toMatchObject({ origin: "builtin", launchPosture: "floor" });
+    expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(lockedNode!.id))).toMatchObject({ origin: "builtin", launchPosture: "floor" });
     db.close();
   });
 
@@ -490,7 +491,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
       const implNode = db1.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string };
       // pod-aware = snapshot carries podId nodes; the materialized member has one
-      const session = setup1.sessionRegistry.registerSession(implNode.id, "dev-impl@lifecycle-rig");
+      const session = setup1.sessionRegistry.registerSession(mintNodeId(implNode.id), "dev-impl@lifecycle-rig");
       forceSessionStatus(setup1.sessionRegistry, session.id, "running");
       db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-pod' WHERE id = ?").run(session.id);
       const snap = setup1.snapshotCapture.captureSnapshot(mintRigId(rigId), "manual");
@@ -649,7 +650,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       expect(bindings[0]!.launchPosture).toBe("floor"); // explicit, not undefined
       // honesty preserved: NO fabricated provenance for the absent attachment
       const lateId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.late'").get() as { id: string }).id;
-      expect(setup.rigRepo.getNodePolicyProvenance(lateId)).toBeNull();
+      expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(lateId))).toBeNull();
       db.close();
     } finally { vi.unstubAllEnvs(); }
   });

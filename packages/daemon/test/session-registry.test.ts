@@ -11,6 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -44,7 +45,7 @@ describe("SessionRegistry", () => {
   });
 
   it("registerSession persists and returns typed Session", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     expect(session.id).toBeDefined();
     expect(typeof session.id).toBe("string");
     expect(session.nodeId).toBe("node-1");
@@ -55,39 +56,39 @@ describe("SessionRegistry", () => {
 
   it("registerSession with invalid nodeId throws", () => {
     expect(() =>
-      registry.registerSession("nonexistent", "r01-dev1-impl")
+      registry.registerSession(mintNodeId("nonexistent"), "r01-dev1-impl")
     ).toThrow();
   });
 
   it("registerSession accepts r01-orchestrator (valid under relaxed pattern)", () => {
     expect(() =>
-      registry.registerSession("node-1", "r01-orchestrator")
+      registry.registerSession(mintNodeId("node-1"), "r01-orchestrator")
     ).not.toThrow();
   });
 
   it("registerSession rejects invalid session name (no rNN- prefix)", () => {
     expect(() =>
-      registry.registerSession("node-1", "random-session-name")
+      registry.registerSession(mintNodeId("node-1"), "random-session-name")
     ).toThrow(/session name/i);
 
     expect(() =>
-      registry.registerSession("node-1", "my-tmux-session")
+      registry.registerSession(mintNodeId("node-1"), "my-tmux-session")
     ).toThrow(/session name/i);
 
     // Missing rNN- prefix
     expect(() =>
-      registry.registerSession("node-1", "orchestrator")
+      registry.registerSession(mintNodeId("node-1"), "orchestrator")
     ).toThrow(/session name/i);
 
     // Valid names should not throw
     expect(() =>
-      registry.registerSession("node-2", "r01-dev1-impl")
+      registry.registerSession(mintNodeId("node-2"), "r01-dev1-impl")
     ).not.toThrow();
   });
 
   // NS-T04: updateResumeToken
   it("updateResumeToken persists type and token", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     registry.updateResumeToken(session.id, "claude_id", "abc-123-def");
 
     const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
@@ -97,7 +98,7 @@ describe("SessionRegistry", () => {
   });
 
   it("recordResumeAttempt preserves unverified lineage without certifying it", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
 
     expect(registry.recordResumeAttempt(session.id, " claude_id ", " attempted-token ")).toBe(true);
 
@@ -110,7 +111,7 @@ describe("SessionRegistry", () => {
   });
 
   it("recordResumeAttempt does not overwrite stronger live evidence", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     registry.updateResumeToken(session.id, "codex_id", "hook-token", "hook");
 
     expect(registry.recordResumeAttempt(session.id, "codex_id", "attempted-token")).toBe(false);
@@ -133,7 +134,7 @@ describe("SessionRegistry", () => {
   }
 
   it("operator provenance overwrites an existing hook token", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "hook-tok", "hook");
     registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
     expect(tokenOf(s.id)).toBe("operator-tok");
@@ -141,7 +142,7 @@ describe("SessionRegistry", () => {
   });
 
   it("operator provenance overwrites an existing scrape token", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "scrape-tok", "scrape");
     registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
     expect(tokenOf(s.id)).toBe("operator-tok");
@@ -149,7 +150,7 @@ describe("SessionRegistry", () => {
   });
 
   it("a hook write does NOT clobber an existing operator token (operator outranks hook)", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
     registry.updateResumeToken(s.id, "claude_id", "hook-tok", "hook");
     expect(tokenOf(s.id)).toBe("operator-tok");
@@ -157,7 +158,7 @@ describe("SessionRegistry", () => {
   });
 
   it("a scrape write does NOT clobber an existing operator token", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
     registry.updateResumeToken(s.id, "claude_id", "scrape-tok", "scrape");
     expect(tokenOf(s.id)).toBe("operator-tok");
@@ -165,7 +166,7 @@ describe("SessionRegistry", () => {
   });
 
   it("preserves the existing rule: scrape does NOT clobber hook", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "hook-tok", "hook");
     registry.updateResumeToken(s.id, "claude_id", "scrape-tok", "scrape");
     expect(tokenOf(s.id)).toBe("hook-tok");
@@ -183,7 +184,7 @@ describe("SessionRegistry", () => {
   }
 
   it("FR-6: updateResumeToken stamps last_verified + probe_status=resumable on write", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     expect(verifiedOf(s.id)).toBeNull();
     registry.updateResumeToken(s.id, "claude_id", "tok-1", "adoption");
     expect(verifiedOf(s.id)).not.toBeNull();
@@ -191,7 +192,7 @@ describe("SessionRegistry", () => {
   });
 
   it("FR-6: equal-value refresh re-verifies a token previously marked stale", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "tok-1", "hook");
     registry.markResumeProbeResult(s.id, "not_resumable");
     expect(probeStatusOf(s.id)).toBe("not_resumable");
@@ -202,7 +203,7 @@ describe("SessionRegistry", () => {
   });
 
   it("FR-6: markResumeProbeResult(not_resumable) marks stale WITHOUT clearing the token", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "tok-1", "adoption");
     registry.markResumeProbeResult(s.id, "not_resumable");
     expect(tokenOf(s.id)).toBe("tok-1");          // survival-critical: token SURVIVES (§2.1b)
@@ -211,7 +212,7 @@ describe("SessionRegistry", () => {
   });
 
   it("FR-6: markResumeProbeResult(inconclusive) marks stale; a later resumable stamps verified", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "tok-1", "hook");
     registry.markResumeProbeResult(s.id, "inconclusive");
     expect(probeStatusOf(s.id)).toBe("inconclusive");
@@ -222,7 +223,7 @@ describe("SessionRegistry", () => {
   });
 
   it("FR-6: clearResumeToken nulls the freshness columns too", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "tok-1", "adoption");
     registry.clearResumeToken(s.id);
     expect(tokenOf(s.id)).toBeNull();
@@ -232,7 +233,7 @@ describe("SessionRegistry", () => {
 
   // OPR.0.4.3.20 FR-3 — the `adoption` rung: scrape < adoption < hook < operator.
   it("adoption overwrites an existing scrape token (adoption outranks scrape)", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "codex_id", "scrape-tok", "scrape");
     registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
     expect(tokenOf(s.id)).toBe("adoption-tok");
@@ -240,7 +241,7 @@ describe("SessionRegistry", () => {
   });
 
   it("a hook self-report REFRESHES an adoption token (hook outranks adoption — freshest live token wins)", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
     registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
     expect(tokenOf(s.id)).toBe("hook-tok");
@@ -248,7 +249,7 @@ describe("SessionRegistry", () => {
   });
 
   it("an adoption write does NOT clobber an existing hook token", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
     registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
     expect(tokenOf(s.id)).toBe("hook-tok");
@@ -256,7 +257,7 @@ describe("SessionRegistry", () => {
   });
 
   it("an adoption write does NOT clobber an existing operator token", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "claude_id", "operator-tok", "operator");
     registry.updateResumeToken(s.id, "claude_id", "adoption-tok", "adoption");
     expect(tokenOf(s.id)).toBe("operator-tok");
@@ -264,7 +265,7 @@ describe("SessionRegistry", () => {
   });
 
   it("adoption refreshes an equal-rank adoption token (equal rank overwrites — idempotent re-capture)", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "codex_id", "adoption-tok-1", "adoption");
     registry.updateResumeToken(s.id, "codex_id", "adoption-tok-2", "adoption");
     expect(tokenOf(s.id)).toBe("adoption-tok-2");
@@ -275,7 +276,7 @@ describe("SessionRegistry", () => {
   // is a SKIP, never a write, and can never clobber a valid stored token even
   // from a higher-provenance source ("flakiness = missing = no-write").
   it("an empty token is a no-op write (leaves an existing valid token untouched, even from a higher provenance)", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption");
     registry.updateResumeToken(s.id, "codex_id", "", "operator"); // higher provenance, but empty
     expect(tokenOf(s.id)).toBe("adoption-tok");
@@ -283,14 +284,14 @@ describe("SessionRegistry", () => {
   });
 
   it("a whitespace-only token is a no-op write", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
     registry.updateResumeToken(s.id, "codex_id", "   ", "hook");
     expect(tokenOf(s.id)).toBe("hook-tok");
   });
 
   it("an empty token never populates a fresh (null) session", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     registry.updateResumeToken(s.id, "codex_id", "", "adoption");
     expect(tokenOf(s.id)).toBeNull();
     expect(provenanceOf(s.id)).toBeNull();
@@ -300,7 +301,7 @@ describe("SessionRegistry", () => {
   // the adoption-capture audit event never falsely claims a captured write when
   // the provenance guard refused it.
   it("updateResumeToken returns true on a real write, false on a rank-blocked no-op", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     expect(registry.updateResumeToken(s.id, "codex_id", "adoption-tok", "adoption")).toBe(true);
     expect(registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook")).toBe(true); // hook > adoption
     expect(registry.updateResumeToken(s.id, "codex_id", "adoption-tok-2", "adoption")).toBe(false); // refused
@@ -308,14 +309,14 @@ describe("SessionRegistry", () => {
   });
 
   it("updateResumeToken returns false on an empty/whitespace-token no-op", () => {
-    const s = registry.registerSession("node-1", "dev-impl@test-rig");
+    const s = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     expect(registry.updateResumeToken(s.id, "codex_id", "", "adoption")).toBe(false);
     registry.updateResumeToken(s.id, "codex_id", "hook-tok", "hook");
     expect(registry.updateResumeToken(s.id, "codex_id", "   ", "hook")).toBe(false);
   });
 
   it("clearResumeToken clears stored resume metadata", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     registry.updateResumeToken(session.id, "claude_id", "abc-123-def");
 
     registry.clearResumeToken(session.id);
@@ -327,13 +328,13 @@ describe("SessionRegistry", () => {
   });
 
   it("registerSession accepts canonical session name with @", () => {
-    const session = registry.registerSession("node-1", "dev-impl@auth-feats");
+    const session = registry.registerSession(mintNodeId("node-1"), "dev-impl@auth-feats");
     expect(session.sessionName).toBe("dev-impl@auth-feats");
     expect(session.nodeId).toBe("node-1");
   });
 
   it("transition moves a registered row to running", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     expect(registry.transition(session.id, "running")).toEqual({ ok: true });
 
     const rows = db
@@ -343,7 +344,7 @@ describe("SessionRegistry", () => {
   });
 
   it("markDetached sets status to detached", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     forceSessionStatus(registry, session.id, "running");
     registry.markDetached(session.id);
 
@@ -354,8 +355,8 @@ describe("SessionRegistry", () => {
   });
 
   it("getSessionsForRig returns all sessions across nodes in rig", () => {
-    registry.registerSession("node-1", "r01-dev1-impl");
-    registry.registerSession("node-2", "r01-dev1-qa");
+    registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
+    registry.registerSession(mintNodeId("node-2"), "r01-dev1-qa");
 
     const sessions = registry.getSessionsForRig(mintRigId("rig-1"));
     expect(sessions).toHaveLength(2);
@@ -365,12 +366,12 @@ describe("SessionRegistry", () => {
   });
 
   it("getBindingForNode returns null when unbound", () => {
-    const binding = registry.getBindingForNode("node-1");
+    const binding = registry.getBindingForNode(mintNodeId("node-1"));
     expect(binding).toBeNull();
   });
 
   it("updateBinding inserts new binding, returns typed Binding", () => {
-    const binding = registry.updateBinding("node-1", {
+    const binding = registry.updateBinding(mintNodeId("node-1"), {
       tmuxSession: "r01-dev1-impl",
     });
     expect(binding.id).toBeDefined();
@@ -381,14 +382,14 @@ describe("SessionRegistry", () => {
 
   it("updateBinding partial update preserves existing fields", () => {
     // First: set tmux fields
-    registry.updateBinding("node-1", {
+    registry.updateBinding(mintNodeId("node-1"), {
       tmuxSession: "r01-dev1-impl",
       tmuxWindow: "0",
       tmuxPane: "%1",
     });
 
     // Second: set the external session name only — tmux fields must survive
-    const updated = registry.updateBinding("node-1", {
+    const updated = registry.updateBinding(mintNodeId("node-1"), {
       externalSessionName: "ext-42",
     });
 
@@ -399,10 +400,10 @@ describe("SessionRegistry", () => {
   });
 
   it("updateBinding leaves the legacy cmux_workspace / cmux_surface columns alone (columns stay, nothing reads or writes them)", () => {
-    registry.updateBinding("node-1", { tmuxSession: "r01-dev1-impl" });
+    registry.updateBinding(mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
     db.prepare("UPDATE bindings SET cmux_workspace = ?, cmux_surface = ? WHERE node_id = ?").run("ws-old", "surface-old", "node-1");
 
-    const updated = registry.updateBinding("node-1", { tmuxPane: "%9" });
+    const updated = registry.updateBinding(mintNodeId("node-1"), { tmuxPane: "%9" });
 
     expect(updated.tmuxPane).toBe("%9");
     expect(Object.keys(updated).filter((k) => /cmux/i.test(k))).toEqual([]);
@@ -411,9 +412,9 @@ describe("SessionRegistry", () => {
   });
 
   it("updateBinding keeps exactly one row per node after multiple upserts", () => {
-    registry.updateBinding("node-1", { tmuxSession: "r01-dev1-impl" });
-    registry.updateBinding("node-1", { externalSessionName: "ext-42" });
-    registry.updateBinding("node-1", { tmuxPane: "%3" });
+    registry.updateBinding(mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
+    registry.updateBinding(mintNodeId("node-1"), { externalSessionName: "ext-42" });
+    registry.updateBinding(mintNodeId("node-1"), { tmuxPane: "%3" });
 
     const rows = db
       .prepare("SELECT * FROM bindings WHERE node_id = ?")
@@ -424,14 +425,14 @@ describe("SessionRegistry", () => {
   // -- P2-T02b: Resume metadata mapping --
 
   it("registerSession returns session with default resume metadata", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     expect(session.resumeType).toBeNull();
     expect(session.resumeToken).toBeNull();
     expect(session.restorePolicy).toBe("resume_if_possible");
   });
 
   it("getSessionsForRig returns populated resume metadata after update", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     db.prepare(
       "UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?"
     ).run("claude_name", "my-session", "checkpoint_only", session.id);
@@ -446,15 +447,15 @@ describe("SessionRegistry", () => {
   // -- P2-T07: Stale-state repair methods --
 
   it("clearBinding removes binding row for node", () => {
-    registry.updateBinding("node-1", { tmuxSession: "r01-dev1-impl" });
-    expect(registry.getBindingForNode("node-1")).not.toBeNull();
+    registry.updateBinding(mintNodeId("node-1"), { tmuxSession: "r01-dev1-impl" });
+    expect(registry.getBindingForNode(mintNodeId("node-1"))).not.toBeNull();
 
-    registry.clearBinding("node-1");
-    expect(registry.getBindingForNode("node-1")).toBeNull();
+    registry.clearBinding(mintNodeId("node-1"));
+    expect(registry.getBindingForNode(mintNodeId("node-1"))).toBeNull();
   });
 
   it("markSuperseded sets session status to 'superseded'", () => {
-    const session = registry.registerSession("node-1", "r01-dev1-impl");
+    const session = registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
     forceSessionStatus(registry, session.id, "running");
 
     registry.markSuperseded(session.id);
@@ -478,8 +479,8 @@ describe("SessionRegistry — atom-B occupant tenures", () => {
   afterEach(() => { db.close(); });
 
   it("registerSession mints an INITIAL generation-1 tenure; currentOccupantTenure returns it", () => {
-    registry.registerSession("node-1", "r01-dev1-impl");
-    const t = registry.currentOccupantTenure("node-1");
+    registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl");
+    const t = registry.currentOccupantTenure(mintNodeId("node-1"));
     expect(t).not.toBeNull();
     expect(t!.generationOrdinal).toBe(1);
     expect(t!.kind).toBe("initial");
@@ -487,9 +488,9 @@ describe("SessionRegistry — atom-B occupant tenures", () => {
   });
 
   it("registerClaimedSession declares kind; successive registers on a node increment the generation ordinal", () => {
-    registry.registerSession("node-1", "r01-dev1-impl"); // gen 1, initial
-    registry.registerClaimedSession("node-1", "r01-dev1-impl", "handover"); // gen 2, handover
-    const t = registry.currentOccupantTenure("node-1");
+    registry.registerSession(mintNodeId("node-1"), "r01-dev1-impl"); // gen 1, initial
+    registry.registerClaimedSession(mintNodeId("node-1"), "r01-dev1-impl", "handover"); // gen 2, handover
+    const t = registry.currentOccupantTenure(mintNodeId("node-1"));
     expect(t!.generationOrdinal).toBe(2);
     expect(t!.kind).toBe("handover");
     const rows = db.prepare("SELECT generation_uuid FROM occupant_tenures WHERE node_id = ?").all("node-1") as { generation_uuid: string }[];
@@ -497,28 +498,28 @@ describe("SessionRegistry — atom-B occupant tenures", () => {
   });
 
   it("RELAUNCH is a CONTINUATION: the same native session id re-mints nothing (same generation)", () => {
-    const first = registry.mintOccupantTenure("node-1", "initial", "native-abc");
-    const relaunch = registry.mintOccupantTenure("node-1", "initial", "native-abc"); // same native = relaunch
+    const first = registry.mintOccupantTenure(mintNodeId("node-1"), "initial", "native-abc");
+    const relaunch = registry.mintOccupantTenure(mintNodeId("node-1"), "initial", "native-abc"); // same native = relaunch
     expect(relaunch.generationUuid).toBe(first.generationUuid); // continuation, not a new generation
     expect(relaunch.generationOrdinal).toBe(first.generationOrdinal);
     expect((db.prepare("SELECT COUNT(*) AS c FROM occupant_tenures WHERE node_id = ?").get("node-1") as { c: number }).c).toBe(1);
   });
 
   it("a NEW native session id mints the NEXT generation", () => {
-    const g1 = registry.mintOccupantTenure("node-1", "initial", "native-abc");
-    const g2 = registry.mintOccupantTenure("node-1", "handover", "native-xyz"); // different native = new occupant
+    const g1 = registry.mintOccupantTenure(mintNodeId("node-1"), "initial", "native-abc");
+    const g2 = registry.mintOccupantTenure(mintNodeId("node-1"), "handover", "native-xyz"); // different native = new occupant
     expect(g2.generationOrdinal).toBe(g1.generationOrdinal + 1);
     expect(g2.generationUuid).not.toBe(g1.generationUuid);
   });
 
   it("ordinals are per-node; a node with no tenure returns null", () => {
-    registry.mintOccupantTenure("node-1", "initial");
-    registry.mintOccupantTenure("node-1", "handover");
-    registry.mintOccupantTenure("node-2", "initial");
-    expect(registry.currentOccupantTenure("node-1")!.generationOrdinal).toBe(2);
-    expect(registry.currentOccupantTenure("node-2")!.generationOrdinal).toBe(1);
+    registry.mintOccupantTenure(mintNodeId("node-1"), "initial");
+    registry.mintOccupantTenure(mintNodeId("node-1"), "handover");
+    registry.mintOccupantTenure(mintNodeId("node-2"), "initial");
+    expect(registry.currentOccupantTenure(mintNodeId("node-1"))!.generationOrdinal).toBe(2);
+    expect(registry.currentOccupantTenure(mintNodeId("node-2"))!.generationOrdinal).toBe(1);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES ('node-3','rig-1','dev1-x','worker','claude-code')").run();
-    expect(registry.currentOccupantTenure("node-3")).toBeNull();
+    expect(registry.currentOccupantTenure(mintNodeId("node-3"))).toBeNull();
   });
 });
 
@@ -560,7 +561,7 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
       ensure: (nodeId, sessionName) => seen.push(`ensure:${statusAtHook(nodeId, sessionName)}`),
       assertCoverage: (nodeId, sessionName) => seen.push(`coverage:${statusAtHook(nodeId, sessionName)}`),
     });
-    const session = registry.registerSession("node-1", "dev-impl@test-rig");
+    const session = registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig");
     expect(session.status).toBe("unknown");
     expect(seen).toEqual(["ensure:unknown", "coverage:unknown"]);
   });
@@ -571,7 +572,7 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
       ensure: (nodeId, sessionName) => seen.push(`ensure:${statusAtHook(nodeId, sessionName)}`),
       assertCoverage: (nodeId, sessionName) => seen.push(`coverage:${statusAtHook(nodeId, sessionName)}`),
     });
-    const session = registry.registerClaimedSession("node-1", "dev-impl@test-rig");
+    const session = registry.registerClaimedSession(mintNodeId("node-1"), "dev-impl@test-rig");
     expect(session.status).toBe("running");
     expect(seen).toEqual(["ensure:running", "coverage:running"]);
   });
@@ -582,8 +583,8 @@ describe("SessionRegistry — W2c live-seat watchdog mint seam", () => {
     const assertCoverage = vi.fn(() => { throw new Error("missing auto-registration"); });
     const registry = withObserver({ ensure, assertCoverage });
 
-    expect(() => registry.registerSession("node-1", "dev-impl@test-rig")).not.toThrow();
-    expect(() => registry.registerClaimedSession("node-2", "dev-qa@test-rig")).not.toThrow();
+    expect(() => registry.registerSession(mintNodeId("node-1"), "dev-impl@test-rig")).not.toThrow();
+    expect(() => registry.registerClaimedSession(mintNodeId("node-2"), "dev-qa@test-rig")).not.toThrow();
     expect(registry.getSessionsForRig(mintRigId("rig-1"))).toHaveLength(2);
     expect(ensure).toHaveBeenCalledTimes(2);
     expect(assertCoverage).toHaveBeenCalledTimes(2);

@@ -5,6 +5,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { observeClaudePermission } from "../src/domain/permission-drift.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("AppliedLaunchObservationStore", () => {
   let db: DatabaseType;
@@ -23,38 +24,38 @@ describe("AppliedLaunchObservationStore", () => {
   afterEach(() => db.close());
 
   it("records against an explicitly captured generation without mutating the append-only tenure row", () => {
-    registry.registerSession("node-1", "dev-impl@r1");
-    const tenure = registry.currentOccupantTenure("node-1")!;
+    registry.registerSession(mintNodeId("node-1"), "dev-impl@r1");
+    const tenure = registry.currentOccupantTenure(mintNodeId("node-1"))!;
     expect(store.recordGeneration(tenure.generationUuid, observeClaudePermission("--permission-mode acceptEdits"))).toBe(true);
-    expect(store.readCurrent("node-1")).toMatchObject({
+    expect(store.readCurrent(mintNodeId("node-1"))).toMatchObject({
       generationUuid: tenure.generationUuid,
       runtime: "claude-code",
       axis: "permission",
       state: "observed",
       value: "acceptEdits",
     });
-    expect(registry.currentOccupantTenure("node-1")).toEqual(tenure);
+    expect(registry.currentOccupantTenure(mintNodeId("node-1"))).toEqual(tenure);
   });
 
   it("never inherits a predecessor observation after a new occupant generation is minted", () => {
-    registry.registerSession("node-1", "dev-impl@r1");
-    const first = registry.currentOccupantTenure("node-1")!;
+    registry.registerSession(mintNodeId("node-1"), "dev-impl@r1");
+    const first = registry.currentOccupantTenure(mintNodeId("node-1"))!;
     expect(store.recordGeneration(first.generationUuid, observeClaudePermission("--permission-mode acceptEdits"))).toBe(true);
 
-    registry.mintOccupantTenure("node-1", "handover");
-    expect(registry.currentOccupantTenure("node-1")!.generationUuid).not.toBe(first.generationUuid);
-    expect(store.readCurrent("node-1")).toBeNull();
+    registry.mintOccupantTenure(mintNodeId("node-1"), "handover");
+    expect(registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid).not.toBe(first.generationUuid);
+    expect(store.readCurrent(mintNodeId("node-1"))).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM applied_launch_observations").get()).toEqual({ n: 1 });
   });
 
   it("never rebinds a delayed launch write onto a successor generation", () => {
-    registry.registerSession("node-1", "dev-impl@r1");
-    const launchedGeneration = registry.currentOccupantTenure("node-1")!.generationUuid;
-    registry.mintOccupantTenure("node-1", "handover");
-    const successorGeneration = registry.currentOccupantTenure("node-1")!.generationUuid;
+    registry.registerSession(mintNodeId("node-1"), "dev-impl@r1");
+    const launchedGeneration = registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid;
+    registry.mintOccupantTenure(mintNodeId("node-1"), "handover");
+    const successorGeneration = registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid;
 
     expect(store.recordGeneration(launchedGeneration, observeClaudePermission("--permission-mode acceptEdits"))).toBe(true);
-    expect(store.readCurrent("node-1")).toBeNull();
+    expect(store.readCurrent(mintNodeId("node-1"))).toBeNull();
     expect(db.prepare("SELECT generation_uuid FROM applied_launch_observations").get()).toEqual({
       generation_uuid: launchedGeneration,
     });
@@ -62,19 +63,19 @@ describe("AppliedLaunchObservationStore", () => {
   });
 
   it("irreversibly invalidates only the physically replaced generation", () => {
-    registry.registerSession("node-1", "dev-impl@r1");
-    const generation = registry.currentOccupantTenure("node-1")!.generationUuid;
+    registry.registerSession(mintNodeId("node-1"), "dev-impl@r1");
+    const generation = registry.currentOccupantTenure(mintNodeId("node-1"))!.generationUuid;
     store.recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
     expect(store.invalidateGeneration(generation)).toBe(true);
-    expect(store.readCurrent("node-1")).toBeNull();
+    expect(store.readCurrent(mintNodeId("node-1"))).toBeNull();
     expect(store.recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"))).toBe(false);
     expect(db.prepare("SELECT COUNT(*) AS n FROM applied_launch_observation_invalidations WHERE generation_uuid = ?").get(generation)).toEqual({ n: 1 });
     expect(db.prepare("SELECT COUNT(*) AS n FROM applied_launch_observations WHERE generation_uuid = ?").get(generation)).toEqual({ n: 0 });
   });
 
   it("keeps adopted/discovered/unlaunched occupants unknown until a successful launch records an effect", () => {
-    registry.registerClaimedSession("node-1", "dev-impl@r1", "adopt");
-    expect(store.readCurrent("node-1")).toBeNull();
+    registry.registerClaimedSession(mintNodeId("node-1"), "dev-impl@r1", "adopt");
+    expect(store.readCurrent(mintNodeId("node-1"))).toBeNull();
   });
 
   it("degrades missing migration/read/write failures to unknown without throwing", () => {
@@ -83,7 +84,7 @@ describe("AppliedLaunchObservationStore", () => {
       const missing = new AppliedLaunchObservationStore(bare);
       expect(missing.recordGeneration("missing-generation", observeClaudePermission("--permission-mode acceptEdits"))).toBe(false);
       expect(missing.invalidateGeneration("missing-generation")).toBe(false);
-      expect(missing.readCurrent("node-1")).toBeNull();
+      expect(missing.readCurrent(mintNodeId("node-1"))).toBeNull();
     } finally {
       bare.close();
     }

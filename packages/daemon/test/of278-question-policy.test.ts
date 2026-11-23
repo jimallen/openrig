@@ -19,6 +19,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 
 // OF-278. An unanswered AskUserQuestion takes its "(Recommended)" answer after the rig's wait; every answer taken is logged and told;
 // a question with no safe answer is held. Dates are far from the wall clock on purpose.
@@ -77,7 +78,7 @@ describe("autoAnswerWaitMs", () => {
 
 describe("SeatQuestionService", () => {
   let db: Database.Database;
-  let rigId: string; let nodeId: string; let sessionName: string;
+  let rigId: string; let nodeId: NodeId; let sessionName: string;
   let clock: number;
   let events: unknown[]; let told: Array<{ qitemId: string; seat: string; body: string; summary: string }>;
   let activity: AgentActivityStore; let store: SeatQuestionStore;
@@ -450,7 +451,7 @@ describe("SeatQuestionService", () => {
 
 describe("SeatQuestionStore.settleFromActivity", () => {
   let db: Database.Database; let store: SeatQuestionStore;
-  const row = (id: string, state: "waiting" | "held") => store.insert({ id, rigId: mintRigId("r"), nodeId: "n1", sessionName: "s@r", generation: null, state, toolInput: {}, askedAt: "2031-03-04T10:00:00.000Z", dueAt: null, note: null });
+  const row = (id: string, state: "waiting" | "held") => store.insert({ id, rigId: mintRigId("r"), nodeId: mintNodeId("n1"), sessionName: "s@r", generation: null, state, toolInput: {}, askedAt: "2031-03-04T10:00:00.000Z", dueAt: null, note: null });
   beforeEach(() => { db = createFullTestDb(); store = new SeatQuestionStore(db); });
   afterEach(() => db.close());
 
@@ -462,25 +463,25 @@ describe("SeatQuestionStore.settleFromActivity", () => {
     ["UserPromptSubmit", null, "abandoned"],
   ])("%s %s settles a waiting question as %s", (event, subtype, state) => {
     row("q1", "waiting");
-    expect(store.settleFromActivity("n1", event, subtype, "2031-03-04T10:01:00.000Z")).toBe(1);
+    expect(store.settleFromActivity(mintNodeId("n1"), event, subtype, "2031-03-04T10:01:00.000Z")).toBe(1);
     expect(store.get("q1")?.state).toBe(state);
   });
   it.each([["PostToolUse", "Bash"], ["PreToolUse", "AskUserQuestion"], ["Notification", "permission_prompt"], ["PermissionRequest", "AskUserQuestion"]])("%s %s settles nothing", (event, subtype) => {
     row("q1", "waiting");
-    expect(store.settleFromActivity("n1", event, subtype, "2031-03-04T10:01:00.000Z")).toBe(0);
+    expect(store.settleFromActivity(mintNodeId("n1"), event, subtype, "2031-03-04T10:01:00.000Z")).toBe(0);
     expect(store.get("q1")?.state).toBe("waiting");
   });
   it("settles only the seat's own questions, and a held one too", () => {
     row("q1", "held");
-    expect(store.settleFromActivity("another-node", "Stop", null, "2031-03-04T10:01:00.000Z")).toBe(0);
-    expect(store.settleFromActivity("n1", "PostToolUse", "AskUserQuestion", "2031-03-04T10:01:00.000Z")).toBe(1);
+    expect(store.settleFromActivity(mintNodeId("another-node"), "Stop", null, "2031-03-04T10:01:00.000Z")).toBe(0);
+    expect(store.settleFromActivity(mintNodeId("n1"), "PostToolUse", "AskUserQuestion", "2031-03-04T10:01:00.000Z")).toBe(1);
     expect(store.get("q1")?.state).toBe("answered_human");
   });
   it("an answer the daemon sent is confirmed, never credited to the human", () => {
     row("q1", "waiting");
     expect(store.claimAutoAnswer("q1", "2031-03-04T10:02:00.000Z", { Q: "A" })).toBe(true);
     expect(store.claimAutoAnswer("q1", "2031-03-04T10:02:01.000Z", { Q: "B" })).toBe(false);
-    store.settleFromActivity("n1", "PostToolUse", "AskUserQuestion", "2031-03-04T10:03:00.000Z");
+    store.settleFromActivity(mintNodeId("n1"), "PostToolUse", "AskUserQuestion", "2031-03-04T10:03:00.000Z");
     expect(store.get("q1")).toMatchObject({ state: "confirmed_auto", answers: { Q: "A" } });
   });
 });

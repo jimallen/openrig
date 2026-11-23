@@ -12,6 +12,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const run = promisify(execFile);
 const quote = (s: string) => "'" + s.replaceAll("'", "'\"'\"'") + "'";
@@ -167,7 +168,7 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
             // Only the subsequent native observation is stubbed: the recorder
             // cannot establish Claude identity or continuity.
             (adapter as any).verifyResume = async () => ({ ok: false, code: "not_assessed", message: "offline recorder" });
-            await adapter.resume(name, "claude_id", token, dir, "floor", model, undefined, name);
+            await adapter.resume(name, "claude_id", token, dir, "floor", model, undefined, mintNodeId(name));
           } else {
             const adapter = new ClaudeCodeAdapter({ tmux: transport, seatLaunchEnvironment: helper,
               fsOps: { readFile: () => { throw Error("no native files"); }, writeFile: () => {}, exists: () => false,

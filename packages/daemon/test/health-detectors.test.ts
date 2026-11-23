@@ -25,6 +25,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 interface ReplayCorpus {
   cases: {
@@ -328,7 +329,7 @@ describe("deterministic health detectors", () => {
 
   it("reports fresh pressure, a natural clear, and stale pressure honestly", () => {
     const scope = { type: "seat", rigId: mintRigId("rig-a"), seatId: "seat-a" } as const;
-    const freshPressure = adaptContextUsageEvidence("seat-a", {
+    const freshPressure = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
       usedPercentage: 96, remainingPercentage: 4, contextWindowSize: 250_000,
       totalInputTokens: 205_000, totalOutputTokens: 5_000, currentUsage: null,
@@ -352,7 +353,7 @@ describe("deterministic health detectors", () => {
     expect(active[0]?.explanation).toContain("96%");
     expect(active[0]?.explanation).toContain("continuity is resumed");
 
-    const criticalEvidence = adaptContextUsageEvidence("seat-a", {
+    const criticalEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
       usedPercentage: 99, remainingPercentage: 1, contextWindowSize: 250_000,
       totalInputTokens: 240_000, totalOutputTokens: 5_000, currentUsage: null,
@@ -371,7 +372,7 @@ describe("deterministic health detectors", () => {
     }])[0]!;
     expect(critical).toMatchObject({ id: active[0]!.id, status: "active", severity: "critical" });
 
-    const clearedEvidence = adaptContextUsageEvidence("seat-a", {
+    const clearedEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
       usedPercentage: 30, remainingPercentage: 70, contextWindowSize: 250_000,
       totalInputTokens: 70_000, totalOutputTokens: 5_000, currentUsage: null,
@@ -386,7 +387,7 @@ describe("deterministic health detectors", () => {
     expect(evaluateHealthDetectors([{ ...base, source: clearSource, lastObservedAt: "2026-09-03T10:50:00Z" }])[0])
       .toMatchObject({ detector: "context.pressure", status: "cleared" });
 
-    const laterPressure = adaptContextUsageEvidence("seat-a", {
+    const laterPressure = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
       usedPercentage: 96, remainingPercentage: 4, contextWindowSize: 250_000,
       totalInputTokens: 220_000, totalOutputTokens: 5_000, currentUsage: null,
@@ -461,7 +462,7 @@ describe("deterministic health detectors", () => {
       endedAt: recovery.events.at(-1)!.observedAt!,
     });
     const stale = controls.get("stale-context")!.events[0]!;
-    const staleEvidence = adaptContextUsageEvidence("seat-a", {
+    const staleEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "known", reason: null, source: "codex_token_count_jsonl",
       usedPercentage: stale.usedPercentage!, remainingPercentage: 18, contextWindowSize: 250_000,
       totalInputTokens: null, totalOutputTokens: null, currentUsage: null, transcriptPath: null,
@@ -504,7 +505,7 @@ describe("deterministic health detectors", () => {
     expect(records[0]).toMatchObject({ detector: "context.pressure", status: "indeterminate" });
 
     const unavailable = controls.get("unavailable-context")!.events[0]!;
-    const unavailableEvidence = adaptContextUsageEvidence("seat-a", {
+    const unavailableEvidence = adaptContextUsageEvidence(mintNodeId("seat-a"), {
       availability: "unknown", reason: "no_data", source: null,
       usedPercentage: null, remainingPercentage: null, contextWindowSize: null,
       totalInputTokens: null, totalOutputTokens: null, currentUsage: null, transcriptPath: null,

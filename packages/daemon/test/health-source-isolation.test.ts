@@ -5,6 +5,7 @@ import { DEFAULT_HEALTH_POLICY } from "../src/domain/health-policy.js";
 import { boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health-projection.js";
 import { healthRoutes } from "../src/routes/health.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const at = "2026-10-03T12:00:00.000Z";
 const working: HealthObservationSource = {
@@ -12,7 +13,7 @@ const working: HealthObservationSource = {
   read: () => [{ kind: "context-pressure", scope: { type: "seat", rigId: mintRigId("rig"), seatId: "seat" },
     episodeStartedAt: at, lastObservedAt: at, sourceName: "test", continuity: "same",
     source: boundHealthEvidence([{ type: "context-usage", sourceOrder: 0, observedAt: at,
-      nodeId: "seat", sessionId: "session", usedPercentage: 99, available: true, fresh: true }],
+      nodeId: mintNodeId("seat"), sessionId: "session", usedPercentage: 99, available: true, fresh: true }],
       { source: "context-usage", startedAt: at, endedAt: at, limit: 1, retentionSeconds: 600 },
       deriveHealthSourceFreshness({ evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, available: true })) }],
 };

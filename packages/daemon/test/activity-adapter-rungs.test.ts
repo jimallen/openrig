@@ -12,6 +12,7 @@ import {
 } from "../src/domain/activity-taxonomy.js";
 import { readClaudeSelfReportEvidence, type ClaudeSelfReportRead } from "../src/adapters/claude-code-adapter.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OPR.0.5.5.19 A5 — per-harness rung inventories + the Claude self-report rung (r3) +
 // the production wiring (sweep auto-declaration, self-report consultation, silent fall).
@@ -59,7 +60,7 @@ describe("S19 A5 — per-harness rung inventories (one data source)", () => {
 });
 
 describe("S19 A5 — readClaudeSelfReportEvidence: the pid.json rung, undocumented-internal discipline", () => {
-  const SEAT = "node-sr-1";
+  const SEAT = mintNodeId("node-sr-1");
   const NAME = "dev50-qa@v-openrig-build";
   const record = (over: Record<string, unknown>) => JSON.stringify({
     pid: 123, name: NAME, status: "busy", statusUpdatedAt: 1_787_787_000_000, ...over,
@@ -107,7 +108,7 @@ describe("S19 A5 — readClaudeSelfReportEvidence: the pid.json rung, undocument
 });
 
 describe("S19 A5 — production wiring: the sweep auto-declares, consults self-report, falls silently", () => {
-  const SEAT = "node-sw-1";
+  const SEAT = mintNodeId("node-sw-1");
   const NAME = "dev50-qa@v-openrig-build";
 
   function harness(opts: { runtime: string; selfReport?: "busy" | "null" }) {

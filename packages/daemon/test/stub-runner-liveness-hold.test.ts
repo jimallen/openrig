@@ -19,6 +19,7 @@ import {
   parseStubRunnerAlive, STUB_RUNNER_ALIVE_WINDOW_MS, STUB_RUNNER_TICK_MS, stubSeatAlivePath,
 } from "../src/adapters/stub-runner-protocol.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "node-stub-1";
 const NAME = "dev-worker@scn";
@@ -69,7 +70,7 @@ const alive = (atMs: number, exited = false): Liveness => ({
 });
 
 function hook(seq: number, at: number, over: Partial<ActivityEvidence>): ActivityEvidence {
-  return { seatNodeId: SEAT, sessionName: NAME, rung: "lifecycle-hooks", sourceId: "stub:hooks", seq,
+  return { seatNodeId: mintNodeId(SEAT), sessionName: NAME, rung: "lifecycle-hooks", sourceId: "stub:hooks", seq,
     observedAt: new Date(at).toISOString(), ...over };
 }
 const idle = { activity: "idle-at-prompt" as const, needsInput: { count: 0, reason: null } };
@@ -81,7 +82,7 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now += 30_000;
     await svc.pollAllRunningTmuxSeats(db);
-    const s = svc.getSeatState(SEAT)!;
+    const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("lifecycle-hooks");
   });
@@ -93,11 +94,11 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now = t0 + 10_000;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity, "inside both windows").toBe("idle-at-prompt");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity, "inside both windows").toBe("idle-at-prompt");
     expect(health, "no degradation while the runner is alive").toEqual([]);
     clock.now = t0 + 21_000;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(health.map((e) => [e.rung, e.from, e.to])).toEqual([["lifecycle-hooks", "authoritative", "identity-only"]]);
     expect(health[0]!.sourceId).toBe("stub:runner-alive");
   });
@@ -110,7 +111,7 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     clock.now += 2_000;
     exited = true;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(health.map((e) => [e.from, e.to])).toEqual([["authoritative", "identity-only"]]);
   });
 
@@ -119,10 +120,10 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     const { svc, db, clock } = harness("stub", () => alive(t0));
     await svc.pollAllRunningTmuxSeats(db);
     svc.reportEvidence(hook(1, clock.now, { needsInput: { count: 1, reason: "permission_prompt" } }));
-    expect(svc.getSeatState(SEAT)!.needsInput.count).toBe(1);
+    expect(svc.getSeatState(mintNodeId(SEAT))!.needsInput.count).toBe(1);
     clock.now = t0 + 21_000;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.needsInput).toEqual({ count: 0, reason: null });
+    expect(svc.getSeatState(mintNodeId(SEAT))!.needsInput).toEqual({ count: 0, reason: null });
   });
 
   it("liveness that comes back restores the hook rung, visibly, and the held state returns", async () => {
@@ -133,10 +134,10 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now = t0 + 25_000;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     lastAlive = clock.now; // the tick resumes (a stalled event loop, not a dead runner)
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("idle-at-prompt");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt");
     expect(health.map((e) => [e.from, e.to])).toEqual([["authoritative", "identity-only"], ["identity-only", "authoritative"]]);
   });
 
@@ -167,7 +168,7 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
       await quiet.pollAllRunningTmuxSeats(db);
     }
     expect(health.map((e) => [e.from, e.to, e.reason.startsWith("cross-rung contradiction")])).toEqual([["authoritative", "identity-only", true]]);
-    expect(quiet.getSeatState(SEAT)!.activity).toBe("idle-at-prompt"); // sampling decides once the hook is degraded
+    expect(quiet.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt"); // sampling decides once the hook is degraded
   });
 
   it("control: with no liveness answer (no alive record, or a runner too old to tick) the 15 s hook window applies as before", async () => {
@@ -175,10 +176,10 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     await svc.pollAllRunningTmuxSeats(db);
     svc.reportEvidence(hook(1, clock.now, idle));
     clock.now += 10_000;
-    expect(svc.getSeatState(SEAT)!.activity).toBe("idle-at-prompt");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt");
     clock.now += 6_000;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(health).toEqual([]);
   });
 
@@ -188,7 +189,7 @@ describe("workspaces-knd: a stub seat's hook state is held while its runner is a
     svc.reportEvidence({ ...hook(1, clock.now, idle), sourceId: "pda:hooks" });
     clock.now += 16_000;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
     expect(reads).toEqual([]);
   });
 });
@@ -209,12 +210,12 @@ describe("workspaces-knd: the stub seat's alive record read as liveness (new ada
     expect(readStubRunnerLiveness({ launchId: "l", aliveAt: at, exited: { code: null } })?.exited).toBe(true);
   });
   it("no record, an unreadable or malformed one, or no recorded folder is no answer", () => {
-    expect(createStubRunnerLivenessReader(files({}))(NAME, SEAT)).toBeNull();
-    expect(createStubRunnerLivenessReader(own("{not json"))(NAME, SEAT)).toBeNull();
-    expect(createStubRunnerLivenessReader(own({ launchId: "l", aliveAt: at }))(NAME, "other-node")).toBeNull();
-    expect(createStubRunnerLivenessReader(own({ launchId: "l" }))(NAME, SEAT)).toBeNull();
-    expect(createStubRunnerLivenessReader(own({ aliveAt: at }))(NAME, SEAT)).toBeNull();
-    expect(createStubRunnerLivenessReader(own({ launchId: "l", aliveAt: "not a time" }))(NAME, SEAT)).toBeNull();
+    expect(createStubRunnerLivenessReader(files({}))(NAME, mintNodeId(SEAT))).toBeNull();
+    expect(createStubRunnerLivenessReader(own("{not json"))(NAME, mintNodeId(SEAT))).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ launchId: "l", aliveAt: at }))(NAME, mintNodeId("other-node"))).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ launchId: "l" }))(NAME, mintNodeId(SEAT))).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ aliveAt: at }))(NAME, mintNodeId(SEAT))).toBeNull();
+    expect(createStubRunnerLivenessReader(own({ launchId: "l", aliveAt: "not a time" }))(NAME, mintNodeId(SEAT))).toBeNull();
     expect(parseStubRunnerAlive(JSON.stringify({ launchId: "l", aliveAt: at, exited: "yes" }))).toBeNull();
     expect(parseStubRunnerAlive(JSON.stringify({ launchId: "l", aliveAt: at, exited: { code: "0" } }))).toBeNull();
   });
@@ -224,8 +225,8 @@ describe("workspaces-knd: the stub seat's alive record read as liveness (new ada
       [stubSeatAlivePath("/seat", NAME)]: JSON.stringify({ launchId: "mine", aliveAt: at }),
       [stubSeatAlivePath("/seat", "dev-other@scn")]: JSON.stringify({ launchId: "theirs", aliveAt: other, exited: { code: 0 } }),
     }));
-    expect(reader(NAME, SEAT)).toEqual({ sourceId: STUB_RUNNER_ALIVE_SOURCE_ID, observedAt: at, staleAfterMs: 20_000, exited: false });
-    expect(reader("dev-other@scn", SEAT)?.exited).toBe(true);
+    expect(reader(NAME, mintNodeId(SEAT))).toEqual({ sourceId: STUB_RUNNER_ALIVE_SOURCE_ID, observedAt: at, staleAfterMs: 20_000, exited: false });
+    expect(reader("dev-other@scn", mintNodeId(SEAT))?.exited).toBe(true);
   });
 });
 
@@ -326,7 +327,7 @@ describe("workspaces-knd: the stub runner stamps a self-dated alive tick in its 
     const record = JSON.parse(readFileSync(alivePath("dev-dies@t"), "utf8")) as Record<string, unknown>;
     expect(record).toMatchObject({ launchId: "knd-dies", exited: { code: STUB_MID_TURN_DEATH_EXIT_CODE } });
     const reader = createStubRunnerLivenessReader({ cwdOf: () => dir!, readFile: (p) => readFileSync(p, "utf8") });
-    expect(reader("dev-dies@t", "node-dies")?.exited).toBe(true);
+    expect(reader("dev-dies@t", mintNodeId("node-dies"))?.exited).toBe(true);
   }, RUNNER_ROW_MS);
 
   it("aliveAt is the wall clock even under OPENRIG_TEST_CLOCK_NOW (it is read against the daemon's clock); updatedAt keeps the injected one", async () => {

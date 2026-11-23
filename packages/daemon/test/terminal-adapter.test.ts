@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { TerminalAdapter } from "../src/adapters/terminal-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const MOCK_BINDING: NodeBinding = {
   id: "bind-1",
-  nodeId: "node-1",
+  nodeId: mintNodeId("node-1"),
   tmuxSession: "infra-server@test-rig",
   tmuxWindow: null,
   tmuxPane: null,

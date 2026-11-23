@@ -4,6 +4,7 @@ import { identityVerdictConfirmsSessionMissing } from "./types.js";
 import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
 import { setOff, shellPath, shellWord } from "./active-occupant.js";
 import { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** `setOff` lives beside `shellWord` (OF-288) so the pda-runner can use it without loading this module's imports, and `shellPath` with them
  *  (OF-289) so the CLI's command-text surface loads none of them either; importers here keep both. */
@@ -52,10 +53,10 @@ export interface RunningNameGuardDeps {
 
 /** A lifecycle-lease reader (the delivery guard's `lifecycleHeld`): true while a relaunch, handover, restore, restart or
  *  `rig down` holds the seat. Optional everywhere; absent, no seat is treated as held. */
-export type LifecycleHeld = (nodeId: string) => boolean;
+export type LifecycleHeld = (nodeId: NodeId) => boolean;
 
 /** The lease reader of an adapter that carries a delivery guard, or undefined. */
-export function lifecycleHeldOf(tmux: { deliveryGuard?: { lifecycleHeld(nodeId: string): boolean } } | undefined): LifecycleHeld | undefined {
+export function lifecycleHeldOf(tmux: { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined): LifecycleHeld | undefined {
   const guard = tmux?.deliveryGuard;
   return guard ? (nodeId) => guard.lifecycleHeld(nodeId) : undefined;
 }
@@ -159,7 +160,7 @@ export function makeRunningSessionCounter(db: Database.Database, lifecycleHeld?:
       `SELECT s.id AS id, s.node_id AS nodeId,
               (SELECT s2.id FROM sessions s2 WHERE s2.node_id = s.node_id ORDER BY s2.id DESC LIMIT 1) AS newestId
          FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? AND s.status = 'running'`,
-    ).all(rigId) as Array<{ id: string; nodeId: string; newestId: string }>;
+    ).all(rigId) as Array<{ id: string; nodeId: NodeId; newestId: string }>;
     if (rows.length === 0) return 0;
     const gone = new Set(getNodeInventory(db, rigId)
       .filter((entry) => identityVerdictConfirmsSessionMissing(entry.identityVerdict) && !lifecycleHeld?.(entry.nodeId))

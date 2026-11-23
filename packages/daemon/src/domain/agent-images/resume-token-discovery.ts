@@ -11,6 +11,7 @@
 
 import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
+import type { NodeId } from "../node-id.js";
 import type { NativeRuntime } from "../runtime.js";
 
 
@@ -38,7 +39,7 @@ export type DiscoveryOutcome = { ok: true; result: DiscoveryResult } | { ok: fal
 export function discoverResumeToken(db: Database.Database, sourceSession: string): DiscoveryOutcome {
   const latest = findLatestSessionNameMatch(db, sourceSession);
   const sessionRow = latest
-    ? db.prepare("SELECT id, node_id, resume_token FROM sessions WHERE id = ?").get(latest.id) as { id: string; node_id: string; resume_token: string | null } | undefined
+    ? db.prepare("SELECT id, node_id, resume_token FROM sessions WHERE id = ?").get(latest.id) as { id: string; node_id: NodeId; resume_token: string | null } | undefined
     : undefined;
   if (!sessionRow) {
     return {
@@ -88,7 +89,7 @@ export function discoverResumeToken(db: Database.Database, sourceSession: string
 
 function discoverClaudeContextSessionId(
   db: Database.Database,
-  nodeId: string,
+  nodeId: NodeId,
   sourceSession: string,
 ): string | null {
   try {

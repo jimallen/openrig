@@ -14,6 +14,7 @@ import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // workspaces-o9o.123: a member that declares `code_mode: true` runs Claude Code's Code Mode. Measured on Claude Code 2.1.327
 // (o9o.122): a Code Mode session resumes or forks ONLY with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the environment; without it claude
@@ -81,7 +82,7 @@ function memFs(initial: Record<string, string> = {}, links: Record<string, strin
 }
 
 const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
-  id: "b1", nodeId: "n1", tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/project", ...extra,
 });
 const cm = (extra: Partial<NodeBinding> = {}) => binding({ codeMode: true, ...extra } as Partial<NodeBinding>);
@@ -293,14 +294,14 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
     const { files, ops } = memFs({ "/elsewhere/.claude.json": JSON.stringify({ shared: true }) }, { [SEAT_HOME]: "/elsewhere" });
     // workspaces-o9o.176 (verify-sec2 round 2): a guard refusal is RETURNED (not thrown) so deliverStartup can turn it into a launch-
     // aborting delivery failure naming the home; the link target stays untouched.
-    const outcome = adapterWith(mockTmux(), ops, seatHomed()).ensureManagedBootstrap(binding({ nodeId: "n1", cwd: "/project", permissionMode: "bypassPermissions" }));
+    const outcome = adapterWith(mockTmux(), ops, seatHomed()).ensureManagedBootstrap(binding({ nodeId: mintNodeId("n1"), cwd: "/project", permissionMode: "bypassPermissions" }));
     expect(outcome.refusals).toEqual([{ path: SEAT_HOME, message: expect.stringMatching(/is a symbolic link/) }]);
     expect(JSON.parse(files.get("/elsewhere/.claude.json")!)).toEqual({ shared: true });
   });
 
   it("the restore seam returns its warnings instead of logging them away", () => {
     const { ops } = memFs({ [STATE]: JSON.stringify({ codeModeCaveatsAcceptedV1: false }) });
-    const warnings = adapterWith(mockTmux(), ops, seatHomed()).ensureCodeModeAccepted({ nodeId: "n1", cwd: "/project" });
+    const warnings = adapterWith(mockTmux(), ops, seatHomed()).ensureCodeModeAccepted({ nodeId: mintNodeId("n1"), cwd: "/project" });
     expect(warnings.join("\n")).toContain("codeModeCaveatsAcceptedV1");
   });
 });
@@ -317,14 +318,14 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
   it("restore pre-answers the picker for a code_mode seat (a session started without Code Mode, resumed with it, shows the picker too)", async () => {
     const tmux = mockTmux();
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(tmux, { prepareCodeMode: (b) => { prepared.push(b); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, "node-7", undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { prepareCodeMode: (b) => { prepared.push(b); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(prepared).toEqual([{ nodeId: "node-7", cwd: "/repo", permissionMode: undefined }]);
   });
 
   it("restore: a pre-answer that throws is logged and the restore still goes ahead", async () => {
     const tmux = mockTmux();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await new ClaudeResumeAdapter(tmux, { prepareCodeMode: () => { throw new Error("state unreadable"); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, "node-7", undefined, undefined, undefined, undefined, undefined, undefined, true);
+    const result = await new ClaudeResumeAdapter(tmux, { prepareCodeMode: () => { throw new Error("state unreadable"); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("state unreadable"));
     error.mockRestore();
     expect(tmux.sendText.mock.calls[0]![1]).toContain(CM);
@@ -333,14 +334,14 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
 
   it("restore: the pre-answer's warnings reach the restore result (a kept answer is visible, not only logged)", async () => {
     const result = await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: () => ["code_mode: kept codeModeCaveatsAcceptedV1=false in /seat-home/.claude.json"] })
-      .resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, "node-7", undefined, undefined, undefined, undefined, undefined, undefined, true);
+      .resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(result.ok).toBe(true);
     expect(result.ok ? result.warnings ?? [] : []).toContain("code_mode: kept codeModeCaveatsAcceptedV1=false in /seat-home/.claude.json");
   });
 
   it.each([[undefined], [false]])("codeMode=%s -> restore never pre-answers (control)", async (flag) => {
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: (b) => { prepared.push(b); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, "node-7", undefined, undefined, undefined, undefined, undefined, undefined, flag);
+    await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: (b) => { prepared.push(b); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, flag);
     expect(prepared).toEqual([]);
   });
 

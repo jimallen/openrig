@@ -11,6 +11,7 @@ import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/clau
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OF-75. The daemon types lines into panes and terminals, and records the resume tokens and session
 // names those lines are built from. Production consequences pinned here:
@@ -179,12 +180,12 @@ describe("a claimed session name is one shell word (OF-75)", () => {
     ["a colon", "bad:seat@rig"],
     ["nothing", ""],
   ])("refuses a name holding %s and records no session", (_label, name) => {
-    expect(() => registry.registerClaimedSession(nodeId, name)).toThrow(/Invalid claimed session name/);
+    expect(() => registry.registerClaimedSession(mintNodeId(nodeId), name)).toThrow(/Invalid claimed session name/);
     expect(rows()).toBe(0);
   });
 
   it.each(["dev-impl@my-rig", "adopted-session", "r01-dev1-impl", "a.b_c-d@e"])("control: admits %s", (name) => {
-    expect(registry.registerClaimedSession(nodeId, name).sessionName).toBe(name);
+    expect(registry.registerClaimedSession(mintNodeId(nodeId), name).sessionName).toBe(name);
     expect(rows()).toBe(1);
   });
 
@@ -192,14 +193,14 @@ describe("a claimed session name is one shell word (OF-75)", () => {
   it("admits a name of exactly 200 characters", () => {
     const name = `${"a".repeat(198)}@r`;
     expect(name).toHaveLength(200);
-    expect(registry.registerClaimedSession(nodeId, name).sessionName).toBe(name);
+    expect(registry.registerClaimedSession(mintNodeId(nodeId), name).sessionName).toBe(name);
   });
 
   it("refuses a name of 201 characters, records no session, and does not echo the whole name", () => {
     const name = `${"a".repeat(199)}@r`;
     expect(name).toHaveLength(201);
     let message = "";
-    try { registry.registerClaimedSession(nodeId, name); } catch (err) { message = (err as Error).message; }
+    try { registry.registerClaimedSession(mintNodeId(nodeId), name); } catch (err) { message = (err as Error).message; }
     expect(message).toMatch(/Invalid claimed session name/);
     expect(message.length).toBeLessThan(200);
     expect(rows()).toBe(0);
@@ -208,7 +209,7 @@ describe("a claimed session name is one shell word (OF-75)", () => {
   it("truncates the echo of a long hostile name too", () => {
     const name = "a;".repeat(400);
     let message = "";
-    try { registry.registerClaimedSession(nodeId, name); } catch (err) { message = (err as Error).message; }
+    try { registry.registerClaimedSession(mintNodeId(nodeId), name); } catch (err) { message = (err as Error).message; }
     expect(message).toMatch(/Invalid claimed session name/);
     expect(message.length).toBeLessThan(200);
   });

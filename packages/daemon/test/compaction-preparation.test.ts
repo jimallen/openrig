@@ -14,6 +14,7 @@ import {createFullTestDb} from './helpers/test-app.js';
 import {RigRepository} from '../src/domain/rig-repository.js';
 import {SessionRegistry} from '../src/domain/session-registry.js';
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -25,7 +26,7 @@ function fixture(manualPrepWaitMs=1000){
  const writes:string[]=[],keys:string[][]=[];
  const policy={enabled:true,thresholdPercent:80,preCompactInstruction:'Write a restore map.',compactInstruction:'',messageInline:'',messageFilePath:'',postRestoreAuditInstruction:''};
  const tmux={probeSession:vi.fn(async()=>({state:'present'})),sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
- const guard=new SeatDeliveryGuard(db,()=>({nodeId:'node-one',session:seat,pane:'%1',occupant:generation}));
+ const guard=new SeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
  Object.assign(tmux,{deliveryGuard:guard});
  const transport=new SessionTransport({db,rigRepo:{} as any,sessionRegistry:{} as any,tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
  (transport as any).getSessionMeta=()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'});
@@ -91,7 +92,7 @@ it('skip-map still respects a positive permission prompt',async()=>{
 });
 it('manual map wait holds no input lease: ordinary delivery completes before map publication',async()=>{
  const f=fixture();f.onSleep(async()=>{
-  expect(f.guard.ownsLifecycle('node-one')).toBe(false);
+  expect(f.guard.ownsLifecycle(mintNodeId('node-one'))).toBe(false);
   expect((await f.transport.send(seat,'ordinary during preparation')).ok).toBe(true);
   stageMap(f);
  });
@@ -180,7 +181,7 @@ it('skip-map cannot bypass typing guard or a changed occupant',async()=>{
   const f=fixture();const original=f.transport.waitUntilIdle.bind(f.transport);
   vi.spyOn(f.transport,'waitUntilIdle').mockImplementationOnce(async(...args)=>{
    const r=await original(...args);
-   if(change==='guard')vi.spyOn(f.guard,'preference').mockReturnValue({nodeId:'node-one',desired:true,effective:true,pending:false});
+   if(change==='guard')vi.spyOn(f.guard,'preference').mockReturnValue({nodeId:mintNodeId('node-one'),desired:true,effective:true,pending:false});
    else f.generation('generation-two');
    return r;
   });

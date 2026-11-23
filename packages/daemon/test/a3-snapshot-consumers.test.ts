@@ -20,6 +20,7 @@ import { listedRefusalRemedy } from "../src/domain/fresh-seat-restore-decision.j
 import { readSnapshotStartupCopy, resolveFreshSeatStartup } from "../src/domain/seat-startup-source.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev.impl";
 const NOTE = "Newer snapshot snap-bad-new could not be read (saved data is not JSON) and was passed over; repair or remove it.";
@@ -97,7 +98,7 @@ describe("malformed stored context: resolveFreshSeatStartup guidance", () => {
     if (withDamaged) damagedNewer(seat.rigId);
     const result = await resolveFreshSeatStartup(
       { db: h.db, rigRepo: h.rigRepo, specReader: null, runtimeAdapters: { "claude-code": h.adapter } },
-      { rigId: mintRigId(seat.rigId), nodeId: seat.nodeId, logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir, sessionName: seat.sessionName, startupFrom: "stored", refusalGuidance: "" },
+      { rigId: mintRigId(seat.rigId), nodeId: mintNodeId(seat.nodeId), logicalId: mintLogicalId(SEAT), runtime: "claude-code", cwd: h.workdir, sessionName: seat.sessionName, startupFrom: "stored", refusalGuidance: "" },
     );
     return { s0, result };
   }

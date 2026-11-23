@@ -10,13 +10,14 @@ import { resolveWorkspaceContext, type WhoamiWorkspaceBlock } from "./workspace/
 import { hasTerminalAddress } from "./binding-pane.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export interface WhoamiResult {
   resolvedBy: "node_id" | "session_name";
   identity: {
     rigId: RigId;
     rigName: string;
-    nodeId: string;
+    nodeId: NodeId;
     logicalId: LogicalId;
     attachmentType: BindingAttachmentType;
     podId: string | null;
@@ -112,7 +113,7 @@ export class WhoamiAmbiguousError extends Error {
 }
 
 interface NodeRow {
-  id: string;
+  id: NodeId;
   rig_id: RigId;
   logical_id: LogicalId;
   role: string | null;
@@ -128,7 +129,7 @@ interface NodeRow {
 
 interface SessionRow {
   id: string;
-  node_id: string;
+  node_id: NodeId;
   session_name: string;
   status: string;
 }
@@ -176,7 +177,7 @@ export class WhoamiService {
     this.contextUsageStore = deps.contextUsageStore ?? null;
   }
 
-  resolve(query: { nodeId?: string; sessionName?: string; targetRepoOverride?: string; compact?: boolean }): WhoamiResult | null {
+  resolve(query: { nodeId?: NodeId; sessionName?: string; targetRepoOverride?: string; compact?: boolean }): WhoamiResult | null {
     let nodeRow: NodeRow | undefined;
     let resolvedBy: "node_id" | "session_name";
     let currentSessionName: string | null;
@@ -378,7 +379,7 @@ export class WhoamiService {
    *  adapter). When data isn't available, fields return null honestly
    *  instead of fabricating. Terminal seats: null entire block. */
   private computeRuntimeContext(
-    nodeId: string,
+    nodeId: NodeId,
     runtime: string,
     contextUsage: import("./types.js").ContextUsage | undefined,
   ): RuntimeContext | null {
@@ -424,7 +425,7 @@ export class WhoamiService {
 
   /** resumeToken lives on sessions.resume_token (migration 006).
    *  Read the most-recent session for this node. */
-  private latestResumeRow(nodeId: string): { resume_token: string | null; resume_type: string | null; resume_last_probe_status: string | null } | null {
+  private latestResumeRow(nodeId: NodeId): { resume_token: string | null; resume_type: string | null; resume_last_probe_status: string | null } | null {
     try {
       const row = this.db
         .prepare("SELECT resume_token, resume_type, resume_last_probe_status FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1")
@@ -444,7 +445,7 @@ export class WhoamiService {
    * A name with no session row at all (a bound seat the registry never saw) is
    * not judged down, because nothing says it is.
    */
-  private isSessionReachable(nodeId: string, sessionName: string | null, verdict: SeatIdentityVerdict | null): boolean {
+  private isSessionReachable(nodeId: NodeId, sessionName: string | null, verdict: SeatIdentityVerdict | null): boolean {
     if (sessionName === null) return false;
     // A `running` row is bookkeeping: tmux can lose the session out-of-band. The identity reconciler already
     // lists tmux sessions each poll and persists session_missing for running seats; reuse it, but only when
@@ -470,7 +471,7 @@ export class WhoamiService {
     return row === undefined || row.status === "running";
   }
 
-  private getCurrentSessionName(nodeId: string, rigId: RigId): string | null {
+  private getCurrentSessionName(nodeId: NodeId, rigId: RigId): string | null {
     // Prefer binding's current transport/session anchor
     const binding = this.db
       .prepare("SELECT tmux_session, external_session_name FROM bindings WHERE node_id = ?")

@@ -15,6 +15,7 @@ import { createCodexHcSelfReportReader } from "../src/adapters/codex-hc-self-rep
 import type { ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-codex@oqvx";
 
@@ -31,7 +32,7 @@ async function until<T>(read: () => T, ok: (v: T) => boolean, what: string, ms =
 describe.skipIf(!findHc())("a Codex seat's self-report read from a real HcCoreWatch view (private core)", () => {
   let scratch: HcScratch;
   let watch: HcCoreWatch;
-  let read: (sessionName: string, seatNodeId: string, nowMs: number) => ActivityEvidence | null;
+  let read: (sessionName: string, seatNodeId: NodeId, nowMs: number) => ActivityEvidence | null;
   let boundAddress: string | null = null; // the seat's binding names the terminal hc made for it
 
   beforeAll(async () => {
@@ -75,25 +76,25 @@ setInterval(() => {
     boundAddress = started.address;
 
     const now = () => Date.now();
-    const idle = await until(() => read(SEAT, "node-1", now()), (e) => e?.activity === "idle-at-prompt", "idle from the view");
+    const idle = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "idle-at-prompt", "idle from the view");
     expect(idle!.sourceId).toBe("codex:hc-status");
 
     setState("working");
-    const working = await until(() => read(SEAT, "node-1", now()), (e) => e?.activity === "working" && e.needsInput?.count === 0, "working");
+    const working = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "working" && e.needsInput?.count === 0, "working");
     expect(Date.parse(working!.observedAt)).toBeGreaterThan(Date.parse(idle!.observedAt));
 
     setState("blocked");
-    const blocked = await until(() => read(SEAT, "node-1", now()), (e) => e?.needsInput?.count === 1, "blocked as needing input");
+    const blocked = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.needsInput?.count === 1, "blocked as needing input");
     expect(blocked!.needsInput!.reason).toMatch(/dialog owns input$/); // the record above names no kind
 
     setState("done");
-    await until(() => read(SEAT, "node-1", now()), (e) => e?.activity === "idle-at-prompt" && e.needsInput?.count === 0, "done as idle");
+    await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "idle-at-prompt" && e.needsInput?.count === 0, "done as idle");
 
     setState("exit");
-    const gone = await until(() => read(SEAT, "node-1", now()), (e) => e?.activity === "unknown", "the finished terminal as unknown");
+    const gone = await until(() => read(SEAT, mintNodeId("node-1"), now()), (e) => e?.activity === "unknown", "the finished terminal as unknown");
     expect(gone!.needsInput).toEqual({ count: 0, reason: null });
 
     // Another seat bound to this same terminal is not answered by it: the terminal's label names SEAT.
-    expect(read("someone-else@oqvx", "node-2", now())).toBeNull();
+    expect(read("someone-else@oqvx", mintNodeId("node-2"), now())).toBeNull();
   }, 90_000);
 });

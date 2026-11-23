@@ -5,6 +5,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("deriveRestoreAttemptReceipt", () => {
   let db: Database.Database;
@@ -32,10 +33,10 @@ describe("deriveRestoreAttemptReceipt", () => {
         newerUsableAlternative: null,
       },
       intendedRoster: [
-        { nodeId: "n1", logicalId: mintLogicalId("lead") },
-        { nodeId: "n2", logicalId: mintLogicalId("worker") },
+        { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("lead") },
+        { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("worker") },
       ],
-      excludedNodes: [{ nodeId: "old", logicalId: mintLogicalId("historical"), reason: "historical_not_in_intended_roster" }],
+      excludedNodes: [{ nodeId: mintNodeId("old"), logicalId: mintLogicalId("historical"), reason: "historical_not_in_intended_roster" }],
     });
     events.emit({
       type: "restore.completed",
@@ -46,8 +47,8 @@ describe("deriveRestoreAttemptReceipt", () => {
         preRestoreSnapshotId: "pre",
         rigResult: "partially_restored",
         nodes: [
-          { nodeId: "n1", logicalId: mintLogicalId("lead"), status: "resumed" },
-          { nodeId: "n2", logicalId: mintLogicalId("worker"), status: "attention_required" },
+          { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("lead"), status: "resumed" },
+          { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("worker"), status: "attention_required" },
         ],
         warnings: ["Startup submission unverified in lead@fixture: capture unavailable"],
       },
@@ -55,7 +56,7 @@ describe("deriveRestoreAttemptReceipt", () => {
     events.emit({
       type: "restore.outcome_reconciled",
       rigId: mintRigId("rig-1"),
-      nodeId: "n2",
+      nodeId: mintNodeId("n2"),
       attemptId: started.seq,
       from: "attention_required",
       to: "operator_recovered",
@@ -94,7 +95,7 @@ describe("deriveRestoreAttemptReceipt", () => {
       type: "restore.started",
       rigId: mintRigId("rig-1"),
       snapshotId: "s1",
-      intendedRoster: [{ nodeId: "n1", logicalId: mintLogicalId("lead") }],
+      intendedRoster: [{ nodeId: mintNodeId("n1"), logicalId: mintLogicalId("lead") }],
     });
     events.emit({
       type: "restore.completed",

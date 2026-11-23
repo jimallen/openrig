@@ -4,6 +4,7 @@ import path from "node:path";
 import { shellQuote } from "./shell-quote.js";
 import { shimDir } from "./git-worktree-shim.js";
 import { type PaneObservation, type SessionControl } from "./seat-terminal.js";
+import type { NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: PaneObservation, SessionControl (domain/seat-terminal.ts). */
 type SeatTerminal = PaneObservation & SessionControl;
@@ -144,7 +145,7 @@ export class SeatLaunchEnvironment {
     return [seatBin, shimDir(path.resolve(this.daemonCwd, this.sessionEnv.OPENRIG_HOME!))];
   }
 
-  async command(session: string, command: string, target: { codexCwd?: string; nodeId?: string; generation?: string; runtime?: string } = {}): Promise<string> {
+  async command(session: string, command: string, target: { codexCwd?: string; nodeId?: NodeId; generation?: string; runtime?: string } = {}): Promise<string> {
     const searchPath = this.sessionEnv.PATH;
     const codexEnv = target.codexCwd !== undefined
       ? [searchPath ? `PATH=${shellQuote(searchPath)}` : "", this.codexHome ? `CODEX_HOME=${shellQuote(this.codexHome)}` : ""].filter(Boolean)

@@ -19,6 +19,7 @@ import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NEW_ENV = ["OPENAI_API_KEY"];
 const wins = (w: number) => ({ "openai-codex": { "gpt-6-luna": { contextWindow: w } } });
@@ -55,7 +56,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     return { rig, node, ref: `verify-ops@${rigName}` };
   }
   const row = (nodeId: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as Record<string, unknown>;
-  const retainedOf = (nodeId: string) => ({ env: rigRepo.getNodeEnvPassthrough(nodeId), models: rigRepo.getNodeModelOverrides(nodeId), link: rigRepo.getNodeLinkOperatorModels(nodeId) });
+  const retainedOf = (nodeId: string) => ({ env: rigRepo.getNodeEnvPassthrough(mintNodeId(nodeId)), models: rigRepo.getNodeModelOverrides(mintNodeId(nodeId)), link: rigRepo.getNodeLinkOperatorModels(mintNodeId(nodeId)) });
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.spec_fields_applied' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
   const changes = () => (db.prepare("SELECT total_changes() AS n").get() as { n: number }).n;
   const apply = (ref: string, extra: Partial<Parameters<SeatLifecycleService["applySpec"]>[0]> = {}) => service.applySpec({ seatRef: ref, yes: false, actor: null, ...extra });
@@ -380,7 +381,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       new SessionRegistry(db).registerSession(node.id, `verify-ops@${rigName}`);
       return { rig, node, ref: `verify-ops@${rigName}` };
     }
-    const claudeOf = (nodeId: string) => rigRepo.getNodeClaudeRetainedFields(nodeId);
+    const claudeOf = (nodeId: string) => rigRepo.getNodeClaudeRetainedFields(mintNodeId(nodeId));
     /** What every launch other than `rig up` reads: the node as the repository hands it to seat launch and restore. */
     const launchView = (rigId: string, nodeId: string) => {
       const n = rigRepo.getRig(mintRigId(rigId))!.nodes.find((x) => x.id === nodeId)!;

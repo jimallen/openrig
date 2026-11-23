@@ -19,6 +19,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function makeTmux(overrides?: Partial<Record<string, (...args: unknown[]) => unknown>>) {
   return {
@@ -178,9 +179,9 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("single-node launch leaves non-target rows, bindings, startup state, and events unchanged", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds, { [nodeIds[0]!]: emptyStartupContext("claude-code") });
-    const nonTarget = sessionRegistry.registerSession(nodeIds[1]!, "dev-guard@test-rig");
+    const nonTarget = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), "dev-guard@test-rig");
     forceSessionStatus(sessionRegistry, nonTarget.id, "running");
-    sessionRegistry.updateBinding(nodeIds[1]!, { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
+    sessionRegistry.updateBinding(mintNodeId(nodeIds[1]!), { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
     db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run("attention_required", nonTarget.id);
     const before = {
       session: db.prepare("SELECT * FROM sessions WHERE id = ?").get(nonTarget.id),
@@ -205,9 +206,9 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("failed single-node launch also leaves non-target state unchanged", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const nonTarget = sessionRegistry.registerSession(nodeIds[1]!, "dev-guard@test-rig");
+    const nonTarget = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), "dev-guard@test-rig");
     forceSessionStatus(sessionRegistry, nonTarget.id, "running");
-    sessionRegistry.updateBinding(nodeIds[1]!, { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
+    sessionRegistry.updateBinding(mintNodeId(nodeIds[1]!), { tmuxSession: "dev-guard@test-rig", tmuxPane: "%9" });
     db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run("attention_required", nonTarget.id);
     const before = {
       session: db.prepare("SELECT * FROM sessions WHERE id = ?").get(nonTarget.id),
@@ -364,7 +365,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("reports already_running for live targets (tmux alive)", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const session = sessionRegistry.registerSession(nodeIds[0]!, "dev-driver@test-rig");
+    const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), "dev-driver@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
     tmux.hasSession.mockImplementation(async (name: string) => name === "dev-driver@test-rig");
 
@@ -383,9 +384,9 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data);
     data.nodes[0].runtime = runtime;
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
-    const session = sessionRegistry.registerSession(nodeIds[0]!, "dev-driver@test-rig");
+    const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), "dev-driver@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(nodeIds[0]!, { tmuxSession: session.sessionName, tmuxPane: "%1" });
+    sessionRegistry.updateBinding(mintNodeId(nodeIds[0]!), { tmuxSession: session.sessionName, tmuxPane: "%1" });
     tmux.hasSession.mockResolvedValue(true);
     tmux.getPaneCommand.mockResolvedValue("bash" as never);
     tmux.getPanePid.mockResolvedValue(10 as never);
@@ -410,7 +411,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   // pda L2a (T18, census row 12): a pda seat whose runner exited leaves its shell preserved, like the other agents.
   it.each(["claude-code", "codex", "pi", "omp", "pda"])("reports an exited %s agent without replacing its preserved shell", async (runtime) => {
     const { rigId, nodeIds, session } = seedPreservedShell(runtime);
-    const before = sessionRegistry.getBindingForNode(nodeIds[0]!);
+    const before = sessionRegistry.getBindingForNode(mintNodeId(nodeIds[0]!));
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toEqual([]);
     expect(result.launched).toEqual([expect.objectContaining({ logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") })]);
@@ -419,7 +420,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(tmux.killSession).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
-    expect(sessionRegistry.getBindingForNode(nodeIds[0]!)).toEqual(before);
+    expect(sessionRegistry.getBindingForNode(mintNodeId(nodeIds[0]!))).toEqual(before);
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find(s => s.id === session.id)?.status).toBe("running");
   });
 
@@ -579,7 +580,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("does not emit node.held for running non-targets", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const session = sessionRegistry.registerSession(nodeIds[1]!, "dev-guard@test-rig");
+    const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), "dev-guard@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
     tmux.hasSession.mockImplementation(async (name: string) => name === "dev-guard@test-rig");
 
@@ -592,7 +593,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("does not emit restore.subset_completed when no targets launched", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const session = sessionRegistry.registerSession(nodeIds[0]!, "dev-driver@test-rig");
+    const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), "dev-driver@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
     tmux.hasSession.mockImplementation(async (name: string) => name === "dev-driver@test-rig");
 
@@ -609,7 +610,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("proceed-on-unknown: tmux probe error LAUNCHES the node with a liveness warning (not failedTargets)", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const session = sessionRegistry.registerSession(nodeIds[0]!, "dev-driver@test-rig");
+    const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), "dev-driver@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
     tmux.hasSession.mockRejectedValue(new Error("tmux unavailable"));
 
@@ -646,7 +647,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("does not emit node.held for non-target with tmux probe error (fail-closed)", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const session = sessionRegistry.registerSession(nodeIds[1]!, "dev-guard@test-rig");
+    const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), "dev-guard@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
     tmux.hasSession.mockImplementation(async (name: string) => {
       if (name === "dev-guard@test-rig") throw new Error("tmux unavailable");
@@ -676,7 +677,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("marks stale non-target DB-running sessions detached before emitting node.held", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const session = sessionRegistry.registerSession(nodeIds[1]!, "dev-guard@test-rig");
+    const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), "dev-guard@test-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
     // tmux says guard is dead
     tmux.hasSession.mockResolvedValue(false);
@@ -703,7 +704,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     it("a non-target seat is left running: not detached, not held", async () => {
       const { rigId, nodeIds } = seedPodAwareRig();
       seedSnapshot(rigId, nodeIds);
-      const session = sessionRegistry.registerSession(nodeIds[1]!, "dev-guard@test-rig");
+      const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), "dev-guard@test-rig");
       forceSessionStatus(sessionRegistry, session.id, "running");
       hostIsHc(unreachable);
 
@@ -716,7 +717,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     it("control: the same seat with the core answering 'absent' is detached and held", async () => {
       const { rigId, nodeIds } = seedPodAwareRig();
       seedSnapshot(rigId, nodeIds);
-      const session = sessionRegistry.registerSession(nodeIds[1]!, "dev-guard@test-rig");
+      const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), "dev-guard@test-rig");
       forceSessionStatus(sessionRegistry, session.id, "running");
       hostIsHc(async () => ({ state: "absent" }));
 
@@ -729,7 +730,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     it("a target whose core does not answer is launched with the liveness_probe_unknown warning, as an unreadable probe is", async () => {
       const { rigId, nodeIds } = seedPodAwareRig();
       seedSnapshot(rigId, nodeIds);
-      const session = sessionRegistry.registerSession(nodeIds[0]!, "dev-driver@test-rig");
+      const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), "dev-driver@test-rig");
       forceSessionStatus(sessionRegistry, session.id, "running");
       hostIsHc(unreachable);
 
@@ -741,7 +742,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     it("control: a target the core says is absent is launched with no such warning", async () => {
       const { rigId, nodeIds } = seedPodAwareRig();
       seedSnapshot(rigId, nodeIds);
-      const session = sessionRegistry.registerSession(nodeIds[0]!, "dev-driver@test-rig");
+      const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), "dev-driver@test-rig");
       forceSessionStatus(sessionRegistry, session.id, "running");
       hostIsHc(async () => ({ state: "absent" }));
 

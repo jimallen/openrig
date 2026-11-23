@@ -20,6 +20,7 @@ import type Database from "better-sqlite3";
 import { PDA_RUNTIME } from "./runner-vocabulary.js";
 import type { PdaSeatRunner, PdaSidecar } from "./runner-ports.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export type PdaReleaseResult =
   | { ok: true; sessionName: string; heldRequestId: string; heldCode: string; runnerAlive: boolean; message: string }
@@ -31,8 +32,8 @@ export interface PdaReleaseDeps {
   stateRoot: string | null;
   /** The seat's runner files: where they are and what its sidecar says (src/adapters/runner-seat-files.ts). */
   runner: PdaSeatRunner;
-  findSession(sessionName: string): { sessionId: string; nodeId: string; rigId: RigId; runtime: string | null } | null;
-  emit?: (event: { type: "seat.pda_release_requested"; rigId: RigId; nodeId: string; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }) => void;
+  findSession(sessionName: string): { sessionId: string; nodeId: NodeId; rigId: RigId; runtime: string | null } | null;
+  emit?: (event: { type: "seat.pda_release_requested"; rigId: RigId; nodeId: NodeId; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }) => void;
   now?: () => Date;
 }
 

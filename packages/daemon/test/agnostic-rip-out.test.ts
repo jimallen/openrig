@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OPR.0.4.8.2 — agnostic permission RIP-OUT (founder-locked; rip-list = ASSESSMENT sha 5d450fdd).
 // Strips the three OpenRig-baked CONFIG-FILE policy writes beyond the floor: C1b (fragment
@@ -53,7 +54,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: 
 function makeBinding(cwd = "/project"): NodeBinding {
   return {
     id: "b1",
-    nodeId: "n1",
+    nodeId: mintNodeId("n1"),
     tmuxSession: "r01-impl",
     tmuxWindow: null,
     tmuxPane: null,

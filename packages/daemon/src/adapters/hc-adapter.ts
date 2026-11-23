@@ -11,6 +11,7 @@ import { createPlacementNameRestorer, type PlacementNameOptions, type PlacementN
 import type { AppPort } from "./hc-placement.js";
 import { HcViewer } from "./hc-viewer.js";
 import { TmuxAdapter, type SessionWindowSnapshot, type TmuxResult } from "./tmux.js";
+import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 
 function refuseTmux(what: string): never {
   throw new Error(`hc seat host: a tmux path was reached (${what}); this method has no hc replacement`);
@@ -54,7 +55,7 @@ export class HcAdapter extends TmuxAdapter {
       const input = new HcInput(client, opener, guard ? { guard, admission: lifecycle } : {});
       this.wired = {
         guard,
-        host: new HcHost(client, { ...(guard ? { ownsLifecycle: (nodeId: string) => guard.ownsLifecycle(nodeId) } : {}), launches: this.launches, ...(this.placementNames ? { placementNames: this.placementNames } : {}) }),
+        host: new HcHost(client, { ...(guard ? { ownsLifecycle: (nodeId: NodeId) => guard.ownsLifecycle(nodeId) } : {}), launches: this.launches, ...(this.placementNames ? { placementNames: this.placementNames } : {}) }),
         input,
         lifecycle,
         // A person at a view may answer a dialog, which a delivery refuses by default.
@@ -90,7 +91,7 @@ export class HcAdapter extends TmuxAdapter {
     const { guard, host, lifecycle } = this.parts();
     const created = await host.createSession(...a);
     const nodeId = a[2]?.OPENRIG_NODE_ID;
-    if (created.ok && guard && nodeId) lifecycle.noteLaunched(a[0], nodeId);
+    if (created.ok && guard && nodeId) lifecycle.noteLaunched(a[0], mintNodeId(nodeId));
     return created;
   }
 

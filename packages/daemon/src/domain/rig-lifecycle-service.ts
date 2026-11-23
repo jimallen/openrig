@@ -15,18 +15,19 @@ import type { QitemId } from "./qitem-id.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isLiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList } from "./session-status.js";
+import type { NodeId } from "./node-id.js";
 
 type ClaimedSessionRow = {
   session_id: string;
   session_name: string;
-  node_id: string;
+  node_id: NodeId;
   rig_id: RigId;
   logical_id: LogicalId;
   tmux_session: string | null;
 };
 
 type NodeLifecycleRow = {
-  node_id: string;
+  node_id: NodeId;
   rig_id: RigId;
   logical_id: LogicalId;
   pod_id: string | null;
@@ -38,7 +39,7 @@ type NodeLifecycleRow = {
 };
 
 type RigReleaseRow = {
-  node_id: string;
+  node_id: NodeId;
   logical_id: LogicalId;
   session_id: string | null;
   session_name: string | null;
@@ -55,7 +56,7 @@ export type UnclaimSessionResult =
   | {
       ok: true;
       rigId: RigId;
-      nodeId: string;
+      nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string;
       sessionName: string;
@@ -72,7 +73,7 @@ export type RemoveNodeResult =
   | {
       ok: true;
       rigId: RigId;
-      nodeId: string;
+      nodeId: NodeId;
       logicalId: LogicalId;
       sessionsKilled: number;
       /** OF-66: older adopted (claimed) sessions the removal left running. */
@@ -103,13 +104,13 @@ export type ReleaseRigResult =
       rigId: RigId;
       deleted: boolean;
       released: Array<{
-        nodeId: string;
+        nodeId: NodeId;
         logicalId: LogicalId;
         sessionId: string;
         sessionName: string;
       }>;
       failed: Array<{
-        nodeId: string;
+        nodeId: NodeId;
         logicalId: LogicalId;
         sessionId: string | null;
         sessionName: string | null;
@@ -146,7 +147,7 @@ export type ShrinkPodResult =
       /** OF-211: messages the typing guard holds for the removed members; they wait too. */
       heldMessageIds: string[];
       nodes: Array<{
-        nodeId: string;
+        nodeId: NodeId;
         logicalId: LogicalId;
         status: "removed" | "failed";
         sessionsKilled: number;
@@ -345,13 +346,13 @@ export class RigLifecycleService {
     }
 
     const released: Array<{
-      nodeId: string;
+      nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string;
       sessionName: string;
     }> = [];
     const failed: Array<{
-      nodeId: string;
+      nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string | null;
       sessionName: string | null;
@@ -622,7 +623,7 @@ export class RigLifecycleService {
       FROM nodes n
       WHERE n.rig_id = ? AND n.pod_id = ?
       ORDER BY n.logical_id
-    `).all(rigId, pod.id) as Array<{ id: string; logical_id: LogicalId; latest_session_name: string | null; latest_session_id: string | null }>;
+    `).all(rigId, pod.id) as Array<{ id: NodeId; logical_id: LogicalId; latest_session_name: string | null; latest_session_id: string | null }>;
 
     const guard = this.tmuxAdapter?.deliveryGuard;
     const ids = nodes.map(node => node.id);
@@ -673,7 +674,7 @@ export class RigLifecycleService {
     const pendingMessageIds: string[] = [];
     const heldMessageIds: string[] = [];
     const nodeOutcomes: Array<{
-      nodeId: string;
+      nodeId: NodeId;
       logicalId: LogicalId;
       status: "removed" | "failed";
       sessionsKilled: number;
@@ -818,7 +819,7 @@ export class RigLifecycleService {
       FROM sessions s
       JOIN nodes n ON n.id = s.node_id
       WHERE s.id = ?
-    `).get(latest.id) as { node_id: string; logical_id: LogicalId; status: string } | undefined : undefined;
+    `).get(latest.id) as { node_id: NodeId; logical_id: LogicalId; status: string } | undefined : undefined;
 
     if (!row || row.status !== "running") {
       return {
@@ -861,7 +862,7 @@ export class RigLifecycleService {
    *  not an adopted (`claimed`) session, which is not OpenRig's to kill (`rig seat stop` refuses it); not a name another
    *  live node owns (the name is only a historical label); not the latest row's own name (its kill covers it); each
    *  name once. */
-  private olderSessionNamesToKill(node: { node_id: string; latest_session_id: string | null; latest_session_name: string | null }, excludeNodeIds: readonly string[] = []): string[] {
+  private olderSessionNamesToKill(node: { node_id: NodeId; latest_session_id: string | null; latest_session_name: string | null }, excludeNodeIds: readonly string[] = []): string[] {
     if (!node.latest_session_id) return [];
     const rows = this.db.prepare(
       `SELECT session_name, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,

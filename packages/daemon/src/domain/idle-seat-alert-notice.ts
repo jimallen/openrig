@@ -20,6 +20,7 @@ import type { NativeProcessRow } from "./native-process-lineage.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
 import type { AgentActivity, NodeInventoryEntry } from "./types.js";
+import type { NodeId } from "./node-id.js";
 
 export const IDLE_SEAT_NOTICE_SOURCE = "daemon@kernel";
 
@@ -30,7 +31,7 @@ export interface IdleSeatNoticeDeps {
   /** Every seat of every live rig WITH its activity as `rig ps` reads it (inventoryOfLiveRigsWithActivity): the live-state veto reads `agentActivity`. */
   inventory(): readonly NodeInventoryEntry[] | Promise<readonly NodeInventoryEntry[]>;
   /** A node's recorded activity, newest first (AgentActivityStore.recentRecorded). */
-  recentActivity(nodeId: string): ReadonlyArray<AgentActivity | null | undefined>;
+  recentActivity(nodeId: NodeId): ReadonlyArray<AgentActivity | null | undefined>;
   /** Queue rows addressed to a session that are pending, in progress or blocked; the count may stop at 1. */
   ownedWork(sessionName: string): number;
   /** A seat's pane pid, as the daemon finds its Claude (the tmux adapter's getPanePid). */

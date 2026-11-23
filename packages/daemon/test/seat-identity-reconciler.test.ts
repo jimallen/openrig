@@ -15,6 +15,7 @@ import {
 } from "../src/domain/seat-identity-reconciler.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 interface TmuxState {
   /** session names tmux reports as live via listSessions(). */
@@ -81,7 +82,7 @@ describe("A3 Claude shell sampling", () => {
 
   function fixture(command = "sh", runtime = "claude-code") {
     const db = createFullTestDb(); databases.push(db);
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime });
     db.prepare("UPDATE sessions SET resume_token = 'saved-token'").run();
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 10 }, paneCommand: { "%1": command } });
     const rows = () => [
@@ -90,7 +91,7 @@ describe("A3 Claude shell sampling", () => {
     ];
     const listProcesses = vi.fn(async () => rows());
     const rec = new SeatIdentityReconciler({ db, tmux, listProcesses, now: NOW });
-    const verdict = () => new SeatIdentityStore(db).getForNode("n1");
+    const verdict = () => new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     return { db, tmux, rows, listProcesses, rec, verdict };
   }
 
@@ -260,46 +261,46 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const store = new SeatIdentityStore(db);
     await rec.reconcileAll();
     expect(listProcesses).toHaveBeenCalledTimes(2);
-    for (const n of [1, 2]) expect(store.getForNode(`c${n}`)).toMatchObject({ verdict: "verified", evidence: { observedPid: n * 10 + 1 } });
+    for (const n of [1, 2]) expect(store.getForNode(mintNodeId(`c${n}`))).toMatchObject({ verdict: "verified", evidence: { observedPid: n * 10 + 1 } });
 
     // A reused native PID during the next sweep cannot retain the old green.
     listProcesses.mockResolvedValueOnce(rows).mockResolvedValueOnce(rows.map(r => r.pid === 11 ? { ...r, startedAt: "Sat Jan  1 12:00:01 2000" } : r));
     await rec.reconcileAll();
-    expect(store.getForNode("c1")?.verdict).toBe("mismatch");
-    expect(store.getForNode("c2")?.verdict).toBe("verified");
+    expect(store.getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
+    expect(store.getForNode(mintNodeId("c2"))?.verdict).toBe("verified");
 
     db.prepare("UPDATE sessions SET resume_token = 'wrong' WHERE node_id = 'c1'").run();
     await rec.reconcileAll();
-    expect(store.getForNode("c1")?.verdict).toBe("mismatch");
+    expect(store.getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
     listProcesses.mockResolvedValue([]);
     await rec.reconcileAll();
-    for (const n of [1, 2]) expect(store.getForNode(`c${n}`)?.verdict).toBe("mismatch");
+    for (const n of [1, 2]) expect(store.getForNode(mintNodeId(`c${n}`))?.verdict).toBe("mismatch");
     db.close();
   });
 
   it("keeps fresh Codex distinct from resume, and cannot verify an unavailable pane", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "c1", sessionName: "c1@rig", pane: "%1", runtime: "codex" });
+    seedSeat(db, { nodeId: mintNodeId("c1"), sessionName: "c1@rig", pane: "%1", runtime: "codex" });
     const tmux = makeTmux({ sessions: ["c1@rig"], panePid: { "%1": 10 }, paneCommand: { "%1": "codex" } });
     const listProcesses = vi.fn(async () => [{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "codex", command: "codex -m configured-model", startedAt: "Sat Jan  1 12:00:00 2000" }]);
     const rec = new SeatIdentityReconciler({ db, tmux, listProcesses, now: NOW });
     await rec.reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode("c1")?.verdict).toBe("verified");
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("verified");
     vi.mocked(tmux.listSessions).mockRejectedValue(new Error("unavailable"));
     await rec.reconcileAll();
-    expect(new SeatIdentityStore(db).getForNode("c1")?.verdict).toBe("mismatch");
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
     db.close();
   });
 
   it("VERIFIED — matching pane pid + command persists a verified verdict", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 4242 }, paneCommand: { "%1": "node" } });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("verified");
     expect(v?.evidence.observedPid).toBe(4242);
     expect(v?.evidence.registeredPane).toBe("%1");
@@ -309,14 +310,14 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
   it("MISMATCH — orphan/squat process (shell) persists a process_identity_mismatch verdict", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     // Same session name still live (squat), but the pane now runs a bare shell.
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 9999 }, paneCommand: { "%1": "zsh" } });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("mismatch");
     expect(v?.reason).toBe("process_identity_mismatch");
     expect(v?.evidenceSource).toBe("pane_process");
@@ -326,14 +327,14 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
   it("PANE_MISSING (pane gone, session alive) → pane_pid_gone", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     // session listed live, but the registered pane no longer resolves.
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": null } });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("pane_missing");
     expect(v?.reason).toBe("pane_pid_gone");
     expect(v?.evidenceSource).toBe("pane_process");
@@ -342,17 +343,17 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
   it("PANE_MISSING (session gone entirely) → session_missing", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     // Another session is live (tmux is up), but s1@rig is gone.
     const tmux = makeTmux({ sessions: ["other@rig"], panePid: { "%1": null } });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
     // OF-205 (b): the first poll that reads the session missing records nothing; the second one in a row does (seat-identity-missing-debounce.test.ts).
-    expect(new SeatIdentityStore(db).getForNode("n1")).toBeNull();
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId("n1"))).toBeNull();
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("pane_missing");
     expect(v?.reason).toBe("session_missing");
     expect(v?.evidenceSource).toBe("tmux_session");
@@ -361,13 +362,13 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
   it("NULL pane + live target → named binding_absent, not tmux_unavailable", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: null, runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: null, runtime: "claude-code" });
     const tmux = makeTmux({ sessions: ["s1@rig"] });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("binding_absent");
     expect(v?.reason).toBe("binding_pane_missing");
     expect(v?.evidence.registeredPane).toBeNull();
@@ -376,14 +377,14 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
   it("NULL pane + absent target while tmux has another session → down-ranking session_missing", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: null, runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: null, runtime: "claude-code" });
     const tmux = makeTmux({ sessions: ["other@rig"] });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): two polls in a row
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("pane_missing");
     expect(v?.reason).toBe("session_missing");
     expect(v?.evidence.registeredPane).toBeNull();
@@ -392,13 +393,13 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
   it("TMUX BLIP GUARD — listSessions throws → tmux_unavailable, never down-ranks", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     const tmux = makeTmux({ throwListSessions: true });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("tmux_unavailable");
     expect(v?.reason).toBe("tmux_unavailable");
     db.close();
@@ -406,22 +407,22 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
   it("TMUX BLIP GUARD — zero live sessions while seats exist → tmux_unavailable (not session_missing for all)", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     const tmux = makeTmux({ sessions: [], panePid: { "%1": null } });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
 
-    const v = new SeatIdentityStore(db).getForNode("n1");
+    const v = new SeatIdentityStore(db).getForNode(mintNodeId("n1"));
     expect(v?.verdict).toBe("tmux_unavailable");
     db.close();
   });
 
   it("TMUX BLIP GUARD — zero live sessions with SEVERAL seats is tmux_unavailable for every one (OF-236 c: the guard does not depend on a lone seat)", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
-    seedSeat(db, { nodeId: "n2", sessionName: "s2@rig", pane: "%2", runtime: "claude-code" });
-    seedSeat(db, { nodeId: "n3", sessionName: "s3@rig", pane: "%3", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n2"), sessionName: "s2@rig", pane: "%2", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n3"), sessionName: "s3@rig", pane: "%3", runtime: "claude-code" });
     const tmux = makeTmux({ sessions: [], panePid: { "%1": null, "%2": null, "%3": null } });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
@@ -429,22 +430,22 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     await rec.reconcileAll();
 
     const store = new SeatIdentityStore(db);
-    expect(["n1", "n2", "n3"].map((n) => store.getForNode(n)?.verdict)).toEqual(["tmux_unavailable", "tmux_unavailable", "tmux_unavailable"]);
+    expect(["n1", "n2", "n3"].map((n) => store.getForNode(mintNodeId(n))?.verdict)).toEqual(["tmux_unavailable", "tmux_unavailable", "tmux_unavailable"]);
     db.close();
   });
 
   it("non-running seats are pruned; only running tmux-bound seats get verdicts", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
-    seedSeat(db, { nodeId: "n2", sessionName: "s2@rig", pane: "%2", runtime: "claude-code", status: "exited" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n2"), sessionName: "s2@rig", pane: "%2", runtime: "claude-code", status: "exited" });
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 1 }, paneCommand: { "%1": "node" } });
     const rec = new SeatIdentityReconciler({ db, tmux, now: NOW });
 
     await rec.reconcileAll();
 
     const store = new SeatIdentityStore(db);
-    expect(store.getForNode("n1")?.verdict).toBe("verified");
-    expect(store.getForNode("n2")).toBeNull();
+    expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("verified");
+    expect(store.getForNode(mintNodeId("n2"))).toBeNull();
     db.close();
   });
 
@@ -452,7 +453,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     // The reconciler never reads queue/classifier/hook state; a seat whose pane
     // is gone yields pane_missing even if (hypothetically) work/heartbeats exist.
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     // Simulate an active queue heartbeat for the seat (must not upgrade liveness).
     db.prepare(
       "INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -462,7 +463,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
 
     await rec.reconcileAll();
 
-    expect(new SeatIdentityStore(db).getForNode("n1")?.verdict).toBe("pane_missing");
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId("n1"))?.verdict).toBe("pane_missing");
     db.close();
   });
 });
@@ -486,7 +487,7 @@ describe("seat_identity_verdicts schema (migration 046)", () => {
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES ('n1','rig-1','p.n1','claude-code','/tmp')").run();
     const store = new SeatIdentityStore(db);
     const base = {
-      nodeId: "n1",
+      nodeId: mintNodeId("n1"),
       evidenceSource: "pane_process" as const,
       reason: null,
       evidence: { registeredPane: "%1", observedPid: 1, observedCommand: "node", matchedLayer: 1 },
@@ -495,7 +496,7 @@ describe("seat_identity_verdicts schema (migration 046)", () => {
     };
     store.upsert({ ...base, verdict: "verified" });
     store.upsert({ ...base, verdict: "mismatch", reason: "process_identity_mismatch" });
-    expect(store.getForNode("n1")?.verdict).toBe("mismatch");
+    expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("mismatch");
     expect(db.prepare("SELECT COUNT(*) c FROM seat_identity_verdicts").get()).toEqual({ c: 1 });
     db.close();
   });
@@ -506,7 +507,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
   it("holds one sweep through delayed listing and verdict reads, then observes a changed occupant", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1" });
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 42 }, paneCommand: { "%1": "zsh" } });
     let releaseList!: () => void;
     let releaseCommand!: () => void;
@@ -526,19 +527,19 @@ describe("SeatIdentityReconciler — bounded polling", () => {
       await vi.advanceTimersByTimeAsync(2000);
       // Twenty ticks, but the first availability read is still outstanding.
       expect(tmux.listSessions).toHaveBeenCalledTimes(1);
-      expect(store.getForNode("n1")).toBeNull();
+      expect(store.getForNode(mintNodeId("n1"))).toBeNull();
       releaseList();
       await vi.advanceTimersByTimeAsync(1000);
       // The guard covers the whole sweep, not only its availability probe.
       expect(tmux.listSessions).toHaveBeenCalledTimes(1);
       expect(tmux.getPaneCommand).toHaveBeenCalledTimes(1);
-      expect(store.getForNode("n1")).toBeNull();
+      expect(store.getForNode(mintNodeId("n1"))).toBeNull();
       releaseCommand();
       await new Promise((resolve) => setImmediate(resolve));
-      expect(store.getForNode("n1")?.verdict).toBe("verified");
+      expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("verified");
       await vi.advanceTimersByTimeAsync(100);
       expect(tmux.listSessions).toHaveBeenCalledTimes(2);
-      expect(store.getForNode("n1")?.verdict).toBe("mismatch");
+      expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("mismatch");
     } finally {
       rec.stop(); releaseList(); releaseCommand();
       await new Promise((resolve) => setImmediate(resolve));
@@ -549,7 +550,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
   it("stop/restart fences a pending native observation without releasing its flight early", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] });
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "c1", sessionName: "c1@rig", pane: "%1", runtime: "codex" });
+    seedSeat(db, { nodeId: mintNodeId("c1"), sessionName: "c1@rig", pane: "%1", runtime: "codex" });
     const tmux = makeTmux({ sessions: ["c1@rig"], panePid: { "%1": 10 }, paneCommand: { "%1": "codex" } });
     const rows = [{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "codex", command: "codex", startedAt: "Sat Jan  1 12:00:00 2000" }];
     let release!: () => void;
@@ -566,11 +567,11 @@ describe("SeatIdentityReconciler — bounded polling", () => {
       expect(tmux.listSessions).toHaveBeenCalledTimes(1);
       release();
       await new Promise((resolve) => setImmediate(resolve));
-      expect(store.getForNode("c1")).toBeNull();
+      expect(store.getForNode(mintNodeId("c1"))).toBeNull();
       expect(listProcesses).toHaveBeenCalledTimes(1);
       await vi.advanceTimersByTimeAsync(100);
       expect(listProcesses).toHaveBeenCalledTimes(3); // two fresh observations
-      expect(store.getForNode("c1")?.verdict).toBe("verified");
+      expect(store.getForNode(mintNodeId("c1"))?.verdict).toBe("verified");
     } finally {
       rec.stop(); release();
       await new Promise((resolve) => setImmediate(resolve));
@@ -580,7 +581,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
 
   it("releases after availability and per-seat failures and recovers on a later sweep", async () => {
     const db = createFullTestDb();
-    seedSeat(db, { nodeId: "n1", sessionName: "s1@rig", pane: "%1" });
+    seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1" });
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 42 }, paneCommand: { "%1": "claude" } });
     vi.mocked(tmux.listSessions).mockRejectedValueOnce(new Error("unavailable"));
     vi.mocked(tmux.getPaneCommand).mockRejectedValueOnce(new Error("final pane read failed"));
@@ -588,11 +589,11 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     const store = new SeatIdentityStore(db);
     try {
       await rec.reconcileAll();
-      expect(store.getForNode("n1")?.verdict).toBe("tmux_unavailable");
+      expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("tmux_unavailable");
       await rec.reconcileAll();
-      expect(store.getForNode("n1")?.verdict).toBe("tmux_unavailable");
+      expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("tmux_unavailable");
       await rec.reconcileAll();
-      expect(store.getForNode("n1")?.verdict).toBe("verified");
+      expect(store.getForNode(mintNodeId("n1"))?.verdict).toBe("verified");
     } finally { rec.stop(); db.close(); }
   });
 });

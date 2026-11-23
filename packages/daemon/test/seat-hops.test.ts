@@ -22,6 +22,7 @@ import { parseNativeMarkers } from "../src/domain/claude-native-inbox.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { seatInputPoint } from "../src/domain/seat-messaging/input-point.js";
 import { splitMarkedBlock } from "../src/adapters/seat-gate-marker.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev@r";
 const ID = messageId("m-1");
@@ -97,7 +98,7 @@ describe("the hops", () => {
   let now: number;
   let held: boolean;
   const endpoint = { socket_path: "/s" } as NativeEndpointRow;
-  const guard: HopGuard = { operation: (_n, fn, onHeld) => (held ? onHeld!({ nodeId: "n", session: SEAT, occupant: null, pane: null }) : fn()) };
+  const guard: HopGuard = { operation: (_n, fn, onHeld) => (held ? onHeld!({ nodeId: mintNodeId("n"), session: SEAT, occupant: null, pane: null }) : fn()) };
   let foreground: { pid: number; name: string; argv: string[]; cwd: string } | null;
   // The fake answers only for the seat's own terminal, and says which it was asked for: a hop that reads another name finds out here (OF-285 review F3).
   let terminalsRead: string[];
@@ -114,13 +115,13 @@ describe("the hops", () => {
   };
   const claude = () => new ClaudeSeatHop({
     rows: store, guard, client, input, now: () => now,
-    eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: "n", endpoint } : { ok: false, reason: "no" }),
+    eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" }),
     writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
   });
   // The same hop with the real input-point read over the same database, as the daemon wires it (RuntimeSeatPorts).
   const claudeWithEvidence = () => new ClaudeSeatHop({
     rows: store, guard, client, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(db, nodeId, sinceMs),
-    eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: "n", endpoint } : { ok: false, reason: "no" }),
+    eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" }),
     writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
   });
   /** One hook event as the store records it for node "n": the raw event, its subtype, the state it means, and its own time. */
@@ -293,7 +294,7 @@ describe("the hops", () => {
         now += REPEAT_AFTER_MS;
         const unreadable = new ClaudeSeatHop({
           rows: store, guard, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(db, nodeId, sinceMs),
-          eligibility: async () => ({ ok: true, nodeId: "n", endpoint }), client: { call: async () => { throw new Error("hc down"); } },
+          eligibility: async () => ({ ok: true, nodeId: mintNodeId("n"), endpoint }), client: { call: async () => { throw new Error("hc down"); } },
           writeToSeat: async (_e, sender, t) => { writes.push({ sender, text: t }); return "all"; },
         });
         await expect(unreadable.attempt(message)).resolves.toEqual({ kind: "sent" });
@@ -323,7 +324,7 @@ describe("the hops", () => {
     it("records the write before making it, so a crash in the write still waits", async () => {
       let during: number | null = null;
       const hop = new ClaudeSeatHop({
-        rows: store, guard, client, input, now: () => now, eligibility: async () => ({ ok: true, nodeId: "n", endpoint }),
+        rows: store, guard, client, input, now: () => now, eligibility: async () => ({ ok: true, nodeId: mintNodeId("n"), endpoint }),
         writeToSeat: async () => { during = store.lastSocketWriteMs(ID); return "all"; },
       });
       await hop.attempt(message);
@@ -425,7 +426,7 @@ describe("the hops", () => {
       const spool = { declaredVersion: () => 2 as number | null, spool: (_s: string, _m: SeatMarker, t: string) => { spooled.push(t); }, discardSpool: () => {} };
       const hop = (over: { version?: number | null; spoolRoute?: boolean } = {}) => new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now, spool: { ...spool, declaredVersion: () => (over.version === undefined ? 2 : over.version) }, ...(over.spoolRoute === undefined ? {} : { spoolRoute: over.spoolRoute }),
-        eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: "n", endpoint } : { ok: false, reason: "no" }),
+        eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" }),
         writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
       });
       const group = (first: string, second: string): SeatMessage => ({ ...message, ids: [ID, messageId("m-2")], body: `${first}\n${second}`, bodies: [first, second] });
@@ -858,7 +859,7 @@ describe("the hops", () => {
     it("Claude, by socket", async () => {
       await new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now,
-        eligibility: async (): Promise<NativeEligibility> => ({ ok: true, nodeId: "n", endpoint }),
+        eligibility: async (): Promise<NativeEligibility> => ({ ok: true, nodeId: mintNodeId("n"), endpoint }),
         writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return "all"; },
       }).attempt(labelled);
       expect(writes.map((w) => w.text)).toEqual([labelledText()]);

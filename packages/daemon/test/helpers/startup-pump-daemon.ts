@@ -14,6 +14,7 @@ import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../s
 import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";
 import { createDaemon } from "../../src/startup.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -67,7 +68,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ tmux, fsOps }), {
   async checkReady() {
     if (!existsSync(join(dir, "ready.seat"))) return { ready: false, reason: "the stub has not started" };
     // After the launch's own typing, which the delivery guard would refuse once its occupant changed.
-    if (newOccupant && !minted) { minted = true; sessions.mintOccupantTenure(nodeId, "fresh"); }
+    if (newOccupant && !minted) { minted = true; sessions.mintOccupantTenure(mintNodeId(nodeId), "fresh"); }
     return { ready: true };
   },
 });
@@ -77,8 +78,8 @@ const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, 
 
 note("booted");
 const result = await orchestrator.startNode({
-  rigId: mintRigId(rigId), nodeId, sessionId, adapter, isRestore: false, startupActions: [],
-  binding: { id: "b", nodeId, tmuxSession: seat, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: dir },
+  rigId: mintRigId(rigId), nodeId: mintNodeId(nodeId), sessionId, adapter, isRestore: false, startupActions: [],
+  binding: { id: "b", nodeId: mintNodeId(nodeId), tmuxSession: seat, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: dir },
   plan: { runtime: "stub", cwd: dir, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
   resolvedStartupFiles: [file("one.txt"), file("two.txt")],
 });

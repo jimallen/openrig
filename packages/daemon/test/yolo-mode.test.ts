@@ -8,6 +8,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OPR.0.4.8.2 seam 3 — OpenRig YOLO mode (opt-in, default OFF; launch-flag surface only, zero
 // config writes). RED-first: on f81018fb yoloEnabled/the bypass flags don't exist yet.
@@ -47,7 +48,7 @@ function mockFs(): ClaudeAdapterFsOps {
   } as ClaudeAdapterFsOps;
 }
 function makeBinding(cwd = "/project"): NodeBinding {
-  return { id: "b1", nodeId: "n1", tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
+  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
 }
 async function claudeLaunchCmd(): Promise<string> {
   const tmux = mockTmux();

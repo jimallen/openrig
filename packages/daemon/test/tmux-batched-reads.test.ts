@@ -8,6 +8,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // A tmux "server": sessions (one current window each, plus an inactive one for s2) and panes.
 const WINDOWS = [
@@ -146,7 +147,7 @@ describe("SeatIdentityReconciler with the batch", () => {
       expect(readAllPaneProcesses).toHaveBeenCalledTimes(1);
       for (const read of [getPanePid, getPaneCommand, listPanes, listProcesses]) expect(read).not.toHaveBeenCalled();
       const store = new SeatIdentityStore(db);
-      for (const [id] of seats) expect(store.getForNode(id)?.verdict).toBe("verified");
+      for (const [id] of seats) expect(store.getForNode(mintNodeId(id))?.verdict).toBe("verified");
     } finally { db.close(); }
   });
 
@@ -160,7 +161,7 @@ describe("SeatIdentityReconciler with the batch", () => {
         readAllPaneProcesses: async () => { if (kind === "unavailable") throw Error("unavailable"); return new Map(); } }, listProcesses }).reconcileAll();
       expect(getPanePid).toHaveBeenCalledTimes(1); expect(getPaneCommand).toHaveBeenCalledTimes(1);
       expect(listProcesses).not.toHaveBeenCalled();
-      expect(new SeatIdentityStore(db).getForNode("n")?.verdict).toBe("verified");
+      expect(new SeatIdentityStore(db).getForNode(mintNodeId("n"))?.verdict).toBe("verified");
     } finally { db.close(); }
   });
 
@@ -174,7 +175,7 @@ describe("SeatIdentityReconciler with the batch", () => {
     };
     await new SeatIdentityReconciler({ db, tmux, now: () => new Date("2026-09-30T07:00:00Z") }).reconcileAll();
     const store = new SeatIdentityStore(db);
-    const out = Object.fromEntries(["n1", "n2", "n3", "n4"].map((n) => [n, store.getForNode(n)]));
+    const out = Object.fromEntries(["n1", "n2", "n3", "n4"].map((n) => [n, store.getForNode(mintNodeId(n))]));
     db.close();
     return { out, calls };
   }

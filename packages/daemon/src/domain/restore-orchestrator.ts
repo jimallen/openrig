@@ -101,6 +101,7 @@ import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
@@ -149,7 +150,7 @@ export function launchStatusIsRunning(status: string): boolean {
 /** What `rig launch` does for this node from this snapshot without --fresh, read as the restore path reads it: the
  *  occupant, then the pre-launch stop-and-ask check, then the resume decision (restoreNodeWithCompensation and the
  *  resume step after it). An exited agent's message offers stop-then-launch as a resume only when this says so. */
-function snapshotLaunchOutcome(data: SnapshotData, node: { id: string; logicalId: LogicalId }, live: { runtime: string | null }, continuityStatus: string | null, rigName: string):
+function snapshotLaunchOutcome(data: SnapshotData, node: { id: NodeId; logicalId: LogicalId }, live: { runtime: string | null }, continuityStatus: string | null, rigName: string):
   { kind: "resume" } | { kind: "fresh" | "decision" | "unrecoverable" | "skipped"; why: string } {
   // The decision itself is restore's (restore-seat-gates.ts); this only words it for the advice.
   const outcome = decideSeatLaunchOutcome({ data, snapshotNodeId: node.id, logicalId: node.logicalId, live, freshRequested: false, rigName, continuityStatus });
@@ -172,17 +173,17 @@ export interface NarrowLaunchResult {
   code?: string;
   message?: string;
   launched?: RestoreNodeResult[];
-  held?: Array<{ nodeId: string; logicalId: LogicalId; reason: string }>;
-  alreadyRunning?: Array<{ nodeId: string; logicalId: LogicalId }>;
-  failedTargets?: Array<{ nodeId: string; logicalId: LogicalId; reason: string }>;
-  targetNodes?: Array<{ nodeId: string; logicalId: LogicalId }>;
+  held?: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }>;
+  alreadyRunning?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
+  failedTargets?: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }>;
+  targetNodes?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
   unmatchedIds?: string[];
   warnings?: string[];
   snapshotSelection?: RestoreSnapshotSelection;
   nonTargetEffects?: {
     mode: "unchanged" | "detach_and_hold";
     reason: string | null;
-    affected: Array<{ nodeId: string; logicalId: LogicalId; reason: string }>;
+    affected: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }>;
     condition?: string;
   };
 }
@@ -568,9 +569,11 @@ export class RestoreOrchestrator {
     const selected = this.snapshotRepo.selectRestoreUsable(rigId, opts?.snapshotId);
     if (!selected.ok) return selected;
     const intendedNodes = resolveSnapshotRestoreTopology(selected.snapshot.data).intendedNodes;
-    const targetNodes = intendedNodes.filter((node) => logicalIds.includes(node.logicalId) || logicalIds.some((id) => id === node.id));
+    // A reference names a seat by its logical id or by its node id: the list is read as plain text for the node-id comparison.
+    const refs: readonly string[] = logicalIds;
+    const targetNodes = intendedNodes.filter((node) => logicalIds.includes(node.logicalId) || refs.includes(node.id));
     const targetIds = new Set(targetNodes.map((node) => node.logicalId));
-    const targetNodeIds = new Set(targetNodes.map((node) => node.id));
+    const targetNodeIds: ReadonlySet<string> = new Set(targetNodes.map((node) => node.id));
     if (targetIds.size === 0) {
       return { ok: false, code: "no_matching_nodes", message: `No nodes match logical ids: ${logicalIds.join(", ")}` };
     }
@@ -648,8 +651,8 @@ export class RestoreOrchestrator {
 
     // Per-target tmux-liveness classification (runtime truth, fail-closed)
     const launched: RestoreNodeResult[] = [];
-    const alreadyRunning: Array<{ nodeId: string; logicalId: LogicalId }> = [];
-    const failedTargets: Array<{ nodeId: string; logicalId: LogicalId; reason: string }> = [];
+    const alreadyRunning: Array<{ nodeId: NodeId; logicalId: LogicalId }> = [];
+    const failedTargets: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }> = [];
     // Subset-level aggregate of per-node warnings (incl. FR-5 derived-name
     // fallback observability). Previously created per-node inside the loop and
     // discarded, so restore.subset_completed carried warnings: [].
@@ -757,7 +760,7 @@ export class RestoreOrchestrator {
     }
 
     // Emit node.held for non-running held non-targets (tri-state: running/unknown/held)
-    const held: Array<{ nodeId: string; logicalId: LogicalId; reason: string }> = [];
+    const held: Array<{ nodeId: NodeId; logicalId: LogicalId; reason: string }> = [];
     const holdReasonText = opts?.holdReason ?? "excluded_from_subset";
     for (const node of nonTargetNodes) {
       const sessions = this.sessionRegistry.getSessionsForRig(rigId)
@@ -810,7 +813,7 @@ export class RestoreOrchestrator {
     };
   }
 
-  private captureNodeState(nodeId: string, rigId: RigId): { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } {
+  private captureNodeState(nodeId: NodeId, rigId: RigId): { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } {
     const binding = this.sessionRegistry.getBindingForNode(nodeId);
     const sessions = this.sessionRegistry.getSessionsForRig(rigId)
       .filter((s) => s.nodeId === nodeId && !isClosedSessionStatus(s.status))
@@ -853,7 +856,7 @@ export class RestoreOrchestrator {
     }
   }
 
-  private clearStaleState(nodeId: string, rigId: RigId): void {
+  private clearStaleState(nodeId: NodeId, rigId: RigId): void {
     this.sessionRegistry.clearBinding(nodeId);
     const sessions = this.sessionRegistry.getSessionsForRig(rigId);
     for (const sess of sessions) {
@@ -863,7 +866,7 @@ export class RestoreOrchestrator {
     }
   }
 
-  private restoreNodeState(nodeId: string, priorState: { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] }): void {
+  private restoreNodeState(nodeId: NodeId, priorState: { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] }): void {
     // Restore prior binding EXACTLY, not as a partial merge. The launch path
     // may have created a binding for this node (NodeLauncher), and
     // updateBinding alone is an upsert MERGE: a null prior binding would
@@ -905,7 +908,7 @@ export class RestoreOrchestrator {
     // For spawned_by: target must launch before source
     const nodeIds = nodes.map((n) => n.id);
     const inDegree: Record<string, number> = {};
-    const adjacency: Record<string, string[]> = {};
+    const adjacency: Record<string, NodeId[]> = {};
 
     for (const id of nodeIds) {
       inDegree[id] = 0;
@@ -934,7 +937,7 @@ export class RestoreOrchestrator {
         return na.localeCompare(nb);
       });
 
-    const order: string[] = [];
+    const order: NodeId[] = [];
     while (queue.length > 0) {
       const current = queue.shift()!;
       order.push(current);
@@ -1426,7 +1429,7 @@ export class RestoreOrchestrator {
    *  POSITIVE determination the session is fresh/blank — never for
    *  unknown-but-possibly-valid continuity. */
   private async rollbackToZeroSession(
-    nodeId: string,
+    nodeId: NodeId,
     sessionName: string,
     launchedSessionId: string | undefined,
     priorState: { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } | undefined,
@@ -1446,7 +1449,7 @@ export class RestoreOrchestrator {
 
   private async postLaunchRestore(
     entry: PlanEntry,
-    liveNodeId: string,
+    liveNodeId: NodeId,
     rigId: RigId,
     data: SnapshotData,
     sessionName: string,
@@ -2005,7 +2008,7 @@ export class RestoreOrchestrator {
       && isShellForeground(identity.command?.trim().toLowerCase() ?? "");
     if ((node.runtime === "codex" || provedClaudeWrapper || managedClaudeResume) && sessionId && resumeToken) {
       const current = this.db.prepare("SELECT node_id, session_name, status, resume_token FROM sessions WHERE id = ?").get(sessionId) as
-        { node_id: string; session_name: string; status: string; resume_token: string | null } | undefined;
+        { node_id: NodeId; session_name: string; status: string; resume_token: string | null } | undefined;
       const sameSession = current?.node_id === node.id && current.session_name === sessionName && current.status === "running";
       // Startup already retained the managed token. Recheck after the awaited
       // join; a hook/operator may have changed it meanwhile. Never backfill here.
@@ -2056,7 +2059,7 @@ export class RestoreOrchestrator {
    *   3. Nothing attached (or a resolution error) → EXPLICIT "floor" — the locked
    *      minimum-floor absence contract; never undefined/env-delegation for managed seats.
    */
-  private resolveRestorePosture(nodeId: string, rigId: RigId): "floor" | "full_bypass" | "auto" {
+  private resolveRestorePosture(nodeId: NodeId, rigId: RigId): "floor" | "full_bypass" | "auto" {
     try {
       const prov = this.rigRepo.getNodePolicyProvenance(nodeId);
       if (prov) {
@@ -2109,7 +2112,7 @@ export class RestoreOrchestrator {
   }
 
   private async attemptResume(
-    nodeId: string,
+    nodeId: NodeId,
     sessionName: string,
     resumeType: string,
     resumeToken: string | null,
@@ -2278,7 +2281,7 @@ export class RestoreOrchestrator {
    */
   async reconcileNodeRuntimeTruth(
     rigId: RigId,
-    nodeId: string,
+    nodeId: NodeId,
   ): Promise<ReconcileNodeResult> {
     // Locate the latest restore attempt for this rig.
     const startedRow = this.db.prepare(
@@ -2493,7 +2496,7 @@ export class RestoreOrchestrator {
 /** How far one seat's restore got, so a thrown error can be compensated by what had been done. */
 interface SeatRestoreProgress {
   /** The LIVE node id, once found. */
-  nodeId?: string;
+  nodeId?: NodeId;
   /** The seat's binding and sessions as they were before clearStaleState; set just before it runs. */
   priorState?: { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] };
   /** Ids of every session row the seat had before clearStaleState; set with priorState. */

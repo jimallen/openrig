@@ -18,6 +18,7 @@ import { partId } from "../src/domain/seat-messaging/long-message.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type HeldMessages, type HoldStatus, type SeatDirectory, type SeatFate, type SenderReturn, type SenderReturnResult } from "../src/domain/seat-messaging/pump-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const T0 = 7_000_000;  // 1970: far from wall clock on purpose
 const MIN = 60_000;
@@ -87,7 +88,7 @@ describe("the message pump", () => {
   const accept = (id: string, seat = SEAT, extra: { occupantGeneration?: string; sender?: string } = {}) =>
     store.accept({ id: messageId(id), seat, sender: extra.sender ?? "lead@r", body: `body of ${id}`, occupantGeneration: extra.occupantGeneration });
   const hold = (id: string, nodeId = "n1", seat = SEAT, messageClass?: "lifecycle") => new OutboxHandler(db).retain(
-    { outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `held ${id}`, messageClass }, { nodeId, session: seat, occupant: "g1", pane: null });
+    { outboxId: id, senderSession: "lead@r", destinationSession: seat, body: `held ${id}`, messageClass }, { nodeId: mintNodeId(nodeId), session: seat, occupant: "g1", pane: null });
 
   beforeEach(() => {
     db = createDb();

@@ -1,3 +1,4 @@
+import type { NodeId } from "./node-id.js";
 import type { NativeRuntime } from "./runtime.js";
 // OPR.0.5.5.19 — THE FORMAL ACTIVITY TAXONOMY: the declared state language every surface
 // renders from (TUI, `rig ps`, node-inventory). Three orthogonal axes plus derived
@@ -126,7 +127,7 @@ export interface AdapterRungInventory {
  *  SELF-DATED except historically the hook rung — which is exactly why hook authority is
  *  time-bounded (AM-1): observedAt here is the ingest clock for hooks. */
 export interface ActivityEvidence {
-  seatNodeId: string;
+  seatNodeId: NodeId;
   sessionName: string;
   rung: EvidenceRungId;
   /** Stable source id, e.g. "claude:pid-json", "codex:hooks", "tmux:window-activity". */
@@ -144,7 +145,7 @@ export interface ActivityEvidence {
 /** A visible rung-health transition (AM-1): arbitration can never make a silently-dead
  *  source authoritative, and the degradation itself must be observable. */
 export interface RungHealthEvent {
-  seatNodeId: string;
+  seatNodeId: NodeId;
   rung: EvidenceRungId;
   sourceId: string;
   from: RungTrust;
@@ -155,7 +156,7 @@ export interface RungHealthEvent {
 
 /** The arbitrated, seat-keyed answer every surface renders from. */
 export interface ArbitratedSeatState {
-  seatNodeId: string;
+  seatNodeId: NodeId;
   activity: ActivityValue;
   needsInput: NeedsInput;
   /** The authoritative needs-input evidence that supplied `needsInput`: its rung and when it

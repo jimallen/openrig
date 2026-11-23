@@ -13,6 +13,7 @@ import { shellArgv, commandIn } from "./helpers/shell-argv.js";
 import type { BootstrapResult, BootstrapStageResult } from "../src/domain/bootstrap-orchestrator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("bundle reinstall through both public routes", () => {
   let root: string;
@@ -287,7 +288,7 @@ describe("bundle reinstall through both public routes", () => {
     const rig = seed(name, true);
     const node = db.prepare("SELECT id FROM nodes WHERE rig_id = ?").get(rig.id) as { id: string };
     new SeatIdentityStore(db).upsert({
-      nodeId: node.id, sessionName: `crew-old@${name}`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
+      nodeId: mintNodeId(node.id), sessionName: `crew-old@${name}`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
       observedAt: new Date(Date.now() + 5000).toISOString(),
     });
@@ -426,7 +427,7 @@ describe("bundle reinstall through both public routes", () => {
     db.prepare("UPDATE sessions SET status = 'running' WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)").run(rigId);
     for (const node of db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rigId) as { id: string }[]) {
       new SeatIdentityStore(db).upsert({
-        nodeId: node.id, sessionName: `crew-a@workshop`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
+        nodeId: mintNodeId(node.id), sessionName: `crew-a@workshop`, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
         evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
         observedAt: new Date(Date.now() + 5000).toISOString(),
       });

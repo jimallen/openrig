@@ -8,6 +8,7 @@ import { codexHcPreflight, CODEX_MINIMUM_VERSION, type CodexVersionCheck, type C
 import type { CodexDaemonSupport, CodexDaemonSupportDetector } from "../src/domain/codex-daemon-support.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Design section 15, wired (security review F3): under the hc host the Codex version floor and the --no-daemon requirement
 // refuse a launch on every Codex path; under tmux the same probes change nothing. Every process seam is fake.
@@ -35,7 +36,7 @@ function mockTmux(hostKind: "tmux" | "hc"): TmuxAdapter {
 }
 const mockFs = (): CodexAdapterFsOps => ({ readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] });
 const binding = (): NodeBinding => ({
-  id: "b1", nodeId: "n1", tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/project", model: "gpt-5.5",
 });
 const sent = (tmux: TmuxAdapter) => (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[1]));

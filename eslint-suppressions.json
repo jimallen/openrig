@@ -6163,11 +6163,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/routes/restore-check.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    }
-  },
   "packages/daemon/src/routes/rig-mode.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
@@ -6781,7 +6776,7 @@
   },
   "packages/daemon/test/ask-in-modal-guard.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -7169,7 +7164,7 @@
       "count": 14
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 9
+      "count": 8
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 6
@@ -7214,7 +7209,7 @@
   },
   "packages/daemon/test/claude-adapter-record-projection.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "@typescript-eslint/require-await": {
       "count": 10
@@ -7533,7 +7528,7 @@
   },
   "packages/daemon/test/claude-rig-body-guard-launch.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 5
@@ -10596,7 +10591,7 @@
   },
   "packages/daemon/test/permission-policy-lifecycle.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 5
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
@@ -11111,9 +11106,6 @@
     }
   },
   "packages/daemon/test/prompt-clear-continuation.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 3
     }
@@ -11988,9 +11980,6 @@
     "@typescript-eslint/no-explicit-any": {
       "count": 24
     },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 59
     },
@@ -12095,7 +12084,7 @@
   },
   "packages/daemon/test/restore-honesty-d1-consumers.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 13
+      "count": 12
     },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
@@ -13417,7 +13406,7 @@
       "count": 3
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 10
@@ -15229,9 +15218,6 @@
     }
   },
   "packages/daemon/test/typed-lines-widget-safe.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2
     },

@@ -16,6 +16,7 @@ import { resolvePermissionPolicyAttachment } from "../src/domain/permission-poli
 import { claudePostureFlag, codexPostureArg, piTrust } from "../src/adapters/yolo-mode.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const RIG_ROOT = existingRigRoot("policy-rig");
 const CUSTOM_POLICY = `---
@@ -86,8 +87,8 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
 
     // provenance: member ref WINS over rig ref → impl floor (locked), helper full_bypass (rig yolo)
     const nodeId = (lid: string) => (db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(lid) as { id: string }).id;
-    expect(setup.rigRepo.getNodePolicyProvenance(nodeId("dev.impl"))).toMatchObject({ origin: "builtin", launchPosture: "floor", resolvedTarget: "policies/builtin/locked.policy.md" });
-    expect(setup.rigRepo.getNodePolicyProvenance(nodeId("dev.helper"))).toMatchObject({ origin: "builtin", launchPosture: "full_bypass", resolvedTarget: "policies/builtin/yolo.policy.md" });
+    expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(nodeId("dev.impl")))).toMatchObject({ origin: "builtin", launchPosture: "floor", resolvedTarget: "policies/builtin/locked.policy.md" });
+    expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(nodeId("dev.helper")))).toMatchObject({ origin: "builtin", launchPosture: "full_bypass", resolvedTarget: "policies/builtin/yolo.policy.md" });
   });
 
   it("export round-trips BOTH levels: member ref on the pod member, rig ref at the top level", async () => {
@@ -109,7 +110,7 @@ describe("Seam B R6 — full-thread plumb (materialize → columns → export)",
     const outcome = await setup.podInstantiator.materializeStructured(spec, RIG_ROOT);
     expect(outcome.ok).toBe(true);
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string }).id;
-    const prov = setup.rigRepo.getNodePolicyProvenance(nodeId);
+    const prov = setup.rigRepo.getNodePolicyProvenance(mintNodeId(nodeId));
     expect(prov).toMatchObject({
       origin: "custom",
       launchPosture: "full_bypass", // the guard ruling's crux: custom flag CAN be full_bypass
@@ -141,7 +142,7 @@ describe("Seam B R6 — DB-REOPEN restart proof (dev-guard ruling)", () => {
 
     const db2 = createDb(dbFile); // REOPEN: no in-memory RigSpec exists anymore
     const repo2 = new RigRepository(db2);
-    const prov = repo2.getNodePolicyProvenance(nodeId);
+    const prov = repo2.getNodePolicyProvenance(mintNodeId(nodeId));
     expect(prov).not.toBeNull();
     expect(prov!.launchPosture).toBe("full_bypass"); // persisted posture is restart-stable
     // AND the ruling's re-derivation: reopen + re-validate the policy from provenance alone

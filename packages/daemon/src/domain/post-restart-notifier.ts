@@ -26,6 +26,7 @@ import { messageId } from "./seat-messaging/ports.js";
 import type { ObligedMessage } from "./seat-messaging/pump-ports.js";
 import type { RestoreNodeResult, RestoreResult } from "./types.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export const POST_RESTART_SENDER = "restore@system";
 
@@ -50,7 +51,7 @@ export interface PostRestartDeps {
   /** `recovery.post_restart_prompt`, read once per restore. */
   enabled: () => boolean;
   /** The running session of a node (latest), or null. */
-  sessionOf: (nodeId: string) => PostRestartSession | null;
+  sessionOf: (nodeId: NodeId) => PostRestartSession | null;
   /** The rig's name, for the prompt. */
   rigNameOf: (rigId: RigId) => string | null;
   send: (sessionName: string, text: string, opts: { deliveryId: string; actorSession: string; auditPointer: string; waitForIdleMs: number; keepRowOpenOnRefusal: boolean; freezeBody: boolean; occupantGeneration?: string | null }) => Promise<PostRestartSendResult>;
@@ -79,14 +80,14 @@ export interface PostRestartDeps {
 }
 
 export type PostRestartOutcome =
-  | { nodeId: string; sessionName: string | null; outcome: "accepted" | "delivered" | "native_written" | "retained" | "already_sent" | "no_session" | "undelivered" | "replaced" | "unconfirmed"; attempts: number; detail?: string };
+  | { nodeId: NodeId; sessionName: string | null; outcome: "accepted" | "delivered" | "native_written" | "retained" | "already_sent" | "no_session" | "undelivered" | "replaced" | "unconfirmed"; attempts: number; detail?: string };
 
 /** Who gets the prompt (see the header). */
 export function needsPostRestartPrompt(node: RestoreNodeResult): boolean {
   return node.status === "resumed";
 }
 
-export function postRestartDeliveryId(restoreSeq: number, nodeId: string): string {
+export function postRestartDeliveryId(restoreSeq: number, nodeId: NodeId): string {
   return `post-restart-${restoreSeq}-${nodeId}`;
 }
 
@@ -146,7 +147,7 @@ export class PostRestartNotifier {
   };
 
   /** A seat the pump serves: the prompt's row commits here and it is the pump's, so nothing waits. Null: this notifier's own path applies. */
-  private acceptForPump(deliveryId: string, nodeId: string, rigName: string, restoredAtMs: number | null): PostRestartOutcome | null {
+  private acceptForPump(deliveryId: string, nodeId: NodeId, rigName: string, restoredAtMs: number | null): PostRestartOutcome | null {
     const session = this.deps.sessionOf(nodeId);
     const handOff = this.deps.handOff?.() ?? null;
     if (!session || !handOff?.takes(session.name)) return null;
@@ -168,7 +169,7 @@ export class PostRestartNotifier {
     return row !== null && row.deliveryState !== "pending";
   }
 
-  private async deliverOne(restoreSeq: number, nodeId: string, rigName: string, restoredAtMs: number | null, pumpOnly: boolean): Promise<PostRestartOutcome | null> {
+  private async deliverOne(restoreSeq: number, nodeId: NodeId, rigName: string, restoredAtMs: number | null, pumpOnly: boolean): Promise<PostRestartOutcome | null> {
     const deliveryId = postRestartDeliveryId(restoreSeq, nodeId);
     if (this.inFlight.has(deliveryId) || this.settled(deliveryId)) {
       return { nodeId, sessionName: null, outcome: "already_sent", attempts: 0 };

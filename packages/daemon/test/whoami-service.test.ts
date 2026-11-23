@@ -25,6 +25,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -254,7 +255,7 @@ describe("WhoamiService", () => {
       // table instead of shelling out to tmux. These rows seed the verdicts the reconciler would write.
       function verdict(nodeId: string, sessionName: string, over: Partial<SeatIdentityVerdict>): SeatIdentityVerdict {
         return {
-          nodeId, sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
+          nodeId: mintNodeId(nodeId), sessionName, verdict: "pane_missing", evidenceSource: "tmux_session", reason: "session_missing",
           // Far-future observedAt: newer than any session row created by the fixture (never wall clock).
           evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null },
           observedAt: "2099-01-01T00:00:00.000Z", ...over,
@@ -429,7 +430,7 @@ describe("WhoamiService", () => {
 
   it("unknown nodeId returns null", () => {
     seedRig();
-    const result = svc.resolve({ nodeId: "nonexistent" });
+    const result = svc.resolve({ nodeId: mintNodeId("nonexistent") });
     expect(result).toBeNull();
   });
 

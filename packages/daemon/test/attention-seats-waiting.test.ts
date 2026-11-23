@@ -19,6 +19,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { seatsWaitingOnInput } from "../src/domain/seats-waiting-on-input.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 type SeatStateDouble = {
   getSeatActivity: () => null;
@@ -75,7 +76,7 @@ describe("GET /api/attention: seats waiting on input", () => {
 
   function hook(s: { rigId: string; nodeId: string; session: string }, state: "needs_input" | "running" | "idle", reason: string, eventAt = new Date().toISOString(), runtime = "stub"): void {
     const event: RigEvent = {
-      type: "agent.activity", rigId: mintRigId(s.rigId), nodeId: s.nodeId, sessionName: s.session, runtime,
+      type: "agent.activity", rigId: mintRigId(s.rigId), nodeId: mintNodeId(s.nodeId), sessionName: s.session, runtime,
       activity: { state, reason, evidenceSource: "runtime_hook", sampledAt: eventAt, eventAt, evidence: reason, fallback: false, stale: false },
     };
     eventBus.emit(event);
@@ -142,7 +143,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   });
 
   function verdict(s: { nodeId: string; session: string }, kind: "mismatch" | "pane_missing", reason: "process_identity_mismatch" | "session_missing"): void {
-    new SeatIdentityStore(db).upsert({ nodeId: s.nodeId, verdict: kind, evidenceSource: kind === "mismatch" ? "pane_process" : "tmux_session", reason,
+    new SeatIdentityStore(db).upsert({ nodeId: mintNodeId(s.nodeId), verdict: kind, evidenceSource: kind === "mismatch" ? "pane_process" : "tmux_session", reason,
       evidence: { registeredPane: null, observedPid: null, observedCommand: null, matchedLayer: null }, sessionName: s.session, observedAt: new Date(Date.now() + 1000).toISOString() });
   }
 

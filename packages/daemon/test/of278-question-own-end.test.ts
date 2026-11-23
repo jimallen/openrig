@@ -23,6 +23,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatQuestionService, activityBackedPorts, questionKeyOf, settleQuestionsOnActivity, type SeatQuestionState } from "../src/domain/seat-question-policy.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -81,7 +82,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     await relayed(provider("PermissionRequest", input));
     const askedAtMs = clock;
     expect((await poll(requestId, input, askedAtMs)).action).toBe("wait");
-    return { requestId, input, askedAtMs, rowId: SeatQuestionService.rowId(nodeId, requestId) };
+    return { requestId, input, askedAtMs, rowId: SeatQuestionService.rowId(mintNodeId(nodeId), requestId) };
   }
   /** The call ends: its PostToolUse carries the answers in tool_input, as measured. */
   const ends = (input: Questions, callId: string, answers: Record<string, string>, event = "PostToolUse") =>
@@ -140,7 +141,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
       clock += 2_000;
       await ends(COLOUR, "toolu_colour_0001", { "Pick a colour": "Blue" });   // A's end lands only now
       if (bStart === "seen late") await relayed(provider("PreToolUse", SIZE, { tool_use_id: "toolu_size_00001" }));
-      const b = SeatQuestionService.rowId(nodeId, "req-size-00001");
+      const b = SeatQuestionService.rowId(mintNodeId(nodeId), "req-size-00001");
       expect([state(a.rowId), state(b)]).toEqual(["answered_human", "waiting"]);
       clock = bAskedAtMs + 15 * MIN;                         // the rig's wait (the default) has passed with B unanswered
       const reply = await poll("req-size-00001", SIZE, bAskedAtMs);
@@ -167,7 +168,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     expect((await poll("req-size-00001", SIZE, bAskedAtMs)).action).toBe("wait");   // the hold records B
     clock += 2_000;
     await ends(COLOUR, "toolu_colour_0001", { "Pick a colour": "Blue" });   // A's late end, after the hold's record of B
-    const b = SeatQuestionService.rowId(nodeId, "req-size-00001");
+    const b = SeatQuestionService.rowId(mintNodeId(nodeId), "req-size-00001");
     expect([state(a.rowId), state(b)]).toEqual(["answered_human", "waiting"]);
     clock = bAskedAtMs + 15 * MIN;
     const reply = await poll("req-size-00001", SIZE, bAskedAtMs);
@@ -265,7 +266,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     const noPick: Questions = [{ question: "Which one?", header: "Pick", multiSelect: false, options: [{ label: "This", description: "a" }, { label: "That", description: "b" }] }];
     await relayed(provider("PermissionRequest", noPick));
     expect((await poll("req-held-00001", noPick, clock)).action).toBe("none");
-    const held = SeatQuestionService.rowId(nodeId, "req-held-00001");
+    const held = SeatQuestionService.rowId(mintNodeId(nodeId), "req-held-00001");
     expect(state(held)).toBe("held");
     await ends(COLOUR, "toolu_colour_0001", { "Pick a colour": "Blue" });
     expect(state(held)).toBe("held");

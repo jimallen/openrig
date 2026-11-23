@@ -16,6 +16,7 @@ import { unresolvedClaudePermissionModes } from "../domain/native-permission-sel
 import { claudeRigBodyGuardRefusal } from "./claude-rig-body-guard.js";
 import type { ClaudeManagedLaunch } from "../domain/claude-managed-launch.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import type { NodeId } from "../domain/node-id.js";
 
 import type { ClaudeSeatResume, ResumeResult } from "../domain/seat-resume-ports.js";
 export type { ResumeResult };
@@ -39,7 +40,7 @@ interface ClaudeResumeOptions {
   /** workspaces-o9o.123: records Code Mode's one-time answer in the Claude home a code_mode seat's restore reads (the launch
    *  adapter's ensureCodeModeAccepted). Best effort: a failure is logged and the restore goes ahead. */
   /** workspaces-o9o.123: records Code Mode's one-time answer in the seat's own Claude home; returns what it did not do, as warnings. */
-  prepareCodeMode?: (binding: { nodeId?: string; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | void;
+  prepareCodeMode?: (binding: { nodeId?: NodeId; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }) => string[] | void;
 }
 
 export class ClaudeResumeAdapter implements ClaudeSeatResume {
@@ -67,7 +68,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     // the resumed seat on its spec model, not the runtime default; absent → command byte-identical.
     model?: string | null,
     selectedPermissionMode?: string,
-    nodeId?: string,
+    nodeId?: NodeId,
     effort?: string | null,
     nonInterruptive?: boolean,
     kernelAuthority?: boolean,

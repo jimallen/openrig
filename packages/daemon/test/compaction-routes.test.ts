@@ -25,6 +25,7 @@ import { compactionRoutes } from "../src/routes/compaction.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const POLICY: ClaudeCompactionPolicy = {
   enabled: true,
@@ -149,7 +150,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
 
   it("known below-threshold usage permits manual preparation, then /compact follows", async () => {
     const { claudeNodeId } = seed();
-    usageStore.persist(claudeNodeId, knownUsage("dev-impl@my-rig", 42));
+    usageStore.persist(mintNodeId(claudeNodeId), knownUsage("dev-impl@my-rig", 42));
     const { app, sentTexts } = buildApp();
 
     const res = await app.request("/api/compaction/trigger", {
@@ -260,7 +261,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
   });
   it("an explicit skip-map uses the same route/enforcer without a published map", async () => {
     const { claudeNodeId } = seed();
-    usageStore.persist(claudeNodeId, knownUsage("dev-impl@my-rig", 42));
+    usageStore.persist(mintNodeId(claudeNodeId), knownUsage("dev-impl@my-rig", 42));
     const { app, sentTexts } = buildApp({ completeMap: false });
     const res = await app.request("/api/compaction/trigger", {
       method: "POST", headers: { "Content-Type": "application/json" },

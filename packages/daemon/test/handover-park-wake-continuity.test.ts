@@ -18,6 +18,7 @@ import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-impl@seat-rig";
 const OTHER = "dev-qa@seat-rig";
@@ -76,7 +77,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
       limit,
     }),
     getParkWake: (qitemId) => queue.getParkWakeStatus(qitemId),
-  }, { seatNodeId: session === SEAT ? seatNodeId : otherNodeId, sessionName: session });
+  }, { seatNodeId: mintNodeId(session === SEAT ? seatNodeId : otherNodeId), sessionName: session });
 
   it.each([false, true])("the still-owned blocked row keeps its one live timer (repeating=%s)", async (repeating) => {
     const { qitemId, wakeRef } = await park({ repeating });
@@ -172,7 +173,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     expect(jobState(wakeRef)).toBe("active");
     queue.routeToFallback(qitemId, OTHER, "test reroute");
     const firstGeneration = gen(SEAT);
-    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(seatNodeId, SEAT).id, "running");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(mintNodeId(seatNodeId), SEAT).id, "running");
     expect(gen(SEAT)).not.toBe(firstGeneration);
 
     swap();
@@ -188,7 +189,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     if (withSwaps) swap();
     queue.routeToFallback(qitemId, OTHER, "test reroute");
     if (withSwaps) {
-      forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(seatNodeId, SEAT).id, "running");
+      forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(mintNodeId(seatNodeId), SEAT).id, "running");
       swap();
     }
 

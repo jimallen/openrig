@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { readStoredJsonObject } from "./stored-json.js";
 import type { RigId } from "./rig-id.js";
+import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 
 /** Read an existing fresh-launch effect, fenced by the current generation.
  * Older builds could leave a detached predecessor unsuperseded. The owning
@@ -13,10 +14,10 @@ export function readFreshOccupantRelations(db: Database.Database, rigId: RigId):
     FROM occupant_tenures t JOIN nodes n ON n.id = t.node_id
     WHERE n.rig_id = ? AND t.generation_ordinal =
       (SELECT MAX(t2.generation_ordinal) FROM occupant_tenures t2 WHERE t2.node_id = t.node_id)
-  `).all(rigId) as Array<{ nodeId: string; generation: string }>;
+  `).all(rigId) as Array<{ nodeId: NodeId; generation: string }>;
   const current = new Map(generations.map((row) => [row.nodeId, row.generation]));
   const events = db.prepare("SELECT node_id AS nodeId, payload FROM events WHERE rig_id = ? AND type = 'seat.fresh_launched' ORDER BY seq")
-    .all(rigId) as Array<{ nodeId: string | null; payload: string }>;
+    .all(rigId) as Array<{ nodeId: NodeId | null; payload: string }>;
   const relation: Record<string, string | null> = {};
   for (const row of events) {
     // OF-51: a damaged event row cannot say which session it launched, so the seat it names (the row's own node_id
@@ -27,12 +28,13 @@ export function readFreshOccupantRelations(db: Database.Database, rigId: RigId):
       if (row.nodeId && current.has(row.nodeId)) relation[row.nodeId] = null;
       continue;
     }
-    if (typeof event.nodeId !== "string" || !current.has(event.nodeId)
-      || event.newGeneration !== current.get(event.nodeId)) continue;
+    if (typeof event.nodeId !== "string") continue;
+    const eventNodeId = mintNodeId(event.nodeId); // the id a stored event names: the text becomes a NodeId here
+    if (!current.has(eventNodeId) || event.newGeneration !== current.get(eventNodeId)) continue;
     const id = typeof event.sessionId === "string" && event.sessionId ? event.sessionId : null;
-    if (Object.prototype.hasOwnProperty.call(relation, event.nodeId) && relation[event.nodeId] !== id) {
-      relation[event.nodeId] = null; // contradictory current effects remain unavailable
-    } else relation[event.nodeId] = id;
+    if (Object.prototype.hasOwnProperty.call(relation, eventNodeId) && relation[eventNodeId] !== id) {
+      relation[eventNodeId] = null; // contradictory current effects remain unavailable
+    } else relation[eventNodeId] = id;
   }
   return relation;
 }

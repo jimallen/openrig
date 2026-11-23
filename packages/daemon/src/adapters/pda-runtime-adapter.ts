@@ -42,6 +42,7 @@ import {
   type PdaBinding, type PdaRunnerLock, type PdaRunnerState,
 } from "./pda-runner-protocol.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import type { NodeId } from "../domain/node-id.js";
 
 // The alive rule and its window live in the protocol (the runner applies them to its own lock too); re-exported here
 // because the adapter's readers and tests have always imported them from this module.
@@ -85,7 +86,7 @@ export interface PdaRuntimeAdapterDeps {
    *  two launches that both found the agent free cannot both pass. The claim is held while the launch runs; `failed()`
    *  frees it, `launched()` hands it to the seat's recorded token, and `heldWhileRunnerLives(gone)` keeps it after a
    *  failed launch whose runner may still be retrying, until `gone()` says the runner is (OF-112). */
-  reserveBinding?: (binding: PdaBinding, nodeId: string) => { ok: true; reservation: PdaLaunchReservation } | { ok: false; conflicts: string[] };
+  reserveBinding?: (binding: PdaBinding, nodeId: NodeId) => { ok: true; reservation: PdaLaunchReservation } | { ok: false; conflicts: string[] };
   newLaunchId?: () => string;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;

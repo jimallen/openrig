@@ -8,6 +8,7 @@ import {
   type SeatStartSeat, type StartEffects,
 } from "../src/domain/seat-start-consent.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SESSION = "operator-agent@selected";
 /** A value an async port answers with, without an async function that never awaits. */
@@ -36,7 +37,7 @@ function fixture(opts: { runtime?: string | null; rigName?: string; history?: nu
     captureRehydrate: vi.fn(() => {}),
   } satisfies StartEffects;
   const names = vi.fn(() => SESSION);
-  const seat: SeatStartSeat = { nodeId: "n1", logicalId: mintLogicalId("operator.agent"), runtime: opts.runtime === undefined ? "codex" : opts.runtime, rigName: opts.rigName ?? "selected", sessionName: () => names() };
+  const seat: SeatStartSeat = { nodeId: mintNodeId("n1"), logicalId: mintLogicalId("operator.agent"), runtime: opts.runtime === undefined ? "codex" : opts.runtime, rigName: opts.rigName ?? "selected", sessionName: () => names() };
   const probe = vi.fn(() => later(opts.auth ?? { codex: "ok", claudeCode: "ok" }));
   const ports: SeatStartPorts = {
     consent: { read: () => state.current },

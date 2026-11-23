@@ -32,6 +32,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -69,8 +70,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   afterEach(() => db.close());
 
   it("session-registry.currentOccupantGenerationForSession reads the live node's generation", () => {
-    const liveGen = registry.currentOccupantTenure(live.nodeId)?.generationUuid;
-    const oldGen = registry.currentOccupantTenure(archived.nodeId)?.generationUuid;
+    const liveGen = registry.currentOccupantTenure(mintNodeId(live.nodeId))?.generationUuid;
+    const oldGen = registry.currentOccupantTenure(mintNodeId(archived.nodeId))?.generationUuid;
     expect(liveGen).toBeTruthy();
     expect(oldGen).toBeTruthy();
     expect(liveGen).not.toBe(oldGen);
@@ -187,8 +188,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
   it("queue terminal-transport check follows the live seat's binding, not an archived tmux binding", () => {
     // Live seat attaches externally (no tmux); the archived predecessor had a tmux binding.
-    registry.updateBinding(archived.nodeId, { tmuxSession: NAME });
-    registry.updateBinding(live.nodeId, { attachmentType: "external_cli", externalSessionName: "ext" });
+    registry.updateBinding(mintNodeId(archived.nodeId), { tmuxSession: NAME });
+    registry.updateBinding(mintNodeId(live.nodeId), { attachmentType: "external_cli", externalSessionName: "ext" });
     const repo = Object.create(QueueRepositoryClass.prototype) as unknown as { db: Database.Database; hasTerminalTransport(d: string): boolean };
     repo.db = db;
     expect(repo.hasTerminalTransport(NAME)).toBe(false);

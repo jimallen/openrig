@@ -8,6 +8,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import type { NodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-worker@norow";
 const GEN = "33333333-3333-4333-8333-333333333333";
@@ -30,7 +31,7 @@ function fixture() {
 describe("workspaces-dgrz: a resume-id write that changes no row reports false", () => {
   for (const { runtime, type, token, claude } of RUNTIMES) {
     describe(runtime, () => {
-      const input = (sessionId: string, nodeId: string, generation: string | null) =>
+      const input = (sessionId: string, nodeId: NodeId, generation: string | null) =>
         ({ sessionId, nodeId, runtime, type, token, generation, ...(claude ? { claude } : {}) });
 
       it("a session id that names no row, with no generation: false, and no row appears", () => {

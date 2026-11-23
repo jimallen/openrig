@@ -18,6 +18,7 @@ import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthRecord } f
 import { RSI_ARCHIVED_RIG_LIVE_SESSION } from "../src/domain/rsi/detector-ids.js";
 import { TelemetryHealthSource } from "../src/domain/rsi/telemetry-source.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // The clock is injected far from wall clock (2026): a wall-clock reversion would put every
 // fixture session in the future of "now" and break the window.
@@ -256,7 +257,7 @@ describe("category and severity keep RSI findings out of the Attention view", ()
     const control: HealthObservationSource = { read: () => [{
       kind: "context-pressure", scope: { type: "seat", rigId: mintRigId("r"), seatId: "s" }, episodeKey: "control", episodeStartedAt: at, lastObservedAt: at,
       sourceName: "fixture", continuity: null,
-      source: boundHealthEvidence([{ type: "context-usage", sourceOrder: 0, observedAt: at, nodeId: "s", sessionId: "s", usedPercentage: 99, available: true, fresh: true }],
+      source: boundHealthEvidence([{ type: "context-usage", sourceOrder: 0, observedAt: at, nodeId: mintNodeId("s"), sessionId: "s", usedPercentage: 99, available: true, fresh: true }],
         { source: "context-usage", startedAt: at, endedAt: at, limit: 1, retentionSeconds: 600 },
         deriveHealthSourceFreshness({ evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, available: true })),
     }] };

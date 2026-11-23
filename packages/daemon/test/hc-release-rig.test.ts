@@ -21,6 +21,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane, type TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -95,7 +96,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     expect(out).toMatchObject({ ok: true, status: "ok", deleted: false });
     expect(out.ok && out.released.map((r) => r.sessionName)).toEqual([SESSION]);
     expect(latestSession(nodeId)).toEqual({ origin: "claimed", status: "detached" });
-    expect(registry.getBindingForNode(nodeId)).toBeNull();
+    expect(registry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
     expect(host.options).toEqual(RIGGED.map((key) => ({ session: SESSION, key, value: "" })));
     expect(host.kills).toEqual([]);
   });

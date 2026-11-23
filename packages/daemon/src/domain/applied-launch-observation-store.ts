@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { AppliedLaunchAxis, AppliedLaunchObservation, AppliedLaunchState } from "./permission-drift.js";
+import type { NodeId } from "./node-id.js";
 
 export interface StoredAppliedLaunchObservation extends AppliedLaunchObservation {
   generationUuid: string;
@@ -81,7 +82,7 @@ export class AppliedLaunchObservationStore {
     }
   }
 
-  readCurrent(nodeId: string): StoredAppliedLaunchObservation | null {
+  readCurrent(nodeId: NodeId): StoredAppliedLaunchObservation | null {
     try {
       const row = this.db.prepare(`
         SELECT o.*

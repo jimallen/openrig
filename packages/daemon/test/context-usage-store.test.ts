@@ -9,6 +9,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { ContextUsageStore, FRESHNESS_THRESHOLD_MS } from "../src/domain/context-usage-store.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 
 describe("ContextUsageStore", () => {
@@ -183,7 +184,7 @@ describe("ContextUsageStore", () => {
 
   // T6: getForNode on nonexistent node -> unknown
   it("getForNode on nonexistent node returns unknown", () => {
-    const result = store.getForNode("nonexistent", "some-session");
+    const result = store.getForNode(mintNodeId("nonexistent"), "some-session");
     expect(result.availability).toBe("unknown");
     expect(result.reason).toBe("no_data");
   });
@@ -368,7 +369,7 @@ describe("ContextUsageStore", () => {
     // A reading carrying the frozen 88% from the RETIRED generation, name reused (so it survives
     // session_mismatch). sampledAt lets each test place it relative to the successor's boot.
     function persistFrozen(nodeId: string, sampledAtIso: string) {
-      genStore.persist(nodeId, genStore.normalizeSample({
+      genStore.persist(mintNodeId(nodeId), genStore.normalizeSample({
         ...VALID_SIDECAR,
         session_name: "dev-impl@test-rig",
         sampled_at: sampledAtIso,

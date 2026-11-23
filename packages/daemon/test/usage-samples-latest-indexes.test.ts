@@ -5,6 +5,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { usageSamplesLatestIndexesSchema } from "../src/db/migrations/094_usage_samples_latest_indexes.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const BEFORE = ALL_MIGRATIONS.filter(m => m.name < usageSamplesLatestIndexesSchema.name);
 const THROUGH = ALL_MIGRATIONS.filter(m => m.name <= usageSamplesLatestIndexesSchema.name);
@@ -18,7 +19,7 @@ function database(indexed = false) {
 }
 const at = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
 const context = (value: number) => ({
-  nodeId: "node", seatSession: "worker@test", source: "fixture", sampledAt: at(value),
+  nodeId: mintNodeId("node"), seatSession: "worker@test", source: "fixture", sampledAt: at(value),
   totalInputTokens: value, totalOutputTokens: 0, usedPercentage: value,
 });
 const windowSample = (value: number) => ({

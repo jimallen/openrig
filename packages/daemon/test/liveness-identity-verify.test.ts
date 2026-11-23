@@ -17,6 +17,7 @@ import type { SeatIdentityVerdict, SeatIdentityVerdictKind } from "../src/domain
 import { identityVerdictDownranksRunning } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function seedRunningSeat(db: Database.Database): void {
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1','test-rig')").run();
@@ -27,7 +28,7 @@ function seedRunningSeat(db: Database.Database): void {
 
 function verdict(kind: SeatIdentityVerdictKind, reason: SeatIdentityVerdict["reason"] = null): SeatIdentityVerdict {
   return {
-    nodeId: "n1",
+    nodeId: mintNodeId("n1"),
     verdict: kind,
     evidenceSource: kind === "verified" ? "pane_process" : (reason === "session_missing" ? "tmux_session" : "pane_process"),
     reason,
@@ -38,7 +39,7 @@ function verdict(kind: SeatIdentityVerdictKind, reason: SeatIdentityVerdict["rea
 }
 
 describe("deriveNodeLifecycleState identity gate (unit)", () => {
-  const base = { restoreOutcome: "n-a" as const, nodeId: "n1", usableSnapshot: null };
+  const base = { restoreOutcome: "n-a" as const, nodeId: mintNodeId("n1"), usableSnapshot: null };
 
   it("running + verified → running", () => {
     expect(deriveNodeLifecycleState({ ...base, sessionStatus: "running", identityVerdict: "verified" })).toBe("running");
@@ -285,7 +286,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       const graph = projectRigToGraph({
         rig: { id: "rig-1", name: "test-rig" } as never,
         nodes: [{ id: "n1", rigId: "rig-1", logicalId: "dev.impl", runtime: "claude-code" } as never],
-        sessions: [{ id: "sess2", nodeId: "n1", sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
+        sessions: [{ id: "sess2", nodeId: mintNodeId("n1"), sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
         pods: [], edges: [],
       }, overlay);
       expect(graph.nodes[0]!.data.startupStatus).toBe("ready");
@@ -346,7 +347,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
   // binding is load-bearing.
   function staleVerdict(kind: SeatIdentityVerdictKind, reason: SeatIdentityVerdict["reason"] = null): SeatIdentityVerdict {
     return {
-      nodeId: "n1",
+      nodeId: mintNodeId("n1"),
       verdict: kind,
       evidenceSource: "pane_process",
       reason,
@@ -430,7 +431,7 @@ describe("graph projection consumes the identity verdict (no false-green)", () =
       rig: { id: "rig-1", name: "test-rig" } as never,
       nodes: [{ id: "n1", rigId: "rig-1", logicalId: "dev.impl", runtime: "claude-code" } as never],
       edges: [],
-      sessions: [{ id: "sess1", nodeId: "n1", sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
+      sessions: [{ id: "sess1", nodeId: mintNodeId("n1"), sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
       pods: [],
     }, overlay).nodes.find((n) => n.id === "n1");
   }

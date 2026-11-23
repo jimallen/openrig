@@ -44,6 +44,7 @@ import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -312,9 +313,9 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
 
   const result = (snapshotId: string, status: "failed" | "attention_required" | "resumed") => ({
     snapshotId, preRestoreSnapshotId: null, rigResult: "partially_restored" as const, warnings: [] as string[],
-    nodes: [{ nodeId: "n1", logicalId: mintLogicalId("lead"), status: "resumed" as const }, { nodeId: "n2", logicalId: mintLogicalId("worker"), status }],
+    nodes: [{ nodeId: mintNodeId("n1"), logicalId: mintLogicalId("lead"), status: "resumed" as const }, { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("worker"), status }],
   });
-  const roster = [{ nodeId: "n1", logicalId: mintLogicalId("lead") }, { nodeId: "n2", logicalId: mintLogicalId("worker") }];
+  const roster = [{ nodeId: mintNodeId("n1"), logicalId: mintLogicalId("lead") }, { nodeId: mintNodeId("n2"), logicalId: mintLogicalId("worker") }];
   function attempt(snapshotId: string): number {
     const started = events.emit({ type: "restore.started", rigId: mintRigId("rig-1"), snapshotId, intendedRoster: roster });
     events.emit({ type: "restore.completed", rigId: mintRigId("rig-1"), snapshotId, result: result(snapshotId, "attention_required") });
@@ -322,7 +323,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
   }
   function reconcile(attemptId: number): number {
     return events.emit({
-      type: "restore.outcome_reconciled", rigId: mintRigId("rig-1"), nodeId: "n2", attemptId,
+      type: "restore.outcome_reconciled", rigId: mintRigId("rig-1"), nodeId: mintNodeId("n2"), attemptId,
       from: "attention_required", to: "operator_recovered",
       evidence: { tmux: true, fgProcess: "codex", resumeTokenUsed: true, paneState: "usable" },
     }).seq;

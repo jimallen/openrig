@@ -11,6 +11,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { seatLifecycleService } from "../src/routes/seat.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // No provider, tmux or startup. Config-selection cases execute only a private
 // fake Claude through the generated shell command; other child calls are mocked.
@@ -66,7 +67,7 @@ function fixture() {
     sendText: vi.fn(async (_target: string, command: string) => { calls.push(command); return { ok: true as const }; }),
     sendKeys: vi.fn(async () => ({ ok: true as const })), getPaneCommand: async () => "claude", capturePaneContent: async () => "Claude Code\n>" } as unknown as TmuxAdapter;
   const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fresh-id" });
-  const binding: NodeBinding = { id: "binding", nodeId: "node", cwd, attachmentType: "tmux", tmuxSession: "seat", tmuxPane: "%1",
+  const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: "seat", tmuxPane: "%1",
     tmuxWindow: null, updatedAt: "", permissionMode: "auto", model: "model's choice" };
   const eventBus = { db, persistWithinTransaction: (event: unknown) => { db.prepare("INSERT INTO events VALUES (?)").run(JSON.stringify(event)); return event; }, notifySubscribers: vi.fn() };
   const deps: Record<string,unknown> = { rigRepo: { db }, sessionRegistry: { db }, eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
@@ -104,7 +105,7 @@ describe("S03 production managed capability selection", () => {
     writeFileSync(f.executable, `#!${process.execPath}\nif (process.argv.includes('--help')) console.log(${JSON.stringify(help)}); else console.log(JSON.stringify(Object.fromEntries(['USER','LOGNAME','UNRELATED_VALUE'].filter(k => process.env[k] !== undefined).map(k => [k,process.env[k]]))));\n`);
     const native = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     vi.mocked(execFile).mockImplementation(native.execFile);
-    const prepared = await f.managed.prepare({ nodeId: "node", session: "seat", pane: "%1" }, "auto");
+    const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat", pane: "%1" }, "auto");
     const child = native.execFileSync("/bin/sh", ["-c", prepared.command(["--permission-mode", "auto"])], {
       encoding: "utf8", timeout: 3000,
       env: { ...sessionEnv, UNRELATED_VALUE: "not-forwarded" },
@@ -134,7 +135,7 @@ if (process.argv.includes('--help')) {
 `);
     const native = await vi.importActual<typeof import("node:child_process")>("node:child_process");
     vi.mocked(execFile).mockImplementation(native.execFile);
-    const prepared = await f.managed.prepare({ nodeId: "node", session: "seat", pane: "%1" }, "auto");
+    const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat", pane: "%1" }, "auto");
     const configDir = path.resolve(f.cwd, selected ?? path.join(f.env.HOME!, ".claude"));
     expect(prepared.configDir).toBe(configDir);
     const args = ["--permission-mode", "auto", "--name", "seat's literal name"];
@@ -176,7 +177,7 @@ if (process.argv.includes('--help')) {
   });
   it("forwards only terminal and locale variables into the isolated Claude environment", async () => {
     const f = fixture();
-    const prepared = await f.managed.prepare({ nodeId: "node", session: "seat", pane: "%1" }, "auto");
+    const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat", pane: "%1" }, "auto");
     const command = prepared.command([]);
     for (const key of ["TERM", "COLORTERM", "LANG", "LC_ALL", "LC_CTYPE", "LC_MESSAGES",
       "LC_COLLATE", "LC_NUMERIC", "LC_TIME", "LC_MONETARY"]) {
@@ -186,7 +187,7 @@ if (process.argv.includes('--help')) {
   });
   it("detects unset config becoming explicit even when the storage directory stays the same", async () => {
     const f = fixture(); delete f.env.CLAUDE_CONFIG_DIR;
-    const prepared = await f.managed.prepare({ nodeId: "node", session: "seat" }, "auto");
+    const prepared = await f.managed.prepare({ nodeId: mintNodeId("node"), session: "seat" }, "auto");
     f.env.CLAUDE_CONFIG_DIR = path.join(f.env.HOME!, ".claude");
     expect(() => prepared.command([])).toThrow(/context changed/);
   });
@@ -245,7 +246,7 @@ describe("S03 bound launch across existing paths", () => {
     const resume = new ClaudeResumeAdapter(f.tmux, { claudeManagedLaunch: f.managed });
     vi.spyOn(resume as any, "verifyResume").mockResolvedValue({ ok: true });
     const token = "history's id; literal";
-    const result = kind === "legacy" ? await resume.resume("seat", "claude_id", token, f.cwd, "floor", f.binding.model, "auto", "node")
+    const result = kind === "legacy" ? await resume.resume("seat", "claude_id", token, f.cwd, "floor", f.binding.model, "auto", mintNodeId("node"))
       : await f.adapter.launchHarness(f.binding, { name: "seat; literal", ...(kind === "resume" ? { resumeToken: token } : {}),
         ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } } : {}) });
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true, appliedLaunch: { reason: "emitted_launch_arguments" } });
@@ -268,7 +269,7 @@ describe("S03 bound launch across existing paths", () => {
     vi.spyOn(resume as any, "verifyResume").mockResolvedValue({ ok: true });
     const token = "history-id";
     const result = kind === "legacy"
-      ? await resume.resume("seat", "claude_id", token, f.cwd, "floor", f.binding.model, "auto", "node", undefined, undefined, undefined, undefined, remoteControl)
+      ? await resume.resume("seat", "claude_id", token, f.cwd, "floor", f.binding.model, "auto", mintNodeId("node"), undefined, undefined, undefined, undefined, remoteControl)
       : await f.adapter.launchHarness({ ...f.binding, ...(remoteControl === undefined ? {} : { remoteControl }) }, { name: "seat; literal",
         ...(kind === "resume" ? { resumeToken: token } : {}),
         ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } } : {}) });

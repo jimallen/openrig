@@ -18,6 +18,7 @@ import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** pda L2a (design T29b): what a stop-for-decision tells the operator to do about a seat whose runtime has no fresh
  *  start, instead of a `--fresh` command that would then be refused. Its resume token is its binding (no secret), so
@@ -42,7 +43,7 @@ export type SeatPreLaunchDecision =
 export interface SeatPreLaunchInput {
   data: SnapshotData;
   /** The SNAPSHOT's id for the seat (it keys the snapshot's own sessions and startup context). */
-  snapshotNodeId: string;
+  snapshotNodeId: NodeId;
   logicalId: LogicalId;
   /** The live node found by logical id, or null when the seat was removed. */
   live: { runtime: string | null } | null;
@@ -138,7 +139,7 @@ export function decideSeatLaunchOutcome(input: SeatPreLaunchInput): SeatLaunchOu
 }
 
 /** The seat's continuity row, read where restore reads it. */
-export function readContinuityRow(db: Database.Database, podId: string, nodeId: string): { status: string } | undefined {
+export function readContinuityRow(db: Database.Database, podId: string, nodeId: NodeId): { status: string } | undefined {
   return db.prepare("SELECT status FROM continuity_state WHERE pod_id = ? AND node_id = ?").get(podId, nodeId) as { status: string } | undefined;
 }
 
@@ -158,9 +159,9 @@ export interface SeatGateInputs {
  * this, so what they validate is what restore will do.
  */
 export function liveSeatGateInputs(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> } | null } },
+  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> } | null } },
   input: { rigId: RigId; fallbackRigName: string },
-): (node: { id: string; logicalId: LogicalId }) => SeatGateInputs {
+): (node: { id: NodeId; logicalId: LogicalId }) => SeatGateInputs {
   return (node) => {
     const rig = deps.rigRepo.getRig(input.rigId);
     const live = rig?.nodes.find((candidate) => candidate.logicalId === node.logicalId) ?? null;
@@ -179,7 +180,7 @@ export function liveSeatGateInputs(
  * rig and the continuity table exactly where restore does.
  */
 export function predictSeatStops(
-  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
+  deps: { db: Database.Database; rigRepo: { getRig(rigId: RigId): { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null }> } | null } },
   input: { rigId: RigId; data: SnapshotData; freshLogicalIds?: readonly LogicalId[]; startupFrom?: StartupFrom },
 ): Map<LogicalId, SeatStop> {
   const stops = new Map<LogicalId, SeatStop>();

@@ -19,6 +19,7 @@ import {
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
@@ -321,13 +322,13 @@ describe("S01/S02 P2 capture observer", () => {
       let release!: () => void;
       const t = terminal();
       t.adapter.probeSession = () => new Promise<SessionProbe>((r) => { release = () => r({ state: "present" }); });
-      const binding = { nodeId: "original", occupant: "original-occupant", pane: "%7" };
+      const binding = { nodeId: mintNodeId("original"), occupant: "original-occupant", pane: "%7" };
       const pending = probeSessionActivity({ sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: t.adapter, captureObserver: o, binding });
-      binding.nodeId = "successor"; binding.occupant = "successor-occupant"; binding.pane = "%99";
+      binding.nodeId = mintNodeId("successor"); binding.occupant = "successor-occupant"; binding.pane = "%99";
       release();
       await pending;
       const [obs] = await drainAll(o);
-      expect(obs!.binding).toEqual({ sessionName: "s@r", nodeId: "original", occupant: "original-occupant", pane: "%7" });
+      expect(obs!.binding).toEqual({ sessionName: "s@r", nodeId: mintNodeId("original"), occupant: "original-occupant", pane: "%7" });
     });
     it("records captured, null and thrown captures with the classification verdict", async () => {
       const o = new CaptureObserver();

@@ -3,6 +3,7 @@ import type { NodeBinding } from "./runtime-adapter.js";
 import { permissionBindingOverride, type NativePermissionSelection } from "./native-permission-selection.js";
 import { builtinLaunchPosture } from "./permission-policy/policy-ref.js";
 import { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export interface StoredNativePermissionSelection extends NativePermissionSelection {
   actor: string;
@@ -26,7 +27,7 @@ export class NativePermissionStore {
 
   /** Kernel is the persisted class-of-one rig, never a pane-name or cwd heuristic.
    * Authored policies and named Codex profiles keep their existing meaning. */
-  private launchDefault(nodeId: string, runtime: string): "kernel" | "team" | undefined {
+  private launchDefault(nodeId: NodeId, runtime: string): "kernel" | "team" | undefined {
     if (runtime !== "claude-code" && runtime !== "codex") return undefined;
     try {
       const row = this.db.prepare(`SELECT r.name, n.permission_policy AS member_policy,
@@ -45,7 +46,7 @@ export class NativePermissionStore {
   }
 
   /** One decision shared by fresh/continue, legacy restore and same-seat handover. */
-  launchOverride(nodeId: string, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault"> {
+  launchOverride(nodeId: NodeId, runtime: string): Pick<NodeBinding, "launchPosture" | "permissionMode" | "kernelAuthority" | "teamPermissionDefault"> {
     const selection = this.read(nodeId);
     if (selection && selection.runtime !== runtime) {
       throw new Error("Seat runtime changed since permission selection; explicitly select again or inherit.");
@@ -57,7 +58,7 @@ export class NativePermissionStore {
     return { kernelAuthority: false, teamPermissionDefault: launchDefault === "team", ...permissionBindingOverride(selection) };
   }
 
-  read(nodeId: string): StoredNativePermissionSelection | null {
+  read(nodeId: NodeId): StoredNativePermissionSelection | null {
     const row = this.db.prepare("SELECT * FROM node_permission_selections WHERE node_id = ?").get(nodeId) as {
       runtime: string; mode: string; actor: string; reason: string; updated_at: string;
     } | undefined;
@@ -69,7 +70,7 @@ export class NativePermissionStore {
     return { runtime: row.runtime, mode: row.mode, actor: row.actor, reason: row.reason, updatedAt: row.updated_at };
   }
 
-  write(nodeId: string, selection: NativePermissionSelection | null, actor: string, reason: string): void {
+  write(nodeId: NodeId, selection: NativePermissionSelection | null, actor: string, reason: string): void {
     if (!selection) {
       this.db.prepare("DELETE FROM node_permission_selections WHERE node_id = ?").run(nodeId);
       return;
@@ -81,7 +82,7 @@ export class NativePermissionStore {
       .run(nodeId, selection.runtime, selection.mode, actor, reason);
   }
 
-  resolve(nodeId: string, runtime: string): ResolvedSeatPermission {
+  resolve(nodeId: NodeId, runtime: string): ResolvedSeatPermission {
     // Level 1: Explicit per-seat selection (records actor + reason, overrides member and rig)
     const explicit = this.read(nodeId);
     if (explicit) {

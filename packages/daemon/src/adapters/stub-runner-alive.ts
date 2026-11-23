@@ -9,6 +9,7 @@ import type { RunnerLiveness } from "../domain/activity-taxonomy.js";
 import {
   parseStubRunnerAlive, STUB_RUNNER_ALIVE_WINDOW_MS, stubSeatAlivePath, type StubRunnerAlive,
 } from "./stub-runner-protocol.js";
+import type { NodeId } from "../domain/node-id.js";
 
 export const STUB_RUNNER_ALIVE_SOURCE_ID = "stub:runner-alive";
 
@@ -30,9 +31,9 @@ export function readStubRunnerLiveness(alive: StubRunnerAlive | null): RunnerLiv
  *  whether it is consulted (only the stub's hook rung is bounded by it), so this reads stub alive records only. */
 export function createStubRunnerLivenessReader(deps: {
   /** The seat's managed folder (nodes.cwd), or null when none is recorded. */
-  cwdOf: (seatNodeId: string) => string | null;
+  cwdOf: (seatNodeId: NodeId) => string | null;
   readFile: (path: string) => string;
-}): (sessionName: string, seatNodeId: string) => RunnerLiveness | null {
+}): (sessionName: string, seatNodeId: NodeId) => RunnerLiveness | null {
   return (sessionName, seatNodeId) => {
     const cwd = deps.cwdOf(seatNodeId);
     if (!cwd) return null;

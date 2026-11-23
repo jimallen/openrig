@@ -3,6 +3,7 @@ import { ulid } from "ulid";
 import type { Checkpoint } from "./types.js";
 import { readStoredJsonStrings } from "./stored-json.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 interface CreateCheckpointData {
   summary: string;
@@ -23,7 +24,7 @@ export class CheckpointStore {
     this.db = db;
   }
 
-  createCheckpoint(nodeId: string, data: CreateCheckpointData): Checkpoint {
+  createCheckpoint(nodeId: NodeId, data: CreateCheckpointData): Checkpoint {
     const id = ulid();
     this.db
       .prepare(
@@ -49,7 +50,7 @@ export class CheckpointStore {
     );
   }
 
-  getLatestCheckpoint(nodeId: string): Checkpoint | null {
+  getLatestCheckpoint(nodeId: NodeId): Checkpoint | null {
     const row = this.db
       .prepare(
         "SELECT * FROM checkpoints WHERE node_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1"
@@ -58,7 +59,7 @@ export class CheckpointStore {
     return row ? this.rowToCheckpoint(row) : null;
   }
 
-  getCheckpointsForNode(nodeId: string): Checkpoint[] {
+  getCheckpointsForNode(nodeId: NodeId): Checkpoint[] {
     const rows = this.db
       .prepare(
         "SELECT * FROM checkpoints WHERE node_id = ? ORDER BY created_at ASC, rowid ASC"
@@ -71,7 +72,7 @@ export class CheckpointStore {
     // Get all nodes for this rig
     const nodes = this.db
       .prepare("SELECT id FROM nodes WHERE rig_id = ?")
-      .all(rigId) as { id: string }[];
+      .all(rigId) as { id: NodeId }[];
 
     const result: Record<string, Checkpoint | null> = {};
 
@@ -103,7 +104,7 @@ export class CheckpointStore {
 
 interface CheckpointRow {
   id: string;
-  node_id: string;
+  node_id: NodeId;
   summary: string;
   current_task: string | null;
   next_step: string | null;

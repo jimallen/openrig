@@ -1,6 +1,7 @@
 import { decodeTime } from "ulid";
 import type { SeatIdentityVerdict } from "./types.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
+import type { NodeId } from "./node-id.js";
 
 export type PaneBindingObservation =
   | { ok: true; pane: string }
@@ -41,7 +42,7 @@ export async function observeSolePane(
 
 /** Durable named state for a launch/adopt/refresh ingress that cannot resolve a sole pane. */
 export function paneObservationVerdict(input: {
-  nodeId: string;
+  nodeId: NodeId;
   sessionId: string;
   sessionName: string;
   observation: Exclude<PaneBindingObservation, { ok: true }>;

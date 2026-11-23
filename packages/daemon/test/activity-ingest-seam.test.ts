@@ -7,6 +7,7 @@ import { SeatActivityService, HOOK_AUTHORITY_WINDOW_MS } from "../src/domain/sea
 import type { AgentActivity } from "../src/domain/types.js";
 import type { AdapterRungInventory } from "../src/domain/activity-taxonomy.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OPR.0.5.5.19 A4 — ingest unification: hook events reach the ONE oracle through the
 // adapter seam; AgentActivityStore is reduced to the raw-event recorder. The store's
@@ -16,7 +17,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 // output is canned here (the retirement HTTP tests exercise the real recorder).
 
 const TOKEN = "test-token";
-const SEAT = "node-ing-1";
+const SEAT = mintNodeId("node-ing-1");
 const SESSION = "dev50-qa@v-openrig-build";
 
 const CLAUDE_INVENTORY: AdapterRungInventory = {

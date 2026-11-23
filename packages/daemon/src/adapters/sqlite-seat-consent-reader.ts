@@ -3,10 +3,11 @@
 import type Database from "better-sqlite3";
 import type { Node } from "../domain/types.js";
 import { consentRevision, type ConsentState, type ConsentStateReader } from "../domain/seat-start-consent.js";
+import type { NodeId } from "../domain/node-id.js";
 
 export function sqliteConsentStateReader(db: Database.Database): ConsentStateReader {
   return {
-    read(nodeId: string): ConsentState {
+    read(nodeId: NodeId): ConsentState {
       const node = db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId);
       const history = db.prepare("SELECT id, status, resume_type, resume_token FROM sessions WHERE node_id = ? ORDER BY id").all(nodeId);
       const context = db.prepare("SELECT runtime, projection_entries_json, resolved_files_json, startup_actions_json FROM node_startup_context WHERE node_id = ?").get(nodeId);

@@ -8,6 +8,7 @@ import { SeatLaunchEnvironment, publicSeatEnvironment } from "../src/domain/seat
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -37,7 +38,7 @@ it.each(["transport", "missing-node", "missing-session", "different-node"])("A: 
   if (kind === "transport") f.tmux.getSessionEnv.mockRejectedValue(Error("unavailable"));
   if (kind === "missing-node") delete f.identity.OPENRIG_NODE_ID;
   if (kind === "missing-session") delete f.identity.OPENRIG_SESSION_NAME;
-  const command = await f.launch.command("seat@rig", "claude --resume 'old'", { nodeId: kind === "different-node" ? "other" : "node" });
+  const command = await f.launch.command("seat@rig", "claude --resume 'old'", { nodeId: mintNodeId(kind === "different-node" ? "other" : "node") });
   expect(command).toBe("claude --resume 'old'"); expect(f.warn).toHaveBeenCalledTimes(1);
 });
 it("A: Codex metadata failure preserves its previous literal launch PATH", async () => {
@@ -175,7 +176,7 @@ it.each([
   if (kind === "transport") f.tmux.getSessionEnv.mockRejectedValue(Error("synthetic-transport-secret"));
   if (kind === "missing-node") delete f.identity.OPENRIG_NODE_ID;
   if (kind === "nushell") f.tmux.getPaneCommand.mockResolvedValue("nu");
-  expect(await f.launch.command("seat@rig", "claude", { nodeId: kind === "different-node" ? "other" : "node" })).toBe("claude");
+  expect(await f.launch.command("seat@rig", "claude", { nodeId: mintNodeId(kind === "different-node" ? "other" : "node") })).toBe("claude");
   expect(f.warn).toHaveBeenCalledTimes(1);
   expect(String(f.warn.mock.calls[0]![0])).toBe(`[seat launch] Environment correction unavailable for seat@rig (${reason}); using the previous launch command.`);
   expect(JSON.stringify(f.warn.mock.calls)).not.toContain("synthetic-transport-secret");

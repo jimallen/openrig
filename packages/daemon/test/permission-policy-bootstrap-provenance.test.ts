@@ -9,6 +9,7 @@ import type {
 } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const AGENT_YAML = `name: impl
 version: "1.0.0"
@@ -104,7 +105,7 @@ describe("R2 bootstrap provenance fault probe", () => {
       expect(survivors, "the failed member must not survive as a half-created node").toHaveLength(1);
       // the surviving sibling carries its member provenance (locked/floor), never the rig widening
       const survivor = db.prepare("SELECT id, rig_id FROM nodes WHERE logical_id = ?").get(survivors[0]!) as { id: string; rig_id: string };
-      expect(setup.rigRepo.getNodePolicyProvenance(survivor.id)).toMatchObject({ origin: "builtin", launchPosture: "floor" });
+      expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(survivor.id))).toMatchObject({ origin: "builtin", launchPosture: "floor" });
     } finally {
       db.close();
     }
@@ -137,7 +138,7 @@ describe("R2 bootstrap provenance fault probe", () => {
       expect(bindings).toHaveLength(1);
       expect(bindings[0]!.launchPosture, "member override (locked) controls the live launch").toBe("floor");
       const node = db.prepare("SELECT id, rig_id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string; rig_id: string };
-      expect(setup.rigRepo.getNodePolicyProvenance(node.id)).toMatchObject({ origin: "builtin", launchPosture: "floor" });
+      expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(node.id))).toMatchObject({ origin: "builtin", launchPosture: "floor" });
       expect(setup.rigRepo.getRigPolicyProvenance(mintRigId(node.rig_id))).toMatchObject({ origin: "builtin", launchPosture: "full_bypass" });
     } finally {
       db.close();
@@ -182,7 +183,7 @@ describe("R2 bootstrap provenance fault probe", () => {
       expect(bindings, "a rejected bootstrap must not launch at an unpersisted posture").toHaveLength(0);
       // no invented provenance, and no half-committed node that restore could misread:
       const node = db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string } | undefined;
-      if (node) expect(setup.rigRepo.getNodePolicyProvenance(node.id)).toBeNull();
+      if (node) expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(node.id))).toBeNull();
     } finally {
       db.close();
     }

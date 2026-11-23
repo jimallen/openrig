@@ -25,12 +25,13 @@ import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexRes
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 import { isVendor, type NativeRuntime, nativeRuntimeOf } from "./runtime.js";
 
 // -- Row types for SQL results --
 
 interface InventoryRow {
-  node_id: string;
+  node_id: NodeId;
   rig_id: RigId;
   rig_name: string;
   logical_id: LogicalId;
@@ -75,14 +76,14 @@ interface InventoryRow {
 interface EventRow {
   seq: number;
   rig_id: RigId;
-  node_id: string;
+  node_id: NodeId;
   type: string;
   payload: string;
   created_at: string;
 }
 
 interface StartupContextRow {
-  node_id: string;
+  node_id: NodeId;
   projection_entries_json: string;
   resolved_files_json: string;
   startup_actions_json: string;
@@ -91,7 +92,7 @@ interface StartupContextRow {
 
 interface BindingRow {
   id: string;
-  node_id: string;
+  node_id: NodeId;
   attachment_type: string | null;
   tmux_session: string | null;
   tmux_window: string | null;
@@ -109,7 +110,7 @@ function sessionsHaveCodeMode(db: Database.Database): boolean {
 }
 
 /** The Code Mode of the seat's latest conversation (the same row the inventory list joins), false when none is recorded. */
-function latestSessionCodeMode(db: Database.Database, nodeId: string): boolean {
+function latestSessionCodeMode(db: Database.Database, nodeId: NodeId): boolean {
   if (!sessionsHaveCodeMode(db)) return false;
   const row = db.prepare("SELECT code_mode AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(nodeId) as { v: number | null } | undefined;
   return row?.v === 1;
@@ -120,7 +121,7 @@ function sessionsHaveClaudeConfigDir(db: Database.Database): boolean {
 }
 
 /** workspaces-8ul: the Claude config home of the seat's latest conversation (the same row the inventory list joins), null when none. */
-function latestSessionClaudeConfigDir(db: Database.Database, nodeId: string): string | null {
+function latestSessionClaudeConfigDir(db: Database.Database, nodeId: NodeId): string | null {
   if (!sessionsHaveClaudeConfigDir(db)) return null;
   const row = db.prepare("SELECT claude_config_dir AS v FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1").get(nodeId) as { v: string | null } | undefined;
   return row?.v ?? null;
@@ -228,7 +229,7 @@ export function deriveNodeLifecycleState(input: {
   /** Startup attention is live seat state, independent of restore history. */
   startupStatus?: string | null;
   restoreOutcome: NodeRestoreOutcome;
-  nodeId: string;
+  nodeId: NodeId;
   usableSnapshot: Snapshot | null;
   /** OPR.0.4.3.19 — the persisted liveness identity verdict for this node.
    *  A `mismatch`/`pane_missing` verdict down-ranks a `running` session to
@@ -326,7 +327,7 @@ interface RestoreProjection {
   resumedRuntime?: NativeRuntime;
 }
 
-function restoreKey(rigId: RigId, nodeId: string): string {
+function restoreKey(rigId: RigId, nodeId: NodeId): string {
   return JSON.stringify([rigId, nodeId]);
 }
 
@@ -353,7 +354,7 @@ function buildRestoreOutcomeMap(db: Database.Database, rigId?: RigId): Map<strin
       WHERE node_id IS NULL AND type = 'restore.started'${startsFilter}
     ORDER BY seq ASC
   `).all(...(rigId ? [rigId, rigId] : [])) as {
-    type: string; payload: string; seq: number; rig_id: RigId; node_id: string | null;
+    type: string; payload: string; seq: number; rig_id: RigId; node_id: NodeId | null;
   }[];
   const map = new Map<string, RestoreProjection>();
   const attempts = new Map<string, {
@@ -400,7 +401,7 @@ function buildRestoreOutcomeMap(db: Database.Database, rigId?: RigId): Map<strin
         && evidence?.tmux === true && evidence.resumeTokenUsed === true && evidence.paneState === "usable"
         && isVendor(evidence.fgProcess);
       const resumedVendor: unknown = evidence?.fgProcess;
-      map.set(restoreKey(row.rig_id, event.nodeId), {
+      map.set(restoreKey(row.rig_id, mintNodeId(event.nodeId)), {
         outcome: mapStatus(event.to),
         ...(strict && isVendor(resumedVendor) ? { resumedRuntime: nativeRuntimeOf(resumedVendor) } : {}),
       });
@@ -430,7 +431,7 @@ function mapStatus(status: string): NodeRestoreOutcome {
   return "n-a";
 }
 
-function deriveHeldReason(db: Database.Database, rigId: RigId, nodeId: string, sessionStatus: string | null): string | null {
+function deriveHeldReason(db: Database.Database, rigId: RigId, nodeId: NodeId, sessionStatus: string | null): string | null {
   if (sessionStatus === "running") return null;
 
   const heldRow = db.prepare(
@@ -446,7 +447,7 @@ function deriveHeldReason(db: Database.Database, rigId: RigId, nodeId: string, s
   ).all(rigId, heldRow.seq) as { payload: string }[];
   for (const row of laterRestoreRows) {
     try {
-      const event = JSON.parse(row.payload) as { result: { nodes: Array<{ nodeId: string }> } };
+      const event = JSON.parse(row.payload) as { result: { nodes: Array<{ nodeId: NodeId }> } };
       if (event.result?.nodes?.some((n) => n.nodeId === nodeId)) return null;
     } catch { continue; }
   }
@@ -459,7 +460,7 @@ function deriveHeldReason(db: Database.Database, rigId: RigId, nodeId: string, s
   }
 }
 
-function getLatestError(db: Database.Database, rigId: RigId, nodeId: string): string | null {
+function getLatestError(db: Database.Database, rigId: RigId, nodeId: NodeId): string | null {
   const row = db.prepare(
     "SELECT payload FROM events WHERE rig_id = ? AND node_id = ? AND type = 'node.startup_failed' ORDER BY seq DESC LIMIT 1"
   ).get(rigId, nodeId) as { payload: string } | undefined;
@@ -932,7 +933,7 @@ export function getNodeDetail(
   // Find the node ID
   const nodeRow = db.prepare(
     "SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?"
-  ).get(rigId, logicalId) as { id: string } | undefined;
+  ).get(rigId, logicalId) as { id: NodeId } | undefined;
   if (!nodeRow) return null;
   const nodeId = nodeRow.id;
 
@@ -1113,7 +1114,7 @@ export function getNodeInventoryWithContext(
   // Find node IDs for batch read
   const nodeRows = db.prepare(
     "SELECT id, logical_id FROM nodes WHERE rig_id = ?"
-  ).all(rigId) as Array<{ id: string; logical_id: LogicalId }>;
+  ).all(rigId) as Array<{ id: NodeId; logical_id: LogicalId }>;
   const nodeIdByLogicalId = new Map(nodeRows.map((r) => [r.logical_id, r.id]));
 
   const contextEntries = entries.map((e) => ({
@@ -1160,7 +1161,7 @@ export function getNodeDetailWithContext(
 
   const nodeRow = db.prepare(
     "SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?"
-  ).get(rigId, logicalId) as { id: string } | undefined;
+  ).get(rigId, logicalId) as { id: NodeId } | undefined;
 
   if (nodeRow) {
     detail.contextUsage = contextUsageStore.getForNode(nodeRow.id, detail.canonicalSessionName);

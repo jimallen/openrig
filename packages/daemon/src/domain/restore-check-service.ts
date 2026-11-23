@@ -18,6 +18,7 @@ import type { CurrentStateRehydrateEligibility } from "./rehydrate-eligibility.j
 import type { Snapshot, RigServicesRecord, SeatIdentityVerdict, NodeStartupSnapshot } from "./types.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 // --- Types ---
 
@@ -204,7 +205,7 @@ export interface RestoreParityDeps {
   predictSeatStops(rigId: RigId, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }): Map<LogicalId, SeatStop>;
   /** The live seat facts restore validates with (liveSeatGateInputs), so pre-restore validation here skips and checks the
    *  seats restore does. Optional for older wiring: without it only the snapshot-only gates apply. */
-  seatGateInputs?(rigId: RigId, snapshotData: Snapshot["data"]): (node: { id: string; logicalId: LogicalId }) => import("./restore-seat-gates.js").SeatGateInputs;
+  seatGateInputs?(rigId: RigId, snapshotData: Snapshot["data"]): (node: { id: NodeId; logicalId: LogicalId }) => import("./restore-seat-gates.js").SeatGateInputs;
 }
 
 /** What the checked snapshot says about which seats restore starts and where (OF-125, OF-128 L7). */
@@ -218,7 +219,7 @@ interface LaunchRule {
 // --- Deps (framework-free per ADR-0001; reads from existing projections per ADR-0002) ---
 
 export interface NodeInventoryEntry {
-  nodeId?: string | null;
+  nodeId?: NodeId | null;
   rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
@@ -259,7 +260,7 @@ export interface RestoreCheckDeps {
   /** Get node inventory for a rig (ADR-0002: NodeInventory projection) */
   getNodeInventory: (rigId: RigId) => NodeInventoryEntry[];
   /** Get persisted startup context for a node */
-  getStartupContext: (nodeId: string) => StartupContextProbeResult;
+  getStartupContext: (nodeId: NodeId) => StartupContextProbeResult;
   /** Check if a snapshot exists for a rig */
   hasSnapshot: (rigId: RigId) => boolean;
   /** OF-117: how many of the rig's saved snapshots are damaged (listed, but their data is not JSON). Absent: unknown (0). */

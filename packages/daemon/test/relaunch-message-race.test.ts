@@ -38,6 +38,7 @@ import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -318,7 +319,7 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     const hop = new ClaudeSeatHop({
       rows: store, guard, input: { submitText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }) },
       client: { call: async <T,>(): Promise<T> => ({ state: "live", status: { state: "idle" } } as T) },
-      eligibility: async (): Promise<NativeEligibility> => ({ ok: true, nodeId: "n", endpoint: { socket_path: "/s" } as NativeEndpointRow }),
+      eligibility: async (): Promise<NativeEligibility> => ({ ok: true, nodeId: mintNodeId("n"), endpoint: { socket_path: "/s" } as NativeEndpointRow }),
       writeToSeat: async (_endpoint, _sender, text) => { writes.push(text); return "all"; },
     });
 
@@ -342,7 +343,7 @@ const settle = async (): Promise<void> => { for (let i = 0; i < 5; i += 1) await
 
 describe("o9o.7 review finding 1: a socket write is decided under the lifecycle lease, on the pump and the direct path", () => {
   const NODE = "node-race";
-  const bound: GuardTarget = { nodeId: NODE, session: SEAT, occupant: "occupant-old", pane: "%old" };
+  const bound: GuardTarget = { nodeId: mintNodeId(NODE), session: SEAT, occupant: "occupant-old", pane: "%old" };
   let db: Database.Database;
   let guard: SeatDeliveryGuard;
   /** What happened, in order: a socket write starting and ending, the lifecycle operation's body starting and ending. */
@@ -358,7 +359,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
   /** `rig seat launch --fresh --stop` as the guard sees it: a lifecycle lease on the seat, whose body runs until `release` resolves. */
   function lifecycle(release: Promise<void>): Promise<void> {
-    return guard.lifecycle([NODE], async () => { events.push("lifecycle body"); await release; events.push("lifecycle end"); });
+    return guard.lifecycle([mintNodeId(NODE)], async () => { events.push("lifecycle body"); await release; events.push("lifecycle end"); });
   }
 
   function claudeHop(store: MessageStore, eligibility: () => Promise<NativeEligibility>, write: () => Promise<"none" | "all" | "partial">) {
@@ -377,8 +378,8 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     return { ids: [id], seat: SEAT, body: "sent as launch --stop begins", messageClass: "content", lane: 2 };
   }
 
-  const eligible: NativeEligibility = { ok: true, nodeId: NODE, endpoint: {
-    node_id: NODE, session_name: SEAT, generation: null, socket_path: "/s", transcript_path: null, claude_pid: 1, exec_path: null, claude_version: null,
+  const eligible: NativeEligibility = { ok: true, nodeId: mintNodeId(NODE), endpoint: {
+    node_id: mintNodeId(NODE), session_name: SEAT, generation: null, socket_path: "/s", transcript_path: null, claude_pid: 1, exec_path: null, claude_version: null,
     probe_result: null, registered_at: "2026-11-15T23:00:00.000Z" } };
 
   it("pump: a lease already holding the seat pauses the hop before it reads eligibility or writes", async () => {

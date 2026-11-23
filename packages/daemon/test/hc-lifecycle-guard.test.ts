@@ -6,6 +6,7 @@ import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Security review N3: kill, respawn and signal on hc go through the delivery guard, as tmux.ts's guardedInput does. The guard is
 // the real one on a real schema; the core is fake here and real in hc-lifecycle-guard.real.test.ts.
@@ -69,7 +70,7 @@ for (const [name, run] of OPERATIONS) {
   describe(`${name} through the guard`, () => {
     it("is refused while the seat's typing guard is on, and does nothing", async () => {
       const { db, guard, client, lifecycle, signals } = fixture();
-      await guard.set(NODE, true, "person", "typing");
+      await guard.set(mintNodeId(NODE), true, "person", "typing");
       await expect(run(lifecycle)).resolves.toMatchObject({ ok: false, code: "typing_guard_enabled" });
       expect(effects(client)).toEqual([]);
       expect(signals).toEqual([]);
@@ -96,7 +97,7 @@ for (const [name, run] of OPERATIONS) {
 
     it("joins a lifecycle lease held by its caller, without waiting", async () => {
       const { db, guard, client, lifecycle, signals } = fixture();
-      await expect(guard.lifecycle([NODE], () => run(lifecycle))).resolves.toMatchObject({ ok: true });
+      await expect(guard.lifecycle([mintNodeId(NODE)], () => run(lifecycle))).resolves.toMatchObject({ ok: true });
       expect(effects(client).length + signals.length).toBeGreaterThan(0);
       db.close();
     });
@@ -181,7 +182,7 @@ describe("killSession where nothing is left to end (teardown must finish)", () =
   });
   it("does not read a typing guard as a reason to report a gone seat as failed", async () => {
     const { db, guard, lifecycle } = fixture(() => notFound());
-    await guard.set(NODE, true, "person", "typing");
+    await guard.set(mintNodeId(NODE), true, "person", "typing");
     await expect(lifecycle.killSession(SEAT)).resolves.toMatchObject({ ok: false, code: "session_not_found" });
     db.close();
   });
@@ -232,31 +233,31 @@ describe("a seat launched and not yet bound (the launch's rollback)", () => {
   };
   it("is killed under the launch's lifecycle lease", async () => {
     const { db, guard, client, lifecycle } = unbound();
-    lifecycle.noteLaunched(NAME, NODE);
-    await expect(guard.lifecycle([NODE], () => lifecycle.killSession(NAME))).resolves.toEqual({ ok: true });
+    lifecycle.noteLaunched(NAME, mintNodeId(NODE));
+    await expect(guard.lifecycle([mintNodeId(NODE)], () => lifecycle.killSession(NAME))).resolves.toEqual({ ok: true });
     expect(effects(client)).toEqual(["terminal.kill"]);
     db.close();
   });
   it("is not killed without that lease", async () => {
     const { db, client, lifecycle } = unbound();
-    lifecycle.noteLaunched(NAME, NODE);
+    lifecycle.noteLaunched(NAME, mintNodeId(NODE));
     await expect(lifecycle.killSession(NAME)).resolves.toMatchObject({ ok: false, code: "guard_target_changed" });
     expect(effects(client)).toEqual([]);
     db.close();
   });
   it("loses the exception once its binding commits", async () => {
     const { db, guard, client, lifecycle } = unbound();
-    lifecycle.noteLaunched(NAME, NODE);
+    lifecycle.noteLaunched(NAME, mintNodeId(NODE));
     lifecycle.finishLaunchBinding(NAME);
-    await expect(guard.lifecycle([NODE], () => lifecycle.killSession(NAME))).resolves.toMatchObject({ ok: false });
+    await expect(guard.lifecycle([mintNodeId(NODE)], () => lifecycle.killSession(NAME))).resolves.toMatchObject({ ok: false });
     expect(effects(client)).toEqual([]);
     db.close();
   });
   it("loses the exception once killed", async () => {
     const { db, guard, client, lifecycle } = unbound();
-    lifecycle.noteLaunched(NAME, NODE);
-    await guard.lifecycle([NODE], () => lifecycle.killSession(NAME));
-    await expect(guard.lifecycle([NODE], () => lifecycle.killSession(NAME))).resolves.toMatchObject({ ok: false });
+    lifecycle.noteLaunched(NAME, mintNodeId(NODE));
+    await guard.lifecycle([mintNodeId(NODE)], () => lifecycle.killSession(NAME));
+    await expect(guard.lifecycle([mintNodeId(NODE)], () => lifecycle.killSession(NAME))).resolves.toMatchObject({ ok: false });
     expect(effects(client)).toEqual(["terminal.kill"]);
     db.close();
   });

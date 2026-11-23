@@ -10,6 +10,7 @@ import { freshSeatLaunchCommand } from "./active-occupant.js";
 import type { RigEvent } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** The skills a seat's recorded selection and its spec's current selection disagree on. Both lists are sorted. */
 export interface SeatSkillDrift {
@@ -99,7 +100,7 @@ export interface SeatSkillDriftStatus extends SeatSkillDrift {
  * finds the seat's skills in line records an empty observation only while a drift is shown (`skillsDriftEventAfterLaunch`),
  * so the newest event is always the seat's current state.
  */
-export function readSeatSkillDrift(events: SkillsDriftEventReader, nodeId: string): SeatSkillDriftStatus | null {
+export function readSeatSkillDrift(events: SkillsDriftEventReader, nodeId: NodeId): SeatSkillDriftStatus | null {
   const row = events.prepare("SELECT payload, created_at AS createdAt FROM events WHERE node_id = ? AND type = 'seat.skills_drift_observed' ORDER BY seq DESC LIMIT 1")
     .get(nodeId) as { payload: string; createdAt: string } | undefined;
   if (!row) return null;
@@ -118,7 +119,7 @@ export function readSeatSkillDrift(events: SkillsDriftEventReader, nodeId: strin
  * nothing was compared.
  */
 export function skillsDriftEventAfterLaunch(
-  seat: { rigId: RigId; nodeId: string; logicalId: LogicalId; sessionName: string },
+  seat: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string },
   after: SkillsAfterLaunch,
   shownDrift: boolean,
 ): SkillsDriftEvent | null {

@@ -3,6 +3,7 @@ import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { RigGraphInput } from "../src/domain/graph-projection.js";
 import type { Pod, RigWithRelations, Session } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string; bindingTmux?: string }[],
@@ -13,7 +14,7 @@ function makeRig(
   const rig: RigWithRelations = {
     rig: { id: mintRigId("rig-1"), name: "r01", createdAt: "2026-03-23", updatedAt: "2026-03-23" },
     nodes: nodes.map((n) => ({
-      id: n.id,
+      id: mintNodeId(n.id),
       rigId: mintRigId("rig-1"),
       logicalId: n.logicalId,
       role: n.role ?? null,
@@ -24,7 +25,7 @@ function makeRig(
       binding: n.bindingTmux
         ? {
             id: `bind-${n.id}`,
-            nodeId: n.id,
+            nodeId: mintNodeId(n.id),
             tmuxSession: n.bindingTmux,
             tmuxWindow: null,
             tmuxPane: null,
@@ -35,8 +36,8 @@ function makeRig(
     edges: edges.map((e) => ({
       id: e.id,
       rigId: mintRigId("rig-1"),
-      sourceId: e.sourceId,
-      targetId: e.targetId,
+      sourceId: mintNodeId(e.sourceId),
+      targetId: mintNodeId(e.targetId),
       kind: e.kind,
       createdAt: "2026-03-23",
     })),
@@ -47,7 +48,7 @@ function makeRig(
 function makeSession(nodeId: string, status: string, createdAt: string): Session {
   return {
     id: `sess-${nodeId}-${createdAt}`,
-    nodeId,
+    nodeId: mintNodeId(nodeId),
     sessionName: `r01-${nodeId}`,
     status,
     lastSeenAt: null,
@@ -363,7 +364,7 @@ describe("projectRigToGraph", () => {
       [
         makeSession("n1", "running", "2026-04-01T00:00:00Z"),
         // Higher ULID-like ID (later date → higher string sort)
-        { id: "sess-n1-2026-04-02", nodeId: "n1", sessionName: "r01-impl-latest", status: "running", lastSeenAt: null, createdAt: "2026-04-02" },
+        { id: "sess-n1-2026-04-02", nodeId: mintNodeId("n1"), sessionName: "r01-impl-latest", status: "running", lastSeenAt: null, createdAt: "2026-04-02" },
       ],
     );
 

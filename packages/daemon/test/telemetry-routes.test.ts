@@ -7,6 +7,7 @@ import BetterSqlite3, { type Database } from "better-sqlite3";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function seeded(): Database {
   const db = new BetterSqlite3(":memory:");
@@ -15,7 +16,7 @@ function seeded(): Database {
   const seed = (seat: string, at: string, tin: number) =>
     store.appendContextSample(
       {
-        nodeId: `n-${seat}`,
+        nodeId: mintNodeId(`n-${seat}`),
         seatSession: seat,
         source: "claude_statusline_json",
         sampledAt: at,

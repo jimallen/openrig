@@ -13,6 +13,7 @@ import { LOCAL_HUMAN_INBOX_ADDRESS } from "../src/domain/gateway/destination-res
 import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { OutboxHandler, WAKE_INTENT_PREFIX, labelForTmuxSend } from "../src/domain/outbox-handler.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -124,7 +125,7 @@ describe("OutboxHandler: settling with a label", () => {
     const outbox = new OutboxHandler(db);
     const id = outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}r1`, senderSession: "a@r", destinationSession: "b@r", body: "w" }).outboxId;
     outbox.claimForDelivery(id);
-    const binding = { nodeId: "n1", session: "b@r", occupant: null, pane: null };
+    const binding = { nodeId: mintNodeId("n1"), session: "b@r", occupant: null, pane: null };
     outbox.retain({ outboxId: id, senderSession: "a@r", destinationSession: "b@r", body: "w" }, binding, true);
     // the drain's finalize finds the row no longer `sending` (the typing guard moved it) and changes nothing
     outbox.finalizeDelivery(id, "retained", { path: "tmux", evidence: "send_ok" });

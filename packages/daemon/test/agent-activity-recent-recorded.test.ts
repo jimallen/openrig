@@ -12,6 +12,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ACTIVITY_SCAN_ROWS, AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NOW = new Date("2026-11-22T18:00:00.000Z");
 const GEN = "gen-live";
@@ -65,7 +66,7 @@ describe("AgentActivityStore.recentRecorded", () => {
     const b = seat("build.impl5", "claude-code");
     record(store, a, "claude-code", "Stop", null, 3);
     expect(store.recentRecorded(b.nodeId)).toEqual([]);
-    expect(store.recentRecorded("no-such-node")).toEqual([]);
+    expect(store.recentRecorded(mintNodeId("no-such-node"))).toEqual([]);
   });
 
   it("is bounded by the scan window: the newest ACTIVITY_SCAN_ROWS rows", () => {

@@ -109,7 +109,7 @@ export class RigInstantiator {
 
     // 4. Atomic DB materialization: rig + nodes + edges
     let rigId: RigId;
-    const nodeIdMap: Record<string, string> = {}; // logicalId -> DB id
+    const nodeIdMap: Record<string, NodeId> = {}; // logicalId -> DB id
     try {
       const txn = this.db.transaction(() => {
         const rig = this.rigRepo.createRig(spec.name);
@@ -339,6 +339,7 @@ import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude
 import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
+import type { NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
@@ -438,7 +439,7 @@ export type MaterializeOutcome =
 
 export interface LaunchMaterializedNodeResult {
   logicalId: LogicalId;
-  nodeId: string;
+  nodeId: string; // a failed member that never got a node carries "": a sentinel, not an id
   status: "launched" | "failed" | "attention_required";
   error?: string;
   sessionName?: string;
@@ -1256,9 +1257,9 @@ export class PodRigInstantiator {
    * The operator supplies the original member source after exiting and cleaning
    * the failed shell. Existing validation, projection and startup delivery own all
    * effects; no node, history, token or startup-context row is fabricated here. */
-  async retryFirstStart(rigId: RigId, nodeId: string, memberFragment: Record<string, unknown>, rigRoot: string): Promise<
+  async retryFirstStart(rigId: RigId, nodeId: NodeId, memberFragment: Record<string, unknown>, rigRoot: string): Promise<
     { ok: false; code: string; message: string } |
-    { ok: true; rigId: RigId; nodeId: string; logicalId: LogicalId; status: "launched"; sessionName?: string; warnings?: string[] }
+    { ok: true; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; status: "launched"; sessionName?: string; warnings?: string[] }
   > {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(nodeId)) {
@@ -1543,7 +1544,7 @@ export class PodRigInstantiator {
 
     // 5. Create pods + nodes + edges, then launch in topological order
     const nodeResults: { logicalId: LogicalId; status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; paneTail?: string }[] = [];
-    const nodeIdMap: Record<string, string> = {}; // "pod.member" -> node DB id
+    const nodeIdMap: Record<string, NodeId> = {}; // "pod.member" -> node DB id
     const launchedSessionNames: string[] = []; // Track for orphan cleanup on total failure
     const podInstantiateWarnings = preflight.warnings;
     for (const id of archivedGenerations) {
@@ -1574,7 +1575,7 @@ export class PodRigInstantiator {
       }
     }
     // Store per-member context for deferred launch
-    const memberContext = new Map<string, { pod: typeof rigSpec.pods[0]; member: typeof rigSpec.pods[0]["members"][0]; podId: string; nodeId: string; resolveResult: any; configResult: any }>();
+    const memberContext = new Map<string, { pod: typeof rigSpec.pods[0]; member: typeof rigSpec.pods[0]["members"][0]; podId: string; nodeId: NodeId; resolveResult: any; configResult: any }>();
 
     // Phase 1: Create all pods and collect member entries
     const podIdMap: Record<string, string> = {}; // pod.id -> DB pod id
@@ -1709,7 +1710,7 @@ export class PodRigInstantiator {
           if (bootstrapAttachment) this.persistNodePolicyProvenanceStrict(node.id, bootstrapAttachment);
           return node.id;
         });
-        let nodeId: string;
+        let nodeId: NodeId;
         try {
           nodeId = createUnit();
           // nodeIdMap only AFTER the atomic unit succeeds (Guard contract item 2).
@@ -1982,7 +1983,7 @@ export class PodRigInstantiator {
   ): Promise<{ logicalId: LogicalId; status: "launched" | "failed"; error?: string }> {
     const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, cwdOverride);
     // Create node with sentinel values
-    let nodeId: string;
+    let nodeId: NodeId;
     try {
       const node = this.deps.rigRepo.addNode(rigId, qualifiedId, {
         runtime: member.runtime,
@@ -2109,7 +2110,7 @@ export class PodRigInstantiator {
     pod: RigSpecPod;
     member: RigSpecPodMember;
     qualifiedId: LogicalId;
-    nodeId: string;
+    nodeId: NodeId;
     cwdOverride?: string;
   }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; warnings?: string[]; paneTail?: string }> {
     return input.member.agentRef === "builtin:terminal"
@@ -2139,7 +2140,7 @@ export class PodRigInstantiator {
    *  LOAD-BEARING restart state; a real write failure must fail the surrounding
    *  transaction, never commit a node without it. (The repository setter itself still
    *  no-ops on pre-057 legacy fixture DBs — that narrow compatibility is preserved.) */
-  private persistNodePolicyProvenanceStrict(nodeId: string, attachment: ResolvedPolicyAttachment): void {
+  private persistNodePolicyProvenanceStrict(nodeId: NodeId, attachment: ResolvedPolicyAttachment): void {
     this.deps.rigRepo.setNodePolicyProvenance(nodeId, {
       origin: attachment.origin,
       resolvedTarget: attachment.resolvedTarget ?? null,
@@ -2150,7 +2151,7 @@ export class PodRigInstantiator {
 
   /** Seam B: the LAUNCH-time refresh stays best-effort (idempotent re-write on an already-
    *  materialized node; a transient failure must not block a launch). */
-  private persistNodePolicyProvenance(nodeId: string, attachment: ResolvedPolicyAttachment): void {
+  private persistNodePolicyProvenance(nodeId: NodeId, attachment: ResolvedPolicyAttachment): void {
     try {
       this.persistNodePolicyProvenanceStrict(nodeId, attachment);
     } catch { /* best-effort on launch refresh only */ }
@@ -2210,7 +2211,7 @@ export class PodRigInstantiator {
     pod: RigSpecPod;
     member: RigSpecPodMember;
     qualifiedId: LogicalId;
-    nodeId: string;
+    nodeId: NodeId;
     cwdOverride?: string;
     /** P20 atom-4 — operator override: overwrite operator-edited (operator_conflict)
      *  projection targets instead of protecting them. Absent = protect (safe default). */
@@ -2521,7 +2522,7 @@ export class PodRigInstantiator {
     pod: RigSpecPod;
     member: RigSpecPodMember;
     qualifiedId: LogicalId;
-    nodeId: string;
+    nodeId: NodeId;
     cwdOverride?: string;
   }): Promise<{ status: "launched" | "failed"; error?: string; sessionName?: string; warnings?: string[] }> {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
@@ -2613,7 +2614,7 @@ export class PodRigInstantiator {
   }
 
   private updateNodeResolvedConfig(
-    nodeId: string,
+    nodeId: NodeId,
     config: {
       restorePolicy: string;
       resolvedSpecName: string;
@@ -2861,7 +2862,7 @@ export class PodRigInstantiator {
    * (through the guarded reader, as at first launch). A `local:` ref is relative to a rig root a stored-context launch does not have, so it is
    * not re-read here. Reads only.
    */
-  readSeatAgentProvenance(input: { nodeId: string }): { name: string; version: string; hash: string } | null {
+  readSeatAgentProvenance(input: { nodeId: NodeId }): { name: string; version: string; hash: string } | null {
     const row = this.deps.db.prepare("SELECT agent_ref FROM nodes WHERE id = ?").get(input.nodeId) as { agent_ref: string | null } | undefined;
     const ref = row?.agent_ref;
     if (!ref) return null;
@@ -2900,7 +2901,7 @@ export class PodRigInstantiator {
    * must still match the spec (a mismatch is refused, never adopted), and its recorded cwd and rig name are used.
    * Reads only; writes nothing and launches nothing.
    */
-  async readSeatStartupFromSpec(input: { rigId: RigId; nodeId: string; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead> {
+  async readSeatStartupFromSpec(input: { rigId: RigId; nodeId: NodeId; adapter: RuntimeAdapter; sessionName: string }): Promise<SeatStartupRead> {
     const specSource = this.deps.rigRepo.getRigSpecSource(input.rigId);
     if (!specSource) return { kind: "unrecorded" };
     const unavailable = (detail: string): SeatStartupRead => ({

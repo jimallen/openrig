@@ -7,6 +7,7 @@ import {
 } from "./watchdog-jobs-repository.js";
 import type { RigId } from "./rig-id.js";
 import { isInactiveSessionStatus } from "./session-status.js";
+import type { NodeId } from "./node-id.js";
 
 const POLICY = "idle-gate-qitem";
 const REGISTRAR = "daemon@kernel";
@@ -23,19 +24,19 @@ export class WatchdogAutoRegistrationError extends Error {
 }
 
 interface TopologyRow {
-  node_id: string;
+  node_id: NodeId;
   rig_id: RigId;
   rig_name: string;
 }
 
 interface RawTopologyRow {
-  node_id: string;
+  node_id: NodeId;
   rig_id: RigId;
   rig_name: string | null;
 }
 
 interface LatestSessionRow {
-  node_id: string;
+  node_id: NodeId;
   session_name: string;
   status: string;
 }
@@ -78,7 +79,7 @@ export class WatchdogAutoRegistration {
    * must stop being deliverable. Terminal history lets a later canonical
    * occupant create a fresh active job; an operator-stopped row stays stopped.
    */
-  reconcileHandover(nodeId: string, sessionName: string): WatchdogJob | null {
+  reconcileHandover(nodeId: NodeId, sessionName: string): WatchdogJob | null {
     const row = this.deps.db.prepare(
       `SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name
          FROM nodes n LEFT JOIN rigs r ON r.id = n.rig_id
@@ -118,7 +119,7 @@ export class WatchdogAutoRegistration {
     return optIn.split(",").map((s) => s.trim()).filter(Boolean).includes(sessionName);
   }
 
-  ensure(nodeId: string, sessionName: string): WatchdogJob | null {
+  ensure(nodeId: NodeId, sessionName: string): WatchdogJob | null {
     const topology = this.resolveTopology(nodeId, sessionName);
     if (!topology) return null;
     if (!this.autoRegisterAllowed(sessionName)) {
@@ -146,7 +147,7 @@ export class WatchdogAutoRegistration {
     );
   }
 
-  assertCoverage(nodeId: string, sessionName: string): WatchdogJob | null {
+  assertCoverage(nodeId: NodeId, sessionName: string): WatchdogJob | null {
     const topology = this.resolveTopology(nodeId, sessionName);
     if (!topology) return null;
     const job = this.deps.jobsRepo.findAutoRegistration(
@@ -201,7 +202,7 @@ export class WatchdogAutoRegistration {
     }
   }
 
-  private resolveTopology(nodeId: string, sessionName: string): TopologyRow | null {
+  private resolveTopology(nodeId: NodeId, sessionName: string): TopologyRow | null {
     if (!validateSessionName(sessionName)) return null;
     const parsed = parseSessionName(sessionName);
     if (parsed.kind !== "canonical") return null;
@@ -220,7 +221,7 @@ export class WatchdogAutoRegistration {
     return row as TopologyRow;
   }
 
-  private canonicalAliases(nodeId: string, rigName: string, currentSession: string): string[] {
+  private canonicalAliases(nodeId: NodeId, rigName: string, currentSession: string): string[] {
     const rows = this.deps.db.prepare(
       `SELECT session_name FROM sessions WHERE node_id = ? ORDER BY created_at ASC, id ASC`,
     ).all(nodeId) as Array<{ session_name: string }>;

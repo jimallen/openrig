@@ -33,6 +33,7 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 
@@ -455,14 +456,14 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
     };
     hold("held-good", JSON.stringify({ nodeId: "n1", session: B, occupant: null, pane: null }));
     hold("held-bad", NOT_JSON);
-    const held = outbox.heldForNode("n1");
+    const held = outbox.heldForNode(mintNodeId("n1"));
     expect(held.items.map((r) => r.outboxId)).toEqual(["held-good"]);
     expect(held.total).toBe(1);
     expect(held.unreadableHeld).toEqual(["held-bad"]);
-    expect(() => outbox.assertRetentionCapacity("n1", "body")).not.toThrow();
+    expect(() => outbox.assertRetentionCapacity(mintNodeId("n1"), "body")).not.toThrow();
     // Control: nothing damaged, nothing named.
     db.prepare("DELETE FROM outbox_entries WHERE outbox_id = 'held-bad'").run();
-    expect(outbox.heldForNode("n1").unreadableHeld).toEqual([]);
+    expect(outbox.heldForNode(mintNodeId("n1")).unreadableHeld).toEqual([]);
   });
 
   it("heldForNode serves a held message whose binding is readable but whose tags are not, flagged, beside the intact one", () => {
@@ -472,7 +473,7 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
       db.prepare("UPDATE outbox_entries SET delivery_state = 'retained', guard_binding = ? WHERE outbox_id = ?").run(binding, id);
     }
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id = 'held-bad-tags'").run(NOT_JSON);
-    const held = outbox.heldForNode("n1");
+    const held = outbox.heldForNode(mintNodeId("n1"));
     expect(held.items.map((r) => r.outboxId).sort()).toEqual(["held-bad-tags", "held-intact"]);
     expect(held.items.find((r) => r.outboxId === "held-bad-tags")).toMatchObject({ unreadable: ["tags"], tags: null });
     expect("unreadable" in held.items.find((r) => r.outboxId === "held-intact")!).toBe(false);

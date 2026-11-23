@@ -221,6 +221,7 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
 import type { FsOps } from "../domain/package-resolver.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 import { qualifyLogicalId } from "../domain/logical-id.js";
+import type { NodeId } from "../domain/node-id.js";
 
 export const bundleRoutes = new Hono();
 
@@ -230,7 +231,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
     bootstrapOrchestrator: c.get("bootstrapOrchestrator" as never) as BootstrapOrchestrator,
     bootstrapRepo: c.get("bootstrapRepo" as never) as BootstrapRepository,
     rigRepo: c.get("rigRepo" as never) as RigRepository | undefined,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as { deliveryGuard?: { lifecycleHeld(nodeId: string): boolean } } | undefined,
+    tmuxAdapter: c.get("tmuxAdapter" as never) as { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined,
   };
 }
 

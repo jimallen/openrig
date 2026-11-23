@@ -4,6 +4,7 @@ import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { usageSamplesLatestIndexesSchema } from "../src/db/migrations/094_usage_samples_latest_indexes.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { computeTopBurn, queryUsageSeries } from "../src/domain/usage-series.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const start = Date.parse("2026-08-07T09:00:00.000Z");
 const nowIso = "2026-08-07T12:00:00.000Z";
@@ -14,7 +15,7 @@ it("counts the latest context change beyond the raw-series default page", () => 
   try {
     const store = new UsageSamplesStore(db);
     db.transaction(() => {
-      for (let index = 0; index <= 10_000; index++) store.appendContextSample({ nodeId: "n", seatSession: "seat", source: "fixture",
+      for (let index = 0; index <= 10_000; index++) store.appendContextSample({ nodeId: mintNodeId("n"), seatSession: "seat", source: "fixture",
         sampledAt: at(index), totalInputTokens: index === 10_000 ? 1000 : 0, totalOutputTokens: 0, usedPercentage: 0 }, at(index));
     })();
     expect(queryUsageSeries(db, { seatSession: "seat" })).toHaveLength(10_000);
@@ -30,7 +31,7 @@ it("uses the latest provider endpoint beyond the raw-series default page", () =>
   const db = new BetterSqlite3(":memory:"); db.exec(usageSamplesSchema.sql); db.exec(usageSamplesLatestIndexesSchema.sql);
   try {
     const store = new UsageSamplesStore(db);
-    for (const index of [0, 10_000]) store.appendContextSample({ nodeId: "n", seatSession: "seat", source: "fixture",
+    for (const index of [0, 10_000]) store.appendContextSample({ nodeId: mintNodeId("n"), seatSession: "seat", source: "fixture",
       sampledAt: at(index), totalInputTokens: index, totalOutputTokens: 0, usedPercentage: 0 }, at(index));
     db.transaction(() => {
       for (let index = 0; index <= 10_000; index++) store.appendProviderWindowSample({ seatSession: "seat", window: "five_hour",

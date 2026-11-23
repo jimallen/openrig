@@ -17,6 +17,7 @@ import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js"
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObservationSource[] = () => []) {
   const root = mkTemp(join(tmpdir(), "attention-test-"));
@@ -34,7 +35,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   const queue = new QueueRepository(db, new EventBus(db));
   const at = new Date().toISOString();
-  const health: HealthDetectorObservation = { kind: "context-pressure", scope: { type: "instance", instanceId: "fixture" }, episodeKey: "fixture-context", episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null, source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 }, freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 }, evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: "fixture", sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }], omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
+  const health: HealthDetectorObservation = { kind: "context-pressure", scope: { type: "instance", instanceId: "fixture" }, episodeKey: "fixture-context", episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null, source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 }, freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 }, evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }], omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
   let healthAvailable = true;
   const service = new HealthProjectionService([{ read: () => { if (!healthAvailable) throw new Error("health fixture unavailable"); return [health, health]; } }, ...extraHealth(health)]);
   const app = new Hono();
@@ -99,7 +100,7 @@ it("keeps current proof corrections and exact project sources, retained health c
     expect(files.map(f => readFileSync(f.path, "utf8")).join("\n")).toContain("independent withdraw");
     expect(files.every(x => x.path.startsWith(realpathSync(join(f.root, "a"))))).toBe(true);
     const episode = next.items.find(i => i.id.startsWith("health:"))!;
-    f.health.source.evidence.push({ type: "context-usage", sourceOrder: 2, observedAt: new Date(Date.parse(f.health.lastObservedAt) + 1000).toISOString(), nodeId: "fixture", sessionId: "fixture", usedPercentage: 20, available: true, fresh: true });
+    f.health.source.evidence.push({ type: "context-usage", sourceOrder: 2, observedAt: new Date(Date.parse(f.health.lastObservedAt) + 1000).toISOString(), nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 20, available: true, fresh: true });
     const cleared = (await f.read()).items.find(i => i.id === episode.id);
     expect(cleared?.summary).toContain("cleared");
     f.unavailable(); f.write(join(f.root, "workspace.yaml"), "projects: [invalid");
@@ -158,7 +159,7 @@ it("carries failed-reader coverage through Attention and retains only missing he
     expect(first.items.filter(i => i.id.startsWith("health:"))).toHaveLength(2);
     failed = true;
     f.health.lastObservedAt = new Date(Date.parse(f.health.lastObservedAt) + 1000).toISOString();
-    f.health.source.evidence.push({ type: "context-usage", sourceOrder: 2, observedAt: f.health.lastObservedAt, nodeId: "fixture", sessionId: "fixture", usedPercentage: 99, available: true, fresh: true });
+    f.health.source.evidence.push({ type: "context-usage", sourceOrder: 2, observedAt: f.health.lastObservedAt, nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 99, available: true, fresh: true });
     const current = await f.read();
     const fresh = current.items.filter(i => i.id.startsWith("health:"));
     expect(fresh).toHaveLength(1);

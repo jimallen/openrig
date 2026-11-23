@@ -10,6 +10,7 @@ import {
   legacyContextUsageDirectory,
   telemetrySidecarPath,
 } from "./telemetry-state-paths.js";
+import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 
 /** Freshness threshold: samples older than this are considered stale for compact displays. */
 export const FRESHNESS_THRESHOLD_MS = 600_000; // 10 minutes per PM spec
@@ -22,7 +23,7 @@ export interface ContextUsageStoreOpts {
   // GHOST-STAGE (c-id): resolve the LIVE occupant's boot time (atom-B tenure) for a node, so a
   // reading sampled BEFORE the current occupant booted (a prior generation) is rejected instead of
   // driving the threshold. null = UNKNOWN → the gate is inert (note-2).
-  resolveOccupantBootAt?: (nodeId: string) => string | null;
+  resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
 }
 
 interface SidecarRaw {
@@ -46,7 +47,7 @@ interface SidecarRaw {
 }
 
 interface ContextUsageRow {
-  node_id: string;
+  node_id: NodeId;
   session_id: string | null;
   session_name: string | null;
   availability: string;
@@ -92,7 +93,7 @@ export class ContextUsageStore {
   private codexHomeDir: string | null;
   private codexHome?: string;
 
-  private readonly resolveOccupantBootAt?: (nodeId: string) => string | null;
+  private readonly resolveOccupantBootAt?: (nodeId: NodeId) => string | null;
   constructor(db: Database.Database, opts: ContextUsageStoreOpts) {
     this.db = db;
     this.stateDir = opts.stateDir;
@@ -110,7 +111,7 @@ export class ContextUsageStore {
    * session_mismatch + freshness as the remaining guards. boot_at is SQLite datetime('now') (UTC,
    * no zone marker), so it is parsed as UTC; a bare Date.parse would read it as local time.
    */
-  private isPriorGenerationReading(nodeId: string, sampledAt: string | null): boolean {
+  private isPriorGenerationReading(nodeId: NodeId, sampledAt: string | null): boolean {
     if (!sampledAt) return false;
     const bootAt = this.resolveOccupantBootAt?.(nodeId) ?? null;
     if (!bootAt) return false;
@@ -273,7 +274,7 @@ export class ContextUsageStore {
   }
 
   /** Persist a context usage record for a node. Upserts. */
-  persist(nodeId: string, usage: ContextUsage): void {
+  persist(nodeId: NodeId, usage: ContextUsage): void {
     this.db.prepare(`
       INSERT INTO context_usage (
         node_id, session_id, session_name, availability, reason, source,
@@ -315,7 +316,7 @@ export class ContextUsageStore {
   }
 
   /** Get context usage for a single node. Session-aware: mismatched session returns unknown. */
-  getForNode(nodeId: string, currentSessionName: string | null): ContextUsage {
+  getForNode(nodeId: NodeId, currentSessionName: string | null): ContextUsage {
     if (!currentSessionName) return this.unknownUsage("not_managed");
 
     const row = this.db.prepare("SELECT * FROM context_usage WHERE node_id = ?").get(nodeId) as ContextUsageRow | undefined;
@@ -348,7 +349,7 @@ export class ContextUsageStore {
       `SELECT * FROM context_usage WHERE node_id IN (${nodeIds.map(() => "?").join(",")})`
     ).all(...nodeIds) as ContextUsageRow[];
 
-    const rowMap = new Map(rows.map((r) => [r.node_id, r]));
+    const rowMap = new Map<string, ContextUsageRow>(rows.map((r) => [r.node_id, r]));
 
     for (const entry of entries) {
       if (!entry.currentSessionName) {
@@ -368,7 +369,7 @@ export class ContextUsageStore {
       }
 
       // GHOST-STAGE (c-id): generation guard — see getForNode. Reject pre-boot (prior-gen) readings.
-      if (this.isPriorGenerationReading(entry.nodeId, row.sampled_at)) {
+      if (this.isPriorGenerationReading(mintNodeId(entry.nodeId), row.sampled_at)) { // a stored row answered, so the entry's text is a real node id
         result.set(entry.nodeId, this.unknownUsage("stale_generation"));
         continue;
       }

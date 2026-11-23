@@ -15,6 +15,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SCRIPT = askInModalGuardScriptPath();
 /** The Stop hook's non-error continuation (hooks docs, "Stop decision control"). */
@@ -439,7 +440,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
       const managed = { prepare: async () => ({ configDir: "/inert", assertCurrent: () => {}, command }) };
       await new ClaudeResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [], claudeManagedLaunch: managed as never })
-        .resume("exec-cos@test", "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, "auto", "n", undefined, undefined,
+        .resume("exec-cos@test", "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           extra.kernelAuthority, undefined, extra.remoteControl, extra.askInModal);
       expect(hasGuard(managedSettings(command.mock.calls[0]![0] as string[]))).toBe(expected);
     });

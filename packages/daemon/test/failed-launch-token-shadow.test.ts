@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -51,7 +52,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
 
   /** A row that ran: reached ready, left an exited occupant, optionally holding a token. */
   function ranOccupant(nodeId: string, token: string | null) {
-    const s = registry.registerSession(nodeId, "impl@r01");
+    const s = registry.registerSession(mintNodeId(nodeId), "impl@r01");
     forceStartupStatus(registry, s.id, "ready", READY_AT);
     if (token) registry.updateResumeToken(s.id, "codex_id", token, "hook");
     forceSessionStatus(registry, s.id, "exited");
@@ -60,7 +61,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
 
   /** A launch that failed and never reached ready: no token, no completion time. */
   function failedLaunch(nodeId: string, status: "detached" | "running" | "superseded" = "detached") {
-    const s = registry.registerSession(nodeId, "impl@r01");
+    const s = registry.registerSession(mintNodeId(nodeId), "impl@r01");
     forceStartupStatus(registry, s.id, "failed");
     forceSessionStatus(registry, s.id, status);
     return s;
@@ -179,21 +180,21 @@ describe("a launch that failed before ready does not hide its predecessor's resu
 
   it("a pre-convention snapshot (no active-relation map) resolves a uniquely running failed launch the same way", () => {
     const rows = [
-      { id: "01-old", nodeId: "n", status: "exited", resumeType: "codex_id", resumeToken: "t", startupStatus: "ready", startupCompletedAt: READY_AT },
-      { id: "02-new", nodeId: "n", status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
+      { id: "01-old", nodeId: mintNodeId("n"), status: "exited", resumeType: "codex_id", resumeToken: "t", startupStatus: "ready", startupCompletedAt: READY_AT },
+      { id: "02-new", nodeId: mintNodeId("n"), status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
     ];
-    expect(resolveActiveOccupantRow(rows, undefined, "n")).toMatchObject({ kind: "resolved", session: { id: "02-new", resumeToken: "t" } });
+    expect(resolveActiveOccupantRow(rows, undefined, mintNodeId("n"))).toMatchObject({ kind: "resolved", session: { id: "02-new", resumeToken: "t" } });
     // ... and the single-row legacy branch has no predecessor to inherit from, so it is left as recorded.
-    expect(resolveActiveOccupantRow([rows[1]!], undefined, "n")).toMatchObject({ kind: "resolved", session: { id: "02-new", resumeToken: null } });
+    expect(resolveActiveOccupantRow([rows[1]!], undefined, mintNodeId("n"))).toMatchObject({ kind: "resolved", session: { id: "02-new", resumeToken: null } });
   });
 
   it("the walk looks only at OLDER rows: a newer row's token is never inherited by an older failed launch", () => {
     const rows = [
-      { id: "01", nodeId: "n", status: "exited", resumeType: "codex_id", resumeToken: "OLD", startupStatus: "ready", startupCompletedAt: READY_AT },
-      { id: "02", nodeId: "n", status: "detached", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
-      { id: "03", nodeId: "n", status: "running", resumeType: "codex_id", resumeToken: "NEWER", startupStatus: "ready", startupCompletedAt: READY_AT },
+      { id: "01", nodeId: mintNodeId("n"), status: "exited", resumeType: "codex_id", resumeToken: "OLD", startupStatus: "ready", startupCompletedAt: READY_AT },
+      { id: "02", nodeId: mintNodeId("n"), status: "detached", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
+      { id: "03", nodeId: mintNodeId("n"), status: "running", resumeType: "codex_id", resumeToken: "NEWER", startupStatus: "ready", startupCompletedAt: READY_AT },
     ];
-    expect(resolveActiveOccupantRow(rows, { n: "02" }, "n")).toMatchObject({ kind: "resolved", session: { id: "02", resumeToken: "OLD" } });
+    expect(resolveActiveOccupantRow(rows, { n: "02" }, mintNodeId("n"))).toMatchObject({ kind: "resolved", session: { id: "02", resumeToken: "OLD" } });
   });
 
   it("probe status and verification travel with the inherited token: a donor marked not_resumable plans as stale", () => {
@@ -205,10 +206,10 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     expect(forecast.tokenState).toBe("stale");
     // and a verified donor's freshness is carried too, not recomputed from the empty failed row
     const rows = [
-      { id: "01", nodeId: "n", status: "exited", resumeType: "codex_id", resumeToken: "t", resumeLastVerified: "2020-02-03 04:05:06", resumeLastProbeStatus: "resumable", startupStatus: "ready", startupCompletedAt: READY_AT },
-      { id: "02", nodeId: "n", status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
+      { id: "01", nodeId: mintNodeId("n"), status: "exited", resumeType: "codex_id", resumeToken: "t", resumeLastVerified: "2020-02-03 04:05:06", resumeLastProbeStatus: "resumable", startupStatus: "ready", startupCompletedAt: READY_AT },
+      { id: "02", nodeId: mintNodeId("n"), status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
     ];
-    expect(resolveActiveOccupantRow(rows, { n: "02" }, "n")).toMatchObject({ session: { resumeLastVerified: "2020-02-03 04:05:06", resumeLastProbeStatus: "resumable" } });
+    expect(resolveActiveOccupantRow(rows, { n: "02" }, mintNodeId("n"))).toMatchObject({ session: { resumeLastVerified: "2020-02-03 04:05:06", resumeLastProbeStatus: "resumable" } });
   });
 
   it("an operator-attested token on an older failed row is itself a usable donor", () => {
@@ -297,22 +298,22 @@ describe("a launch that failed before ready does not hide its predecessor's resu
 
     it("the marker survives a snapshot round trip, and a snapshot without it (older revision) still reads as an ordinary failure", () => {
       const rows = [
-        { id: "01", nodeId: "n", status: "superseded", resumeType: "codex_id", resumeToken: "t", startupStatus: "ready", startupCompletedAt: READY_AT },
-        { id: "02", nodeId: "n", status: "exited", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null, freshStart: true },
-        { id: "03", nodeId: "n", status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
+        { id: "01", nodeId: mintNodeId("n"), status: "superseded", resumeType: "codex_id", resumeToken: "t", startupStatus: "ready", startupCompletedAt: READY_AT },
+        { id: "02", nodeId: mintNodeId("n"), status: "exited", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null, freshStart: true },
+        { id: "03", nodeId: mintNodeId("n"), status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
       ];
-      expect(resolveActiveOccupantRow(rows, { n: "03" }, "n")).toMatchObject({ session: { resumeToken: null } });
+      expect(resolveActiveOccupantRow(rows, { n: "03" }, mintNodeId("n"))).toMatchObject({ session: { resumeToken: null } });
       const older = rows.map(({ freshStart: _drop, ...r }) => r);
-      expect(resolveActiveOccupantRow(older, { n: "03" }, "n")).toMatchObject({ session: { resumeToken: "t" } });
+      expect(resolveActiveOccupantRow(older, { n: "03" }, mintNodeId("n"))).toMatchObject({ session: { resumeToken: "t" } });
     });
   });
 
   it("keeps the occupant's own identity: only resume fields are inherited, never id, status or restore policy", () => {
     const rows = [
-      { id: "01-old", nodeId: "n", status: "exited", resumeType: "codex_id", resumeToken: "t", resumeProvenance: "hook", restorePolicy: "resume_if_possible", startupStatus: "ready", startupCompletedAt: READY_AT },
-      { id: "02-new", nodeId: "n", status: "detached", resumeType: null, resumeToken: null, resumeProvenance: null, restorePolicy: "fresh_only", startupStatus: "failed", startupCompletedAt: null },
+      { id: "01-old", nodeId: mintNodeId("n"), status: "exited", resumeType: "codex_id", resumeToken: "t", resumeProvenance: "hook", restorePolicy: "resume_if_possible", startupStatus: "ready", startupCompletedAt: READY_AT },
+      { id: "02-new", nodeId: mintNodeId("n"), status: "detached", resumeType: null, resumeToken: null, resumeProvenance: null, restorePolicy: "fresh_only", startupStatus: "failed", startupCompletedAt: null },
     ];
-    const resolved = resolveActiveOccupantRow(rows, { n: "02-new" }, "n");
+    const resolved = resolveActiveOccupantRow(rows, { n: "02-new" }, mintNodeId("n"));
     expect(resolved).toMatchObject({ kind: "resolved", session: { id: "02-new", status: "detached", restorePolicy: "fresh_only", resumeType: "codex_id", resumeToken: "t", resumeProvenance: "hook" } });
   });
 });

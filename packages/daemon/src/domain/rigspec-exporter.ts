@@ -7,6 +7,7 @@ import type {
 } from "./types.js";
 import { RigNotFoundError, UnreadableNodeRowError } from "./errors.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 interface RigSpecExporterDeps {
   rigRepo: RigRepository;
@@ -144,7 +145,7 @@ export class RigSpecExporter {
     }
 
     // Helper: get restorePolicy for a node
-    const getRestorePolicy = (nodeId: string): string | undefined => {
+    const getRestorePolicy = (nodeId: NodeId): string | undefined => {
       const nodeSessions = sessions
         .filter((s) => s.nodeId === nodeId)
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

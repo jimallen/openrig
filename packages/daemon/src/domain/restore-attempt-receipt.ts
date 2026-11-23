@@ -9,17 +9,18 @@ import type {
 import { rollupRestoreRigResult } from "./restore-orchestrator.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export interface RestoreAttemptReceipt {
   ok: true;
   attemptId: number;
   rigId: RigId;
   snapshotSelection: RestoreSnapshotSelection | null;
-  intendedRoster: Array<{ nodeId: string; logicalId: LogicalId }>;
+  intendedRoster: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
   excludedNodes: RestoreExcludedNode[];
   originalResult: RestoreResult;
   reconciliations: Array<{
-    nodeId: string;
+    nodeId: NodeId;
     from: "failed" | "attention_required";
     to: "operator_recovered";
     evidence: unknown;
@@ -68,7 +69,7 @@ export function deriveRestoreAttemptReceipt(
   try {
     const started = JSON.parse(startedRow.payload) as {
       snapshotSelection?: RestoreSnapshotSelection;
-      intendedRoster?: Array<{ nodeId: string; logicalId: LogicalId }>;
+      intendedRoster?: Array<{ nodeId: NodeId; logicalId: LogicalId }>;
       excludedNodes?: RestoreExcludedNode[];
     };
     const completed = JSON.parse(completedRow.payload) as { result: RestoreResult };
@@ -91,7 +92,7 @@ export function deriveRestoreAttemptReceipt(
       return { ok: false, code: "attempt_corrupt", message: `Restore attempt ${attemptId} could not be decoded: saved events row ${damagedInWindow.map((row) => row.seq).join(", ")} (restore.outcome_reconciled written during this attempt) is not readable JSON, so which seats were reconciled is unknown. Repair or remove the event row.` };
     }
     const reconciliations = reconciliationRows.flatMap((row) => {
-      const event = JSON.parse(row.payload) as { nodeId: string; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: unknown };
+      const event = JSON.parse(row.payload) as { nodeId: NodeId; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: unknown };
       return intendedIds.has(event.nodeId) ? [{ ...event, seq: row.seq, createdAt: row.created_at }] : [];
     });
     const recovered = new Set(reconciliations.map((event) => event.nodeId));

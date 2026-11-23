@@ -10,6 +10,7 @@ import {
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // #275 — network inside OpenRig's workspace-write floor by default, unless Codex itself reports an
 // opt-out or a policy. Fixtures follow the app-server 0.160.0 answers recorded by the architecture
@@ -164,7 +165,7 @@ describe("#275 every Codex launch site adds the override only when the reader ap
       sleep: async () => {}, maxWaitMs: 0, exec: async () => "", ...(read ? { readNetworkDefault: read } : {}),
     });
     const binding: NodeBinding = {
-      id: "b1", nodeId: "n1", tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+      id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
       updatedAt: "", cwd, model: "gpt-5.5", launchPosture: posture, codexConfigProfile: profile,
     };
     const run = () => kind === "restore" || kind === "last"

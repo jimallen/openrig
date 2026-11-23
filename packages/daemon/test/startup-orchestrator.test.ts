@@ -23,6 +23,7 @@ import type { LaunchLineObservation } from "../src/domain/launch-line-observatio
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -70,7 +71,7 @@ function emptyPlan(): ProjectionPlan {
 }
 
 function makeBinding(): NodeBinding {
-  return { id: "b1", nodeId: "n1", tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
+  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
 }
 
 function makeAction(overrides?: Partial<StartupAction>): StartupAction {
@@ -136,7 +137,7 @@ describe("StartupOrchestrator", () => {
     });
   }
 
-  function seedSession(): { rigId: ReturnType<typeof mintRigId>; nodeId: string; sessionId: string } {
+  function seedSession(): { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string } {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
@@ -144,10 +145,10 @@ describe("StartupOrchestrator", () => {
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
-  function makeInput(seed: { rigId: ReturnType<typeof mintRigId>; nodeId: string; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
+  function makeInput(seed: { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
     return {
       rigId: mintRigId(seed.rigId),
-      nodeId: seed.nodeId,
+      nodeId: mintNodeId(seed.nodeId),
       sessionId: seed.sessionId,
       binding: makeBinding(),
       adapter: mockAdapter(),
@@ -186,7 +187,7 @@ describe("StartupOrchestrator", () => {
   // launch (including the fallback after a refused resume) in the seat's declaration; the launching row records the mode it ran in.
   it.each([[true], [false]])("finding 4: a resume runs in the conversation's recorded mode (%s); its fresh fallback takes the declaration", async (conversationInCodeMode) => {
     const seed = seedSession();
-    const earlier = sessionRegistry.registerSession(seed.nodeId, "r01-impl");
+    const earlier = sessionRegistry.registerSession(mintNodeId(seed.nodeId), "r01-impl");
     db.prepare("UPDATE sessions SET resume_token = 'conv-9', code_mode = ? WHERE id = ?").run(conversationInCodeMode ? 1 : null, earlier.id);
     const launchHarness = vi.fn(async (_b: NodeBinding, opts: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => (opts.resumeToken
       ? { ok: false, error: "No conversation found", recovery: "retry_fresh", missingConversation: true }
@@ -209,7 +210,7 @@ describe("StartupOrchestrator", () => {
 
   it.each([[true], [false]])("finding 4: a native-id FORK through startNode runs in the forked conversation's recorded mode (%s), not the declaration", async (conversationInCodeMode) => {
     const seed = seedSession();
-    const parent = sessionRegistry.registerSession(seed.nodeId, "r01-impl");
+    const parent = sessionRegistry.registerSession(mintNodeId(seed.nodeId), "r01-impl");
     db.prepare("UPDATE sessions SET resume_token = 'parent-7', code_mode = ? WHERE id = ?").run(conversationInCodeMode ? 1 : null, parent.id);
     const launchHarness = vi.fn(async (_b: NodeBinding, _o: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => ({ ok: true, resumeToken: "fork-own-1", resumeType: "claude_id" }));
     const input = makeInput(seed, { adapter: mockAdapter({ launchHarness }), forkSource: { kind: "native_id", value: "parent-7" },
@@ -288,10 +289,10 @@ describe("StartupOrchestrator", () => {
     const result = await orch.startNode(makeInput(seed, { adapter, startupActions: [action] }));
     expect(result.startupStatus).toBe("attention_required");
     expect(JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(seed.nodeId) as {startup_actions_json:string}).startup_actions_json)).toEqual([action]);
-    expect(orch.canContinueFresh(seed.nodeId, seed.sessionId)).toBe(true);
-    expect(orch.canContinueFresh(seed.nodeId, "other-occupant")).toBe(false);
-    eventBus.emit({ type: "node.startup_pending", rigId: mintRigId(seed.rigId), nodeId: seed.nodeId });
-    expect(orch.canContinueFresh(seed.nodeId, seed.sessionId)).toBe(false);
+    expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(true);
+    expect(orch.canContinueFresh(mintNodeId(seed.nodeId), "other-occupant")).toBe(false);
+    eventBus.emit({ type: "node.startup_pending", rigId: mintRigId(seed.rigId), nodeId: mintNodeId(seed.nodeId) });
+    expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
   });
 
   it("records a role binding before launch succeeds and preserves it on exact resume", async () => {
@@ -360,7 +361,7 @@ describe("StartupOrchestrator", () => {
     expect(adapter.launchHarness).toHaveBeenCalledOnce();
     expect(tmux.killSession).not.toHaveBeenCalled();
     expect(tmux.sendText).not.toHaveBeenCalled();
-    if (!compatible) expect(orch.canContinueFresh(seed.nodeId, seed.sessionId)).toBe(false);
+    if (!compatible) expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
   });
 
   it.each(["missing", "late-hook"])("managed Claude resume checks final row agreement: %s", async (mode) => {
@@ -381,7 +382,7 @@ describe("StartupOrchestrator", () => {
     expect(db.prepare("SELECT status, startup_status, resume_token, resume_provenance FROM sessions WHERE id = ?").get(seed.sessionId))
       .toEqual({ status: "running", startup_status: "attention_required",
         resume_token: mode === "late-hook" ? "other-native" : null, resume_provenance: mode === "late-hook" ? "hook" : null });
-    expect(orch.canContinueFresh(seed.nodeId, seed.sessionId)).toBe(false);
+    expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
     expect(adapter.launchHarness).toHaveBeenCalledOnce();
     expect(t.killSession).not.toHaveBeenCalled();
     expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_ready'").all(seed.nodeId)).toEqual([]);
@@ -400,8 +401,8 @@ describe("StartupOrchestrator", () => {
     const input = makeInput(seed, { adapter, isRestore: false, resumeToken: "native-original",
       resumeType: "claude_id", preserveStartupContext: true, allowFreshFallback: false });
     expect((await orch.startNode(input)).startupStatus).toBe("attention_required");
-    expect(orch.canContinueFresh(seed.nodeId, seed.sessionId)).toBe(false);
-    expect(createOrchestrator().canContinueFresh(seed.nodeId, seed.sessionId)).toBe(false);
+    expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
+    expect(createOrchestrator().canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
     expect(db.prepare("SELECT * FROM node_startup_context WHERE node_id=?").get(seed.nodeId)).toEqual(before);
     expect(tmux.sendText).not.toHaveBeenCalled();
     const retry = await createOrchestrator().startNode({ ...input, adapter: mockAdapter() });
@@ -508,12 +509,12 @@ describe("StartupOrchestrator", () => {
     const adapter = mockAdapter({ launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true, appliedLaunch })) });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(true);
-    expect(new AppliedLaunchObservationStore(db).readCurrent(seed.nodeId)).toMatchObject(appliedLaunch);
+    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toMatchObject(appliedLaunch);
   });
 
   it("binds a delayed launch observation to the generation that actually launched", async () => {
     const seed = seedSession();
-    const launchedGeneration = sessionRegistry.currentOccupantTenure(seed.nodeId)!.generationUuid;
+    const launchedGeneration = sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))!.generationUuid;
     let releaseLaunch!: () => void;
     const launchGate = new Promise<void>((resolve) => { releaseLaunch = resolve; });
     const adapter = mockAdapter({
@@ -525,11 +526,11 @@ describe("StartupOrchestrator", () => {
 
     const pending = createOrchestrator().startNode(makeInput(seed, { adapter }));
     await vi.waitFor(() => expect(adapter.launchHarness).toHaveBeenCalledTimes(1));
-    sessionRegistry.mintOccupantTenure(seed.nodeId, "handover");
+    sessionRegistry.mintOccupantTenure(mintNodeId(seed.nodeId), "handover");
     releaseLaunch();
     expect((await pending).ok).toBe(true);
 
-    expect(new AppliedLaunchObservationStore(db).readCurrent(seed.nodeId)).toBeNull();
+    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
     expect(db.prepare("SELECT generation_uuid FROM applied_launch_observations").get()).toEqual({
       generation_uuid: launchedGeneration,
     });
@@ -537,7 +538,7 @@ describe("StartupOrchestrator", () => {
 
   it("never resurrects an invalidated generation when delayed readiness completes", async () => {
     const seed = seedSession();
-    const generation = sessionRegistry.currentOccupantTenure(seed.nodeId)!.generationUuid;
+    const generation = sessionRegistry.currentOccupantTenure(mintNodeId(seed.nodeId))!.generationUuid;
     let releaseReady!: () => void;
     const readyGate = new Promise<void>((resolve) => { releaseReady = resolve; });
     const adapter = mockAdapter({
@@ -554,7 +555,7 @@ describe("StartupOrchestrator", () => {
     releaseReady();
     expect((await pending).ok).toBe(true);
 
-    expect(new AppliedLaunchObservationStore(db).readCurrent(seed.nodeId)).toBeNull();
+    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS n FROM applied_launch_observations WHERE generation_uuid = ?").get(generation)).toEqual({ n: 0 });
   });
 
@@ -563,7 +564,7 @@ describe("StartupOrchestrator", () => {
     const adapter = mockAdapter({ launchHarness: vi.fn(async () => ({ ok: false, error: "provider refused" })) });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(false);
-    expect(new AppliedLaunchObservationStore(db).readCurrent(seed.nodeId)).toBeNull();
+    expect(new AppliedLaunchObservationStore(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
   });
 
   it("keeps a successful provider launch successful when observation persistence is unavailable", async () => {
@@ -1004,7 +1005,7 @@ describe("StartupOrchestrator", () => {
 
     const challenged = db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ? AND type = 'node.startup_challenged'").get(seed.nodeId) as { n: number };
     expect(challenged.n).toBe(1);
-    expect(deriveOriented(db, seed.nodeId)).toBe("missing");
+    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("missing");
     // The challenge instruction is embedded in the first delivered prompt.
     expect(sendText.mock.calls[0]?.[1]).toContain("startup orientation challenge");
   });
@@ -1022,7 +1023,7 @@ describe("StartupOrchestrator", () => {
       expect(sendText.mock.calls.map((c) => c[1])).toHaveLength(2);
       expect(sendText.mock.calls[0]![1]).toContain("startup orientation challenge");
       expect(sendText.mock.calls[1]![1]).toBe(STARTUP_PROOF_INSTRUCTION_LINE);
-      expect(deriveOriented(db, seed.nodeId)).toBe("missing");
+      expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("missing");
     });
 
     it("sends no line to a Codex seat, which already acts on the pasted challenge", async () => {
@@ -1063,7 +1064,7 @@ describe("StartupOrchestrator", () => {
     }));
     expect(sendText).toHaveBeenCalledTimes(1);
     expect(sendText).toHaveBeenCalledWith("r01-impl", "rig tui");
-    expect(deriveOriented(db, seed.nodeId)).toBe("n-a");
+    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
   });
 
   it("does NOT challenge a resumed restore (oriented=n-a)", async () => {
@@ -1076,7 +1077,7 @@ describe("StartupOrchestrator", () => {
     }));
     const challenged = db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ? AND type = 'node.startup_challenged'").get(seed.nodeId) as { n: number };
     expect(challenged.n).toBe(0);
-    expect(deriveOriented(db, seed.nodeId)).toBe("n-a");
+    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
   });
 
   it.each([false, true])("omission delivers authored identity with files=%s and adds no exercise", async (withFiles) => {
@@ -1091,7 +1092,7 @@ describe("StartupOrchestrator", () => {
     expect(adapter.project).toHaveBeenCalledOnce();
     expect(adapter.checkReady).toHaveBeenCalledTimes(2);
     expect(tmux.sendText).toHaveBeenCalledExactlyOnceWith("r01-impl", makeIdentityAction().value);
-    expect(deriveOriented(db, seed.nodeId)).toBe("n-a");
+    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
     const row = db.prepare("SELECT payload FROM events WHERE type='node.startup_pending'").get() as { payload: string };
     expect(JSON.parse(row.payload).startupProof).toEqual({ mode: "none", source: "default" });
   });
@@ -1101,10 +1102,10 @@ describe("StartupOrchestrator", () => {
     const store = new AgentActivityStore({ db, eventBus });
     const challenge = issueStartupChallenge(eventBus, { ...seed, contractSource: "prior occupant" });
     const submit = () => verifyStartupProof({ store, eventBus }, {
-      nodeId: seed.nodeId, challengeId: challenge.challengeId, answer: challenge.expectedAnswer,
+      nodeId: mintNodeId(seed.nodeId), challengeId: challenge.challengeId, answer: challenge.expectedAnswer,
     });
     expect(submit().ok).toBe(true);
-    expect(deriveOriented(db, seed.nodeId)).toBe("verified");
+    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("verified");
     return { seed, submit };
   }
 
@@ -1126,7 +1127,7 @@ describe("StartupOrchestrator", () => {
       const adapter = mockAdapter({
         launchHarness: launchAdapter(),
         checkReady: vi.fn(async () => {
-          observedAtReadiness.push(deriveOriented(db, seed.nodeId));
+          observedAtReadiness.push(deriveOriented(db, mintNodeId(seed.nodeId)));
           if (readiness === "throws") throw new Error("fixture readiness error");
           if (readiness === "attention") return { ready: false, code: "login_required", reason: "fixture login" };
           return { ready: readiness === "ready", reason: "fixture timeout" };
@@ -1140,7 +1141,7 @@ describe("StartupOrchestrator", () => {
       expect(adapter.launchHarness).toHaveBeenCalledTimes(mode === "fresh-fallback" ? 2 : 1);
       expect(observedAtReadiness.length).toBeGreaterThan(0);
       expect(observedAtReadiness.every(value => value === "n-a")).toBe(true);
-      expect(deriveOriented(db, seed.nodeId)).toBe("n-a");
+      expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("n-a");
       expect(submit()).toMatchObject({ ok: false, code: "challenge_stale" });
       expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_skipped'").get()).toEqual({ n: 1 });
       expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_verified'").get()).toEqual({ n: 1 });
@@ -1156,7 +1157,7 @@ describe("StartupOrchestrator", () => {
       expect(result.startupStatus).toBe("failed");
       expect(launch).toHaveBeenCalledTimes(mode === "fresh-fallback" ? 2 : 1);
       expect(adapter.checkReady).not.toHaveBeenCalled();
-      expect(deriveOriented(db, seed.nodeId)).toBe("verified");
+      expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("verified");
       expect(submit().ok).toBe(true);
       expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_skipped'").get()).toEqual({ n: 0 });
     });
@@ -1171,7 +1172,7 @@ describe("StartupOrchestrator", () => {
       startupActions: [makeAction({ type: "startup_proof", value: "none" })],
     }));
     expect(result.startupStatus).toBe("attention_required");
-    expect(deriveOriented(db, seed.nodeId)).toBe("verified");
+    expect(deriveOriented(db, mintNodeId(seed.nodeId))).toBe("verified");
     expect(submit().ok).toBe(true);
     expect(db.prepare("SELECT count(*) AS n FROM events WHERE type='node.startup_proof_skipped'").get()).toEqual({ n: 0 });
   });

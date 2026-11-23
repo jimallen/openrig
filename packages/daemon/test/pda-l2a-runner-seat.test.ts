@@ -19,6 +19,7 @@ import { pdaUsageApp, PDA_NODE, PDA_SEAT, PDA_USAGE_TOKEN } from "./helpers/pda-
 import fs from "node:fs";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 let rig: Rig | null = null;
 afterEach(async () => { await rig?.cleanup(); rig = null; });
@@ -51,7 +52,7 @@ function seatAdapter(r: Rig, commands: string[]) {
 }
 
 const bindingFor = (r: Rig): NodeBinding => ({
-  id: "b", nodeId: r.args.nodeId, tmuxSession: r.args.sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(r.args.nodeId), tmuxSession: r.args.sessionName, tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/w", pda: { agent: r.args.agent, baseUrl: r.args.baseUrl },
 });
 
@@ -65,7 +66,7 @@ describe("the pda adapter driving the real runner against the fake pda", () => {
     expect(commands).toHaveLength(1);
     expect(rig.pane()).toContain("[pda-runner] READY agent=research");
     expect(await adapter.checkReady(bindingFor(rig))).toEqual({ ready: true });
-    const ask = () => adapter.sendReadiness({ sessionName: rig!.args.sessionName, nodeId: rig!.args.nodeId });
+    const ask = () => adapter.sendReadiness({ sessionName: rig!.args.sessionName, nodeId: mintNodeId(rig!.args.nodeId) });
     expect(await ask()).toMatchObject({ state: "idle", reason: "runner_idle", evidenceSource: "runner_sidecar" });
     rig.fake.emit("research", { type: "run_start", inputs: [] });
     await waitFor(() => rig!.sidecar().busy, "the runner to record the run");

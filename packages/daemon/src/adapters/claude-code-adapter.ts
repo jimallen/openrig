@@ -43,6 +43,7 @@ import { registeredPaneOf } from "../domain/binding-pane.js";
 import { contextUsageDirectory, providerUsageDirectory } from "../domain/telemetry-state-paths.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { CLAUDE_MCP_POLICY, CLAUDE_SETTINGS_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
+import type { NodeId } from "../domain/node-id.js";
 
 export interface ClaudeAdapterFsOps {
   readFile(path: string): string;
@@ -463,7 +464,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   }
 
   /** fork_across_claude_homes, or null. Without the managed-launch database there is nothing to compare: null. */
-  private forkHomeRefusal(nodeId: string, parentId: string): string | null {
+  private forkHomeRefusal(nodeId: NodeId, parentId: string): string | null {
     const managed = this.claudeManagedLaunch;
     if (!managed) return null;
     const home = this.fs?.homedir ?? process.env.HOME;
@@ -486,14 +487,14 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
   /** workspaces-o9o.123: the restore path's seam (claude-resume.ts) for Code Mode's one-time answer: a restored seat newly declared
    *  code_mode resumes a session started without Code Mode, and that resume shows the picker too (measured, Claude Code 2.1.327). */
-  ensureCodeModeAccepted(binding: { nodeId?: string; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }): string[] {
+  ensureCodeModeAccepted(binding: { nodeId?: NodeId; cwd?: string | null; permissionMode?: NodeBinding["permissionMode"] }): string[] {
     return this.provisionCodeModeAccepted(binding);
   }
 
   /** Best-effort public seam for user-scope Claude bootstrap used by managed sessions. Returns the guard refusals (each a launch-aborting
    *  delivery failure: the state file or a seat's own home is a DETECTED link or wrong-typed path) and the non-fatal warnings (any other
    *  reason, a file system that cannot guard included — the real adapter always wires the no-follow primitives, so that is test-only). */
-  ensureManagedBootstrap(binding: { nodeId?: string; cwd?: string | null; tmuxSession?: string | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
+  ensureManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: string | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
     return this.provisionManagedBootstrap(binding);
   }
 
@@ -813,7 +814,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     return resolveConcreteHint(path, content);
   }
 
-  private provisionManagedBootstrap(binding: { nodeId?: string; cwd?: string | null; tmuxSession?: string | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
+  private provisionManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: string | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
     // OPR.0.4.8.2 agnostic rip-out: provisionRigPermissions (C2) removed — OpenRig no longer
     // authors any config-file permission policy. Trust/onboarding (C3/C4) are neutral plumbing, kept.
     const home = this.fs.homedir ?? (typeof process !== "undefined" ? process.env.HOME : undefined);
@@ -874,7 +875,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
    *  - only ABSENT keys (codeModeAnswerPlan): a present answer that is not true is kept, and said so.
    *  Every field other than the keys is kept, an answered file is not rewritten (running Claude processes write it too), and nothing
    *  here stops the launch. Returns what it did not do, as warnings naming the file and key, for the launch result. */
-  private provisionCodeModeAccepted(binding: { nodeId?: string }): string[] {
+  private provisionCodeModeAccepted(binding: { nodeId?: NodeId }): string[] {
     const seatHome = binding.nodeId ? this.claudeManagedLaunch?.seatConfigDir(binding.nodeId) ?? null : null;
     if (!seatHome) {
       return ["code_mode: this seat has no claude_config_dir of its own, so Code Mode's one-time answer was not written (the launch may stop at the picker); OpenRig writes it only into a seat's own Claude home"];
@@ -1304,7 +1305,7 @@ const defaultSelfReportRead: ClaudeSelfReportRead = {
 export function readClaudeSelfReportEvidence(input: {
   sessionsDir: string;
   sessionName: string;
-  seatNodeId: string;
+  seatNodeId: NodeId;
   read?: ClaudeSelfReportRead;
 }): import("../domain/activity-taxonomy.js").ActivityEvidence | null {
   const read = input.read ?? defaultSelfReportRead;

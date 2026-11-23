@@ -40,6 +40,7 @@ import type { LaunchLineObservation } from "./launch-line-observation.js";
 import { startupTextId } from "./seat-messaging/long-message.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
 const STARTUP_SUBMIT_CAPTURE_LINES = 200;
@@ -63,7 +64,7 @@ export type FreshStartupPending = "pending" | "not_pending" | "unreadable";
 /** Tri-state (OF-51, review B3). `unreadable`: the newest startup event of the seat is damaged, so it cannot be said
  *  whether the saved context was delivered. Callers that PROMOTE a seat (context-monitor marks it ready) must not on
  *  `unreadable`; callers that CONTINUE a fresh delivery (canContinueFresh) must not either. */
-export function readFreshStartupPending(db: Database.Database, nodeId: string, sessionId: string): FreshStartupPending {
+export function readFreshStartupPending(db: Database.Database, nodeId: NodeId, sessionId: string): FreshStartupPending {
   const row = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type IN ('node.startup_pending', 'node.startup_ready', 'node.startup_failed') ORDER BY seq DESC LIMIT 1").get(nodeId) as { payload: string } | undefined;
   if (!row) return "not_pending";
   const event = readStoredJsonObject(row.payload);
@@ -73,7 +74,7 @@ export function readFreshStartupPending(db: Database.Database, nodeId: string, s
 
 /** Whether a fresh delivery is pending. An unreadable newest startup event is NOT pending (never replay an uncertain
  *  delivery); use `readFreshStartupPending` where the difference matters. */
-export function hasPendingFreshStartup(db: Database.Database, nodeId: string, sessionId: string): boolean {
+export function hasPendingFreshStartup(db: Database.Database, nodeId: NodeId, sessionId: string): boolean {
   return readFreshStartupPending(db, nodeId, sessionId) === "pending";
 }
 
@@ -81,7 +82,7 @@ export function hasPendingFreshStartup(db: Database.Database, nodeId: string, se
 
 export interface StartupInput {
   rigId: RigId;
-  nodeId: string;
+  nodeId: NodeId;
   sessionId: string;
   binding: NodeBinding;
   adapter: RuntimeAdapter;
@@ -136,7 +137,7 @@ export interface StartupInput {
  * the node's resolved_spec_* columns are written in the same transaction, so the two never disagree.
  */
 export function writeStartupContext(db: Database.Database, input: {
-  nodeId: string;
+  nodeId: NodeId;
   entries: ProjectionPlan["entries"];
   resolvedStartupFiles: ResolvedStartupFile[];
   startupActions: StartupAction[];
@@ -842,7 +843,7 @@ export class StartupOrchestrator {
    * Any newer pending/ready/failure event consumes that permission, including a
    * daemon loss during delivery: uncertain delivery is never blindly replayed.
    */
-  canContinueFresh(nodeId: string, sessionId: string): boolean {
+  canContinueFresh(nodeId: NodeId, sessionId: string): boolean {
     return hasPendingFreshStartup(this.db, nodeId, sessionId);
   }
 

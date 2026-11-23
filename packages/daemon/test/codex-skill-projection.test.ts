@@ -7,6 +7,7 @@ import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { hashContent } from "../src/domain/conflict-detector.js";
 import { claudeConflictTargetPath, planProjection, projectionConflictWarnings, type ProjectionInput, type ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const sourceFile = "/fixture/shared/skills/shared-skill/SKILL.md";
 const claudeFile = "/fixture/project/.claude/skills/shared-skill/SKILL.md";
@@ -72,7 +73,7 @@ function fixture(target: "absent" | "identical" | "edited", runtime = "codex", f
     listProcesses: () => { throw new Error("No process survey allowed"); },
   });
   const binding: NodeBinding = {
-    id: "binding", nodeId: "node", tmuxSession: null, tmuxWindow: null, tmuxPane: null,
+    id: "binding", nodeId: mintNodeId("node"), tmuxSession: null, tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd: config.cwd,
   };
   return { files, writes, plan, resolveTargetPath: resolveTargetPath!, project: () => adapter.project(plan, binding) };

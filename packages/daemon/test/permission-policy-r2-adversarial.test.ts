@@ -12,6 +12,7 @@ import {
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const INVALID_BUT_READABLE_CONFIG = `---
 source: custom
@@ -124,7 +125,7 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
       expect(added.ok).toBe(true);
       expect(bindings).toHaveLength(1);
       const lateId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.late'").get() as { id: string }).id;
-      expect(setup.rigRepo.getNodePolicyProvenance(lateId)?.launchPosture).toBe("full_bypass");
+      expect(setup.rigRepo.getNodePolicyProvenance(mintNodeId(lateId))?.launchPosture).toBe("full_bypass");
       expect.soft(bindings[0]?.launchPosture).toBe("full_bypass");
     } finally {
       db.close();
@@ -182,7 +183,7 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
       expect(bindings).toHaveLength(1);
       const workerId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'later.worker'").get() as { id: string }).id;
       expect.soft(bindings[0]?.launchPosture).toBe("full_bypass");
-      expect.soft(setup.rigRepo.getNodePolicyProvenance(workerId)?.launchPosture).toBe("full_bypass");
+      expect.soft(setup.rigRepo.getNodePolicyProvenance(mintNodeId(workerId))?.launchPosture).toBe("full_bypass");
     } finally {
       db.close();
     }

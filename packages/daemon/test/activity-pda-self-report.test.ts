@@ -9,6 +9,7 @@ import { runtimeRungInventory, type ActivityEvidence } from "../src/domain/activ
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { createSeatSelfReportReader, readPdaRunnerSelfReportEvidence } from "../src/adapters/runner-self-report.js";
 import type { PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEAT = "node-pda-1";
 const NAME = "build-pda@openrig";
@@ -55,7 +56,7 @@ function readerHarness(file: (nowMs: number) => string) {
 
 /** A hook as the ingest route translates it (routes/activity.ts evidenceFromHookActivity). */
 function hook(seq: number, at: number, over: Partial<ActivityEvidence>): ActivityEvidence {
-  return { seatNodeId: SEAT, sessionName: NAME, rung: "lifecycle-hooks", sourceId: "pda:hooks", seq,
+  return { seatNodeId: mintNodeId(SEAT), sessionName: NAME, rung: "lifecycle-hooks", sourceId: "pda:hooks", seq,
     observedAt: new Date(at).toISOString(), ...over };
 }
 
@@ -72,7 +73,7 @@ describe("workspaces-9h7: a pda seat's inventory declares the self-report rung",
 describe("workspaces-9h7: readPdaRunnerSelfReportEvidence, the pda runner sidecar as the self-report rung", () => {
   const NOW = 9_000_000;
   const read = (state: PdaRunnerState | null) =>
-    readPdaRunnerSelfReportEvidence({ state, sessionName: NAME, seatNodeId: SEAT, nowMs: NOW });
+    readPdaRunnerSelfReportEvidence({ state, sessionName: NAME, seatNodeId: mintNodeId(SEAT), nowMs: NOW });
 
   it("busy and idle, self-dated by the runner's last write, seq the read clock, bounded by the alive window", () => {
     expect(read(sidecarOf(true, NOW - 2_000))).toEqual({
@@ -123,7 +124,7 @@ describe("workspaces-9h7: createSeatSelfReportReader routes a pda seat to its ru
       claude: (sessionName) => { claude.push(sessionName); return null; },
       now: () => NOW,
     });
-    expect(fn(NAME, SEAT)?.activity).toBe("working");
+    expect(fn(NAME, mintNodeId(SEAT))?.activity).toBe("working");
     expect(read).toEqual([`/home/x/.openrig/state/pda/${NAME}/runner-state.json`]);
     expect(claude).toEqual([]);
   });
@@ -137,7 +138,7 @@ describe("workspaces-9h7: createSeatSelfReportReader routes a pda seat to its ru
           return lost === "unparseable" ? "{ not json" : JSON.stringify({ ready: true, busy: true });
         },
       });
-      expect(fn(NAME, SEAT), lost).toBeNull();
+      expect(fn(NAME, mintNodeId(SEAT)), lost).toBeNull();
     }
   });
 
@@ -147,9 +148,9 @@ describe("workspaces-9h7: createSeatSelfReportReader routes a pda seat to its ru
       openrigHome: "/home/x/.openrig", runtimeOf: () => "pda", claude: () => null, now: () => now,
       readFile: () => JSON.stringify(sidecarOf(true, NOW - 1_000)),
     });
-    const first = fn(NAME, SEAT)!;
+    const first = fn(NAME, mintNodeId(SEAT))!;
     now = NOW - 3_600_000;
-    const second = fn(NAME, SEAT)!;
+    const second = fn(NAME, mintNodeId(SEAT))!;
     expect(second.seq).toBeGreaterThan(first.seq);
   });
 });
@@ -158,7 +159,7 @@ describe("workspaces-9h7: a pda seat's arbitrated state through the real SeatAct
   it("a busy runner decides working by the self-report rung, with no hook posted", async () => {
     const { svc, db } = readerHarness((now) => JSON.stringify(sidecarOf(true, now - 1_000)));
     await svc.pollAllRunningTmuxSeats(db);
-    const s = svc.getSeatState(SEAT)!;
+    const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("self-report");
   });
@@ -167,12 +168,12 @@ describe("workspaces-9h7: a pda seat's arbitrated state through the real SeatAct
     let busy = true;
     const { svc, db, clock } = readerHarness((now) => JSON.stringify(sidecarOf(busy, now - 1_000)));
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
     busy = false;
     svc.reportEvidence(hook(1, clock.now, { activity: "idle-at-prompt", needsInput: { count: 0, reason: null } }));
     clock.now += 20_000; // past HOOK_AUTHORITY_WINDOW_MS
     await svc.pollAllRunningTmuxSeats(db);
-    const s = svc.getSeatState(SEAT)!;
+    const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("self-report");
   });
@@ -181,10 +182,10 @@ describe("workspaces-9h7: a pda seat's arbitrated state through the real SeatAct
     const lastWrite = 5_000_000;
     const { svc, db, clock } = readerHarness(() => JSON.stringify(sidecarOf(true, lastWrite)));
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
     clock.now = lastWrite + 181_000;
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("unknown");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown");
   });
 
   it("a sidecar that goes missing after a busy reading: the answer expires 180 s after the runner wrote it", async () => {
@@ -195,14 +196,14 @@ describe("workspaces-9h7: a pda seat's arbitrated state through the real SeatAct
       throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
     });
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
     readable = false;
     clock.now = lastWrite + 179_000; // still inside the runner's alive window: the answer stands
     await svc.pollAllRunningTmuxSeats(db);
-    expect(svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
     clock.now = lastWrite + 181_000;
     await svc.pollAllRunningTmuxSeats(db);
-    const s = svc.getSeatState(SEAT)!;
+    const s = svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("unknown");
     expect(s.decidedBy).not.toBe("self-report");
   });

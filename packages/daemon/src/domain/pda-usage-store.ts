@@ -6,6 +6,7 @@
 // writes them as given and derives nothing.
 import type { Database } from "better-sqlite3";
 import type { PdaUsageFact } from "./runner-vocabulary.js";
+import type { NodeId } from "./node-id.js";
 
 export function hasPdaUsageEntriesTable(db: Database): boolean {
   try {
@@ -21,7 +22,7 @@ export class PdaUsageEntriesStore {
   /** Store each fact once. Returns how many were new (or had an unknown origin settled) and how many were
    *  already stored. A fact whose (conversation, entry) another seat stored first is a duplicate, never moved. */
   record(
-    input: { seatSession: string; nodeId: string | null; generation: string | null; agent: string; facts: PdaUsageFact[] },
+    input: { seatSession: string; nodeId: NodeId | null; generation: string | null; agent: string; facts: PdaUsageFact[] },
     recordedAt: string,
   ): { stored: number; duplicates: number } {
     const insert = this.db.prepare(

@@ -17,6 +17,7 @@ import { paneBindingFields } from "./binding-pane.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 import { isRuntime, programOfNative, type Runtime } from "./runtime.js";
 
 /**
@@ -29,7 +30,7 @@ import { isRuntime, programOfNative, type Runtime } from "./runtime.js";
 export interface ReconcileSessionResult {
   rigId: RigId;
   rigName: string;
-  nodeId: string;
+  nodeId: NodeId;
   logicalId: LogicalId;
   sessionName: string;
   sessionId: string;
@@ -129,7 +130,7 @@ export class SessionReconciler {
   }
 
   private persistPaneBinding(
-    nodeId: string,
+    nodeId: NodeId,
     sessionName: string,
     observation: PaneBindingObservation,
     sessionId: string,
@@ -153,7 +154,7 @@ export class SessionReconciler {
 
   /** Best-effort: set OpenRig-owned tmux metadata on an adopted session. */
   private async setRiggedMetadata(tmuxSession: string, meta: {
-    nodeId: string; sessionName: string; rigId: RigId; rigName: string; logicalId: LogicalId;
+    nodeId: NodeId; sessionName: string; rigId: RigId; rigName: string; logicalId: LogicalId;
   }): Promise<void> {
     if (!this.tmuxAdapter) return;
     const entries: [string, string][] = [
@@ -187,7 +188,7 @@ export class SessionReconciler {
    * adoption (PRD Rule 7).
    */
   private async captureResumeTokenOnAdoption(input: {
-    rigId: RigId; nodeId: string; sessionId: string; sessionName: string; runtime: string | null;
+    rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: string; runtime: string | null;
   }): Promise<void> {
     try {
       // Derivation is the shared PURE helper (OPR.0.4.3.04 B2 — reused by the
@@ -231,7 +232,7 @@ export class SessionReconciler {
   }
 
   private emitCaptureSkip(
-    input: { rigId: RigId; nodeId: string; sessionId: string; sessionName: string },
+    input: { rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: string },
     runtime: string,
     reason: "missing_sidecar" | "parse_error" | "probe_timeout" | "invalid_token" | "stale_sidecar" | "process_table_unavailable",
   ): void {
@@ -272,7 +273,7 @@ export class SessionReconciler {
     // 1. Resolve the persisted node for this canonical session name. The
     // session-name mapping is the daemon's own history (bindings + session
     // rows); explicit --rig/--node are authoritative and cross-checked.
-    let nodeRow: { id: string; rig_id: RigId; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
+    let nodeRow: { id: NodeId; rig_id: RigId; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
     if (opts.rigId && opts.logicalId) {
       const rig = this.rigRepo.getRig(opts.rigId);
       if (!rig) {
@@ -319,7 +320,7 @@ export class SessionReconciler {
       }
       const row = this.db
         .prepare("SELECT id, rig_id, logical_id, runtime, cwd FROM nodes WHERE id = ?")
-        .get(mappedNodeId) as { id: string; rig_id: RigId; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
+        .get(mappedNodeId) as { id: NodeId; rig_id: RigId; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
       if (!row) {
         return { ok: false, code: "node_not_found", message: `Persisted node for session "${sessionName}" no longer exists.` };
       }

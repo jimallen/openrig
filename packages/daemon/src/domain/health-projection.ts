@@ -5,6 +5,7 @@ import type { ContextUsage, NodeInventoryEntry } from "./types.js";
 import type { OperatingPosture } from "./rig-mode/operating-posture.js";
 import type { QitemId } from "./qitem-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export const HEALTH_RECORD_SCHEMA = "openrig.health/v0alpha1" as const;
 export const HEALTH_CATEGORIES = ["behavioral", "process", "governance", "epistemic", "context"] as const;
@@ -62,7 +63,7 @@ export type HealthEvidenceReference =
     })
   | (EvidenceBase & {
       type: "context-usage";
-      nodeId: string;
+      nodeId: NodeId;
       sessionId: string | null;
       usedPercentage: number | null;
       available: boolean;
@@ -70,7 +71,7 @@ export type HealthEvidenceReference =
     })
   | (EvidenceBase & {
       type: "occupant-model";
-      nodeId: string;
+      nodeId: NodeId;
       occupantGeneration: string | null;
       runtime: string | null;
       model: string | null;
@@ -262,7 +263,7 @@ export function adaptTopologyActivityEvidence(
 }
 
 export function adaptContextUsageEvidence(
-  nodeId: string,
+  nodeId: NodeId,
   usage: ContextUsage,
   sourceOrder: number,
 ): HealthEvidenceReference {
@@ -281,7 +282,7 @@ export function adaptContextUsageEvidence(
 export function adaptOccupantModelEvidence(input: {
   sourceOrder: number;
   observedAt: string | null;
-  nodeId: string;
+  nodeId: NodeId;
   occupantGeneration: string | null;
   runtime: string | null;
   model: string | null;

@@ -17,6 +17,7 @@ import type { NodeStartupSnapshot, SnapshotData } from "./types.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** A fresh seat's chosen startup policy in the shape restore replays (the snapshot's startup-context shape). */
 export function asReplayContext(context: FreshStartupContext): NodeStartupSnapshot {
@@ -28,7 +29,7 @@ export function asReplayContext(context: FreshStartupContext): NodeStartupSnapsh
   };
 }
 
-type LiveRig = { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> };
+type LiveRig = { rig: { name: string }; nodes: Array<{ id: NodeId; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> };
 
 /**
  * What pre-restore validation checks for a seat this restore starts fresh, read as restoreNodeUnisolated will act (see
@@ -93,7 +94,7 @@ export interface ListedSeatDecisionDeps {
 
 export interface ListedSeatDecisionInput {
   rigId: RigId;
-  nodeId: string;
+  nodeId: NodeId;
   logicalId: LogicalId;
   rigName: string;
   runtime: string | null;

@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { WhoamiService, WhoamiAmbiguousError } from "../domain/whoami-service.js";
 import type { PermissionDriftReader } from "../domain/permission-drift-observer.js";
+import { nodeId as mintNodeId } from "../domain/node-id.js";
 
 export function whoamiRoutes(): Hono {
   const router = new Hono();
@@ -24,7 +25,7 @@ export function whoamiRoutes(): Hono {
 
     try {
       const result = svc.resolve({
-        nodeId: nodeId ?? undefined,
+        nodeId: nodeId ? mintNodeId(nodeId) : undefined,
         sessionName: sessionName ?? undefined,
         targetRepoOverride: targetRepo ?? undefined,
         compact,

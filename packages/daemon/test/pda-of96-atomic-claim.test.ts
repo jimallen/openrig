@@ -25,6 +25,7 @@ import { PDA_RESERVATION_LEASE_MS, PdaLaunchReservations } from "../src/domain/p
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -97,7 +98,7 @@ function pda(opts?: { hold?: boolean; attach?: boolean; sendThrows?: boolean }) 
 }
 
 const nodeBinding = (s: { nodeId: string; sessionName: string }, bound: { agent: string; baseUrl: string }): NodeBinding => ({
-  id: "b", nodeId: s.nodeId, tmuxSession: s.sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(s.nodeId), tmuxSession: s.sessionName, tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", pda: bound,
 });
 const launchWithToken = (p: ReturnType<typeof pda>, s: { nodeId: string; sessionName: string }, token: string) =>
@@ -299,8 +300,8 @@ describe("OF-96: the claim registry itself", () => {
   it("a stale claim handle cannot release or stamp a newer claim by the same seat on the same agent", () => {
     let now = 1_000;
     const registry = new PdaLaunchReservations(() => now);
-    const older = registry.claim(X, "node-1");
-    const newer = registry.claim(X, "node-1");
+    const older = registry.claim(X, mintNodeId("node-1"));
+    const newer = registry.claim(X, mintNodeId("node-1"));
     older.failed(); // the older launch fails after the newer one took over
     expect(registry.claimants(X)).toEqual([{ nodeId: "node-1", launched: false, phase: "in_flight" }]);
     older.launched(); // and a late success of the older launch must not mark the newer one launched
@@ -312,10 +313,10 @@ describe("OF-96: the claim registry itself", () => {
 
   it("settle drops a launched claim; claims on other agents and other seats are untouched", () => {
     const registry = new PdaLaunchReservations(() => 1_000);
-    registry.claim(X, "node-1").launched();
-    registry.claim(X, "node-2");
-    registry.claim({ agent: "other", baseUrl: PORT }, "node-1");
-    registry.settle(X, "node-1");
+    registry.claim(X, mintNodeId("node-1")).launched();
+    registry.claim(X, mintNodeId("node-2"));
+    registry.claim({ agent: "other", baseUrl: PORT }, mintNodeId("node-1"));
+    registry.settle(X, mintNodeId("node-1"));
     expect(registry.claimants(X)).toEqual([{ nodeId: "node-2", launched: false, phase: "in_flight" }]);
     expect(registry.claimants({ agent: "other", baseUrl: PORT })).toEqual([{ nodeId: "node-1", launched: false, phase: "in_flight" }]);
   });

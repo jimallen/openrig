@@ -25,6 +25,7 @@ import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -43,7 +44,7 @@ function createTestDb() {
 }
 
 function binding(nodeId: string): NodeBinding {
-  return { nodeId, runtime: "claude-code", sessionName: "seat", cwd: "/inert" };
+  return { nodeId: mintNodeId(nodeId), runtime: "claude-code", sessionName: "seat", cwd: "/inert" };
 }
 
 describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => {

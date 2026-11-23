@@ -26,6 +26,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
@@ -44,7 +45,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
   let build: () => void;
   let recordOnly: boolean;
   let waitMs: number | undefined;
-  const heldNow = () => guard.lifecycleHeld(nodeId);
+  const heldNow = () => guard.lifecycleHeld(mintNodeId(nodeId));
 
   beforeEach(() => {
     db = createDb();

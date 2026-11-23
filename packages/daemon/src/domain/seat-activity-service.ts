@@ -13,6 +13,7 @@ import type {
 } from "./activity-taxonomy.js";
 import { EVIDENCE_RUNG_RANK, runtimeRungInventory } from "./activity-taxonomy.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
+import type { NodeId } from "./node-id.js";
 
 /** Default polling cadence: 1Hz. The default silence window is 3s, so
  *  1Hz polling gives at-most ~1s freshness lag on the cached observation. */
@@ -42,10 +43,10 @@ export interface SeatActivityServiceDeps {
   now?: () => Date;
   /** S19: the self-report rung producer (Claude pid.json). Consulted per sweep for seats
    *  whose declared inventory staffs self-report; absent = the rung is absent. */
-  selfReportReader?: (sessionName: string, seatNodeId: string) => ActivityEvidence | null;
+  selfReportReader?: (sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null;
   /** workspaces-knd: the runner's own liveness, consulted per sweep for seats whose declared hook rung is bounded by it
    *  (authorityBound "runner-liveness"); null = no answer this read, absent = no such bound is ever met. */
-  runnerLivenessReader?: (sessionName: string, seatNodeId: string) => RunnerLiveness | null;
+  runnerLivenessReader?: (sessionName: string, seatNodeId: NodeId) => RunnerLiveness | null;
 }
 
 export interface PollSeatOptions {
@@ -63,8 +64,8 @@ export class SeatActivityService {
   // overlapping whole-fleet sweeps — at most one sweep's worth is ever in flight.
   private sweeping = false;
 
-  private readonly selfReportReader: ((sessionName: string, seatNodeId: string) => ActivityEvidence | null) | null;
-  private readonly runnerLivenessReader: ((sessionName: string, seatNodeId: string) => RunnerLiveness | null) | null;
+  private readonly selfReportReader: ((sessionName: string, seatNodeId: NodeId) => ActivityEvidence | null) | null;
+  private readonly runnerLivenessReader: ((sessionName: string, seatNodeId: NodeId) => RunnerLiveness | null) | null;
 
   constructor(deps: SeatActivityServiceDeps) {
     this.tmux = deps.tmux;
@@ -233,7 +234,7 @@ export class SeatActivityService {
         LEFT JOIN bindings b ON b.node_id = n.id
         WHERE s.status = 'running'
           AND s.session_name IS NOT NULL
-      `).all() as Array<{ session_name: string; node_id: string; runtime: string | null; attachment_type: string }>;
+      `).all() as Array<{ session_name: string; node_id: NodeId; runtime: string | null; attachment_type: string }>;
       // A seat in an hc terminal is sampled like one in a tmux pane: the adapter answers for both.
       const tmuxRows = rows.filter((r) => r.attachment_type === "tmux" || r.attachment_type === "hc");
       const liveTmux = new Set(tmuxRows.map((r) => r.session_name));
@@ -316,7 +317,7 @@ export class SeatActivityService {
   // state; the parked join lives in the parked-query surface, never here.
 
   private readonly ladder = new Map<string, SeatLadderState>();
-  private readonly sessionToSeat = new Map<string, string>();
+  private readonly sessionToSeat = new Map<string, NodeId>();
   private readonly healthListeners: Array<(event: RungHealthEvent) => void> = [];
   private readonly samplerSeqBySession = new Map<string, number>();
 
@@ -324,7 +325,7 @@ export class SeatActivityService {
    *  The binding ties the durable seat nodeId to its current pane/session name so the
    *  internal sampler can feed the window-sampling rung for this seat. */
   declareRungInventory(
-    binding: { seatNodeId: string; sessionName: string },
+    binding: { seatNodeId: NodeId; sessionName: string },
     inventory: AdapterRungInventory,
   ): void {
     const prior = this.ladder.get(binding.seatNodeId);
@@ -363,7 +364,7 @@ export class SeatActivityService {
    *  Evidence, debounce, contradiction and promotion state are cleared; every known
    *  rung's trust drops to `absent` until the successor's adapter RE-DECLARES its
    *  inventory (AM-1 corollary: a successor never inherits rung authority). */
-  declareOccupantSwap(seatNodeId: string, generation: string): void {
+  declareOccupantSwap(seatNodeId: NodeId, generation: string): void {
     const seat = this.ladder.get(seatNodeId);
     if (!seat) return;
     seat.sources.clear();
@@ -393,7 +394,7 @@ export class SeatActivityService {
   /** Whether this seat currently has a DECLARED rung inventory (a swap clears it —
    *  the successor must re-declare before its rungs regain any trust). When supplied,
    *  sessionName also verifies the inventory belongs to that current session. */
-  hasRungInventory(seatNodeId: string, sessionName?: string): boolean {
+  hasRungInventory(seatNodeId: NodeId, sessionName?: string): boolean {
     const seat = this.ladder.get(seatNodeId);
     return seat?.inventory != null && (sessionName === undefined || seat.sessionName === sessionName);
   }
@@ -406,7 +407,7 @@ export class SeatActivityService {
   }
 
   /** The arbitrated, seat-keyed state every surface renders from. */
-  getSeatState(seatNodeId: string): ArbitratedSeatState | null {
+  getSeatState(seatNodeId: NodeId): ArbitratedSeatState | null {
     const seat = this.ladder.get(seatNodeId);
     if (!seat) return null;
     this.arbitrate(seat); // lazy re-evaluation picks up time-based expiry/caps
@@ -417,7 +418,7 @@ export class SeatActivityService {
    *  the arbitrated seq passes `afterSeq` (a fast pass-through transition still
    *  satisfies the wait — the lost-wakeup guard). Timeout resolves null, never throws. */
   waitForSeatState(
-    seatNodeId: string,
+    seatNodeId: NodeId,
     opts: { afterSeq: number; timeoutMs: number },
   ): Promise<ArbitratedSeatState | null> {
     const seat = this.ladder.get(seatNodeId);
@@ -442,7 +443,7 @@ export class SeatActivityService {
     this.healthListeners.push(listener);
   }
 
-  private seatLadder(seatNodeId: string, sessionName: string): SeatLadderState {
+  private seatLadder(seatNodeId: NodeId, sessionName: string): SeatLadderState {
     let seat = this.ladder.get(seatNodeId);
     if (!seat) {
       seat = {

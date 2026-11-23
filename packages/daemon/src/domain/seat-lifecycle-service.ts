@@ -88,7 +88,7 @@ export interface SeatLifecycleDeps {
   startupOrchestrator?: StartupOrchestrator;
   runtimeAdapters?: Record<string, RuntimeAdapter>;
   occupantInvalidator?: OccupantInvalidator;
-  activityOracle?: { declareOccupantSwap(nodeId: string, generation: string): void; getSeatState?(nodeId: string): ArbitratedSeatState | null };
+  activityOracle?: { declareOccupantSwap(nodeId: NodeId, generation: string): void; getSeatState?(nodeId: NodeId): ArbitratedSeatState | null };
   /** Test seams for the in-place restart's OS reads and stop timing; production uses the defaults. */
   inPlaceRestartIo?: Partial<InPlaceRestartIo>;
   inPlaceRestartTiming?: Partial<PaneCutoverTiming>;
@@ -136,7 +136,7 @@ function rawMemberOf(raw: Record<string, unknown>, podId: string, memberId: stri
 
 interface ResolvedSeat {
   entry: NodeInventoryEntry;
-  nodeId: string;
+  nodeId: NodeId;
 }
 
 export interface SeatRefusal {
@@ -205,7 +205,7 @@ export interface SeatDescriptor {
   rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
-  nodeId: string;
+  nodeId: NodeId;
 }
 
 export type SetModelResult =
@@ -368,6 +368,7 @@ import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence } from "./seat-terminal.js";
 import { isInactiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
+import type { NodeId } from "./node-id.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle & SessionControl;
@@ -863,7 +864,7 @@ export class SeatLifecycleService {
     return { ok: true, seat, runtime, requested, saved, emitted, observed, precedence, summary: effortSummary(saved, emitted, observed) };
   }
 
-  private lastRequestedEffort(nodeId: string): EffortReport["requested"] {
+  private lastRequestedEffort(nodeId: NodeId): EffortReport["requested"] {
     const row = this.db.prepare("SELECT payload, created_at FROM events WHERE node_id = ? AND type = 'node.effort_changed' ORDER BY seq DESC LIMIT 1")
       .get(nodeId) as { payload: string; created_at: string } | undefined;
     if (!row) return null;
@@ -911,7 +912,7 @@ export class SeatLifecycleService {
     }
   }
 
-  private readEffort(nodeId: string): EffortResolution | null {
+  private readEffort(nodeId: NodeId): EffortResolution | null {
     let row: { effort: string | null; effort_choice: string | null } | undefined;
     try {
       row = this.db.prepare("SELECT effort, effort_choice FROM nodes WHERE id = ?").get(nodeId) as typeof row;
@@ -923,7 +924,7 @@ export class SeatLifecycleService {
   }
 
   /** Whether the seat's latest session is live now. Never a guess: an indeterminate probe is unknown. */
-  private async runningState(nodeId: string): Promise<{ state: "yes" | "no" | "unknown"; detail?: string }> {
+  private async runningState(nodeId: NodeId): Promise<{ state: "yes" | "no" | "unknown"; detail?: string }> {
     const session = this.latestSession(nodeId);
     if (!session) return { state: "no", detail: "no session recorded" };
     if (isInactiveSessionStatus(session.status)) return { state: "no", detail: `latest session ${session.status}` };
@@ -1055,7 +1056,7 @@ export class SeatLifecycleService {
 
   /** Whether `rig seat stop` on this seat would end the tmux session `name`: it is the latest row's session or an older
    *  live row's session no other node owns, and stop is not refused outright by an adopted (claimed) live row. */
-  private stopEndsSession(nodeId: string, name: string): boolean {
+  private stopEndsSession(nodeId: NodeId, name: string): boolean {
     const latest = this.latestSession(nodeId);
     if (!latest) return false;
     const olderLive = this.olderLiveSessions(nodeId, latest.id);
@@ -1066,7 +1067,7 @@ export class SeatLifecycleService {
   }
 
   /** The seat's live-status (running / idle / unknown) rows other than `exceptId`, oldest first. */
-  private olderLiveSessions(nodeId: string, exceptId: string): LatestSessionRow[] {
+  private olderLiveSessions(nodeId: NodeId, exceptId: string): LatestSessionRow[] {
     return (this.db.prepare(
       `SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
     ).all(nodeId, exceptId) as LatestSessionRow[]);
@@ -1414,7 +1415,7 @@ export class SeatLifecycleService {
    * before any stop. Null means no historical blocker was observed; the caller must
    * still validate the canonical occupant and recheck absence before launching.
    */
-  private async validateFreshHistory(nodeId: string, canonicalSessionName: string, seatRef: string): Promise<SeatRefusal | null> {
+  private async validateFreshHistory(nodeId: NodeId, canonicalSessionName: string, seatRef: string): Promise<SeatRefusal | null> {
     const rows = this.nonTerminalSessions(nodeId);
     if (rows.some(row => row.origin === "claimed")) {
       return {
@@ -2130,7 +2131,7 @@ export class SeatLifecycleService {
     if (!adapter?.buildResumeCommand || !adapter.verifyResumeInPane || !adapter.sendResumeCommand) {
       return { ok: false, code: "runtime_adapter_missing", message: "The Codex runtime adapter with in-place resume is unavailable in this daemon." };
     }
-    const activity = this.activityOracle?.getSeatState ? this.activityOracle as { getSeatState(nodeId: string): ArbitratedSeatState | null } : null;
+    const activity = this.activityOracle?.getSeatState ? this.activityOracle as { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } : null;
     return new CodexInPlaceRestart({
       db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmux: this.tmuxAdapter,
       codex: adapter as InPlaceCodexLauncher, activity, listProcesses: this.listProcesses,
@@ -2235,7 +2236,7 @@ export class SeatLifecycleService {
     return { ok: true, seat, sessionName: session.session_name, sessionId: session.id, latestSessionStopped: true, olderSessionsEnded: [] };
   }
 
-  private nonTerminalSessions(nodeId: string): LatestSessionRow[] {
+  private nonTerminalSessions(nodeId: NodeId): LatestSessionRow[] {
     return (this.db.prepare(
       "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY created_at, id",
     ).all(nodeId) as LatestSessionRow[]).filter((row) => !isInactiveSessionStatus(row.status));
@@ -2248,7 +2249,7 @@ export class SeatLifecycleService {
     return row?.resume_token?.trim() || null;
   }
 
-  private readStartupContext(nodeId: string, cwd: string) {
+  private readStartupContext(nodeId: NodeId, cwd: string) {
     return readStoredStartupContext(this.db, nodeId, cwd);
   }
 
@@ -2358,7 +2359,7 @@ export class SeatLifecycleService {
     };
   }
 
-  private latestSession(nodeId: string): LatestSessionRow | null {
+  private latestSession(nodeId: NodeId): LatestSessionRow | null {
     const row = this.db.prepare(
       "SELECT id, session_name, status, origin FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1",
     ).get(nodeId) as LatestSessionRow | undefined;
@@ -2407,7 +2408,7 @@ export class SeatLifecycleService {
     const entry = matches[0]!;
     const nodeRow = this.db.prepare(
       "SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?",
-    ).get(entry.rigId, entry.logicalId) as { id: string } | undefined;
+    ).get(entry.rigId, entry.logicalId) as { id: NodeId } | undefined;
     if (!nodeRow) {
       return { ok: false, code: "seat_not_found", message: `Seat "${ref}" resolved to a node that no longer exists.`, guidance: SEAT_LOOKUP_GUIDANCE };
     }

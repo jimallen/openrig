@@ -25,6 +25,7 @@ import type { StartupAction } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { type NodeId } from "../src/domain/node-id.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -45,7 +46,7 @@ describe("startup text through the pump", () => {
   /** What an attempt does: by default the seat takes it and its gate records it. */
   let onAttempt: (message: SeatMessage) => Promise<LastHopResult> | LastHopResult;
   let gated: boolean;
-  let nodeId: string;
+  let nodeId: NodeId;
   let sessionId: string;
   let rigId: string;
   let tenure: string;
@@ -119,7 +120,7 @@ describe("startup text through the pump", () => {
   }
 
   const input = (overrides: Partial<StartupInput> = {}): StartupInput => ({
-    rigId: mintRigId(rigId), nodeId, sessionId, adapter: adapter(), isRestore: false, startupActions: [],
+    rigId: mintRigId(rigId), nodeId: nodeId, sessionId, adapter: adapter(), isRestore: false, startupActions: [],
     binding: { id: "b1", nodeId, tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" },
     plan: { runtime: "codex", cwd: "/project", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
     resolvedStartupFiles: [file("/one.txt"), file("/two.txt")],

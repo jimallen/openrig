@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
@@ -53,7 +54,7 @@ describe("SeatAttentionReconciler", () => {
     eventBus.emit({
       type: "agent.activity",
       rigId: mintRigId(rigId),
-      nodeId,
+      nodeId: mintNodeId(nodeId),
       sessionName,
       runtime: "claude-code",
       activity: {

@@ -37,6 +37,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
@@ -273,7 +274,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
     await new SeatIdentityReconciler({ db, tmux: tmuxFor("t7", "claude"), now: NOW }).reconcileAll();
 
-    expect(new SeatIdentityStore(db).getForNode(nodeId)).toMatchObject({
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({
       verdict: "verified", sessionName: "hc@rig", evidence: { registeredPane: "t7", observedPid: 10, observedCommand: "claude" },
     });
   });
@@ -285,7 +286,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
 
     await new SeatIdentityReconciler({ db, tmux, now: NOW }).reconcileAll();
 
-    expect(new SeatIdentityStore(db).getForNode(nodeId)).toMatchObject({ verdict: "pane_missing", evidence: { registeredPane: "t7" } });
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId(nodeId))).toMatchObject({ verdict: "pane_missing", evidence: { registeredPane: "t7" } });
   });
 
   const tmuxAt = (id: string) => ({
@@ -299,11 +300,11 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const registry = new SessionRegistry(db);
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
 
-    const result = await rebindAndVerifyPaneIdentity({ db, tmux: tmuxAt("t9"), sessionRegistry: registry, nodeId: hc.nodeId, sessionName: "hc@rig", runtime: "claude-code", now: NOW });
+    const result = await rebindAndVerifyPaneIdentity({ db, tmux: tmuxAt("t9"), sessionRegistry: registry, nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", now: NOW });
 
     expect(result.ok).toBe(true);
-    expect(registry.getBindingForNode(hc.nodeId)).toMatchObject({ attachmentType: "hc", terminalAddress: "t9", tmuxPane: null });
-    expect(new SeatIdentityStore(db).getForNode(hc.nodeId)).toMatchObject({ verdict: "verified", evidence: { registeredPane: "t9" } });
+    expect(registry.getBindingForNode(mintNodeId(hc.nodeId))).toMatchObject({ attachmentType: "hc", terminalAddress: "t9", tmuxPane: null });
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId(hc.nodeId))).toMatchObject({ verdict: "verified", evidence: { registeredPane: "t9" } });
   });
 
   it("rebinding after a relaunch still writes a tmux seat's pane id into tmux_pane", async () => {
@@ -311,10 +312,10 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const registry = new SessionRegistry(db);
     const tm = seedSeat(db, { logicalId: "dev.tm", sessionName: "tm@rig", attachmentType: "tmux", tmuxPane: "%1" });
 
-    const result = await rebindAndVerifyPaneIdentity({ db, tmux: tmuxAt("%5"), sessionRegistry: registry, nodeId: tm.nodeId, sessionName: "tm@rig", runtime: "claude-code", now: NOW });
+    const result = await rebindAndVerifyPaneIdentity({ db, tmux: tmuxAt("%5"), sessionRegistry: registry, nodeId: mintNodeId(tm.nodeId), sessionName: "tm@rig", runtime: "claude-code", now: NOW });
 
     expect(result.ok).toBe(true);
-    expect(registry.getBindingForNode(tm.nodeId)).toMatchObject({ attachmentType: "tmux", tmuxPane: "%5", terminalAddress: null });
+    expect(registry.getBindingForNode(mintNodeId(tm.nodeId))).toMatchObject({ attachmentType: "tmux", tmuxPane: "%5", terminalAddress: null });
   });
 
   it("a rebind that finds the terminal gone records the missing seat against the registered address, not a NULL pane", async () => {
@@ -322,10 +323,10 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const registry = new SessionRegistry(db);
     const hc = seedSeat(db, { logicalId: "dev.hc", sessionName: "hc@rig", attachmentType: "hc", terminalAddress: "t7" });
 
-    const result = await rebindAndVerifyPaneIdentity({ db, tmux: { ...tmuxAt("t9"), listPanes: vi.fn(async () => []) }, sessionRegistry: registry, nodeId: hc.nodeId, sessionName: "hc@rig", runtime: "claude-code", now: NOW });
+    const result = await rebindAndVerifyPaneIdentity({ db, tmux: { ...tmuxAt("t9"), listPanes: vi.fn(async () => []) }, sessionRegistry: registry, nodeId: mintNodeId(hc.nodeId), sessionName: "hc@rig", runtime: "claude-code", now: NOW });
 
     expect(result.ok).toBe(false);
-    expect(new SeatIdentityStore(db).getForNode(hc.nodeId)).toMatchObject({ verdict: "pane_missing", reason: "session_missing", evidence: { registeredPane: "t7" } });
+    expect(new SeatIdentityStore(db).getForNode(mintNodeId(hc.nodeId))).toMatchObject({ verdict: "pane_missing", reason: "session_missing", evidence: { registeredPane: "t7" } });
   });
 
   it("a delivery to an hc seat is fenced on its terminal address: a relaunch under a new address is a different target", () => {
@@ -334,7 +335,7 @@ describe("identity: an hc seat's registered pane is its terminal address", () =>
     const before = resolveGuardTarget(db, "hc@rig");
     expect(before).toMatchObject({ nodeId, session: "hc@rig", pane: "t7" });
 
-    new SessionRegistry(db).updateBinding(nodeId, { terminalAddress: "t8" });
+    new SessionRegistry(db).updateBinding(mintNodeId(nodeId), { terminalAddress: "t8" });
 
     expect(resolveGuardTarget(db, "hc@rig")).toMatchObject({ pane: "t8" });
     // A name that is the address resolves the seat, as a pane id resolves a tmux seat.

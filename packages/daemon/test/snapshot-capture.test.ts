@@ -26,6 +26,7 @@ import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -64,7 +65,7 @@ describe("SnapshotCapture", () => {
   }
 
   it("does not collapse a dangling current effect into a never-occupied seat", () => {
-    expect(deriveRehydrateOccupantsByNode([], ["n1"], { n1: "missing-session" }).n1).toEqual({ kind: "ambiguous", candidateIds: [] });
+    expect(deriveRehydrateOccupantsByNode([], [mintNodeId("n1")], { n1: "missing-session" }).n1).toEqual({ kind: "ambiguous", candidateIds: [] });
   });
 
   it("uses the current fresh effect consistently in reboot capture, live preview and snapshot matching", () => {

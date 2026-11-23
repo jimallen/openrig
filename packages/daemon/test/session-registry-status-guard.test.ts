@@ -7,6 +7,7 @@ import type Database from "better-sqlite3";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { SessionStatus } from "../src/domain/session-status.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("SessionRegistry.transition / restoreStatus", () => {
   let db: Database.Database;
@@ -22,7 +23,7 @@ describe("SessionRegistry.transition / restoreStatus", () => {
 
   /** A row in `status` (with the stop intent given), placed by SQL; last_seen_at is pinned to an old stamp so a touch shows. */
   function row(status: string, intent = 0): string {
-    const id = registry.registerSession("node-1", `s${++n}@r`).id;
+    const id = registry.registerSession(mintNodeId("node-1"), `s${++n}@r`).id;
     db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = ?, last_seen_at = '2001-01-01 00:00:00' WHERE id = ?").run(status, intent, id);
     return id;
   }
@@ -174,7 +175,7 @@ describe("SessionRegistry.transition / restoreStatus", () => {
   it("supersedeLiveSessions supersedes exactly the live rows of the node (the SQL set comes from the owner) and leaves terminal rows alone", () => {
     const live = [row("running"), row("idle"), row("unknown")];
     const terminal = [row("exited", 1), row("detached"), row("superseded")];
-    expect(registry.supersedeLiveSessions("node-1").sort()).toEqual([...live].sort());
+    expect(registry.supersedeLiveSessions(mintNodeId("node-1")).sort()).toEqual([...live].sort());
     for (const id of live) expect(read(id).status).toBe("superseded");
     expect(read(terminal[0]!)).toMatchObject({ status: "exited", intent: 1 });
     expect(read(terminal[1]!).status).toBe("detached");

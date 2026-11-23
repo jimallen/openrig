@@ -1,5 +1,6 @@
 import path from "node:path";
 import type Database from "better-sqlite3";
+import type { NodeId } from "../domain/node-id.js";
 
 /**
  * Where a running Claude conversation's own files live (its `sessions/<pid>.json`, its `projects/` transcript): in the
@@ -13,7 +14,7 @@ export interface SeatClaudeHomeReaders {
   /** The home a session's files are under: its launched home, else the daemon's own. */
   homeOfSession(sessionId: string): string;
   /** The home the seat's newest session was launched with, else the daemon's own (a seat with no session: the daemon's). */
-  homeOfRunningNode(nodeId: string | null | undefined): string;
+  homeOfRunningNode(nodeId: NodeId | null | undefined): string;
   /** Every `projects/` root a seat's conversation may be under besides the daemon's: each home a session was launched with
    *  and each seat's current choice, once each. */
   seatProjectsRoots(): string[];

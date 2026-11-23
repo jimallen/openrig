@@ -18,6 +18,7 @@ import { randomBytes } from "node:crypto";
 import type Database from "better-sqlite3";
 import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxHandler } from "./outbox-handler.js";
 import { nameEnvelope } from "./native-name-envelope.js";
+import type { NodeId } from "./node-id.js";
 import { trailingMarkers } from "./seat-gate-marker.js";
 
 /** The marker line appended to a native message. `<id>` is the outbox row, `<nonce>` a per-row secret the sender never sees. */
@@ -36,7 +37,7 @@ export const INJECT_FORMAT_LITERAL = '{"type":"user","message":{"role":"user","c
 export const ACCEPT_SETTING_ARGV_FRAGMENT = '"crossSessionInbound":"accept"';
 
 export interface NativeEndpointRow {
-  node_id: string;
+  node_id: NodeId;
   session_name: string | null;
   generation: string | null;
   socket_path: string | null;
@@ -100,7 +101,7 @@ export interface NativeInboxDeps {
   /** OF-212: the least time between two re-probes of one seat's failed endpoint (default 30 s). */
   reprobeIntervalMs?: number;
   /** The node's live occupant generation, or null when unknown. */
-  liveGeneration: (nodeId: string) => string | null;
+  liveGeneration: (nodeId: NodeId) => string | null;
   now?: () => Date;
   sleep?: (ms: number) => Promise<void>;
   /** How long a send waits for the ack before returning unconfirmed (default 1.5 s; an idle seat acked in 48 ms, measured). */
@@ -123,7 +124,7 @@ export interface NativeInboxDeps {
 export interface NativeSettlement { kind: "delivered" | "unconfirmed" | "failing_over"; evidence: string; detail: string | null }
 
 export type NativeEligibility =
-  | { ok: true; nodeId: string; endpoint: NativeEndpointRow }
+  | { ok: true; nodeId: NodeId; endpoint: NativeEndpointRow }
   | { ok: false; reason: string };
 
 export interface NativeDeliverResult {
@@ -199,7 +200,7 @@ export class ClaudeNativeInbox {
   /** SessionStart: the relay reports the seat's socket, transcript and claude pid. The binary is found from the pid and
    *  probed here, at the launch of the process (criterion 2); the result is recorded with the version. A binary the
    *  relay reports is used only when the pid gives none (no current Claude Code puts it in a hook's environment). */
-  async registerEndpoint(input: { nodeId: string; sessionName: string; generation: string | null; socketPath: string; transcriptPath: string | null; claudePid: number | null; execPath: string | null }): Promise<NativeEndpointRow | null> {
+  async registerEndpoint(input: { nodeId: NodeId; sessionName: string; generation: string | null; socketPath: string; transcriptPath: string | null; claudePid: number | null; execPath: string | null }): Promise<NativeEndpointRow | null> {
     if (!this.hasTables()) return null;
     const prior = this.endpointFor(input.nodeId);
     const { execPath: probedPath, version: probedVersion, probe: probed, envelope: probedEnvelope } = await this.probeProcess(input);
@@ -340,7 +341,7 @@ export class ClaudeNativeInbox {
    *  That live process cannot have changed its version, so its earlier pass stands. It stands only when the same process is
    *  proven: same node, session, generation, pid and socket, and the pid's start time is not after the earlier
    *  registration (a recycled pid starts later). With no start time known, nothing is kept: the failure stands. */
-  private async provenSameProcess(input: { nodeId: string; sessionName: string; generation: string | null; socketPath: string; claudePid: number | null }): Promise<NativeEndpointRow | null> {
+  private async provenSameProcess(input: { nodeId: NodeId; sessionName: string; generation: string | null; socketPath: string; claudePid: number | null }): Promise<NativeEndpointRow | null> {
     if (!input.claudePid || !this.deps.processStartedAt) return null;
     const prior = this.endpointFor(input.nodeId);
     if (!prior || prior.probe_result !== "pass" || !prior.claude_version || !prior.exec_path) return null;
@@ -352,15 +353,15 @@ export class ClaudeNativeInbox {
     return started && Number.isFinite(registered) && started.getTime() <= registered ? prior : null;
   }
 
-  endpointFor(nodeId: string): NativeEndpointRow | null {
+  endpointFor(nodeId: NodeId): NativeEndpointRow | null {
     if (!this.hasTables()) return null;
     return (this.deps.db.prepare("SELECT * FROM seat_native_endpoints WHERE node_id = ?").get(nodeId) as NativeEndpointRow | undefined) ?? null;
   }
 
   /** The current node and runtime a running session name answers to, or null. */
-  private seatOf(sessionName: string): { nodeId: string; runtime: string | null } | null {
+  private seatOf(sessionName: string): { nodeId: NodeId; runtime: string | null } | null {
     const row = this.deps.db.prepare(`SELECT s.node_id AS nodeId, n.runtime AS runtime FROM sessions s JOIN nodes n ON n.id = s.node_id
-      WHERE s.session_name = ? AND s.status = 'running' ORDER BY s.created_at DESC, s.id DESC LIMIT 1`).get(sessionName) as { nodeId: string; runtime: string | null } | undefined;
+      WHERE s.session_name = ? AND s.status = 'running' ORDER BY s.created_at DESC, s.id DESC LIMIT 1`).get(sessionName) as { nodeId: NodeId; runtime: string | null } | undefined;
     return row ?? null;
   }
 
@@ -493,7 +494,7 @@ export class ClaudeNativeInbox {
   /** UserPromptSubmit with markers (R2, R4): each marker whose id and nonce match a native row in `sending`, addressed
    *  to the hooking seat, settles it delivered. `block` is true only when the prompt carries markers and EVERY one names
    *  a row already settled delivered by other means: then the copy is a late duplicate. */
-  ack(input: { nodeId: string; sessionName: string; markers: Array<{ id: string; nonce: string }>; promptId?: string | null }): { acked: string[]; block: boolean } {
+  ack(input: { nodeId: NodeId; sessionName: string; markers: Array<{ id: string; nonce: string }>; promptId?: string | null }): { acked: string[]; block: boolean } {
     const acked: string[] = [];
     let duplicates = 0;
     for (const m of input.markers) {
@@ -578,7 +579,7 @@ export class ClaudeNativeInbox {
   }
 
   /** A Stop or a UserPromptSubmit recorded for the node with an eventAt after `since`. */
-  private boundarySince(nodeId: string, since: string): boolean {
+  private boundarySince(nodeId: NodeId, since: string): boolean {
     const row = this.deps.db.prepare(`SELECT 1 FROM events WHERE node_id = ? AND type = 'agent.activity'
       AND json_extract(payload, '$.activity.rawEvent') IN ('Stop', 'UserPromptSubmit')
       AND json_extract(payload, '$.activity.eventAt') > ? LIMIT 1`).get(nodeId, since);

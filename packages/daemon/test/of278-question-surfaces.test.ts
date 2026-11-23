@@ -17,6 +17,7 @@ import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -35,7 +36,7 @@ describe("the activity store names a question dialog", () => {
   afterEach(() => db.close());
   const hook = (hookEvent: string, subtype: string | null, generation: string | null = "g1", at = now) =>
     store.recordHookEvent({ runtime: "claude-code", sessionName, hookEvent, subtype, occurredAt: iso(at), generation });
-  const latest = () => store.getLatestRecorded(nodeId)!;
+  const latest = () => store.getLatestRecorded(mintNodeId(nodeId))!;
 
   it("PermissionRequest for AskUserQuestion is needs_input with reason question_dialog", () => {
     hook("PermissionRequest", "AskUserQuestion");
@@ -70,7 +71,7 @@ describe("the activity store names a question dialog", () => {
   it("a question that has waited an hour still reads as one: the stale read keeps the dialog, the recorded read keeps needs_input", () => {
     hook("PermissionRequest", "AskUserQuestion"); hook("Notification", "permission_prompt");
     now = T0 + 66 * 60_000;
-    const stale = store.getLatestForNode({ nodeId, sessionName, now: new Date(now) })!;
+    const stale = store.getLatestForNode({ nodeId: mintNodeId(nodeId), sessionName, now: new Date(now) })!;
     expect(stale).toMatchObject({ state: "unknown", reason: "stale_runtime_hook", stale: true, dialog: "question" });
     expect(latest()).toMatchObject({ state: "needs_input", dialog: "question" });
     const posture = deriveSeatPosture(stale, "claude-code", new Date(now));
@@ -79,7 +80,7 @@ describe("the activity store names a question dialog", () => {
 
   it("the posture of a real permission prompt is unchanged", () => {
     hook("Notification", "permission_prompt");
-    const p = deriveSeatPosture(store.getLatestForNode({ nodeId, sessionName, now: new Date(now) })!, "claude-code", new Date(now));
+    const p = deriveSeatPosture(store.getLatestForNode({ nodeId: mintNodeId(nodeId), sessionName, now: new Date(now) })!, "claude-code", new Date(now));
     expect(p.line).toBe("needs input: permission prompt since 16:04Z"); // workspaces-9cx: the reason in words
   });
 
@@ -146,7 +147,7 @@ describe("SeatQuestionHealthSource", () => {
   beforeEach(() => { db = createFullTestDb(); store = new SeatQuestionStore(db); });
   afterEach(() => db.close());
   const ask = (id: string, seat: string, state: "waiting" | "held", askedAtMs: number, note: string | null = null) =>
-    store.insert({ id, rigId: mintRigId("r"), nodeId: `n-${seat}`, sessionName: seat, generation: null, state, toolInput: {}, askedAt: iso(askedAtMs), dueAt: state === "waiting" ? iso(askedAtMs + 15 * 60_000) : null, note });
+    store.insert({ id, rigId: mintRigId("r"), nodeId: mintNodeId(`n-${seat}`), sessionName: seat, generation: null, state, toolInput: {}, askedAt: iso(askedAtMs), dueAt: state === "waiting" ? iso(askedAtMs + 15 * 60_000) : null, note });
   const source = (nowMs: number, held: (s: string) => ReturnType<typeof describeHeld> = () => null) => new SeatQuestionHealthSource(store, (s) => held(s), () => new Date(nowMs));
 
   it("names a held question, why it is held, that only the human can answer, and the messages behind it", () => {
@@ -171,7 +172,7 @@ describe("SeatQuestionHealthSource", () => {
     ask("q5", "w@r", "waiting", T0 - 30 * 3_600_000);
     store.claimAutoAnswer("q1", iso(T0 - 600_000), { Q: "A" }); store.markLogged("q1", iso(T0 - 590_000)); store.markNoted("q1", iso(T0 - 590_000));   // sent
     store.claimAutoAnswer("q2", iso(T0 - 500_000), { Q: "A" }); store.markLogged("q2", iso(T0 - 490_000)); store.markNoted("q2", iso(T0 - 490_000));   // sent, then landed
-    store.settleFromActivity("n-t@r", "PostToolUse", "AskUserQuestion", iso(T0 - 400_000));
+    store.settleFromActivity(mintNodeId("n-t@r"), "PostToolUse", "AskUserQuestion", iso(T0 - 400_000));
     store.claimAutoAnswer("q3", iso(T0 - 300_000), { Q: "A" });                                                                                       // taken, the queue never took the note
     store.claimAutoAnswer("q4", iso(T0 - 200_000), { Q: "A" }); store.markNoted("q4", iso(T0 - 190_000));                                             // note filed, event not yet written
     store.claimAutoAnswer("q5", iso(T0 - 29 * 3_600_000), { Q: "A" });                                                                                // older than 24 h

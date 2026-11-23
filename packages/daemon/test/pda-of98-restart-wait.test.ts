@@ -34,6 +34,7 @@ import { acquireRunnerLock, installPdaRunnerFatalHandlers } from "../src/adapter
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { assistantEntry, HOOK_TOKEN, makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SESSION = "research@rig";
 const BASE = "http://127.0.0.1:8150";
@@ -66,7 +67,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
   });
 
   const binding = (): NodeBinding => ({
-    id: "b1", nodeId: "node-1", tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("node-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd: "/work", pda: { agent: "research", baseUrl: BASE },
   });
   const writeLock = (over: Record<string, unknown> = {}) =>
@@ -384,7 +385,7 @@ describe("(b) the real runner process: main()'s signal handlers, the SIGKILL pat
       pollMs: 10, launchWaitMs: 20, oldRunnerWaitMs: 30_000,                        // real pid check: the dead pid must end the wait at once
     });
     const t0 = Date.now();
-    await adapter.launchHarness({ id: "b", nodeId: "n", tmuxSession: rig.args.sessionName, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: "x" });
+    await adapter.launchHarness({ id: "b", nodeId: mintNodeId("n"), tmuxSession: rig.args.sessionName, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: "x" });
     expect(typedAt).toHaveLength(1);
     expect(typedAt[0]! - t0).toBeLessThan(2000);
   }, 60000 * MAX_LOAD_SCALE);
@@ -410,7 +411,7 @@ describe("(d) the restart race: the next runner is not started until the old one
       pollMs: 25, launchWaitMs: 20,
     });
     p.hangup!();                             // what tmux kill-session does: the pty master closes, then SIGHUP
-    const result = await adapter.launchHarness({ id: "b", nodeId: "n", tmuxSession: rig.args.sessionName, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: "x" });
+    const result = await adapter.launchHarness({ id: "b", nodeId: mintNodeId("n"), tmuxSession: rig.args.sessionName, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: "x" });
     expect(result.ok).toBe(false);           // the fake pane starts no new runner, so the attach wait times out: only the typing moment matters
     expect(atTyping).toEqual({ spill: true, lock: false });
     expect(await p.exit).toEqual({ code: 0, signal: null });

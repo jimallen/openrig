@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { Pod } from "./types.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 interface PodOptions {
   summary?: string;
@@ -93,7 +94,7 @@ export class PodRepository {
     if (podIds.length === 0) return [];
     const rows = this.db.prepare(
       `SELECT * FROM continuity_state WHERE pod_id IN (${podIds.map(() => "?").join(",")})`
-    ).all(...podIds.map((p) => p.id)) as Array<{ pod_id: string; node_id: string; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }>;
+    ).all(...podIds.map((p) => p.id)) as Array<{ pod_id: string; node_id: NodeId; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }>;
     return rows.map((r) => ({
       podId: r.pod_id,
       nodeId: r.node_id,
@@ -104,7 +105,7 @@ export class PodRepository {
     }));
   }
 
-  updateContinuityState(podId: string, nodeId: string, status: "healthy" | "degraded" | "restoring", artifactsJson?: string): void {
+  updateContinuityState(podId: string, nodeId: NodeId, status: "healthy" | "degraded" | "restoring", artifactsJson?: string): void {
     this.db.prepare(
       `INSERT INTO continuity_state (pod_id, node_id, status, artifacts_json, updated_at)
        VALUES (?, ?, ?, ?, datetime('now'))

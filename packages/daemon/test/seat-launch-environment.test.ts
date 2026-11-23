@@ -15,6 +15,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Only private fake executables, a loopback fixture and memory SQLite. No daemon,
 // provider, native account, tmux server, startup/config bootstrap or global homes.
@@ -46,7 +47,7 @@ function fixture() {
   writeFileSync(rc, `export OPENRIG_HOME=/wrong OPENRIG_URL=http://127.0.0.1:1 OPENRIG_NODE_ID=wrong OPENRIG_OCCUPANT_GENERATION=wrong\nexport PATH=${shellQuote(userBin + ":" + bin + ":/usr/bin:/bin")}\nexport HOME=/user/home CODEX_HOME=/user/codex CLAUDE_CONFIG_DIR=/user/claude USER_VALUE=keep\n`);
   const launch = new SeatLaunchEnvironment(tmux, env, root, path.join(bin, "rig"));
   const commands: string[] = [];
-  const binding: NodeBinding = { id: "b", nodeId: "node-current", tmuxSession: "seat@rig", tmuxPane: "%1", tmuxWindow: null, updatedAt: "", cwd: path.join(root, "workspace") };
+  const binding: NodeBinding = { id: "b", nodeId: mintNodeId("node-current"), tmuxSession: "seat@rig", tmuxPane: "%1", tmuxWindow: null, updatedAt: "", cwd: path.join(root, "workspace") };
   const send = async (_session: string, command: string) => { commands.push(command); return { ok: true as const }; };
   vi.spyOn(tmux, "sendText").mockImplementation(send);
   vi.spyOn(tmux, "sendShellCommand").mockImplementation(send);
@@ -117,7 +118,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     // Include the same user-tool dir in the existing managed PATH; managed PATH/HOME stay bound.
     f.env.PATH += ":" + path.join(f.root, "user-bin");
     const managed = new ClaudeManagedLaunch(db, f.env, {}, () => f.launch.pathHead());
-    const prepared = await managed.prepare({ nodeId: "node-current", session: "seat@rig", pane: "%1" }, "auto");
+    const prepared = await managed.prepare({ nodeId: mintNodeId("node-current"), session: "seat@rig", pane: "%1" }, "auto");
     const observed = await f.execute(prepared.command(["--permission-mode", "auto"]), true);
     // The managed `env -i` PATH starts with the same seat PATH head, then the bound daemon PATH, unchanged.
     expect(observed.HOME).toBe(f.env.HOME); expect(observed.PATH).toBe([...f.launch.pathHead(), f.env.PATH].join(":"));
@@ -132,7 +133,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     db.exec("CREATE TABLE nodes(id TEXT,runtime TEXT,cwd TEXT); CREATE TABLE bindings(id TEXT,node_id TEXT,tmux_session TEXT,tmux_pane TEXT); CREATE TABLE occupant_tenures(node_id TEXT,generation_uuid TEXT,generation_ordinal INTEGER)");
     db.prepare("INSERT INTO nodes VALUES ('node-current','claude-code',?)").run(f.binding.cwd);
     db.exec("INSERT INTO bindings VALUES ('b','node-current','seat@rig','%1'); INSERT INTO occupant_tenures VALUES ('node-current','current-generation',1)");
-    const prepared = await new ClaudeManagedLaunch(db, f.env, {}, () => { throw Error("synthetic-head-secret"); }).prepare({ nodeId: "node-current", session: "seat@rig", pane: "%1" }, "auto");
+    const prepared = await new ClaudeManagedLaunch(db, f.env, {}, () => { throw Error("synthetic-head-secret"); }).prepare({ nodeId: mintNodeId("node-current"), session: "seat@rig", pane: "%1" }, "auto");
     expect(prepared.command(["--permission-mode", "auto"])).toContain(shellQuote(`PATH=${f.env.PATH}`));
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]![0])).toContain("(seat_bin_unavailable)");
@@ -146,7 +147,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     db.exec("CREATE TABLE nodes(id TEXT,runtime TEXT,cwd TEXT); CREATE TABLE bindings(id TEXT,node_id TEXT,tmux_session TEXT,tmux_pane TEXT); CREATE TABLE occupant_tenures(node_id TEXT,generation_uuid TEXT,generation_ordinal INTEGER)");
     db.prepare("INSERT INTO nodes VALUES ('node-current','claude-code',?)").run(f.binding.cwd);
     db.exec("INSERT INTO bindings VALUES ('b','node-current','seat@rig','%1'); INSERT INTO occupant_tenures VALUES ('node-current','current-generation',1)");
-    const prepared = await new ClaudeManagedLaunch(db, f.env, {}, () => []).prepare({ nodeId: "node-current", session: "seat@rig", pane: "%1" }, "auto");
+    const prepared = await new ClaudeManagedLaunch(db, f.env, {}, () => []).prepare({ nodeId: mintNodeId("node-current"), session: "seat@rig", pane: "%1" }, "auto");
     const command = prepared.command(["--permission-mode", "auto"]);
     expect(command).not.toContain(f.env.OPENRIG_URL);
     expect(command).toContain('"OPENRIG_URL=${OPENRIG_URL-}"');
@@ -160,7 +161,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch });
     expect((await adapter.launchHarness({ ...f.binding, launchGeneration: "successor-generation" }, { name: "seat" })).ok).toBe(true);
     expect((await f.execute(f.commands[0]!)).runtime).toBe("claude-code");
-    expect(await f.launch.command("seat@rig", "claude", { nodeId: "different-node" })).toBe("claude");
+    expect(await f.launch.command("seat@rig", "claude", { nodeId: mintNodeId("different-node") })).toBe("claude");
   });
   it("preserves the previous command if the metadata transport is unavailable", async () => {
     const f = fixture(); vi.spyOn(f.tmux, "getSessionEnv").mockRejectedValue(Error("unavailable"));

@@ -14,6 +14,7 @@ export { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_HOOK_TIM
 import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHUNK_MS, MAX_QUESTION_WAITS_PER_SEAT, MAX_QUESTION_WAITS_TOTAL, QUESTION_ASKED_AT_MARGIN_MS } from "./seat-question-limits.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
 export const QUESTION_WAIT_MAX_BODY_BYTES = 64 * 1024;
@@ -100,7 +101,7 @@ export const QUESTION_KEY_PATTERN = /^[0-9a-f]{32}$/;
 export interface SeatQuestionRow {
   id: string;
   rigId: RigId;
-  nodeId: string;
+  nodeId: NodeId;
   sessionName: string;
   generation: string | null;
   state: SeatQuestionState;
@@ -121,7 +122,7 @@ export interface SeatQuestionRow {
 export interface SeatQuestionRepository {
   get(id: string): SeatQuestionRow | null;
   /** False when a row with this id exists already (the first writer's row stands). */
-  insert(row: { id: string; rigId: RigId; nodeId: string; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean;
+  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean;
   /** waiting -> answered_auto, once. The single writer of the answer: a second caller gets false and answers nothing. */
   claimAutoAnswer(id: string, atIso: string, answers: Record<string, string>): boolean;
   /** Moves a question that is still in one of `from` to `to`. Returns whether it moved. */
@@ -131,10 +132,10 @@ export interface SeatQuestionRepository {
    *  without one (a relay copy from before), every open question. The end of the turn abandons what waited, except on a seat that asks
    *  from code (Code Mode, `asksFromCode`): there only SessionEnd or SessionStart does, as `turnEndAbandons` decides (workspaces-0k8).
    *  Returns how many moved. */
-  settleFromActivity(nodeId: string, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey?: string | null): number;
+  settleFromActivity(nodeId: NodeId, rawEvent: string | null, rawSubtype: string | null, atIso: string, questionKey?: string | null): number;
   /** workspaces-0k8: whether the seat's conversation asks its questions from code (its newest session runs in Claude Code's Code Mode,
    *  sessions.code_mode), so a question can outlive the turn that asked it. False when nothing says so. */
-  asksFromCode(nodeId: string): boolean;
+  asksFromCode(nodeId: NodeId): boolean;
   /** Open questions with no answer from anyone: held ones, and waiting ones. */
   openUnanswered(): SeatQuestionRow[];
   /** Records that an auto-answer's event and note are written. */
@@ -151,7 +152,7 @@ export interface SeatQuestionRequest {
   /** Minted by the seat's hook once and kept across its reconnects: the row's identity. */
   requestId: string;
   sessionName: string | null;
-  nodeId: string | null;
+  nodeId: NodeId | null;
   generation: string | null;
   toolInput: unknown;
   /** When the hook first ran (its own clock); the wait is counted from here, so a reconnect never restarts it. */
@@ -172,11 +173,11 @@ export interface SeatQuestionServiceDeps {
   store: SeatQuestionRepository;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
-  resolveSeat: (input: { sessionName: string | null; nodeId: string | null }) => { rigId: RigId; nodeId: string; sessionName: string; runtime: string | null } | null;
+  resolveSeat: (input: { sessionName: string | null; nodeId: NodeId | null }) => { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null } | null;
   /** Whether the seat's newest activity is still this open dialog: the question_dialog reason, in this generation. */
-  stillAsking: (nodeId: string, generation: string | null) => boolean;
+  stillAsking: (nodeId: NodeId, generation: string | null) => boolean;
   /** Records the dialog as the seat's activity when the daemon never saw it (it was down when the hook first fired). */
-  recordAsking: (seat: { nodeId: string; sessionName: string; runtime: string | null }, generation: string | null, atIso: string, questionKey: string | null) => void;
+  recordAsking: (seat: { nodeId: NodeId; sessionName: string; runtime: string | null }, generation: string | null, atIso: string, questionKey: string | null) => void;
   emit: (event: Extract<import("./types.js").RigEvent, { type: "seat.question_auto_answered" | "seat.question_held" }>) => void;
   /** Files the one line to the human. Idempotent on `qitemId`. */
   tell: (note: { qitemId: QitemId; seat: string; body: string; summary: string }) => Promise<void>;
@@ -193,7 +194,7 @@ export class SeatQuestionService {
   constructor(private readonly deps: SeatQuestionServiceDeps) {}
 
   /** The id a request's row has: derived, so a hostile or buggy hook cannot name another seat's row. */
-  static rowId(nodeId: string, requestId: string): string {
+  static rowId(nodeId: NodeId, requestId: string): string {
     return `qa-${createHash("sha256").update(`${nodeId}\0${requestId}`).digest("hex").slice(0, 32)}`;
   }
 
@@ -220,7 +221,7 @@ export class SeatQuestionService {
     finally { this.active.set(seat.nodeId, (this.active.get(seat.nodeId) ?? 1) - 1); this.activeTotal -= 1; }
   }
 
-  private async serve(req: SeatQuestionRequest, seat: { rigId: RigId; nodeId: string; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async serve(req: SeatQuestionRequest, seat: { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const id = SeatQuestionService.rowId(seat.nodeId, req.requestId);
     let row = store.get(id);
@@ -243,7 +244,7 @@ export class SeatQuestionService {
     return await this.hold(row, seat);
   }
 
-  private async hold(first: SeatQuestionRow, seat: { rigId: RigId; nodeId: string; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async hold(first: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const until = now().getTime() + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
     for (;;) {
@@ -264,7 +265,7 @@ export class SeatQuestionService {
     }
   }
 
-  private async take(row: SeatQuestionRow, seat: { rigId: RigId; nodeId: string; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async take(row: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const atIso = now().toISOString();
     // The rig's setting now, not the one the question was asked under: a rig that turned the policy off while this waited gets no answer.
@@ -333,7 +334,7 @@ export class SeatQuestionService {
 }
 
 /** The daemon's listener on recorded activity: the seat's open questions settle from it. One definition, used by startup and by the tests. */
-export function settleQuestionsOnActivity(store: Pick<SeatQuestionRepository, "settleFromActivity">): (activity: import("./types.js").AgentActivity, seat: { nodeId: string }) => void {
+export function settleQuestionsOnActivity(store: Pick<SeatQuestionRepository, "settleFromActivity">): (activity: import("./types.js").AgentActivity, seat: { nodeId: NodeId }) => void {
   return (activity, seat) => {
     store.settleFromActivity(seat.nodeId, activity.rawEvent ?? null, activity.rawSubtype ?? null, activity.eventAt ?? new Date().toISOString(), activity.questionKey ?? null);
   };

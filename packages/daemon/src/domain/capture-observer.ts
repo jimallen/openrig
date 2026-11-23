@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { NodeId } from "./node-id.js";
 
 /**
  * Read-only capture observer (0.6.0 S01/S02 P2).
@@ -36,7 +37,7 @@ export type CaptureSlot =
 
 export interface ObservedBinding {
   sessionName: string;
-  nodeId: string | null;
+  nodeId: NodeId | null;
   occupant: string | null;
   pane: string | null;
 }

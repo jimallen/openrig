@@ -18,6 +18,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { GUARD_GROUP, GUARD_JSON, GUARD_SCRIPT } from "./helpers/claude-guard.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const TEAM = JSON.stringify({ permissions: { allow: ["Bash(rig:*)"], deny: ["Bash(chmod:*)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "team-hook", timeout: 5 }] }] } });
 
@@ -498,7 +499,7 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
       const managed = { prepare: async () => ({ configDir: "/inert", assertCurrent: () => {}, command }) };
       await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [], claudeManagedLaunch: managed as never })
-        .resume("dev@test", "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, "auto", "n", undefined, undefined,
+        .resume("dev@test", "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
       const args = command.mock.calls[0]![0] as string[];
       expectGuardMerged(args.flatMap((a, i) => (a === "--settings" ? [args[i + 1]!] : [])), { ...v, ...(v.binding.teamPermissionDefault ? { name: "managed explicit native mode" } : {}), expectsKey: v.nativeInbox ? "crossSessionInbound" : undefined });

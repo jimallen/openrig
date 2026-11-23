@@ -2,10 +2,11 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import type Database from "better-sqlite3";
 import { registeredPaneSql } from "./binding-pane.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /** A binding is captured before waiting. Never rebind an old operation to a new occupant. */
 export interface GuardTarget {
-  nodeId: string;
+  nodeId: NodeId;
   session: string;
   occupant: string | null;
   pane: string | null;
@@ -28,7 +29,7 @@ export class DeliveryGuardError extends Error {
 }
 
 export interface GuardPreference {
-  nodeId: string;
+  nodeId: NodeId;
   desired: boolean;
   effective: boolean;
   pending: boolean;
@@ -61,7 +62,7 @@ export class SeatDeliveryGuard {
     })();
   }
 
-  preference(nodeId: string): GuardPreference {
+  preference(nodeId: NodeId): GuardPreference {
     const row = this.db.prepare("SELECT desired, effective FROM seat_delivery_guards WHERE node_id = ?")
       .get(nodeId) as { desired: number; effective: number } | undefined;
     return { nodeId, desired: !!row?.desired, effective: !!row?.effective, pending: row !== undefined && row.desired !== row.effective };
@@ -79,7 +80,7 @@ export class SeatDeliveryGuard {
     return a.nodeId === b.nodeId && a.session === b.session && a.occupant === b.occupant && a.pane === b.pane;
   }
 
-  private async serial<T>(nodeId: string, fn: () => Promise<T>): Promise<T> {
+  private async serial<T>(nodeId: NodeId, fn: () => Promise<T>): Promise<T> {
     const before = this.tails.get(nodeId) ?? Promise.resolve();
     let release!: () => void;
     const done = new Promise<void>(resolve => { release = resolve; });
@@ -90,7 +91,7 @@ export class SeatDeliveryGuard {
     finally { release(); if (this.tails.get(nodeId) === tail) this.tails.delete(nodeId); }
   }
 
-  async set(nodeId: string, enabled: boolean, actor: string, reason: string, timeoutMs = 2000): Promise<GuardPreference> {
+  async set(nodeId: NodeId, enabled: boolean, actor: string, reason: string, timeoutMs = 2000): Promise<GuardPreference> {
     if (!actor.trim() || !reason.trim()) throw new DeliveryGuardError("guard_reason_required", "Actor and reason are required.");
     const at = new Date().toISOString();
     const change = this.db.transaction(() => {
@@ -161,7 +162,7 @@ export class SeatDeliveryGuard {
   /** A lifecycle lease holds this seat right now, whoever asks. `ownsLifecycle` answers only for code running inside the lease's
    *  async context (it reads the AsyncLocalStorage), so a timer-driven poller such as the identity reconciler always gets false
    *  from it. This one reads the lease table itself: true from the moment `lifecycle` holds the seat until it releases it. */
-  lifecycleHeld(nodeId: string): boolean {
+  lifecycleHeld(nodeId: NodeId): boolean {
     return this.lifecycleLeases.get(nodeId)?.active === true;
   }
 
@@ -172,7 +173,7 @@ export class SeatDeliveryGuard {
     return n;
   }
 
-  ownsLifecycle(nodeId: string): boolean {
+  ownsLifecycle(nodeId: NodeId): boolean {
     const lease = this.scope.getStore()?.get(nodeId);
     if (!lease?.active || !lease.lifecycle) return false;
     this.assertCurrent(nodeId, lease);
@@ -181,7 +182,7 @@ export class SeatDeliveryGuard {
 
   /** Multi-seat restore takes leases in stable order before any rig mutation.
    * Nested per-seat launch joins these leases; it must not reacquire them. */
-  async lifecycle<T>(nodeIds: string[], fn: () => Promise<T>): Promise<T> {
+  async lifecycle<T>(nodeIds: NodeId[], fn: () => Promise<T>): Promise<T> {
     const ids = [...new Set(nodeIds)].sort();
     const acquire = async (index: number): Promise<T> => {
       const id = ids[index]; if (!id) return fn();
@@ -230,7 +231,7 @@ export class SeatDeliveryGuard {
     }
   }
 
-  private socketWritesDrained(nodeId: string): Promise<void> {
+  private socketWritesDrained(nodeId: NodeId): Promise<void> {
     const writes = this.socketWrites.get(nodeId);
     if (!writes) return Promise.resolve();
     return new Promise<void>((resolve) => { writes.drained.push(resolve); });
@@ -238,7 +239,7 @@ export class SeatDeliveryGuard {
 
   /** Called only after an intentional lifecycle binding change, under its lease.
    * Ordinary sends cannot adopt a replacement occupant or recycled pane. */
-  rebindLifecycle(nodeId: string): void {
+  rebindLifecycle(nodeId: NodeId): void {
     const lease = this.scope.getStore()?.get(nodeId);
     if (!lease?.active || !lease.lifecycle) throw new DeliveryGuardError("guard_lease_required", "Binding changes require the complete lifecycle lease.");
     lease.target = this.target(nodeId);

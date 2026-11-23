@@ -17,6 +17,7 @@ import { tmpdir } from "node:os";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -334,7 +335,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     db = createFullTestDb();
     const box: { built?: ReturnType<typeof createTestApp>; during?: string | null; nodeId?: string } = {};
     const createSession = vi.fn(async (_name: string, _cwd: string, env: Record<string, string | undefined>) => {
-      box.during = box.built!.sessionRegistry.inFlightLaunch(env["OPENRIG_NODE_ID"] ?? "");
+      box.during = box.built!.sessionRegistry.inFlightLaunch(mintNodeId(env["OPENRIG_NODE_ID"] ?? ""));
       await box.built!.app.request("/api/activity/hooks", {
         method: "POST",
         headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" },

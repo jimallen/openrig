@@ -8,6 +8,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { resolveStartup } from "../src/domain/startup-resolver.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("explicit role orientation", () => {
   it("validates the marker and preserves it through normalization and startup layering", () => {
@@ -37,8 +38,8 @@ describe("queue whoami role binding", () => {
     const rig = f.rigRepo.createRig("roles");
     a = f.rigRepo.addNode(rig.id, mintLogicalId("a"), { runtime: "codex", cwd: root }).id;
     b = f.rigRepo.addNode(rig.id, mintLogicalId("b"), { runtime: "claude-code", cwd: root }).id;
-    f.sessionRegistry.registerSession(a, "a@roles");
-    f.sessionRegistry.registerSession(b, "b@roles");
+    f.sessionRegistry.registerSession(mintNodeId(a), "a@roles");
+    f.sessionRegistry.registerSession(mintNodeId(b), "b@roles");
   });
   afterEach(() => { f.db.close(); rmSync(root, { recursive: true, force: true }); });
   const recordedAt = "2026-01-02 03:04:05";

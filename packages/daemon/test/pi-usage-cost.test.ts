@@ -17,6 +17,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { buildPiRunnerCommand } from "../src/adapters/pi-runner-protocol.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const usage = (input: number, output: number, cost?: number) => ({
   input, output, cacheRead: 5, cacheWrite: 1, totalTokens: input + output + 6,
@@ -289,7 +290,7 @@ const facts = (boundary: PiSessionBoundary | null, entries = ENTRIES) => extract
 describe("PiUsageEntriesStore", () => {
   it("stores each (Pi session, entry) once: a replay or restart stores nothing new", () => {
     const store = new PiUsageEntriesStore(db());
-    const input = { seatSession: SESSION, nodeId: "node-1", generation: "gen-2", piSessionId: "0197a2f0", facts: facts(OWN) };
+    const input = { seatSession: SESSION, nodeId: mintNodeId("node-1"), generation: "gen-2", piSessionId: "0197a2f0", facts: facts(OWN) };
     expect(store.record(input, at(20))).toEqual({ stored: 7, duplicates: 0 });
     expect(store.record(input, at(30))).toEqual({ stored: 0, duplicates: 7 });
   });
@@ -319,7 +320,7 @@ describe("PiUsageEntriesStore", () => {
 describe("computeCostView, Pi seats", () => {
   it("sums the own entries' model-priced estimate across every kind; error/abort usage is in it and counted", () => {
     const d = db();
-    new PiUsageEntriesStore(d).record({ seatSession: SESSION, nodeId: "n", generation: "g", piSessionId: "0197a2f0", facts: facts(OWN) }, at(20));
+    new PiUsageEntriesStore(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "0197a2f0", facts: facts(OWN) }, at(20));
     const [seat] = computeCostView(d, { nowIso: at(60) }).seats;
     expect(seat).toMatchObject({
       seatSession: SESSION, runtime: "pi", status: "reported", kind: "model-priced estimate", source: "Pi persisted session entries (usage.cost.total)",
@@ -332,7 +333,7 @@ describe("computeCostView, Pi seats", () => {
 
   it("a fork: inherited entries are shown apart and never added to the new occupant's total", () => {
     const d = db();
-    new PiUsageEntriesStore(d).record({ seatSession: SESSION, nodeId: "n", generation: "g", piSessionId: "fork-1",
+    new PiUsageEntriesStore(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "fork-1",
       facts: facts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(20));
     const [seat] = computeCostView(d, { nowIso: at(60) }).seats as Array<Record<string, any>>;
     expect(seat!.costUsd).toBeCloseTo(0.05, 10);

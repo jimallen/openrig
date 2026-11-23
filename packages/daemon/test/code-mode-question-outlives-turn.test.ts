@@ -24,6 +24,7 @@ import { recordSessionCodeMode } from "../src/domain/claude-code-mode.js";
 import { SeatQuestionService, activityBackedPorts, settleQuestionsOnActivity, type SeatQuestionState } from "../src/domain/seat-question-policy.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -80,7 +81,7 @@ for (const mode of ["code", "plain"] as const) {
     const id = (n: string) => (mode === "code" ? `repl_${n}` : `toolu_${n}`);
     const ASK = { name: "AskUserQuestion", id: id("ask-0002"), input: { questions: SECOND_COLOUR } };
     const BG = { name: "Bash", id: id("bash-bg-01"), input: { command: "sleep 60 && echo BGDONE", ...(mode === "plain" ? { run_in_background: true } : {}) } };
-    const state = (): SeatQuestionState | undefined => questions.get(SeatQuestionService.rowId(nodeId, REQUEST))?.state;
+    const state = (): SeatQuestionState | undefined => questions.get(SeatQuestionService.rowId(mintNodeId(nodeId), REQUEST))?.state;
 
     /** The trial's sequence up to the open dialog: a typed prompt, background work started, the question asked, its hook polling. */
     async function asksWhileBackgroundRuns(): Promise<number> {
@@ -189,7 +190,7 @@ for (const mode of ["code", "plain"] as const) {
 
       it("the NEWEST session decides: a seat whose earlier conversation ran in Code Mode, relaunched without it, abandons on Stop", async () => {
         // An older session of this seat was launched in Code Mode; the running one (registered after it) was not.
-        const older = new SessionRegistry(db).registerSession(nodeId, sessionName);
+        const older = new SessionRegistry(db).registerSession(mintNodeId(nodeId), sessionName);
         recordSessionCodeMode(db, older.id, true);
         db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(`00000000-${older.id}`, older.id);   // sorts first: it is the older row
         await asksWhileBackgroundRuns();

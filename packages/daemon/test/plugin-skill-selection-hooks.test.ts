@@ -19,6 +19,7 @@ import type { AgentSpec } from "../src/domain/types.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const PLUGIN_ROOT = nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 
@@ -102,7 +103,7 @@ describe("uses.plugin_skills keeps every file the openrig-core hooks read", () =
     expect(planned.ok).toBe(true);
     if (!planned.ok) return;
     expect(planned.plan.entries.filter((entry) => entry.category === "plugin").map((entry) => entry.absolutePath)).toEqual([PLUGIN_ROOT]);
-    const binding: NodeBinding = { id: "b1", nodeId: "n1", tmuxSession: "t", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
+    const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "t", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
     const projected = await makeAdapter(realFsOps()).project(planned.plan, binding);
     expect(projected.failed).toEqual([]);
     for (const file of hookReadSkillFiles()) {

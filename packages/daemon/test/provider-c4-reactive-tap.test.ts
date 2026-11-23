@@ -10,6 +10,7 @@ import { ProviderServiceImpl } from "../src/domain/provider/provider-service-imp
 import { collectReactiveEventSignals } from "../src/domain/provider/reactive-tap.js";
 import type { AgentActivity } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NOW = "2026-08-04T12:00:00.000Z";
 const EVENT_AT = "2026-08-04T11:59:00.000Z";
@@ -111,7 +112,7 @@ function emitActivity(fx: Fixture, activity: AgentActivity): void {
   fx.bus.emit({
     type: "agent.activity",
     rigId: mintRigId(fx.rigId),
-    nodeId: fx.nodeId,
+    nodeId: mintNodeId(fx.nodeId),
     sessionName: fx.sessionName,
     runtime: "codex",
     activity,

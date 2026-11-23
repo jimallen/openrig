@@ -36,6 +36,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -134,7 +135,7 @@ function pda(mode: RunnerMode, opts?: { readLockThrows?: boolean; oldRunnerWaitM
 }
 
 const nodeBinding = (s: { nodeId: string; sessionName: string }): NodeBinding => ({
-  id: "b", nodeId: s.nodeId, tmuxSession: s.sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(s.nodeId), tmuxSession: s.sessionName, tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", pda: { agent: `own-${s.nodeId.slice(-4)}`, baseUrl: PORT },
 });
 const launch = (p: ReturnType<typeof pda>, s: { nodeId: string; sessionName: string }, token: string) =>
@@ -263,7 +264,7 @@ describe("OF-112: a failed launch whose runner may still be retrying keeps its c
   });
 
   it("the three claim phases say three different true things (OF-96 review F2)", () => {
-    const holder = { nodeId: "n", rigId: mintRigId("r"), rigName: "rig-a", logicalId: mintLogicalId("dev.a"), viaLaunch: true as const };
+    const holder = { nodeId: mintNodeId("n"), rigId: mintRigId("r"), rigName: "rig-a", logicalId: mintLogicalId("dev.a"), viaLaunch: true as const };
     const inFlight = describePdaHolder(X, { ...holder, launchPhase: "in_flight" });
     const returned = describePdaHolder(X, { ...holder, launchPhase: "returned" });
     const retrying = describePdaHolder(X, { ...holder, launchPhase: "runner_may_live" });
@@ -281,20 +282,20 @@ describe("OF-112: the claim registry's runner-held claim", () => {
     const registry = new PdaLaunchReservations(() => 1_000);
     let gone = false;
     let throws = true;
-    registry.claim(X, "node-1").heldWhileRunnerLives(() => { if (throws) throw new Error("unreadable"); return gone; });
-    expect(registry.claimants(X)).toEqual([{ nodeId: "node-1", launched: false, phase: "runner_may_live" }]);
+    registry.claim(X, mintNodeId("node-1")).heldWhileRunnerLives(() => { if (throws) throw new Error("unreadable"); return gone; });
+    expect(registry.claimants(X)).toEqual([{ nodeId: mintNodeId("node-1"), launched: false, phase: "runner_may_live" }]);
     throws = false;
-    expect(registry.claimants(X)).toEqual([{ nodeId: "node-1", launched: false, phase: "runner_may_live" }]);
+    expect(registry.claimants(X)).toEqual([{ nodeId: mintNodeId("node-1"), launched: false, phase: "runner_may_live" }]);
     gone = true;
     expect(registry.claimants(X)).toEqual([]);
   });
 
   it("a stale handle cannot turn a newer claim by the same seat into a runner-held one", () => {
     const registry = new PdaLaunchReservations(() => 1_000);
-    const older = registry.claim(X, "node-1");
-    registry.claim(X, "node-1");
+    const older = registry.claim(X, mintNodeId("node-1"));
+    registry.claim(X, mintNodeId("node-1"));
     older.heldWhileRunnerLives(() => false);
-    expect(registry.claimants(X)).toEqual([{ nodeId: "node-1", launched: false, phase: "in_flight" }]);
+    expect(registry.claimants(X)).toEqual([{ nodeId: mintNodeId("node-1"), launched: false, phase: "in_flight" }]);
   });
 });
 

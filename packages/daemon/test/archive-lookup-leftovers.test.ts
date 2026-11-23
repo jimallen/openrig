@@ -18,6 +18,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { isSessionNameRunning, resolveRunningSeat } from "../src/domain/latest-session-name-match.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -115,14 +116,14 @@ describe("AgentActivityStore.resolveSession answers one node's pair (OF-19.2)", 
 
   it("a hook event naming an archived node resolves that node's own session, not the live node's", () => {
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
-    const resolved = store.resolveSession({ nodeId: archived.nodeId, sessionName: NAME });
+    const resolved = store.resolveSession({ nodeId: mintNodeId(archived.nodeId), sessionName: NAME });
     expect(resolved?.nodeId).toBe(archived.nodeId);
     expect(resolved?.sessionId).toBe(archived.sessionId);
   });
 
   it("a live node's explicit nodeId resolves the live node's own session", () => {
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
-    const resolved = store.resolveSession({ nodeId: live.nodeId });
+    const resolved = store.resolveSession({ nodeId: mintNodeId(live.nodeId) });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);
   });
@@ -178,7 +179,7 @@ describe("the oversight seat probe and the classifier-lease liveness share one m
     const first = seat("cls", "classifier@cls", "running");
     expect(isSessionNameRunning(db, "classifier@cls")).toBe(true);
     const node = (db.prepare("SELECT node_id FROM sessions WHERE id = ?").get(first) as { node_id: string }).node_id;
-    registry.registerSession(node, "classifier@cls"); // default status 'unknown' until launch marks it running
+    registry.registerSession(mintNodeId(node), "classifier@cls"); // default status 'unknown' until launch marks it running
     expect(isSessionNameRunning(db, "classifier@cls")).toBe(false);
     db.prepare("UPDATE sessions SET status = 'superseded' WHERE id = ?").run(first);
     db.prepare("UPDATE sessions SET status = 'running' WHERE node_id = ? AND status = 'unknown'").run(node);

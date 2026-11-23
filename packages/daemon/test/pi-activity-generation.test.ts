@@ -6,6 +6,7 @@ import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { activityRoutes } from "../src/routes/activity.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Real runner -> in-process HTTP route -> real store/read gate. Only persistence
 // scaffolding, the tenure lookup and runner effects are injected; no daemon or Pi.
@@ -61,7 +62,7 @@ function fixture(generation: string | null = GENERATION) {
   return { core, payloads, post, store,
     setLiveGeneration: (value: string | null) => { liveGeneration = value; },
     flush: () => Promise.all(pending.splice(0)),
-    read: () => store.getLatestForNode({ nodeId: NODE, sessionName: SESSION }),
+    read: () => store.getLatestForNode({ nodeId: mintNodeId(NODE), sessionName: SESSION }),
   };
 }
 
@@ -80,7 +81,7 @@ describe("Pi occupant-bound activity (#29)", () => {
       nodeId: NODE, sessionName: SESSION, runtime: "pi", generation: GENERATION,
     });
     expect(responses.every(r => r.status === 200)).toBe(true);
-    expect(f.store.getLatestForNode({ nodeId: "other-node" })).toBeNull();
+    expect(f.store.getLatestForNode({ nodeId: mintNodeId("other-node") })).toBeNull();
   });
 
   it("projects current running and idle activity through the actual HTTP/store seam", async () => {

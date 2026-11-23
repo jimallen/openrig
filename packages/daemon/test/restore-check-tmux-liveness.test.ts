@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 
 type Probe = "present" | "absent" | "throw" | "hang";
 
@@ -472,8 +473,8 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     const down = rigRepo.getRig(mintRigId(rigId))!.nodes.find((n) => n.logicalId === "down")!;
     db.prepare("UPDATE sessions SET restore_policy = 'relaunch_fresh' WHERE node_id = ?").run(down.id);
     const full = rigRepo.getRig(mintRigId(rigId))!;
-    const oldId = "snapshot-era-node-id";
-    const swap = (id: string) => (id === down.id ? oldId : id);
+    const oldId = mintNodeId("snapshot-era-node-id");
+    const swap = (id: NodeId) => (id === down.id ? oldId : id);
     const sessions = sessionRegistry.getSessionsForRig(mintRigId(rigId)).map((s) => ({ ...s, nodeId: swap(s.nodeId) }));
     const missing = "/tmp/of32-gone-release/role.md";
     snapshotRepo.createSnapshot(mintRigId(rigId), "auto-pre-down", {

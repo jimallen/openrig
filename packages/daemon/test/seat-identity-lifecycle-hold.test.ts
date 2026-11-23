@@ -24,6 +24,7 @@ import { RESUME_SETTLE_MS } from "../src/domain/resume-settle.js";
 import { STARTUP_TEXT_WAIT_MS } from "../src/domain/startup-orchestrator.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { SeatLostHealthSource, inventoryOfLiveRigs } from "../src/domain/seat-lost-health.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -57,13 +58,13 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
   let tick = 0;
   const rec = new SeatIdentityReconciler({
     db, tmux: host, now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
-    ...(opts.wired === false ? {} : { lifecycleHeld: (id: string) => guard.lifecycleHeld(id) }),
+    ...(opts.wired === false ? {} : { lifecycleHeld: (id: string) => guard.lifecycleHeld(mintNodeId(id)) }),
     ...(opts.wired === false ? {} : { lifecycleHeldCount: () => guard.lifecycleHeldCount() }),
     ...(opts.excuse ? { lifecycleExcuse: opts.excuse } : {}),
     ...(opts.readinessMs === undefined ? {} : { readinessTimeoutMs: () => { if (opts.readinessReads) opts.readinessReads.n++; return opts.readinessMs!; } }),
   });
   const store = new SeatIdentityStore(db);
-  const reason = (node: string) => store.getForNode(node)?.reason ?? "(no verdict)";
+  const reason = (node: string) => store.getForNode(mintNodeId(node))?.reason ?? "(no verdict)";
   const lost = () => new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(db), waiting: () => null, now: () => new Date("2026-11-04T13:00:00Z") }).read()
     .flatMap((o) => (o.kind === "seat-lost" ? [o.sessionName] : []));
   /** `n` polls, each followed by what seat.lost reports at that moment. */
@@ -78,7 +79,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
   it("a respawn: the terminal is gone for six polls under the lease and back at the end, and seat.lost never reports it", async () => {
     const f = fixture();
     await f.poll(1);
-    await f.guard.lifecycle(["n0"], async () => {
+    await f.guard.lifecycle([mintNodeId("n0")], async () => {
       f.core.live = [];
       const seen = await f.poll(6);
       expect(seen, "seat.lost at each of six polls of the absence").toEqual([[], [], [], [], [], []]);
@@ -93,7 +94,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
   it("rig down of three seats under one lease: every labelled terminal is absent for six polls, and nothing is reported", async () => {
     const f = fixture({ seats: SEATS });
     await f.poll(1);
-    await f.guard.lifecycle(["n0", "n1", "n2"], async () => {
+    await f.guard.lifecycle([mintNodeId("n0"), mintNodeId("n1"), mintNodeId("n2")], async () => {
       f.core.live = [];
       expect(await f.poll(6)).toEqual([[], [], [], [], [], []]);
     });
@@ -115,7 +116,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
   it("the lease is per seat: one seat under a lease is excused while its sibling's crash is reported on the second poll", async () => {
     const f = fixture({ seats: [A, B] });
     await f.poll(1);
-    await f.guard.lifecycle(["n0"], async () => {
+    await f.guard.lifecycle([mintNodeId("n0")], async () => {
       f.core.live = [];                    // A is the operation's; B crashed
       expect(await f.poll(4)).toEqual([[], [B], [B], [B]]);
       expect(f.reason("n0")).not.toBe("session_missing");
@@ -126,7 +127,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
   it("when the lease ends with the terminal still gone, the two-poll rule starts then: not lost at the first poll after, lost at the second", async () => {
     const f = fixture();
     await f.poll(1);
-    await f.guard.lifecycle(["n0"], async () => { f.core.live = []; await f.poll(5); });
+    await f.guard.lifecycle([mintNodeId("n0")], async () => { f.core.live = []; await f.poll(5); });
     expect(await f.poll(2)).toEqual([[], [A]]);
   });
 
@@ -134,9 +135,9 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
     const f = fixture({ excuse: { baseMs: 50_000, perSeatMs: 10_000 } });
     await f.poll(1);
     let release!: () => void;
-    const hung = f.guard.lifecycle(["n0"], () => new Promise<void>((resolve) => { release = resolve; }));
+    const hung = f.guard.lifecycle([mintNodeId("n0")], () => new Promise<void>((resolve) => { release = resolve; }));
     await new Promise((r) => setImmediate(r));
-    expect(f.guard.lifecycleHeld("n0")).toBe(true);
+    expect(f.guard.lifecycleHeld(mintNodeId("n0"))).toBe(true);
     f.core.live = [];
     const seen = await f.poll(16);
     // The hold is first seen by the first of these polls, at t0; the sweeps at t0 .. t0+55 s (twelve of them) are excused, the sweep at t0+60 s is the first read, the next records.
@@ -151,7 +152,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
     const f = fixture({ seats: SEATS, excuse: { baseMs: 50_000, perSeatMs: 10_000 } });
     await f.poll(1);
     let release!: () => void;
-    const hung = f.guard.lifecycle(["n0", "n1", "n2"], () => new Promise<void>((resolve) => { release = resolve; }));
+    const hung = f.guard.lifecycle([mintNodeId("n0"), mintNodeId("n1"), mintNodeId("n2")], () => new Promise<void>((resolve) => { release = resolve; }));
     await new Promise((r) => setImmediate(r));
     expect(f.guard.lifecycleHeldCount()).toBe(3);
     f.core.live = [];
@@ -192,7 +193,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
     const f = fixture({ seats: SEATS, readinessMs: 30_000, readinessReads });
     await f.poll(1);
     expect(readinessReads.n, "no lease, no seat to excuse, no read").toBe(0);
-    await f.guard.lifecycle(["n0", "n1", "n2"], async () => {
+    await f.guard.lifecycle([mintNodeId("n0"), mintNodeId("n1"), mintNodeId("n2")], async () => {
       f.core.live = [];
       await f.poll(1);
       expect(readinessReads.n, "three held seats missing in one sweep: one read").toBe(1);
@@ -206,7 +207,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
       const f = fixture({ readinessMs, excuse: { baseMs: 50_000 } });   // base 50 s + (302.5 s + window) for one seat
       await f.poll(1);
       let release!: () => void;
-      const hung = f.guard.lifecycle(["n0"], () => new Promise<void>((resolve) => { release = resolve; }));
+      const hung = f.guard.lifecycle([mintNodeId("n0")], () => new Promise<void>((resolve) => { release = resolve; }));
       await new Promise((r) => setImmediate(r));
       f.core.live = [];
       const seen = await f.poll(110);
@@ -223,13 +224,13 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
     const f = fixture({ seats: [A, B], excuse: { baseMs: 5_000, perSeatMs: 5_000 } });   // 10 s bound with one seat held
     await f.poll(1);
     f.core.live = [B];
-    await f.guard.lifecycle(["n0"], async () => {
+    await f.guard.lifecycle([mintNodeId("n0")], async () => {
       await f.poll(3);
       f.db.prepare("UPDATE sessions SET status = 'exited' WHERE id = 's0'").run();
     });
     await f.poll(8);                       // n0 is not running; B keeps the clock ticking (40 s, past the bound)
     f.db.prepare("UPDATE sessions SET status = 'running' WHERE id = 's0'").run();
-    await f.guard.lifecycle(["n0"], async () => { expect(await f.poll(3), "a new lease on the relaunched seat").toEqual([[], [], []]); });
+    await f.guard.lifecycle([mintNodeId("n0")], async () => { expect(await f.poll(3), "a new lease on the relaunched seat").toEqual([[], [], []]); });
   });
 
   it("a lease taken while the core is being asked, after the pre-listing read, excuses that sweep even with a missing read already counted", async () => {
@@ -241,7 +242,7 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
     let op!: Promise<void>;
     f.core.onList = () => {
       f.core.onList = null;
-      op = f.guard.lifecycle(["n0"], () => new Promise<void>((resolve) => { release = resolve; }));   // the operation starts as the poll asks the core
+      op = f.guard.lifecycle([mintNodeId("n0")], () => new Promise<void>((resolve) => { release = resolve; }));   // the operation starts as the poll asks the core
     };
     expect(await f.poll(1), "the second read of the gap would have recorded it").toEqual([[]]);
     release(); await op;
@@ -251,22 +252,22 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
     const f = fixture({ excuse: { baseMs: 20_000, perSeatMs: 10_000 } });
     await f.poll(1);
     f.core.live = [];
-    await f.guard.lifecycle(["n0"], async () => { await f.poll(5); });   // 25 s of a 30 s ceiling
+    await f.guard.lifecycle([mintNodeId("n0")], async () => { await f.poll(5); });   // 25 s of a 30 s ceiling
     await f.poll(1);                                                   // released: clears the clock (first read)
-    await f.guard.lifecycle(["n0"], async () => { expect(await f.poll(5)).toEqual([[], [], [], [], []]); });
+    await f.guard.lifecycle([mintNodeId("n0")], async () => { expect(await f.poll(5)).toEqual([[], [], [], [], []]); });
   });
 
   it("a lease that ends while the core is being asked still excuses that listing (it may show the middle of the operation)", async () => {
     const f = fixture();
     await f.poll(1);
     let release!: () => void;
-    const op = f.guard.lifecycle(["n0"], () => new Promise<void>((resolve) => { release = resolve; }));
+    const op = f.guard.lifecycle([mintNodeId("n0")], () => new Promise<void>((resolve) => { release = resolve; }));
     await new Promise((r) => setImmediate(r));
     f.core.live = [];
     f.core.onList = () => { f.core.onList = null; release(); };     // the operation finishes as the poll asks the core, with the terminal still gone
     await f.poll(1);
     await op;
-    expect(f.guard.lifecycleHeld("n0")).toBe(false);
+    expect(f.guard.lifecycleHeld(mintNodeId("n0"))).toBe(false);
     expect(await f.poll(2), "the sweep that straddled the end counted for nothing; the rule starts at the next one").toEqual([[], [A]]);
   });
 
@@ -275,22 +276,22 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
     await f.poll(1);
     f.core.live = [];
     await f.poll(1);                       // first read, before any lease
-    await f.guard.lifecycle(["n0"], async () => { expect(await f.poll(3)).toEqual([[], [], []]); });
+    await f.guard.lifecycle([mintNodeId("n0")], async () => { expect(await f.poll(3)).toEqual([[], [], []]); });
     expect(await f.poll(2), "the lease's end restarts the count").toEqual([[], [A]]);
   });
 
   it("only a missing session is excused: under the lease, a seat whose terminal is alive still gets its verdict recorded each poll", async () => {
     const f = fixture();
     await f.poll(1);
-    const before = f.store.getForNode("n0")!.observedAt;
-    await f.guard.lifecycle(["n0"], async () => { await f.poll(2); });
-    expect(f.store.getForNode("n0")!.observedAt, "the verdict written under the lease").not.toBe(before);
+    const before = f.store.getForNode(mintNodeId("n0"))!.observedAt;
+    await f.guard.lifecycle([mintNodeId("n0")], async () => { await f.poll(2); });
+    expect(f.store.getForNode(mintNodeId("n0"))!.observedAt, "the verdict written under the lease").not.toBe(before);
   });
 
   it("a daemon with no guard wired (lifecycleHeld absent) keeps the two-poll rule, as before", async () => {
     const f = fixture({ wired: false });
     await f.poll(1);
-    await f.guard.lifecycle(["n0"], async () => {
+    await f.guard.lifecycle([mintNodeId("n0")], async () => {
       f.core.live = [];
       expect(await f.poll(2)).toEqual([[], [A]]);
     });
@@ -300,20 +301,20 @@ describe("OF-235: a seat a lifecycle lease holds is not reported lost while the 
 describe("SeatDeliveryGuard.lifecycleHeld", () => {
   it("is true for a caller outside the lease's async context while the lease is held, which ownsLifecycle is not; false before and after", async () => {
     const f = fixture();
-    expect(f.guard.lifecycleHeld("n0")).toBe(false);
+    expect(f.guard.lifecycleHeld(mintNodeId("n0"))).toBe(false);
     let inside: boolean | undefined; let insideOwns: boolean | undefined;
     let release!: () => void;
-    const op = f.guard.lifecycle(["n0"], async () => {
-      inside = f.guard.lifecycleHeld("n0"); insideOwns = f.guard.ownsLifecycle("n0");
+    const op = f.guard.lifecycle([mintNodeId("n0")], async () => {
+      inside = f.guard.lifecycleHeld(mintNodeId("n0")); insideOwns = f.guard.ownsLifecycle(mintNodeId("n0"));
       await new Promise<void>((resolve) => { release = resolve; });
     });
     await new Promise((r) => setImmediate(r));
     expect(inside).toBe(true); expect(insideOwns).toBe(true);
-    expect(f.guard.lifecycleHeld("n0"), "from the timer's context").toBe(true);
-    expect(f.guard.ownsLifecycle("n0"), "from the timer's context, ownsLifecycle cannot tell").toBe(false);
-    expect(f.guard.lifecycleHeld("n1"), "another seat").toBe(false);
+    expect(f.guard.lifecycleHeld(mintNodeId("n0")), "from the timer's context").toBe(true);
+    expect(f.guard.ownsLifecycle(mintNodeId("n0")), "from the timer's context, ownsLifecycle cannot tell").toBe(false);
+    expect(f.guard.lifecycleHeld(mintNodeId("n1")), "another seat").toBe(false);
     release(); await op;
-    expect(f.guard.lifecycleHeld("n0")).toBe(false);
+    expect(f.guard.lifecycleHeld(mintNodeId("n0"))).toBe(false);
   });
 
   it("a plain input lease (a send) is not a lifecycle lease", async () => {
@@ -321,7 +322,7 @@ describe("SeatDeliveryGuard.lifecycleHeld", () => {
     let release!: () => void;
     const op = f.guard.input("n0", () => new Promise<void>((resolve) => { release = resolve; }));
     await new Promise((r) => setImmediate(r));
-    expect(f.guard.lifecycleHeld("n0")).toBe(false);
+    expect(f.guard.lifecycleHeld(mintNodeId("n0"))).toBe(false);
     release(); await op;
   });
 });

@@ -16,13 +16,14 @@
 import type { SnapshotData, Session, SnapshotOccupantState } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
 import { isClosedSessionStatus } from "./session-status.js";
+import type { NodeId } from "./node-id.js";
 
 /** The minimal row shape the ladder needs — satisfied by Session and by the
  *  preview's narrower session rows alike, so ONE ladder serves every consumer
  *  without a copied variant. */
 export interface OccupantCandidateRow {
   id: string;
-  nodeId: string;
+  nodeId: NodeId;
   status: string | null;
   /** OF-255: the row was ended by a supported stop (`rig seat stop`, `rig down`), not by a lost host. Optional: rows that
    *  do not carry it (snapshots, narrow preview rows) never read as deliberately stopped. */
@@ -93,7 +94,7 @@ export function inheritResumeIdentityBehindFailedLaunches<T extends OccupantCand
 export function resolveActiveOccupantRow<T extends OccupantCandidateRow>(
   sessions: T[],
   relationMap: Record<string, string | null> | undefined,
-  nodeId: string,
+  nodeId: NodeId,
 ): ActiveOccupantResolution<T> {
   const rows = sessions.filter((s) => s.nodeId === nodeId);
   const map = relationMap;
@@ -125,7 +126,7 @@ export function resolveActiveOccupantRow<T extends OccupantCandidateRow>(
 
 /** The snapshot-shaped entry point (the original public signature; a thin
  *  wrapper so execution call sites are unchanged). */
-export function resolveActiveSnapshotSession(data: SnapshotData, nodeId: string): ActiveSnapshotSessionResolution {
+export function resolveActiveSnapshotSession(data: SnapshotData, nodeId: NodeId): ActiveSnapshotSessionResolution {
   const explicit = data.activeOccupantsByNode;
   if (explicit !== undefined) {
     const state = explicit[nodeId];
@@ -157,9 +158,9 @@ export function resolveActiveSnapshotSession(data: SnapshotData, nodeId: string)
  *  and which earlier conversation to resume is not theirs to guess. Shared so the two cannot drift.
  *  The seat's newest row (ids are ULIDs) carries its current restore policy: under anything but
  *  resume_if_possible it starts fresh as before. Otherwise returns a row with a recorded token, or null. */
-export function absentSeatResumeHistory<T extends { id: string; nodeId: string; resumeType: string | null; resumeToken: string | null; restorePolicy?: string | null }>(
+export function absentSeatResumeHistory<T extends { id: string; nodeId: NodeId; resumeType: string | null; resumeToken: string | null; restorePolicy?: string | null }>(
   sessions: T[],
-  nodeId: string,
+  nodeId: NodeId,
 ): T | null {
   const rows = sessions.filter((session) => session.nodeId === nodeId);
   const newest = rows.reduce<T | null>((latest, row) => (!latest || row.id > latest.id ? row : latest), null);
@@ -266,7 +267,7 @@ export function deriveActiveOccupantsByNode(
  *  superseded one, or a stopped one with a live row behind it is still loud. */
 export function resolveRehydrateOccupant<T extends OccupantCandidateRow>(
   sessions: T[],
-  nodeId: string,
+  nodeId: NodeId,
   recorded: Record<string, string | null>,
 ): ActiveOccupantResolution<T> {
   const all = sessions.filter((session) => session.nodeId === nodeId);
@@ -286,7 +287,7 @@ export function resolveRehydrateOccupant<T extends OccupantCandidateRow>(
  * possible, otherwise preserve the exact absent/ambiguous candidate set. */
 export function deriveRehydrateOccupantsByNode(
   sessions: OccupantCandidateRow[],
-  nodeIds: string[],
+  nodeIds: NodeId[],
   recorded: Record<string, string | null> = {},
 ): Record<string, SnapshotOccupantState> {
   const relation: Record<string, SnapshotOccupantState> = {};
@@ -308,7 +309,7 @@ export function deriveRehydrateOccupantsByNode(
  * every ambiguous shape remains explicit null and therefore fails closed. */
 export function deriveRehydrateSessionIdByNode(
   sessions: OccupantCandidateRow[],
-  nodeIds: string[],
+  nodeIds: NodeId[],
   recorded: Record<string, string | null> = {},
 ): Record<string, string | null> {
   const relation: Record<string, string | null> = {};

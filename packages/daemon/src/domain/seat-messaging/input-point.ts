@@ -1,5 +1,6 @@
 import { ACTIVITY_SCAN_ROWS, pickLatestByOrdering } from "../agent-activity-store.js";
 import type { AgentActivity } from "../types.js";
+import type { NodeId } from "../node-id.js";
 
 /** Whether a Claude seat has passed a point where it takes input since a time (OF-285).
  *  - `passed`: it has, or it sits at one now. A line written before that has been taken, or was lost.
@@ -20,7 +21,7 @@ export interface InputPointDb {
 
 /** Reads the seat's recorded hook activity (the `agent.activity` events the relay's hooks write) against a time: `sinceMs` is when this message
  *  was last written to the socket. Never throws: a read that fails is `unknown`. */
-export function seatInputPoint(db: InputPointDb, nodeId: string, sinceMs: number): InputPoint {
+export function seatInputPoint(db: InputPointDb, nodeId: NodeId, sinceMs: number): InputPoint {
   try {
     // eventAt is the hook's own time, stored as an ISO string (Date.toISOString, fixed width), so a string comparison orders it.
     const after = db.prepare(`SELECT 1 FROM events WHERE node_id = ? AND type = 'agent.activity'

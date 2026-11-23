@@ -26,6 +26,7 @@ import { workflowRoutes } from "../src/routes/workflow.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SPEC = `workflow:
   id: a3-census
@@ -166,7 +167,7 @@ describe("own-startup-replay: a newer snapshot whose data is not JSON is named, 
   const snapshot = (id: string, createdAt: string, data: string) =>
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES (?, 'r-1', 'auto-pre-down', 'active', ?, ?)").run(id, data, createdAt);
   const usable = () => JSON.stringify({ nodes: [{ id: "n-old", logicalId: "dev.impl" }], nodeStartupContext: { "n-old": COPY } });
-  const restoreChoice = () => seatStartupForRestore(db, { rigId: mintRigId("r-1"), nodeId: "n-new", logicalId: mintLogicalId("dev.impl"), runtime: "claude-code" }, BROKEN_SELECTED);
+  const restoreChoice = () => seatStartupForRestore(db, { rigId: mintRigId("r-1"), nodeId: mintNodeId("n-new"), logicalId: mintLogicalId("dev.impl"), runtime: "claude-code" }, BROKEN_SELECTED);
 
   it("names the newer unreadable snapshots in the fallback warning and on the copy, newest first, and still replays the older usable copy", () => {
     snapshot("snap-good", "2026-01-01 00:00:00", usable());
@@ -252,7 +253,7 @@ describe("outbox retention quota: a retained row whose binding is not JSON count
   };
   const fill = (nodeId: string, n: number) => { for (let i = 0; i < n; i += 1) hold(`good-${nodeId}-${i}`, binding(nodeId)); };
   const refusal = (nodeId: string, body = "body"): OutboxHandlerError | null => {
-    try { outbox.assertRetentionCapacity(nodeId, body); return null; } catch (error) { return error instanceof OutboxHandlerError ? error : null; }
+    try { outbox.assertRetentionCapacity(mintNodeId(nodeId), body); return null; } catch (error) { return error instanceof OutboxHandlerError ? error : null; }
   };
 
   it("control: 99 readable held messages and nothing damaged admit one more, with no unreadable text", () => {

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { compareSeatSkillSelection, seatSkillDriftFix, seatSkillDriftUncheckedWarning, seatSkillDriftWarning, skillsDriftEventAfterLaunch } from "../src/domain/seat-skill-drift.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("workspaces-o9o.30: seat skill drift", () => {
   it("compares the recorded and planned selections as sets, sorted, and is null when they hold the same skills", () => {
@@ -38,7 +39,7 @@ describe("workspaces-o9o.30: seat skill drift", () => {
   });
 
   it("records a drift always, an in-line launch only while a drift is shown, and nothing when nothing was compared", () => {
-    const seat = { rigId: mintRigId("R"), nodeId: "N", logicalId: mintLogicalId("dev.impl"), sessionName: "dev-impl@team" };
+    const seat = { rigId: mintRigId("R"), nodeId: mintNodeId("N"), logicalId: mintLogicalId("dev.impl"), sessionName: "dev-impl@team" };
     const observation = { extra: ["g"], missing: [], specSource: "/s", replayed: { kind: "snapshot" as const, snapshotId: "S1" }, fix: "F" };
     expect(skillsDriftEventAfterLaunch(seat, { kind: "drift", observation }, false)).toEqual({
       type: "seat.skills_drift_observed", ...seat, specSource: "/s", startupSource: "snapshot", snapshotId: "S1", extra: ["g"], missing: [], fix: "F",

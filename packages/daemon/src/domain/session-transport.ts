@@ -55,6 +55,7 @@ import { hashSentText, type CaptureObserverSink, type CaptureSlot, type Observat
 import { registeredPaneSql } from "./binding-pane.js";
 import { setOff, shellWord } from "./active-occupant.js";
 import type { LogicalId } from "./logical-id.js";
+import type { NodeId } from "./node-id.js";
 import { RigId } from "./rig-id.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
@@ -1306,12 +1307,12 @@ function hcRefusal(sessionName: string, outcome: HcDeliveryOutcome, evidence: Pi
   return { ...base, sent: false, reason, outcome: "failed", error: outcome.message };
 }
 
-interface SessionRow { node_id: string; session_name: string; }
+interface SessionRow { node_id: NodeId; session_name: string; }
 interface NodeRow { rig_id: RigId; logical_id: LogicalId; }
-interface SessionMetaRow { runtime: string | null; attachment_type: string | null; node_id: string | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null;
+interface SessionMetaRow { runtime: string | null; attachment_type: string | null; node_id: NodeId | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null;
   resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
 interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: LogicalId; }
-interface AbsenceProbeTarget { session_id: string; node_id: string; session_name: string; tmux_pane: string | null; }
+interface AbsenceProbeTarget { session_id: string; node_id: NodeId; session_name: string; tmux_pane: string | null; }
 
 export class SessionTransport {
   readonly db: Database.Database;
@@ -1394,7 +1395,7 @@ export class SessionTransport {
   }
 
   private getSessionMeta(sessionName: string): {
-    runtime: string | null; attachmentType: string | null; nodeId: string | null; pane: string | null; occupant: string | null; resumeToken: string | null;
+    runtime: string | null; attachmentType: string | null; nodeId: NodeId | null; pane: string | null; occupant: string | null; resumeToken: string | null;
     rotation: ClaudeResumeRotation | null;
   } {
     // P2 reads the binding columns it already joins plus the same current-occupant subselect the
@@ -1924,7 +1925,7 @@ export class SessionTransport {
     const timeoutMs = opts.waitForIdleMs;
     if (timeoutMs === undefined) return null;
     let meta: {
-      runtime: string | null; attachmentType: string | null; nodeId: string | null;
+      runtime: string | null; attachmentType: string | null; nodeId: NodeId | null;
       pane: string | null; occupant: string | null; resumeToken: string | null;
     };
     let bound: GuardTarget;

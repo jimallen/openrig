@@ -22,6 +22,7 @@ import { PDA_RESUME_TYPE, PDA_RUNTIME, parsePdaResumeToken, parsePdaSpecBlock, t
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
+import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
 
 /**
  * Free helper: returns the latest snapshot for a rig whose data carries non-null
@@ -214,7 +215,7 @@ export function readSavedPdaBinding(text: string | null | undefined): { value?: 
  *  the seat's saved binding is damaged: the agent it drives cannot be known, so it is treated as a possible holder of
  *  EVERY agent (fail closed) and the reason says what to repair. */
 export interface PdaBindingHolder {
-  nodeId: string;
+  nodeId: NodeId;
   rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
@@ -367,7 +368,7 @@ export class RigRepository {
    *  it begins; any other harness launch clears it then (null: no stale stamp survives a launch that fails) and records the outcome
    *  when it succeeds, so 'forked' means the current occupant was forked (sl1's fork-only rule reads it). The handover and
    *  lifecycle services record their own outcomes. */
-  recordNodeContinuityOutcome(nodeId: string, outcome: "resumed" | "fresh" | "forked" | "rebuilt" | null): void {
+  recordNodeContinuityOutcome(nodeId: NodeId, outcome: "resumed" | "fresh" | "forked" | "rebuilt" | null): void {
     this.db.prepare("UPDATE nodes SET continuity_outcome = ? WHERE id = ?").run(outcome, nodeId);
   }
 
@@ -462,7 +463,7 @@ export class RigRepository {
    *  Builtins carry resolvedTarget=null until the packaging leg's canonical path is ruled
    *  (PM lane c76c7153) — never a `builtin:<name>` echo. No-op on pre-057 fixture DBs. */
   setNodePolicyProvenance(
-    nodeId: string,
+    nodeId: NodeId,
     provenance: {
       origin: "builtin" | "custom" | "deliberate_none";
       resolvedTarget: string | null;
@@ -478,7 +479,7 @@ export class RigRepository {
 
   /** Seam B (R2) — read a node's persisted policy provenance; null when none attached
    *  (or pre-057 DB). Restore consumers re-derive posture from this without the spec. */
-  getNodePolicyProvenance(nodeId: string): {
+  getNodePolicyProvenance(nodeId: NodeId): {
     origin: "builtin" | "custom" | "deliberate_none";
     resolvedTarget: string | null;
     declaringDir: string | null;
@@ -525,7 +526,7 @@ export class RigRepository {
       if (pod.rig_id !== rigId) throw new Error("Pod belongs to a different rig");
     }
 
-    const id = ulid();
+    const id = mintNodeId(ulid());
     if (this.hasNodeColumn("codex_config_profile") && this.hasNodeColumn("permission_policy")) {
       // OPR.0.4.8.3 Seam B: both ALTER-added optional columns present (migrations 022 + 055; 055
       // runs after 022, so a permission_policy column implies a codex_config_profile column).
@@ -684,7 +685,7 @@ export class RigRepository {
    *  in-spec duplicate rule and the creating doors (which count every holder, own rig included) mean no OpenRig path
    *  puts two seats of one rig on one agent, so one damaged row must not hold every healthy pda seat of its rig
    *  hostage at restore. The binding is the one being launched: the resume token's on a restore. */
-  findPdaLaunchConflicts(binding: PdaBinding, nodeId: string): string[] {
+  findPdaLaunchConflicts(binding: PdaBinding, nodeId: NodeId): string[] {
     const own = this.db.prepare(
       "SELECT n.rig_id AS rig_id, n.logical_id AS logical_id, r.name AS rig_name FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?",
     ).get(nodeId) as { rig_id: RigId; logical_id: LogicalId; rig_name: string } | undefined;
@@ -698,7 +699,7 @@ export class RigRepository {
    *  launch (`failed()` frees it at once) and, after a launch that succeeded (`launched()`), until the seat's resume token
    *  names the agent in the database (the token is then the holder) or `PDA_RESERVATION_LEASE_MS` has passed. In memory
    *  by design: only this process launches, and a crash must not leave a claim behind. */
-  reservePdaLaunch(binding: PdaBinding, nodeId: string): { ok: true; reservation: PdaLaunchReservation } | { ok: false; conflicts: string[] } {
+  reservePdaLaunch(binding: PdaBinding, nodeId: NodeId): { ok: true; reservation: PdaLaunchReservation } | { ok: false; conflicts: string[] } {
     const conflicts = this.findPdaLaunchConflicts(binding, nodeId);
     if (conflicts.length > 0) return { ok: false, conflicts };
     return { ok: true, reservation: this.pdaReservations.claim(binding, nodeId) };
@@ -707,7 +708,7 @@ export class RigRepository {
   /** Every seat that drives, or may drive, this pda agent: those whose saved binding names it (or is damaged), those whose
    *  resume token names it (OF-92), and any seat whose launch holds a claim on it right now (OF-96). A seat appears once.
    *  `excludeRigIds` are rigs about to be archived by the same operation; `excludeNodeId` is the seat being re-checked. */
-  findPdaDrivers(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: string; ignoreDamagedInRigId?: RigId }): PdaBindingHolder[] {
+  findPdaDrivers(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId; ignoreDamagedInRigId?: RigId }): PdaBindingHolder[] {
     const seen = new Set<string>();
     const out: PdaBindingHolder[] = [];
     const add = (holders: PdaBindingHolder[]) => {
@@ -736,14 +737,14 @@ export class RigRepository {
   /** Seats whose live runner is attached to this agent, by the runner's own sidecar. The database can disagree with the
    *  pane: an operator may set a resume token after a runner launched on another agent, so the seat's row names an agent
    *  the runner is not driving, and the one it IS driving is named by nothing stored. Seat -> pane is the seat's binding. */
-  private findPdaRunnerHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: string }): PdaBindingHolder[] {
+  private findPdaRunnerHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
     const probe = this.pdaRunnerProbe;
     if (!probe) return [];
     const rows = this.db.prepare(
       "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, b.tmux_session AS tmux_session " +
       "FROM nodes n JOIN rigs r ON r.id = n.rig_id JOIN bindings b ON b.node_id = n.id " +
       "WHERE n.runtime = ? AND b.tmux_session IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all(PDA_RUNTIME) as Array<{ node_id: string; rig_id: RigId; rig_name: string; logical_id: LogicalId; tmux_session: string }>;
+    ).all(PDA_RUNTIME) as Array<{ node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId; tmux_session: string }>;
     const excludedRigs = new Set(opts?.excludeRigIds ?? []);
     const holders: PdaBindingHolder[] = [];
     for (const row of rows) {
@@ -758,7 +759,7 @@ export class RigRepository {
 
   /** Seats whose launch holds a claim on this agent and that no stored row names yet. A claim whose launch succeeded
    *  is dropped as soon as the database names its seat (token holder) or its lease ran out. */
-  private findPdaReservationHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: string }): PdaBindingHolder[] {
+  private findPdaReservationHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
     const claimed = this.pdaReservations.claimants(binding);
     if (claimed.length === 0) return [];
     const tokenHolderIds = new Set(this.findPdaResumeTokenHolders(binding).map((holder) => holder.nodeId));
@@ -769,7 +770,7 @@ export class RigRepository {
       if (claim.nodeId === opts?.excludeNodeId) continue;
       const row = this.db.prepare(
         "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ? AND r.archived_at IS NULL",
-      ).get(claim.nodeId) as { node_id: string; rig_id: RigId; rig_name: string; logical_id: LogicalId } | undefined;
+      ).get(claim.nodeId) as { node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId } | undefined;
       if (!row || excludedRigs.has(row.rig_id)) continue;
       holders.push({ nodeId: row.node_id, rigId: row.rig_id, rigName: row.rig_name, logicalId: row.logical_id, viaLaunch: true, launchPhase: claim.phase });
     }
@@ -779,13 +780,13 @@ export class RigRepository {
   /** Every seat, in a rig that is not archived, whose current pda resume token names this agent at this base URL.
    *  The token of a seat is that of its most recent session that has one (the row a restore resumes from). A token that
    *  does not parse, or a token of another resume type, names no pda agent and holds nothing. */
-  findPdaResumeTokenHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: string }): PdaBindingHolder[] {
+  findPdaResumeTokenHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
     const rows = this.db.prepare(
       "SELECT s.node_id AS node_id, s.resume_token AS resume_token, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id " +
       "FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id " +
       "WHERE s.resume_type = ? AND s.resume_token IS NOT NULL AND TRIM(s.resume_token) != '' AND r.archived_at IS NULL " +
       "ORDER BY s.created_at DESC, s.id DESC",
-    ).all(PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; rig_id: RigId; rig_name: string; logical_id: LogicalId }>;
+    ).all(PDA_RESUME_TYPE) as Array<{ node_id: NodeId; resume_token: string; rig_id: RigId; rig_name: string; logical_id: LogicalId }>;
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) if (!latest.has(row.node_id)) latest.set(row.node_id, row);
     const holders: PdaBindingHolder[] = [];
@@ -805,12 +806,12 @@ export class RigRepository {
    *  any agent; see PdaBindingHolder.unreadable). `excludeRigIds` are rigs about to be archived by the same operation;
    *  `excludeNodeId` is the seat being re-checked. The comparison is made on the parsed binding, never on the stored
    *  text. */
-  findPdaBindingHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: string }): PdaBindingHolder[] {
+  findPdaBindingHolders(binding: PdaBinding, opts?: { excludeRigIds?: readonly string[]; excludeNodeId?: NodeId }): PdaBindingHolder[] {
     if (!this.hasNodeColumn("pda_binding")) return [];
     const rows = this.db.prepare(
       "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, n.pda_binding AS pda_binding " +
       "FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.pda_binding IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all() as Array<{ node_id: string; rig_id: RigId; rig_name: string; logical_id: LogicalId; pda_binding: string }>;
+    ).all() as Array<{ node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId; pda_binding: string }>;
     const excludedRigs = new Set(opts?.excludeRigIds ?? []);
     return rows
       .filter((row) => row.node_id !== opts?.excludeNodeId && !excludedRigs.has(row.rig_id))
@@ -857,7 +858,7 @@ export class RigRepository {
       "FROM sessions s JOIN nodes n ON n.id = s.node_id " +
       "WHERE n.rig_id = ? AND s.resume_type = ? AND s.resume_token IS NOT NULL AND TRIM(s.resume_token) != '' " +
       "ORDER BY s.created_at DESC, s.id DESC",
-    ).all(rigId, PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; logical_id: LogicalId }>;
+    ).all(rigId, PDA_RESUME_TYPE) as Array<{ node_id: NodeId; resume_token: string; logical_id: LogicalId }>;
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) if (!latest.has(row.node_id)) latest.set(row.node_id, row);
     const out: Array<{ logicalId: LogicalId; binding: PdaBinding }> = [];
@@ -879,7 +880,7 @@ export class RigRepository {
   /** S5 (OPR.0.5.4.7) — the first supported nodes.model write (the inventory was insert-only;
    *  KI-5.3-9). Every managed resume/successor launch reads node.model at call time, so this
    *  UPDATE is the complete persistence half of set-model. Returns whether a row changed. */
-  setNodeModel(nodeId: string, model: string): boolean {
+  setNodeModel(nodeId: NodeId, model: string): boolean {
     const result = this.db
       .prepare("UPDATE nodes SET model = ? WHERE id = ?")
       .run(model, nodeId);
@@ -889,7 +890,7 @@ export class RigRepository {
   /** A Pi seat's stored model overrides (spec `model_overrides`), or undefined when it has none. Unlike the env names this
    *  FAILS LOUD: a stored value that is not valid throws, so the launch that asks refuses instead of starting a seat with
    *  a window other than the one its spec stated. */
-  getNodeModelOverrides(nodeId: string): PiModelOverrides | undefined {
+  getNodeModelOverrides(nodeId: NodeId): PiModelOverrides | undefined {
     if (!this.hasNodeColumn("model_overrides")) return undefined;
     const row = this.db.prepare("SELECT model_overrides AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string | null } | undefined;
     if (!row?.v) return undefined;
@@ -903,7 +904,7 @@ export class RigRepository {
   /** Whether a Pi seat's spec declares `pi.link_operator_models` (OF-279). A missing column or a NULL reads false (nothing is
    *  linked); a stored value other than 1 is a damaged row and FAILS LOUD, so that launch refuses instead of starting a seat
    *  without the link its spec asked for. */
-  getNodeLinkOperatorModels(nodeId: string): boolean {
+  getNodeLinkOperatorModels(nodeId: NodeId): boolean {
     if (!this.hasNodeColumn("pi_link_operator_models")) return false;
     const row = this.db.prepare("SELECT pi_link_operator_models AS v FROM nodes WHERE id = ?").get(nodeId) as { v: number | null } | undefined;
     if (row?.v === null || row?.v === undefined) return false;
@@ -914,7 +915,7 @@ export class RigRepository {
   /** A Pi seat's extra environment names, as its launch passes them to the runner. Fails closed: a missing
    *  column, a NULL, or anything that is not a JSON array of names reads as none (the baseline only), and an
    *  individual name the runner would refuse is left out. Names only; values come from the seat pane at launch. */
-  getNodeEnvPassthrough(nodeId: string): string[] {
+  getNodeEnvPassthrough(nodeId: NodeId): string[] {
     if (!this.hasNodeColumn("env_passthrough")) return [];
     const row = this.db.prepare("SELECT env_passthrough AS v FROM nodes WHERE id = ?").get(nodeId) as { v: string | null } | undefined;
     if (!row?.v) return [];
@@ -931,7 +932,7 @@ export class RigRepository {
    * the retained one (NULL), the same as a node created without it. No silent skip: a missing column throws, so the caller's
    * transaction rolls back rather than store two of three. The values are re-validated here with the validators addNode uses.
    */
-  setNodePiRetainedFields(nodeId: string, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | undefined; piLinkOperatorModels: boolean }): boolean {
+  setNodePiRetainedFields(nodeId: NodeId, fields: { envPassthrough: string[]; modelOverrides: PiModelOverrides | undefined; piLinkOperatorModels: boolean }): boolean {
     for (const column of ["env_passthrough", "model_overrides", "pi_link_operator_models"]) {
       if (!this.hasNodeColumn(column)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }
@@ -948,7 +949,7 @@ export class RigRepository {
     return result.changes > 0;
   }
 
-  setNodeEffort(nodeId: string, effort: string): boolean {
+  setNodeEffort(nodeId: NodeId, effort: string): boolean {
     if (!this.hasNodeColumn("effort")) return false;
     const result = this.db
       .prepare("UPDATE nodes SET effort = ? WHERE id = ?")
@@ -958,7 +959,7 @@ export class RigRepository {
 
   /** Declare (true) or withdraw (false) the seat's Claude Code Remote Control. A relaunch from the spec
    *  writes the member's current declaration, so a spec change takes effect on the next launch. */
-  setNodeRemoteControl(nodeId: string, remoteControl: boolean): boolean {
+  setNodeRemoteControl(nodeId: NodeId, remoteControl: boolean): boolean {
     if (!this.hasNodeColumn("remote_control")) return false;
     const result = this.db
       .prepare("UPDATE nodes SET remote_control = ? WHERE id = ?")
@@ -968,19 +969,19 @@ export class RigRepository {
 
   /** Declare (true) or withdraw (false) the seat's ask-in-modal guard, like setNodeRemoteControl: a relaunch from the
    *  spec writes the member's current declaration, so a spec change takes effect on the next launch. */
-  setNodeAskInModal(nodeId: string, askInModal: boolean): boolean {
+  setNodeAskInModal(nodeId: NodeId, askInModal: boolean): boolean {
     if (!this.hasNodeColumn("ask_in_modal")) return false;
     return this.db.prepare("UPDATE nodes SET ask_in_modal = ? WHERE id = ?").run(askInModal ? 1 : null, nodeId).changes > 0;
   }
 
   /** Declare (true) or withdraw (false) the seat's Code Mode, like setNodeAskInModal (workspaces-o9o.123). */
-  setNodeCodeMode(nodeId: string, codeMode: boolean): boolean {
+  setNodeCodeMode(nodeId: NodeId, codeMode: boolean): boolean {
     if (!this.hasNodeColumn("code_mode")) return false;
     return this.db.prepare("UPDATE nodes SET code_mode = ? WHERE id = ?").run(codeMode ? 1 : null, nodeId).changes > 0;
   }
 
   /** A Claude Code seat's three retained launch declarations as every launch reads them (1 = declared; NULL or a missing column = not). */
-  getNodeClaudeRetainedFields(nodeId: string): { remoteControl: boolean; askInModal: boolean; codeMode: boolean } {
+  getNodeClaudeRetainedFields(nodeId: NodeId): { remoteControl: boolean; askInModal: boolean; codeMode: boolean } {
     const read = (column: "remote_control" | "ask_in_modal" | "code_mode") => this.hasNodeColumn(column)
       && (this.db.prepare(`SELECT ${column} AS v FROM nodes WHERE id = ?`).get(nodeId) as { v: number | null } | undefined)?.v === 1;
     return { remoteControl: read("remote_control"), askInModal: read("ask_in_modal"), codeMode: read("code_mode") };
@@ -991,7 +992,7 @@ export class RigRepository {
    * them (false clears to NULL, the value a node created without the field has). No silent skip, unlike the per-field setters above:
    * a missing column throws, so the caller's transaction rolls back rather than store some of the three.
    */
-  setNodeClaudeRetainedFields(nodeId: string, fields: { remoteControl: boolean; askInModal: boolean; codeMode: boolean }): boolean {
+  setNodeClaudeRetainedFields(nodeId: NodeId, fields: { remoteControl: boolean; askInModal: boolean; codeMode: boolean }): boolean {
     for (const column of ["remote_control", "ask_in_modal", "code_mode"]) {
       if (!this.hasNodeColumn(column)) throw new Error(`nodes.${column} is missing; the retained spec fields cannot be stored`);
     }
@@ -1003,19 +1004,19 @@ export class RigRepository {
    * `rig seat apply-spec`: rewrite a seat's agent_ref and profile to what its spec member declares, in one UPDATE. Returns
    * false when no row matched, so the caller's transaction rolls back rather than report a write.
    */
-  setNodeIdentityRefs(nodeId: string, refs: { agentRef: string | null; profile: string | null }): boolean {
+  setNodeIdentityRefs(nodeId: NodeId, refs: { agentRef: string | null; profile: string | null }): boolean {
     return this.db.prepare("UPDATE nodes SET agent_ref = ?, profile = ? WHERE id = ?").run(refs.agentRef, refs.profile, nodeId).changes > 0;
   }
 
   /** Write (canonical path) or clear (null) the seat's own Claude config home. Returns false when the column
    *  isn't available or no row matched, so a caller never reports a change from it. */
-  setNodeClaudeConfigDir(nodeId: string, dir: string | null): boolean {
+  setNodeClaudeConfigDir(nodeId: NodeId, dir: string | null): boolean {
     if (!this.hasNodeColumn("claude_config_dir")) return false;
     return this.db.prepare("UPDATE nodes SET claude_config_dir = ? WHERE id = ?").run(dir, nodeId).changes > 0;
   }
 
   /** The seat's own Claude config home, or null (the daemon's own selection). */
-  getNodeClaudeConfigDir(nodeId: string): string | null {
+  getNodeClaudeConfigDir(nodeId: NodeId): string | null {
     if (!this.hasNodeColumn("claude_config_dir")) return null;
     const row = this.db.prepare("SELECT claude_config_dir AS dir FROM nodes WHERE id = ?").get(nodeId) as { dir: string | null } | undefined;
     return row?.dir ?? null;
@@ -1023,13 +1024,13 @@ export class RigRepository {
 
   /** OPR.0.7.0.7: write or clear (null) a seat's explicit effort choice. Returns false when
    *  the column isn't available or no row matched, so a caller never reports a change from it. */
-  setNodeEffortChoice(nodeId: string, choice: string | null): boolean {
+  setNodeEffortChoice(nodeId: NodeId, choice: string | null): boolean {
     if (!this.hasNodeColumn("effort_choice")) return false;
     return this.db.prepare("UPDATE nodes SET effort_choice = ? WHERE id = ?")
       .run(choice, nodeId).changes > 0;
   }
 
-  clearNodeEffort(nodeId: string): boolean {
+  clearNodeEffort(nodeId: NodeId): boolean {
     if (!this.hasNodeColumn("effort")) return false;
     const result = this.db
       .prepare("UPDATE nodes SET effort = NULL WHERE id = ?")
@@ -1037,7 +1038,7 @@ export class RigRepository {
     return result.changes > 0;
   }
 
-  addEdge(rigId: RigId, sourceId: string, targetId: string, kind: string): Edge {
+  addEdge(rigId: RigId, sourceId: NodeId, targetId: NodeId, kind: string): Edge {
     const id = ulid();
     this.db
       .prepare(
@@ -1195,7 +1196,7 @@ export class RigRepository {
     this.db.prepare("DELETE FROM rigs WHERE id = ?").run(rigId);
   }
 
-  deleteNode(nodeId: string): void {
+  deleteNode(nodeId: NodeId): void {
     this.db.prepare("DELETE FROM nodes WHERE id = ?").run(nodeId);
   }
 
@@ -1387,7 +1388,7 @@ interface RigRow {
 }
 
 interface NodeRow {
-  id: string;
+  id: NodeId;
   rig_id: RigId;
   logical_id: LogicalId;
   role: string | null;
@@ -1426,15 +1427,15 @@ interface NodeRow {
 interface EdgeRow {
   id: string;
   rig_id: RigId;
-  source_id: string;
-  target_id: string;
+  source_id: NodeId;
+  target_id: NodeId;
   kind: string;
   created_at: string;
 }
 
 interface BindingRow {
   id: string;
-  node_id: string;
+  node_id: NodeId;
   attachment_type: string | null;
   tmux_session: string | null;
   tmux_window: string | null;

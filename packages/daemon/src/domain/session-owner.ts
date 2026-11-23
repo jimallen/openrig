@@ -2,9 +2,10 @@ import type Database from "better-sqlite3";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
+import type { NodeId } from "./node-id.js";
 
 export interface SessionOwnerRow {
-  node_id: string;
+  node_id: NodeId;
   logical_id: LogicalId;
   rig_name: string;
   /** The owner's rig by id: rig names are not unique, so "same rig" is decided on this. */
@@ -32,7 +33,7 @@ export interface SessionOwnerRow {
 export function findOtherSessionOwner(
   db: Database.Database,
   tmuxSession: string,
-  nodeId: string,
+  nodeId: NodeId,
   opts?: { ignoreArchived?: boolean; excludeNodeIds?: readonly string[]; countReleased?: boolean },
 ): SessionOwnerRow | null {
   const live = opts?.ignoreArchived ? " AND r.archived_at IS NULL" : "";

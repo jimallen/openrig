@@ -18,6 +18,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SWITCH_ENV = "OPENRIG_RECOVERY_POST_RESTART_PROMPT";
 const cleanup: Array<() => void> = [];
@@ -25,7 +26,7 @@ afterEach(() => { for (const fn of cleanup.splice(0)) fn(); });
 
 const resultFor = (nodeId: string): RestoreResult => ({
   snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [],
-  nodes: [{ nodeId, logicalId: mintLogicalId("dev.impl"), status: "resumed" }],
+  nodes: [{ nodeId: mintNodeId(nodeId), logicalId: mintLogicalId("dev.impl"), status: "resumed" }],
 });
 
 interface Call { sessionName: string; text: string; deliveryId?: string }

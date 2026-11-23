@@ -8,6 +8,7 @@ import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("ps session ordering", () => {
   let db: Database.Database;
@@ -39,10 +40,10 @@ describe("ps session ordering", () => {
     ["forward", 2_000], ["same millisecond", 0], ["rollback", -2_000],
   ] as const)("after a %s clock", (_name, delta) => {
     it.each(["running", "exited"])("uses the current %s registration", (status) => {
-      const old = registry.registerClaimedSession("n", "dev@ordering");
+      const old = registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
       forceSessionStatus(registry, old.id, status === "running" ? "exited" : "running");
       vi.setSystemTime(clock + delta);
-      const current = registry.registerClaimedSession("n", "dev@ordering");
+      const current = registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
       forceSessionStatus(registry, current.id, status);
       expect(current.id > old.id).toBe(true);
       expect(decodeTime(current.id)).toBe(clock + Math.max(delta, 0));
@@ -60,16 +61,16 @@ describe("ps session ordering", () => {
   });
 
   it("does not subtract a missing replacement from another node after clock rollback", () => {
-    const old = registry.registerClaimedSession("n", "dev@ordering");
+    const old = registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
     forceSessionStatus(registry, old.id, "exited");
     vi.setSystemTime(clock - 2_000);
-    registry.registerClaimedSession("n", "dev@ordering");
-    registry.updateBinding("n", { tmuxSession: "dev@ordering", tmuxPane: "%1" });
+    registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
+    registry.updateBinding(mintNodeId("n"), { tmuxSession: "dev@ordering", tmuxPane: "%1" });
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('peer', 'r', 'qa')").run();
-    registry.registerClaimedSession("peer", "qa@ordering");
+    registry.registerClaimedSession(mintNodeId("peer"), "qa@ordering");
     vi.setSystemTime(clock + 5_000);
     new SeatIdentityStore(db).upsert({
-      nodeId: "n", verdict: "pane_missing", reason: "session_missing",
+      nodeId: mintNodeId("n"), verdict: "pane_missing", reason: "session_missing",
       evidenceSource: "tmux_session", sessionName: "dev@ordering",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
       observedAt: new Date().toISOString(),
@@ -82,19 +83,19 @@ describe("ps session ordering", () => {
   });
 
   it.each([false, true])("excludes a confirmed-missing replacement from uptime (healthy sibling: %s)", (withSibling) => {
-    const old = registry.registerClaimedSession("n", "dev@ordering");
+    const old = registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
     forceSessionStatus(registry, old.id, "exited");
     vi.setSystemTime(clock - 2_000);
-    registry.registerClaimedSession("n", "dev@ordering");
-    registry.updateBinding("n", { tmuxSession: "dev@ordering", tmuxPane: "%1" });
+    registry.registerClaimedSession(mintNodeId("n"), "dev@ordering");
+    registry.updateBinding(mintNodeId("n"), { tmuxSession: "dev@ordering", tmuxPane: "%1" });
     if (withSibling) {
       vi.setSystemTime(clock + 4_000);
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('peer', 'r', 'qa')").run();
-      registry.registerClaimedSession("peer", "qa@ordering");
+      registry.registerClaimedSession(mintNodeId("peer"), "qa@ordering");
     }
     vi.setSystemTime(clock + 10_000);
     new SeatIdentityStore(db).upsert({
-      nodeId: "n", verdict: "pane_missing", reason: "session_missing",
+      nodeId: mintNodeId("n"), verdict: "pane_missing", reason: "session_missing",
       evidenceSource: "tmux_session", sessionName: "dev@ordering",
       evidence: { registeredPane: "%1", observedPid: null, observedCommand: null, matchedLayer: null },
       observedAt: new Date().toISOString(),

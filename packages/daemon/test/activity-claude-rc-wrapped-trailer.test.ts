@@ -20,6 +20,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { classifyPaneActivity, detectBackgroundJobs } from "../src/domain/session-transport.js";
 import type { AgentActivity } from "../src/domain/types.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const COS_TAIL = fixture("of35-exec-cos-pane-tail.txt");
@@ -250,7 +251,7 @@ function harness(pane: string) {
     now: () => new Date(state.clock),
   } as never);
   // The inventory production auto-declares for a claude-code seat (hooks authoritative, sampling floor).
-  seatActivity.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
+  seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
   const structural = new SeatStructuralActivityService({ capturePaneContent: async () => state.pane }, () => new Date(state.clock));
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {

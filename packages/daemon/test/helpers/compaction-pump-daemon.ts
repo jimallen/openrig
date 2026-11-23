@@ -7,6 +7,7 @@ import { HcClient } from "../../src/adapters/hc-client.js";
 import { hcTerminalName } from "../../src/adapters/hc-seat.js";
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
+import type { NodeId } from "../../src/domain/node-id.js";
 
 const { MPD_DB: db, MPD_DIR: dir, MPD_SEAT: seat, MPD_CRASH: crash = "none" } = process.env;
 if (!db || !dir || !seat) throw new Error("MPD_DB, MPD_DIR and MPD_SEAT are required");
@@ -48,7 +49,7 @@ if (leaseLog && guard) {
   const lifecycle = guard.lifecycle.bind(guard);
   Object.defineProperty(guard, "lifecycle", {
     configurable: true, writable: true,
-    value: <T>(ids: string[], fn: () => Promise<T>): Promise<T> => lifecycle(ids, async () => {
+    value: <T>(ids: NodeId[], fn: () => Promise<T>): Promise<T> => lifecycle(ids, async () => {
       const started = performance.now();
       try { return await fn(); } finally { appendFileSync(leaseLog, `lease ${ids.length} seat(s) held ${Math.round(performance.now() - started)} ms\n`); }
     }),

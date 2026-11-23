@@ -4,6 +4,7 @@ import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/cod
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const MENU = [
   "✨ Update available! 0.155.1 -> 0.156.1",
@@ -13,7 +14,7 @@ const MENU = [
 const CURRENT_MENU = fs.readFileSync(new URL("./fixtures/codex-update-0.160.0.txt", import.meta.url), "utf8");
 const READY = "OpenAI Codex (v0.155.1)\n› Ask Codex to do anything";
 const binding = {
-  id: "b", nodeId: "n", tmuxSession: "checker@test", tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId("n"), tmuxSession: "checker@test", tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/private-test",
 } satisfies NodeBinding;
 

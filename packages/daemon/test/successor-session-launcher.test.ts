@@ -16,6 +16,7 @@ import { hostCodexWithTrustedHook, secondDaemonPolicyFor, type HostCodexFixture 
 import type { CodexConfigWritePolicy } from "../src/domain/codex-config-write-policy.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { __shimSource } from "../src/domain/git-worktree-shim.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 describe("SuccessorSessionLauncher", () => {
   let db: Database.Database;
@@ -94,7 +95,7 @@ describe("SuccessorSessionLauncher", () => {
     // Absent = the founder-designed topology silently drifts from its spec at every handover.
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", model: "gpt-5.4-cheap" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", model: "gpt-5.4-cheap" },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -107,7 +108,7 @@ describe("SuccessorSessionLauncher", () => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const claude = { "claude-code": fakeAdapter("claude-code") };
     const ok = await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({
-      node: { id: "node-1", runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes },
+      node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes },
       departingSessionName: "dev-impl@rig",
     });
     expect(ok.ok).toBe(true);
@@ -116,7 +117,7 @@ describe("SuccessorSessionLauncher", () => {
 
     respawnPane.mockClear();
     await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({
-      node: { id: "node-1", runtime: "claude-code", cwd: "/w" },
+      node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
     });
     expect((respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
@@ -125,7 +126,7 @@ describe("SuccessorSessionLauncher", () => {
 
     respawnPane.mockClear(); signalPaneProcess.mockClear();
     const refused = await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({
-      node: { id: "node-1", runtime: "claude-code", cwd: "/w", claudeConfigDir: path.join(seatHomes, "gone") },
+      node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: path.join(seatHomes, "gone") },
       departingSessionName: "dev-impl@rig",
     });
     expect(refused).toMatchObject({ ok: false, code: "claude_config_dir_missing", replacementStarted: false });
@@ -143,7 +144,7 @@ describe("SuccessorSessionLauncher", () => {
     const settings = path.join(seatHomes, "settings.json");
     for (const runtime of ["claude-code", "stub"]) {
       const res = await launcher(undefined, "/daemon-codex", { runtimeAdapters: adapters, claudeHomeRead }).createSuccessor({
-        node: { id: "node-1", runtime, cwd: "/w", claudeConfigDir: seatHomes },
+        node: { id: mintNodeId("node-1"), runtime, cwd: "/w", claudeConfigDir: seatHomes },
         departingSessionName: "dev-impl@rig",
       });
       expect(res.ok).toBe(true);
@@ -155,18 +156,18 @@ describe("SuccessorSessionLauncher", () => {
 
     // Controls: a seat with a model of its own, and a home whose settings.json sets one, get no warning.
     const withModel = await launcher(undefined, "/daemon-codex", { runtimeAdapters: adapters, claudeHomeRead }).createSuccessor({
-      node: { id: "node-1", runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes, model: "opus" },
+      node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes, model: "opus" },
       departingSessionName: "dev-impl@rig",
     });
     expect(withModel.ok && noModel(withModel.warnings)).toEqual([]);
     const codexSeat = await launcher(undefined, "/daemon-codex", { claudeHomeRead }).createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", claudeConfigDir: seatHomes },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", claudeConfigDir: seatHomes },
       departingSessionName: "dev-impl@rig",
     });
     expect(codexSeat.ok && noModel(codexSeat.warnings)).toEqual([]);
     fs.writeFileSync(settings, JSON.stringify({ model: "sonnet" }));
     const homeSetsOne = await launcher(undefined, "/daemon-codex", { runtimeAdapters: adapters, claudeHomeRead }).createSuccessor({
-      node: { id: "node-1", runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes },
+      node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: seatHomes },
       departingSessionName: "dev-impl@rig",
     });
     expect(homeSetsOne.ok && noModel(homeSetsOne.warnings)).toEqual([]);
@@ -179,7 +180,7 @@ describe("SuccessorSessionLauncher", () => {
     try {
       fs.writeFileSync(path.join(shared, "of115.config.toml"), '[shell_environment_policy.set]\nOPENRIG_SESSION_NAME = "other-seat-value@rig"\n');
       const res = await launcher(undefined, shared).createSuccessor({
-        node: { id: "node-1", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-impl@rig",
       });
       expect(res.ok).toBe(true);
@@ -203,7 +204,7 @@ describe("SuccessorSessionLauncher", () => {
       const res = await launcher(undefined, fx.codexHome, {
         sessionEnv: { OPENRIG_HOME: fx.scratchOpenrigHome, HOME: "/daemon-home", CODEX_HOME: fx.codexHome },
         ...(policy ? { codexConfigWritePolicy: policy } : {}),
-      }).createSuccessor({ node: { id: "node-1", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      }).createSuccessor({ node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res.ok).toBe(true);
     };
 
@@ -223,7 +224,7 @@ describe("SuccessorSessionLauncher", () => {
   it("tells the handover result when the per-seat codex home could not be made, and still hands over", async () => {
     fs.writeFileSync(path.join(seatHomes, "codex-seats"), "not a directory");
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -234,7 +235,7 @@ describe("SuccessorSessionLauncher", () => {
   it("o9o.123: the successor launch's own warnings ride the handover result (a Code Mode answer it did not write)", async () => {
     launchHarness.mockResolvedValueOnce({ ok: true, warnings: ["code_mode: /h/.claude.json already answers codeModeCaveatsAcceptedV1=false"] });
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -244,7 +245,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("a healthy codex handover carries no seat-home warning", async () => {
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -254,7 +255,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("the successor carries the resolved kernel operational default", async () => {
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", kernelAuthority: true, launchPosture: "full_bypass" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", kernelAuthority: true, launchPosture: "full_bypass" },
       departingSessionName: "dev-impl@kernel",
     });
     expect(res.ok).toBe(true);
@@ -264,7 +265,7 @@ describe("SuccessorSessionLauncher", () => {
   it("the successor keeps the saved non-interruptive rig choice", async () => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", nonInterruptive: true, launchPosture: "full_bypass" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", nonInterruptive: true, launchPosture: "full_bypass" },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -274,7 +275,7 @@ describe("SuccessorSessionLauncher", () => {
   it("#75: the successor's launch binding carries the configured effort", async () => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", effort: "high" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", effort: "high" },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -286,7 +287,7 @@ describe("SuccessorSessionLauncher", () => {
   it.each([[true], [undefined]])("the successor's launch binding carries the seat's remote_control declaration (%s)", async (remoteControl) => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", ...(remoteControl ? { remoteControl } : {}) },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", ...(remoteControl ? { remoteControl } : {}) },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -301,7 +302,7 @@ describe("SuccessorSessionLauncher", () => {
   it.each([[true], [undefined]])("the successor's launch binding carries the seat's code_mode declaration (%s) (workspaces-o9o.123)", async (codeMode) => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", ...(codeMode ? { codeMode } : {}) },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", ...(codeMode ? { codeMode } : {}) },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -313,7 +314,7 @@ describe("SuccessorSessionLauncher", () => {
   it.each([[true], [undefined]])("the successor's launch binding carries the seat's ask_in_modal declaration (%s)", async (askInModal) => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w", ...(askInModal ? { askInModal } : {}) },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w", ...(askInModal ? { askInModal } : {}) },
       departingSessionName: "dev-impl@rig",
     });
     expect(res.ok).toBe(true);
@@ -330,7 +331,7 @@ describe("SuccessorSessionLauncher", () => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
 
     const res = await launcher().createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
     });
 
@@ -399,7 +400,7 @@ describe("SuccessorSessionLauncher", () => {
       fs.writeFileSync(path.join(codex, "auth.json"), '{"note":"login"}');
       fs.chmodSync(path.join(codex, "auth.json"), 0o644);
       const result = await launcher(undefined, codex).createSuccessor({
-        node: { id: "node-1", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-impl@rig",
         occupantGeneration: "g-1",
       });
@@ -425,7 +426,7 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     const result = await subject.createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
       occupantGeneration: "reserved-generation",
     });
@@ -441,7 +442,7 @@ describe("SuccessorSessionLauncher", () => {
     signalPaneProcess.mockImplementation(async (_p: string, sig: string) => { if (sig === "KILL") killed = true; return { ok: true }; });
     isPaneDead.mockImplementation(async () => killed);
 
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
 
     expect(res.ok).toBe(true);
     expect(signalPaneProcess).toHaveBeenCalledWith("%42", "TERM");
@@ -452,7 +453,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("retiree NEVER exits (survives TERM and KILL) → structured retiree_not_terminated, NO respawn (never clobber a live retiree)", async () => {
     isPaneDead.mockResolvedValue(false); // never becomes dead
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "create_successor", code: "retiree_not_terminated" });
     expect(signalPaneProcess).toHaveBeenCalledWith("%7", "TERM");
     expect(signalPaneProcess).toHaveBeenCalledWith("%7", "KILL");
@@ -473,7 +474,7 @@ describe("SuccessorSessionLauncher", () => {
     isPaneDead.mockResolvedValue(false);
 
     const result = await launcher().createSuccessor({
-      node: { id: "n", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
       departingSessionName: "a@r",
     });
 
@@ -491,7 +492,7 @@ describe("SuccessorSessionLauncher", () => {
     respawnPane.mockResolvedValue({ ok: false, code: "session_not_found", message: "can't find pane" });
 
     const result = await launcher().createSuccessor({
-      node: { id: "n", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
       departingSessionName: "a@r",
       onReplacementStarted: replacementStarted,
     });
@@ -509,7 +510,7 @@ describe("SuccessorSessionLauncher", () => {
     launchHarness.mockResolvedValue({ ok: false, error: "codex binary not found" });
 
     const res = await launcher().createSuccessor({
-      node: { id: "n", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
     });
 
@@ -523,7 +524,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("readiness timeout → structured start_agent failure, preserved seat NOT killed, no candidate", async () => {
     checkReady.mockResolvedValue({ ready: false, reason: "harness not interactive" });
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_not_ready" });
     expect(killSession).not.toHaveBeenCalled();
     expect(discoveryRepo.listDiscovered()).toHaveLength(0);
@@ -534,7 +535,7 @@ describe("SuccessorSessionLauncher", () => {
     checkReady.mockResolvedValue({ ready: false, reason: "harness not interactive" });
     const token = "sk-" + "proj0123456789abcdefXYZ";
     capturePaneContent.mockResolvedValue(`KEY=${token}\n[oh-my-zsh] Would you like to update? [Y/n] codex\n`);
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_not_ready" });
     if (res.ok) throw new Error("unreachable");
     expect(res.message).toContain("pane: KEY=[REDACTED] | [oh-my-zsh] Would you like to update? [Y/n] codex");
@@ -545,7 +546,7 @@ describe("SuccessorSessionLauncher", () => {
     checkReady.mockResolvedValue({ ready: false, reason: "harness not interactive" });
     capturePaneContent.mockImplementation(async (_s: string, _n?: number, opts?: { joinWrappedLines?: boolean }) =>
       opts?.joinWrappedLines ? "KEY sk-abcdefghijklmnopqrstuvwxyz0123\n" : "KEY sk-abcdefghijklm\nnopqrstuvwxyz0123\n");
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     if (res.ok) throw new Error("unreachable");
     expect(res.message).toContain("pane: KEY [REDACTED]");
     expect(res.message).not.toContain("nopqrstuvwxyz0123");
@@ -554,7 +555,7 @@ describe("SuccessorSessionLauncher", () => {
   it("an attention gate keeps its own reason and quotes no pane (workspaces-o9o.3)", async () => {
     checkReady.mockResolvedValue({ ready: false, reason: "Codex is waiting for workspace trust approval.", code: "trust_gate" });
     capturePaneContent.mockResolvedValue("Do you trust the files in this folder? [Y/n]\n");
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_attention_required",
       message: "Successor did not become a ready agent: Codex is waiting for workspace trust approval." });
   });
@@ -585,7 +586,7 @@ describe("SuccessorSessionLauncher", () => {
       } as unknown as Pick<SettingsStore, "resolveOne">;
 
       const res = await timedLauncher(undefined, readinessSettings).createSuccessor({
-        node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r",
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r",
       });
 
       expect(res.ok).toBe(true);
@@ -601,7 +602,7 @@ describe("SuccessorSessionLauncher", () => {
 
       try {
         const res = await timedLauncher(undefined, readinessSettings).createSuccessor({
-          node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r",
+          node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r",
         });
 
         expect(res.ok).toBe(true);
@@ -615,7 +616,7 @@ describe("SuccessorSessionLauncher", () => {
     it("accepts a successor ready after 20 seconds within the 30-second allowance", async () => {
       checkReady.mockImplementation(async () => ({ ready: Date.now() >= 20_000 }));
 
-      const res = await timedLauncher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+      const res = await timedLauncher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
 
       expect(res.ok).toBe(true);
       expect(Date.now()).toBe(30_000);
@@ -630,7 +631,7 @@ describe("SuccessorSessionLauncher", () => {
         return { ready: false, reason: Date.now() < 30_000 ? "starting" : "still starting at deadline" };
       });
 
-      const res = await timedLauncher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+      const res = await timedLauncher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
 
       expect(Date.now()).toBe(30_000);
       expect(probeTimes).toEqual([0, 1000, 3000, 7000, 15_000, 30_000]);
@@ -646,7 +647,7 @@ describe("SuccessorSessionLauncher", () => {
         return { ready: Date.now() >= 250 };
       });
 
-      const res = await timedLauncher(500).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+      const res = await timedLauncher(500).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
 
       expect(res.ok).toBe(true);
       expect(Date.now()).toBe(500);
@@ -658,7 +659,7 @@ describe("SuccessorSessionLauncher", () => {
         ? { ready: false, reason: "starting" }
         : { ready: false, code: "trust_gate", reason: "trust prompt" });
 
-      const res = await timedLauncher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+      const res = await timedLauncher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
 
       expect(Date.now()).toBe(30_000);
       expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_attention_required", message: "Successor did not become a ready agent: trust prompt" });
@@ -671,7 +672,7 @@ describe("SuccessorSessionLauncher", () => {
     // A THROWN readiness probe must not reject createSuccessor with an unstructured error, and — under
     // the cutover invariant — must not kill the preserved seat either.
     checkReady.mockRejectedValue(new Error("tmux socket closed"));
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_readiness_failed" });
     expect((res as { message: string }).message).toContain("tmux socket closed");
     expect(checkReady).toHaveBeenCalledTimes(1);
@@ -681,7 +682,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("readiness reports attention_required (auth/trust gate) → structured failure, preserved seat NOT killed", async () => {
     checkReady.mockResolvedValue({ ready: false, code: "trust_gate", reason: "trust prompt" });
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_attention_required" });
     expect(checkReady).toHaveBeenCalledTimes(1);
     expect(killSession).not.toHaveBeenCalled();
@@ -691,7 +692,7 @@ describe("SuccessorSessionLauncher", () => {
   it("no runtime adapter for the seat's runtime → structured failure, preserved seat NOT killed", async () => {
     const tmux = { createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent } as unknown as TmuxAdapter;
     const noAdapter = new SuccessorSessionLauncher(tmux, discoveryRepo, { credentialFiles: TMP_CREDENTIAL_FILES, newId: () => "01ABCDEFG", runtimeAdapters: {}, exitPollMs: 1, exitTimeoutMs: 5, seatCwdFault: () => null });
-    const res = await noAdapter.createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await noAdapter.createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_runtime_unsupported" });
     expect(killSession).not.toHaveBeenCalled();
     expect(discoveryRepo.listDiscovered()).toHaveLength(0);
@@ -701,7 +702,7 @@ describe("SuccessorSessionLauncher", () => {
     // If the in-place respawn itself fails, there is no successor; return a structured create_successor
     // error and do NOT kill the pane — the seat stays re-wakeable from its session file.
     respawnPane.mockResolvedValue({ ok: false, code: "no_server", message: "no server running" });
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "create_successor", code: "no_server" });
     expect((res as { message: string }).message).toContain("no server running");
     expect(launchHarness).not.toHaveBeenCalled();
@@ -711,7 +712,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("no resolvable departing pane → structured resolve_pane failure BEFORE any respawn (seat untouched)", async () => {
     listPanes.mockResolvedValue([]);
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: null }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: null }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "resolve_pane", code: "pane_unresolved" });
     // Nothing was respawned/killed — the live retiree is wholly untouched.
     expect(respawnPane).not.toHaveBeenCalled();
@@ -721,7 +722,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("listPanes THROWS → STRUCTURED resolve_pane failure (no rejection), no respawn, seat untouched", async () => {
     listPanes.mockRejectedValue(new Error("socket permission denied"));
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: null }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: null }, departingSessionName: "a@r" });
     expect(res).toMatchObject({ ok: false, step: "resolve_pane", code: "pane_probe_failed" });
     expect((res as { message: string }).message).toContain("socket permission denied");
     expect(respawnPane).not.toHaveBeenCalled();
@@ -732,7 +733,7 @@ describe("SuccessorSessionLauncher", () => {
   it("cleanup marks the candidate vanished WITHOUT killing the preserved session", async () => {
     // Cutover cleanup unwinds a downstream failure (delivery/verify) — but the successor occupies the
     // retiree's preserved pane, so cleanup must NEVER killSession (that destroys the recoverable seat).
-    const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: null }, departingSessionName: "a@r" });
+    const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: null }, departingSessionName: "a@r" });
     if (!res.ok) throw new Error("expected ok");
     await launcher().cleanup(res.tmuxSession, res.discoveredId);
     expect(killSession).not.toHaveBeenCalled();
@@ -744,7 +745,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("probes, launches into and reports the pane the session names AFTER the respawn, never the retiree's id", async () => {
       listPanes.mockResolvedValueOnce(pane("t5")).mockResolvedValue(pane("t6"));
-      const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: true, tmuxPane: "t6", tmuxSession: "dev-impl@rig" });
       expect(respawnPane.mock.calls[0]![0], "the respawn is aimed at the retiree's pane").toBe("t5");
       expect(setRemainOnExit.mock.calls.map((c) => c[0]), "the retiree is held and stopped by its own id").toEqual(["t5"]);
@@ -756,7 +757,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("a session that has no pane after the respawn is refused before any launch, as a respawn already happened", async () => {
       listPanes.mockResolvedValueOnce(pane("t5")).mockResolvedValue([]);
-      const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "pane_unresolved", step: "create_successor", replacementStarted: true });
       expect(launchHarness).not.toHaveBeenCalled();
       expect(killSession).not.toHaveBeenCalled();
@@ -765,7 +766,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("a probe that throws after the respawn is the same structured refusal", async () => {
       listPanes.mockResolvedValueOnce(pane("t5")).mockRejectedValue(new Error("core went away"));
-      const res = await launcher().createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "pane_probe_failed", step: "create_successor", replacementStarted: true });
       expect((res as { message: string }).message).toContain("core went away");
       expect(launchHarness).not.toHaveBeenCalled();
@@ -775,7 +776,7 @@ describe("SuccessorSessionLauncher", () => {
       // Measured on a private hc core: a respawned terminal names no foreground for 150 to 300 ms.
       let asked = 0;
       getPaneCommand.mockImplementation(async () => (++asked <= 4 ? null : "zsh"));
-      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res.ok).toBe(true);
       expect(getPaneCommand).toHaveBeenCalledTimes(5);
       expect(launchHarness).toHaveBeenCalledTimes(1);
@@ -783,7 +784,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("a foreground that never appears is refused after the bound, not waited for forever", async () => {
       getPaneCommand.mockResolvedValue(null);
-      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
       expect(getPaneCommand.mock.calls.length).toBeGreaterThan(2);
       expect(getPaneCommand.mock.calls.length).toBeLessThanOrEqual(14);
@@ -796,7 +797,7 @@ describe("SuccessorSessionLauncher", () => {
       // ('is running "env" instead of a blank shell', seat-handover-cutover-e2e at d1582ca72).
       for (let i = 0; i < 4; i++) getPaneCommand.mockResolvedValueOnce("env");
       getPaneCommand.mockResolvedValue("zsh");
-      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res.ok).toBe(true);
       expect(getPaneCommand).toHaveBeenCalledTimes(5);
       expect(launchHarness).toHaveBeenCalledTimes(1);
@@ -805,7 +806,7 @@ describe("SuccessorSessionLauncher", () => {
     it("workspaces-7ra: an env wrapper that execs a NON-shell is still refused, naming what it became", async () => {
       for (let i = 0; i < 3; i++) getPaneCommand.mockResolvedValueOnce("env");
       getPaneCommand.mockResolvedValue("node");
-      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
       expect((res as { message: string }).message).toContain('is running "node"');
       expect(launchHarness).not.toHaveBeenCalled();
@@ -813,7 +814,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("workspaces-7ra: an env wrapper that never execs is refused after the same bound, naming env", async () => {
       getPaneCommand.mockResolvedValue("env");
-      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 10 }).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
       expect((res as { message: string }).message).toContain('is running "env"');
       // Exactly the bound the unnamed foreground gets (verify-qa nit): the two quick reads, then ceil(exitTimeoutMs / exitPollMs) = 10 polls.
@@ -823,7 +824,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("a foreground that IS named and is not a shell is refused after one retry, as before", async () => {
       getPaneCommand.mockResolvedValue("node");
-      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 50 }).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 50 }).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank" });
       expect(getPaneCommand).toHaveBeenCalledTimes(2);
     });
@@ -850,7 +851,7 @@ describe("SuccessorSessionLauncher", () => {
 
     it("respawns with an EXPLICIT default shell — never `undefined`, which re-runs the pane's creation command", async () => {
       const res = await launcher().createSuccessor({
-        node: { id: "n", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-guard@rig",
       });
       expect(res.ok).toBe(true);
@@ -869,7 +870,7 @@ describe("SuccessorSessionLauncher", () => {
       // gets stamped complete.
       getPaneCommand.mockResolvedValue("node");
       const res = await launcher().createSuccessor({
-        node: { id: "n", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-guard@rig",
       });
       expect(res).toMatchObject({ ok: false, code: "successor_pane_not_blank", step: "create_successor", replacementStarted: true });
@@ -888,7 +889,7 @@ describe("SuccessorSessionLauncher", () => {
       // destructive cutover already happened.
       getDefaultShell.mockResolvedValue("/bin/tcsh");
       const res = await launcher().createSuccessor({
-        node: { id: "n", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-guard@rig",
       });
       expect(res.ok).toBe(true);
@@ -904,7 +905,7 @@ describe("SuccessorSessionLauncher", () => {
       // the explicit respawn command.)
       getDefaultShell.mockResolvedValue("/opt/oddshells/bin/osh");
       const res = await launcher().createSuccessor({
-        node: { id: "n", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-guard@rig",
       });
       expect(res.ok).toBe(true);
@@ -914,7 +915,7 @@ describe("SuccessorSessionLauncher", () => {
     it("r2-B1: a login-shell '-' prefix on pane_current_command still reads as the blank shell", async () => {
       getPaneCommand.mockResolvedValue("-zsh");
       const res = await launcher().createSuccessor({
-        node: { id: "n", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-guard@rig",
       });
       expect(res.ok).toBe(true);
@@ -924,7 +925,7 @@ describe("SuccessorSessionLauncher", () => {
     it("getDefaultShell unavailable → falls back to /bin/sh rather than an undefined respawn", async () => {
       getDefaultShell.mockResolvedValue(null);
       const res = await launcher().createSuccessor({
-        node: { id: "n", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-guard@rig",
       });
       expect(res.ok).toBe(true);
@@ -955,7 +956,7 @@ describe("SuccessorSessionLauncher", () => {
     };
 
     it("a missing folder is refused as seat_cwd_unusable before the retiree is probed, stopped or respawned", async () => {
-      const res = await launcherWith(() => ({ kind: "missing" })).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/gone" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcherWith(() => ({ kind: "missing" })).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/gone" }, departingSessionName: "dev-impl@rig" });
       expect(res).toEqual({
         ok: false, code: "seat_cwd_unusable", step: "resolve_pane", replacementStarted: false,
         message: "dev-impl@rig was not handed over: its cwd '/gone' does not exist, and a seat launched there would silently start in $HOME. Create the folder /gone, then retry the handover. Nothing was stopped.",
@@ -964,7 +965,7 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     it("a folder that is a file is told what is wrong, not to create it", async () => {
-      const res = await launcherWith(() => ({ kind: "not_directory", what: "is not a directory" })).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/a-file" }, departingSessionName: "dev-impl@rig" });
+      const res = await launcherWith(() => ({ kind: "not_directory", what: "is not a directory" })).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/a-file" }, departingSessionName: "dev-impl@rig" });
       expect(res).toMatchObject({ ok: false, code: "seat_cwd_unusable", replacementStarted: false });
       expect((res as { message: string }).message).toContain("Fix /a-file: it is not a directory");
       expect((res as { message: string }).message).not.toContain("Create the folder");
@@ -974,21 +975,21 @@ describe("SuccessorSessionLauncher", () => {
     it("the folder is judged where the successor would be respawned, and a seat with no recorded cwd has nothing to judge", async () => {
       const judged: string[] = [];
       const probe = (cwd: string) => { judged.push(cwd); return null; };
-      expect((await launcherWith(probe).createSuccessor({ node: { id: "n", runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" })).ok).toBe(true);
+      expect((await launcherWith(probe).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: "a@r" })).ok).toBe(true);
       expect(judged).toEqual(["/w"]);
       expect(respawnPane.mock.calls[0]![2]!.cwd).toBe("/w");
       judged.length = 0;
-      expect((await launcherWith(probe).createSuccessor({ node: { id: "n", runtime: "codex", cwd: null }, departingSessionName: "b@r" })).ok).toBe(true);
+      expect((await launcherWith(probe).createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: null }, departingSessionName: "b@r" })).ok).toBe(true);
       expect(judged).toEqual([]);
     });
 
     it("by default the real disk decides: an existing directory hands over, a deleted one is refused", async () => {
       const here = fs.mkdtempSync(path.join(os.tmpdir(), "ssl-seat-cwd-"));
       try {
-        expect((await launcherWith().createSuccessor({ node: { id: "n", runtime: "codex", cwd: here }, departingSessionName: "a@r" })).ok).toBe(true);
+        expect((await launcherWith().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: here }, departingSessionName: "a@r" })).ok).toBe(true);
         respawnPane.mockClear(); listPanes.mockClear();
         fs.rmSync(here, { recursive: true });
-        const res = await launcherWith().createSuccessor({ node: { id: "n", runtime: "codex", cwd: here }, departingSessionName: "a@r" });
+        const res = await launcherWith().createSuccessor({ node: { id: mintNodeId("n"), runtime: "codex", cwd: here }, departingSessionName: "a@r" });
         expect(res).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
         expect(respawnPane).not.toHaveBeenCalled();
         expect(listPanes).not.toHaveBeenCalled();
@@ -1003,7 +1004,7 @@ describe("SuccessorSessionLauncher", () => {
     const respawnPath = () => (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env.PATH;
     const handOver = (overrides: Partial<ConstructorParameters<typeof SuccessorSessionLauncher>[2]>) =>
       launcher(undefined, "/daemon-codex", { sessionEnv: shimEnv(), ...overrides }).createSuccessor({
-        node: { id: "node-1", runtime: "codex", cwd: "/w" },
+        node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
         departingSessionName: "dev-impl@rig",
       });
 

@@ -10,6 +10,7 @@ import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const kernel = path.resolve(import.meta.dirname, "../specs/rigs/launch/kernel");
 const cwd = "/fixture/shared";
@@ -64,7 +65,7 @@ async function project(id: string, sharedRole: boolean, m: ReturnType<typeof mem
   const adapter = m.adapters[c.config.runtime as keyof typeof m.adapters];
   // Guidance-only projection: no plugin/settings changes or native launch.
   const result = await adapter.project({ ...c.plan, entries: c.plan.entries.filter(e => e.category === "guidance") },
-    { nodeId: id, cwd, claudeManagedBlockFile: claudeFile });
+    { nodeId: mintNodeId(id), cwd, claudeManagedBlockFile: claudeFile });
   expect(result.failed).toEqual([]);
 }
 

@@ -20,6 +20,7 @@ import { messageId, type GateLookup, type LastHop, type LastHopResult, type Seat
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // "Deliver, labelled" is about the CONVERSATION: a message is labelled when the agent that reads it is not the one it was sent to. A generation
 // is minted at every launch (a restart still supersedes lifecycle text), but a launch that resumes the saved conversation continues it: the
@@ -80,43 +81,43 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     beforeEach(() => { nodeId = rigRepo.addNode(rigRepo.createRig("r01").id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" }).id; });
 
     it("a launch is a new conversation by default, and each launch is a new generation", () => {
-      registry.registerSession(nodeId, SEAT);
-      const [first, second] = [conversationOf(SEAT), (registry.registerSession(nodeId, SEAT), conversationOf(SEAT))];
+      registry.registerSession(mintNodeId(nodeId), SEAT);
+      const [first, second] = [conversationOf(SEAT), (registry.registerSession(mintNodeId(nodeId), SEAT), conversationOf(SEAT))];
       expect(tenures(nodeId)).toHaveLength(2);
       expect(second).not.toBe(first);
     });
     it("a launch that resumes continues the conversation: the generation still moves, the conversation does not", () => {
-      registry.registerSession(nodeId, SEAT);
+      registry.registerSession(mintNodeId(nodeId), SEAT);
       const generation = generationOf(SEAT);
       const conversation = conversationOf(SEAT);
-      registry.registerSession(nodeId, SEAT, "initial", null, false, true);
+      registry.registerSession(mintNodeId(nodeId), SEAT, "initial", null, false, true);
       expect(generationOf(SEAT)).not.toBe(generation);
       expect(conversationOf(SEAT)).toBe(conversation);
     });
     it("a resume keeps continuing across several launches, and a fresh one after them starts over", () => {
-      registry.registerSession(nodeId, SEAT);
+      registry.registerSession(mintNodeId(nodeId), SEAT);
       const conversation = conversationOf(SEAT);
-      registry.registerSession(nodeId, SEAT, "initial", null, false, true);
-      registry.registerSession(nodeId, SEAT, "initial", null, false, true);
+      registry.registerSession(mintNodeId(nodeId), SEAT, "initial", null, false, true);
+      registry.registerSession(mintNodeId(nodeId), SEAT, "initial", null, false, true);
       expect(conversationOf(SEAT)).toBe(conversation);
-      registry.registerSession(nodeId, SEAT, "fresh", null, true);
+      registry.registerSession(mintNodeId(nodeId), SEAT, "fresh", null, true);
       expect(conversationOf(SEAT)).not.toBe(conversation);
     });
     it("a resume with nothing before it is a first launch", () => {
-      registry.registerSession(nodeId, SEAT, "initial", null, false, true);
+      registry.registerSession(mintNodeId(nodeId), SEAT, "initial", null, false, true);
       expect(conversationOf(SEAT)).toBe(generationOf(SEAT));
     });
     it("a handover successor and an adopted session are new conversations", () => {
-      registry.registerSession(nodeId, SEAT);
+      registry.registerSession(mintNodeId(nodeId), SEAT);
       const conversation = conversationOf(SEAT);
-      registry.registerClaimedSession(nodeId, SEAT, "handover");
+      registry.registerClaimedSession(mintNodeId(nodeId), SEAT, "handover");
       const afterHandover = conversationOf(SEAT);
       expect(afterHandover).not.toBe(conversation);
-      registry.registerClaimedSession(nodeId, SEAT, "adopt");
+      registry.registerClaimedSession(mintNodeId(nodeId), SEAT, "adopt");
       expect(conversationOf(SEAT)).not.toBe(afterHandover);
     });
     it("a tenure written before conversations existed is its own conversation", () => {
-      registry.registerSession(nodeId, SEAT);
+      registry.registerSession(mintNodeId(nodeId), SEAT);
       db.prepare("UPDATE occupant_tenures SET conversation_uuid = NULL WHERE node_id = ?").run(nodeId);
       expect(conversationOf(SEAT)).toBe(generationOf(SEAT));
     });
@@ -133,7 +134,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     const bodies = () => hop.calls.map((c) => c.body);
     /** A relaunch: the seat's binding is released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {
-      registry.clearBinding(nodeId);
+      registry.clearBinding(mintNodeId(nodeId));
       const result = await launcher().launchNode(mintRigId(rigId), mintLogicalId("dev.impl"), { ...opts, sessionName: SEAT });
       expect(result.ok).toBe(true);
     };

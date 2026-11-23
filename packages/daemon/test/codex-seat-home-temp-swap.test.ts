@@ -37,6 +37,7 @@ import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repo
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 /** A tmux host that records the sessions it is asked to create and runs nothing else (the seat-credential-refusal precedent). */
 class CountingTmux extends TmuxAdapter {
@@ -93,7 +94,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
       sleep: async () => {},
     });
     const result = await launcher.createSuccessor({
-      node: { id: "node-1", runtime: "codex", cwd: "/w" },
+      node: { id: mintNodeId("node-1"), runtime: "codex", cwd: "/w" },
       departingSessionName: "dev-impl@rig",
       occupantGeneration: "g-1",
     });

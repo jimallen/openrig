@@ -22,6 +22,7 @@ import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // ============================================================================
 // Fixtures
@@ -272,7 +273,7 @@ function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
 
 function makeBinding(): NodeBinding {
   return {
-    id: "b1", nodeId: "n1", tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd: "/project",
   };
 }
@@ -760,9 +761,9 @@ describe("StartupOrchestrator forkSource integration", () => {
   function makeInput(s: { rigId: string; nodeId: string; sessionId: string }, overrides?: Partial<StartupInput>): StartupInput {
     return {
       rigId: mintRigId(s.rigId),
-      nodeId: s.nodeId,
+      nodeId: mintNodeId(s.nodeId),
       sessionId: s.sessionId,
-      binding: { id: "b1", nodeId: s.nodeId, tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
       adapter: makeStubAdapter("NEW-POST-FORK-TOKEN-aaa"),
       plan: emptyPlan(),
       resolvedStartupFiles: [],

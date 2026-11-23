@@ -9,6 +9,7 @@ import { createDaemon } from "../src/startup.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 /**
  * Read SSE lines from a streaming response until we have enough or timeout.
@@ -133,9 +134,9 @@ describe("SSE events route", () => {
   it("since=latest: no history; the first frame is stream.ready with the log's newest seq as its id, then live events", async () => {
     const rig = rigRepo.createRig("r01");
     eventBus.emit({ type: "rig.created", rigId: rig.id });
-    const newest = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
+    const newest = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
     const res = await app.request("/api/events?since=latest");
-    setTimeout(() => { eventBus.emit({ type: "node.removed", rigId: rig.id, nodeId: "n1" }); }, 10);
+    setTimeout(() => { eventBus.emit({ type: "node.removed", rigId: rig.id, nodeId: mintNodeId("n1") }); }, 10);
     const events = await readSSEEvents(res, 2);
     expect(events.map((e) => (JSON.parse(e.data) as { type: string }).type)).toEqual(["stream.ready", "node.removed"]);
     expect(events[0]!.id).toBe(String(newest.seq));
@@ -152,7 +153,7 @@ describe("SSE events route", () => {
   it("a Last-Event-ID wins over since=latest: the reconnect's gap is replayed and no stream.ready is sent", async () => {
     const rig = rigRepo.createRig("r01");
     const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
-    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
+    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
     const res = await app.request("/api/events?since=latest", { headers: { "Last-Event-ID": String(e1.seq) } });
     const events = await readSSEEvents(res, 1);   // a stream.ready would come first: the first frame is the replayed event
     expect(events.map((e) => [(JSON.parse(e.data) as { type: string }).type, e.id])).toEqual([["node.added", String(e2.seq)]]);
@@ -161,12 +162,12 @@ describe("SSE events route", () => {
   // workspaces-2ml: the activity relay is retired; its delivery row lives on here, on the stream the TUI listens to.
   it("an activity change the oracle emits reaches /api/events as a change notice (identity and seq, no display state)", async () => {
     const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(0), eventBus });
-    svc.declareRungInventory({ seatNodeId: "node-2ml", sessionName: "dev-qa@r2ml" }, {
+    svc.declareRungInventory({ seatNodeId: mintNodeId("node-2ml"), sessionName: "dev-qa@r2ml" }, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
     });
     const res = await app.request("/api/events?since=latest");
-    setTimeout(() => { svc.declareOccupantSwap("node-2ml", "gen-2ml"); }, 10);
+    setTimeout(() => { svc.declareOccupantSwap(mintNodeId("node-2ml"), "gen-2ml"); }, 10);
     const events = await readSSEEvents(res, 2);
     const pushed = JSON.parse(events[1]!.data) as Record<string, unknown>;
     expect(JSON.parse(events[0]!.data)).toMatchObject({ type: "stream.ready" });
@@ -178,7 +179,7 @@ describe("SSE events route", () => {
   it("a rung-health change the oracle emits (a hook rung degraded by contradiction) reaches /api/events with its seat, rung, trust change and reason", async () => {
     const clock = { now: 1_000_000 };
     const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(clock.now), eventBus });
-    const seat = { seatNodeId: "node-2ml-rung", sessionName: "dev-qa@r2ml" };
+    const seat = { seatNodeId: mintNodeId("node-2ml-rung"), sessionName: "dev-qa@r2ml" };
     svc.declareRungInventory(seat, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [
@@ -209,7 +210,7 @@ describe("SSE events route", () => {
 
     // Pre-emit events before connecting
     const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
-    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
+    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
 
     // Connect with Last-Event-ID = e1.seq (should replay e2 only)
     const res = await app.request(`/api/events?rigId=${rig.id}`, {
@@ -228,7 +229,7 @@ describe("SSE events route", () => {
 
     // Pre-emit 2 events
     const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
-    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("a") });
+    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a") });
 
     // Connect with Last-Event-ID = e1.seq
     // Then immediately emit another event that could land in the replay/live overlap
@@ -238,7 +239,7 @@ describe("SSE events route", () => {
 
     // Emit during the replay window
     setTimeout(() => {
-      eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n2", logicalId: mintLogicalId("b") });
+      eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b") });
     }, 10);
 
     const events = await collectSSEEvents(res, 1000);
@@ -313,7 +314,7 @@ describe("SSE events route", () => {
   it("invalid Last-Event-ID (non-numeric) -> treated as 0, replays all", async () => {
     const rig = rigRepo.createRig("r01");
     eventBus.emit({ type: "rig.created", rigId: rig.id });
-    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
+    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: mintNodeId("n1"), logicalId: mintLogicalId("worker") });
 
     const res = await app.request(`/api/events?rigId=${rig.id}`, {
       headers: { "Last-Event-ID": "garbage" },

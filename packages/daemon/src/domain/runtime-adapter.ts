@@ -1,6 +1,7 @@
 import type { AgentActivity, Binding, StartupFile } from "./types.js";
 import { PDA_RUNTIME } from "./runner-vocabulary.js";
 import type { ProjectionPlan } from "./projection-planner.js";
+import type { NodeId } from "./node-id.js";
 
 // -- Bridge type: NodeBinding extends Binding with cwd --
 // Interim repo type. The current repo only has Binding in types.ts.
@@ -171,7 +172,7 @@ export const RUNNER_STARTING_REASON = "runner_starting";
  *  file the runner writes, found by session name. */
 export interface RunnerReadinessTarget {
   sessionName: string;
-  nodeId: string | null;
+  nodeId: NodeId | null;
 }
 
 /** What SessionTransport consults for a runner-hosted seat's send readiness (review N3 seam guard). The

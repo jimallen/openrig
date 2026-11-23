@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { probeSessionActivity } from "../src/domain/session-transport.js";
 import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ObservationInput } from "../src/domain/capture-observer.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Leaf-only regression: no test-app, startup, DB, terminal or provider effects.
 describe("P2 probe capture uses its entry context", () => {
@@ -26,7 +27,7 @@ describe("P2 probe capture uses its entry context", () => {
         sessionName: "original@rig", runtime: "codex", attachmentType: "tmux", now: new Date(0),
         tmuxAdapter: originalAdapter,
         captureObserver: enabled ? { record: (r) => { observations.push(r); } } : undefined,
-        binding: { nodeId: "n-original", occupant: "o-original", pane: "%7" },
+        binding: { nodeId: mintNodeId("n-original"), occupant: "o-original", pane: "%7" },
       };
       const pending = probeSessionActivity(input);
       if (mutation !== "adapter") input.sessionName = "successor@rig";
@@ -38,7 +39,7 @@ describe("P2 probe capture uses its entry context", () => {
       } as unknown as TmuxAdapter;
       if (mutation === "all") {
         input.runtime = "terminal"; input.attachmentType = "external_cli"; input.now = new Date(9999);
-        input.binding = { nodeId: "n-new", occupant: "o-new", pane: "%99" };
+        input.binding = { nodeId: mintNodeId("n-new"), occupant: "o-new", pane: "%99" };
         input.captureObserver = { record: (r) => { successor.push(r); } };
       }
       release({ state: "present" });

@@ -14,6 +14,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const ADOPTED = "dev-adopted@team";
 
@@ -32,7 +33,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   function claimedRecord(tmuxSession: string, nodeId: string): string {
     const repo = new SqliteDiscoveryRepository(h.db);
     const record = repo.upsertDiscoveredSession({ tmuxSession, tmuxPane: "%9", tmuxWindow: "0", runtimeHint: "claude-code", confidence: "high", cwd: "/project" });
-    repo.markClaimed(record.id, nodeId);
+    repo.markClaimed(record.id, mintNodeId(nodeId));
     return record.id;
   }
   function record(id: string): { status: string; claimed_node_id: string | null } {
@@ -42,7 +43,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   async function seatWithOlderAdoptedRow() {
     h = createRestoreHarness();
     const seat = await h.launchRig();
-    const older = h.sessionRegistry.registerSession(seat.nodeId, ADOPTED);
+    const older = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), ADOPTED);
     forceSessionStatus(h.sessionRegistry, older.id, "running");
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = 'claimed' WHERE id = ?").run(older.id);
     await h.tmux.createSession(ADOPTED);
@@ -51,14 +52,14 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
   it("ends only that row and frees only that session's discovery record: the seat's live occupant keeps its binding, options and record", async () => {
     const { seat, olderId, adoptedRecord, seatRecord } = await seatWithOlderAdoptedRow();
-    const bindingBefore = h.sessionRegistry.getBindingForNode(seat.nodeId);
+    const bindingBefore = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
     expect(bindingBefore?.tmuxSession).toBe(seat.sessionName);
 
     const out = await lifecycle().unclaimSession(olderId);
 
     expect(out).toMatchObject({ ok: true, sessionId: olderId, sessionName: ADOPTED });
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(olderId)).toEqual({ status: "detached" });
-    expect(h.sessionRegistry.getBindingForNode(seat.nodeId)).toEqual(bindingBefore);
+    expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(bindingBefore);
     expect(vi.mocked(h.tmux.setSessionOption)).not.toHaveBeenCalled();
     expect(record(adoptedRecord)).toEqual({ status: "active", claimed_node_id: null }); // free to adopt again
     expect(record(seatRecord)).toEqual({ status: "claimed", claimed_node_id: seat.nodeId });
@@ -71,9 +72,9 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   it("an older row whose tmux name a live row of the seat also carries leaves the shared discovery record claimed, and says so", async () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
-    const older = h.sessionRegistry.registerSession(seat.nodeId, ADOPTED);
+    const older = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), ADOPTED);
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = 'claimed', status = 'detached' WHERE id = ?").run(older.id);
-    const again = h.sessionRegistry.registerSession(seat.nodeId, ADOPTED); // adopted again: now the seat's latest, live
+    const again = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), ADOPTED); // adopted again: now the seat's latest, live
     forceSessionStatus(h.sessionRegistry, again.id, "running");
     h.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(again.id);
     const shared = claimedRecord(ADOPTED, seat.nodeId);
@@ -92,16 +93,16 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     const seat = await h.launchRig();
     const first = h.db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seat.nodeId) as { id: string };
     h.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(first.id);
-    const later = h.sessionRegistry.registerSession(seat.nodeId, "dev-impl-later@team");
+    const later = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), "dev-impl-later@team");
     forceSessionStatus(h.sessionRegistry, later.id, "running");
     h.db.prepare("UPDATE sessions SET created_at = '2026-10-27 12:00:00' WHERE node_id = ?").run(seat.nodeId);
     expect(later.id > first.id, "the population: ULIDs order the two rows").toBe(true);
-    const bindingBefore = h.sessionRegistry.getBindingForNode(seat.nodeId);
+    const bindingBefore = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
     expect(bindingBefore).not.toBeNull();
 
     expect(await lifecycle().unclaimSession(first.id)).toMatchObject({ ok: true, sessionId: first.id });
 
-    expect(h.sessionRegistry.getBindingForNode(seat.nodeId)).toEqual(bindingBefore);
+    expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(bindingBefore);
     expect(vi.mocked(h.tmux.setSessionOption)).not.toHaveBeenCalled();
   });
 
@@ -116,7 +117,7 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
 
     expect(out).toMatchObject({ ok: true, sessionId: latest.id });
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(latest.id)).toEqual({ status: "detached" });
-    expect(h.sessionRegistry.getBindingForNode(seat.nodeId)).toBeNull();
+    expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toBeNull();
     expect(vi.mocked(h.tmux.setSessionOption).mock.calls).toEqual(
       ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"].map((key) => [seat.sessionName, key, ""]),
     );
@@ -131,17 +132,17 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(olderId)).toEqual({ status: "detached" });
     // The seat comes back (any relaunch leaves this state: a new newest row, live and bound). The harness cannot resume a
     // conversation, so the relaunch is written as its outcome rather than driven through restore.
-    const relaunched = h.sessionRegistry.registerSession(seat.nodeId, seat.sessionName);
+    const relaunched = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), seat.sessionName);
     forceSessionStatus(h.sessionRegistry, relaunched.id, "running");
-    h.sessionRegistry.updateBinding(seat.nodeId, { tmuxSession: seat.sessionName, tmuxPane: "%2" });
+    h.sessionRegistry.updateBinding(mintNodeId(seat.nodeId), { tmuxSession: seat.sessionName, tmuxPane: "%2" });
     await h.tmux.createSession(seat.sessionName);
-    const relaunchedBinding = h.sessionRegistry.getBindingForNode(seat.nodeId);
+    const relaunchedBinding = h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId));
     expect(relaunchedBinding?.tmuxSession).toBe(seat.sessionName);
     vi.mocked(h.tmux.setSessionOption).mockClear();
 
     expect(await lifecycle().unclaimSession(olderId)).toMatchObject({ ok: true, sessionId: olderId });
 
-    expect(h.sessionRegistry.getBindingForNode(seat.nodeId)).toEqual(relaunchedBinding);
+    expect(h.sessionRegistry.getBindingForNode(mintNodeId(seat.nodeId))).toEqual(relaunchedBinding);
     expect(vi.mocked(h.tmux.setSessionOption)).not.toHaveBeenCalled();
     expect(record(adoptedRecord)).toEqual({ status: "active", claimed_node_id: null });
   });

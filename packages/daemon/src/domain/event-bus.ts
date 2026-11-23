@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { RigEvent, PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 type Subscriber = (event: PersistedEvent) => void;
 
@@ -307,7 +308,7 @@ export class EventBus {
 interface EventRow {
   seq: number;
   rig_id: RigId | null;
-  node_id: string | null;
+  node_id: NodeId | null;
   type: string;
   payload: string;
   created_at: string;

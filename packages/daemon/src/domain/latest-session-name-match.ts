@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { findSessionNameMatches, type SessionNameMatch } from "./session-name-matches.js";
+import type { NodeId } from "./node-id.js";
 
 /**
  * The single session row that answers a session name: the newest row of a live rig, or, when no
@@ -15,7 +16,7 @@ export function findLatestSessionNameMatch(db: Database.Database, sessionName: s
   // as these lookups behaved before they became archive-aware.
   const row = db
     .prepare("SELECT id, node_id, session_name FROM sessions WHERE session_name = ? ORDER BY id DESC LIMIT 1")
-    .get(sessionName) as { id: string; node_id: string; session_name: string } | undefined;
+    .get(sessionName) as { id: string; node_id: NodeId; session_name: string } | undefined;
   return row ? { ...row, rig_id: "" } : null;
 }
 
@@ -40,7 +41,7 @@ export function findBindingNodeLiveFirst(db: Database.Database, tmuxSession: str
         LIMIT 1
       `)
     : db.prepare("SELECT node_id FROM bindings WHERE tmux_session = ? ORDER BY id DESC LIMIT 1")
-  ).get(tmuxSession) as { node_id: string } | undefined;
+  ).get(tmuxSession) as { node_id: NodeId } | undefined;
   return row?.node_id ?? null;
 }
 
@@ -72,18 +73,18 @@ export function resolveRunningSeat(db: Database.Database, seatName: string): str
  * nothing is archived. Throws when `rigs`/`nodes` are absent, like the join it replaces; the caller
  * decides how to fail.
  */
-export function findComposedSeatNodes(db: Database.Database, rigName: string, seat: string): Array<{ node_id: string; archived: boolean }> {
+export function findComposedSeatNodes(db: Database.Database, rigName: string, seat: string): Array<{ node_id: NodeId; archived: boolean }> {
   const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");
   const rows = db.prepare(`
     SELECT n.id AS node_id, ${hasArchive ? "(r.archived_at IS NOT NULL)" : "0"} AS archived
       FROM nodes n JOIN rigs r ON r.id = n.rig_id
      WHERE r.name = ? AND REPLACE(n.logical_id, '.', '-') = ?
-  `).all(rigName, seat) as Array<{ node_id: string; archived: number }>;
+  `).all(rigName, seat) as Array<{ node_id: NodeId; archived: number }>;
   return rows.map((row) => ({ node_id: row.node_id, archived: row.archived === 1 }));
 }
 
 /** Whether a node belongs to an archived rig. A schema without topology/archive columns has none. */
-export function isNodeInArchivedRig(db: Database.Database, nodeId: string): boolean {
+export function isNodeInArchivedRig(db: Database.Database, nodeId: NodeId): boolean {
   const hasArchive = (db.prepare("PRAGMA table_info(rigs)").all() as Array<{ name: string }>).some((column) => column.name === "archived_at");
   if (!hasArchive) return false;
   const row = db.prepare("SELECT r.archived_at AS archived_at FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?").get(nodeId) as { archived_at: string | null } | undefined;

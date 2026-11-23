@@ -8,6 +8,7 @@ import { AppliedLaunchObservationStore, type StoredAppliedLaunchObservation } fr
 import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 const SEAT_LOOKUP_GUIDANCE = "List seats with: rig ps --nodes";
 
@@ -150,7 +151,7 @@ export class SeatStatusService {
     };
   }
 
-  private permissionStatus(nodeId: string, runtime?: string | null): SeatStatus["permissions"] {
+  private permissionStatus(nodeId: NodeId, runtime?: string | null): SeatStatus["permissions"] {
     const lastLaunchArguments = new AppliedLaunchObservationStore(this.rigRepo.db).readCurrent(nodeId);
     try {
       const store = new NativePermissionStore(this.rigRepo.db);

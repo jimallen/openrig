@@ -18,6 +18,7 @@ import {
 } from "../src/domain/seat-effort.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const LSTART = "Tue Oct 13 05:49:17 2026";
 // ps prints lstart in local time; the reader parses it the same way.
@@ -47,7 +48,7 @@ describe("resolveSeatEffort: the one resolver for managed continuations", () => 
     const node = repo.addNode(repo.createRig("r").id, mintLogicalId("dev.a"), { runtime: "codex", effort: "low" });
     repo.setNodeEffortChoice(node.id, "high");
     expect(readSeatEffort(db, node.id)).toMatchObject({ effective: "high", source: "seat_choice" });
-    expect(readSeatEffort(db, "missing")).toBeNull();
+    expect(readSeatEffort(db, mintNodeId("missing"))).toBeNull();
     db.exec("ALTER TABLE nodes DROP COLUMN effort_choice");
     expect(readSeatEffort(db, node.id)).toMatchObject({ effective: "low", source: "authored" });
     db.close();

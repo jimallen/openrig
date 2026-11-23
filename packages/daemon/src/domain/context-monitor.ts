@@ -11,12 +11,13 @@ import type { ContextUsage } from "./types.js";
 import { readFreshStartupPending } from "./startup-orchestrator.js";
 import { SessionRegistry } from "./session-registry.js";
 import { registeredPaneSql } from "./binding-pane.js";
+import type { NodeId } from "./node-id.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
 
 interface EligibleSession {
-  node_id: string;
+  node_id: NodeId;
   session_id: string;
   session_name: string;
   runtime: string | null;
@@ -223,7 +224,7 @@ export class ContextMonitor {
   }
 
   /** Query for managed runtime sessions with readable context sources. */
-  private getEligibleSessions(nodeId?: string): EligibleSession[] {
+  private getEligibleSessions(nodeId?: NodeId): EligibleSession[] {
     return this.db.prepare(`
       SELECT
         n.id as node_id,

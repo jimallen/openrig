@@ -5,10 +5,11 @@ import { readFileSync } from "node:fs";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const THREAD = "019d45bc-117d-78a3-a4ad-6fb186e5a86d";
 const fsOps = { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
-const binding: NodeBinding = { id: "b1", nodeId: "n1", tmuxSession: "seat-1", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" };
+const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "seat-1", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" };
 
 function world(reconcileThrows = false) {
   const order: string[] = [];

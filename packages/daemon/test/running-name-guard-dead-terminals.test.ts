@@ -22,6 +22,7 @@ import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delive
 import { shellArgv, commandIn } from "./helpers/shell-argv.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const SEATS = ["exec.cos", "build.arch", "build.impl", "build.ux", "verify.ops", "verify.qa", "verify.screen", "verify.sec"];
 const RIG = "cel-identity";
@@ -53,7 +54,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     kinds.forEach((kind, i) => {
       const logical = SEATS[i]!;
       const sessionName = `${logical.replace(".", "-")}@${name}`;
-      const nodeId = `n-${name}-${i}`;
+      const nodeId = mintNodeId(`n-${name}-${i}`);
       const pane = `t${30 + i}`;
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES (?, ?, ?, 'claude-code', '/tmp')").run(nodeId, rig.id, logical);
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2026-11-10 12:00:00')")
@@ -157,7 +158,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     expect(makeRunningSessionCounter(db, (id) => held.has(id))(mintRigId(rigId))).toBe(0);
     // The adapter-side reader: a guard that holds the node counts it; an adapter with no guard excuses nothing extra.
     expect(lifecycleHeldOf(undefined)).toBeUndefined();
-    expect(lifecycleHeldOf({ deliveryGuard: { lifecycleHeld: (id) => id === nodeIds[0] } })!(nodeIds[0]!)).toBe(true);
+    expect(lifecycleHeldOf({ deliveryGuard: { lifecycleHeld: (id) => id === nodeIds[0] } })!(mintNodeId(nodeIds[0]!))).toBe(true);
   });
 
   it("the guard's pod-YAML create path reads the lease: a held seat keeps the rig RUNNING (rig_name_running)", async () => {

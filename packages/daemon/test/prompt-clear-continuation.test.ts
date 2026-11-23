@@ -12,6 +12,7 @@ import { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX } from "../src/domain/qu
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const seat = "worker@fixture";
 const epoch = Date.parse("2026-01-01T00:00:00.000Z");
@@ -248,11 +249,11 @@ describe("original wake continuation after prompt clearing", () => {
     async function episode(drive: (report: (e: Omit<ActivityEvidence, "seatNodeId" | "sessionName" | "seq">) => void) => void) {
       const f = await fixture("pending-failed");
       const svc = new SeatActivityService({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3, now: () => new Date() });
-      svc.declareRungInventory({ seatNodeId: node, sessionName: seat }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
+      svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: seat }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
       let n = 0;
       vi.setSystemTime(at(20));
       drive((e) => svc.reportEvidence({ seatNodeId: node, sessionName: seat, seq: ++n, ...e } as ActivityEvidence));
-      f.setObserved(svc.getSeatState(node));
+      f.setObserved(svc.getSeatState(mintNodeId(node)));
       await f.tick(20);
       await f.tick(60);
       return f;

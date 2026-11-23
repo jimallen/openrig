@@ -17,6 +17,7 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-
 import { terminatePaneInPlace, type PaneTerminationResult } from "./pane-cutover.js";
 import { getSeatCwdFault, handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
+import type { NodeId } from "./node-id.js";
 
 /**
  * OPR.0.4.3.04 — the explicit successor-creation seam for the seat-handover
@@ -47,7 +48,7 @@ import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./g
  * DISTINCT unmanaged session instead.
  */
 export interface SuccessorNode {
-  id: string;
+  id: NodeId;
   runtime: string | null;
   cwd: string | null;
   /** OPR.0.4.8.3 Seam B: the departing seat's PERSISTED resolved launch posture —

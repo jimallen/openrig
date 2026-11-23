@@ -14,6 +14,7 @@ import type {
   ActivityValue,
   EvidenceRungId,
 } from "../src/domain/activity-taxonomy.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // OPR.0.5.5.19 A3 — the ranked evidence ladder on the ONE oracle. Every pin here drives
 // SeatActivityService through its S19 surfaces with an injected clock; no tmux, no
@@ -64,7 +65,7 @@ function ev(
   extra: Partial<ActivityEvidence> = {},
 ): ActivityEvidence {
   return {
-    seatNodeId: SEAT,
+    seatNodeId: mintNodeId(SEAT),
     sessionName: SESSION,
     rung,
     sourceId,
@@ -79,24 +80,24 @@ describe("S19 A3 — the ladder ranks and falls honestly", () => {
   let h: ReturnType<typeof makeHarness>;
   beforeEach(() => {
     h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
   });
 
   it("self-report decides working/idle when present, above hooks and sampling", () => {
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "idle-at-prompt"));
     h.svc.reportEvidence(ev(h.clock, "lifecycle-hooks", "claude:hooks", "idle-at-prompt"));
     h.svc.reportEvidence(ev(h.clock, "self-report", "claude:pid-json", "working"));
-    const s = h.svc.getSeatState(SEAT)!;
+    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("working");
     expect(s.decidedBy).toBe("self-report");
   });
 
   it("self-report absent (unreadable file = no evidence) falls silently to hooks, then sampling, then unknown", () => {
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("unknown"); // nothing yet — honest
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("unknown"); // nothing yet — honest
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "working"));
-    expect(h.svc.getSeatState(SEAT)!.decidedBy).toBe("window-sampling");
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.decidedBy).toBe("window-sampling");
     h.svc.reportEvidence(ev(h.clock, "lifecycle-hooks", "claude:hooks", "idle-at-prompt"));
-    const s = h.svc.getSeatState(SEAT)!;
+    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("lifecycle-hooks");
   });
@@ -106,7 +107,7 @@ describe("S19 A3 — the ladder ranks and falls honestly", () => {
     const lateWorking: ActivityEvidence = { ...ev(h.clock, "lifecycle-hooks", "claude:hooks", "working"), seq: idle.seq - 5 };
     h.svc.reportEvidence(idle);
     h.svc.reportEvidence(lateWorking);
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("idle-at-prompt");
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt");
   });
 
   it("visible needs-input chrome OUTRANKS a working self-report for the needs-input signal only", () => {
@@ -114,7 +115,7 @@ describe("S19 A3 — the ladder ranks and falls honestly", () => {
     h.svc.reportEvidence(ev(h.clock, "needs-input-chrome", "tmux:chrome", undefined, {
       needsInput: { count: 1, reason: "permission prompt" },
     }));
-    const s = h.svc.getSeatState(SEAT)!;
+    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("working"); // chrome never decides working/idle
     expect(s.needsInput).toEqual({ count: 1, reason: "permission prompt" });
   });
@@ -122,10 +123,10 @@ describe("S19 A3 — the ladder ranks and falls honestly", () => {
   it("hook authority is TIME-BOUNDED: expired hook evidence stops deciding and the ladder falls through", () => {
     h.svc.reportEvidence(ev(h.clock, "lifecycle-hooks", "claude:hooks", "working"));
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "idle-at-prompt"));
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("working"); // hook fresh, hook decides
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working"); // hook fresh, hook decides
     h.clock.now += HOOK_AUTHORITY_WINDOW_MS + 1_000;
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "idle-at-prompt"));
-    const s = h.svc.getSeatState(SEAT)!;
+    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt");
     expect(s.decidedBy).toBe("window-sampling"); // fell through, no error, no lie
   });
@@ -134,7 +135,7 @@ describe("S19 A3 — the ladder ranks and falls honestly", () => {
 describe("S19 A3 — AM-1: alive-and-partial degradation, visible", () => {
   it("persistent hook-vs-sampler contradiction degrades the hook rung to identity-only with a rung-health event", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
     const events: RungHealthEvent[] = [];
     h.svc.onRungHealth((e) => events.push(e));
 
@@ -147,7 +148,7 @@ describe("S19 A3 — AM-1: alive-and-partial degradation, visible", () => {
     }
     expect(h.clock.now - 1_000_000).toBeGreaterThan(CROSS_RUNG_CONTRADICTION_WINDOW_MS);
 
-    const s = h.svc.getSeatState(SEAT)!;
+    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.activity).toBe("idle-at-prompt"); // never working-forever off a dead-dropping hook
     const hookRung = s.rungs.find((r) => r.rung === "lifecycle-hooks")!;
     expect(hookRung.trust).toBe("identity-only");
@@ -160,36 +161,36 @@ describe("S19 A3 — AM-1: alive-and-partial degradation, visible", () => {
 describe("S19 A3 — flap dies, waits don't race", () => {
   it("sampling-decided working→idle debounces for the stated ticks; an authoritative turn boundary bypasses instantly", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "working"));
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
 
     // The mid-turn render lull: one idle observation must NOT flip the state…
     h.clock.now += 1_000;
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "idle-at-prompt"));
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
     // …the stated consecutive count does.
     for (let i = 1; i < SAMPLING_IDLE_DEBOUNCE_TICKS; i++) {
       h.clock.now += 1_000;
       h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "idle-at-prompt"));
     }
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("idle-at-prompt");
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt");
 
     // Bypass: back to working, then a hook Stop (authoritative idle) publishes instantly.
     h.clock.now += 1_000;
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "working"));
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
     h.svc.reportEvidence(ev(h.clock, "lifecycle-hooks", "claude:hooks", "idle-at-prompt"));
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("idle-at-prompt"); // no debounce on a real turn boundary
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("idle-at-prompt"); // no debounce on a real turn boundary
   });
 
   it("state changes carry a monotonic seq and wait-after-seq observes a fast transient transition (lost-wakeup fixture)", async () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
     h.svc.reportEvidence(ev(h.clock, "self-report", "claude:pid-json", "idle-at-prompt"));
-    const s0 = h.svc.getSeatState(SEAT)!;
+    const s0 = h.svc.getSeatState(mintNodeId(SEAT))!;
 
-    const waiter = h.svc.waitForSeatState(SEAT, { afterSeq: s0.seq, timeoutMs: 2_000 });
+    const waiter = h.svc.waitForSeatState(mintNodeId(SEAT), { afterSeq: s0.seq, timeoutMs: 2_000 });
     // A fast transient: working then immediately idle again. The waiter must resolve
     // with a state whose seq passed afterSeq — a pass-through transition still satisfies.
     h.svc.reportEvidence(ev(h.clock, "self-report", "claude:pid-json", "working"));
@@ -205,12 +206,12 @@ describe("S19 A3 — AM-2: symmetric admission (trial → measured promotion)", 
     const h = makeHarness();
     const codexSeat = "node-codex-1";
     const codexSession = "orch-lead@v-openrig-build";
-    h.svc.declareRungInventory({ seatNodeId: codexSeat, sessionName: codexSession }, CODEX_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(codexSeat), sessionName: codexSession }, CODEX_INVENTORY);
     const events: RungHealthEvent[] = [];
     h.svc.onRungHealth((e) => events.push(e));
 
     const cev = (rung: EvidenceRungId, sourceId: string, activity: ActivityValue): ActivityEvidence => ({
-      seatNodeId: codexSeat,
+      seatNodeId: mintNodeId(codexSeat),
       sessionName: codexSession,
       rung,
       sourceId,
@@ -222,8 +223,8 @@ describe("S19 A3 — AM-2: symmetric admission (trial → measured promotion)", 
     // Trial hook says working; authoritative sampling says idle — sampling decides.
     h.svc.reportEvidence(cev("lifecycle-hooks", "codex:hooks", "working"));
     h.svc.reportEvidence(cev("window-sampling", "tmux:window-activity", "idle-at-prompt"));
-    expect(h.svc.getSeatState(codexSeat)!.activity).toBe("idle-at-prompt");
-    expect(h.svc.getSeatState(codexSeat)!.rungs.find((r) => r.rung === "lifecycle-hooks")!.trust).toBe("trial");
+    expect(h.svc.getSeatState(mintNodeId(codexSeat))!.activity).toBe("idle-at-prompt");
+    expect(h.svc.getSeatState(mintNodeId(codexSeat))!.rungs.find((r) => r.rung === "lifecycle-hooks")!.trust).toBe("trial");
 
     // Production agreement: trial evidence AGREES with the arbitrated state, spread over
     // more than the minimum window, for the stated count.
@@ -235,7 +236,7 @@ describe("S19 A3 — AM-2: symmetric admission (trial → measured promotion)", 
       h.svc.reportEvidence(cev("window-sampling", "tmux:window-activity", value));
       h.svc.reportEvidence(cev("lifecycle-hooks", "codex:hooks", value)); // agrees
     }
-    const promoted = h.svc.getSeatState(codexSeat)!.rungs.find((r) => r.rung === "lifecycle-hooks")!;
+    const promoted = h.svc.getSeatState(mintNodeId(codexSeat))!.rungs.find((r) => r.rung === "lifecycle-hooks")!;
     expect(promoted.trust).toBe("authoritative");
     expect(events.some((e) => e.rung === "lifecycle-hooks" && e.to === "authoritative")).toBe(true);
 
@@ -243,38 +244,38 @@ describe("S19 A3 — AM-2: symmetric admission (trial → measured promotion)", 
     h.clock.now += 1_000;
     h.svc.reportEvidence(cev("window-sampling", "tmux:window-activity", "idle-at-prompt"));
     h.svc.reportEvidence(cev("lifecycle-hooks", "codex:hooks", "working"));
-    expect(h.svc.getSeatState(codexSeat)!.decidedBy).toBe("lifecycle-hooks");
+    expect(h.svc.getSeatState(mintNodeId(codexSeat))!.decidedBy).toBe("lifecycle-hooks");
   });
 });
 
 describe("S19 A3 — seat-keyed state through an occupant swap", () => {
   it("a swap is its OWN visible event: no activity flicker, no bleed, and rung trust resets (AM-1 corollary)", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
     h.svc.reportEvidence(ev(h.clock, "self-report", "claude:pid-json", "working"));
-    expect(h.svc.getSeatState(SEAT)!.activity).toBe("working");
+    expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
 
     h.clock.now += 1_000;
-    h.svc.declareOccupantSwap(SEAT, "gen-successor-1");
+    h.svc.declareOccupantSwap(mintNodeId(SEAT), "gen-successor-1");
 
-    const s = h.svc.getSeatState(SEAT)!;
+    const s = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(s.lastSwap).toEqual({ generation: "gen-successor-1", at: new Date(h.clock.now).toISOString() });
     expect(s.activity).toBe("unknown"); // the swap window reads as the swap event, never idle/working flicker
     // The predecessor's evidence and rung authority never bleed onto the successor:
     expect(s.rungs.every((r) => r.trust === "absent" || r.lastEvidenceAt === null)).toBe(true);
 
     // Re-declaration starts the successor UNPROMOTED per its inventory's initial trust:
-    h.svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CODEX_INVENTORY);
-    const after = h.svc.getSeatState(SEAT)!;
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CODEX_INVENTORY);
+    const after = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(after.rungs.find((r) => r.rung === "lifecycle-hooks")!.trust).toBe("trial");
   });
 
   it("two seats are independent (seat-keyed, never session-global)", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: "node-a", sessionName: "a@rig" }, CLAUDE_INVENTORY);
-    h.svc.declareRungInventory({ seatNodeId: "node-b", sessionName: "b@rig" }, CLAUDE_INVENTORY);
-    h.svc.reportEvidence({ ...ev(h.clock, "self-report", "claude:pid-json", "working"), seatNodeId: "node-a", sessionName: "a@rig" });
-    expect(h.svc.getSeatState("node-a")!.activity).toBe("working");
-    expect(h.svc.getSeatState("node-b")!.activity).toBe("unknown");
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: "a@rig" }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId("node-b"), sessionName: "b@rig" }, CLAUDE_INVENTORY);
+    h.svc.reportEvidence({ ...ev(h.clock, "self-report", "claude:pid-json", "working"), seatNodeId: mintNodeId("node-a"), sessionName: "a@rig" });
+    expect(h.svc.getSeatState(mintNodeId("node-a"))!.activity).toBe("working");
+    expect(h.svc.getSeatState(mintNodeId("node-b"))!.activity).toBe("unknown");
   });
 });

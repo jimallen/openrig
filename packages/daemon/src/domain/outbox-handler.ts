@@ -5,6 +5,7 @@ import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { HC_UNSETTLED_ESCALATE_AFTER_MS } from "./hc-unsettled-health.js";
 import { currentConversationOfSeat } from "./seat-messaging/seat-occupant.js";
 import type { SeatMessageClass, SeatMessageLane } from "./seat-messaging/ports.js";
+import type { NodeId } from "./node-id.js";
 
 /**
  * The EXECUTABLE wake-intent namespace. A durable wake intent is written by the
@@ -165,7 +166,7 @@ export interface OutboxEntry {
   deliveryState: OutboxDeliveryState;
   deliveredAt: string | null;
   auditPointer: string | null;
-  guardBinding?: { nodeId: string; session: string; occupant: string | null; pane: string | null } | null;
+  guardBinding?: { nodeId: NodeId; session: string; occupant: string | null; pane: string | null } | null;
   /** OF-117: set on an entry served by a listing when its saved `tags` / `guard_binding` are not readable (they read as null
    *  BECAUSE of that). A read a decision rests on refuses instead (UnreadableRowError). */
   unreadable?: string[];
@@ -433,7 +434,7 @@ export class OutboxHandler {
     })();
   }
 
-  assertRetentionCapacity(nodeId: string, body: string): void {
+  assertRetentionCapacity(nodeId: NodeId, body: string): void {
     // Provisional bounded defaults. Historical/retired rows and already committed
     // overflow are deliberately not evicted to make these active quotas fit.
     const usage = this.db.prepare(`SELECT count(*) AS count, coalesce(sum(length(CAST(body AS BLOB))),0) AS bytes
@@ -486,7 +487,7 @@ export class OutboxHandler {
     return this.getByIdOrThrow(outboxId);
   }
 
-  heldForNode(nodeId: string, limit = 100, offset = 0) {
+  heldForNode(nodeId: NodeId, limit = 100, offset = 0) {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1000 || !Number.isInteger(offset) || offset < 0) {
       throw new OutboxHandlerError("invalid_pagination", "Use limit 1–1000 and a nonnegative offset.");
     }

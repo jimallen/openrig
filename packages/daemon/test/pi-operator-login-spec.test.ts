@@ -29,6 +29,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -107,7 +108,7 @@ describe("the node keeps the declaration; a launch reads it back", () => {
     const bare = r.addNode(rig.id, mintLogicalId("build.other"), { runtime: "pi" });
     expect(r.getNodeLinkOperatorModels(bare.id)).toBe(false);
     expect((db.prepare("SELECT pi_link_operator_models AS v FROM nodes WHERE id = ?").get(bare.id) as { v: number | null }).v).toBeNull();
-    expect(r.getNodeLinkOperatorModels("no-such-node")).toBe(false);
+    expect(r.getNodeLinkOperatorModels(mintNodeId("no-such-node"))).toBe(false);
   });
   it("fails LOUD on a damaged stored value (anything but 1 or NULL), so that launch refuses", () => {
     const { db, r, rig } = repo();
@@ -125,7 +126,7 @@ describe("the node keeps the declaration; a launch reads it back", () => {
     dbs.push(db);
     const r = new RigRepository(db);
     expect(() => r.addNode(r.createRig("r").id, mintLogicalId("build.arch"), { runtime: "pi", piLinkOperatorModels: true })).toThrow(/migration 127 has not run/);
-    expect(r.getNodeLinkOperatorModels("x")).toBe(false);
+    expect(r.getNodeLinkOperatorModels(mintNodeId("x"))).toBe(false);
   });
   it("the exporter writes it back on the member (export -> import keeps it) and only on the seat that has it", () => {
     const { db, r, rig } = repo();
@@ -158,7 +159,7 @@ describe("both launch paths pass the host setting and the seat's declaration to 
     });
     return tmux;
   }
-  const binding: NodeBinding = { id: "b-1", nodeId: "n-1", tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null, updatedAt: "2026-11-08T10:00:00Z", cwd: "/work" };
+  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null, updatedAt: "2026-11-08T10:00:00Z", cwd: "/work" };
 
   it("a fresh launch reads the setting at launch and asks for this session's declaration", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = []; let reads = 0;
@@ -228,7 +229,7 @@ describe("instantiating a spec stores the declaration on the node, on both creat
   const stored = (logicalId: string) => {
     const row = db.prepare<[string], { id: string }>("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId);
     expect(row, `node ${logicalId} should exist`).toBeDefined();
-    return new RigRepository(db).getNodeLinkOperatorModels(row!.id);
+    return new RigRepository(db).getNodeLinkOperatorModels(mintNodeId(row!.id));
   };
   it("materialize (createMemberNode)", async () => {
     const outcome = await setup.podInstantiator.materializeStructured(rawSpec([rawMember("arch", { pi: { link_operator_models: true } }), rawMember("sec")]), RIG_ROOT);

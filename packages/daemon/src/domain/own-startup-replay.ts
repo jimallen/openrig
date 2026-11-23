@@ -20,6 +20,7 @@ import type { NodeStartupSnapshot } from "./types.js";
 import { namedRows } from "./named-rows.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 export type OwnStartupForRestore =
   /** The seat has no saved context. */
@@ -42,7 +43,7 @@ export function startupContextUnusable(ctx: unknown, runtime: string | null): st
   return null;
 }
 
-export function readOwnStartupForRestore(db: Database.Database, nodeId: string, runtime: string | null): OwnStartupForRestore {
+export function readOwnStartupForRestore(db: Database.Database, nodeId: NodeId, runtime: string | null): OwnStartupForRestore {
   let snapshot: NodeStartupSnapshot | null;
   try {
     snapshot = readNodeStartupSnapshot(db, nodeId);
@@ -118,7 +119,7 @@ export type SeatStartupForRestore =
  */
 export function seatStartupForRestore(
   db: Database.Database,
-  seat: { rigId: RigId; nodeId: string; logicalId: LogicalId; runtime: string | null },
+  seat: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; runtime: string | null },
   selectedCopy: NodeStartupSnapshot | null | undefined,
 ): SeatStartupForRestore {
   const own = readOwnStartupForRestore(db, seat.nodeId, seat.runtime);

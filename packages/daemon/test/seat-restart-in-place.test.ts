@@ -21,6 +21,7 @@ import { accountLineNames, parseEffectiveSettings, shellWords } from "../src/dom
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -272,7 +273,7 @@ function world(options: WorldOptions = {}) {
 }
 
 function state(activity: string, needs = 0): ArbitratedSeatState {
-  return { seatNodeId: "n", activity: activity as never, needsInput: { count: needs, reason: needs ? "approval prompt" : null },
+  return { seatNodeId: mintNodeId("n"), activity: activity as never, needsInput: { count: needs, reason: needs ? "approval prompt" : null },
     needsInputEvidence: null, decidedBy: "hook" as never, seq: 1, changedAt: LSTART, rungs: [], lastSwap: null };
 }
 

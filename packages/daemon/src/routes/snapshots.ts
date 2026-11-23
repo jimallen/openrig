@@ -8,6 +8,7 @@ import type { ResumeMetadataRefresher } from "../domain/resume-metadata-refreshe
 import type { RigRepository } from "../domain/rig-repository.js";
 import { deriveRestoreAttemptReceipt } from "../domain/restore-attempt-receipt.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
+import type { NodeId } from "../domain/node-id.js";
 
 export const snapshotsRoutes = new Hono();
 export const restoreRoutes = new Hono();
@@ -46,7 +47,7 @@ snapshotsRoutes.post("/", async (c) => {
         );
       } catch { /* best-effort — the snapshot still writes below */ }
     }
-    let intendedNodeIds: string[] | undefined;
+    let intendedNodeIds: NodeId[] | undefined;
     if (body["intendedSeats"] !== undefined) {
       if (!Array.isArray(body["intendedSeats"])) {
         return c.json({ error: "intendedSeats must be a non-empty array of node references" }, 400);
@@ -58,8 +59,8 @@ snapshotsRoutes.post("/", async (c) => {
       const requested = rawRequested.map((value) => (value as string).trim());
       const rig = rigRepo.getRig(rigId);
       if (!rig) throw new RigNotFoundError(rigId);
-      const byRef = new Map(rig.nodes.flatMap((node) => [[node.id, node.id], [node.logicalId, node.id]]));
-      intendedNodeIds = requested.map((ref) => byRef.get(ref)).filter((id): id is string => !!id);
+      const byRef = new Map<string, NodeId>(rig.nodes.flatMap((node): Array<[string, NodeId]> => [[node.id, node.id], [node.logicalId, node.id]]));
+      intendedNodeIds = requested.map((ref) => byRef.get(ref)).filter((id): id is NodeId => !!id);
       if (intendedNodeIds.length !== requested.length || new Set(intendedNodeIds).size !== intendedNodeIds.length) {
         return c.json({ error: "Every intendedSeats entry must name a unique node in the target rig" }, 400);
       }

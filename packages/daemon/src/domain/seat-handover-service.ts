@@ -36,6 +36,7 @@ import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplac
 import type { SettingsReader } from "./user-settings/settings-store.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
+import type { NodeId } from "./node-id.js";
 
 /**
  * How long a handover waits for the gate to record its packet. Under the pump's pause recheck on purpose: a typed attempt from the pump's
@@ -64,7 +65,7 @@ export type PredecessorRecapResolution = PredecessorRecap | { unavailableReason:
 /** Resolve the predecessor's bounded recap for the successor boot packet, or a named unavailable
  *  verdict (never a silent null — the packet renders the reason). */
 export type PredecessorRecapResolver = (args: {
-  nodeId: string;
+  nodeId: NodeId;
   runtime: string | null;
   sessionName: string;
 }) => PredecessorRecapResolution;
@@ -127,7 +128,7 @@ export type SeatHandoverResult =
   | Extract<SeatStatusResult, { ok: false }>;
 
 interface NodeRow {
-  id: string;
+  id: NodeId;
   runtime: string | null;
   cwd: string | null;
   // 0.5.2-07: the seat's SPEC-pinned model, threaded onto the successor binding so handover
@@ -158,7 +159,7 @@ interface SessionRow {
 }
 
 interface BindingOwnerRow {
-  node_id: string;
+  node_id: NodeId;
   logical_id: LogicalId;
   rig_name: string;
 }
@@ -250,7 +251,7 @@ interface SeatHandoverServiceDeps {
    * starts unpromoted (never inheriting the retiree's rung authority). Optional: absent
    * → skipped, never blocks a handover.
    */
-  activityOracle?: { declareOccupantSwap: (seatNodeId: string, generation: string) => void };
+  activityOracle?: { declareOccupantSwap: (seatNodeId: NodeId, generation: string) => void };
   /**
    * OPR.0.5.5.5 — resolves the seat's durable rebuild-priming chain (authored
    * recap chain, LEARNED, restore-packet record) in trust-precedence order for
@@ -876,7 +877,7 @@ export class SeatHandoverService {
    * nothing + a redacted skip event. NEVER throws, never logs the token.
    */
   private async captureDiscoveredResumeToken(input: {
-    rigId: RigId; nodeId: string; sessionId: string; sessionName: string; runtime: string | null;
+    rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: string; runtime: string | null;
   }): Promise<void> {
     try {
       const derived = await deriveResumeToken(
@@ -910,7 +911,7 @@ export class SeatHandoverService {
   }
 
   private emitCaptureSkip(
-    input: { rigId: RigId; nodeId: string; sessionId: string; sessionName: string },
+    input: { rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: string },
     runtime: string,
     reason: "missing_sidecar" | "parse_error" | "probe_timeout" | "invalid_token" | "stale_sidecar" | "process_table_unavailable",
   ): void {
@@ -1192,11 +1193,11 @@ export class SeatHandoverService {
    *  monotonic ULID id and the default created_at, which nothing rewrites: a created_at tie falls to the id. They differ
    *  only if the clock steps back a second or more, while a daemon runs or across a daemon restart (the id factory is per
    *  process) (z6 review F5, unit a2). */
-  private lookupLatestSession(nodeId: string): SessionRow | null {
+  private lookupLatestSession(nodeId: NodeId): SessionRow | null {
     return this.sessionRegistry.latestSessionOf(nodeId);
   }
 
-  private lookupManagedOwner(tmuxSession: string, targetNodeId: string, ignoreArchived: boolean): BindingOwnerRow | null {
+  private lookupManagedOwner(tmuxSession: string, targetNodeId: NodeId, ignoreArchived: boolean): BindingOwnerRow | null {
     return findOtherSessionOwner(this.db, tmuxSession, targetNodeId, { ignoreArchived });
   }
 
@@ -1415,7 +1416,7 @@ export class SeatHandoverService {
     };
   }
 
-  private upsertBinding(nodeId: string, fields: SeatBindingWrite): void {
+  private upsertBinding(nodeId: NodeId, fields: SeatBindingWrite): void {
     writeSeatBinding(this.db, nodeId, fields);
   }
 }
@@ -1511,7 +1512,7 @@ export type SeatBindingWrite =
  * `tmux_session` stays the seat's canonical name in both (the hc terminal name is
  * derived from it).
  */
-export function writeSeatBinding(db: Database.Database, nodeId: string, fields: SeatBindingWrite): void {
+export function writeSeatBinding(db: Database.Database, nodeId: NodeId, fields: SeatBindingWrite): void {
   const window = fields.attachmentType === "tmux" ? fields.tmuxWindow : null;
   const pane = fields.attachmentType === "tmux" ? fields.tmuxPane : null;
   const address = fields.attachmentType === "hc" ? fields.terminalAddress : null;

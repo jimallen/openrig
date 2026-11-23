@@ -41,6 +41,7 @@ import type { NodeInventoryEntry } from "../src/domain/types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows
@@ -569,7 +570,7 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
     expect(records([seat(over as Partial<NodeInventoryEntry>)], { "verify-qa@eztrack": loop })).toEqual([]);
   });
   it("one looping seat among healthy ones yields one finding for that seat", () => {
-    const found = records([seat(), seat({ nodeId: "node-2", logicalId: mintLogicalId("verify.sec"), canonicalSessionName: "verify-sec@eztrack" })], { "verify-sec@eztrack": loop });
+    const found = records([seat(), seat({ nodeId: mintNodeId("node-2"), logicalId: mintLogicalId("verify.sec"), canonicalSessionName: "verify-sec@eztrack" })], { "verify-sec@eztrack": loop });
     expect(found).toHaveLength(1);
     expect(found[0]!.scope).toMatchObject({ seatId: "node-2" });
   });
@@ -702,7 +703,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const queue = new QueueRepository(db, eventBus, { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
-    const run = (nodeId: string, session: string) => forceSessionStatus(sessions, sessions.registerSession(nodeId, session).id, "running");
+    const run = (nodeId: string, session: string) => forceSessionStatus(sessions, sessions.registerSession(mintNodeId(nodeId), session).id, "running");
     if (opts.cos !== false) run(cos.id, "exec-cos@eztrack");
     for (const [i, id] of ["verify.qa", "verify.sec"].entries()) {
       const n = rigs.addNode(rig.id, mintLogicalId(id), { runtime: i === 1 ? "omp" : "pi" });
@@ -879,7 +880,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     expect(w.log.filter((l) => l.includes("no Chief of Staff"))).toHaveLength(1);
     const cosNode = w.db.prepare("SELECT id FROM nodes WHERE logical_id = 'exec.cos'").get() as { id: string };
     const sessions = new SessionRegistry(w.db);
-    forceSessionStatus(sessions, sessions.registerSession(cosNode.id, "exec-cos@eztrack").id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(mintNodeId(cosNode.id), "exec-cos@eztrack").id, "running");
     await w.notifier.tick();
     expect(rows(w.db)).toHaveLength(1);
   });

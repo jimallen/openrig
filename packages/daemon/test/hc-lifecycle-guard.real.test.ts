@@ -10,6 +10,7 @@ import { isProbeShellReady } from "../src/domain/native-resume-probe.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Security review N3 on a real core, through the adapter production uses, with the real guard. The fake can only assume what
 // hc does with an address, a finished terminal and a respawn's new address; here the core answers.
@@ -28,12 +29,12 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     const seat = `${logical}@fixture`;
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, logical);
     db.prepare("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES (?,?,1,?,'fresh')").run(`g${next}`, id, `u${next}`);
-    return guard.lifecycle([id], async () => {
+    return guard.lifecycle([mintNodeId(id)], async () => {
       await expect(adapter.createSession(seat, core.root, { OPENRIG_NODE_ID: id })).resolves.toMatchObject({ ok: true });
       const { address } = await get(seat);
       db.prepare("INSERT INTO bindings(id,node_id,attachment_type,tmux_session,terminal_address) VALUES (?,?,'hc',?,?)").run(`b${next}`, id, seat, address);
       db.prepare("INSERT INTO sessions(id,node_id,session_name,status) VALUES (?,?,?,'running')").run(`s${next}`, id, seat);
-      guard.rebindLifecycle(id);
+      guard.rebindLifecycle(mintNodeId(id));
       adapter.finishLaunchBinding(seat);
       return { id, seat, address };
     });
@@ -51,7 +52,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
 
   it("kills a seat under its lifecycle lease and without one, and a second kill reads as gone", async () => {
     const leased = await launched();
-    await expect(guard.lifecycle([leased.id], () => adapter.killSession(leased.seat))).resolves.toEqual({ ok: true });
+    await expect(guard.lifecycle([mintNodeId(leased.id)], () => adapter.killSession(leased.seat))).resolves.toEqual({ ok: true });
     await expect(adapter.killSession(leased.seat)).resolves.toMatchObject({ ok: false, code: "session_not_found" });
     const bare = await launched();
     await expect(adapter.killSession(bare.seat)).resolves.toEqual({ ok: true });
@@ -60,12 +61,12 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
 
   it("refuses all three while the typing guard is on, and the seat stays live at the same address", async () => {
     const { id, seat, address } = await launched();
-    await guard.set(id, true, "person", "typing");
+    await guard.set(mintNodeId(id), true, "person", "typing");
     for (const result of [await adapter.killSession(seat), await adapter.respawnPane(seat, "exec sleep 60"), await adapter.signalPaneProcess(seat, "KILL")]) {
       expect(result).toMatchObject({ ok: false, code: "typing_guard_enabled" });
     }
     expect(await get(seat)).toMatchObject({ state: "live", address });
-    await guard.set(id, false, "person", "done");
+    await guard.set(mintNodeId(id), false, "person", "done");
     await expect(adapter.killSession(seat)).resolves.toEqual({ ok: true });
   });
 
@@ -73,7 +74,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     const id = `n${++next}`;
     const name = "rolled-back-launch";  // not what the node's name computes to, so only the launch's own record reaches it
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, `other${next}`);
-    await guard.lifecycle([id], async () => {
+    await guard.lifecycle([mintNodeId(id)], async () => {
       await expect(adapter.createSession(name, core.root, { OPENRIG_NODE_ID: id })).resolves.toMatchObject({ ok: true });
       await expect(adapter.killSession(name)).resolves.toEqual({ ok: true });
     });
@@ -84,7 +85,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     const id = `n${++next}`;
     const name = "committed-launch";
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id) VALUES (?,'r',?)").run(id, `other${next}`);
-    await guard.lifecycle([id], async () => {
+    await guard.lifecycle([mintNodeId(id)], async () => {
       await adapter.createSession(name, core.root, { OPENRIG_NODE_ID: id });
       adapter.finishLaunchBinding(name);
       await expect(adapter.killSession(name)).resolves.toMatchObject({ ok: false, code: "guard_target_unknown" });
@@ -95,7 +96,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
 
   it("runs the in-place cutover by address under a lease: signal, respawn of the finished terminal, kill by name after the address moved", async () => {
     const { id, seat, address } = await launched();
-    await guard.lifecycle([id], async () => {
+    await guard.lifecycle([mintNodeId(id)], async () => {
       await expect(adapter.signalPaneProcess(address, "KILL")).resolves.toEqual({ ok: true });
       for (let i = 0; i < 200 && !(await adapter.isPaneDead(address)); i++) await new Promise((resolve) => setTimeout(resolve, 25));
       await expect(adapter.respawnPane(address, "exec sleep 60")).resolves.toMatchObject({ ok: true });
@@ -105,7 +106,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     expect(after.address).not.toBe(address);
     // The binding still names the old address, as it does until a reconcile. Neither form may wedge.
     await expect(adapter.signalPaneProcess(after.address, "TERM")).resolves.toEqual({ ok: true });
-    await expect(guard.lifecycle([id], () => adapter.respawnPane(after.address, "exec sleep 60"))).resolves.toMatchObject({ ok: true });
+    await expect(guard.lifecycle([mintNodeId(id)], () => adapter.respawnPane(after.address, "exec sleep 60"))).resolves.toMatchObject({ ok: true });
     await expect(adapter.killSession(seat)).resolves.toEqual({ ok: true });
   });
 
@@ -141,9 +142,9 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     await expect(adapter.sendKeys(forged, ["Enter"])).resolves.toMatchObject({ ok: false, code: "guard_target_unknown" });
     await core.client.call("terminal.kill", { terminal: (await get(forged)).address });
     const { id, seat } = await launched();
-    await guard.set(id, true, "person", "typing");
+    await guard.set(mintNodeId(id), true, "person", "typing");
     await expect(adapter.sendKeys(seat, ["Enter"])).resolves.toMatchObject({ ok: false, code: "typing_guard_enabled" });
-    await guard.set(id, false, "person", "done");
+    await guard.set(mintNodeId(id), false, "person", "done");
     await adapter.killSession(seat);
   });
 

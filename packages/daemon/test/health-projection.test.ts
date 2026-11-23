@@ -18,6 +18,7 @@ import {
 } from "../src/health-projection-surface.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const QUERY = {
   source: "queue-transition" as const,
@@ -193,7 +194,7 @@ describe("health projection contract", () => {
           lastSwap: null,
         },
       }, 3),
-      adaptContextUsageEvidence("seat-a", {
+      adaptContextUsageEvidence(mintNodeId("seat-a"), {
         availability: "known",
         reason: null,
         source: "codex_token_count_jsonl",
@@ -212,7 +213,7 @@ describe("health projection contract", () => {
       adaptOccupantModelEvidence({
         sourceOrder: 5,
         observedAt: "2026-09-03T00:35:00Z",
-        nodeId: "seat-a",
+        nodeId: mintNodeId("seat-a"),
         occupantGeneration: "generation-a",
         runtime: "codex",
         model: "gpt-test",

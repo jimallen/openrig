@@ -9,9 +9,10 @@ import {
   type PermissionDriftDiagnostic,
   type PermissionDriftFs,
 } from "./permission-drift.js";
+import type { NodeId } from "./node-id.js";
 
 export interface PermissionDriftReader {
-  diagnose(nodeId: string): PermissionDriftDiagnostic | null;
+  diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null;
 }
 
 function commandAvailable(command: string): boolean {
@@ -116,7 +117,7 @@ export class PermissionDriftObserver implements PermissionDriftReader {
     this.now = input.now;
   }
 
-  diagnose(nodeId: string): PermissionDriftDiagnostic | null {
+  diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null {
     const node = this.input.db.prepare("SELECT runtime, cwd FROM nodes WHERE id = ?").get(nodeId) as {
       runtime: string | null;
       cwd: string | null;
