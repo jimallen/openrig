@@ -9,8 +9,8 @@
 //
 // Composition (workspaces-pocg.18: the rules are the pure decisions in mission-control-write-decisions.ts; the owning adapter applies the plan,
 // one transaction per verb call, on its own connection, through the MissionControlWriteStore port):
-//   1. Verify the target qitem exists and isn't already terminal.
-//   2. Compute the verb-specific queue mutation (Phase D); the store adapter applies it through the
+//   1. The store adapter reads the target qitem INSIDE its transaction and asks the pure decision whether it exists and isn't already terminal.
+//   2. The decision computes the verb-specific queue mutation (Phase D); the store adapter applies it through the
 //      queue repository's transactional update (preserves Phase A
 //      hot-potato closure validation; emits queue.updated event).
 //   3. For handoff: also call QueueRepository.createWithinTransaction
@@ -42,16 +42,7 @@
 
 import type { QueueItem, QueueRepository } from "../queue-repository.js";
 import { MissionControlActionLogError, type MissionControlActionEntry, type MissionControlVerb } from "./mission-control-action-log.js";
-import {
-  decideAnnotation,
-  decideClosure,
-  decideResolution,
-  type AnnotationPlan,
-  type ClosurePlan,
-  type MissionControlActionInput,
-  type MissionControlDecision,
-  type ResolutionPlan,
-} from "./mission-control-write-decisions.js";
+import type { MissionControlActionInput, MissionControlRefusal } from "./mission-control-write-decisions.js";
 import type { QitemId } from "../qitem-id.js";
 
 export type { MissionControlActionInput } from "./mission-control-write-decisions.js";
@@ -84,22 +75,42 @@ export interface ClosureApplied {
   createdQitemId: QitemId | null;
   createdDestination: string | undefined;
   createdNudge: boolean | undefined;
+  /** When the decision was taken (the audit row's acted-at). */
+  evaluatedAt: string;
 }
 
+export interface AnnotationApplied {
+  action: MissionControlActionEntry;
+  evaluatedAt: string;
+}
+
+/** What a resolution left behind: the owner to nudge and the decision text, both as the transaction read and recorded them. */
+export interface ResolutionApplied {
+  action: MissionControlActionEntry;
+  evaluatedAt: string;
+  decision: string;
+  ownerSession: string;
+}
+
+/** A verb either committed (`applied`) or was refused on the facts the store read (`refusal`); a refusal wrote nothing. */
+export type MissionControlOutcome<Applied> = { ok: true; applied: Applied } | { ok: false; refusal: MissionControlRefusal };
+
 /**
- * The write contract's outbound port: each method applies ONE plan atomically (the queue write, the audit row and the event, all or none) and
- * returns once it has committed; a failure rolls everything back. The adapter owns the connection and the transaction; the domain never sees them.
- * An audit-log refusal (MissionControlActionLogError) propagates unchanged: the contract translates it.
+ * The write contract's outbound port (the decider pattern): each method takes the verb's input, and the adapter reads the queue facts INSIDE its own
+ * transaction, asks the domain's pure decision for the plan or the refusal, and applies the plan atomically (the queue write, the audit row and the
+ * event, all or none), returning once it has committed; a failure rolls everything back. The adapter owns the connection and the transaction; the
+ * domain never sees them. `evaluatedAt` is the clock, read by the decision after its refusals. An audit-log refusal (MissionControlActionLogError)
+ * propagates unchanged: the contract translates it.
  */
 export interface MissionControlWriteStore {
-  applyClosure(plan: ClosurePlan): ClosureApplied;
-  applyAnnotation(plan: AnnotationPlan): { action: MissionControlActionEntry };
-  applyResolution(plan: ResolutionPlan): { action: MissionControlActionEntry };
+  applyClosure(input: MissionControlActionInput, evaluatedAt: () => string): MissionControlOutcome<ClosureApplied>;
+  applyAnnotation(input: MissionControlActionInput, evaluatedAt: () => string): MissionControlOutcome<AnnotationApplied>;
+  applyResolution(input: MissionControlActionInput, evaluatedAt: () => string): MissionControlOutcome<ResolutionApplied>;
 }
 
 interface WriteContractDeps {
   store: MissionControlWriteStore;
-  /** Read-only facts and the notification after commit; the writes go through the store. */
+  /** The notification after commit and the closed item read back for the result; the facts a decision uses and the writes go through the store. */
   queueRepo: QueueRepository;
   now?: () => Date;
 }
@@ -108,6 +119,7 @@ export class MissionControlWriteContract {
   private readonly store: MissionControlWriteStore;
   private readonly queueRepo: QueueRepository;
   private readonly now: () => Date;
+  private readonly evaluatedAt = (): string => this.now().toISOString();
 
   constructor(deps: WriteContractDeps) {
     this.store = deps.store;
@@ -128,10 +140,9 @@ export class MissionControlWriteContract {
       return this.resolveParked(input);
     }
 
-    const plan = this.accept(decideClosure({ input, source: this.queueRepo.getById(input.qitemId), evaluatedAt: () => this.now().toISOString() }));
     let applied: ClosureApplied;
     try {
-      applied = this.store.applyClosure(plan);
+      applied = this.accept(this.store.applyClosure(input, this.evaluatedAt));
     } catch (err) {
       throw translateActionLogError(err);
     }
@@ -171,7 +182,7 @@ export class MissionControlWriteContract {
       createdQitemId,
       notifyAttempted,
       notifyResult,
-      auditedAt: plan.evaluatedAt,
+      auditedAt: applied.evaluatedAt,
     };
   }
 
@@ -180,9 +191,8 @@ export class MissionControlWriteContract {
    * Still one transaction (the store's) so the audit + event are atomic.
    */
   private async annotateOnly(input: MissionControlActionInput): Promise<MissionControlActionResult> {
-    const plan = this.accept(decideAnnotation({ input, source: () => this.queueRepo.getById(input.qitemId), evaluatedAt: () => this.now().toISOString() }));
     // An audit-log refusal here propagates as it always did (annotate had no translation).
-    const applied = this.store.applyAnnotation(plan);
+    const applied = this.accept(this.store.applyAnnotation(input, this.evaluatedAt));
 
     return {
       actionId: applied.action.actionId,
@@ -192,7 +202,7 @@ export class MissionControlWriteContract {
       createdQitemId: null,
       notifyAttempted: false,
       notifyResult: null,
-      auditedAt: plan.evaluatedAt,
+      auditedAt: applied.evaluatedAt,
     };
   }
 
@@ -221,10 +231,9 @@ export class MissionControlWriteContract {
    * best-effort — the unpark is never lost to a transport failure (BR-8).
    */
   private async resolveParked(input: MissionControlActionInput): Promise<MissionControlActionResult> {
-    const plan = this.accept(decideResolution({ input, source: this.queueRepo.getById(input.qitemId), evaluatedAt: () => this.now().toISOString() }));
-    let applied: { action: MissionControlActionEntry };
+    let applied: ResolutionApplied;
     try {
-      applied = this.store.applyResolution(plan);
+      applied = this.accept(this.store.applyResolution(input, this.evaluatedAt));
     } catch (err) {
       throw translateActionLogError(err);
     }
@@ -239,10 +248,10 @@ export class MissionControlWriteContract {
       try {
         await this.queueRepo.maybeNudge(
           input.qitemId,
-          plan.source.destinationSession,
+          applied.ownerSession,
           input.notify,
           input.actorSession,
-          `Decision resolved on ${input.qitemId}: ${plan.decision} — unparked (blocked → in-progress); you still own it. Check your queue.`,
+          `Decision resolved on ${input.qitemId}: ${applied.decision} — unparked (blocked → in-progress); you still own it. Check your queue.`,
         );
         notifyAttempted = true;
         notifyResult = "attempted-best-effort";
@@ -260,14 +269,14 @@ export class MissionControlWriteContract {
       createdQitemId: null,
       notifyAttempted,
       notifyResult,
-      auditedAt: plan.evaluatedAt,
+      auditedAt: applied.evaluatedAt,
     };
   }
 
-  /** A decision's refusal is thrown as the contract's own error, with the code, text and details the decision gave. */
-  private accept<Plan>(decision: MissionControlDecision<Plan>): Plan {
-    if (decision.ok) return decision.plan;
-    const { code, message, details } = decision.refusal;
+  /** A refusal is thrown as the contract's own error, with the code, text and details the decision gave. */
+  private accept<Applied>(outcome: MissionControlOutcome<Applied>): Applied {
+    if (outcome.ok) return outcome.applied;
+    const { code, message, details } = outcome.refusal;
     throw new MissionControlWriteContractError(code, message, details);
   }
 }

@@ -1,7 +1,8 @@
 // workspaces-pocg.18: the mission-control write contract's RULES, as pure decisions over facts (the decider pattern, pocg.9 rules).
-// The owning adapter (adapters/sqlite-mission-control-write-store.ts) reads nothing here and writes nothing here: the contract reads the facts
-// (the source qitem), asks `decide*` for the decision or the refusal, hands the plan to the store port, which applies it atomically on its own
-// connection; notification stays after commit. Nothing in this file touches a database, a clock or the event bus.
+// The owning adapter (adapters/sqlite-mission-control-write-store.ts) reads the facts (the source qitem) INSIDE its own transaction, asks `decide*`
+// for the decision or the refusal, and applies the plan on that same connection; notification stays after commit. So the facts a decision is made
+// on are the facts the write is made on: nothing can move between them. Nothing in this file touches a database or the event bus; the clock arrives
+// as a function the adapter hands in.
 //
 // A refusal is a returned value (code, message, details), never an exception thrown from the adapter; the contract throws it as
 // MissionControlWriteContractError, with the same codes, texts and details the contract used before the move.
@@ -181,12 +182,12 @@ export function decideClosure(facts: {
 
 export function decideAnnotation(facts: {
   input: MissionControlActionInput;
-  source: () => QueueItem | null;
+  source: QueueItem | null;
   evaluatedAt: () => string;
 }): MissionControlDecision<AnnotationPlan & { evaluatedAt: string }> {
   const { input } = facts;
   if (!input.annotation) return refuse("annotation_required", `verb=annotate requires annotation`, { verb: input.verb });
-  const found = mutableSource(facts.source(), input.qitemId);
+  const found = mutableSource(facts.source, input.qitemId);
   if (!found.ok) return found;
   const snapshot = snapshotQitem(found.source);
   const evaluatedAt = facts.evaluatedAt();
