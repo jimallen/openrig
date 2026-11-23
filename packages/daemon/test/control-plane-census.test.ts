@@ -22,6 +22,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -233,7 +234,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
 
   it("r1 remedy: the strict census rows CARRY the start-time identity the resolver needs", async () => {
     const { defaultListProcessesStrict } = await import("../src/domain/resume-metadata-refresher.js");
-    const rows = await defaultListProcessesStrict();
+    const rows = await defaultListProcessesStrict(createNodeProcessTable());
     expect(rows.length).toBeGreaterThan(0);
     const withStart = rows.filter((r) => typeof (r as { startedAt?: string }).startedAt === "string" && (r as { startedAt?: string }).startedAt!.length > 0);
     // Every row carries a parseable start time, and commands survive the extra column.
@@ -562,11 +563,11 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const savedPath = process.env.PATH;
     try {
       process.env.PATH = "/nonexistent-bin";
-      await expect(defaultListProcessesStrict()).rejects.toThrow();
+      await expect(defaultListProcessesStrict(createNodeProcessTable())).rejects.toThrow();
     } finally {
       process.env.PATH = savedPath;
     }
-    const rows = await defaultListProcessesStrict();
+    const rows = await defaultListProcessesStrict(createNodeProcessTable());
     expect(rows.length).toBeGreaterThan(0);
     // And the census default is wired to the STRICT lister, not the lenient one.
     const censusSrc = await import("node:fs").then((f) => f.readFileSync("src/domain/process-census.ts", "utf-8"));

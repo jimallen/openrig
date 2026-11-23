@@ -306,6 +306,7 @@ export class StartupOrchestrator {
       tmuxAdapter: deps.tmuxAdapter,
       host: deps.host,
       eventBus: deps.eventBus,
+      ...(deps.listProcesses ? { listProcesses: deps.listProcesses } : {}),
     });
   }
 

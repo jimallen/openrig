@@ -61,6 +61,9 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -188,7 +191,7 @@ describe("RestoreOrchestrator", () => {
       codexResume: opts?.codex ?? mockCodexResume(),
       piResume: opts?.pi,
       ompResume: opts?.omp,
-      listProcesses: opts?.listProcesses,
+      listProcesses: opts?.listProcesses ?? nativeProcessListerOf(createNodeProcessTable()),
       serviceOrchestrator: opts?.serviceOrchestrator,
     });
   }
@@ -5898,7 +5901,7 @@ describe("RestoreOrchestrator", () => {
     return new RestoreOrchestrator({
       db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
-      claudeResume: claude, codexResume: mockCodexResume(), listProcesses,
+      claudeResume: claude, codexResume: mockCodexResume(), listProcesses: listProcesses ?? nativeProcessListerOf(createNodeProcessTable()),
     });
   }
 

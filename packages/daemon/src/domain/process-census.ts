@@ -15,6 +15,7 @@
 //     caches NOTHING, and the next call retries — failure never becomes
 //     cached success.
 import type { ProcessRow } from "./model-divergence/current-generation-record.js";
+import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 
 export interface ProcessCensusOpts {
   /** The underlying enumeration (default: the shared `ps -Ao` lister). */
@@ -34,7 +35,7 @@ export class ProcessCensus {
   private lastAt = -Infinity;
 
   constructor(opts: ProcessCensusOpts = {}) {
-    this.listFn = opts.list ?? defaultCensusList;
+    this.listFn = opts.list ?? censusListerOf(UNAVAILABLE_PROCESS_TABLE);
     this.freshnessMs = opts.freshnessMs ?? 2_000;
     this.now = opts.now ?? Date.now;
   }
@@ -70,10 +71,9 @@ export class ProcessCensus {
   }
 }
 
-async function defaultCensusList(): Promise<ProcessRow[]> {
-  // r2-B2: the STRICT lister — a failed `ps` must REJECT here so the census's
-  // honest-failure path is reachable in production (the lenient variant's []
-  // would have been cached as an empty SUCCESS for the freshness window).
+/** The census's lister of a given table. r2-B2: the STRICT lister: a failed `ps` must REJECT here so the census's honest-failure path is reachable in production (the lenient
+ *  variant's [] would have been cached as an empty SUCCESS for the freshness window). The default (no table handed) is the unavailable one: it rejects. */
+export const censusListerOf = (table: ProcessTable) => async (): Promise<ProcessRow[]> => {
   const { defaultListProcessesStrict } = await import("./resume-metadata-refresher.js");
-  return defaultListProcessesStrict();
-}
+  return defaultListProcessesStrict(table);
+};

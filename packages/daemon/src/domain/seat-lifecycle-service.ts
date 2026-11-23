@@ -1,4 +1,5 @@
 import { readDeclaredMcpServer, readTrustedSeatSpec, type TrustedSeatSpecFailureKind, switchedOnNames, writeSeatMcpServer, declarationSha256, type StoredSeatMcpServer } from "./seat-mcp-servers.js";
+import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { claudeConfigDirFindings, claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
 import { CODE_MODE_REQUIRES_OWN_HOME } from "./claude-code-mode.js";
 import { validatePiRetainedMemberFields } from "./rigspec-schema.js";
@@ -84,6 +85,8 @@ export interface SeatLifecycleDeps {
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
   listProcesses?: NativeProcessLister;
+  /** Reads a process's HOME (the node adapter's, wired from the composition root); none handed: no home is known. */
+  resolveHomeDirByPid?: ResolveHomeDirByPid;
   nodeLauncher?: NodeLauncher;
   startupOrchestrator?: StartupOrchestrator;
   runtimeAdapters?: Record<string, RuntimeAdapter>;
@@ -398,6 +401,7 @@ export class SeatLifecycleService {
   private readonly eventBus: EventBus;
   private readonly tmuxAdapter: SeatTerminal;
   private readonly listProcesses?: NativeProcessLister;
+  private readonly resolveHomeDirByPid: ResolveHomeDirByPid;
   private readonly nodeLauncher: NodeLauncher | null;
   private readonly startupOrchestrator: StartupOrchestrator | null;
   private readonly runtimeAdapters: Record<string, RuntimeAdapter>;
@@ -426,6 +430,7 @@ export class SeatLifecycleService {
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
     this.listProcesses = deps.listProcesses;
+    this.resolveHomeDirByPid = deps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER;
     this.relaunchCheckPort = deps.relaunchChecks ?? null;
     this.seatLeases = deps.seatLeases ?? null;
     this.nodeLauncher = deps.nodeLauncher ?? null;
@@ -893,7 +898,7 @@ export class SeatLifecycleService {
         if (!recorded) return { detail: "No Codex conversation is recorded for this session yet." };
         let own = codexCommandResumeToken(process.command) ?? undefined;
         if (own === undefined && process.startedAt) {
-          const io = { ...defaultInPlaceRestartIo(this.host), ...this.inPlaceRestartIo };
+          const io = { ...defaultInPlaceRestartIo(this.host, this.resolveHomeDirByPid), ...this.inPlaceRestartIo };
           const facts = await io.readProcess(process.pid);
           const home = facts?.env.CODEX_HOME ?? (facts?.env.HOME ? nodePath.join(facts.env.HOME, ".codex") : undefined);
           own = home ? await io.readThreadId(process.pid, process.startedAt, home) : undefined;
@@ -2139,7 +2144,7 @@ export class SeatLifecycleService {
     return new CodexInPlaceRestart({
       host: this.host,
       db: this.db, sessionRegistry: this.sessionRegistry, eventBus: this.eventBus, tmux: this.tmuxAdapter,
-      codex: adapter as InPlaceCodexLauncher, activity, listProcesses: this.listProcesses,
+      codex: adapter as InPlaceCodexLauncher, activity, listProcesses: this.listProcesses, resolveHomeDirByPid: this.resolveHomeDirByPid,
       io: this.inPlaceRestartIo, timing: this.inPlaceRestartTiming, daemonStartedAt: this.inPlaceRestartDaemonStartedAt,
     });
   }

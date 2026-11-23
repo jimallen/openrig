@@ -1,13 +1,13 @@
 import { claudeCodeModePrefix } from "./claude-code-mode.js";
 import type { HostEnvironment } from "./host-environment.js";
-import { installedProcessTable } from "./process-table.js";
+import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 import fs from "node:fs";
 import nodePath from "node:path";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded, type ResumeTokenWrite, type SessionRegistry } from "./session-registry.js";
 import { typedShellLine } from "./typed-shell-line.js";
 import {
   CodexThreadIdResolver,
-  defaultResolveHomeDirByPid,
+  UNAVAILABLE_HOME_RESOLVER,
   type ResolveHomeDirByPid,
 } from "./codex-thread-id.js";
 import {
@@ -92,8 +92,8 @@ export class ResumeMetadataRefresher {
   constructor(deps: ResumeMetadataRefresherDeps) {
     this.sessionRegistry = deps.sessionRegistry;
     this.tmuxAdapter = deps.tmuxAdapter;
-    this.listProcesses = deps.listProcesses ?? defaultListProcesses;
-    this.resolveHomeDirByPid = deps.resolveHomeDirByPid ?? defaultResolveHomeDirByPid;
+    this.listProcesses = deps.listProcesses ?? (() => defaultListProcesses(UNAVAILABLE_PROCESS_TABLE));
+    this.resolveHomeDirByPid = deps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER;
     // OPR.0.5.3.10 (addendum): the default thread-id read goes default-home-first
     // with bounded PID-home caching — zero `ps eww` for the common case (298
     // resolve_home spans, mean 8.24s, in one live slow-span sample). An injected
@@ -431,9 +431,9 @@ export class ResumeMetadataRefresher {
 // Exported for unit test (B12-T): the REAL async sampling path — the anti-vacuity test drives
 // this default directly (every other suite injects sync stubs) and asserts the non-blocking
 // property that the pre-B12 sync implementation violated.
-export async function defaultListProcesses(): Promise<Array<{ pid: number; ppid: number; command: string }>> {
+export async function defaultListProcesses(table: ProcessTable): Promise<Array<{ pid: number; ppid: number; command: string }>> {
   try {
-    return await defaultListProcessesStrict();
+    return await defaultListProcessesStrict(table);
   } catch {
     return [];
   }
@@ -445,14 +445,14 @@ export async function defaultListProcesses(): Promise<Array<{ pid: number; ppid:
  *  empty SUCCESS for the whole freshness window (r2's discriminator: 0 rows
  *  cached while 520 were live). The lenient variant keeps its contract for
  *  the direct per-call consumers that want best-effort. */
-export async function defaultListProcessesStrict(): Promise<Array<{ pid: number; ppid: number; command: string; startedAt: string }>> {
+export async function defaultListProcessesStrict(table: ProcessTable): Promise<Array<{ pid: number; ppid: number; command: string; startedAt: string }>> {
   const output = await runAsyncSite("resume_metadata.list_processes", async () => {
     // lstart = the process START TIME — the identity half of pid+start-time
     // (r1's pid-reuse remedy): a reused pid changes lstart, so a consumer
     // holding last cycle's identity can invalidate without any extra spawn.
     // lstart is locale-formatted; the child-only C locale keeps the English date the parser expects.
     try {
-      const stdout = await installedProcessTable().snapshot("start-times");
+      const stdout = await table.snapshot("start-times");
       reportProcessTableRead("resume_metadata.list_processes");
       return stdout;
     } catch (err) {

@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as lineage from "../src/domain/native-process-lineage.js";
-import { readProcessTable } from "../src/adapters/node-process-table.js";
+import { createNodeProcessTable, readProcessTable } from "../src/adapters/node-process-table.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { foregroundGroupPrograms, listProcesses } from "../src/adapters/native-inbox-os.js";
 
@@ -67,7 +67,7 @@ describe("o9o.67: a process table larger than the old buffer is read whole", () 
   it("listNativeProcesses returns every row of a 17 MB table, not []", async () => {
     const { text, rows } = table("lineage", 17 * MIB);
     installPs(text);
-    const listed = await lineage.listNativeProcesses();
+    const listed = await lineage.listNativeProcesses(createNodeProcessTable());
     expect(listed).toHaveLength(rows);
     expect(listed.at(-1)?.pid).toBe(LAST_PID);
   });
@@ -75,7 +75,7 @@ describe("o9o.67: a process table larger than the old buffer is read whole", () 
   it("defaultListProcessesStrict returns every row of a 17 MB table instead of rejecting", async () => {
     const { text, rows } = table("strict", 17 * MIB);
     installPs(text);
-    const listed = await defaultListProcessesStrict();
+    const listed = await defaultListProcessesStrict(createNodeProcessTable());
     expect(listed).toHaveLength(rows);
     expect(listed.at(-1)?.pid).toBe(LAST_PID);
   });
@@ -112,14 +112,14 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
     fs.writeFileSync(path.join(scratch, "ps"), "#!/bin/sh\necho 'PID PPID STARTED COMMAND'\necho 'ps: fixture failure' >&2\nexit 1\n", { mode: 0o755 });
     vi.stubEnv("PATH", scratch);
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    await expect(defaultListProcessesStrict()).rejects.toThrow(/exited 1: ps: fixture failure/);
+    await expect(defaultListProcessesStrict(createNodeProcessTable())).rejects.toThrow(/exited 1: ps: fixture failure/);
   });
 
   it("decodes a multibyte command split across stream chunks intact", async () => {
     const euro = "\u20ac".repeat(4096);
     const rows = Array.from({ length: 600 }, (_, i) => `${2000 + i} 1 ${STARTED} /bin/sleep ${euro}\n`);
     installPs(`PID PPID STARTED COMMAND\n${rows.join("")}`);
-    const listed = await defaultListProcessesStrict();
+    const listed = await defaultListProcessesStrict(createNodeProcessTable());
     expect(listed).toHaveLength(600);
     expect(listed.every((row) => row.command === `/bin/sleep ${euro}`)).toBe(true);
   });
@@ -133,14 +133,14 @@ describe("o9o.67: a table past the bound fails with a named error, at once, and 
     scratch = fs.mkdtempSync(path.join(os.tmpdir(), "o9o67-nops-"));
     vi.stubEnv("PATH", scratch);
 
-    await expect(lineage.listNativeProcesses()).rejects.toBeInstanceOf(lineage.ProcessTableUnavailableError);
-    await expect(lineage.listNativeProcesses()).rejects.toBeInstanceOf(lineage.ProcessTableUnavailableError);
+    await expect(lineage.listNativeProcesses(createNodeProcessTable())).rejects.toBeInstanceOf(lineage.ProcessTableUnavailableError);
+    await expect(lineage.listNativeProcesses(createNodeProcessTable())).rejects.toBeInstanceOf(lineage.ProcessTableUnavailableError);
     const failures = warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("could not read the process table"));
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/ENOENT/);
 
     installPs(table("lineage", 1024).text);
-    expect((await lineage.listNativeProcesses()).length).toBeGreaterThan(0);
+    expect((await lineage.listNativeProcesses(createNodeProcessTable())).length).toBeGreaterThan(0);
     expect(warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes("process table can be read again"))).toHaveLength(1);
   });
 });

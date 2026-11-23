@@ -10,7 +10,7 @@ import type { AgentActivity, SeatIdentityVerdict } from "./types.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
 import { SeatIdentityStore } from "./seat-identity-store.js";
-import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess, type NativeProcessRow, type NativeProcessLister, type ClaudeResumeRotation, findExactNativeResumeProcess, listNativeProcesses } from "./native-process-lineage.js";
+import { verifyClaudePaneProcess, verifyClaudePaneRuntime, verifyCodexPaneProcess, type NativeProcessRow, type NativeProcessLister, type ClaudeResumeRotation, findExactNativeResumeProcess, UNAVAILABLE_NATIVE_LISTER } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
 import type { RigId } from "./rig-id.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
@@ -105,7 +105,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   const claudeProcessProof = claudeWrapper || claudeVersionLabel;
   // workspaces-o9o.67: a process table that could not be read leaves the proof unknown, never "no such process".
   let processTableUnavailable = false;
-  const listProcesses: NativeProcessLister = () => Promise.resolve().then(() => (input.listProcesses ?? listNativeProcesses)())
+  const listProcesses: NativeProcessLister = () => Promise.resolve().then(() => (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)())
     .catch((err: unknown) => { processTableUnavailable = true; throw err; });
   if (input.runtime === "codex") {
     // A shell/Node label describes the wrapper, not the native occupant.

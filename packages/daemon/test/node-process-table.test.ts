@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
-import { installProcessTable, installedProcessTable, type ProcessTable, type ProcessTableFormat } from "../src/domain/process-table.js";
-import { installRealProcessTable } from "./helpers/process-table.setup.js";
+import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, type ProcessTableFormat } from "../src/domain/process-table.js";
 
 /**
  * workspaces-pocg.3 step 4: the node ProcessTable runs `ps` with the columns the domain parses, in the C locale, and the domain reads "unavailable" when no table is
@@ -28,7 +27,6 @@ afterEach(() => {
   vi.unstubAllEnvs();
   for (const name of fs.readdirSync(scratch)) fs.unlinkSync(path.join(scratch, name));
   fs.rmdirSync(scratch);
-  installRealProcessTable();
 });
 
 describe("the node ProcessTable", () => {
@@ -53,12 +51,11 @@ describe("the node ProcessTable", () => {
   });
 });
 
-describe("the installed ProcessTable", () => {
-  it("with none installed, reading the process table is unavailable, never an empty list of processes", async () => {
-    installProcessTable(null);
-    await expect(listNativeProcesses()).rejects.toBeInstanceOf(ProcessTableUnavailableError);
-    expect(await installedProcessTable().homeOf(1)).toBeUndefined();
-    expect((await installedProcessTable().executablePathsOf([1])).size).toBe(0);
+describe("the unavailable ProcessTable", () => {
+  it("a reader handed none reads the process table as unavailable, never an empty list of processes", async () => {
+    await expect(listNativeProcesses(UNAVAILABLE_PROCESS_TABLE)).rejects.toBeInstanceOf(ProcessTableUnavailableError);
+    expect(await UNAVAILABLE_PROCESS_TABLE.homeOf(1)).toBeUndefined();
+    expect((await UNAVAILABLE_PROCESS_TABLE.executablePathsOf([1])).size).toBe(0);
   });
 });
 
@@ -80,8 +77,7 @@ describe("which snapshot each domain reader asks for", () => {
       seen.formats.push(format);
       return Promise.resolve(["HEADER", "10 1 10 10 2.1.289 Sun Oct  4 15:21:03 2026 claude --resume token", "11 1 11 11 zsh Sun Oct  4 15:21:03 2026 -zsh"].join("\n"));
     };
-    installProcessTable(seen.table);
-    const rows = await listNativeProcesses();
+    const rows = await listNativeProcesses(seen.table);
     expect(seen.formats).toEqual(["lineage"]);
     expect(rows.map((row) => row.pid)).toEqual([10, 11]);
     expect(seen.paths).toEqual([[10]]);
@@ -89,8 +85,7 @@ describe("which snapshot each domain reader asks for", () => {
 
   it("the resume refresher's strict lister reads the start-times table", async () => {
     const seen = recording();
-    installProcessTable(seen.table);
-    expect(await defaultListProcessesStrict()).toEqual([]);
+    expect(await defaultListProcessesStrict(seen.table)).toEqual([]);
     expect(seen.formats).toEqual(["start-times"]);
   });
 });

@@ -10,6 +10,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { listNativeProcesses } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 
 const ENGLISH_START = "Wed Sep 30 21:44:48 2026";
 const MARKER = "synthetic-unrelated-marker";
@@ -50,8 +51,8 @@ const INHERITED_LOCALES: Array<{ name: string; LC_ALL?: string; LC_TIME?: string
 ];
 
 const LISTERS = [
-  ["listNativeProcesses", listNativeProcesses],
-  ["defaultListProcessesStrict", defaultListProcessesStrict],
+  ["listNativeProcesses", () => listNativeProcesses(createNodeProcessTable())],
+  ["defaultListProcessesStrict", () => defaultListProcessesStrict(createNodeProcessTable())],
 ] as const;
 
 describe.each(LISTERS)("%s under an inherited non-English locale", (_name, list) => {

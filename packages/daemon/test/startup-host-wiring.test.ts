@@ -41,7 +41,7 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
   ["ContextUsageStore", 1],
   ["ClaudeCompactionEnforcer", 1],
   ["ResumeMetadataRefresher", 1],
-  ["CodexThreadIdResolver", 1],
+  ["CodexThreadIdResolver", 2],
 ];
 
 const CLI_PROBE_TAKERS: Array<[name: string, calls: number]> = [

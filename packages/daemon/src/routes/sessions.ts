@@ -53,13 +53,6 @@ import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
 
-const generationCensus = new ProcessCensus({ freshnessMs: 0 }); // coalesce concurrent receipts; recheck each later read
-// One resolver for the process (its cache outlives a request), built on first use from the app's host; CODEX_HOME is read once, as it was at load.
-const generationCodexHome = process.env.CODEX_HOME || undefined;
-let generationThreadIdResolver: CodexThreadIdResolver | undefined;
-function generationThreadIds(host: HostEnvironment): CodexThreadIdResolver {
-  return (generationThreadIdResolver ??= new CodexThreadIdResolver({ host, codexHome: generationCodexHome }));
-}
 
 export const sessionsRoutes = new Hono();
 export const nodesRoutes = new Hono();
@@ -748,9 +741,9 @@ sessionAdminRoutes.get("/:sessionName/generation-record", terminalAuthGuard(), a
       }
       const live = await resolveLiveCodexThreadId(boundPane, {
         getPanePid: async () => pid,
-        listProcesses: () => generationCensus.list(),
+        listProcesses: () => (c.get("generationCensus" as never) as ProcessCensus).list(),
         readThreadIdByPid: (nativePid, startedAt) => startedAt
-          ? generationThreadIds(c.get("hostEnvironment" as never) as HostEnvironment).resolve(nativePid, startedAt) : undefined,
+          ? (c.get("generationThreadIds" as never) as CodexThreadIdResolver).resolve(nativePid, startedAt) : undefined,
       });
       if (!live.ok) return c.json({ error: "record_identity_unverified", message: live.reason }, 409);
       sessionId = live.id;

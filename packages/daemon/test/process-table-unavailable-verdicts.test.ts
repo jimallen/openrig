@@ -15,6 +15,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import * as lineage from "../src/domain/native-process-lineage.js";
+import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 import { readProcessTable } from "../src/adapters/node-process-table.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { defaultResolveHomeDirByPid } from "../src/domain/codex-thread-id.js";
@@ -23,6 +24,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { homeResolverOf } from "../src/domain/codex-thread-id.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 
 const NOW = () => new Date("2026-11-17T01:00:00Z");
 let scratch: string | undefined;
@@ -67,7 +70,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'fixture ps failure' >&2\nexit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     const verdict = new SeatIdentityStore(db).getForNode(mintNodeId("c1"));
     expect(verdict?.verdict).toBe("process_table_unavailable");
     expect(verdict?.reason).toBe("process_table_unavailable");
@@ -78,7 +81,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("exit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "k1", "claude-code", "conv-1");
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("bash"), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("k1"))?.verdict).toBe("process_table_unavailable");
   });
 
@@ -86,7 +89,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'PID PPID PGID TPGID UCOMM STARTED COMMAND'\necho '1 0 1 -1 init Mon Nov 16 22:00:00 2026 /sbin/init'");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW }).reconcileAll();
+    await new SeatIdentityReconciler({ host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
   });
 });
@@ -123,7 +126,7 @@ describe("o9o.67 review: the two consumers that read [] as unknown keep today's 
   it("the Codex runtime adapter's default lister (fresh thread-id capture) answers [] rather than failing a launch that ran", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     installPs("echo 'codex capture fixture' >&2\nexit 1"); // its own reason: the warning is logged once per reason
-    expect(await codexDefaultListProcesses()).toEqual([]);
+    expect(await lineage.listNativeProcessesBestEffort(createNodeProcessTable())).toEqual([]);
     expect(warn.mock.calls.map((c) => String(c[0])).some((m) => m.includes("could not read the process table"))).toBe(true);
   });
 });
@@ -146,7 +149,7 @@ describe("o9o.67 review: a hung ps settles within the timeout", () => {
     installPs("exec /bin/sleep 60");
     const started = Date.now();
     const [native, strict, home] = await Promise.allSettled([
-      lineage.listNativeProcesses(), defaultListProcessesStrict(), defaultResolveHomeDirByPid(4242),
+      lineage.listNativeProcesses(createNodeProcessTable()), defaultListProcessesStrict(createNodeProcessTable()), homeResolverOf(createNodeProcessTable())(4242),
     ]);
     expect(Date.now() - started).toBeLessThan(15_000);
     expect(native.status).toBe("rejected");

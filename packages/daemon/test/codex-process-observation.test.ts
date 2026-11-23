@@ -2,7 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
-import { defaultListProcesses } from "../src/adapters/codex-runtime-adapter.js";
+import { listNativeProcessesBestEffort } from "../src/domain/native-process-lineage.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 
 let scratch: string | undefined;
 afterEach(() => {
@@ -30,7 +31,7 @@ it("reads foreground identity through the real async executable and parser path"
     + `printf '%s\\n' "$@" > ${quote(path.join(scratch, "args"))}\n`
     + `printf '%s\\n' ${output.map(quote).join(" ")}\n`, { mode: 0o755 });
   vi.stubEnv("PATH", scratch);
-  const rows = await defaultListProcesses();
+  const rows = await listNativeProcessesBestEffort(createNodeProcessTable());
   expect(fs.readFileSync(path.join(scratch, "args"), "utf8")).toBe("-Ao\npid,ppid,pgid,tpgid,ucomm,lstart,command\n");
   expect(rows).toEqual([
     { pid: 101, ppid: 1, pgid: 101, tpgid: 102, executableName: "zsh", startedAt: "Sat Jan  1 12:00:00 2000", command: "-zsh" },
@@ -41,11 +42,11 @@ it("reads foreground identity through the real async executable and parser path"
     { pid: 107, ppid: 1, pgid: 107, tpgid: -1, executableName: "node (vitest 1)", startedAt: "Sat Jan  1 12:00:00 2000", command: "node (vitest 1)" },
   ]);
   fs.writeFileSync(path.join(scratch, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-  expect(await defaultListProcesses()).toEqual([]);
+  expect(await listNativeProcessesBestEffort(createNodeProcessTable())).toEqual([]);
 });
 
 it("reads this test process with the installed ps columns, without starting a provider", async () => {
-  const rows = await defaultListProcesses();
+  const rows = await listNativeProcessesBestEffort(createNodeProcessTable());
   const self = rows.find((r) => r.pid === process.pid);
   expect(self).toBeDefined();
   expect(self!.ppid).toBe(process.ppid);

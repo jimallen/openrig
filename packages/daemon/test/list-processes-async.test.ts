@@ -12,7 +12,9 @@
 
 import { describe, it, expect } from "vitest";
 import { defaultListProcesses as refresherListProcesses } from "../src/domain/resume-metadata-refresher.js";
-import { defaultListProcesses as codexListProcesses } from "../src/adapters/codex-runtime-adapter.js";
+import { listNativeProcessesBestEffort } from "../src/domain/native-process-lineage.js";
+import { homeResolverOf } from "../src/domain/codex-thread-id.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 
 // The discriminator. Drain microtasks only — no timers, no I/O. An async ps sampler cannot settle
 // here, because its child-process I/O needs an event-loop turn that no microtask provides. A sampler
@@ -32,8 +34,8 @@ async function settlesWithinMicrotasks(pending: Promise<unknown>): Promise<boole
 }
 
 const SITES = [
-  ["resume-metadata-refresher", refresherListProcesses],
-  ["codex-runtime-adapter", codexListProcesses],
+  ["resume-metadata-refresher", () => refresherListProcesses(createNodeProcessTable())],
+  ["codex-runtime-adapter", () => listNativeProcessesBestEffort(createNodeProcessTable())],
 ] as const;
 
 describe.each(SITES)("B12-T real async list_processes — %s", (_site, listProcesses) => {
@@ -86,21 +88,18 @@ describe("F1 real async resolve_home — codex-thread-id", () => {
   }
 
   it("runs the REAL ps eww path and resolves a spawned child's HOME from its environment", async () => {
-    const { defaultResolveHomeDirByPid } = await import("../src/domain/codex-thread-id.js");
-    const home = await withChild((pid) => defaultResolveHomeDirByPid(pid));
+    const home = await withChild((pid) => Promise.resolve(homeResolverOf(createNodeProcessTable())(pid)));
     expect(home).toBe("/tmp/f1-probe-home");
   });
 
   it("preserves spaces in the real child process HOME environment value", async () => {
-    const { defaultResolveHomeDirByPid } = await import("../src/domain/codex-thread-id.js");
     const home = "/tmp/openrig profile home with spaces";
-    expect(await withChild((pid) => defaultResolveHomeDirByPid(pid), home)).toBe(home);
+    expect(await withChild((pid) => Promise.resolve(homeResolverOf(createNodeProcessTable())(pid)), home)).toBe(home);
   });
 
   it("hands control back to the event loop instead of blocking for the spawn (RED on the pre-F1 sync implementation)", async () => {
-    const { defaultResolveHomeDirByPid } = await import("../src/domain/codex-thread-id.js");
     const { home, settledEarly } = await withChild(async (pid) => {
-      const pending = Promise.resolve(defaultResolveHomeDirByPid(pid));
+      const pending = Promise.resolve(Promise.resolve(homeResolverOf(createNodeProcessTable())(pid)));
       const settledEarly = await settlesWithinMicrotasks(pending);
       return { home: await pending, settledEarly };
     });

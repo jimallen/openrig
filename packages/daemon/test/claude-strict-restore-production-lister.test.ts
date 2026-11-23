@@ -1,5 +1,5 @@
-// #1091 round 5: strict restore through the production process lister. No listProcesses
-// is injected; `ps` is stubbed at the spawn seam, answering whichever columns the caller
+// #1091 round 5: strict restore through the production process lister (the node process table's, handed in as the composition
+// root hands it). `ps` is stubbed at the spawn seam, answering whichever columns the caller
 // asks for. These rows are process observations only, not a Claude session.
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
@@ -12,6 +12,8 @@ import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconc
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
+import { nativeProcessListerOf } from "../src/domain/native-process-lineage.js";
 
 const processMocks = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<object>()), execFile: processMocks.execFile, spawn: processMocks.spawn }));
@@ -76,7 +78,8 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
     getPaneCommand: vi.fn(async () => "claude"),
   };
   const result = await rebindAndVerifyPaneIdentity({ db, sessionRegistry: registry, tmux, nodeId: node.id,
-    sessionName: name, runtime: "claude-code", expectedResumeToken: "review-token", requireExactResumeLineage: true });
+    sessionName: name, runtime: "claude-code", expectedResumeToken: "review-token", requireExactResumeLineage: true,
+    listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
   return { ok: result.ok, observedPid: new SeatIdentityStore(db).getForNode(node.id)?.evidence.observedPid };
 }
 

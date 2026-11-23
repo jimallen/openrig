@@ -1,7 +1,7 @@
 import type { HostEnvironment } from "./host-environment.js";
 import type { PaneObservation, SessionLifecycle, SessionPresence as SessionProbe } from "./seat-terminal.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { listNativeProcesses, type NativeProcessLister } from "./native-process-lineage.js";
+import { UNAVAILABLE_NATIVE_LISTER, type NativeProcessLister } from "./native-process-lineage.js";
 
 /**
  * What a seat host said about one session, for a caller that DECIDES on it (launch, refuse, adopt, mark detached).
@@ -60,7 +60,7 @@ export type SeatProgramEvidence = "program" | "empty_shell" | "unobservable";
 export async function seatProgramEvidence(
   tmux: Pick<PaneObservation, "getPaneCommand" | "getPanePid">,
   sessionName: string,
-  listProcesses: NativeProcessLister = listNativeProcesses,
+  listProcesses: NativeProcessLister = UNAVAILABLE_NATIVE_LISTER,
 ): Promise<SeatProgramEvidence> {
   try {
     const command = (await tmux.getPaneCommand(sessionName))?.trim().toLowerCase() ?? "";

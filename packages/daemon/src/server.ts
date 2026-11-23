@@ -161,6 +161,13 @@ import type { SessionName } from "./domain/session-name.js";
 export interface AppDeps {
   /** The host the daemon runs on (routes that probe it read it here). */
   hostEnvironment: import("./domain/host-environment.js").HostEnvironment;
+  /** The process-table lister the routes' readers use (nativeProcessListerOf(the host's table)); the routes read it from the app context, never from a module. */
+  listProcesses: import("./domain/native-process-lineage.js").NativeProcessLister;
+  /** Reads a process's HOME (homeResolverOf(the host's table)). */
+  resolveHomeDirByPid: import("./domain/codex-thread-id.js").ResolveHomeDirByPid;
+  /** The process census and the Codex thread-id resolver behind a generation receipt (both read the host's table through the lister and resolver above). */
+  generationCensus: import("./domain/process-census.js").ProcessCensus;
+  generationThreadIds: import("./domain/codex-thread-id.js").CodexThreadIdResolver;
   /** How an auth-status command line is run (the node adapter in production). */
   authStatusCommand: import("./domain/auth-status-command.js").AuthStatusCommand;
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
@@ -561,6 +568,10 @@ export function createApp(deps: CreateAppDeps): Hono {
   app.use("*", async (c, next) => {
     c.set("rigRepo" as never, deps.rigRepo);
     c.set("hostEnvironment" as never, deps.hostEnvironment);
+    c.set("listProcesses" as never, deps.listProcesses);
+    c.set("resolveHomeDirByPid" as never, deps.resolveHomeDirByPid);
+    c.set("generationCensus" as never, deps.generationCensus);
+    c.set("generationThreadIds" as never, deps.generationThreadIds);
     c.set("authStatusCommand" as never, deps.authStatusCommand);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("eventBus" as never, deps.eventBus);

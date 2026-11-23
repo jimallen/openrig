@@ -1,8 +1,8 @@
 // workspaces-pocg.3 step 4, hexagonal burn-down: how the domain reads the host's process table. It asks for what it judges (a snapshot of the table in a named
 // format, the HOME a process was started with, the executable paths of some pids) and never names `ps`, /proc or osascript: the node adapter
 // (src/adapters/node-process-table.ts) runs them. The adapter is INSTALLED once at startup, as the process start clock is (process-start-clock.ts), because the
-// readers that need it (the native process lister, the resume refresher, the Codex thread-id search) are free functions with many callers; with none installed
-// a read says the table is unavailable, never that no process exists.
+// readers that need it (the native process lister, the resume refresher, the Codex thread-id search) are handed it (a lister or a home resolver wired from the composition root);
+// one that is not handed it reads UNAVAILABLE_PROCESS_TABLE: unavailable, never "no process exists".
 
 /** The most `ps` output one process-table read accepts. A busy host printed 17.4 MB (85,038 lines; Sparky,
  *  2026-11-16, workspaces-o9o.67), past the 8 MiB buffer the listers had, and every row was lost at once; this bound is
@@ -46,20 +46,10 @@ export interface ProcessTable {
   executablePathsOf(pids: readonly number[]): Promise<Map<number, string>>;
 }
 
-let installed: ProcessTable | null = null;
-
-/** Installed once at startup (null removes it). Tests that read the real table install the node adapter; the rest read "unavailable". */
-export function installProcessTable(table: ProcessTable | null): void {
-  installed = table;
-}
-
-/** The installed table, or one that is honest about having none. */
-export function installedProcessTable(): ProcessTable {
-  return installed ?? NO_PROCESS_TABLE;
-}
-
-const NO_PROCESS_TABLE: ProcessTable = {
-  snapshot: () => Promise.reject(new ProcessTableUnavailableError("process-table", new Error("no process table is installed"))),
+/** The table of a host that has none: a snapshot says it is unavailable, never that no process exists. It is the default of every consumer that is not handed a table; production
+ *  hands the real one from the composition root (startup.ts), and test/process-table-wiring.test.ts proves each production construction does. No module-level state holds a table. */
+export const UNAVAILABLE_PROCESS_TABLE: ProcessTable = {
+  snapshot: () => Promise.reject(new ProcessTableUnavailableError("process-table", new Error("no process table was handed to this reader"))),
   homeOf: () => Promise.resolve(undefined),
   executablePathsOf: () => Promise.resolve(new Map()),
 };

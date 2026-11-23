@@ -25,7 +25,7 @@ import type { ClaudeSeatResume, CodexSeatResume, PdaSeatResume, PiSeatResume } f
 import { PDA_RESUME_TYPE, parsePdaResumeToken, pdaRestoreBindingWarning } from "./runner-vocabulary.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
-import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess } from "./native-process-lineage.js";
+import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProcess, watchProcessTable, type ClaudeLaunchedProcess, type NativeProcessLister } from "./native-process-lineage.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import { seatGuidance, restoreMissingGuidance, missingGuidanceBlocks } from "./restore-guidance.js";
 import type { RestoreRigResult, RestoreResult, RestoreNodeResult, NodeWithBinding, Edge, Session, Checkpoint, RestoreSnapshotSelection, RestoreStartupSource } from "./types.js";
@@ -208,7 +208,7 @@ interface RestoreOrchestratorDeps {
   seatLeases?: Pick<RelaunchCheckPort, "leases">;
   transcriptStore?: TranscriptStore;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
-  listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>;
+  listProcesses?: NativeProcessLister;
   /** OF-32: re-reads a fresh seat's startup policy from its rig's recorded spec (PodRigInstantiator), the reader
    *  `rig seat launch --fresh` uses. Without it a rig that records a source cannot start a seat fresh
    *  (launch_unavailable), exactly as on `rig seat launch --fresh`. */
@@ -247,7 +247,7 @@ export class RestoreOrchestrator {
   private seatLeases: Pick<RelaunchCheckPort, "leases"> | null;
   private transcriptStore: TranscriptStore | null;
   private serviceOrchestrator: import("./service-orchestrator.js").ServiceOrchestrator | null;
-  private listProcesses: (() => Promise<Array<{ pid: number; ppid: number; command: string }>>) | undefined;
+  private listProcesses: NativeProcessLister | undefined;
   private readonly settings: SettingsReader | undefined;
   private seatStartupSource: SeatStartupSpecReader | null;
   private appliedLaunchStore: AppliedLaunchObservationStore;
@@ -830,7 +830,7 @@ export class RestoreOrchestrator {
   }
 
   /** OF-259: what makes a present terminal "the seat running" here is the agent under it, so an empty agent shell reads dead. */
-  private seatLivenessContext(emptyShellNames?: Set<string>): { runtimeOfSession: (sessionName: string) => string | null; listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>; onEmptyShell?: (sessionName: string) => void } {
+  private seatLivenessContext(emptyShellNames?: Set<string>): { runtimeOfSession: (sessionName: string) => string | null; listProcesses?: NativeProcessLister; onEmptyShell?: (sessionName: string) => void } {
     return { runtimeOfSession: (sessionName: string) => this.sessionRegistry.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {}), ...(emptyShellNames ? { onEmptyShell: (name: string) => { emptyShellNames.add(name); } } : {}) };
   }
 

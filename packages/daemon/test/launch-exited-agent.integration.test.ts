@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { listNativeProcesses, observeClaudeDelivery } from "../src/domain/native-process-lineage.js";
+import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
+import { listNativeProcesses, nativeProcessListerOf, observeClaudeDelivery } from "../src/domain/native-process-lineage.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { prepareHermeticEnv } from "./helpers/hermetic-env.js";
@@ -16,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 
 // Real daemon, CLI, SQLite and a private hc core (the daemon finds it through HC_SOCKET). The scripted process exits
 // normally on /exit; this checks terminal preservation, not provider authentication.
@@ -81,8 +84,8 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     // hc's sweep reports the shell as the foreground again a moment after the agent is gone.
     await until(async () => (await foreground()) === "bash");
     expect(await foreground()).toBe("bash");
-    const observed = await observeClaudeDelivery({ target: pane, tmux: { getPanePid: (target) => new HcAdapter(scratch!.client()).getPanePid(target) } });
-    const rows = await listNativeProcesses();
+    const observed = await observeClaudeDelivery({ target: pane, tmux: { getPanePid: (target) => new HcAdapter(scratch!.client()).getPanePid(target) }, listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
+    const rows = await listNativeProcesses(createNodeProcessTable());
     const root = rows.find(row => row.pid === shellPid);
     expect(observed.state, JSON.stringify({ observed, root, children: rows.filter(row => row.ppid === shellPid || row.pgid === root?.tpgid), binding: sessions.getBindingForNode(node.id), node: rigs.getRig(rig.id)!.nodes[0] })).toBe("idle_shell");
     const exited = await runRig(args, daemon.readEnv, rigBin);

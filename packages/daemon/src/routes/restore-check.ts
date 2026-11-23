@@ -1,6 +1,7 @@
 import type { EventBus } from "../domain/event-bus.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
 import { existsSync, readFileSync } from "node:fs";
+import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { dirname, resolve } from "node:path";
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
@@ -200,6 +201,8 @@ export function createRestoreCheckService(
      *  validate and refuse; without them it judges a seat's saved context from `getStartupContext` alone. */
     runtimeAdapters?: Record<string, RuntimeAdapter | undefined>;
     specReader?: SeatStartupSpecReader | null;
+    /** The process lister the liveness probe reads an agent seat's program through (the app's `listProcesses`); none handed: the table is unavailable. */
+    listProcesses?: NativeProcessLister;
   },
 ): RestoreCheckService {
   const probeTimeoutMs = opts?.probeTimeoutMs ?? RESTORE_CHECK_PROBE_TIMEOUT_MS;
@@ -209,7 +212,7 @@ export function createRestoreCheckService(
     // as dead, exactly as `rig up --existing` reads it. A probe that throws or
     // outlives the deadline is "unreadable" (liveness unknown), never guessed.
     probeSeatLiveness: tmuxAdapter
-      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, createNodeHostEnvironment(() => tmuxAdapter.hostKind), sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => new SessionRegistry(rigRepo.db).runtimeOfSessionName(name) })
+      ? (sessionName: string) => classifySessionLiveness(tmuxAdapter, createNodeHostEnvironment(() => tmuxAdapter.hostKind), sessionName, probeTimeoutMs, { runtimeOfSession: (name: string) => new SessionRegistry(rigRepo.db).runtimeOfSessionName(name), ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}) })
       : undefined,
     stateDir: OPENRIG_HOME,
     substrateRoot: dirname(resolveLegacyTopologyRigsRoot()),
@@ -332,6 +335,7 @@ restoreCheckRoutes.get("/", async (c) => {
     const service = createRestoreCheckService(deps.rigRepo, deps.snapshotRepo, deps.eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
+      listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
     });
     const result = await service.checkWithLiveness({
       rig: rigFilter, noQueue, noHooks, compact, includeReady,

@@ -11,7 +11,7 @@
 import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import Database from "better-sqlite3";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, appendFileSync, renameSync } from "node:fs";
 import { Command } from "commander";
@@ -36,6 +36,10 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+
+// The generation route reads these two from the app context (startup.ts builds them from the host's process table).
+type GenerationEnv = { Variables: { generationCensus: ProcessCensus; generationThreadIds: CodexThreadIdResolver } };
+const generationContext = (c: Context): Context<GenerationEnv> => c as Context<GenerationEnv>;
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
@@ -402,11 +406,16 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     db = createFullTestDb();
     registry = new SessionRegistry(db);
     const store = new ContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
+    // The readers the app context hands the generation route (their `list` and `resolve` are mocked per test below).
+    const generationCensus = new ProcessCensus({ freshnessMs: 0 });
+    const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment() });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("contextUsageStore" as never, store as never);
       c.set("sessionRegistry" as never, registry as never);
       c.set("tmuxAdapter" as never, { getPanePid: async () => 10 } as never);
+      generationContext(c).set("generationCensus", generationCensus);
+      generationContext(c).set("generationThreadIds", generationThreadIds);
       await next();
     });
     app.route("/api/sessions", sessionAdminRoutes);
@@ -764,6 +773,8 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
       authed.use("*", async (c, next) => {
         c.set("contextUsageStore" as never, store2 as never);
         c.set("terminalBearerToken" as never, "sekrit-token" as never);
+        generationContext(c).set("generationCensus", new ProcessCensus({ freshnessMs: 0 }));
+        generationContext(c).set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment() }));
         await next();
       });
       authed.route("/api/sessions", sessionAdminRoutes);

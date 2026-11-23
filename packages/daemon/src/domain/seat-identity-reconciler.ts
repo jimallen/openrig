@@ -1,4 +1,4 @@
-import { observeClaudePaneProcess, observeClaudePaneRuntime, observeCodexPaneProcess, listNativeProcesses, type NativeProcessLister, type NativeProcessObservation } from "./native-process-lineage.js";
+import { observeClaudePaneProcess, observeClaudePaneRuntime, observeCodexPaneProcess, UNAVAILABLE_NATIVE_LISTER, type NativeProcessLister, type NativeProcessObservation } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import { claudeResumeRotation } from "./session-registry.js";
@@ -170,7 +170,7 @@ export class SeatIdentityReconciler {
     this.host = deps.host;
     this.now = deps.now ?? (() => new Date());
     this.store = new SeatIdentityStore(deps.db);
-    this.listProcesses = deps.listProcesses ?? listNativeProcesses;
+    this.listProcesses = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
     this.lifecycleHeld = deps.lifecycleHeld;
     this.lifecycleHeldCount = deps.lifecycleHeldCount;
     this.excuseBaseMs = deps.lifecycleExcuse?.baseMs ?? LIFECYCLE_EXCUSE_BASE_MS;

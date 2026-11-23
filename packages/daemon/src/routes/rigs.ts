@@ -1,4 +1,5 @@
 import { captureSkippingUnreadable } from "../domain/snapshot-capture.js";
+import type { NativeProcessLister } from "../domain/native-process-lineage.js";
 import { restoreLeaseJudge } from "./restore-lease-judge.js";
 import { fragmentRelaunchChecksRefusal } from "../domain/relaunch-checks.js";
 import { inventoryCaptureOptions, type ShadowCapture } from "../domain/shadow-capture.js";
@@ -340,6 +341,7 @@ rigsRoutes.get("/:id/status", async (c) => {
     recovery = (await createRestoreCheckService(repo, snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
       specReader: (c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined) ?? null,
+      listProcesses: c.get("listProcesses" as never) as NativeProcessLister | undefined,
     })
       .checkWithLiveness({ rig: rig.rig.name, noQueue: true, noHooks: true, recoveryOnly: true }))
       .recovery;

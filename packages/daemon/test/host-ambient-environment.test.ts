@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { DEFAULT_PATH_JUDGE_IO } from "../src/domain/codex-mcp-servers.js";
 import { defaultInPlaceRestartIo } from "../src/domain/seat-restart-in-place.js";
+import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 
 /**
  * workspaces-pocg.3 step 3, verify-qa's four findings, one class: the domain fell back to the daemon's own environment where it had been handed a HostEnvironment.
@@ -52,7 +53,7 @@ describe("F2: the in-place restart's credential-store read finds the shared Code
     const seatHome = path.join(scratch, "seat-codex");
     fs.mkdirSync(seatHome, { mode: 0o700 });
     fs.symlinkSync(shared, path.join(seatHome, "config.toml"));
-    const io = defaultInPlaceRestartIo(fixedHostEnvironment({ homeDir: hostHome, accountHomeDir: hostHome, tempDir: path.join(scratch, "tmp") }));
+    const io = defaultInPlaceRestartIo(fixedHostEnvironment({ homeDir: hostHome, accountHomeDir: hostHome, tempDir: path.join(scratch, "tmp") }), UNAVAILABLE_HOME_RESOLVER);
     expect(io.readCredentialStore(seatHome)).toBe("keyring");
   });
 });

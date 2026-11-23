@@ -1,0 +1,139 @@
+import { readdirSync, readFileSync } from "node:fs";
+import nodePath from "node:path";
+import { fileURLToPath } from "node:url";
+import ts from "typescript";
+import { describe, expect, it } from "vitest";
+
+/**
+ * workspaces-pocg.3 step 4a: the host's process table (domain/process-table.ts) is HANDED to every reader (a lister or a home resolver built from it in startup.ts and
+ * carried on the app context); no reader finds it in a module. Three censuses over every file under src/, each a TypeScript parse (never a grep of prose), each with a
+ * positive control: the population it filtered is counted, so a clean zero from a wrong filter reads differently from a true absence.
+ */
+const SRC = fileURLToPath(new URL("../src/", import.meta.url));
+const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+  entry.isDirectory() ? walk(nodePath.join(dir, entry.name)) : entry.isFile() && entry.name.endsWith(".ts") ? [nodePath.join(dir, entry.name)] : []);
+const files: Array<{ rel: string; source: ts.SourceFile }> = walk(SRC).map((abs) => ({ rel: nodePath.relative(SRC, abs), source: ts.createSourceFile(abs, readFileSync(abs, "utf8"), ts.ScriptTarget.Latest, true) }));
+
+interface Site { rel: string; name: string; args: string; line: number }
+
+/** Every `new <name>(...)` or `<name>(...)` (or `<x>.<name>(...)`) in src, with its argument text. */
+function sitesOf(name: string, kind: "new" | "call"): Site[] {
+  const found: Site[] = [];
+  for (const { rel, source } of files) {
+    const visit = (node: ts.Node): void => {
+      const isNew = ts.isNewExpression(node);
+      if ((kind === "new" ? isNew : ts.isCallExpression(node)) && (node as ts.CallExpression).expression.getText(source).split(".").pop() === name) {
+        const call = node as ts.CallExpression | ts.NewExpression;
+        found.push({ rel, name, args: (call.arguments ?? []).map((arg) => arg.getText(source)).join(", "), line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1 });
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return found;
+}
+
+describe("no module-level process-table state in src", () => {
+  it("nothing installs, holds or reads a process table from a module", () => {
+    expect(files.length, "positive control: the census parsed the daemon's source").toBeGreaterThan(500);
+    const offenders: string[] = [];
+    for (const { rel, source } of files) {
+      const text = source.getFullText();
+      if (/\binstall\w*ProcessTable\b|\binstalledProcessTable\b/.test(text)) offenders.push(`${rel}: an install/installed process-table accessor`);
+      for (const statement of source.statements) {
+        if (!ts.isVariableStatement(statement)) continue;
+        if (statement.declarationList.flags & ts.NodeFlags.Const) continue;
+        const declared = statement.declarationList.declarations.map((d) => d.getText(source)).join(" ");
+        if (/ProcessTable/.test(declared)) offenders.push(`${rel}: a module-level let/var holds ${declared.slice(0, 60)}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it("the only module-level ProcessTable value is the honest unavailable one", () => {
+    const table = files.find((f) => f.rel === "domain/process-table.ts")!;
+    const exported = table.source.statements.filter(ts.isVariableStatement).flatMap((s) => s.declarationList.declarations)
+      .filter((d) => d.type?.getText(table.source) === "ProcessTable").map((d) => d.name.getText(table.source));
+    expect(exported).toEqual(["UNAVAILABLE_PROCESS_TABLE"]);
+  });
+});
+
+/** Every class that reads the process table, the dependencies each construction in production must name, and how many constructions src holds (the positive control). */
+const TABLE_TAKERS: Array<[name: string, constructions: number, deps: string[]]> = [
+  ["ClaudeCodeAdapter", 1, ["listProcesses"]],
+  ["ClaudeResumeAdapter", 1, ["listProcesses"]],
+  ["CodexResumeAdapter", 1, ["listProcesses"]],
+  ["CodexRuntimeAdapter", 1, ["listProcesses", "resolveHomeDirByPid"]],
+  ["RestoreOrchestrator", 1, ["listProcesses"]],
+  ["SeatIdentityReconciler", 1, ["listProcesses"]],
+  ["SeatAttentionReconciler", 1, ["listProcesses"]],
+  ["SeatLifecycleService", 1, ["listProcesses", "resolveHomeDirByPid"]],
+  ["StartupOrchestrator", 2, ["listProcesses"]],
+  ["SessionTransport", 2, ["listProcesses"]],
+  ["ResumeMetadataRefresher", 1, ["listProcesses", "listClaudeProcesses", "resolveHomeDirByPid"]],
+  ["CodexThreadIdResolver", 4, ["resolveHomeDirByPid"]],
+  ["ProcessCensus", 3, ["list"]],
+  ["CodexInPlaceRestart", 1, ["listProcesses", "resolveHomeDirByPid"]],
+];
+
+describe("every production construction of a process-table reader names its dependency", () => {
+  it.each(TABLE_TAKERS)("%s: %i construction(s) in src, each naming its dependency", (name, constructions, deps) => {
+    const sites = sitesOf(name, "new");
+    expect(sites.map((s) => `${s.rel}:${s.line}`), `${name} is built ${constructions} time(s) in src (positive control: the parse found it)`).toHaveLength(constructions);
+    for (const site of sites) for (const dep of deps) expect(site.args, `${site.rel}:${site.line} new ${name}(...) names ${dep}`).toContain(dep);
+  });
+
+  it("the restore check's two production callers hand its liveness probe the app's lister", () => {
+    const sites = sitesOf("createRestoreCheckService", "call").filter((s) => s.rel.startsWith("routes/"));
+    expect(sites.map((s) => s.rel).sort()).toEqual(["routes/restore-check.ts", "routes/rigs.ts"]);
+    for (const site of sites) expect(site.args).toContain("listProcesses");
+  });
+});
+
+describe("the app context carries the process-table readers the routes use", () => {
+  const text = (rel: string) => files.find((f) => f.rel === rel)!.source.getFullText();
+
+  it("startup builds the app's deps with the lister, the home resolver and the generation readers", () => {
+    expect(text("startup.ts")).toMatch(/const deps: AppDeps = \{\s*hostEnvironment,\s*listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,/);
+  });
+
+  it.each(["listProcesses", "resolveHomeDirByPid", "generationCensus", "generationThreadIds"])("the app sets %s on every request context", (key) => {
+    expect(text("server.ts")).toMatch(new RegExp(`c\\.set\\("${key}" as \\w+, deps\\.${key}\\);`));
+  });
+
+  it("restore's liveness gate and the restore check's probe both read an agent seat's program through a lister", () => {
+    const probe = sitesOf("classifySessionLiveness", "call").filter((s) => s.rel === "routes/restore-check.ts");
+    expect(probe).toHaveLength(1);
+    expect(probe[0]!.args).toContain("...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {})");
+    const gate = sitesOf("classifySessionLiveness", "call").filter((s) => s.rel === "domain/restore-orchestrator.ts");
+    expect(gate).toHaveLength(1);
+    expect(text("domain/restore-orchestrator.ts")).toContain("return { runtimeOfSession: (sessionName: string) => this.sessionRegistry.runtimeOfSessionName(sessionName), ...(this.listProcesses ? { listProcesses: this.listProcesses } : {})");
+  });
+});
+
+/** The lineage readers that take a lister; each production call names `listProcesses` in its argument, or is allowed below with the reason it already carries one. */
+const LINEAGE_READERS = [
+  "observeClaudePaneProcess", "observeClaudePaneRuntime", "observeClaudePaneStartedAt", "observeClaudeDelivery", "observeClaudeResumeLaunch", "observeCodexPaneProcess",
+  "verifyClaudePaneProcess", "verifyClaudePaneRuntime", "verifyCodexPaneProcess", "nativePaneOccupancy", "watchProcessTable",
+];
+
+/** file:name -> why the argument text does not itself spell `listProcesses` (a pass-through of an object that does). */
+const PASS_THROUGH = new Map<string, string>([
+  ["adapters/claude-code-adapter.ts:observeClaudePaneProcess", "`observation`, the object built one line above with `listProcesses: this.listProcesses`"],
+  ["domain/seat-attention-reconciler.ts:verifyClaudePaneRuntime", "`observation`, built from the same input as the pane lookup above it, which carries `listProcesses`"],
+  ["domain/seat-attention-reconciler.ts:verifyClaudePaneProcess", "`{ ...observation, ... }`, the same pass-through object as the line above"],
+  ["domain/resume-metadata-refresher.ts:observeClaudePaneRuntime", "`input`, the object built just above with `listProcesses: this.listClaudeProcesses` (wired in startup.ts)"],
+]);
+
+describe("every production call of a lineage reader carries a lister", () => {
+  it.each(LINEAGE_READERS)("%s", (name) => {
+    const sites = sitesOf(name, "call").filter((s) => !s.rel.endsWith("native-process-lineage.ts"));
+    const bare = sites.filter((s) => !/listProcesses|ListProcesses/.test(s.args) && !PASS_THROUGH.has(`${s.rel}:${name}`));
+    expect(bare.map((s) => `${s.rel}:${s.line} ${name}(${s.args.slice(0, 70)})`)).toEqual([]);
+  });
+
+  it("positive control: the census saw the production call sites at all", () => {
+    const total = LINEAGE_READERS.map((name) => sitesOf(name, "call").filter((s) => !s.rel.endsWith("native-process-lineage.ts")).length).reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThan(20);
+  });
+});

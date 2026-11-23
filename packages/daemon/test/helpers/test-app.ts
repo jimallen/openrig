@@ -151,6 +151,10 @@ import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-rep
 import { SqliteRigEventLog } from "../../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../../src/adapters/sqlite-rig-records.js";
 import { SqliteUsageSamples } from "../../src/adapters/sqlite-usage-samples.js";
+import { createNodeProcessTable } from "../../src/adapters/node-process-table.js";
+import { nativeProcessListerOf } from "../../src/domain/native-process-lineage.js";
+import { CodexThreadIdResolver, homeResolverOf } from "../../src/domain/codex-thread-id.js";
+import { ProcessCensus, censusListerOf } from "../../src/domain/process-census.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -340,12 +344,15 @@ export function createTestApp(
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
-  const claudeResume = new ClaudeResumeAdapter(tmux);
-  const codexResume = new CodexResumeAdapter(tmux);
+  // The host's real process table, handed to every reader that asks it, as startup.ts does (a test that injects its own lister overrides it).
+  const processTable = createNodeProcessTable();
+  const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
+  const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
+  const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
   const restoreOrchestrator = new RestoreOrchestrator({
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
-    ...(opts?.listProcesses ? { listProcesses: opts.listProcesses } : {}),
+    listProcesses,
     ...(opts?.seatLeases ? { seatLeases: opts.seatLeases } : {}),
   });
   const podRepo = new PodRepository(db);
@@ -452,8 +459,12 @@ export function createTestApp(
   const upRouter = new UpCommandRouter({ fsOps: upRouterFs });
 
   const hostEnvironment = fixedHostEnvironment();
+  const resolveHomeDirByPid = homeResolverOf(processTable);
   const testAppDeps = {
     hostEnvironment,
+    listProcesses, resolveHomeDirByPid,
+    generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
+    generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid }),
     authStatusCommand: nodeAuthStatusCommand,
     rigRepo, sessionRegistry, eventBus, rigRecords: new SqliteRigRecords(db, rigRepo), nodeLauncher, startupOrchestrator, tmuxAdapter: tmux,
     snapshotCapture, snapshotRepo, restoreOrchestrator,
@@ -497,7 +508,7 @@ export function createTestApp(
     : { app: createApp(testAppDeps as never) };
   const app = built.app;
   return {
-    app, listenerOptions: built.listenerOptions, hostEnvironment, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
+    app, listenerOptions: built.listenerOptions, hostEnvironment, listProcesses, resolveHomeDirByPid, generationCensus: testAppDeps.generationCensus, generationThreadIds: testAppDeps.generationThreadIds, authStatusCommand: nodeAuthStatusCommand, rigRepo, sessionRegistry, eventBus, nodeLauncher, snapshotRepo,
     snapshotCapture, checkpointStore, restoreOrchestrator,
     rigSpecExporter, rigSpecPreflight, rigInstantiator,
     packageRepo, installRepo, installEngine, installVerifier,

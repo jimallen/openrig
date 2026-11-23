@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
+import { UNAVAILABLE_PROCESS_TABLE } from "./process-table.js";
 import fs from "node:fs";
 import { credentialFileOpsFrom, readCredentialFileWith, seatCredentialLinkPolicy } from "./credential-file.js";
 import nodePath from "node:path";
@@ -10,7 +12,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { HarnessLaunchResult, NodeBinding } from "./runtime-adapter.js";
 import type { PersistedEvent, RigEvent } from "./types.js";
 import {
-  codexCommandResumeToken, listNativeProcesses, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, verifyCodexPaneProcess,
+  codexCommandResumeToken, UNAVAILABLE_NATIVE_LISTER, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, verifyCodexPaneProcess,
   type NativeProcessLister, type NativeProcessRow,
 } from "./native-process-lineage.js";
 import { CodexThreadIdResolver, resolveCodexDbPaths } from "./codex-thread-id.js";
@@ -92,6 +94,8 @@ export interface InPlaceRestartDeps {
   codex: InPlaceCodexLauncher;
   activity?: { getSeatState(nodeId: NodeId): ArbitratedSeatState | null } | null;
   listProcesses?: NativeProcessLister;
+  /** Reads a process's HOME (the node adapter's, wired from the composition root); none handed: no home is known. */
+  resolveHomeDirByPid?: ResolveHomeDirByPid;
   io?: Partial<InPlaceRestartIo>;
   timing?: Partial<PaneCutoverTiming>;
   now?: () => Date;
@@ -221,7 +225,7 @@ export class CodexInPlaceRestart {
   private readonly daemonStartedAt: Date;
 
   constructor(private readonly deps: InPlaceRestartDeps) {
-    this.io = { ...defaultInPlaceRestartIo(deps.host), ...deps.io };
+    this.io = { ...defaultInPlaceRestartIo(deps.host, deps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER), ...deps.io };
     this.timing = {
       pollMs: deps.timing?.pollMs ?? 100,
       timeoutMs: deps.timing?.timeoutMs ?? 3_000,
@@ -229,8 +233,8 @@ export class CodexInPlaceRestart {
     };
     // Best effort: every use here reads [] as unknown (a refusal before anything stops, or "unknown" after); an unreadable
     // table must not turn a refusal into a 500 (workspaces-o9o.67).
-    this.listProcesses = deps.listProcesses ?? listNativeProcessesBestEffort;
-    this.listProcessesStrict = deps.listProcesses ?? listNativeProcesses;
+    this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
+    this.listProcessesStrict = deps.listProcesses ?? UNAVAILABLE_NATIVE_LISTER;
     this.now = deps.now ?? (() => new Date());
     this.daemonStartedAt = deps.daemonStartedAt ?? new Date(Date.now() - process.uptime() * 1000);
   }
@@ -1039,7 +1043,7 @@ export function accountLineNames(line: string, expected: string): boolean {
 
 const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
 
-export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">): InPlaceRestartIo {
+export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | "accountHomeDir">, resolveHomeDirByPid: ResolveHomeDirByPid): InPlaceRestartIo {
   return {
     async readProcess(pid) {
       try {
@@ -1060,7 +1064,7 @@ export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | 
       }
     },
     async readThreadId(pid, startedAt, codexHome) {
-      return new CodexThreadIdResolver({ host, codexHome }).resolve(pid, startedAt);
+      return new CodexThreadIdResolver({ host, codexHome, resolveHomeDirByPid }).resolve(pid, startedAt);
     },
     readCredentialStore(codexHome) {
       // workspaces-o9o.160: under the credential rule. A seat's config.toml may be OpenRig's link to the shared CODEX_HOME config

@@ -42,7 +42,6 @@ import { createNodeCodexAppServer } from "./adapters/node-codex-app-server.js";
 import { nodeAuthStatusCommand } from "./adapters/node-auth-status-command.js";
 import { nodeRunClaudeAuthStatus } from "./adapters/node-claude-auth-status.js";
 import { createNodePreflightExec } from "./adapters/node-preflight-exec.js";
-import { installProcessTable } from "./domain/process-table.js";
 import { describeShimRefresh, refreshGitWorktreeShim } from "./domain/git-worktree-shim.js";
 import { nodeShimFiles } from "./adapters/node-shim-files.js";
 import { writeFileNoFollow } from "./adapters/no-follow-write.js";
@@ -145,7 +144,10 @@ import { FarDaemons, OriginPollsSenderReturn, FarSeatDirectory, withFarSeats } f
 import { UpCommandRouter } from "./domain/up-command-router.js";
 import { RigTeardownOrchestrator } from "./domain/rig-teardown.js";
 import { ResumeMetadataRefresher } from "./domain/resume-metadata-refresher.js";
-import { listNativeProcesses, observeClaudePaneStartedAt } from "./domain/native-process-lineage.js";
+import { nativeProcessListerOf, observeClaudePaneStartedAt } from "./domain/native-process-lineage.js";
+import { defaultListProcesses } from "./domain/resume-metadata-refresher.js";
+import { CodexThreadIdResolver, homeResolverOf } from "./domain/codex-thread-id.js";
+import { ProcessCensus, censusListerOf } from "./domain/process-census.js";
 import { TranscriptStore } from "./domain/transcript-store.js";
 import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js";
 import { findUnmatchedDestination } from "./domain/seat-destination.js";
@@ -597,7 +599,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const cliProbe = createNodeCliProbe();
   const codexAppServer = createNodeCodexAppServer();
   const authStatusCommand = nodeAuthStatusCommand;
-  installProcessTable(createNodeProcessTable()); // the domain reads the host's process table through this port (domain/process-table.ts)
+  // The host's process table (domain/process-table.ts), built once and HANDED to each reader as a lister or a home resolver; no reader finds it anywhere else
+  // (test/process-table-wiring.test.ts proves each production construction names its dependency).
+  const processTable = createNodeProcessTable();
+  const nativeListProcesses = nativeProcessListerOf(processTable);
+  const lenientListProcesses = () => defaultListProcesses(processTable);
+  const resolveHomeByPid = homeResolverOf(processTable);
+  // The generation receipts' census (coalesces concurrent receipts, rechecks each later read) and thread-id resolver (its cache outlives a request; CODEX_HOME is read once, as it was at load).
+  const generationCensus = new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) });
+  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: process.env.CODEX_HOME || undefined, resolveHomeDirByPid: resolveHomeByPid });
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
@@ -653,7 +663,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // the registered binding and persists the verdict so node-inventory can gate
   // the running/active green derivations. Started post-bind in index.ts.
   const readinessSettings = openSettingsStore();
-  const seatIdentityReconciler = new SeatIdentityReconciler({
+  const seatIdentityReconciler = new SeatIdentityReconciler({ listProcesses: nativeListProcesses,
     db,
     tmux: tmuxAdapter,
     host: hostEnvironment,
@@ -803,7 +813,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore());
   // workspaces-o9o.123: the launch adapter (built below) records Code Mode's one-time answer for a code_mode seat's restore too; this
   // runs only at restore time, after it exists.
-  const claudeResume = new ClaudeResumeAdapter(tmuxAdapter, { claudeManagedLaunch, seatLaunchEnvironment, nativeInboxEnabled: nativeClaudeEnabled,
+  const claudeResume = new ClaudeResumeAdapter(tmuxAdapter, { listProcesses: nativeListProcesses, claudeManagedLaunch, seatLaunchEnvironment, nativeInboxEnabled: nativeClaudeEnabled,
     prepareCodeMode: (binding) => claudeAdapter.ensureCodeModeAccepted(binding) });
   // #275: one reader for both Codex launch adapters, with the PATH, HOME and CODEX_HOME a seat session gets.
   const readCodexNetworkDefault = codexNetworkDefaultReader(codexAppServer, { launchPath: process.env.PATH, home: daemonHome, codexHome });
@@ -834,7 +844,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
   };
   opts?.onCodexReconcileReady?.(reconcileCodexSeat);
-  const codexResume = new CodexResumeAdapter(tmuxAdapter, { reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, seatLaunchEnvironment, codexHome: configuredCodexHome, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, existingMcpServerNames });
+  const codexResume = new CodexResumeAdapter(tmuxAdapter, { listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, seatLaunchEnvironment, codexHome: configuredCodexHome, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, existingMcpServerNames });
   // OPR.0.4.6.PI1 — the Pi seat-state root + the compiled runner entry (daemon
   // dist). Shared by the Pi runtime adapter, the resume adapter, and the
   // resume-token capture sidecar reader.
@@ -911,7 +921,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
 
   // workspaces-o9o.8/o9o.71: one seat lease store, read by the seat routes (rig seat lease, rig seat launch) and by restore.
   const seatLeaseStore = new SeatLeaseStore(nodePath.join(OPENRIG_HOME, "state", "seat-leases"));
-  const restoreOrchestrator = new RestoreOrchestrator({
+  const restoreOrchestrator = new RestoreOrchestrator({ listProcesses: nativeListProcesses,
     settings: daemonSettings,
     db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, claudeResume, codexResume, piResume, ompResume, pdaResume,
@@ -1070,15 +1080,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PiRuntimeAdapter } = await import("./adapters/pi-runtime-adapter.js");
   const { OmpRuntimeAdapter } = await import("./adapters/omp-runtime-adapter.js");
 
-  const startupOrchestrator = new StartupOrchestrator({ readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
+  const startupOrchestrator = new StartupOrchestrator({ listProcesses: nativeListProcesses, readinessSettings: daemonSettings, db, sessionRegistry, eventBus, tmuxAdapter, host: hostEnvironment, launchLines: tmuxAdapter, readFile: (p: string) => fs.readFileSync(p, "utf-8"), guardedRead: nodeGuardedReadOps });
   const runtimeSettings = openSettingsStore().resolveConfig();
   // workspaces-o9o.25: the seat plugin-copy prune's view of the disk: what a path is without following a link.
   const lstatKind = (p: string): "file" | "directory" | "symlink" | "other" | null => {
     try { const st = fs.lstatSync(p); return st.isSymbolicLink() ? "symlink" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other"; }
     catch { return null; }
   };
-  const claudeAdapter = new ClaudeCodeAdapter({ tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), writeFileNoFollow, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p) }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: new Date().toISOString() }), projectionLedger: projectionManifestStore, pluginCopyClaims });
-  const codexAdapter = new CodexRuntimeAdapter({ reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: daemonHome, lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p), writeFileAtomic: writeFileAtomicWithMode, rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options) }, codexHome: configuredCodexHome, stateDir: OPENRIG_HOME, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), existingMcpServerNames, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), configWritePolicy: codexConfigWritePolicy, projectionLedger: projectionManifestStore, pluginCopyClaims,
+  const claudeAdapter = new ClaudeCodeAdapter({ listProcesses: nativeListProcesses, tmux: tmuxAdapter, seatLaunchEnvironment, claudeManagedLaunch, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), writeFileNoFollow, rewriteGuarded: (p: string, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), copyFile: replaceFile, listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, readdir: (dir: string) => fs.readdirSync(dir), statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: os.homedir(), lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p) }, stateDir: OPENRIG_HOME, collectorAssetPath: nodePath.resolve(import.meta.dirname, "../assets/claude-statusline-context.cjs"), autoDriveProviderPrompts: runtimeSettings.recoveryAutoDriveProviderPrompts, nativeInboxEnabled: nativeClaudeEnabled, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), claudeHooksManifestPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/claude.json"), recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: new Date().toISOString() }), projectionLedger: projectionManifestStore, pluginCopyClaims });
+  const codexAdapter = new CodexRuntimeAdapter({ resolveHomeDirByPid: resolveHomeByPid, listProcesses: nativeListProcesses, reconcileSeatGate: reconcileCodexSeat, prepareTeamWorkspace, tmux: tmuxAdapter, seatLaunchEnvironment, fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"), exists: (p: string) => fs.existsSync(p), mkdirp: (p: string) => fs.mkdirSync(p, { recursive: true }), listFiles: (dir: string) => { const r: string[] = []; /** Collect relative file paths recursively. */ function w(d: string, pre: string) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) w(nodePath.join(d, e.name), nodePath.join(pre, e.name)); else r.push(pre ? nodePath.join(pre, e.name) : e.name); } } w(dir, ""); return r; }, statMode: (p: string) => fs.statSync(p).mode, chmod: (p: string, m: number) => fs.chmodSync(p, m), homedir: daemonHome, lstat: lstatKind, removeFile: (p: string) => fs.unlinkSync(p), writeFileAtomic: writeFileAtomicWithMode, rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options) }, codexHome: configuredCodexHome, stateDir: OPENRIG_HOME, launchPath: process.env.PATH, detectDaemonSupport: codexDaemonSupportProbe(cliProbe, process.env.PATH, undefined, configuredCodexHome), detectVersion: codexVersionProbe(process.env.PATH, undefined, configuredCodexHome), readNetworkDefault: readCodexNetworkDefault, readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId), existingMcpServerNames, activityRelayPath: nodePath.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs"), configWritePolicy: codexConfigWritePolicy, projectionLedger: projectionManifestStore, pluginCopyClaims,
     recordProjection: (targetPath: string, content: string) => projectionManifestStore.record({ targetPath, lastHash: hashContent(content), writtenAt: new Date().toISOString() }) });
   // OPR.0.4.6.PI1 — the RPC-first Pi adapter (runner-in-a-pane). Same fsOps
   // shape as the Codex adapter; seat isolation roots under piStateRoot.
@@ -1505,8 +1515,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Claude token from the sidecar during periodic/manual snapshot refresh.
   // #421 — the pane's current Claude process start time; a sidecar sampled earlier is not this
   // process's, so capture and null-fill skip it.
-  const claudeProcessStartedAt = (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: tmuxAdapter });
-  const resumeMetadataRefresher = new ResumeMetadataRefresher({ host: hostEnvironment, sessionRegistry, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
+  const claudeProcessStartedAt = (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: tmuxAdapter, listProcesses: nativeListProcesses });
+  const resumeMetadataRefresher = new ResumeMetadataRefresher({ listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRegistry, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionCodeMode(db, session.sessionId) });
@@ -1568,7 +1578,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     recentActivity: (nodeId) => agentActivityStore.recentRecorded(nodeId),
     ownedWork: (session) => queueRepoInstance.countOpenFor(session),
     tmux: tmuxAdapter,
-    listProcesses: () => listNativeProcesses(),
+    listProcesses: nativeListProcesses,
     config: () => {
       const settings = openSettingsStore();
       return { minutes: Number(settings.resolveOne("idle_alert.minutes").value), seatPrefixes: parseIdleAlertSeats(settings.resolveOne("idle_alert.seats").value) };
@@ -1601,7 +1611,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     });
   }
   const { SeatAttentionReconciler } = await import("./domain/seat-attention-reconciler.js");
-  const seatAttentionReconciler = new SeatAttentionReconciler({
+  const seatAttentionReconciler = new SeatAttentionReconciler({ listProcesses: nativeListProcesses,
     sessionRegistry, eventBus, agentActivityStore, db, tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {
@@ -1694,6 +1704,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   });
   const deps: AppDeps = {
     hostEnvironment,
+    listProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, generationCensus, generationThreadIds,
     authStatusCommand,
     rigRepo,
     sessionRegistry,
@@ -1786,7 +1797,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     runtimeAdapters: runtimeAdapterMap,
     transcriptStore,
     sessionTransport: (() => {
-      const t = new SessionTransport({
+      const t = new SessionTransport({ listProcesses: nativeListProcesses,
         db,
         rigRepo,
         sessionRegistry,
@@ -2829,17 +2840,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const { ModelDivergenceMonitor } = await import("./domain/model-divergence/model-divergence-monitor.js");
       const { readClaudeEffectiveModel, readCodexEffectiveModel } = await import("./domain/model-divergence/effective-model-readers.js");
       const { resolveIdentityVerifiedClaudeRecord, resolveLiveCodexThreadId } = await import("./domain/model-divergence/current-generation-record.js");
-      const { defaultListProcesses } = await import("./domain/resume-metadata-refresher.js");
-      const { readCodexThreadIdFromCandidateHomes, defaultResolveHomeDirByPid } = await import("./domain/codex-thread-id.js");
+      const { readCodexThreadIdFromCandidateHomes } = await import("./domain/codex-thread-id.js");
       const nodeFs = await import("node:fs");
       const seatIdentityStore = new SeatIdentityStore(db);
       // OPR.0.5.3.10 — ONE shared census + ONE PID-home resolver for the whole
       // divergence surface: no more `ps -Ao` per seat per poll, no more `ps eww`
       // per pid (default-home-first + bounded PID cache).
-      const { ProcessCensus } = await import("./domain/process-census.js");
-      const { CodexThreadIdResolver } = await import("./domain/codex-thread-id.js");
-      const divergenceCensus = new ProcessCensus();
-      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome });
+      const divergenceCensus = new ProcessCensus({ list: censusListerOf(processTable) });
+      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid });
       const currentGenDeps = {
         getPanePid: async (sessionTarget: string) => tmuxAdapter.getPanePid ? tmuxAdapter.getPanePid(sessionTarget) : null,
         listProcesses: () => divergenceCensus.list(),
@@ -3061,8 +3069,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // OPR.0.3.4.9 — periodic snapshot scheduler (crash-insurance floor).
   const { PeriodicSnapshotScheduler } = await import("./domain/periodic-snapshot-scheduler.js");
   // OPR.0.5.3.10 — the snapshot tick shares ONE census across all rigs/seats.
-  const { ProcessCensus: SnapshotProcessCensus } = await import("./domain/process-census.js");
-  const snapshotProcessCensus = new SnapshotProcessCensus();
+  const snapshotProcessCensus = new ProcessCensus({ list: censusListerOf(processTable) });
   const periodicSnapshotScheduler = new PeriodicSnapshotScheduler({
     db, snapshotCapture, snapshotRepo,
     // OPR.0.4.3.20 FR-4 — refresh live tokens before each periodic snapshot serializes.

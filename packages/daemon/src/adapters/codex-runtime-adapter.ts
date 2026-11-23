@@ -24,7 +24,7 @@ import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { observeCodexSandbox, type AppliedLaunchObservation } from "../domain/permission-drift.js";
 import {
-  defaultResolveHomeDirByPid,
+  UNAVAILABLE_HOME_RESOLVER,
   readCodexThreadIdFromCandidateHomes,
   type ResolveHomeDirByPid,
 } from "../domain/codex-thread-id.js";
@@ -43,6 +43,7 @@ import { runSyncSite } from "../domain/sync-site-wrap.js";
 import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "../domain/codex-config-write-policy.js";
 
 import { listNativeProcessesBestEffort, observeCodexPaneProcess, type NativeProcessRow } from "../domain/native-process-lineage.js";
+import { UNAVAILABLE_PROCESS_TABLE } from "../domain/process-table.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/codex-hook-trust.js";
@@ -217,12 +218,12 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.resolveGitAddDirs = deps.resolveGitAddDirs ?? resolveCodexGitAddDirs;
     this.activityRelayPath = deps.activityRelayPath;
     this.reconcileSeatGate = deps.reconcileSeatGate;
-    this.listProcesses = deps.listProcesses ?? defaultListProcesses;
+    this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
     this.recordProjection = deps.recordProjection ?? (() => {});
     this.projectionLedger = deps.projectionLedger;
     this.pluginCopyClaims = deps.pluginCopyClaims;
     this.readThreadIdByPid = deps.readThreadIdByPid ?? ((pid) => this.readThreadIdFromLogs(pid));
-    this.resolveHomeDirByPid = deps.resolveHomeDirByPid ?? defaultResolveHomeDirByPid;
+    this.resolveHomeDirByPid = deps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER;
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.verifyProfilePreflight = deps.verifyProfilePreflight
       ?? ((profile, cwd) => defaultProfilePreflight(profile, this.codexHome ? { cwd, codexHome: this.codexHome, launchPath: this.launchPath } : undefined));
@@ -1616,9 +1617,6 @@ async function defaultProfilePreflight(profile: string, selected?: { cwd: string
 // property that the pre-B12 sync implementation violated.
 // Best effort: an unreadable table leaves the fresh thread id pending, as an empty one always did; it never fails a launch
 // that already ran (workspaces-o9o.67).
-export async function defaultListProcesses(): Promise<CodexProcess[]> {
-  return listNativeProcessesBestEffort();
-}
 
 function findCodexDescendantPids(
   processes: Array<{ pid: number; ppid: number; command: string }>,

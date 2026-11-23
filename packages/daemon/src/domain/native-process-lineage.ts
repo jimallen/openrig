@@ -1,4 +1,4 @@
-import { installedProcessTable, PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError } from "./process-table.js";
+import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable, PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError } from "./process-table.js";
 export { PROCESS_TABLE_MAX_BYTES, PROCESS_TABLE_TIMEOUT_MS, ProcessTableTooLargeError, ProcessTableUnavailableError };
 import { isShellForeground } from "./shell-classifier.js";
 import { runAsyncSite } from "./sync-site-wrap.js";
@@ -413,10 +413,10 @@ function mayBeClaudeRuntime(row: NativeProcessRow): boolean {
  * Older callers may carry only pid/ppid/command; that is insufficient positive Codex proof.
  * Rejects with ProcessTableUnavailableError when the table cannot be read: an empty table would read as "no processes"
  * and become a false identity verdict (workspaces-o9o.67 review). */
-export async function listNativeProcesses(): Promise<NativeProcessRow[]> {
+export async function listNativeProcesses(table: ProcessTable): Promise<NativeProcessRow[]> {
   try {
     const output = await runAsyncSite("codex.runtime.list_processes", async () => {
-      return installedProcessTable().snapshot("lineage");
+      return table.snapshot("lineage");
     });
     reportProcessTableRead("codex.runtime.list_processes");
     let rows: NativeProcessRow[] = output.split("\n").slice(1).flatMap((line) => {
@@ -431,7 +431,7 @@ export async function listNativeProcesses(): Promise<NativeProcessRow[]> {
     rows = await withTrueStartTimes(rows);
     const candidates = rows.filter(needsClaudeExecutablePath);
     if (candidates.length > 0) {
-      const paths = await installedProcessTable().executablePathsOf(candidates.map(row => row.pid));
+      const paths = await table.executablePathsOf(candidates.map(row => row.pid));
       for (const row of candidates) row.executablePath = paths.get(row.pid);
     }
     return rows;
@@ -443,9 +443,15 @@ export async function listNativeProcesses(): Promise<NativeProcessRow[]> {
 
 export type NativeProcessLister = () => NativeProcessRow[] | Promise<NativeProcessRow[]>;
 
+/** The lister of a given table: what the composition root hands every consumer of the process table. */
+export const nativeProcessListerOf = (table: ProcessTable): NativeProcessLister => () => listNativeProcesses(table);
+
+/** The honest default of a consumer that is handed no lister: the table is unavailable (it rejects with ProcessTableUnavailableError), never "no process". */
+export const UNAVAILABLE_NATIVE_LISTER: NativeProcessLister = nativeProcessListerOf(UNAVAILABLE_PROCESS_TABLE);
+
 /** A lister wrapped so its caller can tell "the table could not be read" from "no matching process" after an
  *  observer that answers null for both (workspaces-o9o.72). Any rejection of the wrapped lister counts. */
-export function watchProcessTable(list: NativeProcessLister = listNativeProcesses): { list: NativeProcessLister; unavailable: () => boolean } {
+export function watchProcessTable(list: NativeProcessLister = UNAVAILABLE_NATIVE_LISTER): { list: NativeProcessLister; unavailable: () => boolean } {
   let unavailable = false;
   return {
     list: () => Promise.resolve().then(() => list()).catch((err: unknown) => { unavailable = true; throw err; }),
@@ -456,8 +462,8 @@ export function watchProcessTable(list: NativeProcessLister = listNativeProcesse
 /** listNativeProcesses, but [] when the table cannot be read (the failure is still logged). Only for a consumer whose
  *  every use of [] already means "unknown": it may refuse, wait or leave a value pending on it, never record a negative
  *  verdict. A new consumer takes listNativeProcesses and handles ProcessTableUnavailableError (workspaces-o9o.67). */
-export async function listNativeProcessesBestEffort(): Promise<NativeProcessRow[]> {
-  try { return await listNativeProcesses(); } catch (err) {
+export async function listNativeProcessesBestEffort(table: ProcessTable): Promise<NativeProcessRow[]> {
+  try { return await listNativeProcesses(table); } catch (err) {
     if (err instanceof ProcessTableUnavailableError) return [];
     throw err;
   }
@@ -543,7 +549,7 @@ async function observeNativePaneProcess(input: {
   try {
     const pid = await input.tmux.getPanePid(input.target);
     if (!pid) return null;
-    const rows = await (input.listProcesses ?? listNativeProcesses)();
+    const rows = await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)();
     return selectNativeProcess(rows, pid, input.expectedToken, input.requireResume, runtime, input.selectedExecutable,
       runtime === "claude-code" ? input.rotation : undefined);
   } catch { return null; }
@@ -575,7 +581,7 @@ export async function claudeHookFromLaunchedProcess(input: {
   try {
     const panePid = await input.tmux.getPanePid(input.target);
     if (!panePid) return null;
-    const rows = await (input.listProcesses ?? listNativeProcesses)();
+    const rows = await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)();
     const launched = selectNativeProcess(rows, panePid, input.launchToken, false, "claude-code");
     if (!launched) return null;
     const byPid = new Map(rows.map((row) => [row.pid, row]));
@@ -625,7 +631,7 @@ export async function observeClaudePaneRuntime(input: Omit<Parameters<typeof obs
   try {
     const pid = await input.tmux.getPanePid(input.target);
     if (!pid) return null;
-    const candidates = nativeProcessCandidates(await (input.listProcesses ?? listNativeProcesses)(), pid, "claude-code", input.selectedExecutable);
+    const candidates = nativeProcessCandidates(await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)(), pid, "claude-code", input.selectedExecutable);
     return candidates.length === 1 ? candidates[0]! : null;
   } catch { return null; }
 }
@@ -697,7 +703,7 @@ export async function observeClaudeDelivery(
     try {
       const pid = await input.tmux.getPanePid(input.target);
       if (!pid) return unknown;
-      const rows = await (input.listProcesses ?? listNativeProcesses)();
+      const rows = await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)();
       const candidates = nativeProcessCandidates(rows, pid, "claude-code", input.selectedExecutable);
       const chain = launcherChain(candidates, rows);
       if (!chain) return { state: "conflict", detail: "Multiple Claude processes occupy the bound foreground" };
@@ -791,7 +797,7 @@ export async function nativePaneOccupancy(runtime: NativeRuntime, input: {
   try {
     const panePid = await input.tmux.getPanePid(input.target);
     if (!panePid) return "unobservable";
-    const rows = await (input.listProcesses ?? listNativeProcesses)();
+    const rows = await (input.listProcesses ?? UNAVAILABLE_NATIVE_LISTER)();
     const byPid = new Map(rows.map((row) => [row.pid, row]));
     if (!byPid.has(panePid)) return "unobservable";
     const descends = (row: NativeProcessRow): boolean => {

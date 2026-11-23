@@ -26,7 +26,11 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import { listQueued } from "../domain/seat-messaging/queued-messages.js";
 import { SqliteQueuedMessages } from "../adapters/sqlite-queued-messages.js";
 import { nodeRelaunchChecks, type SeatLeaseStore } from "../adapters/seat-lease-store.js";
-import { listNativeProcesses } from "../domain/native-process-lineage.js";
+import type { NativeProcessLister } from "../domain/native-process-lineage.js";
+import type { ResolveHomeDirByPid } from "../domain/codex-thread-id.js";
+
+/** The process lister the app was built with (the composition root's table). */
+const listProcessesOf = (c: { get(key: never): unknown }): NativeProcessLister => c.get("listProcesses" as never) as NativeProcessLister;
 import { RELAUNCH_CHECK_NAMES, type RelaunchCheckName } from "../domain/relaunch-checks.js";
 import { nodeShimFiles } from "../adapters/node-shim-files.js";
 
@@ -148,7 +152,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     contextUsageStore: (c.get("contextUsageStore" as never) as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["contextUsageStore"]) ?? undefined,
     resumeTokenCapturer: (c.get("resumeMetadataRefresher" as never) as import("../domain/resume-token-capture.js").ResumeTokenCaptureDeps["resumeTokenCapturer"]) ?? undefined,
     // #421 — the pane's current Claude process start time, so capture skips an older sidecar.
-    claudeProcessStartedAt: (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: c.get("tmuxAdapter" as never) as TmuxAdapter }),
+    claudeProcessStartedAt: (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: c.get("tmuxAdapter" as never) as TmuxAdapter, listProcesses: listProcessesOf(c) }),
     // Wire the predecessor-recap resolver so the successor boot packet fires
     // with a bounded from-record recap. Reuses the full ContextUsageStore from context (readAndNormalize
     // = claude transcript_path; readCodexAndNormalize = codex rollout_path) + a resume-token lookup for
@@ -303,7 +307,8 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     ...(seatLeases ? { seatLeases, relaunchChecks: nodeRelaunchChecks(seatLeases) } : {}),
     // The process table the relaunch checks read, through the service's process-lister port (o9o.8 finding 6). Every other reader of
     // the port already defaulted to this lister, so their behaviour is unchanged.
-    listProcesses: listNativeProcesses,
+    listProcesses: listProcessesOf(c),
+    resolveHomeDirByPid: c.get("resolveHomeDirByPid" as never) as ResolveHomeDirByPid,
   });
 }
 

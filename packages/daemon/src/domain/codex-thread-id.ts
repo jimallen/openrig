@@ -1,5 +1,5 @@
 import type { HostEnvironment } from "./host-environment.js";
-import { installedProcessTable } from "./process-table.js";
+import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 import nodePath from "node:path";
 import fs from "node:fs";
 import Database from "better-sqlite3";
@@ -9,9 +9,11 @@ import Database from "better-sqlite3";
  *  event loop (measured live: 28.9s/15min of burst blocking inside the 8-attempt capture loops). */
 export type ResolveHomeDirByPid = (pid: number) => Promise<string | undefined> | string | undefined;
 
-export async function defaultResolveHomeDirByPid(pid: number): Promise<string | undefined> {
-  return installedProcessTable().homeOf(pid);
-}
+/** The home resolver of a given table: what the composition root hands every consumer that reads a process's HOME. */
+export const homeResolverOf = (table: ProcessTable): ResolveHomeDirByPid => (pid) => table.homeOf(pid);
+
+/** The honest default of a consumer that is handed no resolver: no home is known. */
+export const UNAVAILABLE_HOME_RESOLVER: ResolveHomeDirByPid = homeResolverOf(UNAVAILABLE_PROCESS_TABLE);
 
 export function readCodexThreadIdFromCandidateHomes(
   pid: number,
@@ -161,7 +163,7 @@ export class CodexThreadIdResolver {
     //    probe never clobbers the newer occupant's entry.
     const inFlight = this.inFlightByKey.get(key);
     const homePromise = inFlight ?? (() => {
-      const resolver = this.opts.resolveHomeDirByPid ?? defaultResolveHomeDirByPid;
+      const resolver = this.opts.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER;
       // Settledness is decided by the probe's START time (orch-lead 22:39Z):
       // only a probe started strictly AFTER the identity's lstart second
       // closed is guaranteed to observe the final occupant of this key. A
