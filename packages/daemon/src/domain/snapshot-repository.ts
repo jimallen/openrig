@@ -1,4 +1,5 @@
-import type { RestoreSnapshotSelection, RestoreSnapshotSummary, Snapshot, SnapshotData } from "./types.js";
+import type { Checkpoint, ContinuityState, Edge, EnvReceipt, NodeWithBinding, Pod, RestoreSnapshotSelection, RestoreSnapshotSummary, Rig, Session, StartupAction } from "./types.js";
+import type { NodeId } from "./node-id.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import type { RigId } from "./rig-id.js";
 
@@ -155,4 +156,70 @@ export function isRestoreUsableSnapshotData(data: unknown): data is SnapshotData
     }
   }
   return true;
+}
+
+export interface Snapshot {
+  id: string;
+  rigId: RigId;
+  kind: string;
+  status: string;
+  data: SnapshotData;
+  createdAt: string;
+}
+
+export interface SnapshotData {
+  rig: Rig;
+  nodes: NodeWithBinding[];
+  edges: Edge[];
+  sessions: Session[];
+  /** OPR.0.5.7.1 D1 — the ACTIVE-OCCUPANT relation, captured explicitly at
+   *  snapshot time: nodeId -> the session row id that was the node's live
+   *  occupant, or null when no single occupant existed at capture (zero or
+   *  several running rows). Restore consumes this directly; it never infers
+   *  the occupant from row ordering. Absent on legacy snapshots — restore
+   *  then falls back to the uniquely-running invariant, and ambiguity makes
+   *  the seat unrecoverable-until-resolved, never newest-row-wins. */
+  activeSessionIdByNode?: Record<string, string | null>;
+  /** OPR.0.5.9.14 — explicit occupant truth. Unlike the legacy relation map,
+   *  this never overloads null: zero candidates is absent, one live candidate
+   *  is resolved, and multiple candidates retain their exact ids. */
+  activeOccupantsByNode?: Record<string, SnapshotOccupantState>;
+  /** The immutable intended membership for this snapshot's restore attempt.
+   *  Historical node records remain in `nodes` but are not in this roster. */
+  topologyRoster?: SnapshotTopologyRoster;
+  checkpoints: Record<string, Checkpoint | null>;
+  pods?: Pod[];
+  continuityStates?: ContinuityState[];
+  nodeStartupContext?: Record<string, NodeStartupSnapshot | null>;
+  envReceipt?: EnvReceipt | null;
+}
+
+export type SnapshotOccupantState =
+  | { kind: "resolved"; sessionId: string }
+  | { kind: "absent" }
+  | { kind: "ambiguous"; candidateIds: string[] };
+
+interface PersistedProjectionEntry {
+  category: string;
+  effectiveId: string;
+  sourceSpec: string;
+  sourcePath: string;
+  resourcePath: string;
+  absolutePath: string;
+  resourceType?: string;
+  mergeStrategy?: string;
+  target?: string;
+}
+
+export interface NodeStartupSnapshot {
+  projectionEntries: PersistedProjectionEntry[];
+  resolvedStartupFiles: import("./runtime-adapter.js").ResolvedStartupFile[];
+  startupActions: StartupAction[];
+  runtime: string;
+}
+
+interface SnapshotTopologyRoster {
+  version: 1;
+  source: "materialized_topology" | "operator_explicit" | "legacy_current_nodes";
+  intendedNodeIds: NodeId[];
 }

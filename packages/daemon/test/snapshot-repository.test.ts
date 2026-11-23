@@ -8,7 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import type { SnapshotData } from "../src/domain/types.js";
+import type { SnapshotData } from "../src/domain/snapshot-repository.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";

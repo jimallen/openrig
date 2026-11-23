@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildRestorePlanPreview, collectPreviewSessionRows, type PreviewSessionRow } from "../src/domain/restore-plan-preview.js";
-import type { RigWithRelations, Snapshot } from "../src/domain/types.js";
+import type { RigWithRelations } from "../src/domain/types.js";
+import type { Snapshot } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";

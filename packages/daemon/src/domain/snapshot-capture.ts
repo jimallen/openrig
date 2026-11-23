@@ -11,13 +11,13 @@ import type { EventBus } from "./event-bus.js";
 import type { SnapshotRepository } from "./snapshot-repository.js";
 import type { PersistedEvent } from "./types.js";
 import type { CheckpointStore } from "./checkpoint-store.js";
-import type { Snapshot, SnapshotData } from "./types.js";
+import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
 import { RigNotFoundError } from "./errors.js";
 
 /** A node's saved startup context (node_startup_context) exactly as a snapshot copies it; null when it has none.
  *  Throws when a column is not JSON. OF-32: restore reads a seat's own saved context through this too, so a seat it
  *  starts fresh replays its saved setup in the same shape a snapshot would have held it. */
-export function readNodeStartupSnapshot(db: Database.Database, nodeId: NodeId): import("./types.js").NodeStartupSnapshot | null {
+export function readNodeStartupSnapshot(db: Database.Database, nodeId: NodeId): import("./snapshot-repository.js").NodeStartupSnapshot | null {
   const ctx = db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?")
     .get(nodeId) as { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string; runtime: string } | undefined;
   return ctx ? {
@@ -155,7 +155,7 @@ export class SnapshotCapture {
           .all(...podIds) as Array<{ pod_id: string; node_id: NodeId; status: string; artifacts_json: string | null; last_sync_at: string | null; updated_at: string }>
       : [];
 
-    const nodeStartupContext: Record<string, import("./types.js").NodeStartupSnapshot | null> = {};
+    const nodeStartupContext: Record<string, import("./snapshot-repository.js").NodeStartupSnapshot | null> = {};
     for (const node of rig.nodes) {
       const onUnreadable = opts?.onUnreadableStartupContext;
       if (!onUnreadable) {

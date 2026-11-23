@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
-import type { Snapshot, SnapshotData } from "../domain/types.js";
+import type { Snapshot, SnapshotData } from "../domain/snapshot-repository.js";
 import {
   isRestoreUsableSnapshotData, summarizeSnapshot, UnreadableSnapshotError,
   type RestoreSnapshotSelectionOutcome, type SnapshotListOptions, type SnapshotRepository, type UnreadableSnapshot,

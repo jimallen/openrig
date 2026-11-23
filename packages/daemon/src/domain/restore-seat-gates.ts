@@ -13,7 +13,7 @@ import { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibilit
 import type Database from "better-sqlite3";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { readSnapshotStartupCopy, startupFromSnapshotId, type StartupFrom } from "./seat-startup-source.js";
-import type { SnapshotData } from "./types.js";
+import type { SnapshotData } from "./snapshot-repository.js";
 import { RUNTIMES_WITHOUT_FRESH_START } from "./runtime-adapter.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";

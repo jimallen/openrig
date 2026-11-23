@@ -7,7 +7,8 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { SessionName } from "./session-name.js";
-import type { ExpansionPodFragment } from "./types.js";
+import type { SessionSourceSpec } from "./types.js";
+
 import { RigSpecSchema as PodRigSpecSchema } from "./rigspec-schema.js";
 
 interface RigExpansionServiceDeps {
@@ -248,3 +249,67 @@ export interface ExpansionRequest {
 export type ExpansionResult =
   | { ok: true; status: "ok" | "partial" | "failed"; podId: string; podNamespace: string; nodes: ExpansionNodeOutcome[]; warnings: string[]; retryTargets: string[] }
   | { ok: false; code: string; error: string };
+
+// -- Expansion types --
+
+export interface ExpansionPodFragment {
+  id: string;
+  label: string;
+  summary?: string;
+  members: Array<{
+    id: string;
+    runtime: string;
+    agentRef?: unknown;
+    profile?: string;
+    cwd?: string;
+    model?: string;
+    effort?: string;
+    codexConfigProfile?: unknown;
+    /** `mcp_servers`: carried RAW so presence is never erased; expansion refuses it (see rig-expansion-service). */
+    mcpServers?: unknown;
+    /** OPR.0.4.8.3 Seam B: per-seat permission_policy REF — threaded through the
+     *  expansion ingress exactly like role (never silently dropped). Typed UNKNOWN
+     *  (R2 at 4ac243c3): the ingress preserves RAW presence — including null and other
+     *  invalid shapes — so the ONE canonical RigSpec validator rejects present-invalid
+     *  values; the normalizer must never erase presence into absence/floor. */
+    permissionPolicy?: unknown;
+    /** `remote_control` (Claude Code Remote Control). Typed UNKNOWN for the same reason as
+     *  permissionPolicy: the ingress preserves RAW presence so the canonical validator rejects a
+     *  non-boolean or a non-claude `true`, rather than the ingress erasing it into absence. */
+    remoteControl?: unknown;
+    /** `ask_in_modal`. Typed UNKNOWN like remoteControl: RAW presence preserved so the canonical validator rejects a bad value. */
+    askInModal?: unknown;
+    /** `code_mode`. Typed UNKNOWN like remoteControl: RAW presence preserved so the canonical validator rejects a bad value. */
+    codeMode?: unknown;
+    /** `claude_config_dir`. Typed UNKNOWN: RAW presence preserved so the canonical validator rejects a bad value. */
+    claudeConfigDir?: unknown;
+    /** `pda` block. Typed UNKNOWN: RAW presence is preserved so the canonical validator owns the shape. */
+    pda?: unknown;
+    restorePolicy?: unknown;
+    label?: string;
+    /** Member `compaction_strategy`. Typed UNKNOWN (RAW presence preserved; the canonical validator owns the vocabulary). */
+    compactionStrategy?: unknown;
+    /** Member `mechanic` (seat@rig address). Typed UNKNOWN: the canonical validator rejects non-canonical values. */
+    mechanic?: unknown;
+    /** Member `startup` block. Typed UNKNOWN: the canonical validateStartupBlock owns the shape. */
+    startup?: unknown;
+    /**
+     * OPR.0.4.6.FAC1: optional seat-side role; threaded through
+     * buildExpansionSpecObject → the pod-member schema → nodes.role
+     * (a provided role is never silently dropped — the sibling-layer
+     * rule). Typed UNKNOWN like permissionPolicy: the ingress preserves RAW presence so the
+     * canonical validator rejects a present-invalid role as `rig up` does.
+     */
+    role?: unknown;
+    /** Optional session source declaration; threaded through to launch. */
+    sessionSource?: SessionSourceSpec;
+    /**
+     * Optional reference to a named starter registry entry; threaded
+     * through expansion → buildSyntheticSpec → daemon instantiation,
+     * matching the pass-through shape of `sessionSource`. Typed UNKNOWN: raw presence is
+     * preserved so the canonical validator rejects malformed shapes as `rig up` does.
+     */
+    starterRef?: unknown;
+  }>;
+  edges: Array<{ from: string; to: string; kind: string }>;
+}

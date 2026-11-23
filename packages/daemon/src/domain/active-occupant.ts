@@ -13,7 +13,8 @@
 // a null value, a missing node key, or a dangling id each fails LOUDLY; the
 // map is never collapsed by truthiness into the legacy ladder.
 
-import type { SnapshotData, Session, SnapshotOccupantState } from "./types.js";
+import type { Session } from "./types.js";
+import type { SnapshotData, SnapshotOccupantState } from "./snapshot-repository.js";
 import type { LogicalId } from "./logical-id.js";
 import { isClosedSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";

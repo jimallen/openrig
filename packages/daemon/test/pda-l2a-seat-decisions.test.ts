@@ -27,7 +27,8 @@ import { decideListedFreshSeat, predictListedSeatRefusals } from "../src/domain/
 import { decideSeatPreLaunchGate } from "../src/domain/restore-seat-gates.js";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { SnapshotData, StartupAction } from "../src/domain/types.js";
+import type { StartupAction } from "../src/domain/types.js";
+import type { SnapshotData } from "../src/domain/snapshot-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";

@@ -398,63 +398,6 @@ export interface RigWithRelations {
   edges: Edge[];
 }
 
-interface PersistedProjectionEntry {
-  category: string;
-  effectiveId: string;
-  sourceSpec: string;
-  sourcePath: string;
-  resourcePath: string;
-  absolutePath: string;
-  resourceType?: string;
-  mergeStrategy?: string;
-  target?: string;
-}
-
-export interface NodeStartupSnapshot {
-  projectionEntries: PersistedProjectionEntry[];
-  resolvedStartupFiles: import("./runtime-adapter.js").ResolvedStartupFile[];
-  startupActions: StartupAction[];
-  runtime: string;
-}
-
-export interface SnapshotData {
-  rig: Rig;
-  nodes: NodeWithBinding[];
-  edges: Edge[];
-  sessions: Session[];
-  /** OPR.0.5.7.1 D1 — the ACTIVE-OCCUPANT relation, captured explicitly at
-   *  snapshot time: nodeId -> the session row id that was the node's live
-   *  occupant, or null when no single occupant existed at capture (zero or
-   *  several running rows). Restore consumes this directly; it never infers
-   *  the occupant from row ordering. Absent on legacy snapshots — restore
-   *  then falls back to the uniquely-running invariant, and ambiguity makes
-   *  the seat unrecoverable-until-resolved, never newest-row-wins. */
-  activeSessionIdByNode?: Record<string, string | null>;
-  /** OPR.0.5.9.14 — explicit occupant truth. Unlike the legacy relation map,
-   *  this never overloads null: zero candidates is absent, one live candidate
-   *  is resolved, and multiple candidates retain their exact ids. */
-  activeOccupantsByNode?: Record<string, SnapshotOccupantState>;
-  /** The immutable intended membership for this snapshot's restore attempt.
-   *  Historical node records remain in `nodes` but are not in this roster. */
-  topologyRoster?: SnapshotTopologyRoster;
-  checkpoints: Record<string, Checkpoint | null>;
-  pods?: Pod[];
-  continuityStates?: ContinuityState[];
-  nodeStartupContext?: Record<string, NodeStartupSnapshot | null>;
-  envReceipt?: EnvReceipt | null;
-}
-
-export type SnapshotOccupantState =
-  | { kind: "resolved"; sessionId: string }
-  | { kind: "absent" }
-  | { kind: "ambiguous"; candidateIds: string[] };
-
-interface SnapshotTopologyRoster {
-  version: 1;
-  source: "materialized_topology" | "operator_explicit" | "legacy_current_nodes";
-  intendedNodeIds: NodeId[];
-}
-
 export interface RestoreSnapshotSummary {
   snapshotId: string;
   kind: string;
@@ -472,15 +415,6 @@ export interface RestoreExcludedNode {
   nodeId: NodeId;
   logicalId: LogicalId;
   reason: "historical_not_in_intended_roster";
-}
-
-export interface Snapshot {
-  id: string;
-  rigId: RigId;
-  kind: string;
-  status: string;
-  data: SnapshotData;
-  createdAt: string;
 }
 
 export interface Checkpoint {
@@ -1387,70 +1321,6 @@ export interface AttentionNode {
   sessionName: string; // "" for a member that never got a session: a sentinel, not a name
   evidence?: string;
   reason: string;
-}
-
-// -- Expansion types --
-
-export interface ExpansionPodFragment {
-  id: string;
-  label: string;
-  summary?: string;
-  members: Array<{
-    id: string;
-    runtime: string;
-    agentRef?: unknown;
-    profile?: string;
-    cwd?: string;
-    model?: string;
-    effort?: string;
-    codexConfigProfile?: unknown;
-    /** `mcp_servers`: carried RAW so presence is never erased; expansion refuses it (see rig-expansion-service). */
-    mcpServers?: unknown;
-    /** OPR.0.4.8.3 Seam B: per-seat permission_policy REF — threaded through the
-     *  expansion ingress exactly like role (never silently dropped). Typed UNKNOWN
-     *  (R2 at 4ac243c3): the ingress preserves RAW presence — including null and other
-     *  invalid shapes — so the ONE canonical RigSpec validator rejects present-invalid
-     *  values; the normalizer must never erase presence into absence/floor. */
-    permissionPolicy?: unknown;
-    /** `remote_control` (Claude Code Remote Control). Typed UNKNOWN for the same reason as
-     *  permissionPolicy: the ingress preserves RAW presence so the canonical validator rejects a
-     *  non-boolean or a non-claude `true`, rather than the ingress erasing it into absence. */
-    remoteControl?: unknown;
-    /** `ask_in_modal`. Typed UNKNOWN like remoteControl: RAW presence preserved so the canonical validator rejects a bad value. */
-    askInModal?: unknown;
-    /** `code_mode`. Typed UNKNOWN like remoteControl: RAW presence preserved so the canonical validator rejects a bad value. */
-    codeMode?: unknown;
-    /** `claude_config_dir`. Typed UNKNOWN: RAW presence preserved so the canonical validator rejects a bad value. */
-    claudeConfigDir?: unknown;
-    /** `pda` block. Typed UNKNOWN: RAW presence is preserved so the canonical validator owns the shape. */
-    pda?: unknown;
-    restorePolicy?: unknown;
-    label?: string;
-    /** Member `compaction_strategy`. Typed UNKNOWN (RAW presence preserved; the canonical validator owns the vocabulary). */
-    compactionStrategy?: unknown;
-    /** Member `mechanic` (seat@rig address). Typed UNKNOWN: the canonical validator rejects non-canonical values. */
-    mechanic?: unknown;
-    /** Member `startup` block. Typed UNKNOWN: the canonical validateStartupBlock owns the shape. */
-    startup?: unknown;
-    /**
-     * OPR.0.4.6.FAC1: optional seat-side role; threaded through
-     * buildExpansionSpecObject → the pod-member schema → nodes.role
-     * (a provided role is never silently dropped — the sibling-layer
-     * rule). Typed UNKNOWN like permissionPolicy: the ingress preserves RAW presence so the
-     * canonical validator rejects a present-invalid role as `rig up` does.
-     */
-    role?: unknown;
-    /** Optional session source declaration; threaded through to launch. */
-    sessionSource?: SessionSourceSpec;
-    /**
-     * Optional reference to a named starter registry entry; threaded
-     * through expansion → buildSyntheticSpec → daemon instantiation,
-     * matching the pass-through shape of `sessionSource`. Typed UNKNOWN: raw presence is
-     * preserved so the canonical validator rejects malformed shapes as `rig up` does.
-     */
-    starterRef?: unknown;
-  }>;
-  edges: Array<{ from: string; to: string; kind: string }>;
 }
 
 // -- Context usage types --

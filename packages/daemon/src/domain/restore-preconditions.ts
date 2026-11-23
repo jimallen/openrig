@@ -1,4 +1,5 @@
-import type { SnapshotData, RestoreValidationBlocker, RigServicesRecord, NodeStartupSnapshot } from "./types.js";
+import type { RestoreValidationBlocker, RigServicesRecord } from "./types.js";
+import type { SnapshotData, NodeStartupSnapshot } from "./snapshot-repository.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { decideSeatLaunchOutcome, type SeatGateInputs } from "./restore-seat-gates.js";
 import { resolveActiveSnapshotSession } from "./active-occupant.js";

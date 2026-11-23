@@ -12,7 +12,8 @@
 
 import type Database from "better-sqlite3";
 import { resolveActiveSnapshotSession, deriveRehydrateOccupantsByNode, type ActiveOccupantResolution, type ActiveSnapshotSessionResolution } from "./active-occupant.js";
-import type { RigWithRelations, Snapshot, SnapshotData } from "./types.js";
+import type { RigWithRelations } from "./types.js";
+import type { Snapshot, SnapshotData } from "./snapshot-repository.js";
 import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { predictListedSeatRefusals, type ListedSeatDecisionDeps } from "./fresh-seat-restore-decision.js";
 import type { StartupFrom } from "./seat-startup-source.js";

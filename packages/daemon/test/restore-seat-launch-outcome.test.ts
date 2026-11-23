@@ -3,7 +3,7 @@
 // caller-level test could pin it. These rows call it directly.
 import { describe, expect, it } from "vitest";
 import { decideSeatLaunchOutcome } from "../src/domain/restore-seat-gates.js";
-import type { SnapshotData } from "../src/domain/types.js";
+import type { SnapshotData } from "../src/domain/snapshot-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 

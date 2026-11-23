@@ -1,7 +1,8 @@
 import type Database from "better-sqlite3";
 import { absentSeatResumeHistory, inheritResumeIdentityBehindFailedLaunches, resolveActiveOccupantRow, resolveActiveSnapshotSession, resolveRehydrateOccupant } from "./active-occupant.js";
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
-import type { RigWithRelations, Snapshot } from "./types.js";
+import type { RigWithRelations } from "./types.js";
+import type { Snapshot } from "./snapshot-repository.js";
 import { captureSkippingUnreadable, type SnapshotCapture } from "./snapshot-capture.js";
 import type { NodeId } from "./node-id.js";
 import type { RigEventLog } from "./rig-event-log.js";

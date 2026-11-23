@@ -13,7 +13,7 @@ import { readNodeStartupSnapshot } from "./snapshot-capture.js";
 import { restoreRuntimeCompatibilityError } from "./restore-runtime-compatibility.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
 import type { RuntimeAdapter } from "./runtime-adapter.js";
-import type { NodeStartupSnapshot, SnapshotData } from "./types.js";
+import type { NodeStartupSnapshot, SnapshotData } from "./snapshot-repository.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";

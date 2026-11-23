@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/domain/restore-preconditions.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
-import type { SnapshotData, RigServicesRecord, NodeStartupSnapshot } from "../src/domain/types.js";
+import type { RigServicesRecord } from "../src/domain/types.js";
+import type { SnapshotData, NodeStartupSnapshot } from "../src/domain/snapshot-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";

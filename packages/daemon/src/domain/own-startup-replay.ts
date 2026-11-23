@@ -16,7 +16,7 @@
 import type Database from "better-sqlite3";
 import { readNodeStartupSnapshot } from "./snapshot-capture.js";
 import { startupContextShapeProblem, untrustedSpecSourceRemedy } from "./seat-startup-source.js";
-import type { NodeStartupSnapshot } from "./types.js";
+import type { NodeStartupSnapshot } from "./snapshot-repository.js";
 import { namedRows } from "./named-rows.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
