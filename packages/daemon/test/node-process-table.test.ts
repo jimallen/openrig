@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { listNativeProcesses, ProcessTableUnavailableError } from "../src/domain/native-process-lineage.js";
-import { installProcessTable, installedProcessTable } from "../src/domain/process-table.js";
+import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
+import { installProcessTable, installedProcessTable, type ProcessTable, type ProcessTableFormat } from "../src/domain/process-table.js";
 import { installRealProcessTable } from "./helpers/process-table.setup.js";
 
 /**
@@ -58,5 +59,38 @@ describe("the installed ProcessTable", () => {
     await expect(listNativeProcesses()).rejects.toBeInstanceOf(ProcessTableUnavailableError);
     expect(await installedProcessTable().homeOf(1)).toBeUndefined();
     expect((await installedProcessTable().executablePathsOf([1])).size).toBe(0);
+  });
+});
+
+describe("which snapshot each domain reader asks for", () => {
+  function recording(): { table: ProcessTable; formats: ProcessTableFormat[]; paths: number[][] } {
+    const formats: ProcessTableFormat[] = [];
+    const paths: number[][] = [];
+    const table: ProcessTable = {
+      snapshot: (format) => { formats.push(format); return Promise.resolve("HEADER\n"); },
+      homeOf: () => Promise.resolve(undefined),
+      executablePathsOf: (pids) => { paths.push([...pids]); return Promise.resolve(new Map()); },
+    };
+    return { table, formats, paths };
+  }
+
+  it("the native process lister reads the lineage table, and asks for executable paths only of the rows that need one", async () => {
+    const seen = recording();
+    seen.table.snapshot = (format) => {
+      seen.formats.push(format);
+      return Promise.resolve(["HEADER", "10 1 10 10 2.1.289 Sun Oct  4 15:21:03 2026 claude --resume token", "11 1 11 11 zsh Sun Oct  4 15:21:03 2026 -zsh"].join("\n"));
+    };
+    installProcessTable(seen.table);
+    const rows = await listNativeProcesses();
+    expect(seen.formats).toEqual(["lineage"]);
+    expect(rows.map((row) => row.pid)).toEqual([10, 11]);
+    expect(seen.paths).toEqual([[10]]);
+  });
+
+  it("the resume refresher's strict lister reads the start-times table", async () => {
+    const seen = recording();
+    installProcessTable(seen.table);
+    expect(await defaultListProcessesStrict()).toEqual([]);
+    expect(seen.formats).toEqual(["start-times"]);
   });
 });
