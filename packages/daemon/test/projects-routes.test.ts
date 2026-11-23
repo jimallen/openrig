@@ -16,7 +16,7 @@ import { ProjectClassifier } from "../src/domain/project-classifier.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { projectsRoutes } from "../src/routes/projects.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
-import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
+import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
 
 function buildApp(opts: {
   eventBus: EventBus;

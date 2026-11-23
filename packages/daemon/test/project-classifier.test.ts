@@ -18,7 +18,7 @@ import {
 } from "../src/domain/project-classifier.js";
 import { ClassifierLeaseError } from "../src/domain/classifier-lease-manager.js";
 import type { PersistedEvent } from "../src/domain/types.js";
-import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
+import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
 
 describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
   let db: Database.Database;

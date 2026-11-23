@@ -15,7 +15,7 @@ const T0 = Date.parse("2026-11-23T10:00:00.000Z");
 const iso = (ms: number): string => new Date(ms).toISOString();
 
 function persisted(event: RigEvent, seq: number): PersistedEvent {
-  return { ...event, seq, createdAt: iso(T0) } as PersistedEvent;
+  return { ...event, seq, createdAt: iso(T0) };
 }
 
 class FakeLeases implements ClassifierLeases {

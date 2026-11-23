@@ -11,7 +11,7 @@ import {
   ClassifierLeaseError,
 } from "../src/domain/classifier-lease-manager.js";
 import type { PersistedEvent } from "../src/domain/types.js";
-import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
+import { leasesOn } from "./helpers/classification-stores.js";
 
 describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   let db: Database.Database;

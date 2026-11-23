@@ -170,13 +170,15 @@ describe("classification adapters (real SQLite)", () => {
       expect("kind" in all).toBe(false);
       if (!("kind" in all)) expect(all.items.map((i) => i.streamItemId)).toEqual(["i4", "i5"]);
       const first = attempts.eligible({ ...q, limit: 1 });
-      expect(first).toMatchObject({ items: [{ streamItemId: "i4", sourceSession: "src@rig" }], nextAfterSortKey: expect.any(String) });
+      expect("kind" in first ? [] : first.items).toMatchObject([{ streamItemId: "i4", sourceSession: "src@rig" }]);
+      expect("kind" in first ? null : typeof first.nextAfterSortKey).toBe("string");
       if (!("kind" in first) && first.nextAfterSortKey) {
         const next = attempts.eligible({ ...q, limit: 1, afterSortKey: first.nextAfterSortKey });
         expect("kind" in next ? [] : next.items.map((i) => i.streamItemId)).toEqual(["i5"]);
       }
       expect(attempts.eligible({ ...q, afterSortKey: "no-such-key" })).toEqual({ kind: "unknown_cursor" });
-      expect(attempts.eligible({ ...q, evidenceEpoch: "1" }) as unknown).toMatchObject({ items: expect.arrayContaining([expect.objectContaining({ streamItemId: "i2" })]) });
+      const otherEpoch = attempts.eligible({ ...q, evidenceEpoch: "1" });
+      expect("kind" in otherEpoch ? [] : otherEpoch.items.map((i) => i.streamItemId)).toContain("i2");
     });
   });
 

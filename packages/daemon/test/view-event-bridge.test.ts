@@ -23,7 +23,7 @@ import { ProjectClassifier } from "../src/domain/project-classifier.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
-import { leasesOn, attemptsOn, classificationsOn } from "./helpers/classification-stores.js";
+import { leasesOn, classificationsOn } from "./helpers/classification-stores.js";
 
 /**
  * View event bridge tests (PL-004 Phase B R1; closes guard BLOCKER 2).
