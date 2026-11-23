@@ -112,12 +112,22 @@ export function unarchiveRigRecord(
   return { kind: "unarchived", changed: restored.changed };
 }
 
+/** The seats whose simulators go with the rig: read while the rig is still there, BEFORE anything is deleted. */
+export function seatsRemovedWith(simulators: SeatSimulators | undefined, rigId: string): RemovedSeat[] {
+  return simulators?.seatsForRemoval(rigId) ?? [];
+}
+
 /**
  * Delete a rig record that the caller knows exists. The seats are read first (their simulators go after the record does), the event and the
  * delete are one transaction, the subscribers are told, and the removed seats' simulators are erased last (not awaited: it never throws).
+ * A caller that must fix the set EARLIER than this call (the DELETE route reads it before it waits for the seat lifecycle guard, so a seat added
+ * during the wait is not erased) passes what it read; the other two sites read at the call, as they always did.
  */
-export function deleteRigRecord(ports: { transitions: RigRecordTransitions; broadcast: LifecycleBroadcast; simulators?: SeatSimulators }, rigId: string): void {
-  const removedSeats = ports.simulators?.seatsForRemoval(rigId) ?? [];
+export function deleteRigRecord(
+  ports: { transitions: RigRecordTransitions; broadcast: LifecycleBroadcast; simulators?: SeatSimulators },
+  rigId: string,
+  removedSeats: RemovedSeat[] = seatsRemovedWith(ports.simulators, rigId),
+): void {
   ports.broadcast.notify(ports.transitions.delete(rigId));
   void ports.simulators?.eraseForRemovedSeats(removedSeats, "rig_deleted");
 }

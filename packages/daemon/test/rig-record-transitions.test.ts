@@ -105,6 +105,31 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       expect({ status: res.status, body: await res.json() as unknown }).toEqual({ status: 409, body: { ok: false, code: "seat_busy", error: "a message is in flight" } });
       expect(setup.rigRepo.getRig(rig.id)).not.toBeNull();
     });
+    // verify-qa F1 (2026-11-23): the base reads the seats BEFORE the guard wait; reading them inside the guard erased a seat added during the wait.
+    it("fixes the set of seats to erase BEFORE it waits for the guard: a seat added during the wait keeps its simulator", async () => {
+      const rig = seededRig("racing");
+      watch(rig.id);
+      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      setup.tmuxAdapter.deliveryGuard = guard;
+      vi.spyOn(guard, "lifecycle").mockImplementation((_ids, fn) => {
+        order.push("guard-entered");
+        setup.rigRepo.addNode(rig.id, "dev.added-during-the-wait", { runtime: "codex" });
+        return fn();
+      });
+      expect((await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" })).status).toBe(204);
+      expect(order.filter((step) => !step.startsWith("notify:"))).toEqual(["seats-read:rig-present", "guard-entered", "erase:rig_deleted:2"]);
+    });
+    // verify-qa F2: a failed seat read is outside the route's try at the base, so it is the app's own 500, not the route's JSON.
+    it.each([["with a seat delivery guard", true], ["without one", false]])("a failed read of the seats is the app's own plain 500, not 'delete failed' (%s)", async (_label, withGuard) => {
+      const rig = seededRig("unreadable");
+      if (withGuard) setup.tmuxAdapter.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      vi.spyOn(sim, "seatsForRemoval").mockImplementation(() => { throw new Error("seat read failed"); });
+      const erase = vi.spyOn(sim, "eraseForRemovedSeats");
+      const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
+      expect({ status: res.status, type: res.headers.get("content-type"), body: await res.text() }).toEqual({ status: 500, type: "text/plain; charset=UTF-8", body: "Internal Server Error" });
+      expect(setup.rigRepo.getRig(rig.id)).not.toBeNull();
+      expect(erase).not.toHaveBeenCalled();
+    });
     it("any other failure is 500 'delete failed'", async () => {
       const rig = seededRig("broken");
       db.exec("DROP TABLE events");

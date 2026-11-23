@@ -25,7 +25,7 @@ import {
 import { projectionLane } from "../domain/projection-lane.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { Reconciler } from "../domain/reconciler.js";
-import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitions, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
+import { archiveRigRecord, broadcastOver, deleteRigRecord, rigRecordTransitions, seatsRemovedWith, unarchiveRigRecord, type ArchivedRigReconciler, type RigDirectory, type RigStates } from "../domain/rig-record-lifecycle.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
@@ -547,9 +547,13 @@ rigsRoutes.delete("/:id", async (c) => {
   if (!rig) {
     return c.body(null, 204);
   }
+  // OF-208: the seats are read before the delete, and BEFORE the guard wait (a seat added while waiting is not this delete's to erase); a failed
+  // read is not inside the try, so it answers the app's own 500 as it always did.
+  const ports = recordPorts(c);
+  const removedSeats = seatsRemovedWith(ports.simulators, rigId);
   try {
     const remove = () => {
-      deleteRigRecord(recordPorts(c), rigId);
+      deleteRigRecord(ports, rigId, removedSeats);
       return Promise.resolve(c.body(null, 204));
     };
     const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
