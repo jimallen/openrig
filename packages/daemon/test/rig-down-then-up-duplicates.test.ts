@@ -17,7 +17,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -120,7 +120,7 @@ describe("rig up --existing after rig down, for a seat with more than one live r
 
     const eventBus = new EventBus(h.db);
     const lifecycle = new RigLifecycleService({
-      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new DiscoveryRepository(h.db),
+      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
     } as never);
     const unclaimed = await lifecycle.unclaimSession(adopted.id);

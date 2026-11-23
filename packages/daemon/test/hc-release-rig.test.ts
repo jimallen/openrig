@@ -16,7 +16,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane, type TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -62,7 +62,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
   const RIGGED = ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"];
 
   const lifecycle = (host: TmuxAdapter) => new RigLifecycleService({
-    db, rigRepo, sessionRegistry: registry, discoveryRepo: new DiscoveryRepository(db), eventBus,
+    db, rigRepo, sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
     queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: host,
   });
 

@@ -25,7 +25,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
@@ -109,7 +109,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
     const bus = new EventBus(h.db);
     const lifecycle = new RigLifecycleService({
-      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new DiscoveryRepository(h.db), eventBus: bus,
+      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
       queueRepo: new QueueRepository(h.db, bus, { validateRig: () => true }), tmuxAdapter: h.tmux,
     });
     const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);

@@ -5,7 +5,8 @@ import * as os from "node:os";
 import * as path from "node:path";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
+import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { SuccessorSessionLauncher } from "../src/domain/successor-session-launcher.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -38,7 +39,7 @@ describe("SuccessorSessionLauncher", () => {
   beforeEach(() => {
     seatHomes = fs.mkdtempSync(path.join(os.tmpdir(), "ssl-openrig-home-"));
     db = createFullTestDb();
-    discoveryRepo = new DiscoveryRepository(db);
+    discoveryRepo = new SqliteDiscoveryRepository(db);
     createSession = vi.fn(async () => ({ ok: true }));
     listPanes = vi.fn(async () => [{ id: "%7", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     killSession = vi.fn(async () => ({ ok: true }));

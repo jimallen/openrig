@@ -9,7 +9,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
@@ -51,7 +51,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({
-      db, rigRepo, sessionRegistry, discoveryRepo: new DiscoveryRepository(db), eventBus, queueRepo,
+      db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       // hasSession answers only the --fallback destination check; the fallback seat is the one "live" session.
       tmuxAdapter: { killSession, probeSession: probeSessionFromHasSession, hasSession: vi.fn(async (name: string) => name === FALLBACK) } as unknown as TmuxAdapter,
     });
@@ -131,7 +131,7 @@ describe("#141 shrink target members sharing a session name", () => {
     queueRepo = new QueueRepository(db, eventBus, { validateRig: () => true });
     killSession = vi.fn(async () => ({ ok: true as const }));
     lifecycle = new RigLifecycleService({
-      db, rigRepo, sessionRegistry, discoveryRepo: new DiscoveryRepository(db), eventBus, queueRepo,
+      db, rigRepo, sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
       tmuxAdapter: { killSession, probeSession: probeSessionFromHasSession, hasSession: vi.fn(async (name: string) => name === FALLBACK) } as unknown as TmuxAdapter,
     });
     const rig = rigRepo.createRig("shared-rig");

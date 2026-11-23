@@ -10,7 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
@@ -1079,7 +1079,7 @@ description: Custom rig policy
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    const discoveryRepo = new DiscoveryRepository(db);
+    const discoveryRepo = new SqliteDiscoveryRepository(db);
 
     const rig = rigRepo.createRig("handover-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");

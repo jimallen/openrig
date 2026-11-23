@@ -9,7 +9,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
@@ -34,7 +34,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
       const hc = new HcAdapter(scratch.client());
       hc.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const lifecycle = new RigLifecycleService({ db, rigRepo, sessionRegistry, eventBus,
-        discoveryRepo: new DiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
+        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus), tmuxAdapter: hc });
       const seats = new Map<string, { node: { id: string }; session: { id: string }; name: string }>();
       for (const member of ["a", "b", "c", "sibling"]) {
         const name = `${member}@shrink-fixture`;

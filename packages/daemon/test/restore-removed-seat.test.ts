@@ -13,7 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
@@ -30,7 +30,7 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
     const snapshotId = await h.down(seat.rigId);
     const eventBus = new EventBus(h.db);
     const lifecycle = new RigLifecycleService({
-      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new DiscoveryRepository(h.db), eventBus,
+      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus,
       queueRepo: new QueueRepository(h.db, eventBus, { validateRig: () => true }),
       tmuxAdapter: { killSession: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true) } as never,
     });

@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
+import type { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
@@ -62,7 +63,7 @@ describe("SeatHandoverService", () => {
     db = createFullTestDb();
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
-    discoveryRepo = new DiscoveryRepository(db);
+    discoveryRepo = new SqliteDiscoveryRepository(db);
     eventBus = new EventBus(db);
     hasSession = vi.fn(async () => true);
     createSession = vi.fn(async () => ({ ok: true }));

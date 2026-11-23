@@ -35,6 +35,11 @@ const MESSAGE: Record<(typeof GUARDED)[number], string> = {
   podInstantiator: "createApp: podInstantiator must share the same db handle",
 };
 
+// workspaces-pocg.9 U5: a service behind a port no longer exposes its handle; it answers sharesConnectionWith (the transitional seam U12d deletes).
+function sharesHandle(service: { db: unknown } | { sharesConnectionWith(handle: unknown): boolean }, handle: unknown): boolean {
+  return "sharesConnectionWith" in service ? service.sharesConnectionWith(handle) : service.db === handle;
+}
+
 describe("OF-168: every createApp same-handle guard is pinned by its own row", () => {
   it("control: the app built from services on one handle is created", () => {
     const { app: _app, ...services } = createTestApp(createFullTestDb());
@@ -44,7 +49,8 @@ describe("OF-168: every createApp same-handle guard is pinned by its own row", (
   it.each(GUARDED)("throws, naming %s, when only that service sits on another handle", (key) => {
     const { app: _app, ...services } = createTestApp(createFullTestDb());
     const foreign = createTestApp(createFullTestDb());
-    expect(foreign[key].db, "precondition: the foreign service really is on another handle").not.toBe(services.rigRepo.db);
+    expect(sharesHandle(foreign[key], services.rigRepo.db), "precondition: the foreign service really is on another handle").toBe(false);
+    expect(sharesHandle(services[key], services.rigRepo.db), "control: the service built with the rest shares the handle").toBe(true);
     expect(() => createApp(Object.assign({}, services, { [key]: foreign[key] }))).toThrow(MESSAGE[key]);
   });
 });

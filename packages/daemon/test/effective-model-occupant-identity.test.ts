@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { parseSqliteUtcMs } from "../src/domain/sqlite-time.js";
 import { resolveIdentityVerifiedClaudeRecord, type ProcessRow } from "../src/domain/model-divergence/current-generation-record.js";
@@ -32,7 +32,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     db = createFullTestDb();
     const rigs = new RigRepository(db);
     const sessions = new SessionRegistry(db);
-    const discovery = new DiscoveryRepository(db);
+    const discovery = new SqliteDiscoveryRepository(db);
     const identities = new SeatIdentityStore(db);
     const rig = rigs.createRig("v-openrig-build");
     const node = rigs.addNode(rig.id, mintLogicalId("orch.advisor"), { runtime: "claude-code", cwd: "/project" });

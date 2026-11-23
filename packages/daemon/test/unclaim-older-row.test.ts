@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -23,13 +23,13 @@ describe("rig unclaim of an adopted row that is not its seat's latest (OF-144)",
   function lifecycle(): RigLifecycleService {
     const eventBus = new EventBus(h.db);
     return new RigLifecycleService({
-      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new DiscoveryRepository(h.db),
+      db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
       eventBus, queueRepo: new QueueRepository(h.db, eventBus), tmuxAdapter: h.tmux,
     });
   }
   /** A discovery record for one tmux session, claimed by the node (as `rig claim` leaves it). */
   function claimedRecord(tmuxSession: string, nodeId: string): string {
-    const repo = new DiscoveryRepository(h.db);
+    const repo = new SqliteDiscoveryRepository(h.db);
     const record = repo.upsertDiscoveredSession({ tmuxSession, tmuxPane: "%9", tmuxWindow: "0", runtimeHint: "claude-code", confidence: "high", cwd: "/project" });
     repo.markClaimed(record.id, nodeId);
     return record.id;

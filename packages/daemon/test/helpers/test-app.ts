@@ -97,7 +97,7 @@ import { ExternalInstallPlanner } from "../../src/domain/external-install-planne
 import { ExternalInstallExecutor } from "../../src/domain/external-install-executor.js";
 import { PackageInstallService } from "../../src/domain/package-install-service.js";
 import { BootstrapOrchestrator } from "../../src/domain/bootstrap-orchestrator.js";
-import { DiscoveryRepository } from "../../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../../src/adapters/sqlite-discovery-repository.js";
 import { PsProjectionService } from "../../src/domain/ps-projection.js";
 import { UpCommandRouter } from "../../src/domain/up-command-router.js";
 import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
@@ -400,7 +400,7 @@ export function createTestApp(
     podBundleSourceResolver: new PodBundleSourceResolver(),
   });
 
-  const discoveryRepo = new DiscoveryRepository(db);
+  const discoveryRepo = new SqliteDiscoveryRepository(db);
   const sessionReconciler = new SessionReconciler({ db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, transcriptStore });
   const rigExpansionService = new RigExpansionService({ db, rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry });
   const rigLifecycleService = new RigLifecycleService({ db, rigRepo, sessionRegistry, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, simulatorLifecycle: opts?.simulatorLifecycle });

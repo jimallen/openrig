@@ -20,7 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { Hono } from "hono";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
@@ -136,7 +136,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     now = T0; hop = new StubHop(); returned = [];
     const eventBus = new EventBus(db);
     lifecycle = new RigLifecycleService({
-      db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new DiscoveryRepository(db), eventBus,
+      db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
       queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }),
     });
   });
@@ -335,7 +335,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
       store.accept({ id: messageId("b1"), seat: POD_SEATS[1]!, sender: "exec-cos@eztrack", body: "b1" });
       const stuck = new KillRefusingHost();
       const eventBus = new EventBus(db);
-      const partial = new RigLifecycleService({ db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new DiscoveryRepository(db), eventBus,
+      const partial = new RigLifecycleService({ db, rigRepo: rigs, sessionRegistry: registry, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
         queueRepo: new QueueRepository(db, eventBus, { validateRig: () => true }), tmuxAdapter: stuck });
       const result = await partial.shrinkPod(mintRigId(liveRigId), pod.id);
       expect(result).toMatchObject({ ok: true, status: "partial", removedLogicalIds: ["dev.a"], pendingMessageIds: ["a1"], heldMessageIds: [] });

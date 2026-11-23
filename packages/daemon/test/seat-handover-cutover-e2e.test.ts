@@ -6,7 +6,7 @@ import { hcTerminalName } from "../src/adapters/hc-host.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import { migrate } from "../src/db/migrate.js";
@@ -64,7 +64,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
 
         const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
         const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-        const discoveryRepo = new DiscoveryRepository(db), eventBus = new EventBus(db);
+        const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
         const rig = rigRepo.createRig(`${graceful ? "graceful" : "forced"}-rig`);
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
         const session = sessionRegistry.registerSession(node.id, SEAT);

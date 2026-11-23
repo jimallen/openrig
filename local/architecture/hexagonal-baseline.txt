@@ -78,7 +78,6 @@ src/domain/cwd-resolution.ts node:fs value upstream
 src/domain/cwd-resolution.ts node:os value upstream
 src/domain/daemon-version.ts node:fs value upstream
 src/domain/damaged-tag-rows.ts better-sqlite3 type fork
-src/domain/discovery-repository.ts better-sqlite3 type upstream
 src/domain/event-bus.ts better-sqlite3 type upstream
 src/domain/execution-view.ts better-sqlite3 type upstream
 src/domain/execution-view.ts node:child_process value upstream

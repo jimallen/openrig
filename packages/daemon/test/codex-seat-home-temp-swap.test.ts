@@ -33,7 +33,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { SuccessorSessionLauncher } from "../src/domain/successor-session-launcher.js";
-import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -86,7 +86,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
   it("SuccessorSessionLauncher: seat_credential_refused before the retiree is touched, no replacement started", async () => {
     const db = createFullTestDb();
     const tmux = new CountingTmux();
-    const launcher = new SuccessorSessionLauncher(tmux, new DiscoveryRepository(db), {
+    const launcher = new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), {
       credentialFiles: TMP_CREDENTIAL_FILES,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex },
       seatCwdFault: () => null,

@@ -512,7 +512,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.rigRepo.db !== deps.bootstrapRepo.db) {
     throw new Error("createApp: bootstrapRepo must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.discoveryRepo.db) {
+  if (!deps.discoveryRepo.sharesConnectionWith(deps.rigRepo.db)) {
     throw new Error("createApp: discoveryRepo must share the same db handle");
   }
   if (deps.rigRepo.db !== deps.sessionReconciler.db) {

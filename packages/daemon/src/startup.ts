@@ -112,7 +112,7 @@ import { ExternalInstallExecutor } from "./domain/external-install-executor.js";
 import { PackageInstallService } from "./domain/package-install-service.js";
 import { BootstrapOrchestrator } from "./domain/bootstrap-orchestrator.js";
 import { routeBundleContents } from "./domain/bundle-content-routing.js";
-import { DiscoveryRepository } from "./domain/discovery-repository.js";
+import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
 import { SessionReconciler } from "./domain/session-reconciler.js";
 import { RigLifecycleService } from "./domain/rig-lifecycle-service.js";
 import { buildSimulatorLifecycle } from "./domain/simulator-lifecycle.js";
@@ -1333,7 +1333,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   }
 
   // The discovery record store: seat handover keeps its successor candidate there, and rig release reads it.
-  const discoveryRepo = new DiscoveryRepository(db);
+  const discoveryRepo = new SqliteDiscoveryRepository(db);
   // Context usage store — constructed ahead of the refresher + SessionReconciler so the
   // Claude status-line sidecar reader can be injected into BOTH: FR-3
   // adoption-boundary capture (SessionReconciler) and FR-4 snapshot null-fill (refresher).
