@@ -138,7 +138,7 @@ import type { StreamStore } from "./domain/stream-store.js";
 import { createSlowOpRequestMiddleware, type SlowOperationInstrumentation } from "./domain/slow-op-recorder.js";
 import type { QueueRepository } from "./domain/queue-repository.js";
 import type { InboxHandler } from "./domain/inbox-handler.js";
-import type { OutboxCustody } from "./domain/outbox-handler.js";
+import { OutboxHandler, type OutboxCustody } from "./domain/outbox-handler.js";
 import { MessageStore, type SeatMessages } from "./domain/seat-messaging/message-store.js";
 import type { ProjectClassifier } from "./domain/project-classifier.js";
 import type { ClassifierOccupants } from "./domain/classification-ports.js";
@@ -505,11 +505,12 @@ function isUiAssetRequestPath(requestPath: string): boolean {
 export type CreateAppDeps = Omit<AppDeps, "daemonLifecycleStore" | "daemonBootEpoch"> & { daemonBootEpoch?: BootEpoch };
 
 export function createApp(deps: CreateAppDeps): Hono {
-  // verify-sec2 F3: the base's transport routes built their own message store over the outbox's database, so a deps with an outbox and no
-  // seatMessages still answered. Keep that answer: with an outbox on the app's own connection, the app's lane is a store over it. A split-db
-  // outbox gets none (the routes then fail closed, 503), as a custody on another connection must not be read through this one.
+  // verify-sec2 F3, F4: the base's transport routes built their own message store over THE OUTBOX'S database, so a deps with an outbox and no
+  // seatMessages still answered, on whichever connection that outbox had (createApp accepts a split composition, so it is reachable). Keep
+  // that answer exactly: with no lane given, the lane is a store over the outbox's own connection. No outbox, no lane: the routes fail closed
+  // (503) as they did. The composition root may read the handler's handle; a route never does (outbox-ports.test census).
   const seatMessages: SeatMessages | undefined = deps.seatMessages
-    ?? (deps.outboxHandler?.sharesConnectionWith(deps.rigRepo.db) ? new MessageStore(deps.rigRepo.db) : undefined);
+    ?? (deps.outboxHandler instanceof OutboxHandler ? new MessageStore(deps.outboxHandler.db) : undefined);
   // Hard runtime invariant: all domain services must share the same db handle.
   if (deps.rigRepo.db !== deps.eventBus.db) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");

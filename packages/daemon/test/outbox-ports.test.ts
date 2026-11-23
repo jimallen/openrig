@@ -172,26 +172,48 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   });
 });
 
-describe("cancel-redeliveries with an outbox and no seatMessages dep answers as the base did (verify-sec2 F3)", () => {
+describe("both transport routes, with an outbox and no seatMessages dep, answer as the original base did, on the outbox's own connection (verify-sec2 F3, F4)", () => {
+  // Original base 102eb7946, measured by verify-sec2 on both routes: no outbox 503; an outbox on the app's connection 200; an outbox on ANOTHER
+  // connection 200 (the routes built a MessageStore over the outbox's own database). createApp accepts the split composition, so it is reachable.
   let db: Database.Database;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); });   // the full migration list: the shared full-test db has no outbox table
-  afterEach(() => { if (db.open) db.close(); });
+  let other: Database.Database;
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); other = createDb(); migrate(other, ALL_MIGRATIONS); });
+  afterEach(() => { if (db.open) db.close(); if (other.open) other.close(); });
 
-  it("an outbox on the app's connection and no lane dep: 200 with nothing cancelled (the base built its own store over the outbox's db)", async () => {
-    const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(db) });
-    const res = await app.request("/api/transport/cancel-redeliveries/worker@r", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "test" }) });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, seat: "worker@r", cancelled: [] });
+  const post = (app: ReturnType<typeof createApp>, path: string) =>
+    app.request(`/api/transport/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "test" }) });
+  const seed = (outbox: OutboxHandler, id: string) => outbox.record({
+    outboxId: id, senderSession: "lead@r", destinationSession: "worker@r", body: "x", identityProvenance: "transport:v1", messageState: "accepted", lane: null,
+  });
+  const stateIn = (d: Database.Database, id: string) => (d.prepare("SELECT message_state AS s FROM outbox_entries WHERE outbox_id = ?").get(id) as { s: string } | undefined)?.s;
+
+  it("no outbox and no lane dep: both routes answer 503 (unchanged from the base)", async () => {
+    const app = createApp({ ...createTestApp(db) });
+    expect((await post(app, "cancel-redeliveries/worker@r")).status).toBe(503);
+    expect((await post(app, "cancel-message/worker@r/m-f4-0")).status).toBe(503);
   });
 
-  it("an outbox on ANOTHER connection and no lane dep: 503, never a store over the app's own database (control for the guard)", async () => {
-    const other = createDb(); migrate(other, ALL_MIGRATIONS);
-    try {
-      const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(other) });
-      const res = await app.request("/api/transport/cancel-redeliveries/worker@r", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "test" }) });
-      expect(res.status).toBe(503);
-    } finally { other.close(); }
-  });
+  for (const [label, outboxDb] of [["the app's own connection", () => db], ["ANOTHER connection (a split composition)", () => other]] as const) {
+    it(`an outbox on ${label}: cancel-redeliveries answers 200 with nothing cancelled, as the base did`, async () => {
+      const app = createApp({ ...createTestApp(db), outboxHandler: new OutboxHandler(outboxDb()) });
+      const res = await post(app, "cancel-redeliveries/worker@r");
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, seat: "worker@r", cancelled: [] });
+    });
+
+    it(`an outbox on ${label}: cancel-message cancels the message in THE OUTBOX'S database (the lane is over the outbox's own connection), as the base did`, async () => {
+      const target = outboxDb();
+      const outbox = new OutboxHandler(target);
+      seed(outbox, "m-f4-1");
+      const app = createApp({ ...createTestApp(db), outboxHandler: outbox });
+      expect(stateIn(target, "m-f4-1"), "positive control: the row is open before the call").toBe("accepted");
+      const res = await post(app, "cancel-message/worker@r/m-f4-1");
+      expect(res.status, await res.clone().text()).toBe(200);
+      expect(await res.json()).toEqual({ ok: true, id: "m-f4-1" });
+      expect(stateIn(target, "m-f4-1"), "the row in the outbox's own database was closed").not.toBe("accepted");
+      if (target !== db) expect(stateIn(db, "m-f4-1"), "the app's own database never held the row").toBeUndefined();
+    });
+  }
 });
 
 describe("no route borrows the outbox handler's database to build the lane (the handle leak U11a-1 closes)", () => {
