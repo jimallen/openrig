@@ -36,6 +36,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -81,7 +82,7 @@ describe("GET /api/review/*", () => {
       queueItemSummarySchema,
     ]);
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const gatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -296,7 +297,7 @@ describe("GET /api/review/*", () => {
     });
 
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: repo, now: () => NOW });
+    const gatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: repo, now: () => NOW });
     const gitApp = new Hono();
     gitApp.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -342,7 +343,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
       queueItemSummarySchema,
     ]);
     const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const gatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     app = new Hono();
     app.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -479,7 +480,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
       now: () => new Date("2030-01-01T00:00:00.000Z"),
       freshnessMs: 10 * 365 * 24 * 60 * 60 * 1000,
     });
-    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, activityStore, now: () => NOW });
+    const gatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, activityStore, now: () => NOW });
     const activityApp = new Hono();
     activityApp.use("*", async (c, next) => {
       c.set("reviewGatherer" as never, gatherer);
@@ -587,7 +588,7 @@ describe("qitem-ccf87c0d — composeMission MEMBERSHIP-scan load contract", () =
     }
     const indexer = new SliceIndexer({ slicesRoot: ws.root, dogfoodEvidenceRoot: null, db });
     const scans = instrumentMembershipScans(db);
-    const gatherer = new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const gatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const composed = gatherer.composeMission("load-mission");
     expect(composed).toBeTruthy();
     expect(composed!.ledger).toHaveLength(40); // semantic: every slice composed

@@ -22,7 +22,7 @@ const expectedSites = new Map<string, string[]>([
   ["adapters/node-preflight-exec.ts", ["runSyncSite(site"]],
   ["domain/resume-metadata-refresher.ts", ["resume_metadata.list_processes"]],
   ["domain/codex-thread-id.ts", ["codex_thread_id.resolve_home"]],
-  ["domain/review/gather.ts", ["review.gather.git"]],
+  ["adapters/node-workspace-repository.ts", ["review.gather.git"]],
   // The `command -v` probe moved from tmux-option-defaults into the CliProbe adapter.
   ["adapters/node-cli-probe.ts", ["tmux_options.command_v"]],
 ]);

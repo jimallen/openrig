@@ -47,6 +47,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const NOT_JSON = "{not json";
 
@@ -504,7 +505,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
     const NOW = "2026-07-11T12:00:00.000Z";
     const band = () => {
       const indexer = new SliceIndexer({ slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-      return new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
+      return new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
     };
 
     it.each([

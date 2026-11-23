@@ -31,8 +31,7 @@ import { QueueWakeRepository } from "./queue-wake-repository.js";
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { installedWorkspaceRepository, type WorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml } from "yaml";
 import type Database from "better-sqlite3";
 import { shellQuote } from "./shell-quote.js";
@@ -74,8 +73,8 @@ export interface ExecutionViewDeps {
   };
   now?: () => Date;
   buildInfo?: BuildInfo;
-  /** Injectable for tests; synchronous fakes are also accepted. */
-  exec?: (cmd: string, args: string[]) => string | Promise<string>;
+  /** How the repository is asked its commits and ancestry (injectable for tests); default: the installed workspace repository. */
+  repository?: WorkspaceRepository;
   /** Injectable rigs root for review-artifact scanning (tests). */
   rigsRoot?: () => string;
 }
@@ -94,13 +93,6 @@ interface QueueRowLite {
   ts_created: string;
   ts_updated: string;
   post_claim_motion?: number;
-}
-
-const execFileAsync = promisify(execFile);
-
-async function defaultExec(cmd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFileAsync(cmd, args, { encoding: "utf8", timeout: 5000 });
-  return stdout.trim();
 }
 
 function parseTags(raw: string | null): string[] {
@@ -153,18 +145,14 @@ function extractShaToken(raw: string | null): string | null {
  *  context. Ambiguous or non-resolving tokens return null — raw prefix string
  *  equality is never accepted as commit identity. */
 async function resolveCommit(
-  exec: NonNullable<ExecutionViewDeps["exec"]>,
+  repository: WorkspaceRepository,
   repoCtx: string,
   token: string,
   cache: Map<string, string | null>,
 ): Promise<string | null> {
   if (cache.has(token)) return cache.get(token) ?? null;
-  let full: string | null = null;
-  try {
-    full = (await exec("git", ["-C", repoCtx, "rev-parse", "--verify", `${token}^{commit}`])).toLowerCase();
-  } catch {
-    full = null; // ambiguous, unknown, or malformed at the object store — floors honestly
-  }
+  // ambiguous, unknown, or malformed at the object store — floors honestly (null)
+  const full = await repository.resolveCommit(repoCtx, token);
   cache.set(token, full);
   return full;
 }
@@ -667,24 +655,17 @@ type Rung =
   | { value: boolean; basis: string }
   | { value: Indeterminate | "NOT_APPLICABLE"; basis: string };
 
-async function gitAncestor(exec: ExecutionViewDeps["exec"], repoCtx: string, sha: string, ref: string, declaredRef?: string): Promise<Rung> {
-  const run = exec ?? defaultExec;
-  try {
-    await run("git", ["-C", repoCtx, "merge-base", "--is-ancestor", sha, ref]);
-    return { value: true, basis: `git -C ${repoCtx} merge-base --is-ancestor ${sha} ${ref} (exit 0)` };
-  } catch (err) {
-    const { code, status } = err as { code?: string | number; status?: number };
-    if (code === 1 || status === 1) {
-      return { value: false, basis: `git -C ${repoCtx} merge-base --is-ancestor ${sha} ${ref} (exit 1)` };
-    }
-    const refContext = declaredRef ? ` (${declaredRef})` : "";
-    return { value: INDETERMINATE, basis: `merge-base failed in ${repoCtx}${refContext}: ${(err as Error).message?.slice(0, 120)}` };
-  }
+async function gitAncestor(repository: WorkspaceRepository, repoCtx: string, sha: string, ref: string, declaredRef?: string): Promise<Rung> {
+  const answer = await repository.ancestry(repoCtx, sha, ref);
+  if (answer.kind === "ancestor") return { value: true, basis: `git -C ${repoCtx} merge-base --is-ancestor ${sha} ${ref} (exit 0)` };
+  if (answer.kind === "not_ancestor") return { value: false, basis: `git -C ${repoCtx} merge-base --is-ancestor ${sha} ${ref} (exit 1)` };
+  const refContext = declaredRef ? ` (${declaredRef})` : "";
+  return { value: INDETERMINATE, basis: `merge-base failed in ${repoCtx}${refContext}: ${answer.message.slice(0, 120)}` };
 }
 
 export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string; rig?: string; project?: string }): Promise<Record<string, unknown>> {
   const now = deps.now ?? (() => new Date());
-  const exec = deps.exec ?? defaultExec;
+  const repository = deps.repository ?? installedWorkspaceRepository();
   const buildInfo = deps.buildInfo ?? BUILD_INFO;
   const derivedAt = now().toISOString();
   const asof = () => now().toISOString();
@@ -775,13 +756,10 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   for (const r of rows) {
     const m = r.body?.match(WORKTREE_LINE);
     if (!m?.[1]) continue;
-    try {
-      await exec("git", ["-C", m[1], "rev-parse", "--git-dir"]);
+    if (await repository.isRepository(m[1])) {
       repoCtx = m[1];
       break;
-    } catch {
-      /* unreachable candidate — keep scanning */
-    }
+    } // else an unreachable candidate: keep scanning
   }
   for (const r of rows.filter((r) => r.state === "in-progress")) {
     const slice = sliceOfRow(r);
@@ -796,8 +774,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       worktreePath = wtMatch[1];
       joinBasis = "EC-3 worktree_path field on the row body";
       try {
-        branch = await exec("git", ["-C", worktreePath, "rev-parse", "--abbrev-ref", "HEAD"]);
-        headSha = await exec("git", ["-C", worktreePath, "rev-parse", "HEAD"]);
+        const where = await repository.branchAndHead(worktreePath);
+        branch = where.branch;
+        headSha = where.head;
         if (!repoCtx) repoCtx = worktreePath;
       } catch {
         branch = INDETERMINATE;
@@ -918,7 +897,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     // commit id through the repo context; raw prefix string equality is never
     // commit identity.
     const builtToken = extractShaToken(candidateSha);
-    const builtResolved = builtToken && repoCtx ? await resolveCommit(exec, repoCtx, builtToken, commitCache) : null;
+    const builtResolved = builtToken && repoCtx ? await resolveCommit(repository, repoCtx, builtToken, commitCache) : null;
     const built = candidateSha
       ? {
           candidate_sha: builtToken ?? candidateSha,
@@ -954,7 +933,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
           excluded.push({ path: a.path, reason: "malformed candidate_sha (no sha token)" });
           continue;
         }
-        const resolved = await resolveCommit(exec, repoCtx!, token, commitCache);
+        const resolved = await resolveCommit(repository, repoCtx!, token, commitCache);
         if (!resolved) {
           excluded.push({ path: a.path, reason: `token ${token} did not resolve to a commit` });
           continue;
@@ -979,13 +958,13 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         ? { value: INDETERMINATE, basis: "no candidate sha to test" }
         : !repoCtx
           ? { value: INDETERMINATE, basis: "no reachable repo context (no EC-3 worktree on the board)" }
-          : await gitAncestor(exec, repoCtx, builtResolved ?? candidateSha, targetRef, declaredRef);
+          : await gitAncestor(repository, repoCtx, builtResolved ?? candidateSha, targetRef, declaredRef);
     const adopted: Rung = opts?.project
       ? { value: "NOT_APPLICABLE", basis: "selected project has no binding to the OpenRig daemon source; daemon adoption is not project progress" }
       : !candidateSha || !repoCtx
         ? { value: INDETERMINATE, basis: folded.basis }
         : buildInfo.commit
-          ? await gitAncestor(exec, repoCtx, builtResolved ?? candidateSha, buildInfo.commit)
+          ? await gitAncestor(repository, repoCtx, builtResolved ?? candidateSha, buildInfo.commit)
           : { value: INDETERMINATE, basis: "daemon build stamp absent (dev run) — adopted rung underivable" };
     return { slice_id: facts.id, dir: facts.dir, locked, built, reviewed, folded, adopted };
   };

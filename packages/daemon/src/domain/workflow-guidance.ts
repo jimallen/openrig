@@ -1,6 +1,6 @@
 import { shellQuote as quote } from "./shell-quote.js";
 import { createHash } from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { installedWorkspaceRepository } from "./workspace-repository.js";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse } from "yaml";
@@ -120,7 +120,9 @@ export function readWorkflowGuidance(input: GuidanceInput) {
       const {ref, headerPath} = parseAddress(string(catalog.address, catalogSource + "#sdlc.catalog.address"));
       if (catalog.root !== undefined && catalog.root !== "repository") throw Error("Unknown SDLC catalog root: " + String(catalog.root));
       if (catalog.root === "repository") {
-        const repository = execFileSync("git", ["-C", dirname(catalogSource), "rev-parse", "--show-toplevel"], {encoding:"utf8", stdio:["ignore","pipe","pipe"], timeout:2000}).trim();
+        const top = installedWorkspaceRepository().topLevel(dirname(catalogSource), 2000);
+        if (top.kind !== "root") throw Error(top.kind === "not_a_repository" ? "not a git repository: " + dirname(catalogSource) : top.message);
+        const repository = top.path;
         catalogPath = resolve(repository, ref);
       } else if (ref.startsWith("$OPENRIG_HOME/")) {
         if (!process.env.OPENRIG_HOME) throw Error("OPENRIG_HOME is unavailable for " + ref);

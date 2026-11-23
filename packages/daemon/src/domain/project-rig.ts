@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import fs from "node:fs";
-import { execFileSync } from "node:child_process";
+import { installedWorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 
@@ -125,16 +125,16 @@ export function escapeGitignore(path: string): string {
 export function prepareProjectRigWorkspaces(projectRoot: string, workspaceDirs: string[]): void {
   for (const dir of workspaceDirs) fs.mkdirSync(dir, { recursive: true });
 
-  let top: string;
+  const repository = installedWorkspaceRepository();
+  const located = repository.topLevel(projectRoot);
+  if (located.kind !== "root" || !located.path) return; // not a git work tree
+  const top = located.path;
   let excludePath: string;
   try {
-    top = execFileSync("git", ["-C", projectRoot, "rev-parse", "--show-toplevel"], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-    excludePath = execFileSync("git", ["-C", projectRoot, "rev-parse", "--git-path", "info/exclude"], { encoding: "utf-8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    excludePath = repository.metadataPaths(projectRoot).excludePath;
   } catch {
-    return; // not a git work tree
+    return; // git could not say where the exclude file is
   }
-  if (!top) return;
-  if (!nodePath.isAbsolute(excludePath)) excludePath = nodePath.resolve(projectRoot, excludePath);
   const relRoot = nodePath.relative(fs.realpathSync(top), fs.realpathSync(projectRoot));
   const anchored = relRoot ? `/${escapeGitignore(relRoot.split(nodePath.sep).join("/"))}` : "";
   const entry = `${anchored}/${PROJECT_RIG_WORKSPACES}/`;

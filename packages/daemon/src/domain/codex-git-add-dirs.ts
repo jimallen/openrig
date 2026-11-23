@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
 import fs from "node:fs";
+import { installedWorkspaceRepository } from "./workspace-repository.js";
 import nodePath from "node:path";
 
 /** The git metadata directories a Codex workspace-write seat may write, for its fresh-launch `--add-dir`s. */
@@ -28,21 +28,9 @@ export const resolveCodexGitAddDirs: CodexGitAddDirResolver = async (cwd) => {
     return (error as NodeJS.ErrnoException).code === "ENOENT" ? [dotGit] : [];
   }
   if (stat.isDirectory()) return [dotGit];
-  const stdout = await new Promise<string | null>((resolve) => {
-    execFile(
-      "git",
-      ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
-      { timeout: GIT_TIMEOUT_MS, encoding: "utf8" },
-      (error, out) => resolve(error ? null : out),
-    );
-  });
-  if (stdout === null) return [];
-  const dirs = [...new Set(stdout.split("\n").filter(Boolean))];
-  return dirs.filter((dir) => {
-    try {
-      return fs.statSync(dir).isDirectory();
-    } catch {
-      return false;
-    }
-  });
+  try {
+    return (await installedWorkspaceRepository().gitDirectories(cwd, GIT_TIMEOUT_MS)) ?? [];
+  } catch {
+    return [];
+  }
 };

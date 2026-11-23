@@ -29,6 +29,7 @@ import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { makeFixtureWorkspace, writeFixtureSlice } from "./review-fixtures.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
   let db: Database.Database;
@@ -251,7 +252,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       new ScopeApproveService({ missionsRoot: () => ws.root, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(gdb)) })
         .approve({ scopeTier: "slice", scopePath: "release-y/slices/20-plan", approvalScope: "spec", actorSession: "pm-lead@openrig-pm" });
       const indexer = new SliceIndexer({ slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db: gdb });
-      const gatherer = new ReviewGatherer({ db: gdb, actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
+      const gatherer = new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db: gdb, actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
       const composed = gatherer.composeSlice("20-plan");
       expect(composed).not.toBeNull();
       const locked = composed!.plan.lockedArtifacts;

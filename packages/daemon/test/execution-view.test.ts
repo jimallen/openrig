@@ -27,7 +27,9 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { queueTransitionWakesSchema } from "../src/db/migrations/073_queue_transition_wakes.js";
 import { viewsCustomSchema } from "../src/db/migrations/030_views_custom.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { buildExecutionView, type ExecutionViewDeps } from "../src/domain/execution-view.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import type { AncestryAnswer, WorkspaceRepository } from "../src/domain/workspace-repository.js";
+import { buildExecutionView } from "../src/domain/execution-view.js";
 import { ViewProjector, ViewProjectorError } from "../src/domain/view-projector.js";
 import { Hono } from "hono";
 import { viewsRoutes } from "../src/routes/views.js";
@@ -608,20 +610,18 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify([...JSON.parse(row.tags), "project:demo"]), row.qitem_id);
     }
     for (const daemonCommit of [candidateSha, "0000000000000000000000000000000000000000", null]) {
-      const calls: string[][] = [];
+      const refsAsked: string[] = [];
+      const real = createNodeWorkspaceRepository();
       const deps = {
         db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
         buildInfo: { semver: null, commit: daemonCommit, dirty: null, builtAt: null },
-        exec: (cmd: string, args: string[]) => {
-          calls.push(args);
-          return execFileSync(cmd, args, { encoding: "utf8" }).trim();
-        },
+        repository: { ...real, ancestry: (dir: string, sha: string, ref: string) => { refsAsked.push(ref); return real.ancestry(dir, sha, ref); } },
       };
       const doc = await buildExecutionView(deps, { mission: MISSION, project: "demo" });
       for (const slice of doc.q4_ladder as Record<string, unknown>[]) {
         expect(slice.adopted).toMatchObject({ value: "NOT_APPLICABLE", basis: expect.stringContaining("selected project") });
       }
-      expect(calls.filter(args => args.includes("merge-base")).every(args => args.at(-1) === "main")).toBe(true);
+      expect(refsAsked.every(ref => ref === "main")).toBe(true);
       expect((doc.sources as Record<string, unknown>).build_info).toMatchObject({
         commit: daemonCommit ?? "INDETERMINATE", basis: expect.stringContaining("OpenRig daemon"),
       });
@@ -653,22 +653,30 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
   ])("serializes asynchronous Git checks and preserves failure meaning: %j", async (failure, value) => {
     let active = 0;
     let peak = 0;
-    const calls: string[][] = [];
+    let ancestryAsked = 0;
+    // The reads are serialized: each one holds the slot for a tick, and none may overlap another.
+    const tracked = async <T,>(value: T): Promise<T> => {
+      peak = Math.max(peak, ++active);
+      try { await new Promise(resolve => setTimeout(resolve, 0)); return value; } finally { active--; }
+    };
+    const fakeRepository: WorkspaceRepository = {
+      ...createNodeWorkspaceRepository(),
+      resolveCommit: () => tracked<string | null>(candidateSha),
+      isRepository: () => tracked(true),
+      branchAndHead: () => tracked({ branch: candidateSha, head: candidateSha }),
+      ancestry: async (): Promise<AncestryAnswer> => {
+        ancestryAsked++;
+        // git's exit 1 is "not an ancestor"; any other failure is an indeterminate answer.
+        return tracked<AncestryAnswer>(("code" in failure && failure.code === 1) || ("status" in failure && failure.status === 1) ? { kind: "not_ancestor" } : { kind: "failed", message: "fixture Git failure" });
+      },
+    };
     const doc = await buildExecutionView({ db, slicesRoot: () => missionsRoot, rigsRoot: () => rigsRoot,
       buildInfo: { semver: null, commit: candidateSha, dirty: null, builtAt: null },
-      exec: async (_cmd, args) => {
-        calls.push(args);
-        peak = Math.max(peak, ++active);
-        try {
-          await new Promise(resolve => setTimeout(resolve, 0));
-          if (args.includes("merge-base")) throw Object.assign(new Error("fixture Git failure"), failure);
-          return candidateSha;
-        } finally { active--; }
-      },
+      repository: fakeRepository,
     }, { mission: MISSION });
     expect(peak).toBe(1);
     expect(active).toBe(0);
-    expect(calls.some(args => args.includes("merge-base"))).toBe(true);
+    expect(ancestryAsked).toBeGreaterThan(0);
     const first = (doc.q4_ladder as Record<string, unknown>[]).find(s => s.slice_id === "OPR.9.9.31")!;
     expect(first).toMatchObject({ folded: { value }, adopted: { value } });
   });
@@ -930,11 +938,12 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
     expect(String(q2Comp.next_up_basis)).toContain("integration");
 
     // 6. Pin error texts: absent ref keeps legacy error text without ref context, adopted rung stays without ref context, declared ref includes ref context
-    const failingExec: ExecutionViewDeps["exec"] = async (cmd, args) => {
-      if (cmd === "git" && args?.includes("merge-base")) {
-        throw new Error("simulated merge-base failure");
-      }
-      return { stdout: "", stderr: "" };
+    const failingRepository: WorkspaceRepository = {
+      ...createNodeWorkspaceRepository(),
+      resolveCommit: () => Promise.resolve(null),
+      isRepository: () => Promise.resolve(true),
+      branchAndHead: () => Promise.resolve({ branch: "", head: "" }),
+      ancestry: () => Promise.resolve({ kind: "failed", message: "simulated merge-base failure" }),
     };
     (projector as unknown as { setExecutionDeps: (d: unknown) => void }).setExecutionDeps({
       db,
@@ -943,7 +952,7 @@ describe("execution view — S27 (OPR.0.5.6.27)", () => {
       buildInfo: { semver: null, commit: "adopt-commit-sha", dirty: null, builtAt: null },
       now: () => fixedNow,
       seatActivity: { getSeatStateBySession: (s: string) => arbitratedBySession.get(s) ?? null },
-      exec: failingExec,
+      repository: failingRepository,
     });
 
     // 6a. No ref declared -> folded and adopted error texts have NO ref context

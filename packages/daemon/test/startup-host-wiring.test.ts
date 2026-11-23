@@ -51,6 +51,10 @@ const CLI_PROBE_TAKERS: Array<[name: string, calls: number]> = [
   ["TmuxOptionDefaultsApplier", 1],
 ];
 
+const WORKSPACE_REPOSITORY_TAKERS: Array<[name: string, calls: number]> = [
+  ["ReviewGatherer", 1],
+];
+
 const APP_SERVER_TAKERS: Array<[name: string, calls: number]> = [
   ["codexNetworkDefaultReader", 1],
   ["codexUsageReader", 1],
@@ -61,6 +65,17 @@ describe("startup.ts hands the real HostEnvironment to everything that asks the 
     const texts = argumentTexts(name);
     expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
     for (const text of texts) expect(text).toContain("hostEnvironment");
+  });
+
+  // workspaces-pocg.3 step 4b: the workspace repository (domain/workspace-repository.ts) goes to the review gatherer, and startup installs it once for the free-function readers.
+  it.each(WORKSPACE_REPOSITORY_TAKERS)("%s is given workspaceRepository, in each of its %i construction(s)", (name, calls) => {
+    const texts = argumentTexts(name);
+    expect(texts, `${name} is built or called ${calls} time(s) in startup.ts (positive control: the parse found it)`).toHaveLength(calls);
+    for (const text of texts) expect(text).toContain("workspaceRepository");
+  });
+
+  it("startup installs the workspace repository it builds", () => {
+    expect(startup).toContain("installWorkspaceRepository(workspaceRepository);");
   });
 
   // workspaces-pocg.3 step 4: and the Codex app-server conversation (domain/codex-app-server-conversation.ts) to the two readers that hold one.

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { installedWorkspaceRepository } from "./workspace-repository.js";
 
 const within = (root: string, file: string): boolean => {
   const rel = path.relative(root, file);
@@ -26,28 +26,21 @@ export function excludeNewGeneratedFiles(cwd: string, createdFiles: string[]): s
     if (ms <= 0) throw new Error("Git hygiene deadline exceeded; exclusions left unapplied");
     return ms;
   };
-  const git = (dir: string, args: string[], input?: string, allowAbsent = false): string => {
-    try {
-      return execFileSync("git", ["-C", dir, ...args], {
-        encoding: "utf8", timeout: remaining(), killSignal: "SIGKILL", maxBuffer: 2 * 1024 * 1024,
-        input, stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
-      });
-    } catch (error) {
-      if (allowAbsent && (error as { status?: number }).status === 1) return "";
-      throw error;
-    }
-  };
+  const repository = installedWorkspaceRepository();
   const files = createdFiles.filter(file => fs.existsSync(file));
   if (!files.length) return warnings; // In-memory adapters have no disk projection.
   let root: string;
-  try { root = fs.realpathSync(git(cwd, ["rev-parse", "--show-toplevel"]).trim()); }
-  catch (error) {
-    if ((error as { status?: number }).status !== 128) warn(cwd, (error as Error).message);
-    return warnings; // Non-Git workspaces are supported.
+  try {
+    const located = repository.topLevel(cwd, remaining());
+    if (located.kind === "not_a_repository") return warnings; // Non-Git workspaces are supported.
+    if (located.kind === "failed") throw new Error(located.message);
+    root = fs.realpathSync(located.path);
+  } catch (error) {
+    warn(cwd, (error as Error).message);
+    return warnings;
   }
   try {
-    const [exclude, common] = git(root, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude", "--git-common-dir"]).trimEnd().split("\n");
-    if (!exclude || !common) throw new Error("Git did not return exclusion and common metadata paths");
+    const { excludePath: exclude, commonDir: common } = repository.metadataPaths(root, remaining());
     // Git does not guarantee info/ or info/exclude exists (a custom or empty template; workspaces-o9o.70): resolve the
     // deepest folder that exists and append the missing names, so an absent info/ is an identity, not an error.
     const metadataIdentity = (file: string) => {
@@ -60,15 +53,13 @@ export function excludeNewGeneratedFiles(cwd: string, createdFiles: string[]): s
       return path.join(fs.realpathSync(existing), ...missing);
     };
     const coreDirectories = corePluginDirectories.map(directory => path.join(path.relative(root, fs.realpathSync(cwd)), directory));
-    const ignoresCase = (dir: string) => git(dir, ["config", "--type=bool", "--get", "core.ignorecase"], undefined, true).trim() === "true";
+    const ignoresCase = (dir: string) => repository.ignoresCase(dir, remaining());
     // One bounded listing per worktree, including ignored files only at relevant paths.
-    const inventory = (dir: string, ignoreCase: boolean, paths = coreDirectories) => git(dir, ["ls-files", "--cached", "--others", "-t", "-z", "--",
-      ...[...new Set(paths)].map(file => `:(literal${ignoreCase ? ",icase" : ""})${file.split(path.sep).join("/")}`)])
-      .split("\0").filter(Boolean).map(record => ({ tracked: record[0] !== "?", name: record.slice(2) }));
+    const inventory = (dir: string, ignoreCase: boolean, paths = coreDirectories) => repository.workTreeFiles(dir, paths, ignoreCase, remaining());
     const rootIgnoreCase = ignoresCase(root);
     // Guidance also needs an exact tracked-file check, but never a directory-wide scan.
     const own = inventory(root, rootIgnoreCase, [...coreDirectories, ...files.map(file => path.relative(root, fs.realpathSync(file)))]);
-    const ignored = new Set(git(root, ["check-ignore", "--stdin", "-z"], files.join("\0") + "\0", true).split("\0"));
+    const ignored = repository.ignoredAmong(root, files, remaining());
     const candidates: Array<{ file: string; relative: string }> = [];
     for (const file of files) {
       remaining();
@@ -87,16 +78,12 @@ export function excludeNewGeneratedFiles(cwd: string, createdFiles: string[]): s
       candidates.push({ file, relative });
     }
     if (!candidates.length) return warnings;
-    const peers = git(root, ["worktree", "list", "--porcelain", "-z"]).split("\0\0")
-      .map(record => record.split("\0"))
-      .filter(fields => !fields.includes("bare"))
-      .map(fields => fields.find(field => field.startsWith("worktree "))?.slice(9))
-      .filter((peer): peer is string => !!peer);
+    const peers = repository.worktreePaths(root, remaining());
     const conflicts = new Set<string>();
     for (const peer of peers) {
       remaining();
       const isRoot = fs.realpathSync(peer) === root;
-      const peerExclude = isRoot ? exclude : git(peer, ["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"]).trim();
+      const peerExclude = isRoot ? exclude : repository.metadataPaths(peer, remaining()).excludePath;
       if (metadataIdentity(peerExclude) !== metadataIdentity(exclude)) continue;
       const ignoreCase = isRoot ? rootIgnoreCase : ignoresCase(peer);
       const names = isRoot ? own : inventory(peer, ignoreCase);

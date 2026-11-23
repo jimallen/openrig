@@ -34,7 +34,6 @@ src/domain/claude-managed-launch.ts better-sqlite3 type upstream
 src/domain/claude-managed-launch.ts node:fs value upstream
 src/domain/claude-native-inbox.ts better-sqlite3 type fork
 src/domain/codex-config-write-policy.ts node:fs value fork
-src/domain/codex-git-add-dirs.ts node:child_process value upstream
 src/domain/codex-git-add-dirs.ts node:fs value upstream
 src/domain/codex-mcp-servers.ts node:fs value fork
 src/domain/codex-seat-home.ts node:fs value fork
@@ -58,7 +57,6 @@ src/domain/daemon-version.ts node:fs value upstream
 src/domain/damaged-tag-rows.ts better-sqlite3 type fork
 src/domain/event-bus.ts better-sqlite3 type upstream
 src/domain/execution-view.ts better-sqlite3 type upstream
-src/domain/execution-view.ts node:child_process value upstream
 src/domain/execution-view.ts node:fs value upstream
 src/domain/external-install-executor.ts better-sqlite3 type upstream
 src/domain/files/file-read.ts node:fs value upstream
@@ -76,7 +74,6 @@ src/domain/gateway/slack/slack-delivery.ts node:fs value upstream
 src/domain/gateway/slack/slack-subsystem.ts node:fs value upstream
 src/domain/gateway/slack/state-store.ts node:fs value upstream
 src/domain/gateway/slack/thread-seat-map.ts better-sqlite3 type upstream
-src/domain/generated-file-hygiene.ts node:child_process value upstream
 src/domain/generated-file-hygiene.ts node:fs value upstream
 src/domain/health-checkpoints.ts node:fs value upstream
 src/domain/health-context.ts node:fs value upstream
@@ -119,7 +116,6 @@ src/domain/post-restart-wiring.ts better-sqlite3 type fork
 src/domain/profile-resolver.ts node:fs value upstream
 src/domain/progress/progress-indexer.ts node:fs value upstream
 src/domain/project-lifecycle-compiler.ts node:fs value upstream
-src/domain/project-rig.ts node:child_process value fork
 src/domain/project-rig.ts node:fs value fork
 src/domain/projection-manifest-store.ts better-sqlite3 type upstream
 src/domain/proof/judgments.ts node:fs value upstream
@@ -151,7 +147,6 @@ src/domain/restore-seat-gates.ts better-sqlite3 type fork
 src/domain/resume-metadata-refresher.ts node:fs value upstream
 src/domain/review/freeze.ts node:fs value upstream
 src/domain/review/gather.ts better-sqlite3 type upstream
-src/domain/review/gather.ts node:child_process value upstream
 src/domain/review/gather.ts node:fs value upstream
 src/domain/review/proof-io.ts node:fs value upstream
 src/domain/rig-edge-service.ts better-sqlite3 type fork
@@ -250,7 +245,6 @@ src/domain/whoami-service.ts better-sqlite3 type upstream
 src/domain/workflow-exception-escalation.ts better-sqlite3 type upstream
 src/domain/workflow-exception-readiness.ts better-sqlite3 type upstream
 src/domain/workflow-frontier-guard.ts better-sqlite3 type upstream
-src/domain/workflow-guidance.ts node:child_process value upstream
 src/domain/workflow-guidance.ts node:fs value upstream
 src/domain/workflow-instance-store.ts better-sqlite3 type upstream
 src/domain/workflow-planning-context.ts node:fs value upstream

@@ -38,6 +38,8 @@ import { seatRestartEnv } from "./domain/seat-restart-env.js";
 import { createNodeHostEnvironment } from "./adapters/node-host-environment.js";
 import { createNodeProcessTable } from "./adapters/node-process-table.js";
 import { createNodeCliProbe } from "./adapters/node-cli-probe.js";
+import { createNodeWorkspaceRepository } from "./adapters/node-workspace-repository.js";
+import { installWorkspaceRepository } from "./domain/workspace-repository.js";
 import { createNodeCodexAppServer } from "./adapters/node-codex-app-server.js";
 import { nodeAuthStatusCommand } from "./adapters/node-auth-status-command.js";
 import { nodeRunClaudeAuthStatus } from "./adapters/node-claude-auth-status.js";
@@ -597,6 +599,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The default MCP path judgement names this host's temp directory as sandbox-writable (never TMPDIR, TMP or TEMP read in the domain).
   installPathJudgeHost(hostEnvironment);
   const cliProbe = createNodeCliProbe();
+  const workspaceRepository = createNodeWorkspaceRepository();
+  installWorkspaceRepository(workspaceRepository);
   const codexAppServer = createNodeCodexAppServer();
   const authStatusCommand = nodeAuthStatusCommand;
   // The host's process table (domain/process-table.ts), built once and HANDED to each reader as a lister or a home resolver; no reader finds it anywhere else
@@ -2322,6 +2326,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),
       gitRepoPath: process.env["OPENRIG_REVIEW_GIT_REPO"] ?? null,
+      repository: workspaceRepository,
       // OPR.0.4.4.22 FR-2: the agent state glyph reads recorded hook
       // activity (honest-unknown when absent) - synchronous, never polls.
       activityStore: agentActivityStore,

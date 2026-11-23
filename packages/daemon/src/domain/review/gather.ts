@@ -9,7 +9,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { execFileSync } from "node:child_process";
+import type { WorkspaceRepository } from "../workspace-repository.js";
 import YAML from "yaml";
 import type Database from "better-sqlite3";
 import { sessionMemberLabel, type SessionName } from "../session-name.js";
@@ -34,7 +34,6 @@ import {
 } from "./compose.js";
 import type { AgentsBand, AgentsScope, ComposedMissionReview, ComposedRigAgents, ComposedSliceReview, LockedArtifact, SettledRow, WorkflowRowRef } from "./types.js";
 import { composeAgentsBand, composeRigAgents } from "./compose.js";
-import { runSyncSite } from "../sync-site-wrap.js";
 import { readSliceReadiness, readMissionReadiness } from "../proof/judgments.js";
 import { readProofArtifacts } from "./proof-io.js";
 import { evaluateStepDeadline } from "../workflow-deadline.js";
@@ -50,6 +49,8 @@ export interface ReviewGathererDeps {
   actionQuestions: MissionControlActionQuestions;
   /** Repo path for git lineage facts (the workspace default repo); null = degrade to unknown. */
   gitRepoPath?: string | null;
+  /** How the repository at gitRepoPath is asked its lineage facts (the node adapter in production). */
+  repository: WorkspaceRepository;
   /** OPR.0.4.4.22 — hook-activity reads for the agent state glyph (FR-2).
    *  Optional: absent → every glyph degrades to honest `unknown` (never
    *  guessed). Synchronous SQLite reads; no polling, no agent contact. */
@@ -106,6 +107,7 @@ export class ReviewGatherer {
   private readonly indexer: SliceIndexer;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly gitRepoPath: string | null;
+  private readonly repository: WorkspaceRepository;
   private readonly activityStore: AgentActivityStore | null;
   private readonly now: () => string;
 
@@ -114,6 +116,7 @@ export class ReviewGatherer {
     this.indexer = deps.indexer;
     this.actionQuestions = deps.actionQuestions;
     this.gitRepoPath = deps.gitRepoPath ?? null;
+    this.repository = deps.repository;
     this.activityStore = deps.activityStore ?? null;
     this.now = deps.now ?? (() => new Date().toISOString());
   }
@@ -894,40 +897,15 @@ export class ReviewGatherer {
     };
   }
 
-  private git(args: string[]): string | null {
-    const gitRepoPath = this.gitRepoPath;
-    if (!gitRepoPath) return null;
-    try {
-      return runSyncSite("review.gather.git", () =>
-        execFileSync("git", args, { cwd: gitRepoPath, timeout: 4000, encoding: "utf8" })
-      ).trim();
-    } catch {
-      return null;
-    }
-  }
-
   private gatherGitFacts(fm: Record<string, unknown>, candidateSha: string | null): GitFacts {
-    const mainTip = this.git(["rev-parse", "--short", "HEAD"]) ?? "unknown";
+    const repo = this.gitRepoPath;
+    // No repository named: every git fact degrades to unknown.
+    if (!repo) return { mainTip: "unknown", mergeSha: null, mergeIsAncestorOfTip: null, candidateBehindTip: null };
+    const mainTip = this.repository.tipShort(repo) ?? "unknown";
     const sliceId = typeof fm["id"] === "string" ? (fm["id"] as string) : null;
-    let mergeSha: string | null = null;
-    if (sliceId) {
-      const found = this.git(["log", "--fixed-strings", `--grep=Merge ${sliceId}`, "--format=%h", "-1"]);
-      mergeSha = found && found.length > 0 ? found : null;
-    }
-    let mergeIsAncestorOfTip: boolean | null = null;
-    if (mergeSha) {
-      const out = this.git(["merge-base", "--is-ancestor", mergeSha, "HEAD"]);
-      // exec throws (returns null) on non-ancestor exit 1; success returns "".
-      mergeIsAncestorOfTip = out !== null;
-    }
-    let candidateBehindTip: number | null = null;
-    if (!mergeSha && candidateSha) {
-      const base = this.git(["merge-base", candidateSha, "HEAD"]);
-      if (base) {
-        const count = this.git(["rev-list", "--count", `${base}..HEAD`]);
-        candidateBehindTip = count !== null && /^\d+$/.test(count) ? Number(count) : null;
-      }
-    }
+    const mergeSha = sliceId ? this.repository.findMergeCommit(repo, sliceId) : null;
+    const mergeIsAncestorOfTip: boolean | null = mergeSha ? this.repository.isOnTip(repo, mergeSha) : null;
+    const candidateBehindTip: number | null = !mergeSha && candidateSha ? this.repository.commitsBehindTip(repo, candidateSha) : null;
     return { mainTip, mergeSha, mergeIsAncestorOfTip, candidateBehindTip };
   }
 }

@@ -10,6 +10,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const NOW = "2026-09-11T23:49:05.118Z";
 const TODAY = "2026-09-11T00:00:00.000Z";
@@ -24,7 +25,7 @@ function database(upgrade = false): Database.Database {
 }
 function compose(db: Database.Database) {
   // Rig review uses queue/session projections, never the slice indexer.
-  return new ReviewGatherer({ db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: null!, now: () => NOW }).composeRig();
+  return new ReviewGatherer({ repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: null!, now: () => NOW }).composeRig();
 }
 function seed(db: Database.Database) {
   const insert = db.prepare(`INSERT INTO queue_items
