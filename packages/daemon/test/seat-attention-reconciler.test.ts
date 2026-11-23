@@ -43,6 +43,10 @@ describe("SeatAttentionReconciler", () => {
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
 
+  // workspaces-pocg.11: every clear stamps startup_completed_at with the move to ready (the reconciler passes completedAt at three sites).
+  const completedAtOf = (sessionId: string): string | null =>
+    (db.prepare("SELECT startup_completed_at AS at FROM sessions WHERE id = ?").get(sessionId) as { at: string | null }).at;
+
   function emitActivity(rigId: string, nodeId: string, sessionName: string, state: string, opts?: { stale?: boolean; eventAt?: string }) {
     const now = new Date();
     const eventAt = opts?.eventAt ?? (opts?.stale ? new Date(now.getTime() - 10 * 60 * 1000).toISOString() : now.toISOString());
@@ -65,12 +69,14 @@ describe("SeatAttentionReconciler", () => {
 
   // AC#1: evidence-gated clear works for fresh running
   it("clears attention on fresh running activity", async () => {
-    const { rigId, nodeId } = seedAttentionSeat("r1", "worker@r1");
+    const { rigId, nodeId, sessionId } = seedAttentionSeat("r1", "worker@r1");
     emitActivity(rigId, nodeId, "worker@r1", "running");
+    expect(completedAtOf(sessionId), "a seat in attention has no completion stamp yet").toBeNull();
 
     const result = await reconciler.clearAttention("worker@r1");
 
     expect(result.ok).toBe(true);
+    expect(completedAtOf(sessionId), "the evidence clear stamps startup_completed_at").not.toBeNull();
     expect(result.clearedBy).toBe("evidence");
     expect(result.from).toBe("attention_required");
     expect(result.to).toBe("ready");
@@ -135,11 +141,13 @@ describe("SeatAttentionReconciler", () => {
 
   // Operator attestation override
   it("clears with --reason (operator attestation, no evidence gate)", async () => {
-    seedAttentionSeat("r7", "worker@r7");
+    const { sessionId } = seedAttentionSeat("r7", "worker@r7");
+    expect(completedAtOf(sessionId)).toBeNull();
 
     const result = await reconciler.clearAttention("worker@r7", { reason: "founder re-authed" });
 
     expect(result.ok).toBe(true);
+    expect(completedAtOf(sessionId), "the operator-attestation clear stamps startup_completed_at").not.toBeNull();
     expect(result.clearedBy).toBe("operator_attestation");
     expect(result.reason).toBe("founder re-authed");
   });
@@ -587,9 +595,11 @@ describe("SeatAttentionReconciler", () => {
     emitActivity(rig.id, node.id, "worker@r-both", "running");
     const bothReconciler = strictDerivedReconciler();
 
+    expect(completedAtOf(session.id)).toBeNull();
     const result = await bothReconciler.clearAttention("worker@r-both");
 
     expect(result.ok).toBe(true);
+    expect(completedAtOf(session.id), "the strict-restore clear stamps startup_completed_at").not.toBeNull();
     expect(result.clearedClasses).toContain("startup_status");
     expect(result.clearedClasses).toContain("restore_outcome");
   });
