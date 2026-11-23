@@ -28,7 +28,8 @@ fresh-fallback); restore-check is a separate read-only readiness probe.
 
 ## 1. Snapshot / restore / continuity types
 
-All in `packages/daemon/src/domain/types.ts`. The spec/projection types live in
+In `packages/daemon/src/domain/types.ts`, except the snapshot types
+(`packages/daemon/src/domain/snapshot-repository.ts`). The spec/projection types live in
 `agent-spec-and-startup.md`; the snapshot/restore types live here.
 
 - **NodeRestoreOutcome** (`types.ts:500`) — the per-node restore outcome
