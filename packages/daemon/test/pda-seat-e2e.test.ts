@@ -45,6 +45,7 @@ import { assistantEntry, assistantMessage, deltaEvent, messageEnd, messageStart,
 import { parsePdaRunnerState, pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import { claimTestPort } from "./helpers/test-ports.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { holdSidecarWrites } from "./helpers/pda-sidecar-hold.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const rigBin = resolve(here, "../../cli/dist/bin-wrapper.js");
@@ -119,8 +120,10 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
   let specPath: string;
   const launched: string[] = [];
 
+  // A process bound is a kill ceiling, so it takes the same load cap the waits and the tests' own timeouts take: an unscaled 120 s kill read as
+  // `{"stdout":"","stderr":"","code":1}` (workspaces-cid9: row 1 under a load of 100+); RigResult.timedOut now says so.
   const cli = (args: string[], env: Record<string, string | undefined> = {}, timeoutMs = 60_000): Promise<RigResult> =>
-    runRig(args, { ...daemon.readEnv, OPENRIG_SESSION_NAME: SENDER, ...env }, rigBin, timeoutMs);
+    runRig(args, { ...daemon.readEnv, OPENRIG_SESSION_NAME: SENDER, ...env }, rigBin, timeoutMs * MAX_LOAD_SCALE);
   const cliJson = async (args: string[]): Promise<any> => {
     const r = await cli(args);
     expect(r.code, JSON.stringify({ args, ...r })).toBe(0);
@@ -177,10 +180,10 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     mkdirSync(join(scaffold.root, "cwd"), { recursive: true });
     mkdirSync(join(scaffold.root, "stub-cwd"), { recursive: true });
     // The existing runtime in the same daemon: two stub seats (the sender's identity, and row 12's recipient).
-    const stub = await runRig(["up", installTrustedScenario(scaffold, join(library, "dev-pair-stub.yaml")), "--cwd", join(scaffold.root, "stub-cwd"), "--json", "--yes"], daemon.readEnv, rigBin, 120_000);
+    const stub = await runRig(["up", installTrustedScenario(scaffold, join(library, "dev-pair-stub.yaml")), "--cwd", join(scaffold.root, "stub-cwd"), "--json", "--yes"], daemon.readEnv, rigBin, 120_000 * MAX_LOAD_SCALE);
     expect(stub.code, JSON.stringify(stub)).toBe(0);
     launched.push("dev-pair-stub");
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   afterAll(async () => {
     try {
@@ -190,7 +193,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
       await fake?.close().catch(() => undefined);
       try { if (daemon) await daemon.stop(); else scaffold?.cleanup(); } finally { core?.cleanup(); }
     }
-  }, 90_000);
+  }, 90_000 * MAX_LOAD_SCALE);
 
 
   const SEND_BRIEF = ["First line of the brief", "  second line, indented", "third line"].join("\n");
@@ -210,7 +213,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(fake.postBodies).toEqual([]);
     // The setting is off: the runner was started without --usage-facts.
     expect((await runnerLines()).join("\n")).not.toContain("--usage-facts");
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   it("row 2: a multi-line rig send is exactly one pda submission under one requestId, and the reply is rendered", async () => {
     const sent = await cliJson(["send", PDA_SEAT, SEND_BRIEF, "--json"]);
@@ -336,7 +339,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     await sleep(500);
     expect(fake.postsByRequestId.get(held!.requestId)).toBe(6);
     expect(occurrences(await captureText(), "NEXT-WHILE-HELD")).toBe(0);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("row 9 (--dangerously-interact): refused for a runner seat, and the refusal never advises the override", async () => {
     expect(held, "row 6 must have held a message").toBeDefined();
@@ -348,7 +351,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(forcedBody.error).not.toContain("--dangerously-interact");
     await sleep(500);
     expect(occurrences(await captureText(), "FORCED-WHILE-HELD")).toBe(0);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("row 6 (release): rig seat pda-release delivers the held message once, under its own id", async () => {
     expect(held, "row 6 must have held a message").toBeDefined();
@@ -363,16 +366,15 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
   }, 180_000 * MAX_LOAD_SCALE);
 
   it("row 9 (stale): a sidecar older than the alive window is no answer: a forged held head refuses only while fresh", async () => {
-    // OF-185. A forged file is believed or disbelieved by its age alone, but the real runner rewrites its sidecar every
-    // 60 s with its own (empty) held head, which erases the forgery whenever a tick lands between our write and the
-    // daemon's read; the CLI's latency under load is the width of that window. So the forgery is written right after a
-    // tick, which leaves it a whole interval before the next one (pausing the runner is not an option: the daemon then
-    // sees a non-running foreground process and refuses for another reason). If a tick still intervenes, the control
-    // says so instead of reporting a send that "was not refused". The age arithmetic itself is pinned with an injected
-    // clock in pda-runtime-adapter.test.ts ("a forged held head is believed only inside the alive window").
+    // OF-185, workspaces-cid9. A forged file is believed or disbelieved by its age alone, but the real runner rewrites its sidecar
+    // every 60 s (and on every state change) with its own empty held head, which erases the forgery whenever a write lands between our
+    // forge and the daemon's read; the CLI's latency under load is the width of that window. Waiting for "just after a tick" only shortened
+    // the odds (and cost up to 90 s). So the order is made here, not by timing: holdSidecarWrites() makes the runner's temp-file write fail
+    // into its own best-effort catch for as long as the forgery is in place (helpers/pda-sidecar-hold.ts). Pausing the runner is not an
+    // option: the daemon then sees a non-running foreground process and refuses for another reason. The age arithmetic itself is pinned
+    // with an injected clock in pda-runtime-adapter.test.ts ("a forged held head is believed only inside the alive window").
     const file = paths().runnerStatePath;
-    const seenAlive = sidecar()?.aliveAt;
-    await until("the runner's next alive tick, so the forgery has a whole 60 s interval", () => sidecar()?.aliveAt !== seenAlive, 90_000);
+    const hold = await holdSidecarWrites(file);
     const base = JSON.parse(readFileSync(file, "utf8")) as PdaRunnerState;
     const FORGED = "openrig/forged/launch/1";
     const forge = (aliveAt: string) => writeFileSync(file, JSON.stringify({
@@ -382,28 +384,24 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     try {
       forge(new Date().toISOString()); // control: the forgery is believed while it is fresh
       const fresh = await cli(["send", PDA_SEAT, "STALE-PROBE-FRESH", "--json"]);
-      expect(sidecar()?.held?.requestId, "the forged head must still be the sidecar's content: a runner tick overwrote it before the daemon read it").toBe(FORGED);
+      expect(sidecar()?.held?.requestId, "the forged head must still be the sidecar's content: a runner write got past the hold").toBe(FORGED);
       expect(fresh.code).not.toBe(0);
       expect(JSON.parse(fresh.stdout)).toMatchObject({ ok: false, reason: "target_needs_input", activity: { reason: "pda_message_held", evidenceSource: "runner_sidecar" } });
       expect(fake.entries("research")).toHaveLength(entriesBefore);
 
       forge(new Date(Date.now() - 10 * 60_000).toISOString()); // the same file, 10 minutes old: the runner's word has expired
       // Still-forged check: the stale half passes for the right reason only if the forged head is really on disk, with the
-      // expired age, when the send is made. A runner tick that erased it would let the send through for another reason.
-      expect(sidecar(), "the stale forgery must still be the sidecar's content: a runner tick overwrote it").toMatchObject({ held: { requestId: FORGED } });
+      // expired age, when the send is made. A runner write that erased it would let the send through for another reason.
+      expect(sidecar(), "the stale forgery must still be the sidecar's content: a runner write got past the hold").toMatchObject({ held: { requestId: FORGED } });
       const stale = await cli(["send", PDA_SEAT, "STALE-PROBE-OLD", "--json"]);
       expect(stale.code, JSON.stringify(stale)).toBe(0);
       await until("the stale-probe message to reach pda", () => fake.entries("research").length === entriesBefore + 1);
     } finally {
-      // The runner rewrites its sidecar when the message's entry arrives; put the original back only if it has not.
-      // Giving up is a decision here (restore the file), but the wait's evidence is still reported (workspaces-c2q).
-      const rewritten = await until("the runner to rewrite its sidecar", () => sidecar()?.held === undefined, 5_000).catch((error: unknown) => {
-        console.warn("pda-seat-e2e cleanup: restoring the sidecar by hand:", error);
-        return false;
-      });
-      if (!rewritten) writeFileSync(file, JSON.stringify({ ...base, aliveAt: new Date().toISOString() }));
+      // The runner could not write while the hold was on: put the runner's own content back (what its next write says anyway) BEFORE
+      // the hold is released, so no write can fall between the two.
+      try { writeFileSync(file, JSON.stringify({ ...base, aliveAt: new Date().toISOString() })); } finally { hold.release(); }
     }
-  }, 180_000 * MAX_LOAD_SCALE); // up to 60 s for the tick, then the two sends
+  }, 180_000 * MAX_LOAD_SCALE);
 
   const psAll = () => new Promise<string>((res, rej) => execFile("ps", ["-A", "-ww", "-o", "pid=,args="], { maxBuffer: 64 * 1024 * 1024 }, (e, o) => e ? rej(e) : res(o)));
   /** This scaffold's pda-runner processes: the argv names the scaffold's own state root. */
@@ -458,7 +456,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(sidecar()!.launchId).toBe(launchBefore);
     expect(await seatStatus()).toBe("running");
     expect(await runnerPids()).toHaveLength(1);
-  }, 60_000);
+  }, 60_000 * MAX_LOAD_SCALE);
 
   it("row 9 (runner gone): a runner killed without a trace leaves a ready sidecar and no terminal (the runner was the terminal's own program, OF-200); rig send types nothing", async () => {
     const pids = await runnerPids();
@@ -502,7 +500,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     expect(freshBody.nodes[0]!.error).toContain("No session was started.");
     expect(await seatStatus()).not.toBe("running");
     expect(await runnerPids()).toEqual([]);
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   it("row 7 (restore): up --existing re-attaches the same agent, sends nothing, replays nothing; with usage.pda_cost_facts now on", async () => {
     // Control for row 11: the setting was off so far, so the runner ran without --usage-facts and the table
@@ -528,7 +526,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
       expect(pane, `the restored pane replays "${old}"`).not.toContain(old);
     }
     expect(pane).not.toContain("showing the newest");
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   it("rows 3 + 9 (busy): a streaming reply is visible before it ends, and a send while the runner is busy goes in as a followUp", async () => {
     const own = fake.entries("research").at(-1)!;
@@ -576,7 +574,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     const settled = await until("the first usage row", () => usageCount() >= 1, 20_000).catch((error: unknown) => error);
     if (settled !== true) firstRowSettle = `the earlier settle for the first usage row gave up: ${String(settled)}`;
     if (settled !== true) console.warn("pda-seat-e2e: the settle for the first usage row gave up:", settled);   // the wait's own evidence (workspaces-axq)
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("row 11: with usage.pda_cost_facts on, usage rows are stored as own, a zero price is NULL, a priced entry keeps its price, a foreign run is 'other'", async () => {
     const second = fake.entries("research").at(-1)!;
@@ -603,7 +601,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
         { entry_id: "900003", origin: "other", cost_total: null, cost_basis: "declared_zero_price", input_tokens: 1, output_tokens: 1, ...seat },
       ]);
     } finally { d.close(); }
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("row 12: an existing runtime in the same daemon is unaffected: a stub seat still gets a verified send", async () => {
     const posts = fake.postBodies.length;
@@ -616,7 +614,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     // starvation a post of an EARLIER row (a late retry or release) can land inside this window and move the count
     // without the stub send having reached pda at all. A post carrying this marker is the only way it could.
     expect(fake.postBodies.slice(posts).filter((b) => b.includes(marker))).toEqual([]);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("row 10: the token canary is in the token file and pda saw it, and nowhere else: the hc core's env and the terminal's record, process argv and env, capture, sidecar, outbox, logs", async () => {
     // Positive controls first: the runner really authenticated with the canary, and the one file that holds it is the token file.
@@ -689,7 +687,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     walk(scaffold.root);
     expect(scanned).toBeGreaterThan(20);
     expect(holders).toEqual([tokenFile]);
-  }, 120_000);
+  }, 120_000 * MAX_LOAD_SCALE);
 
   it("row 12 (fresh seam): the fresh-start decision pda changed for every runtime still lets a stub seat take a deliberate fresh start", async () => {
     const down = await cli(["down", "dev-pair-stub", "--json"]);
@@ -700,7 +698,7 @@ describe.runIf(findHc() !== null)("pda seat end to end: real daemon, real hc (pr
     const qa = body.nodes.find((n) => n.logicalId === "dev.qa");
     expect(qa, fresh.stdout).toMatchObject({ status: "fresh-primed" });
     expect(qa).not.toHaveProperty("error");
-  }, 180_000);
+  }, 180_000 * MAX_LOAD_SCALE);
 
   it("end: pda was only ever asked the five allowlisted things, and nothing was created, reset or aborted", () => {
     // Positive control: all five allowlisted routes were really exercised, so an empty "non-allowlisted" list is not an empty log.

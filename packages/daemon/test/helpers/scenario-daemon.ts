@@ -28,6 +28,8 @@ export interface RigResult {
   stdout: string;
   stderr: string;
   code: number;
+  /** True when the process was killed by its own timeout: a kill reads as `code: 1` with empty output, which looks like a failed command, not a bound that expired. */
+  timedOut?: true;
 }
 
 /** A running scenario-local daemon + how to read it + how to tear it down. */
@@ -110,7 +112,7 @@ export function runRig(
             : err
               ? 1
               : 0;
-        resolve({ stdout: stdout ?? "", stderr: stderr ?? "", code });
+        resolve({ stdout: stdout ?? "", stderr: stderr ?? "", code, ...(err && (err as NodeJS.ErrnoException & { killed?: boolean }).killed ? { timedOut: true as const } : {}) });
       },
     );
   });
