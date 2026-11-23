@@ -15,6 +15,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
+import { qitemId } from "../src/domain/qitem-id.js";
 
 const REGISTRY: HostRegistry = { hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "F5B" }] };
 process.env["F5B"] = "remote-token";
@@ -67,7 +68,7 @@ describe("an invalid target_repo is refused at request validation (workspaces-po
 
   it.each(["handoff", "handoff-and-complete"] as const)("%s refuses every invalid value with 400, writes no successor and leaves the source open", async (verb) => {
     h = harness();
-    await h.repo.create({ qitemId: "src", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", nudge: false });
+    await h.repo.create({ qitemId: qitemId("src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", nudge: false });
     for (const bad of BAD) {
       expect(await show(await h.post(`/api/queue/src/${verb}`, { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: bad, nudge: false })), JSON.stringify(bad))
         .toEqual({ status: 400, body: INVALID });
@@ -79,7 +80,7 @@ describe("an invalid target_repo is refused at request validation (workspaces-po
 
   it("the cross-host forms are refused BEFORE anything is forwarded", async () => {
     h = harness();
-    await h.repo.create({ qitemId: "src", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", nudge: false });
+    await h.repo.create({ qitemId: qitemId("src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", nudge: false });
     for (const bad of BAD) {
       expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-b", body: "x", hostId: "vps-b", targetRepo: bad, nudge: false })).status, `create ${JSON.stringify(bad)}`).toBe(400);
       expect((await h.post("/api/queue/src/handoff", { fromSession: "dev@rig-a", toSession: "next@rig-b", hostId: "vps-b", targetRepo: bad, nudge: false })).status, `handoff ${JSON.stringify(bad)}`).toBe(400);

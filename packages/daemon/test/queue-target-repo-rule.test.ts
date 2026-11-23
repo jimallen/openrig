@@ -14,6 +14,7 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { qitemId } from "../src/domain/qitem-id.js";
 
 type Workspaces = Record<string, Array<{ id: string; repos: string[] | null }>>;
 
@@ -70,7 +71,7 @@ describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () =
 
     it.each(["handoff", "handoff-and-complete"] as const)("%s: the same 400, the source stays open and no successor is written", async (verb) => {
       h = harness(WS);
-      await h.repo.create({ qitemId: "src", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", nudge: false });
+      await h.repo.create({ qitemId: qitemId("src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", nudge: false });
       expect(await show(await h.post(`/api/queue/src/${verb}`, { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-BOGUS", nudge: false })))
         .toEqual({ status: 400, body: REFUSAL("rig-a", ["repo-ok", "repo-two"], "repo-BOGUS") });
       expect(h.rows()).toBe(1);
@@ -88,8 +89,8 @@ describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () =
     it("create, handoff and handoff-and-complete write the row with that targetRepo", async () => {
       h = harness(WS);
       expect((await h.post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "x", targetRepo: "repo-two", nudge: false })).status).toBe(201);
-      await h.repo.create({ qitemId: "s1", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "w1", nudge: false });
-      await h.repo.create({ qitemId: "s2", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "w2", nudge: false });
+      await h.repo.create({ qitemId: qitemId("s1"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "w1", nudge: false });
+      await h.repo.create({ qitemId: qitemId("s2"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "w2", nudge: false });
       expect((await h.post("/api/queue/s1/handoff", { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-ok", nudge: false })).status).toBe(201);
       expect((await h.post("/api/queue/s2/handoff-and-complete", { fromSession: "dev@rig-a", toSession: "next@rig-a", targetRepo: "repo-ok", nudge: false })).status).toBe(201);
       const targets = (h.db.prepare("SELECT target_repo AS t FROM queue_items WHERE target_repo IS NOT NULL ORDER BY ts_created, rowid").all() as Array<{ t: string }>).map((r) => r.t);
@@ -137,7 +138,7 @@ describe("PL-007 target_repo rule (workspaces-pocg.8 F5 characterization)", () =
 
   it("an inherited targetRepo (handoff without an override) is not validated again", async () => {
     h = harness(WS);
-    await h.repo.create({ qitemId: "src", sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", targetRepo: "no-longer-declared", nudge: false });
+    await h.repo.create({ qitemId: qitemId("src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "work", targetRepo: "no-longer-declared", nudge: false });
     expect((await h.post("/api/queue/src/handoff", { fromSession: "dev@rig-a", toSession: "next@rig-a", nudge: false })).status).toBe(201);
   });
 
