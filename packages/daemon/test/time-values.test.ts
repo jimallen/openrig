@@ -78,13 +78,32 @@ const PRELUDE = `import type { DaemonLifecycle } from ${mod("daemon-lifecycle.js
 import type { BootEpoch, Instant } from ${mod("time-values.js")};
 import type { QitemId } from ${mod("qitem-id.js")};
 import type { RigId } from ${mod("rig-id.js")};
+import type { LogicalId } from ${mod("logical-id.js")};
+import type { NodeId } from ${mod("node-id.js")};
+import type { SessionName } from ${mod("session-name.js")};
 declare const lifecycle: DaemonLifecycle;
 declare const epoch: BootEpoch;
 declare const at: Instant;
 declare const bare: string;
 declare const qitem: QitemId;
 declare const rigId: RigId;
+declare const logical: LogicalId;
+declare const nodeBrand: NodeId;
+declare const session: SessionName;
 `;
+
+/** Every id brand on this base (each a string with its own unique-symbol tag), by the name its source module exports: the matrix below crosses each with both time brands, each way. */
+const ID_BRANDS: ReadonlyArray<{ brand: string; value: string }> = [
+  { brand: "LogicalId", value: "logical" },
+  { brand: "RigId", value: "rigId" },
+  { brand: "NodeId", value: "nodeBrand" },
+  { brand: "QitemId", value: "qitem" },
+  { brand: "SessionName", value: "session" },
+];
+const TIME_BRANDS: ReadonlyArray<{ brand: string; value: string; port: (arg: string) => string }> = [
+  { brand: "Instant", value: "at", port: (arg) => `lifecycle.recordHeartbeat(${arg});` },
+  { brand: "BootEpoch", value: "epoch", port: (arg) => `lifecycle.recordStop(${arg}, at);` },
+];
 
 describe("an Instant and a BootEpoch are not bare strings, and not each other, and not an id", () => {
   it("control: the right brands go straight in, and both widen to a string", () => {
@@ -118,5 +137,27 @@ describe("an Instant and a BootEpoch are not bare strings, and not each other, a
   it("a record read from the port carries the brands (an epoch where an instant is read is an error; the read widens to a string)", () => {
     expect(codesOf(PRELUDE + "const rec = lifecycle.get();\nif (rec) { const t: Instant = rec.startedAt; const e: BootEpoch = rec.bootEpoch; const s: string = rec.bootEpoch; void t; void e; void s; }\n")).toEqual([]);
     expect(codesOf(PRELUDE + "const rec = lifecycle.get();\nif (rec) { const t: Instant = rec.bootEpoch; void t; }\n")).toEqual([2322]);
+  });
+});
+
+describe("the full matrix: each time brand against each id brand, each way, every one TS2345 in argument position", () => {
+  it("control: every brand goes into its own parameter and the time brands into the real port", () => {
+    const wants = ID_BRANDS.map(({ brand }) => `declare function wants${brand}(v: ${brand}): void;`).join("\n");
+    const own = ID_BRANDS.map(({ brand, value }) => `wants${brand}(${value});`).join("\n");
+    expect(codesOf(PRELUDE + wants + "\n" + own + "\n" + TIME_BRANDS.map(({ port, value }) => port(value)).join("\n") + "\n")).toEqual([]);
+  });
+  describe("an id brand where a time brand belongs (5 ids x 2 time brands, through the real port)", () => {
+    for (const id of ID_BRANDS) for (const time of TIME_BRANDS) {
+      it(`${id.brand} where a ${time.brand} belongs`, () => {
+        expect(codesOf(PRELUDE + time.port(id.value) + "\n")).toEqual([2345]);
+      });
+    }
+  });
+  describe("a time brand where an id brand belongs (2 time brands x 5 ids)", () => {
+    for (const time of TIME_BRANDS) for (const id of ID_BRANDS) {
+      it(`${time.brand} where a ${id.brand} belongs`, () => {
+        expect(codesOf(PRELUDE + `declare function wants(v: ${id.brand}): void;\nwants(${time.value});\n`)).toEqual([2345]);
+      });
+    }
   });
 });
