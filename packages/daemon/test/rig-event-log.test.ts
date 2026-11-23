@@ -315,11 +315,11 @@ describe("placement and the transitional seam", () => {
   // rig-spec-source-service, are assigned to U12a by the CoS, 2026-11-23). The last unit is U12d: a caller with no unit, or a unit after U12d, would make
   // the census that the seam is gone by then unsatisfiable, so every entry must name one of the units below.
   // U5 has landed since the first pin: its two ADAPTERS now hold the calls the domain files held (adapter to domain, still the bus's path); they move to
-  // appendEventInTransaction when the bus path goes, so they stay on this list as callers, not as additions.
+  // appendEventInTransaction when the bus path goes, so they stay on this list as callers, not as additions. Same for pocg.18: the mission-control write contract's three calls moved into SqliteMissionControlWriteStore (unit U13 unchanged), so the entry names the adapter; the list's length is unchanged.
   const SEAM_CALLERS: Record<string, string> = {
     "adapters/sqlite-classifier-leases.ts": "U5", "adapters/sqlite-project-classifications.ts": "U5", "domain/snapshot-capture.ts": "U4",
     "domain/stream-store.ts": "U7", "domain/inbox-handler.ts": "U11", "domain/queue-repository.ts": "U11", "domain/view-projector.ts": "U11",
-    "domain/mission-control/mission-control-write-contract.ts": "U13", "domain/workflow-projector.ts": "U9", "domain/workflow-reconciliation.ts": "U9",
+    "adapters/sqlite-mission-control-write-store.ts": "U13", "domain/workflow-projector.ts": "U9", "domain/workflow-reconciliation.ts": "U9",
     "domain/workflow-runtime.ts": "U9", "domain/rigspec-instantiator.ts": "U10", "domain/session-reconciler.ts": "U12b",
     "domain/rig-edge-service.ts": "U12a", "domain/rig-lifecycle-service.ts": "U12d",
     "domain/node-launcher.ts": "U12d", "domain/reconciler.ts": "U12d", "domain/seat-handover-service.ts": "U12d", "domain/seat-lifecycle-service.ts": "U12d",
