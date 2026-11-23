@@ -5,6 +5,7 @@ import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { nextDueAt } from "./watchdog-due.js";
 import type { WatchdogJob } from "./watchdog-jobs-repository.js";
+import type { QitemId } from "./qitem-id.js";
 
 export type WaitingActivityReader = (session: string) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "decidedBy"> | null;
 
@@ -55,7 +56,7 @@ export interface WaitingView {
   blocker: { ref: string; owner: string | null; state: string | null } | null;
   lastMeaningfulChange: { id: number; at: string } | null;
   liveness: { subject: string; activity: string; needsInput: { count: number; reason: string | null }; confidence: "oracle" | "unknown" };
-  nextBackstop: { owner: string; mechanism: string; dueAt: string | null; intervalSeconds: number | null; suspendedUntil?: string; recovery?: { qitemId: string; state: string; unreadable?: true }; note?: string };
+  nextBackstop: { owner: string; mechanism: string; dueAt: string | null; intervalSeconds: number | null; suspendedUntil?: string; recovery?: { qitemId: QitemId; state: string; unreadable?: true }; note?: string };
   /** Conditional later safety net, retained when delivery/recovery owns the next action. */
   laterBackstop?: WaitingView["nextBackstop"];
   deadlineAt: string | null;
@@ -65,7 +66,7 @@ export interface WaitingView {
 export function readWaitingView(db: Database.Database, id: string, readActivity?: WaitingActivityReader, settings: SettingsReader = DEFAULT_SETTINGS): WaitingView | null {
   const row = db.prepare(`SELECT qitem_id, source_session, destination_session, state, blocked_on, closure_required_at
     FROM queue_items WHERE qitem_id = ?`).get(id) as {
-    qitem_id: string; source_session: string; destination_session: string; state: string; blocked_on: string | null; closure_required_at: string | null;
+    qitem_id: QitemId; source_session: string; destination_session: string; state: string; blocked_on: string | null; closure_required_at: string | null;
   } | undefined;
   if (!row) return null;
   const blocker = row.blocked_on?.startsWith("qitem-") ? db.prepare(

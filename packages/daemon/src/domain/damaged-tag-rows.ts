@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { QitemId } from "./qitem-id.js";
 
 /** OF-159: the queue rows a lookup by tag cannot see because their `tags` column is not readable JSON.
  *
@@ -9,7 +10,7 @@ import type Database from "better-sqlite3";
  * findQueueRecovery's). The `instr` terms are cheap text tests written before the parse test.
  *
  * `without` is a tag the row must NOT carry (the readable lookups' NOT EXISTS terms). `states` limits to those states. */
-export interface DamagedTagRow { qitemId: string; state: string; tsCreated: string }
+export interface DamagedTagRow { qitemId: QitemId; state: string; tsCreated: string }
 export function findDamagedTagRows(
   db: Database.Database,
   query: { tags: readonly string[]; without?: string; states?: readonly string[] },
@@ -20,6 +21,6 @@ export function findDamagedTagRows(
   if (query.without !== undefined) { where.push(`instr(tags, '"' || ? || '"') = 0`); args.push(query.without); }
   if (query.states?.length) { where.push(`state IN (${query.states.map(() => "?").join(", ")})`); args.push(...query.states); }
   return (db.prepare(`SELECT qitem_id, state, ts_created FROM queue_items WHERE ${where.join(" AND ")} AND NOT json_valid(tags)
-    ORDER BY ts_created, qitem_id`).all(...args) as Array<{ qitem_id: string; state: string; ts_created: string }>)
+    ORDER BY ts_created, qitem_id`).all(...args) as Array<{ qitem_id: QitemId; state: string; ts_created: string }>)
     .map((row) => ({ qitemId: row.qitem_id, state: row.state, tsCreated: row.ts_created }));
 }

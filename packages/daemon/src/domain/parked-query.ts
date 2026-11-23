@@ -16,13 +16,14 @@
 // S19 A7 RED: unwired.
 
 import type { ArbitratedSeatState, NeedsInput } from "./activity-taxonomy.js";
+import type { QitemId } from "./qitem-id.js";
 
 /** One open obligation row from the queue's obligation face. HELD rows (state=blocked —
  *  the deliberate queue-level hold with an owner and a resolution path) are the
  *  vocabulary's NOT-parked case and are surfaced separately, never counted as
  *  park-driving. */
 export interface ObligationRow {
-  qitemId: string;
+  qitemId: QitemId;
   state: "pending" | "in-progress" | "blocked";
   summary?: string | null;
 }
@@ -57,7 +58,7 @@ export interface ParkedQueryDeps {
    *  narrows this silently — the scope string in the result names exactly what ran. */
   listOpenObligations: (destinationSession: string, limit: number) => ObligationRead;
   /** Optional only for pre-073 fixtures. Missing is honestly wakeless. */
-  getParkWake?: (qitemId: string) => unknown;
+  getParkWake?: (qitemId: QitemId) => unknown;
 }
 
 export interface SeatParkedDiagnosis {

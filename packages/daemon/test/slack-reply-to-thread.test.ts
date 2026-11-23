@@ -25,6 +25,7 @@ import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -46,7 +47,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
   const resolveDecision = (qitemId: string) =>
-    repo.update({ qitemId, actorSession: human, state: "done", closureReason: "no-follow-on", transitionNote: "human approved" });
+    repo.update({ qitemId: mintQitemId(qitemId), actorSession: human, state: "done", closureReason: "no-follow-on", transitionNote: "human approved" });
   // The leg-1 park shape: an agent row blocked on the human seat; resolve returns it to in-progress.
   const park = async () => {
     const work = await repo.create({ sourceSession: "author@rig", destinationSession: "worker@rig", body: "Ship the fix.", nudge: false });
@@ -56,7 +57,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   // The real `rig queue resolve` path: Mission Control unparks blocked -> in-progress and keeps blocked_on.
   const resolvePark = (qitemId: string) =>
     new MissionControlWriteContract({ db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(db) })
-      .act({ verb: "resolve", qitemId, actorSession: "human-founder@kernel", decision: "approved" });
+      .act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human-founder@kernel", decision: "approved" });
 
   describe("create-time guard", () => {
     it("refuses --reply-to on anything but an update, with a named error", async () => {
@@ -66,7 +67,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     });
 
     it("refuses an unknown referenced item", async () => {
-      await expect(repo.create({ ...request, humanIntent: "update", replyTo: "no-such-qitem" })).rejects.toMatchObject({ code: "reply_to_not_found" });
+      await expect(repo.create({ ...request, humanIntent: "update", replyTo: mintQitemId("no-such-qitem") })).rejects.toMatchObject({ code: "reply_to_not_found" });
     });
 
     it("accepts a reference still waiting on the human: delivery decides the thread, not create", async () => {
@@ -94,7 +95,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const decision = await repo.create(request);
       const inbound = { sourceSession: human, destinationSession: "author@rig", body: "thanks", nudge: false };
       const a = await repo.create({ ...inbound, inboundReplyTo: decision.qitemId });
-      const b = await repo.create({ ...inbound, inboundReplyTo: "no-such-qitem" });
+      const b = await repo.create({ ...inbound, inboundReplyTo: mintQitemId("no-such-qitem") });
       expect(repo.getById(a.qitemId)?.replyTo).toBe(decision.qitemId);
       expect(repo.getById(b.qitemId)?.replyTo).toBeNull();
       await expect(repo.create({ ...inbound, replyTo: decision.qitemId })).rejects.toMatchObject({ code: "reply_to_requires_update" });
@@ -130,7 +131,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       expect(alert).toBeDefined();
       expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
       await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before));
-      await vi.waitFor(() => expect(repo.getById(qitemId)?.deliveryOutcome).toBe("posted"));
+      await vi.waitFor(() => expect(repo.getById(mintQitemId(qitemId))?.deliveryOutcome).toBe("posted"));
     }
 
     // What the outbound driver would do next: post the item's pending notice, if it has one.
@@ -262,7 +263,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
 
     // The row a person's Slack message lands as (inbound.ts names it by channel and ts).
     const inboundRow = (ts: string) =>
-      repo.getById(`qitem-slack-inbound-${createHash("sha256").update(`C-TEST:${ts}`).digest("hex").slice(0, 20)}`);
+      repo.getById(mintQitemId(`qitem-slack-inbound-${createHash("sha256").update(`C-TEST:${ts}`).digest("hex").slice(0, 20)}`));
 
     it("#822: an answer to a reply the person typed in an OpenRig thread posts in that thread", async () => {
       const humanReply = await connectInbound();
@@ -296,12 +297,12 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
         },
       }) });
       const answerId = `qitem-slack-answers-${createHash("sha256").update(decision.qitemId).digest("hex").slice(0, 20)}`;
-      await vi.waitFor(() => expect(repo.getById(answerId)).not.toBeNull());
+      await vi.waitFor(() => expect(repo.getById(mintQitemId(answerId))).not.toBeNull());
       await vi.waitFor(() => expect(repo.getById(decision.qitemId)?.state).toBe("done"));
-      const inbound = repo.getById(answerId)!;
+      const inbound = repo.getById(mintQitemId(answerId))!;
       expect(inbound).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
       expect(repo.getById(decision.qitemId)?.humanAnswers).toEqual({ q1: "yes" });
-      const answer = await repo.create({ ...request, humanIntent: "update", body: "Shipping.", replyTo: answerId });
+      const answer = await repo.create({ ...request, humanIntent: "update", body: "Shipping.", replyTo: mintQitemId(answerId) });
       await deliver(answer.qitemId);
       expect(posts.at(-1)?.thread_ts).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
@@ -317,8 +318,8 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
           item: { type: "message", channel: "C-TEST", ts: "1.1" },
         } },
       }) });
-      await vi.waitFor(() => expect(repo.getById(qitemId)).not.toBeNull());
-      expect(repo.getById(qitemId)?.body).toContain(`In reply to: ${decisionId}`);
+      await vi.waitFor(() => expect(repo.getById(mintQitemId(qitemId))).not.toBeNull());
+      expect(repo.getById(mintQitemId(qitemId))?.body).toContain(`In reply to: ${decisionId}`);
       return qitemId;
     }
 
@@ -328,8 +329,8 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(decision.qitemId);
       resolveDecision(decision.qitemId);
       const reactionId = await reactToAsk(decision.qitemId, "911.1");
-      expect(repo.getById(reactionId)).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
-      const answer = await repo.create({ ...request, humanIntent: "update", body: "Acknowledged.", replyTo: reactionId });
+      expect(repo.getById(mintQitemId(reactionId))).toMatchObject({ destinationSession: "author@rig", replyTo: decision.qitemId });
+      const answer = await repo.create({ ...request, humanIntent: "update", body: "Acknowledged.", replyTo: mintQitemId(reactionId) });
       await deliver(answer.qitemId);
       expect(posts.at(-1)?.thread_ts).toBe("1.1");
       expect(repo.getById(answer.qitemId)?.replyToFallback).toBeNull();
@@ -344,7 +345,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(decision.qitemId);
       const reactionId = await reactToAsk(decision.qitemId, "912.1");
       expect(repo.getById(decision.qitemId)).toMatchObject({ state: "pending", humanAnswers: null });
-      const answer = await repo.create({ ...request, humanIntent: "update", body: "I saw your reaction.", replyTo: reactionId });
+      const answer = await repo.create({ ...request, humanIntent: "update", body: "I saw your reaction.", replyTo: mintQitemId(reactionId) });
       await deliver(answer.qitemId);
       expect(posts.at(-1)?.thread_ts).toBeUndefined();
       expect(repo.getById(answer.qitemId)?.replyToFallback).toMatch(/reference-has-live-gate/);

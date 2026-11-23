@@ -7,10 +7,11 @@ import type { OutboxEntry, OutboxOutcomeLabel } from "./outbox-handler.js";
 import type { NativeFallback, NativeSettlement } from "./claude-native-inbox.js";
 import { inertStartupText } from "./packet-text.js";
 import { isWakeTimeoutSignal } from "./queue-repository.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export interface NativeSettlementDeps {
   /** QueueRepository.recordNudgeAttempt: a plain update, a no-op for an id that names no qitem (a watchdog job id). */
-  recordNudgeAttempt: (qitemId: string, result: string) => void;
+  recordNudgeAttempt: (qitemId: QitemId, result: string) => void;
   /** Sends a notice to a seat through tmux (never native, so a notice cannot start another native row). */
   sendNotice: (to: string, text: string) => Promise<unknown>;
   /** Whether a sender is a managed agent seat (the daemon's own identities are told through the queue instead). */
@@ -28,8 +29,8 @@ export function nativeNoticeText(row: Pick<OutboxEntry, "outboxId" | "destinatio
 export function createNativeSettlementHandler(deps: NativeSettlementDeps): (row: OutboxEntry, outcome: NativeSettlement) => void {
   return (row, outcome) => {
     if (row.auditPointer) {
-      if (outcome.kind === "delivered") deps.recordNudgeAttempt(row.auditPointer, "verified");
-      else if (outcome.kind === "unconfirmed") deps.recordNudgeAttempt(row.auditPointer, `indeterminate:native_unconfirmed:${outcome.detail ?? "unconfirmed"}`);
+      if (outcome.kind === "delivered") deps.recordNudgeAttempt(mintQitemId(row.auditPointer), "verified");
+      else if (outcome.kind === "unconfirmed") deps.recordNudgeAttempt(mintQitemId(row.auditPointer), `indeterminate:native_unconfirmed:${outcome.detail ?? "unconfirmed"}`);
       // failing_over: the fallback's own outcome is recorded when it returns (nativeFallbackOutcome)
     }
     if (outcome.kind === "unconfirmed" && deps.isAgentSeat(row.senderSession)) {
@@ -63,7 +64,7 @@ export function nativeFallbackOutcome(res: { ok: boolean; verified?: boolean; ou
 
 /** After the fallback: record its outcome on the qitem and tell an agent sender when it was not delivered. */
 export async function recordNativeFallback(deps: NativeSettlementDeps, row: OutboxEntry, res: { ok: boolean; reason?: string; error?: string }, outcome: ReturnType<typeof nativeFallbackOutcome>): Promise<void> {
-  if (row.auditPointer) deps.recordNudgeAttempt(row.auditPointer, outcome.nudgeResult);
+  if (row.auditPointer) deps.recordNudgeAttempt(mintQitemId(row.auditPointer), outcome.nudgeResult);
   if (outcome.undelivered && deps.isAgentSeat(row.senderSession)) {
     await deps.sendNotice(row.senderSession, nativeNoticeText(row,
       `was not confirmed delivered: the seat had not taken it natively and the tmux fallback failed (${res.reason ?? res.error ?? "unknown"}).`));

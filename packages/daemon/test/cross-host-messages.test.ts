@@ -30,6 +30,7 @@ import type { HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const FAR_SEAT = "dev@far";
 const LOCAL_SENDER = "lead@near";
@@ -69,7 +70,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const inner = new DbSeatDirectory(db);
   const pump = new MessagePump({
     store, ports, directory: opts.far ? new FarSeatDirectory(inner) : inner, held: { status: () => "held" },
-    senders: opts.senders ?? { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) }, timing: FAST,
+    senders: opts.senders ?? { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST,
   });
   const tmuxAdapter = tmuxStub({
     hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
@@ -359,7 +360,7 @@ describe("the sender's daemon", () => {
   it("decision 36: a far row that ended ends this one undeliverable, and its sender is told here", async () => {
     const told: string[] = [];
     near.pump.stop();
-    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: async (_m, reason) => { told.push(reason); return { kind: "returned", qitemId: "q" }; } } });
+    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: async (_m, reason) => { told.push(reason); return { kind: "returned", qitemId: mintQitemId("q") }; } } });
     farSide.pump.stop();
     farSide = side({ gated: true, seatTakes: false });
     farSide.pump.start();
@@ -388,7 +389,7 @@ describe("the sender's daemon", () => {
   it("decision 37: a far seat that is gone ends undeliverable and the sender is told", async () => {
     near.pump.stop();
     const told: string[] = [];
-    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: async (_m, reason) => { told.push(reason); return { kind: "returned", qitemId: "q" }; } } });
+    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: async (_m, reason) => { told.push(reason); return { kind: "returned", qitemId: mintQitemId("q") }; } } });
     near.store.accept({ id: messageId("x2"), seat: farSeatName("sparky", "ghost@far"), sender: LOCAL_SENDER, body: "b", messageClass: "content" });
     await near.pump.tick();
     await near.pump.tick();

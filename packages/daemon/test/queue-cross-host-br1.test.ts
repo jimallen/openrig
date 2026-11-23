@@ -29,6 +29,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, deriveCrossHostSuccessorId } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "MH3B" }],
@@ -75,11 +76,11 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     // The walk: every writer path MH-3 touches, local and cross-host.
     expect((await post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "w1@rig-a", body: "local", nudge: false })).status).toBe(201);
     expect((await post("/api/queue/create", { sourceSession: "orch@rig-a", destinationSession: "dev@rig-b", body: "xh", hostId: "vps-b", nudge: false })).status).toBe(201);
-    await repo.create({ qitemId: "qitem-xh-src", sourceSession: "orch@rig-a", destinationSession: "w2@rig-a", body: "src", nudge: false });
+    await repo.create({ qitemId: mintQitemId("qitem-xh-src"), sourceSession: "orch@rig-a", destinationSession: "w2@rig-a", body: "src", nudge: false });
     expect((await post("/api/queue/qitem-xh-src/handoff", { fromSession: "w2@rig-a", toSession: "dev@rig-b", hostId: "vps-b", nudge: false })).status).toBe(201);
-    await repo.create({ qitemId: "qitem-local-src", sourceSession: "orch@rig-a", destinationSession: "w3@rig-a", body: "src2", nudge: false });
+    await repo.create({ qitemId: mintQitemId("qitem-local-src"), sourceSession: "orch@rig-a", destinationSession: "w3@rig-a", body: "src2", nudge: false });
     expect((await post("/api/queue/qitem-local-src/handoff", { fromSession: "w3@rig-a", toSession: "w4@rig-a", nudge: false })).status).toBe(201);
-    await repo.create({ qitemId: "qitem-xh-src2", sourceSession: "orch@rig-a", destinationSession: "w5@rig-a", body: "src3", nudge: false });
+    await repo.create({ qitemId: mintQitemId("qitem-xh-src2"), sourceSession: "orch@rig-a", destinationSession: "w5@rig-a", body: "src3", nudge: false });
     expect((await post("/api/queue/qitem-xh-src2/handoff-and-complete", { fromSession: "w5@rig-a", toSession: "dev@rig-b", hostId: "vps-b", nudge: false })).status).toBe(201);
 
     // THE SWEEP — every persisted session-string carrier, every row.
@@ -117,7 +118,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
     // the deterministic successor qitem qualified by host — and nothing else
     // carries that host suffix. The transition mirrors the SAME value.
     const expectedClosureTargets = ["qitem-xh-src", "qitem-xh-src2"].map((id) =>
-      `${id}:${deriveCrossHostSuccessorId(id, "dev@rig-b", "vps-b")}@vps-b`,
+      `${id}:${deriveCrossHostSuccessorId(mintQitemId(id), "dev@rig-b", "vps-b")}@vps-b`,
     ).sort();
     const hostQualifiedCts = items
       .filter((r) => r.ct?.endsWith("@vps-b"))

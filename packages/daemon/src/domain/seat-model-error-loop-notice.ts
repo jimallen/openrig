@@ -21,6 +21,7 @@ import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
 import type { NodeInventoryEntry } from "./types.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export const MODEL_ERROR_LOOP_NOTICE_SOURCE = "daemon@kernel";
 export const MODEL_ERROR_LOOP_NOTICE_INTERVAL_MS = 30_000;
@@ -40,8 +41,8 @@ export interface ModelErrorLoopNoticeDeps {
 /** The flag of one runner launch, from its first failure. `told`: the start item is filed. `logged`: why it was not has been logged. */
 interface Episode { since: string; launchId: string | null; told: boolean; logged: boolean }
 
-export function modelLoopNoticeId(kind: "looping" | "recovered", sessionName: string, since: string): string {
-  return `qitem-modelloop-${kind === "looping" ? "" : "ok-"}${createHash("sha256").update(`${kind}|${sessionName}|${since}`).digest("hex").slice(0, 24)}`;
+export function modelLoopNoticeId(kind: "looping" | "recovered", sessionName: string, since: string): QitemId {
+  return mintQitemId(`qitem-modelloop-${kind === "looping" ? "" : "ok-"}${createHash("sha256").update(`${kind}|${sessionName}|${since}`).digest("hex").slice(0, 24)}`);
 }
 
 export function modelLoopStartBody(seat: string, sessionName: string, loop: PublishedModelErrorLoop): string {

@@ -3,6 +3,7 @@ import type { HealthDiagnosisService } from "../domain/health-diagnosis.js";
 import type { HealthPolicyStore } from "../domain/health-policy.js";
 import type { HealthCheckpointSource } from "../domain/health-checkpoints.js";
 import { requireSenderIdentity, resolveRecordedProvenance } from "./require-sender-identity.js";
+import { qitemId as mintQitemId } from "../domain/qitem-id.js";
 
 export function healthDiagnosisRoutes(): Hono {
   const app = new Hono();
@@ -14,7 +15,7 @@ export function healthDiagnosisRoutes(): Hono {
   app.get("/policy", (c) => c.json({ ...(c.get("healthPolicy" as never) as HealthPolicyStore).read(), engine: (c.get("healthDiagnosis" as never) as HealthDiagnosisService).status() }));
   app.get("/checkpoints", (c) => c.json({ checkpoints: (c.get("healthCheckpoints" as never) as HealthCheckpointSource).entries(), coverage: "Authored outcome-boundary censuses; absence is not evidence of health." }));
   app.get("/", (c) => c.json((c.get("healthDiagnosis" as never) as HealthDiagnosisService).list()));
-  app.get("/:id", (c) => c.json((c.get("healthDiagnosis" as never) as HealthDiagnosisService).show(c.req.param("id"))));
+  app.get("/:id", (c) => c.json((c.get("healthDiagnosis" as never) as HealthDiagnosisService).show(mintQitemId(c.req.param("id")))));
   app.post("*", async (c) => {
     const raw = await c.req.text();
     if (Buffer.byteLength(raw) > 1048576) return c.json({ error: "health_request_too_large" }, 413);
@@ -29,8 +30,8 @@ export function healthDiagnosisRoutes(): Hono {
       if (body.apply !== undefined && typeof body.apply !== "boolean") throw new Error("apply must be a boolean");
       return c.json(await service.evaluate(sender.session, body.apply === true));
     }
-    if (route[1] === "disposition") return c.json(service.dispose(route[0]!, sender.session, body.value, resolveRecordedProvenance(c, sender)));
-    if (route[1] === "notify") return c.json(await service.notify(route[0]!, sender.session, resolveRecordedProvenance(c, sender)));
+    if (route[1] === "disposition") return c.json(service.dispose(mintQitemId(route[0]!), sender.session, body.value, resolveRecordedProvenance(c, sender)));
+    if (route[1] === "notify") return c.json(await service.notify(mintQitemId(route[0]!), sender.session, resolveRecordedProvenance(c, sender)));
     return c.json({ error: "not_found" }, 404);
   });
   return app;

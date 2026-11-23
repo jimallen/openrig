@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { isQueueWait } from "./queue-wait-backoff.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export type ParkWakeKind = "watchdog" | "timer" | "blocker";
 export type ParkWakePhase = "armed" | "fired";
@@ -20,7 +21,7 @@ export function timerExpiresAt(registeredAt: string, intervalSeconds: number): s
 
 export interface QueueWakeRecord {
   transitionId: number;
-  qitemId: string;
+  qitemId: QitemId;
   phase: ParkWakePhase;
   kind: ParkWakeKind;
   ref: string;
@@ -46,7 +47,7 @@ export interface ParkWakeStatus {
 
 interface WakeRow {
   transition_id: number;
-  qitem_id: string;
+  qitem_id: QitemId;
   phase: string;
   wake_kind: string;
   wake_ref: string;
@@ -87,7 +88,7 @@ export class QueueWakeRepository {
     return row ? this.row(row) : null;
   }
 
-  getStatus(qitemId: string): ParkWakeStatus | null {
+  getStatus(qitemId: QitemId): ParkWakeStatus | null {
     if (!this.available) return null;
     const armed = this.db.prepare(
       `SELECT * FROM queue_transition_wakes
@@ -122,7 +123,7 @@ export class QueueWakeRepository {
     };
   }
 
-  findBlockedQitemsByWatchdog(jobId: string, latestArmedOnly = false): Array<{ qitemId: string; kind: "watchdog" | "timer" }> {
+  findBlockedQitemsByWatchdog(jobId: string, latestArmedOnly = false): Array<{ qitemId: QitemId; kind: "watchdog" | "timer" }> {
     if (!this.available) return [];
     return this.db.prepare(
       `SELECT DISTINCT w.qitem_id, w.wake_kind
@@ -144,7 +145,7 @@ export class QueueWakeRepository {
                AND (f.delivery_status IS NULL OR f.delivery_status != 'retained')
           ))`,
     ).all(jobId, latestArmedOnly ? 1 : 0, this.isRepeatingTimer(jobId) ? 1 : 0).map((row) => {
-      const r = row as { qitem_id: string; wake_kind: "watchdog" | "timer" };
+      const r = row as { qitem_id: QitemId; wake_kind: "watchdog" | "timer" };
       return { qitemId: r.qitem_id, kind: r.wake_kind };
     });
   }
@@ -153,7 +154,7 @@ export class QueueWakeRepository {
    *  timer has fired before. Legacy daemons could leave a repeating timer live
    *  after its row closed, so delivery-time defense must consult the original
    *  armed binding rather than only the current blocked/fired projection. */
-  findQitemsByGeneratedTimer(jobId: string): Array<{ qitemId: string; state: string }> {
+  findQitemsByGeneratedTimer(jobId: string): Array<{ qitemId: QitemId; state: string }> {
     if (!this.available) return [];
     return this.db.prepare(
       `SELECT DISTINCT w.qitem_id, q.state
@@ -161,14 +162,14 @@ export class QueueWakeRepository {
          JOIN queue_items q ON q.qitem_id = w.qitem_id
         WHERE w.phase = 'armed' AND w.wake_ref = ? AND w.wake_kind = 'timer'`,
     ).all(jobId).map((row) => {
-      const r = row as { qitem_id: string; state: string };
+      const r = row as { qitem_id: QitemId; state: string };
       return { qitemId: r.qitem_id, state: r.state };
     });
   }
 
   /** A current attachment keeps a shared generated job alive until consumed.
    *  A retained attempt never consumes it; a failed one does, except on a repeating timer, which retries. */
-  findLiveQitemsByAttachedWatchdog(jobId: string): Array<{ qitemId: string; state: string }> {
+  findLiveQitemsByAttachedWatchdog(jobId: string): Array<{ qitemId: QitemId; state: string }> {
     if (!this.available) return [];
     return this.db.prepare(
       `SELECT DISTINCT w.qitem_id, q.state
@@ -191,14 +192,14 @@ export class QueueWakeRepository {
                ))
           )`,
     ).all(jobId, this.isRepeatingTimer(jobId) ? 1 : 0).map((row) => {
-      const r = row as { qitem_id: string; state: string };
+      const r = row as { qitem_id: QitemId; state: string };
       return { qitemId: r.qitem_id, state: r.state };
     });
   }
 
   /** The generating row retains timer lifecycle only while its current park
    *  uses this job, including an explicit reattachment to the same job. */
-  findCurrentQitemsByGeneratedTimer(jobId: string): Array<{ qitemId: string; state: string }> {
+  findCurrentQitemsByGeneratedTimer(jobId: string): Array<{ qitemId: QitemId; state: string }> {
     return this.findQitemsByGeneratedTimer(jobId).filter(row =>
       row.state === "blocked" && this.getStatus(row.qitemId)?.ref === jobId);
   }
@@ -240,7 +241,7 @@ export class QueueWakeRepository {
     return row ? isQueueWait(row.spec_yaml) : false;
   }
 
-  private isUsageLimitBlocker(qitemId: string): boolean {
+  private isUsageLimitBlocker(qitemId: QitemId): boolean {
     const row = this.db.prepare("SELECT tags FROM queue_items WHERE qitem_id = ?").get(qitemId) as
       | { tags: string | null }
       | undefined;
@@ -252,13 +253,13 @@ export class QueueWakeRepository {
     }
   }
 
-  private wakeExpiry(qitemId: string, kind: ParkWakeKind, ref: string): string | undefined {
+  private wakeExpiry(qitemId: QitemId, kind: ParkWakeKind, ref: string): string | undefined {
     if (kind === "timer" && this.isUsageLimitBlocker(qitemId)) return this.timerExpiry(ref);
-    if (kind === "blocker" && this.isUsageLimitBlocker(ref)) return this.usageLimitBlockerExpiry(ref);
+    if (kind === "blocker" && this.isUsageLimitBlocker(mintQitemId(ref))) return this.usageLimitBlockerExpiry(mintQitemId(ref));
     return undefined;
   }
 
-  private usageLimitBlockerExpiry(qitemId: string): string | undefined {
+  private usageLimitBlockerExpiry(qitemId: QitemId): string | undefined {
     const row = this.db.prepare(
       `SELECT wake_ref FROM queue_transition_wakes
         WHERE qitem_id = ? AND phase = 'armed' AND wake_kind = 'timer'

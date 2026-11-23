@@ -24,6 +24,7 @@ import { healthAuthority } from "../src/domain/health-context.js";
 import { adaptQueueTransitionEvidence, boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/health-projection.js";
 import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import { healthRoutes } from "../src/routes/health.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -46,9 +47,9 @@ async function setup() {
     write(project + "/missions/release/mission.yaml", "kind: mission\nmetadata: {name: release, status: active}\nrelease: {phase: planning}\ncomposition:\n  slices: [{ref: slices/01-work/slice.yaml, order: 1, active: true}]\n");
     write(project + "/missions/release/slices/01-work/slice.yaml", "kind: slice\ncomposition: {mission: ../../mission.yaml}\n");
     write(project + "/missions/release/slices/01-work/SPEC.md", "---\nid: work-1\nmission: release\nstage: planning\n---\n# Plan\n");
-    await queue.create({ qitemId: project, sourceSession: "author@demo", destinationSession: "owner@demo", body: "Scoped work", tags: ["project:" + project, "mission:release", "slice:work-1"], nudge: false });
+    await queue.create({ qitemId: mintQitemId(project), sourceSession: "author@demo", destinationSession: "owner@demo", body: "Scoped work", tags: ["project:" + project, "mission:release", "slice:work-1"], nudge: false });
   }
-  await queue.create({ qitemId: "unlinked", sourceSession: "author@demo", destinationSession: "owner@demo", body: "No authored linkage", nudge: false });
+  await queue.create({ qitemId: mintQitemId("unlinked"), sourceSession: "author@demo", destinationSession: "owner@demo", body: "No authored linkage", nudge: false });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("rigModeStore" as never, modes); c.set("operatingPosture" as never, service); await next(); });
   app.route("/api/rig-mode", rigModeRoutes({ bearerToken: "isolated-operator" }));
@@ -155,9 +156,9 @@ it("keeps legacy ergonomic bindings addressed by rig name readable alongside can
 
 async function diagnosisSetup() {
   const t = await setup(); let now = "2026-09-09T22:00:00Z";
-  const observation = (id: string): HealthDetectorObservation => ({ kind: "coordination-lineage", scope: { type: "rig", rigId: t.rig.id }, lineageId: id, episodeKey: id,
+  const observation = (id: string): HealthDetectorObservation => ({ kind: "coordination-lineage", scope: { type: "rig", rigId: t.rig.id }, lineageId: mintQitemId(id), episodeKey: id,
     episodeStartedAt: now, lastObservedAt: now, coordinationTransitions: 257, productStateChanges: 0, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
-    source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: id, ts: now, state: "in-progress", actorSession: "owner@demo" }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
+    source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: mintQitemId(id), ts: now, state: "in-progress", actorSession: "owner@demo" }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
   });
   const observations = [observation("alpha"), observation("beta"), observation("unlinked")];
   const policy = new HealthPolicyStore(t.home, () => ({ warningPercent: 95, criticalPercent: 99 }));
@@ -184,7 +185,7 @@ it("presents only unrelated delegated planning, keeps human-led and unknown find
   await t.put("delegated", "mission", "beta/release");
   const list = await (await t.app.request("/api/health")).json(); expect(list.records).toHaveLength(3);
   expect(list.records.map((r: any) => r.operatingPosture.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
-  const workBefore = [t.queue.getById("alpha"), t.queue.getById("beta")];
+  const workBefore = [t.queue.getById(mintQitemId("alpha")), t.queue.getById(mintQitemId("beta"))];
   const preview = await t.diagnosis.evaluate("system:health", false);
   expect(preview.actions.filter(a => a.action === "create")).toHaveLength(1); expect(t.send).not.toHaveBeenCalled();
   const applied = await t.diagnosis.evaluate("system:health", true), id = applied.actions.find(a => a.action === "create")!.qitemId;
@@ -193,7 +194,7 @@ it("presents only unrelated delegated planning, keeps human-led and unknown find
   await t.put("human-led", "mission", "beta/release"); t.tick();
   expect((await t.diagnosis.evaluate("system:health", true)).actions.every(a => a.action === "deferred")).toBe(true);
   expect(t.send).toHaveBeenCalledTimes(1); expect(t.queue.getById(id)!.state).toBe("pending");
-  expect([t.queue.getById("alpha"), t.queue.getById("beta")]).toEqual(workBefore);
+  expect([t.queue.getById(mintQitemId("alpha")), t.queue.getById(mintQitemId("beta"))]).toEqual(workBefore);
   expect(t.diagnosis.show(id).finding.operatingPosture?.posture).toBe("human-led");
   await expect(t.diagnosis.notify(id, "owner@demo")).rejects.toThrow("posture_does_not_admit");
   t.observations.length = 0;
@@ -237,7 +238,7 @@ it("keeps ordinary context/continuity health and queue reminders effective under
   expect(operational).toMatchObject({ status: "active", severity: "critical", operatingPosture: { posture: "human-led" } });
   expect((await t.diagnosis.evaluate("system:health", true)).actions).toContainEqual(expect.objectContaining({ action: "create", findingId: operational.id }));
   // Same queue delivery port used by workflow reminders remains independent of diagnosis eligibility.
-  await t.queue.maybeNudge("alpha", "owner@demo", true, "workflow");
+  await t.queue.maybeNudge(mintQitemId("alpha"), "owner@demo", true, "workflow");
   expect(t.send).toHaveBeenCalledTimes(2);
 });
 
@@ -320,7 +321,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
     return "dev-impl@" + rigName;
   };
   const row = (qitemId: string, destinationSession: string, tags: string[]) =>
-    queue.create({ qitemId, sourceSession: "author@" + destinationSession.split("@")[1], destinationSession, body: "Scoped work", tags, nudge: false });
+    queue.create({ qitemId: mintQitemId(qitemId), sourceSession: "author@" + destinationSession.split("@")[1], destinationSession, body: "Scoped work", tags, nudge: false });
   return { home, db, service: new OperatingPostureService(db, new RigModeStore(db), () => home), seat, row, write };
 }
 

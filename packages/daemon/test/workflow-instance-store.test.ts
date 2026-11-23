@@ -8,6 +8,7 @@ import {
   WorkflowInstanceError,
   WorkflowInstanceStore,
 } from "../src/domain/workflow-instance-store.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
   let db: Database.Database;
@@ -45,7 +46,7 @@ describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
 
   it("updateFrontier mutates the JSON array AND status", () => {
     const inst = store.create({ workflowName: "t", workflowVersion: "1", createdBySession: "a@r" });
-    store.updateFrontier(inst.instanceId, ["q-1", "q-2"], "active");
+    store.updateFrontier(inst.instanceId, [mintQitemId("q-1"), mintQitemId("q-2")], "active");
     const after = store.getByIdOrThrow(inst.instanceId);
     expect(after.currentFrontier).toEqual(["q-1", "q-2"]);
     expect(after.status).toBe("active");
@@ -53,8 +54,8 @@ describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
 
   it("updateFrontier with bumpHopCount=true increments hop_count atomically", () => {
     const inst = store.create({ workflowName: "t", workflowVersion: "1", createdBySession: "a@r" });
-    store.updateFrontier(inst.instanceId, ["q-1"], "active", { bumpHopCount: true });
-    store.updateFrontier(inst.instanceId, ["q-2"], "active", { bumpHopCount: true });
+    store.updateFrontier(inst.instanceId, [mintQitemId("q-1")], "active", { bumpHopCount: true });
+    store.updateFrontier(inst.instanceId, [mintQitemId("q-2")], "active", { bumpHopCount: true });
     expect(store.getByIdOrThrow(inst.instanceId).hopCount).toBe(2);
   });
 
@@ -80,7 +81,7 @@ describe("WorkflowInstanceStore (PL-004 Phase D)", () => {
 
   it("survives restart via SQLite (new store instance reads same data)", () => {
     const inst = store.create({ workflowName: "t", workflowVersion: "1", createdBySession: "a@r" });
-    store.updateFrontier(inst.instanceId, ["q-x"], "active");
+    store.updateFrontier(inst.instanceId, [mintQitemId("q-x")], "active");
     const store2 = new WorkflowInstanceStore(db);
     const restored = store2.getByIdOrThrow(inst.instanceId);
     expect(restored.currentFrontier).toEqual(["q-x"]);

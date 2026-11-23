@@ -24,6 +24,7 @@ import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function tmuxWithPane(getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(async () => ({ ok: true as const }));
@@ -359,7 +360,7 @@ describe("#142 the parked-owner wake records the refusal honestly and does not r
         sessionName: SEAT,
         parked: true,
         activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } },
-        obligations: { items: [{ qitemId: ROW, state: "in-progress", summary: null }], held: [] },
+        obligations: { items: [{ qitemId: mintQitemId(ROW), state: "in-progress", summary: null }], held: [] },
       }] }),
       history: { listForJob: (_j, limit) => history.slice(0, limit), countForJob: () => history.length },
       rows: {

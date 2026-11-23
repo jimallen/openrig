@@ -20,6 +20,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function buildApp(bus: EventBus, queueRepo: QueueRepository): Hono {
   const app = new Hono();
@@ -229,6 +230,6 @@ describe("51-06 D2 narrowed — queue update metadata on a state change", () => 
         message: `The evidence ref wasn't stored: ${id} keeps no evidence ref. The rest of the update was applied.` },
     ]);
     expect(events.find((e) => e.type === "queue.updated")).toMatchObject({ toState: "in-progress", summary: "Original subject" });
-    expect(repo["getByIdOrThrow"](id)).toMatchObject({ state: "in-progress", summary: "Original subject", evidenceRef: null });
+    expect(repo["getByIdOrThrow"](mintQitemId(id))).toMatchObject({ state: "in-progress", summary: "Original subject", evidenceRef: null });
   });
 });

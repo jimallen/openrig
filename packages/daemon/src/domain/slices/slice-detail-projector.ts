@@ -54,6 +54,7 @@ import {
   type PhaseDefinition,
   type CurrentStepPayload,
 } from "../workflow/slice-workflow-projection.js";
+import type { QitemId } from "../qitem-id.js";
 
 export interface StoryEvent {
   ts: string;
@@ -64,7 +65,7 @@ export interface StoryEvent {
   phase: string | null;
   kind: string;
   actorSession: string | null;
-  qitemId: string | null;
+  qitemId: QitemId | null;
   summary: string;
   detail: Record<string, unknown> | null;
 }
@@ -111,7 +112,7 @@ export interface DecisionRow {
   ts: string;
   actor: string;
   verb: string;
-  qitemId: string;
+  qitemId: QitemId;
   reason: string | null;
   beforeState: string | null;
   afterState: string | null;
@@ -336,7 +337,7 @@ export class SliceDetailProjector {
     const events: StoryEvent[] = [];
     // v1: phase tag = spec step.id from trail mapping (when bound),
     // null otherwise. v0's hardcoded legacy phase taxonomy is gone.
-    const phaseFor = (qitemId: string | null): string | null =>
+    const phaseFor = (qitemId: QitemId | null): string | null =>
       qitemId ? trailQitemToStep.get(qitemId) ?? null : null;
 
     if (slice.qitemIds.length > 0) {
@@ -354,7 +355,7 @@ export class SliceDetailProjector {
         const qrows = this.db.prepare(
           `SELECT * FROM queue_items WHERE qitem_id IN (${placeholders})`
         ).all(...slice.qitemIds) as Array<{
-          qitem_id: string; ts_created: string; source_session: string;
+          qitem_id: QitemId; ts_created: string; source_session: string;
           destination_session: string; state: string; body: string; tier: string | null;
           summary?: string | null;
         }>;
@@ -384,7 +385,7 @@ export class SliceDetailProjector {
              FROM queue_transitions WHERE qitem_id IN (${placeholders})
              ORDER BY ts, transition_id`
         ).all(...slice.qitemIds) as Array<{
-          qitem_id: string; ts: string; state: string;
+          qitem_id: QitemId; ts: string; state: string;
           transition_note: string | null; actor_session: string;
           closure_reason: string | null;
         }>;
@@ -412,7 +413,7 @@ export class SliceDetailProjector {
              FROM mission_control_actions WHERE qitem_id IN (${placeholders})
              ORDER BY acted_at, rowid`
         ).all(...slice.qitemIds) as Array<{
-          action_id: string; acted_at: string; qitem_id: string;
+          action_id: string; acted_at: string; qitem_id: QitemId;
           action_verb: string; actor_session: string;
           before_state_json: string | null; after_state_json: string | null;
           reason: string | null; annotation: string | null;
@@ -670,7 +671,7 @@ export class SliceDetailProjector {
            ORDER BY acted_at DESC, rowid DESC`
       ).all(...slice.qitemIds) as Array<{
         action_id: string; acted_at: string; actor_session: string;
-        action_verb: string; qitem_id: string;
+        action_verb: string; qitem_id: QitemId;
         before_state_json: string | null; after_state_json: string | null;
         reason: string | null; annotation: string | null;
       }>;

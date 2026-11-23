@@ -22,6 +22,7 @@ import { ClassifierLeaseManager } from "../src/domain/classifier-lease-manager.j
 import { ProjectClassifier } from "../src/domain/project-classifier.js";
 import { wireViewEventBridge } from "../src/domain/view-event-bridge.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 /**
  * View event bridge tests (PL-004 Phase B R1; closes guard BLOCKER 2).
@@ -266,7 +267,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
     bus.withNotifyEnvelope((register) => {
       register(bus.persistWithinTransaction({
         type: "queue.handed_off",
-        qitemId: "q-w2b-handoff",
+        qitemId: mintQitemId("q-w2b-handoff"),
         fromSession: "alice@rig",
         toSession: "bob@rig",
         closureReason: "handed_off_to",
@@ -312,7 +313,7 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
       bus.withNotifyEnvelope((register) => {
         register(bus.persistWithinTransaction({
           type: "queue.created",
-          qitemId: "q-w2b-delivery-error",
+          qitemId: mintQitemId("q-w2b-delivery-error"),
           sourceSession: "alice@rig",
           destinationSession: "bob@rig",
           priority: "routine",

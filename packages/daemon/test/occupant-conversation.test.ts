@@ -17,6 +17,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // "Deliver, labelled" is about the CONVERSATION: a message is labelled when the agent that reads it is not the one it was sent to. A generation
 // is minted at every launch (a restart still supersedes lifecycle text), but a launch that resumes the saved conversation continues it: the
@@ -145,7 +146,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       hop = new StubHop();
       now = 7_000_000;
       pump = new MessagePump({
-        store, directory: new DbSeatDirectory(db), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) },
+        store, directory: new DbSeatDirectory(db), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
         clock: () => now, log: () => undefined, ports: { gateFor: () => new StubGate(), hopFor: () => hop },
       });
     });

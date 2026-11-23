@@ -25,6 +25,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -318,7 +319,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     const hop: LastHop = { attempt: async () => ({ kind: "sent" }) };
     const ports = { gateFor: () => gate, hopFor: () => hop };
     const store = new MessageStore(db);
-    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) } });
+    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
       listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,

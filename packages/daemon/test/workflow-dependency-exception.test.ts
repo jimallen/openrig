@@ -10,6 +10,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const GRAPH = `workflow:
   id: dependency-exception
@@ -61,7 +62,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     return runtime.instantiate({ specPath, rootObjective: "own and recover each failed handout check", createdBySession: "owner@rig" });
   }
   const project = (instanceId: string, packet: string, exit: "done" | "failed") => runtime.project({
-    instanceId, currentPacketId: packet, actorSession: "owner@rig", exit,
+    instanceId, currentPacketId: mintQitemId(packet), actorSession: "owner@rig", exit,
     resultNote: exit === "failed" ? "controlled handout mismatch" : undefined,
     closureEvidence: { evidence_ref: "proof/actual-handout-comparison.json" },
   });

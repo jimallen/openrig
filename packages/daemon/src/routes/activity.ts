@@ -20,6 +20,7 @@ import { PdaUsageEntriesStore, hasPdaUsageEntriesTable } from "../domain/pda-usa
 import { pdaSeatCosts } from "../domain/usage-series.js";
 import { parsePdaUsageFact } from "../adapters/pda-runner-protocol.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
+import type { QitemId } from "../domain/qitem-id.js";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
 // (SeatActivityService) through this translation, so AgentActivityStore is reduced to a
@@ -652,8 +653,8 @@ activityRoutes.get("/parked", (c) => {
     | undefined;
   const queueRepo = c.get("queueRepo" as never) as
     | {
-        list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => Array<{ qitemId: string; state: string; summary?: string | null }>;
-        getParkWakeStatus: (qitemId: string) => import("../domain/queue-wake-repository.js").ParkWakeStatus | null;
+        list: (opts: { destinationSession?: string; state?: string[]; limit?: number }) => Array<{ qitemId: QitemId; state: string; summary?: string | null }>;
+        getParkWakeStatus: (qitemId: QitemId) => import("../domain/queue-wake-repository.js").ParkWakeStatus | null;
       }
     | undefined;
   const rigRepo = c.get("rigRepo" as never) as { db: import("better-sqlite3").Database } | undefined;
@@ -674,7 +675,7 @@ activityRoutes.get("/parked", (c) => {
         .map((r) => ({ qitemId: r.qitemId, state: r.state as "pending" | "in-progress" | "blocked", summary: r.summary ?? null })),
       limit,
     }),
-    getParkWake: (qitemId: string) => queueRepo.getParkWakeStatus(qitemId),
+    getParkWake: (qitemId: QitemId) => queueRepo.getParkWakeStatus(qitemId),
   };
 
   // WAVE-O B2 (R2 508e383d): the diagnosis is RIG-SCOPED, never fleet-wide. Resolve ONE

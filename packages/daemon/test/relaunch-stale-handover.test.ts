@@ -33,6 +33,7 @@ import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type MessageId, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { HANDOVER_FILE_REACH_MS, handoverFileBeyondReach, type RelaunchCheckPort } from "../src/domain/relaunch-checks.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
@@ -136,7 +137,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     const hop = landingHop;
     pump = new MessagePump({
       store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
-      senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: "q" }) },
+      senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: mintQitemId("q") }) },
       clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });

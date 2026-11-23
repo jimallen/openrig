@@ -8,6 +8,7 @@ import { startSocketInbound, type WsLike, type PingChannel, type SocketInboundHa
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, InboundReceiptStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
   const files = new Map<string, string>();
@@ -53,7 +54,7 @@ describe("Socket Mode liveness", () => {
     const fsx = memFs();
     receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx);
     const router = new InboundRouter({
-      queue: { createQitem: async () => { landed += 1; return "qitem-x"; } },
+      queue: { createQitem: async () => { landed += 1; return mintQitemId("qitem-x"); } },
       seen: new SeenStore("/s/seen.jsonl", fsx),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx),
       destination: "operator-agent@kernel",

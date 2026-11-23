@@ -29,6 +29,7 @@ import {
   MissionControlWriteContract,
   MissionControlWriteContractError,
 } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // The owner gains a terminal member. Everything else in the module is the real one.
 vi.mock("../src/domain/queue-repository.js", async (importOriginal) => {
@@ -84,7 +85,7 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
 
   async function approveCode(qitemId: string): Promise<string | null> {
     try {
-      await writeContract.act({ verb: "approve", qitemId, actorSession: "human@r" });
+      await writeContract.act({ verb: "approve", qitemId: mintQitemId(qitemId), actorSession: "human@r" });
       return null;
     } catch (err) {
       return err instanceof MissionControlWriteContractError ? err.code : `other: ${(err as Error).message}`;

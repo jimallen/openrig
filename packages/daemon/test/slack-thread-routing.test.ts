@@ -18,6 +18,7 @@ import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-deliver
 import { buildInProcessWire } from "../src/domain/gateway/gateway-subsystem.js";
 import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function mapDb(): Database.Database {
   const db = new Database(":memory:");
@@ -157,7 +158,7 @@ describe("inbound routing — the four classes, wrong-seat ABSENCE pinned", () =
     const creates: { destination: string; tags?: string[] }[] = [];
     const fs = memFs();
     const router = new InboundRouter({
-      queue: { createQitem: async (i) => { creates.push({ destination: i.destination, tags: i.tags }); return `qitem-${creates.length}`; } },
+      queue: { createQitem: async (i) => { creates.push({ destination: i.destination, tags: i.tags }); return mintQitemId(`qitem-${creates.length}`); } },
       seen: new SeenStore("/s.jsonl", fs, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
       destination: "orch-lead@v-openrig-build",

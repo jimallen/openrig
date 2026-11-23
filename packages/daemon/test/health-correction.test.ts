@@ -17,6 +17,7 @@ import { PassiveCeremonySource } from "../src/domain/health-passive-ceremony.js"
 import { HealthProjectionService } from "../src/domain/health-detectors.js";
 import { HealthDiagnosisService } from "../src/domain/health-diagnosis.js";
 import { healthAuthority, healthSelectedContext, readHealthArtifact } from "../src/domain/health-context.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -32,7 +33,7 @@ async function setup() {
   new RigRepository(db).createRig("rig");
   const queue = new QueueRepository(db, new EventBus(db));
   const sends: unknown[] = []; queue.attachTransport({ send: async (...args) => { sends.push(args); return { ok: true, verified: true }; } });
-  await queue.create({ qitemId: "plan", sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Independent planning", tags: ["project:demo"], nudge: false });
+  await queue.create({ qitemId: mintQitemId("plan"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Independent planning", tags: ["project:demo"], nudge: false });
   const now = new Date().toISOString(); db.prepare("UPDATE queue_transitions SET ts = ?").run(now);
   for (let i = 0; i < 23; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES('plan',?,'in-progress',?)").run(now, i % 2 ? "system:watchdog" : "owner@rig");
   const modes = new RigModeStore(db), posture = new OperatingPostureService(db, modes, () => home);
@@ -80,7 +81,7 @@ it("refreshes current selected sources while preserving the original diagnosis, 
   }
   expect(t.db.prepare("SELECT total_changes() n").get()).toEqual(before);
   expect(t.queue.getById(id)!.body).toBe(original);
-  await t.queue.create({ qitemId: "unlinked", sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Unlinked", nudge: false });
+  await t.queue.create({ qitemId: mintQitemId("unlinked"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Unlinked", nudge: false });
   expect(t.posture.resolve({ qitemId: "unlinked" }).posture).toBe("unknown");
   t.write("project.yaml", "metadata: {id: conflicting}\n");
   expect(t.service.show(id).authority).toEqual([expect.objectContaining({ path: "operatingPosture", state: "unavailable", reason: expect.stringContaining("conflicting") })]);
@@ -103,7 +104,7 @@ it("keeps correction, attribution and later effect separate without requiring a 
   expect(view.behavioralEffect).toBe("unobserved");
   expect(view.finding.ceremony?.assessment).toBeUndefined();
   expect(t.queue.getById(id)!.state).toBe("pending");
-  expect(t.queue.getById("plan")!.body).toBe("Independent planning");
+  expect(t.queue.getById(mintQitemId("plan"))!.body).toBe("Independent planning");
   expect((await t.service.evaluate("system:health", true)).actions[0]!.action).toBe("retained");
   expect(t.sends).toHaveLength(1);
   expect(() => t.service.dispose(id, "foreign@rig", taken)).toThrow("health_diagnosis_owner_required");

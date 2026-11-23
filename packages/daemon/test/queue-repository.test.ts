@@ -20,6 +20,7 @@ import {
 } from "../src/domain/queue-repository.js";
 import { CLOSURE_REASONS } from "../src/domain/hot-potato-enforcer.js";
 import type { PersistedEvent } from "../src/domain/types.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("QueueRepository", () => {
   let db: Database.Database;
@@ -1349,7 +1350,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
 
     // First call emits qitem.closure_overdue
     const overdueAt = new Date(realNow).toISOString();
-    const ev1 = minRepo.recordClosureOverdue(qitemId, { now: overdueAt });
+    const ev1 = minRepo.recordClosureOverdue(mintQitemId(qitemId), { now: overdueAt });
     expect(ev1).not.toBeNull();
     expect(ev1?.type).toBe("qitem.closure_overdue");
     expect(events.filter((e) => e.type === "qitem.closure_overdue")).toHaveLength(1);
@@ -1359,7 +1360,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     expect(eventRow.created_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
 
     // Second call for the same claim: deduplicates (returns null) despite created_at having space instead of T
-    const ev2 = minRepo.recordClosureOverdue(qitemId, { now: overdueAt });
+    const ev2 = minRepo.recordClosureOverdue(mintQitemId(qitemId), { now: overdueAt });
     expect(ev2).toBeNull();
     expect(events.filter((e) => e.type === "qitem.closure_overdue")).toHaveLength(1);
 
@@ -1367,7 +1368,7 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     const claimTime2 = new Date(Date.now() + 1000).toISOString();
     minDb.prepare("UPDATE queue_items SET claimed_at = ? WHERE qitem_id = ?").run(claimTime2, qitemId);
 
-    const ev3 = minRepo.recordClosureOverdue(qitemId, { now: new Date(Date.now() + 2000).toISOString() });
+    const ev3 = minRepo.recordClosureOverdue(mintQitemId(qitemId), { now: new Date(Date.now() + 2000).toISOString() });
     expect(ev3).not.toBeNull();
     expect(ev3?.type).toBe("qitem.closure_overdue");
     expect(events.filter((e) => e.type === "qitem.closure_overdue")).toHaveLength(2);

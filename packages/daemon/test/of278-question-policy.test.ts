@@ -15,6 +15,7 @@ import {
   SeatQuestionService, activityBackedPorts, autoAnswerWaitMs, planAnswer, queueTeller, SeatQuestionRefusal, MAX_AUTO_ANSWER_MINUTES, type SeatQuestionServiceDeps,
   DEFAULT_AUTO_ANSWER_MINUTES, type SeatQuestionReply,
 } from "../src/domain/seat-question-policy.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // OF-278. An unanswered AskUserQuestion takes its "(Recommended)" answer after the rig's wait; every answer taken is logged and told;
 // a question with no safe answer is held. Dates are far from the wall clock on purpose.
@@ -491,13 +492,13 @@ describe("the note to the human, over the real queue", () => {
     queue = new QueueRepository(db, new EventBus(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
   });
   afterEach(() => db.close());
-  const note = { qitemId: "qa-0123456789abcdef", seat: "dev-impl@qrig", summary: "dev-impl@qrig: unanswered question took its recommended answer", body: "dev-impl@qrig asked a question ..." };
+  const note = { qitemId: mintQitemId("qa-0123456789abcdef"), seat: "dev-impl@qrig", summary: "dev-impl@qrig: unanswered question took its recommended answer", body: "dev-impl@qrig asked a question ..." };
 
   it("files one item from daemon@kernel to human@kernel, with the body as told", async () => {
     await queueTeller(queue)(note);
-    expect(queue.getById(note.qitemId)).toMatchObject({ sourceSession: "daemon@kernel", destinationSession: "human@kernel", body: note.body, summary: note.summary, state: "pending" });
-    expect(queue.getById(note.qitemId)!.tags).toContain("seat-question:auto-answered");
-    expect(queue.getById(note.qitemId)!.evidenceRef).toContain(note.qitemId);
+    expect(queue.getById(mintQitemId(note.qitemId))).toMatchObject({ sourceSession: "daemon@kernel", destinationSession: "human@kernel", body: note.body, summary: note.summary, state: "pending" });
+    expect(queue.getById(mintQitemId(note.qitemId))!.tags).toContain("seat-question:auto-answered");
+    expect(queue.getById(mintQitemId(note.qitemId))!.evidenceRef).toContain(note.qitemId);
   });
   it("filing the same note again is the same item, not a second", async () => {
     await queueTeller(queue)(note); await queueTeller(queue)(note);

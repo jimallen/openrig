@@ -5,6 +5,7 @@ import { SEAT_MESSAGE_ID_PREFIX } from "../outbox-handler.js";
 import type { CredentialFileReader } from "../credential-file.js";
 import type { GateLookup, LastHop, LastHopResult, MessageId, SeatGate, SeatMessage } from "./ports.js";
 import type { SeatDirectory, SeatFate, SeatMessagingPorts, SenderReturn, SenderReturnResult } from "./pump-ports.js";
+import { qitemId as mintQitemId } from "../qitem-id.js";
 
 /**
  * Cross-host (S4 design, section 2). The far daemon owns the last hop: gate, marker, FIFO and pauses. The sender's daemon owns one hop, to the
@@ -207,6 +208,6 @@ export class OriginPollsSenderReturn implements SenderReturn {
   async returnToSender(message: { readonly id: MessageId; readonly seat: string; readonly sender: string; readonly body: string }, reason: string): Promise<SenderReturnResult> {
     const host = message.sender.split("@")[2];
     if (host === undefined || host === this.selfHost()) return this.inner.returnToSender(message, reason);
-    return { kind: "returned", qitemId: `origin-polls:${host}` };
+    return { kind: "returned", qitemId: mintQitemId(`origin-polls:${host}`) };
   }
 }

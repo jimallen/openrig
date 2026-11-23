@@ -2,14 +2,15 @@ import { createHash } from "node:crypto";
 import { QueueRepositoryError, type QueueRepository } from "../queue-repository.js";
 import type { SeatDeliveryGuard } from "../seat-delivery-guard.js";
 import type { HeldBinding, HeldMessages, HoldStatus, SenderReturn, SenderReturnResult } from "./pump-ports.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 // workspaces-f34: the better-sqlite3-backed DbSeatDirectory (the SeatDirectory port's persistence adapter) moved to
 // src/adapters/sqlite-seat-directory-repository.ts, so this domain module no longer names Database. GuardHeldMessages and QueueSenderReturn stay
 // here — they implement domain ports over domain deps (a SeatDeliveryGuard, a QueueRepository), not the database.
 
 /** The sender queue item's id, one per message, so a crash after the create repeats it on the same item (QueueRepository.create). */
-export function returnQitemId(id: string): string {
-  return `qitem-returned-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`;
+export function returnQitemId(id: string): QitemId {
+  return mintQitemId(`qitem-returned-${createHash("sha256").update(id).digest("hex").slice(0, 24)}`);
 }
 
 /** Whether the guard that held a message has lifted, and the seat is still the one that held it. */

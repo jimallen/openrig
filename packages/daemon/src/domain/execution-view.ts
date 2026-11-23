@@ -44,6 +44,7 @@ import { resolveWorkNodeDirs } from "./current-work.js";
 import { resolveLegacyTopologyRigsRoot } from "./user-settings/settings-store.js";
 import { BUILD_INFO, type BuildInfo } from "../build-info.js";
 import { validateMissionComposition } from "./lifecycle-manifest.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export const INDETERMINATE = "INDETERMINATE" as const;
 export type Indeterminate = typeof INDETERMINATE;
@@ -80,7 +81,7 @@ export interface ExecutionViewDeps {
 
 interface QueueRowLite {
   summary?: string | null;
-  qitem_id: string;
+  qitem_id: QitemId;
   source_session: string;
   destination_session: string;
   state: string;
@@ -310,7 +311,7 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
 
 function lifecycleProjectAction(input: {
   instanceId: string;
-  packetId: string;
+  packetId: QitemId;
   owner: string;
   acceptance: Record<string, unknown> | null;
   receiptRequired?: boolean;
@@ -349,7 +350,7 @@ function readLifecycleExecutions(db: Database.Database, mission: string, project
     const identity = isRecord(binding["identity"]) ? binding["identity"] as Record<string, unknown> : {};
     if (identity["mission"] !== mission || (project && identity["project"] !== project)) continue;
     const instanceId = String(row["instance_id"]);
-    const frontier = parseJsonStringList(row["current_frontier_json"]);
+    const frontier = parseJsonStringList(row["current_frontier_json"]).map((id) => mintQitemId(id));
     const specRoot = parseJsonRecord(row["spec_json"]);
     const steps = Array.isArray(specRoot["steps"])
       ? (specRoot["steps"] as unknown[]).filter(isRecord)
@@ -596,7 +597,7 @@ function readWaveMap(db: Database.Database, missions: string[], project?: string
         WHERE tags LIKE '%format:wave-map-v1%' AND (${missionWhere})
         ORDER BY ts_created DESC`,
     )
-    .all(...missions.map((mission) => `%mission:${mission}%`)) as Array<{ qitem_id: string; body: string | null; tags: string | null }>;
+    .all(...missions.map((mission) => `%mission:${mission}%`)) as Array<{ qitem_id: QitemId; body: string | null; tags: string | null }>;
   const selectedRow = row.find(r => !project || belongsToProject(r.tags, project));
   if (!selectedRow?.body) return { rowId: INDETERMINATE, waves: [] };
   const block = selectedRow.body.match(WAVE_MAP_BLOCK);

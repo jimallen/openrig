@@ -9,6 +9,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, QueueRepository } from "../src/domain/queue-repository.js";
 import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
 import { queueRoutes } from "../src/routes/queue.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("recorded legacy cross-host custody", () => {
   const databases: ReturnType<typeof createDb>[] = [];
@@ -98,10 +99,10 @@ describe("recorded legacy cross-host custody", () => {
   });
 
   it("also recognizes recorded flat-session legacy targets", () => {
-    expect(matchesRecordedHandoffTarget("qitem-source", "r01-prior", "r01-prior@remote")).toBe(true);
+    expect(matchesRecordedHandoffTarget(mintQitemId("qitem-source"), "r01-prior", "r01-prior@remote")).toBe(true);
   });
 
   it.each(["prior@r@", "prior@r@remote@extra", "prior-extra@r@remote", "prior@r@remote,missing", "prior@r@remote missing"])("does not match an incomplete or different legacy target: %s", target => {
-    expect(matchesRecordedHandoffTarget("qitem-source", "prior@r", target)).toBe(false);
+    expect(matchesRecordedHandoffTarget(mintQitemId("qitem-source"), "prior@r", target)).toBe(false);
   });
 });

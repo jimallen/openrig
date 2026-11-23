@@ -30,6 +30,7 @@
 
 import type { WorkflowDeadlineVerdict, WorkflowStepDeadlineEvidence } from "./workflow-deadline.js";
 import type { WorkflowInstance } from "./workflow-types.js";
+import type { QitemId } from "./qitem-id.js";
 
 export const WORKFLOW_EXCEPTION_CLASSES = [
   "unmapped_failed",
@@ -83,7 +84,7 @@ export interface FailedInstanceView {
   /** The step that closed failed (trail.step_id of the failing close). */
   failedStepId: string | null;
   /** The packet whose failed close felled the instance (trail.prior_qitem_id). */
-  failedPacketId: string;
+  failedPacketId: QitemId;
   /** The recorded failure note if any (resultNote / event reason). */
   failureReason: string | null;
 }
@@ -155,7 +156,7 @@ export interface GateTripView {
   /** GateCompileResult.kind — "human" | "handler-role". */
   gateKind: "human" | "handler-role";
   /** The compiled gate packet's qitem id. */
-  gatePacketId: string;
+  gatePacketId: QitemId;
   /** The human seat the packet parks on (null for handler-role). */
   parkOn: string | null;
 }

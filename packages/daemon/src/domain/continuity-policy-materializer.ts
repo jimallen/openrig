@@ -10,6 +10,7 @@ import {
   renderRung2Baton,
   type ContinuitySeatIdentity,
 } from "./continuity-stack-packets.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export type CompactionStrategy =
   | "default-compaction"
@@ -89,12 +90,12 @@ export interface ContinuityCutoverAction {
 
 export interface ContinuityQueueWriter {
   create(input: {
-    qitemId: string;
+    qitemId: QitemId;
     sourceSession: string;
     destinationSession: string;
     body: string;
     nudge?: boolean;
-  }): Promise<{ qitemId: string }>;
+  }): Promise<{ qitemId: QitemId }>;
 }
 
 export interface ContinuityHistoryWriter {
@@ -339,16 +340,16 @@ export function armContinuityPolicy(
   return [...registered.values()];
 }
 
-function continuityBatonQitemId(action: ContinuityCutoverAction): string {
+function continuityBatonQitemId(action: ContinuityCutoverAction): QitemId {
   const safe = (value: string) => value.replace(/[^A-Za-z0-9-]/g, "-");
-  return `qitem-continuity-${safe(action.jobId)}-${safe(action.occupantGeneration)}`;
+  return mintQitemId(`qitem-continuity-${safe(action.jobId)}-${safe(action.occupantGeneration)}`);
 }
 
 /** Existing QueueRepository.create is the only custody writer; the deterministic id makes retry identity. */
 export async function createContinuityCutoverBaton(
   action: ContinuityCutoverAction,
   queue: ContinuityQueueWriter,
-): Promise<{ qitemId: string }> {
+): Promise<{ qitemId: QitemId }> {
   return queue.create({
     qitemId: continuityBatonQitemId(action),
     sourceSession: action.sourceSession,

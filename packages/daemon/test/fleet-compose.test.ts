@@ -21,6 +21,7 @@ import type { PerHostStatus } from "../src/domain/hosts/fanout-contract.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedRigAgents, NeedsYouItem } from "../src/domain/review/types.js";
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOW = "2026-07-08T14:00:00.000Z";
 
@@ -35,7 +36,7 @@ function item(overrides: Partial<NeedsYouItem> & { identity: string }): NeedsYou
     tier: null,
     evidenceRef: null,
     unblocks: null,
-    qitemId: overrides.identity,
+    qitemId: mintQitemId(overrides.identity),
     destinationSession: null,
     derived: null,
     ...overrides,

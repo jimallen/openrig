@@ -15,6 +15,7 @@ import {
 } from "./mission-control-action-log.js";
 import { readStoredJsonObject } from "../stored-json.js";
 import { NAMED_ROWS_LIMIT } from "../named-rows.js";
+import type { QitemId } from "../qitem-id.js";
 
 export interface AuditQueryInput {
   qitemId?: string;
@@ -53,7 +54,7 @@ export interface AuditQueryResult {
 interface ActionRow {
   action_id: string;
   action_verb: string;
-  qitem_id: string | null;
+  qitem_id: QitemId | null;
   actor_session: string;
   acted_at: string;
   before_state_json: string | null;

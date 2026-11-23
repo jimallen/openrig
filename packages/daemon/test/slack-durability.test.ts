@@ -16,6 +16,7 @@ import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { OUTBOUND_OP, type OutboundPostPayload } from "../src/domain/gateway/slack/outbound-driver.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
   const files = new Map<string, string>();
@@ -74,7 +75,7 @@ function harness(transport: SlackTransport) {
   });
   return { deliver, outboundSeen };
 }
-const payload: OutboundPostPayload = { qitemId: "qitem-dur-1", summary: "Decide X", body: "b", destinationSession: "mike@external", sourceSession: "dev-driver@v-openrig-build" };
+const payload: OutboundPostPayload = { qitemId: mintQitemId("qitem-dur-1"), summary: "Decide X", body: "b", destinationSession: "mike@external", sourceSession: "dev-driver@v-openrig-build" };
 const decision: OutboundDecision = { kind: "outbound_decision", decisionId: "d-dur-1", op: OUTBOUND_OP, entityBindingRef: "mike#slack", payload };
 
 describe("H1 — induced timeout → reconcile-by-marker, never a blind repost", () => {

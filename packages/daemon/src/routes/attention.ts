@@ -17,6 +17,7 @@ import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { AgentActivityStore } from "../domain/agent-activity-store.js";
 import { plainWords } from "../domain/plain-words.js";
 import { healthScopeWords, type HealthScopeNames, type SeatName } from "../domain/health-scope-words.js";
+import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 
 export function attentionRoutes(): Hono {
   const app = new Hono();
@@ -42,12 +43,12 @@ export function attentionRoutes(): Hono {
       const current = rows.slice(0, 1000).filter(q => isHumanSeatSessionRef(q.destinationSession) || q.state === "blocked" && isHumanSeatSessionRef(q.blockedOn ?? ""));
       // Keep an opened request inspectable after its source is resolved, without
       // retaining it in the current Action required feed or inventing an inbox.
-      const opened = wanted?.startsWith("queue:") ? queue.getById(wanted.slice(6)) : null;
+      const opened = wanted?.startsWith("queue:") ? queue.getById(mintQitemId(wanted.slice(6))) : null;
       const detailOnly = opened && !current.some(q => q.qitemId === opened.qitemId) ? opened : null;
       for (const q of [...current, ...(detailOnly ? [detailOnly] : [])]) {
         const tags = [...new Set((q.tags ?? []).filter(t => t.startsWith("project:")).map(t => t.slice(8)))];
         const p = tags.length === 1 ? projects.find(p => p.id === tags[0] && !p.error) : undefined;
-        const deps = queue.db.prepare("SELECT summary, qitem_id FROM queue_items WHERE blocked_on = ? AND state IN ('pending','in-progress','blocked') ORDER BY ts_created DESC LIMIT 101").all(q.qitemId) as Array<{ summary: string | null; qitem_id: string }>;
+        const deps = queue.db.prepare("SELECT summary, qitem_id FROM queue_items WHERE blocked_on = ? AND state IN ('pending','in-progress','blocked') ORDER BY ts_created DESC LIMIT 101").all(q.qitemId) as Array<{ summary: string | null; qitem_id: QitemId }>;
         const unblocks = isHumanSeatSessionRef(q.blockedOn ?? "") ? q.summary || "The blocked task (inspect the request)" : deps.length ? deps.slice(0, 100).map(d => d.summary || "An unnamed dependent task").join("; ") + (deps.length > 100 ? "; more dependents omitted" : "") : "No dependent task recorded; inspect the request for its intended outcome.";
         const item: AttentionItem = { id: `queue:${q.qitemId}`, kind: "action", recipient: isHumanSeatSessionRef(q.destinationSession) ? q.destinationSession : q.blockedOn, summary: q.summary || q.body.trim().split(/\r?\n/).find(Boolean) || "Request summary unavailable", urgency: q.priority, unblocks, at: q.tsUpdated, scope: p ? `project ${p.id}` : "instance · project unknown", project: p ? { id: p.id, root: p.root } : null, source: `/api/queue/${encodeURIComponent(q.qitemId)}` };
         add(item, () => {

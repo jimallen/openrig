@@ -67,6 +67,7 @@ import {
 } from "./queue-stuck-sweep.js";
 import { readStoredJsonStrings } from "./stored-json.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export const WAKE_RETRY_INTERVAL_KEY = "queue.wake_retry_interval_seconds";
 export const DEFAULT_WAKE_RETRY_INTERVAL_SECONDS = 300;
@@ -200,7 +201,7 @@ export interface WakeLadderDeps {
   /** Attempt a wake to `target` for `qitemId`; returns the outcome in the queue nudge
    *  grammar (verified | delivered-ack-pending | indeterminate:* | failed:*). Default
    *  rides maybeNudge — the wake is the envelope pointer, never the content. */
-  attemptWake?: (qitemId: string, target: string) => Promise<string>;
+  attemptWake?: (qitemId: QitemId, target: string) => Promise<string>;
   resolveOrchestrator?: (session: string) => string | null;
   retryIntervalSeconds?: number;
   retryCap?: number;
@@ -229,7 +230,7 @@ export interface WakeLadderDeps {
 }
 
 export interface WakeLadderAction {
-  qitemId: string;
+  qitemId: QitemId;
   action: "retry" | "escalate-orchestrator" | "escalate-operator" | "suspend" | "resume" | "exhaust" | "park-usage-limit";
   target?: string;
 }
@@ -260,7 +261,7 @@ interface LadderView {
   firstMarkerTs: number | null;
 }
 
-function readLadder(db: Database.Database, qitemId: string, after = lastMeaningfulTransition(db, qitemId)?.id ?? 0): LadderView {
+function readLadder(db: Database.Database, qitemId: QitemId, after = lastMeaningfulTransition(db, qitemId)?.id ?? 0): LadderView {
   const rows = db
     .prepare("SELECT ts, transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_id > ? ORDER BY transition_id")
     .all(qitemId, after) as MarkerRow[];
@@ -407,7 +408,7 @@ function unclaimedWakeMode(row: Pick<QueueItem, "state" | "claimedAt" | "handedO
 /** A producer-retired prompt alert no longer owns wake continuation. Keep this
  * exception identical for the consumer, executing ladder and waiting readback;
  * other terminal dispositions (including manual closure) retain ownership. */
-function findWakeRecovery(db: Database.Database, qitemId: string) {
+function findWakeRecovery(db: Database.Database, qitemId: QitemId) {
   const recovery = findQueueRecovery(db, qitemId);
   if (!recovery || ["pending", "in-progress", "blocked"].includes(recovery.state)) return recovery;
   const endedPrompt = Boolean(db.prepare(`SELECT 1 FROM queue_items q WHERE q.qitem_id = ?
@@ -481,7 +482,7 @@ function suspensionReason(db: Database.Database, destination: string, graceSecon
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, qitemId: string, settings: SettingsReader = DEFAULT_SETTINGS): WaitingView["nextBackstop"] | null {
+export function readWakeLadderBackstop(db: Database.Database, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS): WaitingView["nextBackstop"] | null {
   const row = db.prepare(`SELECT qitem_id AS qitemId, state, source_session AS sourceSession,
     destination_session AS destinationSession, claimed_at AS claimedAt, handed_off_from AS handedOffFrom,
     last_heartbeat AS lastHeartbeat, last_nudge_result AS lastNudgeResult,
@@ -593,7 +594,7 @@ async function ensureUsageLimitBlocker(
               -- key plus the '; ' that ends it, so claude:local never matches claude:local2).
               OR (queue_items.source_session = ? AND substr(queue_items.body, 1, length(?)) = ?))
       LIMIT 1`,
-  ).get(USAGE_LIMIT_BLOCKER_TAG, poolTag, USAGE_LIMIT_BLOCKER_TAG, poolTag, LADDER_ACTOR, bodyLead, bodyLead) as { qitem_id: string } | undefined;
+  ).get(USAGE_LIMIT_BLOCKER_TAG, poolTag, USAGE_LIMIT_BLOCKER_TAG, poolTag, LADDER_ACTOR, bodyLead, bodyLead) as { qitem_id: QitemId } | undefined;
 
   let blocker = existing ? deps.queueRepo.getById(existing.qitem_id) : null;
   if (blocker) {
@@ -639,9 +640,9 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
     deps.queueRepo.settlePumpedWakes();
     // Retire only aggregates whose explicitly tagged underlying members all
     // resolved. Legacy untagged history is not interpreted from its body.
-    const aggregates = deps.db.prepare("SELECT qitem_id, source_session, tags, ts_created FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?").all(`%"${WAKE_ESCALATION_TAG}"%`) as Array<{ qitem_id: string; source_session: string; tags: string; ts_created: string }>;
+    const aggregates = deps.db.prepare("SELECT qitem_id, source_session, tags, ts_created FROM queue_items WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ?").all(`%"${WAKE_ESCALATION_TAG}"%`) as Array<{ qitem_id: QitemId; source_session: string; tags: string; ts_created: string }>;
     // OF-117: a row the tick cannot read is named and skipped, so one damaged row never stops wake delivery for every seat.
-    const readRow = (qitemId: string): QueueItem | null => {
+    const readRow = (qitemId: QitemId): QueueItem | null => {
       try {
         return deps.queueRepo.getById(qitemId);
       } catch (err) {
@@ -657,7 +658,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         continue;
       }
       if (aggregateTags.includes(PROMPT_ALERT_TAG)) continue;
-      const ids = aggregateTags.filter(t => t.startsWith("recovery-for:")).map(t => t.slice("recovery-for:".length));
+      const ids = aggregateTags.filter(t => t.startsWith("recovery-for:")).map(t => mintQitemId(t.slice("recovery-for:".length)));
       if (ids.length && ids.every(id => {
         const row = readRow(id);
         return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || Boolean(row.claimedAt && row.claimedAt > aggregate.ts_created));
@@ -671,7 +672,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       deps.resolveOrchestrator ?? ((session: string) => defaultResolveOrchestrator(deps.db, session));
     const attemptWake =
       deps.attemptWake ??
-      (async (qitemId: string, target: string): Promise<string> => {
+      (async (qitemId: QitemId, target: string): Promise<string> => {
         // The row is the record: a wake the pump has is reported, never sent again.
         const pumped = deps.queueRepo.pumpedWake(qitemId);
         if (pumped) {
@@ -714,7 +715,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
         `SELECT qitem_id FROM queue_items
           WHERE state = 'pending' AND claimed_at IS NULL AND handed_off_from IS NOT NULL`,
       )
-      .all() as Array<{ qitem_id: string }>;
+      .all() as Array<{ qitem_id: QitemId }>;
 
     // OPR.0.5.6.24 B2 (advisor-ruled one-engine arm): claimed in-progress rows
     // that a parked-owner consumer wake FAILED into join the SAME ladder flow.
@@ -734,7 +735,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
                  AND t.transition_note LIKE 'parked-owner wake delivery failed:%'
             )`,
       )
-      .all() as Array<{ qitem_id: string }>;
+      .all() as Array<{ qitem_id: QitemId }>;
 
     interface Member {
       row: QueueItem;
@@ -1046,13 +1047,13 @@ async function advancePromptRefusals(
   intervalS: number,
   graceS: number,
   resolveOrch: (destination: string) => string | null,
-  attemptWake: (qitemId: string, target: string) => Promise<string>,
+  attemptWake: (qitemId: QitemId, target: string) => Promise<string>,
   actions: WakeLadderAction[],
 ): Promise<void> {
   const groups = new Map<string, { keys: string[]; rows: Map<string, QueueItem>; refusedAt: string }>();
   const unreadableDestinations = new Set<string>();
   const loggedRows = new Set<string>();
-  const readCandidate = (id: string, destination: string): QueueItem | null => {
+  const readCandidate = (id: QitemId, destination: string): QueueItem | null => {
     try { return deps.queueRepo.getById(id); } catch {
       unreadableDestinations.add(destination);
       if (!loggedRows.has(id)) {
@@ -1068,7 +1069,7 @@ async function advancePromptRefusals(
       SELECT 1 FROM queue_items a WHERE a.state IN ('pending','in-progress','blocked')
       AND json_valid(a.tags) AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = ?)
       AND EXISTS (SELECT 1 FROM json_each(a.tags) WHERE value = 'recovery-for:' || q.qitem_id)))`)
-    .all(`${REFUSED_PREFIX}%`, PROMPT_ALERT_TAG) as Array<{ qitem_id: string; destination_session: string }>;
+    .all(`${REFUSED_PREFIX}%`, PROMPT_ALERT_TAG) as Array<{ qitem_id: QitemId; destination_session: string }>;
   for (const { qitem_id, destination_session } of candidates) {
     const primary = readCandidate(qitem_id, destination_session);
     if (!primary) continue;
@@ -1090,7 +1091,7 @@ async function advancePromptRefusals(
         (deps.log ?? console.error)(`[wake-ladder] ${damagedClosed.qitemId} skipped: its saved tags are not readable JSON, so its closed prompt disposition is treated as final for this episode (repair or remove the row)`);
         continue;
       }
-      const rows = episode.ids.map(id => readCandidate(id, primary.destinationSession)).filter((row): row is QueueItem =>
+      const rows = episode.ids.map(id => readCandidate(mintQitemId(id), primary.destinationSession)).filter((row): row is QueueItem =>
         Boolean(row && row.destinationSession === primary.destinationSession && ["pending", "in-progress", "blocked"].includes(row.state)));
       if (!rows.length) continue;
       let group = groups.get(primary.destinationSession);
@@ -1106,7 +1107,7 @@ async function advancePromptRefusals(
   };
   const aggregates = deps.db.prepare(`SELECT qitem_id FROM queue_items WHERE state IN ('pending','in-progress','blocked')
     AND json_valid(tags) AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
-    .all(PROMPT_ALERT_TAG) as Array<{ qitem_id: string }>;
+    .all(PROMPT_ALERT_TAG) as Array<{ qitem_id: QitemId }>;
   // OF-159: an open prompt aggregate whose saved tags are damaged is not in the list above (it parses tags). It is named every
   // tick, not silently skipped; a destination's ladder leaves it alone through ensureEscalationRow, which finds it by tag text.
   for (const damaged of findDamagedTagRows(deps.db, { tags: [PROMPT_ALERT_TAG], states: ["pending", "in-progress", "blocked"] })) {
@@ -1291,7 +1292,7 @@ const UNREADABLE = Symbol("unreadable-row");
 
 /** OF-140: read a row the ladder found by id. A damaged row is named in the log and answered `UNREADABLE` (distinct from
  *  `null`, an absent row), so each caller chooses the safe side: never "absent, then act". */
-function readOrName(deps: Pick<WakeLadderDeps, "queueRepo" | "log">, qitemId: string): QueueItem | null | typeof UNREADABLE {
+function readOrName(deps: Pick<WakeLadderDeps, "queueRepo" | "log">, qitemId: QitemId): QueueItem | null | typeof UNREADABLE {
   try {
     return deps.queueRepo.getById(qitemId);
   } catch (err) {
@@ -1318,7 +1319,7 @@ async function refreshEscalationRowIfExists(
       `SELECT qitem_id FROM queue_items
         WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? LIMIT 1`,
     )
-    .get(`%"${dedupTag}"%`) as { qitem_id: string } | undefined;
+    .get(`%"${dedupTag}"%`) as { qitem_id: QitemId } | undefined;
   if (!existing) return true;
   // OF-140: the aggregate was found by its tag text, so it exists. If its saved columns are damaged it cannot take new
   // members: false tells the caller to leave this destination alone (named in the log) instead of failing the tick.
@@ -1345,13 +1346,13 @@ async function ensureEscalationRow(
   reason: string,
   dedupTag = escalationDedupTag(dest),
   extraTags: string[] = [],
-): Promise<{ qitemId: string } | null> {
+): Promise<{ qitemId: QitemId } | null> {
   const existing = deps.db
     .prepare(
       `SELECT qitem_id FROM queue_items
         WHERE state IN ('pending','in-progress','blocked') AND tags LIKE ? LIMIT 1`,
     )
-    .get(`%"${dedupTag}"%`) as { qitem_id: string } | undefined;
+    .get(`%"${dedupTag}"%`) as { qitem_id: QitemId } | undefined;
   if (existing) {
     // OF-140: null = the existing aggregate is damaged. It is not "absent" (no second aggregate is created beside it) and
     // it is not woken or marked on a guess; the caller skips this destination until the row is repaired.

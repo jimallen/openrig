@@ -16,6 +16,7 @@ import { LOCAL_HOST_ID } from "../src/domain/hosts/fanout-contract.js";
 import type { PerHostStatusKind } from "../src/domain/hosts/fanout-contract.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedFleet, ComposedRigAgents, NeedsYouItem } from "../src/domain/review/types.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // TYPE-LEVEL PIN (§0.4): PerHostStatusKind stays the CLOSED 4-value enum.
 // A union GAIN breaks this literal (missing key); a union LOSS breaks it
@@ -40,7 +41,7 @@ const LOCAL_ITEM: NeedsYouItem = {
   tier: "human-gate",
   evidenceRef: null,
   unblocks: null,
-  qitemId: "qi-local-1",
+  qitemId: mintQitemId("qi-local-1"),
   destinationSession: "human@host",
   derived: null,
 };

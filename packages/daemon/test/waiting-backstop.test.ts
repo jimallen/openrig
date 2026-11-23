@@ -10,6 +10,7 @@ import { lastMeaningfulTransition } from "../src/domain/queue-waiting.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("waiting face names the next action the existing ladder can actually take", () => {
   let db: Database.Database, queue: QueueRepository, sends: string[];
@@ -35,7 +36,7 @@ describe("waiting face names the next action the existing ladder can actually ta
     expect(queue["getByIdOrThrow"](id).lastNudgeResult).not.toBeNull();
     return id;
   }
-  const view = (id: string) => queue["getByIdOrThrow"](id).waiting!;
+  const view = (id: string) => queue["getByIdOrThrow"](mintQitemId(id)).waiting!;
   const tick = () => runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: queue, now: new Date(), resolveOrchestrator: () => null, log: () => {} });
 
   it("separates failed retry and verified unclaimed grace, and advances only after the actual attempt", async () => {

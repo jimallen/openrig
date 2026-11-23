@@ -1,12 +1,13 @@
 import { describe, it, expect } from "vitest";
 import { buildOutboundMessage, buildImageBlocks, containsSecret, redactSecrets, SLACK_SECTION_CAP, SLACK_TEXT_CAP } from "../src/domain/gateway/slack/message.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("Slice-11 outbound message — content hygiene (item 7)", () => {
   const opts = { sourceLabel: "vm-openrig-build" };
 
   it("shows the brief and sender; internal queue identifiers stay behind the message", () => {
     const m = buildOutboundMessage(
-      { qitemId: "qitem-abc", summary: "Founder needs a decision", body: "context", destinationSession: "human-founder@kernel" },
+      { qitemId: mintQitemId("qitem-abc"), summary: "Founder needs a decision", body: "context", destinationSession: "human-founder@kernel" },
       opts,
     );
     expect(m.text).toContain("Founder needs a decision");
@@ -18,29 +19,29 @@ describe("Slice-11 outbound message — content hygiene (item 7)", () => {
   it("NEVER forwards a Slack/bearer secret that leaks through a qitem body (redacted)", () => {
     const leaky =
       "here is the token xox" + "b-EXAMPLE-000000000000-doNotUseFake and hook https://hooks.slack.com/services/T00/B00/xyz and Authorization Bearer EXAMPLEfakebearer000";
-    const m = buildOutboundMessage({ qitemId: "q1", summary: "x", body: leaky, destinationSession: "human@kernel" }, opts);
+    const m = buildOutboundMessage({ qitemId: mintQitemId("q1"), summary: "x", body: leaky, destinationSession: "human@kernel" }, opts);
     expect(containsSecret(m.text)).toBe(false);
     expect(m.text).toContain("[redacted-secret]");
     // also in a summary
-    const m2 = buildOutboundMessage({ qitemId: "q2", summary: "tok xapp-EXAMPLE-FAKE-token", body: "", destinationSession: "human@kernel" }, opts);
+    const m2 = buildOutboundMessage({ qitemId: mintQitemId("q2"), summary: "tok xapp-EXAMPLE-FAKE-token", body: "", destinationSession: "human@kernel" }, opts);
     expect(containsSecret(m2.text)).toBe(false);
     for (const b of m2.blocks) expect(containsSecret(JSON.stringify(b))).toBe(false);
   });
 
   it("refuses an oversized body with an actionable author correction", () => {
-    expect(() => buildOutboundMessage({ qitemId: "q", body: "x".repeat(9000) }, opts)).toThrow(/Shorten the human brief/);
+    expect(() => buildOutboundMessage({ qitemId: mintQitemId("q"), body: "x".repeat(9000) }, opts)).toThrow(/Shorten the human brief/);
   });
 
   it("keeps a complete body beyond the former 800-unit excerpt", () => {
     const body = "y".repeat(1000) + " Approve or hold?";
-    const m = buildOutboundMessage({ qitemId: "q", summary: "s", body }, opts);
+    const m = buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "s", body }, opts);
     expect(m.text).toContain(body);
     expect(m.text.length).toBeLessThanOrEqual(SLACK_TEXT_CAP);
     expect(JSON.stringify(m.blocks)).toContain(body);
   });
 
   it("refuses extra blocks without a complete accessible projection", () => {
-    expect(() => buildOutboundMessage({ qitemId: "q", body: "b" }, { ...opts, extraBlocks: [{ type: "section", text: "unrepresented" }] })).toThrow(/accessible fallback/);
+    expect(() => buildOutboundMessage({ qitemId: mintQitemId("q"), body: "b" }, { ...opts, extraBlocks: [{ type: "section", text: "unrepresented" }] })).toThrow(/accessible fallback/);
   });
 
   it("redactSecrets/containsSecret round-trip", () => {
@@ -51,7 +52,7 @@ describe("Slice-11 outbound message — content hygiene (item 7)", () => {
 });
 
 describe("#47 evidence link boundaries", () => {
-  const qitem = { qitemId: "q-evidence", summary: "s", body: "b" };
+  const qitem = { qitemId: mintQitemId("q-evidence"), summary: "s", body: "b" };
   const opts = { sourceLabel: "vm" };
 
   it.each([
@@ -128,7 +129,7 @@ describe("M1 A5b — outbound image attachments (the wired T1076 seam)", () => {
 
   it("renders a media ref as a Block Kit image block + carries the image description in the fallback", () => {
     const m = buildOutboundMessage(
-      { qitemId: "q1", summary: "chart ready", body: "see attached", destinationSession: "human-founder@kernel" },
+      { qitemId: mintQitemId("q1"), summary: "chart ready", body: "see attached", destinationSession: "human-founder@kernel" },
       { ...opts, mediaRefs: [{ imageUrl: "https://example.com/shot.png", altText: "the screenshot" }] },
     );
     const imgs = imageBlocks(m);
@@ -153,7 +154,7 @@ describe("M1 A5b — outbound image attachments (the wired T1076 seam)", () => {
   it("redacts a secret that leaks through alt_text; no media = no image block + no count", () => {
     const blocks = buildImageBlocks([{ imageUrl: "https://ok.example.com/a.png", altText: "tok xox" + "b-EXAMPLE-000000-leak" }]);
     expect(containsSecret((blocks[0] as { alt_text: string }).alt_text)).toBe(false);
-    const plain = buildOutboundMessage({ qitemId: "q2", summary: "x", body: "", destinationSession: "h@kernel" }, opts);
+    const plain = buildOutboundMessage({ qitemId: mintQitemId("q2"), summary: "x", body: "", destinationSession: "h@kernel" }, opts);
     expect(imageBlocks(plain)).toHaveLength(0);
     expect(plain.text).not.toContain("image attachment");
   });
@@ -177,7 +178,7 @@ describe("#1013 — a workflow gate parked on a human seat renders the question,
     "Context: this workflow packet is a shortcut, not the whole story; open the instance for the full plan.",
   ].join("\n");
   const gateRow = {
-    qitemId: "q-gate",
+    qitemId: mintQitemId("q-gate"),
     summary: "Approve the plan at https://example.invalid/plan.md",
     body: gatePacket,
     state: "blocked",

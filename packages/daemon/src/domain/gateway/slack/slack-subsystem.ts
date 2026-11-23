@@ -54,6 +54,7 @@ import {
 } from "../delivery-rules-engine.js";
 import { armDeliveryDeferral } from "../../policies/delivery-deferral.js";
 import { WatchdogJobsRepository } from "../../watchdog-jobs-repository.js";
+import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
 
 const SECRET_BOT = "SLACK_BOT_TOKEN";
 const SECRET_APP = "SLACK_APP_TOKEN";
@@ -72,11 +73,11 @@ export interface SlackWireOpts {
   inboundRetryIntervalMs?: number;
   inboundMaxConnects?: number;
   registry?: RegistrySurface;
-  resolveHumanReply?: (input: { qitemId: string; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">;
+  resolveHumanReply?: (input: { qitemId: QitemId; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">;
 }
 
 interface HumanReplyActionPort {
-  act(input: { verb: "resolve"; qitemId: string; actorSession: string; decision: string }): Promise<unknown>;
+  act(input: { verb: "resolve"; qitemId: QitemId; actorSession: string; decision: string }): Promise<unknown>;
 }
 
 /** Compose an inbound reply with Mission Control's existing human-park resolver.
@@ -291,7 +292,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     if (!p.qitemId || !seat) return;
     const human = p.destinationSession ?? "the person";
     opts.queueRepo.create({
-      qitemId: `${p.qitemId}-undeliverable`,
+      qitemId: mintQitemId(`${p.qitemId}-undeliverable`),
       sourceSession: seat,
       destinationSession: seat,
       summary: `Not delivered to ${human}: ${p.summary ?? p.qitemId}`,
@@ -356,7 +357,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     }
     return item
       ? { kind: "fallback", reason: "chain-too-long", qitemId: item.qitemId }
-      : { kind: "fallback", reason: "root-missing", qitemId: p.replyTo ?? "" };
+      : { kind: "fallback", reason: "root-missing", qitemId: mintQitemId(p.replyTo ?? "") };
   };
   // Decided ONCE and recorded on the row before the first post. Every later attempt reuses
   // the record, so a reconcile scan searches where the message actually went and --verify
@@ -387,7 +388,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
   const runCtl = new AbortController();
 
   // Late-bound so deliver can release the driver's in-flight guard (built after the wire).
-  let releaseRef: (qitemId: string) => void = () => {};
+  let releaseRef: (key: string) => void = () => {};
 
   const deliver = outboundReady
     ? subsystemSlackDeliver({
@@ -504,7 +505,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         onPosted: (p, messageTs, threadTs) => {
           // v3 digest branch: transport truth first — every member receipt is
           // stamped HERE, after the real post, digest-tokened and episode-keyed.
-          const digest = (p as unknown as { deliveryDigestPost?: boolean; digestId?: string; memberReceipts?: Array<{ qitemId: string; notificationKey: string; level: string; kind: string }> });
+          const digest = (p as unknown as { deliveryDigestPost?: boolean; digestId?: string; memberReceipts?: Array<{ qitemId: QitemId; notificationKey: string; level: string; kind: string }> });
           if (digest.deliveryDigestPost && Array.isArray(digest.memberReceipts)) {
             for (const m of digest.memberReceipts) {
               if (opts.queueRepo.transitionLog.hasOwnerNotificationReceipt(m.qitemId, m.notificationKey)) continue;

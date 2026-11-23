@@ -18,6 +18,7 @@ import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { HealthDiagnosisService } from "../src/domain/health-diagnosis.js";
 import { healthAuthority } from "../src/domain/health-context.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
@@ -28,11 +29,11 @@ async function setup() {
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
   const queue = new QueueRepository(db, new EventBus(db));
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
-  const root = await queue.create({ qitemId: "product-root", sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
+  const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;
   const all = [parent];
   for (let i = 0; i < 8; i++) {
-    const child = await queue.create({ qitemId: `review-${i}`, handedOffFrom: parent, sourceSession: "builder@rig", destinationSession: "reviewer@rig", body: "Review the same outcome", tags: [i % 2 ? "gate:r2" : "gate:qa"], nudge: false });
+    const child = await queue.create({ qitemId: mintQitemId(`review-${i}`), handedOffFrom: parent, sourceSession: "builder@rig", destinationSession: "reviewer@rig", body: "Review the same outcome", tags: [i % 2 ? "gate:r2" : "gate:qa"], nudge: false });
     queue.update({ qitemId: child.qitemId, actorSession: "reviewer@rig", state: "in-progress" });
     queue.update({ qitemId: child.qitemId, actorSession: "reviewer@rig", state: "done", closureReason: "no-follow-on" });
     parent = child.qitemId; all.push(parent);
@@ -71,7 +72,7 @@ it("follows real handoffs: the root alone is below threshold while the exact fam
 
 it("refuses omitted descendants and does not infer a family from similar names", async () => {
   const t = await setup();
-  await t.queue.create({ qitemId: "product-root-lookalike", sourceSession: "author@rig", destinationSession: "builder@rig", body: "Unrelated", nudge: false });
+  await t.queue.create({ qitemId: mintQitemId("product-root-lookalike"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Unrelated", nudge: false });
   expect(() => t.source.submit({ ...t.cp, transitionIds: t.cp.transitionIds.slice(0, 1) }, "author@rig")).toThrow("census");
   t.source.submit(t.cp, "author@rig");
   expect(t.projection.list().records[0]!.evidence.some((e) => e.type === "queue-transition" && e.qitemId.endsWith("lookalike"))).toBe(false);

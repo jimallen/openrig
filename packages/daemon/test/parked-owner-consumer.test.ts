@@ -33,6 +33,7 @@ import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { pruneWatchdogHistory } from "../src/domain/queue-retention.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const RIG = "test-rig";
 const SEAT = `dev-planner@${RIG}`;
@@ -60,7 +61,7 @@ function makeJob(overrides: Partial<PolicyJob> = {}): PolicyJob {
   } as PolicyJob;
 }
 
-const ROW_IDS = ["qitem-a-bd7eef84", "qitem-b-f115c617", "qitem-c-64f888d1"];
+const ROW_IDS = ["qitem-a-bd7eef84", "qitem-b-f115c617", "qitem-c-64f888d1"].map((id) => mintQitemId(id));
 
 function parkedSeat(overrides: Partial<ParkedSeatDiagnosisView> = {}): ParkedSeatDiagnosisView {
   return {
@@ -166,8 +167,8 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       obligations: {
         items: ROW_IDS.map((qitemId) => ({ qitemId, state: "in-progress", summary: null })),
         held: [
-          { qitemId: "qitem-held-unhealthy-1", healthy: false },
-          { qitemId: "qitem-held-healthy-1", healthy: true },
+          { qitemId: mintQitemId("qitem-held-unhealthy-1"), healthy: false },
+          { qitemId: mintQitemId("qitem-held-healthy-1"), healthy: true },
         ],
       },
     });
@@ -326,7 +327,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       const { store, wake, resume } = harness();
       await wake();
       await resume();
-      const extra = "qitem-d-0a1b2c3d";
+      const extra = mintQitemId("qitem-d-0a1b2c3d");
       store.openIds = () => [...ROW_IDS, extra];
       const grown = parkedSeat({ obligations: { items: [...ROW_IDS, extra].map((qitemId) => ({ qitemId, state: "in-progress", summary: null })), held: [] } });
       const result = await wake(grown);
@@ -423,7 +424,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
     const store = new RowStore();
     const first = await makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat()], store)).evaluate(makeJob());
     expect(first.action).toBe("send");
-    const grownIds = [...ROW_IDS, "qitem-new-arrival-1"];
+    const grownIds = [...ROW_IDS, mintQitemId("qitem-new-arrival-1")];
     store.openIds = () => grownIds;
     const grown = parkedSeat({
       obligations: { items: grownIds.map((qitemId) => ({ qitemId, state: "in-progress", summary: null })), held: [] },
@@ -438,7 +439,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
     await makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat()], store)).evaluate(makeJob()); // receipt for SEAT
     const seat2 = parkedSeat({
       sessionName: SEAT2,
-      obligations: { items: [{ qitemId: "qitem-seat2-row-1", state: "in-progress", summary: null }], held: [] },
+      obligations: { items: [{ qitemId: mintQitemId("qitem-seat2-row-1"), state: "in-progress", summary: null }], held: [] },
     });
     store.openIds = (dest) => (dest === SEAT2 ? ["qitem-seat2-row-1"] : ROW_IDS);
     const result = await makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat(), seat2], store)).evaluate(makeJob());
@@ -456,7 +457,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
     expect(JSON.stringify((await makeParkedOwnerConsumerPolicy(makeDeps([limited], store)).evaluate(makeJob())).notes)).toMatch(/usage[-_]limit[-_]defer[-_]s16/);
     const indet = parkedSeat({ parked: "indeterminate" });
     expect(JSON.stringify(await makeParkedOwnerConsumerPolicy(makeDeps([indet], store)).evaluate(makeJob()))).toMatch(/indeterminate/);
-    const bare = parkedSeat({ obligations: { items: [], held: [{ qitemId: "q-h", healthy: true }] } });
+    const bare = parkedSeat({ obligations: { items: [], held: [{ qitemId: mintQitemId("q-h"), healthy: true }] } });
     expect(JSON.stringify((await makeParkedOwnerConsumerPolicy(makeDeps([bare], store)).evaluate(makeJob())).notes)).toMatch(/no[-_]park[-_]driving/);
   });
 
@@ -515,7 +516,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
   });
   afterEach(() => db.close());
 
-  async function mkClaimedRow(dest = SEAT): Promise<string> {
+  async function mkClaimedRow(dest = SEAT): Promise<ReturnType<typeof mintQitemId>> {
     const row = await repo.create({ sourceSession: "sender@r", destinationSession: dest, body: "obligation" });
     db.prepare("UPDATE queue_items SET state = 'in-progress', claimed_at = ? WHERE qitem_id = ?").run(
       new Date().toISOString(),
@@ -559,13 +560,13 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     const repeat = await run(true);
     expect(repeat.action).toBe("skip");
     expect(JSON.stringify(repeat.notes)).toContain("unchanged-since-last-wake");
-    repo.update({ qitemId, actorSession: SEAT, transitionNote: "progress" }); // ordered by transition id, not its millisecond
+    repo.update({ qitemId: mintQitemId(qitemId), actorSession: SEAT, transitionNote: "progress" }); // ordered by transition id, not its millisecond
     expect((await run(true)).action).toBe("send");
   });
 
   it("B3 hard check: ordinary retention pruning (14d + keep-50) deletes the telemetry receipt while the ROW receipt keeps the episode deduplicated", async () => {
     const qitemId = await mkClaimedRow();
-    const seat = parkedSeat({ obligations: { items: [{ qitemId, state: "in-progress", summary: null }], held: [] } });
+    const seat = parkedSeat({ obligations: { items: [{ qitemId: mintQitemId(qitemId), state: "in-progress", summary: null }], held: [] } });
     const log = new WatchdogHistoryLog(db);
     // A REAL registered job — watchdog_history rows are FK-bound to watchdog_jobs.
     const jobsRepo = new WatchdogJobsRepository(db);
@@ -603,11 +604,11 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     // Consumer origin, durably: the FAILED transition note (what the consumer's
     // reconciliation appends) + the initial consumer-prefixed nudge result.
     repo.update({
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "watchdog@system",
       transitionNote: `${FAILED_PREFIX} ${SEAT}|deadbeef00000000#1; transport timeout after 5000ms`,
     });
-    repo.recordNudgeAttempt(qitemId, `${NUDGE_FAIL_PREFIX} — transport timeout after 5000ms`);
+    repo.recordNudgeAttempt(mintQitemId(qitemId), `${NUDGE_FAIL_PREFIX} — transport timeout after 5000ms`);
     const backdate = () => {
       db.prepare("UPDATE queue_items SET last_nudge_attempt = ? WHERE qitem_id = ?").run(
         new Date(Date.now() - 10 * 60_000).toISOString(),
@@ -629,7 +630,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
         attemptWake: async (q: string, target: string) => {
           calls.push(q);
           const generic = "failed:tmux session not found";
-          repo.recordNudgeAttempt(q, generic);
+          repo.recordNudgeAttempt(mintQitemId(q), generic);
           return generic;
         },
         resolveOrchestrator: () => "orch@r",
@@ -642,7 +643,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
     backdate();
     await tick(); // entry: consumer prefix selects the row; retry persists GENERIC
     expect(calls.filter((q) => q === qitemId).length).toBe(1);
-    expect(repo.getById(qitemId)?.lastNudgeResult).toBe("failed:tmux session not found"); // the overwrite is real
+    expect(repo.getById(mintQitemId(qitemId))?.lastNudgeResult).toBe("failed:tmux session not found"); // the overwrite is real
     backdate();
     await tick(); // RE-ENTRY after the overwrite — the durable note keeps eligibility
     expect(calls.filter((q) => q === qitemId).length).toBe(2);

@@ -46,6 +46,7 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import type { SeatTerminalStatusReader } from "../domain/seat-posture.js";
 import type { SeatOpenCallsSource } from "../domain/codex-open-calls.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
+import type { QitemId } from "../domain/qitem-id.js";
 
 const generationCensus = new ProcessCensus({ freshnessMs: 0 }); // coalesce concurrent receipts; recheck each later read
 const generationThreadIds = new CodexThreadIdResolver({ codexHome: process.env.CODEX_HOME || undefined });
@@ -224,7 +225,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
          WHERE state = 'in-progress' AND destination_session = ?
          ORDER BY ts_updated DESC
          LIMIT 3`
-    ).all(detail.canonicalSessionName) as Array<{ qitem_id: string; body: string; tier: string | null }>;
+    ).all(detail.canonicalSessionName) as Array<{ qitem_id: QitemId; body: string; tier: string | null }>;
     Object.assign(detail, {
       currentQitems: rows.map((r) => ({
         qitemId: r.qitem_id,

@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../gateway/destination-resolver.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "../health-detectors.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
+import type { QitemId } from "../qitem-id.js";
 
 /**
  * `rig health` coverage for the operator's local inbox (`human@kernel`, LOCAL_HUMAN_INBOX_ADDRESS). Items reach Jim
@@ -15,7 +16,7 @@ import { parseSqliteUtcMs } from "../sqlite-time.js";
  */
 export const HUMAN_INBOX_WAIT_THRESHOLD_MS = 24 * 60 * 60 * 1000;
 
-export interface InboxWaitingRow { qitemId: string; since: string }
+export interface InboxWaitingRow { qitemId: QitemId; since: string }
 
 export class HumanInboxWaitingHealthSource implements HealthObservationSource {
   readonly name = "human-inbox-waiting";
@@ -52,6 +53,6 @@ export function sqliteInboxWaitingRows(db: Database.Database): () => InboxWaitin
     "SELECT qitem_id, CASE WHEN state = 'pending' THEN ts_created ELSE ts_updated END AS since FROM queue_items " +
     "WHERE (state = 'pending' AND destination_session = ?) OR (state = 'blocked' AND blocked_on = ?) ORDER BY ts_created ASC, qitem_id ASC",
   );
-  return () => (stmt.all(LOCAL_HUMAN_INBOX_ADDRESS, LOCAL_HUMAN_INBOX_ADDRESS) as Array<{ qitem_id: string; since: string }>)
+  return () => (stmt.all(LOCAL_HUMAN_INBOX_ADDRESS, LOCAL_HUMAN_INBOX_ADDRESS) as Array<{ qitem_id: QitemId; since: string }>)
     .map((r) => ({ qitemId: r.qitem_id, since: r.since }));
 }

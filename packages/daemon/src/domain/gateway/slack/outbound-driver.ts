@@ -18,20 +18,21 @@ import type { SeenStore } from "./state-store.js";
 import type { AlertFilterOpts, OutboundQueuePort, QueueItem } from "./queue-access.js";
 import type { DispatchResult } from "../dispatcher.js";
 import { DispatchBuffer } from "../dispatch-buffer.js";
+import type { QitemId } from "../../qitem-id.js";
 
 export const OUTBOUND_OP = "post_message";
 
 /** The decision payload for op=post_message: the queue content the delivery layer renders.
  *  qitemId rides along as the idempotency anchor (seen-state key + the H reconcile marker). */
 export interface OutboundPostPayload {
-  qitemId: string;
+  qitemId: QitemId;
   notificationKey?: string | null;
   ownerNotificationKind?: string | null;
   ownerNotificationLevel?: import("../../queue-transition-log.js").OwnerNotificationLevel | null;
   humanIntent?: "decision" | "update" | null;
   humanDetail?: string | null;
   /** #96: an update posted into this earlier qitem's thread (subsystem-resolved). */
-  replyTo?: string | null;
+  replyTo?: QitemId | null;
   humanQuestions?: import("../../human-questions.js").HumanQuestion[] | null;
   summary?: string | null;
   body?: string | null;
@@ -64,7 +65,7 @@ export interface SweepResult {
   alerts: number;
   fresh: number;
   dispatched: string[]; // qitemIds
-  refused: { qitemId: string; error: string }[];
+  refused: { qitemId: QitemId; error: string }[];
 }
 
 export class SlackOutboundDriver {
@@ -99,7 +100,7 @@ export class SlackOutboundDriver {
       const seen = this.deps.seen.load();
       const fresh = alerts.filter((q) => !seen.has(notificationKey(q)) && !this.inflight.has(notificationKey(q)));
       const dispatched: string[] = [];
-      const refused: { qitemId: string; error: string }[] = [];
+      const refused: { qitemId: QitemId; error: string }[] = [];
       for (const alert of fresh) {
         const res = this.deps.dispatch(OUTBOUND_OP, alert.destinationSession ?? "(unknown)", toPayload(alert));
         if (res.ok) {
@@ -121,8 +122,8 @@ export class SlackOutboundDriver {
   }
 
   /** The delivery layer marked a qitem seen (delivered) — release the in-memory guard. */
-  release(qitemId: string): void {
-    this.inflight.delete(qitemId);
+  release(key: string): void {
+    this.inflight.delete(key);
   }
 
   stop(): void {

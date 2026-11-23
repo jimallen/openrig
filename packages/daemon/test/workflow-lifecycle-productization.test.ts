@@ -15,6 +15,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const PARALLEL_SPEC = `workflow:
   id: lifecycle-parallel
@@ -551,7 +552,7 @@ describe("S06 lifecycle productization", () => {
     const aborted = await runtime.abort({ instanceId: parallel.instance.instanceId, reason: "operator stopped", actorSession: "orch@rig" });
     expect(aborted.closedPacketIds).toHaveLength(2);
     expect(runtime.instanceStore.getByIdOrThrow(parallel.instance.instanceId).status).toBe("aborted");
-    for (const id of aborted.closedPacketIds) expect(queueRepo.getById(id)?.state).toBe("canceled");
+    for (const id of aborted.closedPacketIds) expect(queueRepo.getById(mintQitemId(id))?.state).toBe("canceled");
   });
 
   it("keeps an aborted occurrence as history without advertising an impossible resume", async () => {

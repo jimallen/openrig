@@ -7,6 +7,7 @@ import {
   type ObligationRow,
 } from "../src/domain/parked-query.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // OPR.0.5.5.19 A7 — the parked query, RED-first and both-sided (AM-3). At base no
 // surface answers "are we parked?" — these pins define the derived diagnosis with
@@ -47,8 +48,8 @@ function deps(
   };
 }
 
-const pendingRow: ObligationRow = { qitemId: "qitem-1", state: "pending", summary: "review the thing" };
-const heldRow: ObligationRow = { qitemId: "qitem-2", state: "blocked", summary: "deliberately held" };
+const pendingRow: ObligationRow = { qitemId: mintQitemId("qitem-1"), state: "pending", summary: "review the thing" };
+const heldRow: ObligationRow = { qitemId: mintQitemId("qitem-2"), state: "blocked", summary: "deliberately held" };
 
 describe("S19 A7 — the derived diagnosis, both park causes", () => {
   it("dropped-baton park: idle-at-prompt × an open pending row → PARKED, with the evidence on both sides", () => {
@@ -156,7 +157,7 @@ describe("S19 A7 — AM-3: both-sided confidence, named scope, limit guard", () 
 
   it("LIMIT GUARD: a board at the limit returns truncation-possible honesty, never a silently-derived count", () => {
     const many: ObligationRow[] = Array.from({ length: PARKED_OBLIGATION_LIMIT + 50 }, (_, i) => ({
-      qitemId: `qitem-load-${i}`,
+      qitemId: mintQitemId(`qitem-load-${i}`),
       state: "pending" as const,
     }));
     const d = diagnoseSeatParked(deps(oracleState({}), many), SEAT);

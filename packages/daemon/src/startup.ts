@@ -245,6 +245,7 @@ import {
   getDefaultOpenRigPath,
   readOpenRigEnv,
 } from "./openrig-compat.js";
+import type { QitemId } from "./domain/qitem-id.js";
 
 interface DaemonOptions {
   dbPath?: string;
@@ -1649,7 +1650,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The notice goes through tmux once the transport exists (bound below).
   const nativeNotice: { send?: (to: string, text: string) => Promise<unknown> } = {};
   const nativeSettlementDeps = {
-    recordNudgeAttempt: (qitemId: string, result: string) => queueRepoInstance.recordNudgeAttempt(qitemId, result),
+    recordNudgeAttempt: (qitemId: QitemId, result: string) => queueRepoInstance.recordNudgeAttempt(qitemId, result),
     sendNotice: (to: string, text: string) => nativeNotice.send?.(to, text) ?? Promise.resolve(undefined),
     isAgentSeat: (sender: string) => !/@system$/.test(sender) && sender !== "daemon@kernel" && claudeNativeInbox.isNativeSender(sender),
   };
@@ -2634,7 +2635,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
                   })),
                 limit,
               }),
-              getParkWake: (qitemId: string) => queueRepoInstance.getParkWakeStatus(qitemId),
+              getParkWake: (qitemId: QitemId) => queueRepoInstance.getParkWakeStatus(qitemId),
             };
             return diagnoseRigParked(
               parkedDeps,
@@ -2650,11 +2651,11 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           // ladder's native last_nudge_result vocabulary.
           rows: {
             recoveryOwnsWake: (qitemId) => queueRecoveryOwnsWake(db, queueRepoInstance.getById(qitemId)),
-            listTransitions: (qitemId: string) =>
+            listTransitions: (qitemId: QitemId) =>
               queueRepoInstance
                 .listTransitions(qitemId)
                 .map((t) => ({ ts: t.ts, transitionNote: t.transitionNote ?? null, actorSession: t.actorSession, state: t.state, transitionId: t.transitionId })),
-            appendNote: (qitemId: string, note: string) => {
+            appendNote: (qitemId: QitemId, note: string) => {
               const row = queueRepoInstance.getById(qitemId);
               if (!row || !isBlockerLive(row.state)) return { ok: false };
               queueRepoInstance.update({
@@ -2664,7 +2665,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               });
               return { ok: true };
             },
-            recordNudgeResult: (qitemId: string, result: string) =>
+            recordNudgeResult: (qitemId: QitemId, result: string) =>
               queueRepoInstance.recordNudgeAttempt(qitemId, result),
             listOpenIds: (destinationSession: string) =>
               queueRepoInstance
@@ -2679,7 +2680,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         (await import("./domain/policies/delivery-deferral.js")).makeDeliveryDeferralPolicy({
           jobsRepo: watchdogJobsRepoInstance,
           queueRepo: queueRepoInstance,
-          deliverInterrupt: async (qitemId: string, notificationKey: string) => {
+          deliverInterrupt: async (qitemId: QitemId, notificationKey: string) => {
             const dispatch = lateGatewayDispatch.fn;
             const row = queueRepoInstance.getById(qitemId);
             if (!dispatch || !row) return { ok: false };

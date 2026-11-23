@@ -25,6 +25,7 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { DeadLetterStore, InboundReceiptStore, SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { formatHumanAnswers, unansweredQuestions } from "../src/domain/human-questions.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -101,7 +102,7 @@ describe("structured human questions (#193)", () => {
   });
 
   describe("recording answers", () => {
-    const answer = (qitemId: string, questionId: string, optionId: string, actorSession = human) => repo.recordHumanAnswer({ qitemId, actorSession, questionId, optionId });
+    const answer = (qitemId: string, questionId: string, optionId: string, actorSession = human) => repo.recordHumanAnswer({ qitemId: mintQitemId(qitemId), actorSession, questionId, optionId });
 
     it("lets an answer change until the set is complete, then keeps the answers final for any retry", async () => {
       const { qitemId } = await repo.create({ ...request, humanIntent: "decision", humanQuestions: questions });
@@ -141,7 +142,7 @@ describe("structured human questions (#193)", () => {
 
   describe("rendering", () => {
     type Block = { type: string; block_id?: string; text?: { text: string }; elements?: Array<{ type: string; action_id: string; value: string; style?: string; text: { type: string; text: string } }> };
-    const render = () => buildOutboundMessage({ qitemId: "q", summary: "Two quick questions", body: "Pick one for each.", humanQuestions: questions }, { sourceLabel: "proof" });
+    const render = () => buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "Two quick questions", body: "Pick one for each.", humanQuestions: questions }, { sourceLabel: "proof" });
 
     it("renders one button row per question, the recommended option styled primary", () => {
       const blocks = render().blocks as Block[];
@@ -164,14 +165,14 @@ describe("structured human questions (#193)", () => {
     });
 
     it("escapes question and option text like any other queue-authored field", () => {
-      const { blocks } = buildOutboundMessage({ qitemId: "q", humanQuestions: [{ id: "a", question: "Ping <!channel>?", options: [{ id: "x", label: "<@U1>" }, { id: "y", label: "B" }] }] }, { sourceLabel: "proof" });
+      const { blocks } = buildOutboundMessage({ qitemId: mintQitemId("q"), humanQuestions: [{ id: "a", question: "Ping <!channel>?", options: [{ id: "x", label: "<@U1>" }, { id: "y", label: "B" }] }] }, { sourceLabel: "proof" });
       const json = JSON.stringify(blocks);
       expect(json).not.toContain("<!channel>");
       expect(json).toContain("&lt;!channel&gt;");
     });
 
     it("renders a plain decision exactly as before", () => {
-      const plain = buildOutboundMessage({ qitemId: "q", summary: "S", body: "B" }, { sourceLabel: "proof" });
+      const plain = buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "S", body: "B" }, { sourceLabel: "proof" });
       expect((plain.blocks as Block[]).some((b) => b.type === "actions")).toBe(false);
       expect(plain.text).not.toMatch(/reply in this thread/i);
     });
@@ -279,11 +280,11 @@ describe("structured human questions (#193)", () => {
 
       await click("db", "sqlite");
       await click("db", "pg"); // the human changes their mind before finishing
-      expect(repo.getById(decisionId)).toMatchObject({ state: "pending", humanAnswers: { db: "pg" } });
+      expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "pending", humanAnswers: { db: "pg" } });
       expect(repliesToSeat()).toEqual([]);
 
       await click("ship", "yes");
-      expect(repo.getById(decisionId)).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: "yes" } });
+      expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: "yes" } });
       const [answer] = repliesToSeat();
       expect(answer?.sourceSession).toBe(human);
       expect(answer?.tags).toEqual(expect.arrayContaining([`reply-to:${decisionId}`, "human-answer"]));
@@ -297,18 +298,18 @@ describe("structured human questions (#193)", () => {
       await click("ship", "no", { actionTs: "2000.1" }); // Socket Mode redelivery
       await click("ship", "yes"); // a late click after the decision resolved
       expect(repliesToSeat()).toHaveLength(1);
-      expect(repo.getById(decisionId)?.humanAnswers).toEqual({ db: "pg", ship: "no" });
+      expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toEqual({ db: "pg", ship: "no" });
     });
 
     it("refuses a click from someone who is not a registered human", async () => {
       await click("db", "pg", { user: "USTRANGER" });
-      expect(repo.getById(decisionId)?.humanAnswers).toBeNull();
+      expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 
     it("ignores a click naming a question or option the decision does not have", async () => {
       await click("db", "mysql");
       await click("region", "eu");
-      expect(repo.getById(decisionId)?.humanAnswers).toBeNull();
+      expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 
     it("with supplemental detail, the buttons ride the root post only, and a click there answers the decision", async () => {
@@ -325,7 +326,7 @@ describe("structured human questions (#193)", () => {
 
       await click("db", "pg", { root: "2.1" });
       expect(repo.getById(withDetail.qitemId)).toMatchObject({ state: "done", humanAnswers: { db: "pg" } });
-      expect(repo.getById(decisionId)?.humanAnswers).toBeNull();
+      expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 
     it("confirms each click in the decision's thread, naming what is still unanswered", async () => {
@@ -360,7 +361,7 @@ describe("structured human questions (#193)", () => {
       vi.spyOn(repo, "create").mockImplementationOnce(async () => { throw new Error("database is locked"); }).mockImplementation(create);
       await click("db", "pg");
       expect(await click("ship", "yes")).toMatchObject({ status: "handler-failed" });
-      await vi.waitFor(() => expect(repo.getById(decisionId)?.state).toBe("done"));
+      await vi.waitFor(() => expect(repo.getById(mintQitemId(decisionId))?.state).toBe("done"));
       expect(repliesToSeat()).toHaveLength(1);
     });
 
@@ -375,7 +376,7 @@ describe("structured human questions (#193)", () => {
     it("tells an unregistered sender in the thread who may answer, and records nothing", async () => {
       expect(await click("db", "pg", { user: "USTRANGER" })).toMatchObject({ status: "refused", reason: "unregistered" });
       await vi.waitFor(() => expect(threadAcks()).toEqual([CLICK_REPLIES.unregistered]));
-      expect(repo.getById(decisionId)?.humanAnswers).toBeNull();
+      expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 
     it("says a decision is no longer waiting for answers, once, and never answers Slack's redelivery of a click it already handled", async () => {
@@ -396,7 +397,7 @@ describe("structured human questions (#193)", () => {
       await vi.waitFor(() => expect(threadAcks()).toEqual([CLICK_REPLIES.stale]));
       await click("db", "pg", { root: "9.9" }); // a message with no decision mapped to it
       await vi.waitFor(() => expect(posts.filter((p) => p.thread_ts === "9.9").map((p) => String(p.text))).toEqual([CLICK_REPLIES.unmapped]));
-      expect(repo.getById(decisionId)?.humanAnswers).toBeNull();
+      expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toBeNull();
     });
 
     it("still replies to Slack's redelivery of a click whose first reply failed to post", async () => {
@@ -414,7 +415,7 @@ describe("structured human questions (#193)", () => {
       expect(threadAcks()).toHaveLength(1); // Recorded …
       failThreadPosts = 1; // the final click's "All answered" doesn't post
       await click("ship", "yes", { actionTs: "2200.1" });
-      expect(repo.getById(decisionId)).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: "yes" } });
+      expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: "yes" } });
       expect(threadAcks()).toHaveLength(1);
       await click("ship", "yes", { actionTs: "2200.1" }); // Socket Mode redelivery of that click
       await vi.waitFor(() => expect(threadAcks()).toHaveLength(2));
@@ -467,12 +468,12 @@ describe("structured human questions (#193)", () => {
       const observed: unknown[] = [];
       const unsubscribe = bus.subscribe((event) => {
         if (event.type === "queue.updated" && event.qitemId === id && event.toState === "done") {
-          observed.push(repo.getById(id)?.humanAnswers);
+          observed.push(repo.getById(mintQitemId(id))?.humanAnswers);
         }
       });
       stops.push(unsubscribe);
       await typeReply(text, { root });
-      const item = repo.getById(id)!;
+      const item = repo.getById(mintQitemId(id))!;
       expect(item).toMatchObject({ state: "done", closureReason: "no-follow-on", humanAnswers: { ship: typedReply(text, 0) } });
       expect(formatHumanAnswers(item.humanQuestions!, item.humanAnswers!)).toEqual([
         `Whole typed reply, automatically placed under first unanswered question "Ship this week?"; 0 questions left unanswered: ${text}`,
@@ -485,13 +486,13 @@ describe("structured human questions (#193)", () => {
       const text = "Neither — use DuckDB";
       await typeReply(text);
       await typeReply(text); // Socket Mode redelivery must not fill the next question.
-      const item = repo.getById(decisionId)!;
+      const item = repo.getById(mintQitemId(decisionId))!;
       expect(item).toMatchObject({ state: "done", humanAnswers: { db: typedReply(text, 1) } });
       expect(unansweredQuestions(item.humanQuestions!, item.humanAnswers!)).toEqual([questions[1]]);
       expect(formatHumanAnswers(item.humanQuestions!, item.humanAnswers!)).toEqual([
         `Whole typed reply, automatically placed under first unanswered question "Which database?"; 1 question left unanswered: ${text}`,
       ]);
-      expect(repo.transitionLog.listForQitem(decisionId).at(-1)?.transitionNote).toBe(
+      expect(repo.transitionLog.listForQitem(mintQitemId(decisionId)).at(-1)?.transitionNote).toBe(
         'direct human reply received; Whole typed reply, automatically placed under first unanswered question "Which database?"; 1 question left unanswered',
       );
       expect(repliesToSeat()).toHaveLength(1);
@@ -502,7 +503,7 @@ describe("structured human questions (#193)", () => {
       await click("db", "pg");
       const text = "Not this week — wait for the migration.";
       await typeReply(text);
-      expect(repo.getById(decisionId)).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: typedReply(text, 0) } });
+      expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "done", humanAnswers: { db: "pg", ship: typedReply(text, 0) } });
       expect(repliesToSeat()).toHaveLength(1);
     });
 
@@ -528,7 +529,7 @@ describe("structured human questions (#193)", () => {
 
       const clicked = await postDecision(collision);
       await click("approval", "later", { root: clicked.root });
-      const clickedRow = repo.getById(clicked.id)!;
+      const clickedRow = repo.getById(mintQitemId(clicked.id))!;
       expect(clickedRow.humanAnswers).toEqual({ approval: "later" });
       expect(formatHumanAnswers(clickedRow.humanQuestions!, clickedRow.humanAnswers!)).toEqual(["May we publish?: Approve publication now"]);
     });
@@ -536,8 +537,8 @@ describe("structured human questions (#193)", () => {
     it("keeps plain-decision text replies on their existing path", async () => {
       const { id, root } = await postDecision();
       await typeReply("Not yet, change X first", { root });
-      expect(repo.getById(id)).toMatchObject({ state: "done", humanAnswers: null });
-      expect(repo.transitionLog.listForQitem(id).at(-1)).toMatchObject({
+      expect(repo.getById(mintQitemId(id))).toMatchObject({ state: "done", humanAnswers: null });
+      expect(repo.transitionLog.listForQitem(mintQitemId(id)).at(-1)).toMatchObject({
         transitionNote: "direct human reply received", ownerNotificationKind: "human-decision-resolved",
       });
       expect(repliesToSeat()[0]?.body).toContain("Not yet, change X first");
@@ -546,7 +547,7 @@ describe("structured human questions (#193)", () => {
     it("does not store the file-only marker as an answer", async () => {
       // The inert file has no download URL; transfer failure is separately retained in the reply row.
       await typeReply("", { files: [{ id: "F1", name: "feedback.txt" }] });
-      expect(repo.getById(decisionId)).toMatchObject({ state: "done", humanAnswers: null });
+      expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "done", humanAnswers: null });
       expect(repliesToSeat()).toHaveLength(1);
       expect(repliesToSeat()[0]?.body).toContain("feedback.txt");
     });
@@ -560,13 +561,13 @@ describe("structured human questions (#193)", () => {
       const resolver = makeHumanReplyResolver(repo, new MissionControlWriteContract({
         db, eventBus: bus, queueRepo: repo, actionLog: new MissionControlActionLog(db),
       }));
-      const input = { qitemId: decisionId, actorSession: human, decision: "Neither — use DuckDB" };
+      const input = { qitemId: mintQitemId(decisionId), actorSession: human, decision: "Neither — use DuckDB" };
       await expect(resolver(input)).rejects.toThrow("injected close failure");
-      expect(repo.getById(decisionId)).toMatchObject({ state: "pending", humanAnswers: null });
+      expect(repo.getById(mintQitemId(decisionId))).toMatchObject({ state: "pending", humanAnswers: null });
       append.mockRestore();
       expect(await resolver(input)).toBe("resolved");
       expect(await resolver(input)).toBe("already-resolved");
-      expect(repo.getById(decisionId)?.humanAnswers).toEqual({ db: typedReply(input.decision, 1) });
+      expect(repo.getById(mintQitemId(decisionId))?.humanAnswers).toEqual({ db: typedReply(input.decision, 1) });
     });
   });
 });
@@ -588,7 +589,7 @@ describe("a click reply with nothing to post it", () => {
     try {
       const seen = new SeenStore(join(dir, "seen.jsonl"));
       const router = new InboundRouter({
-        queue: { createQitem: async () => "qitem-x" }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl")),
+        queue: { createQitem: async () => mintQitemId("qitem-x") }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl")),
         destination: "operator-agent@kernel", resolveSender: () => ({ admitted: false, teaching: "not registered" }),
       });
       const strangerClick = { type: "block_actions", user: { id: "USTRANGER" }, channel: { id: "C1" },

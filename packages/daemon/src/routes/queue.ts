@@ -27,6 +27,7 @@ import type Database from "better-sqlite3";
 import type { HumanQuestion } from "../domain/human-questions.js";
 import { queryLimit } from "./query-limit.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
+import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 
 /**
  * Coordination L3 — Queue HTTP routes (PL-004 Phase A).
@@ -340,7 +341,7 @@ export function queueRoutes(): Hono {
       json: (body: unknown, status?: number) => Response;
       req: { header: (name: string) => string | undefined };
     },
-    qitemId: string,
+    qitemId: QitemId,
     hostId: string,
     terminalState: "handed-off" | "done",
     body: {
@@ -448,7 +449,7 @@ export function queueRoutes(): Hono {
    * then the same idempotent close. A fresh self write takes the ordinary local
    * path.
    */
-  function priorSelfForwardSuccessor(c: { get: (key: string) => unknown }, qitemId: string, toSession: string, hostId: string): boolean {
+  function priorSelfForwardSuccessor(c: { get: (key: string) => unknown }, qitemId: QitemId, toSession: string, hostId: string): boolean {
     return Boolean(getRepo(c).getById(deriveCrossHostSuccessorId(qitemId, toSession, hostId)));
   }
   function createSuccessorInProcess(c: { get: (key: string) => unknown; json: (body: unknown, status?: number) => Response }) {
@@ -470,7 +471,7 @@ export function queueRoutes(): Hono {
   // POST /create
   app.post("/create", async (c) => {
     const body = await c.req.json<{
-      qitemId?: string;
+      qitemId?: QitemId;
       sourceSession?: string;
       destinationSession?: string;
       body?: string;
@@ -482,7 +483,7 @@ export function queueRoutes(): Hono {
       targetRepo?: string;
       humanIntent?: "decision" | "update" | null;
       humanDetail?: string | null;
-      replyTo?: string | null;
+      replyTo?: QitemId | null;
       humanQuestions?: HumanQuestion[] | null; // shape validated by the repository (invalid_human_questions)
       summary?: string | null;
       evidenceRef?: string | null;
@@ -564,7 +565,7 @@ export function queueRoutes(): Hono {
 
   // POST /:qitemId/claim
   app.post("/:qitemId/claim", async (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{ destinationSession?: string }>().catch(() => ({} as never));
     // P21 I3: the claimant is the transport-derived sender, never body.destinationSession.
     const identity = requireSenderIdentity(c, { verb: "queue claim", bodyClaim: body.destinationSession });
@@ -580,7 +581,7 @@ export function queueRoutes(): Hono {
 
   // POST /:qitemId/unclaim
   app.post("/:qitemId/unclaim", async (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{ destinationSession?: string; reason?: string }>().catch(() => ({} as never));
     // P21 I3: the claimant is the transport-derived sender, never body.destinationSession.
     const identity = requireSenderIdentity(c, { verb: "queue unclaim", bodyClaim: body.destinationSession });
@@ -619,7 +620,7 @@ export function queueRoutes(): Hono {
   // a separate transaction. (FR-4d-state schema change adding a
   // distinct "accepted" state is deferred to release-0.3.3.)
   app.post("/:qitemId/update", async (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{
       actorSession?: string;
       state?: QueueState;
@@ -670,7 +671,7 @@ export function queueRoutes(): Hono {
   // message-passing choreography when a registered hostId is enveloped
   // (OPR.0.4.6.MH3 FR-4, C2).
   app.post("/:qitemId/handoff", async (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{
       fromSession?: string;
       toSession?: string;
@@ -752,7 +753,7 @@ export function queueRoutes(): Hono {
   // Same atomic close+create + chain_of_record + default-nudge contract.
   // Cross-host: same C2 choreography with the `done` terminal state.
   app.post("/:qitemId/handoff-and-complete", async (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{
       fromSession?: string;
       toSession?: string;
@@ -828,7 +829,7 @@ export function queueRoutes(): Hono {
 
   // POST /:qitemId/fallback
   app.post("/:qitemId/fallback", async (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const body = await c.req.json<{ fallbackDestination?: string; reason?: string }>().catch(() => ({} as never));
     if (!body.fallbackDestination) return c.json({ error: "fallbackDestination is required" }, 400);
     try {
@@ -1105,7 +1106,7 @@ export function queueRoutes(): Hono {
   // GET /:qitemId/transitions — registered before /:qitemId so the literal
   // suffix wins over the bare param route.
   app.get("/:qitemId/transitions", (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const repo = getRepo(c);
     if (!repo.getById(qitemId)) return c.json({ error: "qitem_not_found" }, 404);
     return c.json(repo.listTransitions(qitemId));
@@ -1113,7 +1114,7 @@ export function queueRoutes(): Hono {
 
   // GET /:qitemId — show one
   app.get("/:qitemId", (c) => {
-    const qitemId = c.req.param("qitemId");
+    const qitemId = mintQitemId(c.req.param("qitemId"));
     const repo = getRepo(c);
     const item = repo.getById(qitemId);
     if (!item) return c.json({ error: "qitem_not_found" }, 404);

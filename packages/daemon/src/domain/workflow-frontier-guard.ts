@@ -1,4 +1,5 @@
 import type Database from "better-sqlite3";
+import type { QitemId } from "./qitem-id.js";
 
 /**
  * OPR.0.4.6.WF3 FR-6 — the frontier close-path guard's PREDICATE (pm
@@ -22,10 +23,10 @@ export interface WorkflowFrontierBinding {
   workflowName: string;
 }
 
-export type WorkflowFrontierPredicate = (qitemId: string) => WorkflowFrontierBinding | null;
+export type WorkflowFrontierPredicate = (qitemId: QitemId) => WorkflowFrontierBinding | null;
 
 export function createWorkflowFrontierPredicate(db: Database.Database): WorkflowFrontierPredicate {
-  return (qitemId: string): WorkflowFrontierBinding | null => {
+  return (qitemId: QitemId): WorkflowFrontierBinding | null => {
     // current_frontier is a JSON array column; a frontier membership
     // check is a containment probe on the serialized id. Scoped to
     // LIVE instances only — terminal instances hold no frontier.

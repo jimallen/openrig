@@ -9,11 +9,12 @@ import type { QueueRepository, QueueItem as RepoQueueItem } from "../../queue-re
 import { loadHumanRegistry, resolveRegisteredHumanAddress, type LoadResult, type HumanFragment } from "../human-registry.js";
 import type { HumanQuestion } from "../../human-questions.js";
 import { ownerNotificationLevelAtLeast, type OwnerNotificationLevel, type QueueTransition } from "../../queue-transition-log.js";
+import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
 
 /** The narrow projection the slack path consumes (shape-compatible with the retired bridge's
  *  QueueItem so message construction and tests carry over). */
 export interface QueueItem {
-  qitemId: string;
+  qitemId: QitemId;
   destinationSession?: string | null;
   sourceSession?: string | null;
   tags?: string[] | null;
@@ -21,7 +22,7 @@ export interface QueueItem {
   tier?: string | null;
   humanIntent?: "decision" | "update" | null;
   humanDetail?: string | null;
-  replyTo?: string | null;
+  replyTo?: QitemId | null;
   humanQuestions?: HumanQuestion[] | null;
   summary?: string | null;
   body?: string | null;
@@ -47,7 +48,7 @@ export function filterHumanAlerts(items: QueueItem[], opts: AlertFilterOpts): Qu
 }
 
 export interface CreateQitemInput {
-  qitemId?: string;
+  qitemId?: QitemId;
   source: string;
   destination: string;
   summary: string;
@@ -55,12 +56,12 @@ export interface CreateQitemInput {
   priority?: string;
   tags?: string[];
   /** #822 — the ask whose OpenRig thread this message, answer, or reaction came from. */
-  inReplyTo?: string;
+  inReplyTo?: QitemId;
 }
 
 /** What the inbound router needs: land a durable qitem, get its id (or throw). */
 export interface InboundQueuePort {
-  createQitem(input: CreateQitemInput): Promise<string>;
+  createQitem(input: CreateQitemInput): Promise<QitemId>;
 }
 
 /** What the outbound driver needs: the current human-alert set, full items included. */
@@ -84,7 +85,7 @@ function project(q: RepoQueueItem, transition: QueueTransition, entities: readon
   }
   if (!destinationSession) return null;
   return {
-    qitemId: String(r.qitemId),
+    qitemId: mintQitemId(String(r.qitemId)),
     destinationSession,
     sourceSession,
     tags: (r.tags as string[] | null) ?? null,
@@ -135,7 +136,7 @@ export function makeQueuePorts(
   opts: { loadHumanRegistry?: () => LoadResult } = {},
 ): InboundQueuePort & OutboundQueuePort {
   return {
-    async createQitem(input: CreateQitemInput): Promise<string> {
+    async createQitem(input: CreateQitemInput): Promise<QitemId> {
       const created = await queueRepo.create({
         qitemId: input.qitemId,
         sourceSession: input.source,
@@ -146,7 +147,7 @@ export function makeQueuePorts(
         tags: input.tags ?? ["founder-slack", "inbound"],
         inboundReplyTo: input.inReplyTo ?? null,
       });
-      return (created as unknown as { qitemId: string }).qitemId;
+      return (created as unknown as { qitemId: QitemId }).qitemId;
     },
     async listHumanAlerts(filter: AlertFilterOpts): Promise<QueueItem[]> {
       const registry = (opts.loadHumanRegistry ?? (() => loadHumanRegistry()))();
@@ -158,7 +159,7 @@ export function makeQueuePorts(
          WHERE state IN ('pending', 'in-progress', 'blocked')
          ORDER BY CASE WHEN state IN ('pending', 'in-progress', 'blocked') THEN 0 ELSE 1 END, ts_created DESC
          LIMIT ?`,
-      ).all(1000000) as Array<{ qitem_id: string }>;
+      ).all(1000000) as Array<{ qitem_id: QitemId }>;
       const projected = ids.flatMap(({ qitem_id: qitemId }) => {
         const transition = queueRepo.transitionLog.latestOwnerNotificationForQitem(qitemId);
         if (!transition) return [];

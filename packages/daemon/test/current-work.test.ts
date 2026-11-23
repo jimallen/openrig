@@ -12,6 +12,7 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // The canonical mission tag is the directory name (mission:release-0.5.8); the id form
 // (mission:OPR.0.5.8) is historical compatibility only and must not be authored on new
@@ -175,7 +176,7 @@ describe("deriveCurrentWork — ambiguity is counted on RESOLVED nodes", () => {
     const missions = tree();
     const conflict = deriveCurrentWork(
       [{
-        qitemId: "qitem-conflict-1",
+        qitemId: mintQitemId("qitem-conflict-1"),
         state: "in-progress",
         tags: ["mission:release-0.5.8", "slice:OPR.0.5.8.14", "slice:OPR.0.5.8.9"],
       }],
@@ -186,7 +187,7 @@ describe("deriveCurrentWork — ambiguity is counted on RESOLVED nodes", () => {
 
     const unresolved = deriveCurrentWork(
       [{
-        qitemId: "qitem-unresolved-2",
+        qitemId: mintQitemId("qitem-unresolved-2"),
         state: "in-progress",
         tags: ["mission:release-0.5.8", "slice:OPR.0.5.8.999"],
       }],

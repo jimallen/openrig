@@ -57,7 +57,7 @@ function fakeInstance(overrides: Partial<WorkflowInstance> = {}): WorkflowInstan
     createdBySession: "ops@rig",
     createdAt: T0.toISOString(),
     status: "active",
-    currentFrontier: ["q-1"],
+    currentFrontier: [mintQitemId("q-1")],
     currentStepId: "step-a",
     hopCount: 0,
     fallbackSynthesis: null,
@@ -189,7 +189,7 @@ describe("evaluateStepDeadline (FR-2 — the four-sub-state anchor classificatio
     ).toBe("healthy");
     expect(
       evaluateStepDeadline(
-        fakeInstance({ currentFrontier: ["some-other-packet"] }),
+        fakeInstance({ currentFrontier: [mintQitemId("some-other-packet")] }),
         [oldPacket],
         at(T0, 10 * THRESHOLD_MS),
       ).state,
@@ -523,6 +523,7 @@ import {
   WorkflowSpecCache,
   resetLegacyRehydrationWarnings,
 } from "../src/domain/workflow-spec-cache.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("legacy pre-050 rehydration degrades VISIBLY, never a silent no-guards run", () => {
   it("a pre-050 cache row resolved via getByNameVersion warns once naming the missing fidelity + the heal path", () => {

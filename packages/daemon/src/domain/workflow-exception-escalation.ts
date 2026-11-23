@@ -30,6 +30,7 @@ import {
 } from "./workflow-exception.js";
 import type { ExceptionRoute } from "./workflow-exception-router.js";
 import { workflowHumanDestination, type WorkflowHumanDestination } from "./workflow-human-destination.js";
+import type { QitemId } from "./qitem-id.js";
 
 export interface EnsureStuckExceptionInput {
   workflowName: string;
@@ -42,7 +43,7 @@ export interface EnsureStuckExceptionInput {
 
 export interface EnsureStuckExceptionResult {
   outcome: "skipped-healthy" | "deduped" | "created";
-  qitemId?: string;
+  qitemId?: QitemId;
 }
 
 export type EnsureStuckExceptionItem = (
@@ -99,7 +100,7 @@ export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureSt
         `instance:${exception.identity.instanceId}`,
         `workflow:${exception.identity.workflowName}`,
         recoveryTag(exception.deadlineEvidence!.packetId),
-      ) as { qitem_id: string; destination_session: string } | undefined;
+      ) as { qitem_id: QitemId; destination_session: string } | undefined;
     // OF-159: a historical item for this occurrence whose saved tags are damaged is not "no item" (the lookup above parses tags and
     // cannot see it): opening another beside it would duplicate the obligation on a guess. It is named, and it is the item.
     const damagedOpen = open ? undefined : findDamagedTagRows(deps.db, {

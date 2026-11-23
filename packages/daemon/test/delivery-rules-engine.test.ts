@@ -28,6 +28,7 @@ import { resolveSlackHandle, validateHumanFragment } from "../src/domain/gateway
 import { WatchdogJobsRepository, PHASE_D_POLICIES } from "../src/domain/watchdog-jobs-repository.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // The engine is imported dynamically so each section carries its own RED
 // receipt ("engine module absent") instead of one collection-time failure.
@@ -445,7 +446,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
 
   function recordDigestDecision(qitemId: string, key: string, window: "4h" | "daily"): void {
     repo.update({
-      qitemId, actorSession: "daemon@kernel",
+      qitemId: mintQitemId(qitemId), actorSession: "daemon@kernel",
       transitionNote: `delivery-decision: digest window=${window} notification_key=${key}`,
     });
   }
@@ -514,7 +515,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       expect(body, "the digest is notify-class: no mention").not.toContain("<@UFOUNDER>");
       // receipts landed AFTER the post (transport truth), digest-tokened, per member
       for (const { qid, key } of keys) {
-        const receipts = repo.listTransitions(qid).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
+        const receipts = repo.listTransitions(mintQitemId(qid)).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
         expect(receipts.length, `receipt on ${qid}`).toBe(1);
         expect(receipts[0]!.transitionNote).toContain(`notification_key=${key}`);
         expect(receipts[0]!.transitionNote).toContain("message_ts=");
@@ -582,7 +583,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(posts.length, "transport failed: nothing posted").toBe(0);
       for (const { qid } of keys) {
-        const receipts = repo.listTransitions(qid).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
+        const receipts = repo.listTransitions(mintQitemId(qid)).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
         expect(receipts.length, "NO false posted receipt on transport failure").toBe(0);
       }
     } finally {
@@ -596,7 +597,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       await new Promise((resolve) => setTimeout(resolve, 60));
       expect(posts.length, "one eventual complete post per request after reconstruction").toBe(2);
       for (const { qid, key } of keys) {
-        const receipts = repo.listTransitions(qid).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
+        const receipts = repo.listTransitions(mintQitemId(qid)).filter((t) => t.transitionNote?.startsWith("slack-owner-notification-posted "));
         expect(receipts.length, `receipt on ${qid} after redrive`).toBe(1);
         expect(receipts[0]!.transitionNote).toContain(`notification_key=${key}`);
       }
@@ -734,7 +735,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
       deliverInterrupt: async (qitemId: string, key: string) => {
         interrupts.push(qitemId);
         // the delivery seam's act: the receipt lands after transport truth
-        repo.update({ qitemId, actorSession: "daemon@kernel",
+        repo.update({ qitemId: mintQitemId(qitemId), actorSession: "daemon@kernel",
           transitionNote: `slack-owner-notification-posted notification_key=${key} level=ALERT kind=human-required message_ts=1 thread_ts=1` });
         return { ok: true as const };
       },

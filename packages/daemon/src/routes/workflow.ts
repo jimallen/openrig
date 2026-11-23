@@ -11,6 +11,7 @@ import {
 import { WorkflowSpecError } from "../domain/workflow-spec-cache.js";
 import { WorkflowHumanDestinationError } from "../domain/workflow-human-destination.js";
 import { UnreadableRowError } from "../domain/unreadable-row.js";
+import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 
 /**
  * Workflow runtime HTTP routes (PL-004 Phase D). Backs `rig workflow` CLI.
@@ -228,7 +229,7 @@ export function workflowRoutes(): Hono {
     const body = await c.req
       .json<{
         instanceId?: string;
-        currentPacketId?: string;
+        currentPacketId?: QitemId;
         exit?: "handoff" | "waiting" | "done" | "failed";
         resultNote?: string;
         blockedOn?: string;
@@ -333,7 +334,7 @@ export function workflowRoutes(): Hono {
   app.post("/:instance_id/route", async (c) => {
     const instanceId = c.req.param("instance_id");
     const body = await c.req
-      .json<{ packetId?: string; toSession?: string; actorSession?: string; reason?: string }>()
+      .json<{ packetId?: QitemId; toSession?: string; actorSession?: string; reason?: string }>()
       .catch(() => ({}) as never);
     if (!body.toSession) return c.json({ error: "toSession is required" }, 400);
     if (!body.actorSession) return c.json({ error: "actorSession is required" }, 400);
@@ -404,8 +405,9 @@ export function workflowRoutes(): Hono {
 
   app.get("/:instance_id/guidance", (c) => {
     try {
+      const packet = c.req.query("packet");
       return c.json(getRuntime(c).guidance(c.req.param("instance_id"), {
-        packetId: c.req.query("packet"), component: c.req.query("component"), full: c.req.query("full") === "true",
+        packetId: packet === undefined ? undefined : mintQitemId(packet), component: c.req.query("component"), full: c.req.query("full") === "true",
       }));
     } catch (err) { return errorResponse(c, err); }
   });

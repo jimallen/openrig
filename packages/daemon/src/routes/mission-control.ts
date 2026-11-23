@@ -33,6 +33,7 @@ import {
 } from "../domain/mission-control/audit-browse.js";
 import type { MissionControlNotificationDispatcher } from "../domain/mission-control/notification-dispatcher.js";
 import { resolveActorWithDeferral, resolveRecordedProvenance } from "./require-sender-identity.js";
+import type { QitemId } from "../domain/qitem-id.js";
 
 /**
  * Mission Control HTTP routes (PL-005 Phase A). Backs the integrated
@@ -316,7 +317,7 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
     const body = await c.req
       .json<{
         verb?: MissionControlVerb;
-        qitemId?: string;
+        qitemId?: QitemId;
         actorSession?: string;
         destinationSession?: string;
         body?: string;

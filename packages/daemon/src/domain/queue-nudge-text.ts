@@ -1,3 +1,4 @@
+import type { QitemId } from "./qitem-id.js";
 // The bare body of a queue wake nudge (create / handoff / handoff-and-complete).
 // `wrapPaneEnvelope` wraps it in the From/To/---/body/---/↩ Reply envelope.
 //
@@ -28,7 +29,7 @@ function boundSummary(summary: string | null | undefined): string | null {
   return `${chars.slice(0, QUEUE_NUDGE_SUMMARY_MAX_CHARS - 1).join("").trimEnd()}…`;
 }
 
-export function renderQueueHandoffNudge(qitemId: string, summary: string | null | undefined): string {
+export function renderQueueHandoffNudge(qitemId: QitemId, summary: string | null | undefined): string {
   const generic = `Queue handoff: ${qitemId} - check your queue.`;
   const bounded = boundSummary(summary);
   return bounded === null ? generic : `${generic} Summary: ${bounded}`;

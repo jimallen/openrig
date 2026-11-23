@@ -16,13 +16,14 @@
 // Kept apart from startup so it is tested without a daemon; startup runs it on a timer and once at boot.
 import type { HcDeliveryOutcome, HcPendingSend } from "../adapters/hc-delivery.js";
 import type { OutboxEntry, OutboxHandler } from "./outbox-handler.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export interface HcSweepDeps {
   outbox: Pick<OutboxHandler, "listHcSweepable" | "settleHcUnsettled" | "markHcSendGone">;
   /** HcDelivery.verify: reads the terminal and the core, sends nothing. */
   verify: (pending: HcPendingSend) => Promise<HcDeliveryOutcome>;
   /** QueueRepository.recordNudgeAttempt: a plain update, a no-op for an id that names no qitem. */
-  recordNudgeAttempt: (qitemId: string, result: string) => void;
+  recordNudgeAttempt: (qitemId: QitemId, result: string) => void;
 }
 
 export interface HcSweepTally {
@@ -94,5 +95,5 @@ export async function sweepHcUnsettled(deps: HcSweepDeps, limit = 200, cursor?: 
 }
 
 function note(deps: HcSweepDeps, row: OutboxEntry, result: string): void {
-  if (row.auditPointer) deps.recordNudgeAttempt(row.auditPointer, result);
+  if (row.auditPointer) deps.recordNudgeAttempt(mintQitemId(row.auditPointer), result);
 }

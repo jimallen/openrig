@@ -16,6 +16,7 @@ import type { AttentionRead } from "../src/attention-surface.js";
 import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../src/domain/workflow-step-trail-log.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObservationSource[] = () => []) {
   const root = mkTemp(join(tmpdir(), "attention-test-"));
@@ -47,7 +48,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   const read = async (item?: string): Promise<AttentionRead> => (await app.request(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`)).json();
   const row = (id: string, destination = "human@kernel", state = "pending", blocked: string | null = null, tier: string | null = null) => {
     db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,body,summary,blocked_on,tier,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id, at, at, "author@fixture", destination, state, "urgent", `Real request for ${id}`, `Choose ${id}`, blocked, tier, '["project:a"]');
-    queue.transitionLog.append({ qitemId: id, state: state as "pending", actorSession: "author@fixture", transitionNote: "Labelled fixture" });
+    queue.transitionLog.append({ qitemId: mintQitemId(id), state: state as "pending", actorSession: "author@fixture", transitionNote: "Labelled fixture" });
   };
   const judge = (id: string, verdict: "accept" | "withdraw") => {
     const dir = join(root, id, "missions/release/slices/01-story"), item = readSliceReadiness(dir).items[0]!;
@@ -112,7 +113,7 @@ it("reports a saturated source query instead of claiming an empty complete feed"
   const f = fixture();
   try {
     f.row("agent-gate", "agent@fixture", "pending", null, "human-gate");
-    const row = f.queue.getById("agent-gate")!;
+    const row = f.queue.getById(mintQitemId("agent-gate"))!;
     f.queue.listAttention = () => Array(1001).fill(row);
     const read = await f.read();
     expect(read.items.filter(i => i.kind === "action")).toEqual([]);
@@ -128,7 +129,7 @@ it("maps attributed mission outcomes to their exact bound project and keeps curr
     const instance = instances.create({ workflowName: "mission-release", workflowVersion: "1", createdBySession: "judge@fixture", lifecycle: { operationKey: "fixture", compiledInputDigest: "fixture", binding: { identity: { project: "a", mission: "release" }, sources: [{ kind: "project", path: join(p, "project.yaml") }, { kind: "mission", path: join(p, "missions/release/mission.yaml") }] } } });
     f.row("judgment", "judge@fixture", "done");
     const trail = new WorkflowStepTrailLog(f.db);
-    trail.record({ instanceId: instance.instanceId, stepId: "accept-outcome", stepRole: "judge", closureReason: "done", closedAt: new Date().toISOString(), actorSession: "judge@fixture", priorQitemId: "judgment", closureEvidence: { summary: "Edition accepted" } });
+    trail.record({ instanceId: instance.instanceId, stepId: "accept-outcome", stepRole: "judge", closureReason: "done", closedAt: new Date().toISOString(), actorSession: "judge@fixture", priorQitemId: mintQitemId("judgment"), closureEvidence: { summary: "Edition accepted" } });
     const id = `workflow:${instance.instanceId}`;
     const first = await f.read(id);
     expect(first.detail?.item).toMatchObject({ project: { id: "a", root: p }, kind: "update" });

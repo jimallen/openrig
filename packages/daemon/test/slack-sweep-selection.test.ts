@@ -12,6 +12,7 @@ import { SlackOutboundDriver } from "../src/domain/gateway/slack/outbound-driver
 import { buildOutboundMessage } from "../src/domain/gateway/slack/message.js";
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-owner", class: "human" as const,
   displayName: "Owner", address: "human-owner@external", connectorBindings: [], prefs: {} }] };
@@ -151,7 +152,7 @@ describe("Slack sweep selection", () => {
     next.start();
     try { expect((await next.sweepOnce()).dispatched).toEqual([]); expect(dispatch).toHaveBeenCalledTimes(2); }
     finally { next.stop(); }
-    expect(repo.transitionLog.hasOwnerNotificationReceipt("retry", key)).toBe(false);
+    expect(repo.transitionLog.hasOwnerNotificationReceipt(mintQitemId("retry"), key)).toBe(false);
   });
 
   it("#1013 — a gate parked on a human sweeps with state + gate tag, and its payload renders the question, not the packet", async () => {

@@ -14,6 +14,7 @@ import type {
   WorkflowInstance,
   WorkflowInstanceStatus,
 } from "./workflow-types.js";
+import type { QitemId } from "./qitem-id.js";
 
 interface InstanceRow {
   instance_id: string;
@@ -63,7 +64,7 @@ export interface CreateWorkflowInstanceInput {
   workflowName: string;
   workflowVersion: string;
   createdBySession: string;
-  initialFrontier?: string[];
+  initialFrontier?: QitemId[];
   /** R2: durable current-step binding set at instantiate time. */
   currentStepId?: string;
   /**
@@ -187,7 +188,7 @@ export class WorkflowInstanceStore {
 
   bindFrontierPacket(input: {
     instanceId: string;
-    packetId: string;
+    packetId: QitemId;
     stepId: string;
     branchDrive?: number;
     hopCount?: number;
@@ -213,13 +214,13 @@ export class WorkflowInstanceStore {
     return this.getFrontierBinding(input.instanceId, input.packetId)!;
   }
 
-  removeFrontierBinding(instanceId: string, packetId: string): void {
+  removeFrontierBinding(instanceId: string, packetId: QitemId): void {
     if (!this.hasFrontierBindingsTable) return;
     this.db.prepare(`DELETE FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?`)
       .run(instanceId, packetId);
   }
 
-  getFrontierBinding(instanceId: string, packetId: string): WorkflowFrontierBinding | null {
+  getFrontierBinding(instanceId: string, packetId: QitemId): WorkflowFrontierBinding | null {
     if (!this.hasFrontierBindingsTable) return null;
     const row = this.db.prepare(
       `SELECT * FROM workflow_frontier_bindings WHERE instance_id = ? AND packet_id = ?`,
@@ -237,7 +238,7 @@ export class WorkflowInstanceStore {
 
   recordFailureOccurrence(input: {
     instanceId: string;
-    failedPacketId: string;
+    failedPacketId: QitemId;
     stepId: string;
     branchDrive?: number;
     hopCount?: number;
@@ -283,7 +284,7 @@ export class WorkflowInstanceStore {
     return (rows as FailureOccurrenceRow[]).map(rowToFailureOccurrence);
   }
 
-  resolveFailureOccurrence(instanceId: string, occurrenceId: string, redrivePacketId: string, resumeDecision?: string): void {
+  resolveFailureOccurrence(instanceId: string, occurrenceId: string, redrivePacketId: QitemId, resumeDecision?: string): void {
     if (!this.hasFailureOccurrencesTable) return;
     const info = this.db.prepare(
       `UPDATE workflow_failure_occurrences
@@ -326,7 +327,7 @@ export class WorkflowInstanceStore {
    */
   updateFrontier(
     instanceId: string,
-    nextFrontier: string[],
+    nextFrontier: QitemId[],
     nextStatus: WorkflowInstanceStatus,
     opts: {
       bumpHopCount?: boolean;
@@ -414,7 +415,7 @@ export class WorkflowInstanceStore {
 
 function rowToInstance(row: InstanceRow, damage: "refuse" | "mark" = "refuse"): WorkflowInstance {
   const columns = new RowColumnReader("workflow_instances", row.instance_id);
-  const currentFrontier = columns.json<string[]>("current_frontier_json", row.current_frontier_json);
+  const currentFrontier = columns.json<QitemId[]>("current_frontier_json", row.current_frontier_json);
   const lastContinuationDecision = columns.json<Record<string, unknown>>("last_continuation_decision_json", row.last_continuation_decision_json);
   const lifecycleBinding = columns.json<Record<string, unknown>>("lifecycle_binding_json", row.lifecycle_binding_json);
   if (damage === "refuse") columns.refuseIfDamaged();
@@ -444,7 +445,7 @@ function rowToInstance(row: InstanceRow, damage: "refuse" | "mark" = "refuse"): 
 
 interface FrontierBindingRow {
   instance_id: string;
-  packet_id: string;
+  packet_id: QitemId;
   step_id: string;
   branch_drive: number;
   hop_count: number;
@@ -455,14 +456,14 @@ interface FrontierBindingRow {
 interface FailureOccurrenceRow {
   occurrence_id: string;
   instance_id: string;
-  failed_packet_id: string;
+  failed_packet_id: QitemId;
   step_id: string;
   branch_drive: number;
   hop_count: number;
   hops_baseline: number;
   failure_reason: string | null;
   status: "unresolved" | "resolved";
-  redrive_packet_id: string | null;
+  redrive_packet_id: QitemId | null;
   resume_decision: string | null;
   failed_at: string;
   resolved_at: string | null;

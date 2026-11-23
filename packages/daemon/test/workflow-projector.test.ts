@@ -19,6 +19,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const SPEC = `workflow:
   id: pd-three-step
@@ -417,7 +418,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     try {
       await runtime.project({
         instanceId: inst.instance.instanceId,
-        currentPacketId: "qitem-not-in-frontier",
+        currentPacketId: mintQitemId("qitem-not-in-frontier"),
         exit: "done",
         actorSession: "x@r",
       });

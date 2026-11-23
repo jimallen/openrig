@@ -8,6 +8,7 @@ import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-deliver
 import { SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
   const files = new Map<string, string>();
@@ -40,7 +41,7 @@ describe("attributionFromSession — the stamped triple parses into the four fie
 });
 
 describe("buildOutboundMessage — attribution header + loudness rule", () => {
-  const q = { qitemId: "q1", summary: "Decide X", body: "b", destinationSession: "mike@external" };
+  const q = { qitemId: mintQitemId("q1"), summary: "Decide X", body: "b", destinationSession: "mike@external" };
 
   it("the subject leads and one sender attribution preserves the full source identity", () => {
     const m = buildOutboundMessage(q, {

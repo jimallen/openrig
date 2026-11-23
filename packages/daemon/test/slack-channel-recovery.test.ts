@@ -11,6 +11,7 @@ import { startSocketInbound, type WsLike } from "../src/domain/gateway/slack/soc
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const closes: (() => void)[] = [];
 afterEach(() => { for (const close of closes.splice(0)) close(); vi.useRealTimers(); });
@@ -82,7 +83,7 @@ it.each([undefined, "thread_broadcast"])("recovers %s messages on connect, repea
 it("marks recovered rows visibly with original time; ordinary live rows retain their body and fixed identity", async () => {
   const f = fixture(); const r = f.recovery(); f.history.push(event("1001.123456")); f.settledThrough(1_002_000); await r.run();
   const id = `qitem-slack-inbound-${createHash("sha256").update("C1:1001.123456").digest("hex").slice(0,20)}`;
-  const row = f.repo.getById(id)!;
+  const row = f.repo.getById(mintQitemId(id))!;
   expect(row.body).toContain("Recovered after a gap"); expect(row.body).toContain("1970-01-01T00:16:41.123Z");
   expect(row.body).toContain("1001.123456"); expect(row.sourceSession).toBe("human-fixture@external"); expect(row.destinationSession).toBe("owner@test");
   const live = await f.router.route(event("1003.000001")); expect(f.repo.getById(live.qitemId!)!.body).not.toContain("Recovered");

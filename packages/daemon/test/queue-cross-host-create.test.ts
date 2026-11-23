@@ -29,6 +29,7 @@ import {
 import { queueRoutes, crossHostProvenanceTags, CROSS_HOST_TAG } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [
@@ -305,17 +306,17 @@ describe("MH-3 C1 — origin-side PK identity handling (repo)", () => {
   afterEach(() => db.close());
 
   it("PK absorb: a re-forwarded create with the SAME id + matching identity returns the existing row, exactly one row", async () => {
-    const first = await repo.create({ qitemId: "qitem-x", ...BASE, nudge: false });
-    const again = await repo.create({ qitemId: "qitem-x", ...BASE, nudge: false });
+    const first = await repo.create({ qitemId: mintQitemId("qitem-x"), ...BASE, nudge: false });
+    const again = await repo.create({ qitemId: mintQitemId("qitem-x"), ...BASE, nudge: false });
     expect(again.qitemId).toBe(first.qitemId);
     expect(again.tsCreated).toBe(first.tsCreated); // the STORED row, not a new insert
     expect(rowCount(db)).toBe(1);
   });
 
   it("id-reuse: same id, DIFFERENT destination = structured qitem_id_reuse conflict; original untouched", async () => {
-    await repo.create({ qitemId: "qitem-x", ...BASE, nudge: false });
+    await repo.create({ qitemId: mintQitemId("qitem-x"), ...BASE, nudge: false });
     await expect(
-      repo.create({ qitemId: "qitem-x", sourceSession: "orch@rig-a", destinationSession: "SOMEONE@rig-z", body: "different", nudge: false }),
+      repo.create({ qitemId: mintQitemId("qitem-x"), sourceSession: "orch@rig-a", destinationSession: "SOMEONE@rig-z", body: "different", nudge: false }),
     ).rejects.toMatchObject({ code: "qitem_id_reuse" });
     const row = db.prepare("SELECT destination_session d FROM queue_items WHERE qitem_id = 'qitem-x'").get() as { d: string };
     expect(row.d).toBe("dev@rig-b"); // never overwritten

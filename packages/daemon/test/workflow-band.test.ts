@@ -13,6 +13,7 @@ import {
   type AttentionInput,
   type WorkflowExceptionInput,
 } from "../src/domain/review/compose.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOW = "2026-07-07T06:00:00.000Z";
 
@@ -29,7 +30,7 @@ const wf = (over: Partial<WorkflowExceptionInput> = {}): WorkflowExceptionInput 
 });
 
 const orchItem = {
-  qitemId: "qitem-exc-1",
+  qitemId: mintQitemId("qitem-exc-1"),
   destinationSession: "orch-lead@rig",
   humanRouted: false,
   createdAtIso: "2026-07-07T05:30:00.000Z",
@@ -121,7 +122,7 @@ describe("WF-5 FR-3: deriveWorkflowExceptions", () => {
 // derived once daemon-side, POINTER-ONLY (the three identity keys, never
 // status/deadline/class), OMITTED for non-workflow rows (byte-identity).
 const att = (over: Partial<AttentionInput> = {}): AttentionInput => ({
-  qitemId: "qitem-1",
+  qitemId: mintQitemId("qitem-1"),
   summary: "a plain non-workflow attention row",
   leg: "human-routed",
   where: "human@host",
@@ -178,7 +179,7 @@ describe("WF-4 Q6: row.workflow identity stamp", () => {
   });
 
   it("P1 omit-when-absent — a workflow-free composition serializes with ZERO workflow keys", () => {
-    const band = composeNeedsYou([att(), att({ qitemId: "qitem-2" })], [], [], "test", NOW);
+    const band = composeNeedsYou([att(), att({ qitemId: mintQitemId("qitem-2") })], [], [], "test", NOW);
     expect(JSON.stringify(band).includes('"workflow"')).toBe(false);
   });
 });

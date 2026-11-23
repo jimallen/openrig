@@ -36,6 +36,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { parseWorkflowSpec, WorkflowSpecError } from "../src/domain/workflow-spec-cache.js";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { resolveNextStep } from "../src/domain/workflow-projector.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // ── spec fixtures ────────────────────────────────────────────────────
 
@@ -415,7 +416,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       const before = runtime.instanceStore.getByIdOrThrow(instanceId);
       const result = await runtime.project({
         instanceId,
-        currentPacketId: entryQitemId,
+        currentPacketId: mintQitemId(entryQitemId),
         exit: "failed",
         actorSession: "builder@rig",
         resultNote: "build broke",
@@ -432,7 +433,7 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       expect(instance.hopCount).toBe(before.hopCount + 1);
       expect(instance.version).toBeGreaterThan(before.version);
       // The honest closure shape for failed is preserved on the packet:
-      const closed = queueRepo.getById(entryQitemId);
+      const closed = queueRepo.getById(mintQitemId(entryQitemId));
       expect(closed?.state).toBe("done");
       expect(closed?.closureReason).toBe("denied");
       // Decision + trail carry the ADDITIVE branch-taken record (PIN 1):
@@ -474,14 +475,14 @@ describe("OPR.0.4.6.WF2 — spec language", () => {
       const { instanceId, entryQitemId } = await startBranched();
       await runtime.project({
         instanceId,
-        currentPacketId: entryQitemId,
+        currentPacketId: mintQitemId(entryQitemId),
         exit: "failed",
         actorSession: "builder@rig",
       });
       await expect(
         runtime.project({
           instanceId,
-          currentPacketId: entryQitemId,
+          currentPacketId: mintQitemId(entryQitemId),
           exit: "failed",
           actorSession: "builder@rig",
         }),

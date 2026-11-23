@@ -49,6 +49,7 @@ import {
   type MissionControlVerb,
 } from "./mission-control-action-log.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
+import type { QitemId } from "../qitem-id.js";
 
 export class MissionControlWriteContractError extends Error {
   constructor(
@@ -63,7 +64,7 @@ export class MissionControlWriteContractError extends Error {
 
 export interface MissionControlActionInput {
   verb: MissionControlVerb;
-  qitemId: string;
+  qitemId: QitemId;
   actorSession: string;
   /** P21 era-stamp: how actorSession was established. The route passes `transport:v1` (derived from
    *  the transport chokepoint); omitted/null ⇒ claimed-era, never re-labeled. Recorded on the audit row. */
@@ -92,9 +93,9 @@ export interface MissionControlActionInput {
 export interface MissionControlActionResult {
   actionId: string;
   verb: MissionControlVerb;
-  qitemId: string;
+  qitemId: QitemId;
   closedQitem: QueueItem | null;
-  createdQitemId: string | null;
+  createdQitemId: QitemId | null;
   notifyAttempted: boolean;
   notifyResult: string | null;
   auditedAt: string;
@@ -149,7 +150,7 @@ export class MissionControlWriteContract {
     const evaluatedAt = this.now().toISOString();
     const closure = verbToClosure(input);
     const beforeSnapshot = snapshotQitem(source);
-    let createdQitemId: string | null = null;
+    let createdQitemId: QitemId | null = null;
     let createdDestination: string | undefined;
     let createdNudge: boolean | undefined;
     let actionEntry: ReturnType<MissionControlActionLog["record"]> | null = null;
@@ -478,7 +479,7 @@ export class MissionControlWriteContract {
     };
   }
 
-  private requireMutableQitem(qitemId: string): QueueItem {
+  private requireMutableQitem(qitemId: QitemId): QueueItem {
     const source = this.queueRepo.getById(qitemId);
     if (!source) {
       throw new MissionControlWriteContractError(

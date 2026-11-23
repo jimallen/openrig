@@ -10,6 +10,7 @@ import { migrate } from "../src/db/migrate.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { queueTransitionsQitemIdOrderSchema } from "../src/db/migrations/098_queue_transitions_qitem_id_order.js";
 import { QueueTransitionLog } from "../src/domain/queue-transition-log.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // OPR.0.7.0.12 — refocus knows the seat's work. The candidates sit beside the strict
 // derivation (current-work.test.ts keeps its own contract); the trace renders them only in
@@ -82,7 +83,7 @@ exit 1
 describe("deriveWorkCandidates — labelled evidence beside the strict derivation", () => {
   it("offers a mission-tagged, slice-less row as a direct candidate with its source and intent (W2)", () => {
     const w = world();
-    const out = deriveWorkCandidates([{ qitemId: "q-1", state: "in-progress", tags: ["mission:release-a"] }], w.missions, nothingElse);
+    const out = deriveWorkCandidates([{ qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release-a"] }], w.missions, nothingElse);
     expect(out.candidates).toEqual([{
       kind: "tag", qitemId: "q-1", mission: "release-a", slice: null,
       workNodePath: join(w.missions, "release-a"), intent: "Ship A",
@@ -93,7 +94,7 @@ describe("deriveWorkCandidates — labelled evidence beside the strict derivatio
 
   it("names a tag that does not resolve on this host and never substitutes a similar directory", () => {
     const w = world();
-    const out = deriveWorkCandidates([{ qitemId: "q-1", state: "in-progress", tags: ["mission:release"] }], w.missions, nothingElse);
+    const out = deriveWorkCandidates([{ qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release"] }], w.missions, nothingElse);
     expect(out.candidates).toHaveLength(1);
     expect(out.candidates[0]).toMatchObject({ mission: "release", workNodePath: null,
       unresolved: "mission release resolves to 0 directories on this host" });
@@ -101,9 +102,9 @@ describe("deriveWorkCandidates — labelled evidence beside the strict derivatio
 
   it("offers an untagged handoff's ancestor mission as a labelled candidate, never adopted (W3)", () => {
     const w = world();
-    const ancestor = { qitemId: "q-0", state: "done", tags: ["mission:release-a"], body: "original brief" };
+    const ancestor = { qitemId: mintQitemId("q-0"), state: "done", tags: ["mission:release-a"], body: "original brief" };
     const out = deriveWorkCandidates(
-      [{ qitemId: "q-1", state: "in-progress", tags: ["team:t2"], body: "follow-up", handedOffFrom: "q-0", chainOfRecord: ["q-0"] }],
+      [{ qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["team:t2"], body: "follow-up", handedOffFrom: "q-0", chainOfRecord: ["q-0"] }],
       w.missions, { getRow: (id) => (id === "q-0" ? ancestor : null), continuationOf: () => null });
     expect(out.candidates).toEqual([expect.objectContaining({ kind: "ancestry", mission: "release-a",
       source: "handoff ancestor q-0 carries mission:release-a; row q-1 itself is untagged" })]);
@@ -111,11 +112,11 @@ describe("deriveWorkCandidates — labelled evidence beside the strict derivatio
 
   it("assumes no mission for a retargeted handoff or a remote ancestor (W3 contrast)", () => {
     const w = world();
-    const ancestor = { qitemId: "q-0", state: "done", tags: ["mission:release-a"], body: "original brief" };
+    const ancestor = { qitemId: mintQitemId("q-0"), state: "done", tags: ["mission:release-a"], body: "original brief" };
     const lookups: WorkCandidateLookups = { getRow: (id) => (id === "q-0" ? ancestor : null), continuationOf: () => null };
     const out = deriveWorkCandidates([
-      { qitemId: "q-1", state: "in-progress", tags: [], body: "a new job", handedOffFrom: "q-0", chainOfRecord: ["q-0"] },
-      { qitemId: "q-2", state: "in-progress", tags: [], body: "x", handedOffFrom: "q-remote", chainOfRecord: ["q-remote"] },
+      { qitemId: mintQitemId("q-1"), state: "in-progress", tags: [], body: "a new job", handedOffFrom: "q-0", chainOfRecord: ["q-0"] },
+      { qitemId: mintQitemId("q-2"), state: "in-progress", tags: [], body: "x", handedOffFrom: "q-remote", chainOfRecord: ["q-remote"] },
     ], w.missions, lookups);
     expect(out.candidates).toEqual([]);
     expect(out.unknown.map((row) => row.reason)).toEqual([
@@ -127,8 +128,8 @@ describe("deriveWorkCandidates — labelled evidence beside the strict derivatio
   it("exposes two missions in flight without choosing one (W4)", () => {
     const w = world();
     const out = deriveWorkCandidates([
-      { qitemId: "q-1", state: "in-progress", tags: ["mission:release-a", "slice:12-refocus"] },
-      { qitemId: "q-2", state: "in-progress", tags: ["mission:release-b"] },
+      { qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release-a", "slice:12-refocus"] },
+      { qitemId: mintQitemId("q-2"), state: "in-progress", tags: ["mission:release-b"] },
     ], w.missions, nothingElse);
     expect(out.candidates.map((c) => [c.mission, c.slice, c.intent])).toEqual([
       ["release-a", "12-refocus", "Refocus knows the work"],
@@ -139,8 +140,8 @@ describe("deriveWorkCandidates — labelled evidence beside the strict derivatio
   it("keeps held and next work apart from candidates, with the blocker and continuation (W5)", () => {
     const w = world();
     const out = deriveWorkCandidates([
-      { qitemId: "q-held", state: "blocked", summary: "parked", tags: ["mission:release-a"], blockedOn: "q-gate" },
-      { qitemId: "q-next", state: "pending", summary: "later", tags: ["mission:release-b"] },
+      { qitemId: mintQitemId("q-held"), state: "blocked", summary: "parked", tags: ["mission:release-a"], blockedOn: "q-gate" },
+      { qitemId: mintQitemId("q-next"), state: "pending", summary: "later", tags: ["mission:release-b"] },
     ], w.missions, { getRow: () => null, continuationOf: (id) => (id === "q-held" ? "resume the build" : null) });
     expect(out.candidates).toEqual([]);
     expect(out.held).toEqual([{ qitemId: "q-held", summary: "parked", blockedOn: "q-gate", continuation: "resume the build" }]);
@@ -149,7 +150,7 @@ describe("deriveWorkCandidates — labelled evidence beside the strict derivatio
 
   it("never treats a mission named only in body text as evidence", () => {
     const w = world();
-    const out = deriveWorkCandidates([{ qitemId: "q-1", state: "in-progress", tags: [], body: "mission:release-a please" }],
+    const out = deriveWorkCandidates([{ qitemId: mintQitemId("q-1"), state: "in-progress", tags: [], body: "mission:release-a please" }],
       w.missions, nothingElse);
     expect(out.candidates).toEqual([]);
     expect(out.unknown).toEqual([{ qitemId: "q-1", summary: null, reason: "no mission tag and no handoff ancestry" }]);
@@ -173,7 +174,7 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
       ["in-progress", "claimed"],
       ["blocked", "continuation: resume the build"],
       ["blocked", "parked-owner episode closed: seat@rig (seat resumed)"],
-    ]).currentParkContinuation("q-1")).toBe("resume the build");
+    ]).currentParkContinuation(mintQitemId("q-1"))).toBe("resume the build");
   });
 
   it("never resurfaces an earlier park's plan, and says nothing for a row that is not parked", () => {
@@ -181,11 +182,11 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
       ["blocked", "continuation: old plan"],
       ["in-progress", "unparked"],
       ["blocked", "parked on q-gate"],
-    ]).currentParkContinuation("q-1")).toBeNull();
+    ]).currentParkContinuation(mintQitemId("q-1"))).toBeNull();
     expect(log([
       ["blocked", "continuation: old plan"],
       ["in-progress", "unparked"],
-    ]).currentParkContinuation("q-1")).toBeNull();
+    ]).currentParkContinuation(mintQitemId("q-1"))).toBeNull();
   });
 
   it("matches the continuation marker exactly, not case-insensitively (N3)", () => {
@@ -193,7 +194,7 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
       ["in-progress", "claimed"],
       ["blocked", "continuation: real plan"],
       ["blocked", "Continuation: unrelated prose"],
-    ]).currentParkContinuation("q-1")).toBe("real plan");
+    ]).currentParkContinuation(mintQitemId("q-1"))).toBe("real plan");
   });
 
   it("reads newest-first through the (qitem_id, transition_id) index without sorting the history (F2)", () => {
@@ -210,7 +211,7 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
     const history: Array<[string, string]> = [];
     for (let i = 0; i < 2000; i++) history.push([i % 2 ? "in-progress" : "blocked", i % 2 ? "unparked" : `continuation: old ${i}`]);
     history.push(["in-progress", "claimed"], ["blocked", "continuation: current plan"], ["blocked", "episode note"]);
-    expect(log(history).currentParkContinuation("q-1")).toBe("current plan");
+    expect(log(history).currentParkContinuation(mintQitemId("q-1"))).toBe("current plan");
   });
 });
 
@@ -227,7 +228,7 @@ describe("frontmatterIntent — folded and literal intents", () => {
 describe("trace-to-root --packet — the work packet as text", () => {
   it("shows one direct candidate as the work, labelled with its source, without a root fallback (W2)", () => {
     const w = world();
-    const evidence = deriveWorkCandidates([{ qitemId: "q-1", state: "in-progress", tags: ["mission:release-a"] }], w.missions, nothingElse);
+    const evidence = deriveWorkCandidates([{ qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release-a"] }], w.missions, nothingElse);
     const result = w.trace(["--trees", "work", "--packet", "--work-candidates", "-"], evidence);
     expect(result.status, result.stderr).toBe(0);
     expect(result.stdout).toContain("WORK FROM QUEUE EVIDENCE — tag mission:release-a on row q-1");
@@ -261,8 +262,8 @@ describe("trace-to-root --packet — the work packet as text", () => {
   it("lists every candidate's one-line intent and asks instead of pre-selecting one (W4)", () => {
     const w = world();
     const evidence = deriveWorkCandidates([
-      { qitemId: "q-1", state: "in-progress", tags: ["mission:release-a"] },
-      { qitemId: "q-2", state: "in-progress", tags: ["mission:release-b"] },
+      { qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release-a"] },
+      { qitemId: mintQitemId("q-2"), state: "in-progress", tags: ["mission:release-b"] },
     ], w.missions, nothingElse);
     const result = w.trace(["--trees", "work", "--packet", "--work-candidates", "-"], evidence);
     expect(result.stdout).toContain("2 candidates are in flight");
@@ -274,8 +275,8 @@ describe("trace-to-root --packet — the work packet as text", () => {
   it("shows blocked work as held with its blocker, never as next (W5)", () => {
     const w = world();
     const evidence = deriveWorkCandidates([
-      { qitemId: "q-held", state: "blocked", summary: "parked", tags: [], blockedOn: "q-gate" },
-      { qitemId: "q-next", state: "pending", summary: "later", tags: [] },
+      { qitemId: mintQitemId("q-held"), state: "blocked", summary: "parked", tags: [], blockedOn: "q-gate" },
+      { qitemId: mintQitemId("q-next"), state: "pending", summary: "later", tags: [] },
     ], w.missions, { getRow: () => null, continuationOf: () => "resume the build" });
     const out = w.trace(["--trees", "work", "--packet", "--work-candidates", "-"], evidence).stdout;
     const held = out.indexOf("HELD WORK (blocked; this is not next):");
@@ -289,8 +290,8 @@ describe("trace-to-root --packet — the work packet as text", () => {
   it("names which of the held and next lists was cut, and keeps the older combined notice", () => {
     const w = world();
     const evidence = deriveWorkCandidates([
-      { qitemId: "q-held", state: "blocked", summary: "parked", tags: [], blockedOn: "q-gate" },
-      { qitemId: "q-next", state: "pending", summary: "later", tags: [] },
+      { qitemId: mintQitemId("q-held"), state: "blocked", summary: "parked", tags: [], blockedOn: "q-gate" },
+      { qitemId: mintQitemId("q-next"), state: "pending", summary: "later", tags: [] },
     ], w.missions, nothingElse);
     const trace = (flags: Record<string, boolean>) =>
       w.trace(["--trees", "work", "--packet", "--work-candidates", "-"], { ...evidence, ...flags }).stdout;
@@ -379,8 +380,8 @@ describe("trace-to-root --packet — the work packet as text", () => {
     const w = world();
     writeFileSync(join(w.missions, "release-b/SPEC.md"), "---\nintent: >-\n  Ship B,\n  folded\n---\n# B\n", "utf8");
     const evidence = deriveWorkCandidates([
-      { qitemId: "q-1", state: "in-progress", tags: ["mission:release-a"] },
-      { qitemId: "q-2", state: "in-progress", tags: ["mission:release-b"] },
+      { qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release-a"] },
+      { qitemId: mintQitemId("q-2"), state: "in-progress", tags: ["mission:release-b"] },
     ], w.missions, nothingElse);
     const out = w.trace(["--trees", "work", "--packet", "--work-candidates", "-"], evidence).stdout;
     expect(out).toContain("- release-b — Ship B, folded — source: tag mission:release-b on row q-2");
@@ -409,7 +410,7 @@ describe("refocus hook — OPENRIG_REFOCUS_WORK_PACKET switch", () => {
       currentWork: { mission: "release-a", slice: "12-refocus", workNodePath: w.slice, basis: "one typed" },
       currentWorkBasis: "one typed",
       role: { state: "not-declared", files: [] },
-      workCandidates: deriveWorkCandidates([{ qitemId: "q-1", state: "in-progress", tags: ["mission:release-a"] }], w.missions, nothingElse),
+      workCandidates: deriveWorkCandidates([{ qitemId: mintQitemId("q-1"), state: "in-progress", tags: ["mission:release-a"] }], w.missions, nothingElse),
     };
     const result = spawnSync(process.execPath, [HOOK, "--runtime", "claude"], {
       input: JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "packet-fixture", transcript_path: "" }),

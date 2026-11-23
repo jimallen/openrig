@@ -15,6 +15,7 @@
 import Database from "better-sqlite3";
 import { basename, isAbsolute, join } from "node:path";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
+import type { QitemId } from "./qitem-id.js";
 
 /** Refusal: a live daemon holds the DB, so the direct read is unsafe (route to the live read API). */
 export class DaemonLiveError extends Error {
@@ -199,7 +200,7 @@ export interface RigFound {
 
 /** One in-progress queue item at crash time (display-only; the cart never mutates queue state). */
 export interface StoppedWork {
-  qitemId: string;
+  qitemId: QitemId;
   destinationSession: string;
   sourceSession: string;
   state: string;
@@ -355,7 +356,7 @@ function readWhereWorkStopped(db: Database.Database): StoppedWork[] {
        ORDER BY datetime(ts_updated) DESC, qitem_id DESC`,
     )
     .all() as Array<{
-    qitemId: string;
+    qitemId: QitemId;
     destinationSession: string;
     sourceSession: string;
     state: string;

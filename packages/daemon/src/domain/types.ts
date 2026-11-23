@@ -1,4 +1,5 @@
 import type { StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
+import type { QitemId } from "./qitem-id.js";
 
 export interface Rig {
   id: string;
@@ -309,20 +310,20 @@ export type RigEvent =
   // OPR.0.4.4.19 FR-1: every queue.* payload carries the qitem's summary
   // (null for legacy/omitted — always present, never absent, so consumers
   // can title feed cards without a second fetch).
-  | { type: "queue.created"; qitemId: string; sourceSession: string; destinationSession: string; priority: string; tier: string | null; summary: string | null }
-  | { type: "queue.handed_off"; qitemId: string; fromSession: string; toSession: string; closureReason: "handed_off_to"; summary: string | null }
-  | { type: "queue.claimed"; qitemId: string; destinationSession: string; claimedAt: string; closureRequiredAt: string | null; summary: string | null }
-  | { type: "queue.unclaimed"; qitemId: string; destinationSession: string; reason: string; summary: string | null }
-  | { type: "qitem.fallback_routed"; qitemId: string; originalDestination: string; rerouteDestination: string; reason: string }
-  | { type: "qitem.closure_overdue"; qitemId: string; destinationSession: string; closureRequiredAt: string; overdueSince: string }
-  | { type: "inbox.absorbed"; inboxId: string; destinationSession: string; senderSession: string; promotedQitemId: string }
+  | { type: "queue.created"; qitemId: QitemId; sourceSession: string; destinationSession: string; priority: string; tier: string | null; summary: string | null }
+  | { type: "queue.handed_off"; qitemId: QitemId; fromSession: string; toSession: string; closureReason: "handed_off_to"; summary: string | null }
+  | { type: "queue.claimed"; qitemId: QitemId; destinationSession: string; claimedAt: string; closureRequiredAt: string | null; summary: string | null }
+  | { type: "queue.unclaimed"; qitemId: QitemId; destinationSession: string; reason: string; summary: string | null }
+  | { type: "qitem.fallback_routed"; qitemId: QitemId; originalDestination: string; rerouteDestination: string; reason: string }
+  | { type: "qitem.closure_overdue"; qitemId: QitemId; destinationSession: string; closureRequiredAt: string; overdueSince: string }
+  | { type: "inbox.absorbed"; inboxId: string; destinationSession: string; senderSession: string; promotedQitemId: QitemId }
   | { type: "inbox.denied"; inboxId: string; destinationSession: string; senderSession: string; reason: string }
   // PL-004 Phase B R2: queue.updated emitted from QueueRepository.update()
   // for general state mutations (pending → blocked, in-progress → done,
   // closure transitions, etc.). Lets the view-event-bridge wake SSE
   // consumers on /api/views/:name/sse when ANY queue state mutation
   // changes a view result-set, not just create/handoff/claim/unclaim.
-  | { type: "queue.updated"; qitemId: string; fromState: string; toState: string; closureReason: string | null; closureTarget: string | null; actorSession: string; summary: string | null }
+  | { type: "queue.updated"; qitemId: QitemId; fromState: string; toState: string; closureReason: string | null; closureTarget: string | null; actorSession: string; summary: string | null }
   // Coordination primitive (PL-004 Phase B) — project (classifier) / view.
   // project.classified: emitted when a stream item is successfully projected.
   // classifier.lease_*: lifecycle of the daemon-enforced single-writer lease.
@@ -351,8 +352,8 @@ export type RigEvent =
   // pair atomically.
   | { type: "workflow.revised"; instanceId: string; workflowName: string; operationKey: string; compiledInputDigest: string; revisedBy: string }
   | { type: "workflow.instantiated"; instanceId: string; workflowName: string; workflowVersion: string; createdBy: string }
-  | { type: "workflow.step_closed"; instanceId: string; stepId: string; closureReason: string; actorSession: string; priorQitemId: string }
-  | { type: "workflow.next_qitem_projected"; instanceId: string; nextQitemId: string; nextOwner: string; nextStepId: string }
+  | { type: "workflow.step_closed"; instanceId: string; stepId: string; closureReason: string; actorSession: string; priorQitemId: QitemId }
+  | { type: "workflow.next_qitem_projected"; instanceId: string; nextQitemId: QitemId; nextOwner: string; nextStepId: string }
   | { type: "workflow.completed"; instanceId: string; workflowName: string }
   | { type: "workflow.failed"; instanceId: string; workflowName: string; reason: string }
   | { type: "workflow.resumed"; instanceId: string; workflowName: string; stepId: string; occurrenceId?: string; resumedBy: string; decision: string | null; resumeCount: number }
@@ -368,12 +369,12 @@ export type RigEvent =
   | { type: "workflow_spec.removed"; sourcePath: string; specId: string | null; specName: string | null; specVersion: string | null; reason: "file_disappeared" }
   // PL-005 Phase A: Mission Control / Queue Observability events.
   // Action audit + cross-CLI-version drift detection.
-  | { type: "mission_control.action_executed"; actionId: string; actionVerb: string; qitemId: string | null; actorSession: string }
+  | { type: "mission_control.action_executed"; actionId: string; actionVerb: string; qitemId: QitemId | null; actorSession: string }
   | { type: "mission_control.cli_drift_detected"; rigName: string; missingField: string; observedAt: string }
   // PL-005 Phase B: notification dispatch events. Best-effort delivery;
   // failure does NOT interrupt the underlying action being notified about.
-  | { type: "mission_control.notification_sent"; mechanism: string; target: string; qitemId: string | null; sentAt: string }
-  | { type: "mission_control.notification_failed"; mechanism: string; target: string; qitemId: string | null; error: string; failedAt: string };
+  | { type: "mission_control.notification_sent"; mechanism: string; target: string; qitemId: QitemId | null; sentAt: string }
+  | { type: "mission_control.notification_failed"; mechanism: string; target: string; qitemId: QitemId | null; error: string; failedAt: string };
 
 export type PersistedEvent = RigEvent & {
   seq: number;

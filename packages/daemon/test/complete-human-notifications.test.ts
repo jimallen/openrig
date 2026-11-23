@@ -21,6 +21,7 @@ import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { runDeliveryDigestFlush } from "../src/domain/policies/delivery-digest-flush.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", summary: "Use the repaired view?", body: "Why: restores readable status. Recommendation: proceed; status briefly pauses. Approve or hold?", evidenceRef: "/private/retained-proof.md", nudge: false };
@@ -40,7 +41,7 @@ describe("complete human notifications", () => {
 
   it("keeps the complete action beyond the old excerpt in blocks and accessible fallback", () => {
     const body = "Context. ".repeat(100) + "\nAction: approve or hold.";
-    const result = buildOutboundMessage({ qitemId: "q", summary: "Decision", body }, { sourceLabel: "proof", bodyExcerpt: 1, reconcileMarker: reconcileToken("d") });
+    const result = buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "Decision", body }, { sourceLabel: "proof", bodyExcerpt: 1, reconcileMarker: reconcileToken("d") });
     expect(result.text).toContain(body);
     expect(JSON.stringify(result.blocks)).toContain("Action: approve or hold.");
     expect(result.text).toContain(reconcileToken("d"));
@@ -48,18 +49,18 @@ describe("complete human notifications", () => {
 
   it("handles actual escaped section boundaries without cutting Unicode or entities", () => {
     const body = "😀".repeat(1498) + "<&";
-    expect(() => buildOutboundMessage({ qitemId: "q", body }, { sourceLabel: "proof" })).toThrow(/maximum 3000/);
+    expect(() => buildOutboundMessage({ qitemId: mintQitemId("q"), body }, { sourceLabel: "proof" })).toThrow(/maximum 3000/);
     const fits = "😀".repeat(1495) + "<&";
-    const result = buildOutboundMessage({ qitemId: "q", body: fits }, { sourceLabel: "proof" });
+    const result = buildOutboundMessage({ qitemId: mintQitemId("q"), body: fits }, { sourceLabel: "proof" });
     expect(result.text).toContain(escapeSlackText(fits));
     expect(result.text).not.toContain("\uFFFD");
   });
 
   it("refuses subject, fallback and attachment overflow explicitly", () => {
-    expect(() => buildOutboundMessage({ qitemId: "q", summary: "x".repeat(3000) }, { sourceLabel: "proof" })).toThrow(/subject/);
-    expect(() => buildOutboundMessage({ qitemId: "q", summary: "s".repeat(1000), body: "b".repeat(2900) }, { sourceLabel: "proof" })).toThrow(/complete fallback/);
-    expect(() => buildOutboundMessage({ qitemId: "q", body: "safe" }, { sourceLabel: "proof", mediaRefs: [{ imageUrl: "https://example.invalid/a.png", altText: "x".repeat(2001) }] })).toThrow(/image description/);
-    const result = buildOutboundMessage({ qitemId: "q", body: "No action needed." }, { sourceLabel: "proof", mediaRefs: [{ imageUrl: "https://example.invalid/a.png", altText: "Capacity graph" }] });
+    expect(() => buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "x".repeat(3000) }, { sourceLabel: "proof" })).toThrow(/subject/);
+    expect(() => buildOutboundMessage({ qitemId: mintQitemId("q"), summary: "s".repeat(1000), body: "b".repeat(2900) }, { sourceLabel: "proof" })).toThrow(/complete fallback/);
+    expect(() => buildOutboundMessage({ qitemId: mintQitemId("q"), body: "safe" }, { sourceLabel: "proof", mediaRefs: [{ imageUrl: "https://example.invalid/a.png", altText: "x".repeat(2001) }] })).toThrow(/image description/);
+    const result = buildOutboundMessage({ qitemId: mintQitemId("q"), body: "No action needed." }, { sourceLabel: "proof", mediaRefs: [{ imageUrl: "https://example.invalid/a.png", altText: "Capacity graph" }] });
     expect(result.text).toContain("Image: Capacity graph");
   });
 

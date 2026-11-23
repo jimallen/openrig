@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { EventBus } from "./event-bus.js";
 import { QueueRepository } from "./queue-repository.js";
 import { RowColumnReader } from "./unreadable-row.js";
+import type { QitemId } from "./qitem-id.js";
 
 export const INBOX_STATES = ["pending", "absorbed", "denied"] as const;
 export type InboxState = (typeof INBOX_STATES)[number];
@@ -19,7 +20,7 @@ export interface InboxEntry {
   tsDropped: string;
   state: InboxState;
   absorbedAt: string | null;
-  absorbedQitemId: string | null;
+  absorbedQitemId: QitemId | null;
   deniedAt: string | null;
   deniedReason: string | null;
   auditPointer: string | null;
@@ -35,7 +36,7 @@ interface InboxEntryRow {
   ts_dropped: string;
   state: string;
   absorbed_at: string | null;
-  absorbed_qitem_id: string | null;
+  absorbed_qitem_id: QitemId | null;
   denied_at: string | null;
   denied_reason: string | null;
   audit_pointer: string | null;
@@ -155,7 +156,7 @@ export class InboxHandler {
    * Idempotent on inbox_id: if already absorbed, returns the existing
    * `absorbed_qitem_id` rather than creating a duplicate.
    */
-  async absorb(inboxId: string, receiverSession: string, identityProvenance?: string | null): Promise<{ entry: InboxEntry; qitemId: string }> {
+  async absorb(inboxId: string, receiverSession: string, identityProvenance?: string | null): Promise<{ entry: InboxEntry; qitemId: QitemId }> {
     const entry = this.getById(inboxId);
     if (!entry) {
       throw new InboxHandlerError("inbox_not_found", `inbox ${inboxId} not found`);

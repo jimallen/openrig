@@ -24,6 +24,7 @@
 import { createHash } from "node:crypto";
 import type { Policy, PolicyJob, PolicyEvaluation } from "./types.js";
 import type { WatchdogHistoryEntry } from "../watchdog-history-log.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 /** Structural view of the shipped SeatParkedDiagnosis (parked-query.ts). */
 export interface ParkedSeatDiagnosisView {
@@ -31,8 +32,8 @@ export interface ParkedSeatDiagnosisView {
   parked: boolean | "indeterminate";
   activity: { value: string; needsInput: { count: number; reason: string | null } };
   obligations: {
-    items: Array<{ qitemId: string; state: string; summary: string | null }>;
-    held: Array<{ qitemId: string; healthy: boolean }>;
+    items: Array<{ qitemId: QitemId; state: string; summary: string | null }>;
+    held: Array<{ qitemId: QitemId; healthy: boolean }>;
   };
 }
 
@@ -58,16 +59,16 @@ export interface ParkedOwnerConsumerDeps {
   };
   /** The durable row-side surfaces (queue repository, adapter-wired). */
   rows: {
-    listTransitions: (qitemId: string) => RowTransitionView[];
+    listTransitions: (qitemId: QitemId) => RowTransitionView[];
     /** State-preserving note append; ok:false when the row is terminal or missing
      *  (the last guard of the delivery boundary). */
-    appendNote: (qitemId: string, note: string) => { ok: boolean };
+    appendNote: (qitemId: QitemId, note: string) => { ok: boolean };
     /** Lands a failed wake in the ladder's native vocabulary (last_nudge_result). */
-    recordNudgeResult: (qitemId: string, result: string) => void;
+    recordNudgeResult: (qitemId: QitemId, result: string) => void;
     /** FRESH open-obligation ids for a seat at the send boundary (B1 recheck). */
     listOpenIds: (destinationSession: string) => string[];
     /** Existing delivery/recovery ownership; does not change the parked diagnosis. */
-    recoveryOwnsWake?: (qitemId: string) => boolean;
+    recoveryOwnsWake?: (qitemId: QitemId) => boolean;
   };
   /** The seat's live occupant generation, null when unknown. A delivered wake makes a repeat wait only
    *  for the occupant it reached, so without this reader every repeat is sent as on main. */
@@ -184,7 +185,7 @@ function rowEpisode(transitions: RowTransitionView[], idsHash: string, seat: str
  *  itself or a state change. Notes by other seats and system bookkeeping (this consumer's own
  *  reserve and close notes) aren't changes. A transition the view can't attribute counts as one, and
  *  so does a state with no baseline state to compare it with. */
-function changedSince(listTransitions: (qitemId: string) => RowTransitionView[], ids: string[], seat: string, since: { ts: string; transitionId?: number }): boolean {
+function changedSince(listTransitions: (qitemId: QitemId) => RowTransitionView[], ids: QitemId[], seat: string, since: { ts: string; transitionId?: number }): boolean {
   for (const id of ids) {
     let prior: string | undefined;
     for (const t of listTransitions(id)) {
@@ -246,7 +247,7 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
         if (e.outcome !== "sent" || !e.deliveryStatus) continue;
         const n = e.evaluationNotes ?? {};
         const key = typeof n["episodeKey"] === "string" ? (n["episodeKey"] as string) : null;
-        const primary = typeof n["primaryRow"] === "string" ? (n["primaryRow"] as string) : null;
+        const primary = typeof n["primaryRow"] === "string" ? mintQitemId(n["primaryRow"] as string) : null;
         if (!key || !primary) continue;
         if (!rowTransitions.has(primary)) rowTransitions.set(primary, deps.rows.listTransitions(primary));
         const alreadyRecorded = rowTransitions.get(primary)!.some((t) => {

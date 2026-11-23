@@ -13,6 +13,7 @@ import { derivePickup, type PickupReceipt } from "./queue-pickup.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { markableIdPart } from "./seat-messaging/ports.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { MessageObligations } from "./seat-messaging/pump-ports.js";
 import { lastMeaningfulTransition, readWaitingView, type WaitingView, type WaitingActivityReader } from "./queue-waiting.js";
 import { wrapPaneEnvelope } from "../lib/pane-envelope.js";
@@ -162,7 +163,7 @@ export const QUEUE_PRIORITIES = ["routine", "urgent", "critical"] as const;
 export type QueuePriority = (typeof QUEUE_PRIORITIES)[number];
 
 export interface QueueItem {
-  qitemId: string;
+  qitemId: QitemId;
   tsCreated: string;
   tsUpdated: string;
   sourceSession: string;
@@ -201,7 +202,7 @@ export interface QueueItem {
   /** One authored supplemental thread reply; the body remains a complete brief. */
   humanDetail?: string | null;
   /** #96 — the earlier qitem whose Slack thread this update posts into; null = own root. */
-  replyTo?: string | null;
+  replyTo?: QitemId | null;
   /** #96 — set on full reads of a replyTo row: why delivery posted top-level instead
    *  (e.g. `root-missing`), or null when it threaded / has not been delivered. */
   replyToFallback?: string | null;
@@ -247,7 +248,7 @@ export interface QueueItem {
 }
 
 interface QueueItemRow {
-  qitem_id: string;
+  qitem_id: QitemId;
   ts_created: string;
   ts_updated: string;
   source_session: string;
@@ -264,7 +265,7 @@ interface QueueItemRow {
   body: string;
   human_intent?: "decision" | "update" | null;
   human_detail?: string | null;
-  reply_to?: string | null;
+  reply_to?: QitemId | null;
   human_questions?: string | null;
   human_answers?: string | null;
   summary: string | null;
@@ -302,7 +303,7 @@ export interface QueueNudgeTransport {
 }
 
 export interface QueueCreateInput {
-  qitemId?: string;
+  qitemId?: QitemId;
   sourceSession: string;
   destinationSession: string;
   body: string;
@@ -327,12 +328,12 @@ export interface QueueCreateInput {
   /** #96 — post this update into the named earlier qitem's Slack thread. Updates only; if
    *  that thread can't be used (e.g. a live human gate, see hasLiveHumanGate), it posts
    *  top-level and the row records why. */
-  replyTo?: string | null;
+  replyTo?: QitemId | null;
   /** #822 — Slack inbound only: the item whose OpenRig thread a person's reply was typed in.
    *  Stored as this row's replyTo, so an update that answers this row (--reply-to it) walks on
    *  to that thread. It never steers this row's own posts: delivery reads replyTo on updates
    *  only. An item that does not exist is dropped, never a reason to lose the message. */
-  inboundReplyTo?: string | null;
+  inboundReplyTo?: QitemId | null;
   /** #193 — 1–4 structured questions; accepted only with humanIntent "decision". */
   humanQuestions?: HumanQuestion[] | null;
   summary?: string | null;
@@ -352,7 +353,7 @@ export interface QueueCreateInput {
 }
 
 export interface QueueUpdateInput {
-  qitemId: string;
+  qitemId: QitemId;
   actorSession: string;
   state?: QueueState;
   /** Explicit acknowledgment for a deliberate terminal → active repair. */
@@ -412,7 +413,7 @@ export interface QueueUpdateInput {
 }
 
 export interface QueueHandoffInput {
-  qitemId: string;
+  qitemId: QitemId;
   fromSession: string;
   toSession: string;
   body?: string;
@@ -447,7 +448,7 @@ export interface QueueHandoffInput {
 export interface QueueHandoffAndCompleteInput extends QueueHandoffInput {}
 
 export interface QueueClaimInput {
-  qitemId: string;
+  qitemId: QitemId;
   destinationSession: string;
   /** P21 §4 era-stamp: the route passes `transport:v1` (destinationSession derived from the
    *  transport header chokepoint). Threaded onto the claim transition; absence = claimed-era. */
@@ -497,7 +498,7 @@ const PLAIN_NUDGE_PREFIX = "guard-nudge-";
 /** A queue item's wake: its id carries the item's id, put into the alphabet a gate marker carries, since a caller may choose the item's id
  *  (`rig queue create --id`). Outside it the transport sends the wake past the pump (workspaces-d7l). Readers find the item by the row's
  *  `audit_pointer`, never by this id. */
-function wakeIntentIdOf(qitemId: string): string {
+function wakeIntentIdOf(qitemId: QitemId): string {
   return `${WAKE_INTENT_PREFIX}${markableIdPart(qitemId)}`;
 }
 
@@ -507,12 +508,12 @@ export type PumpedWake =
   | { readonly kind: "received"; readonly nudgeResult: "verified" }
   | { readonly kind: "ended"; readonly nudgeResult: string };
 
-export function newQitemId(): string {
+export function newQitemId(): QitemId {
   const ts = new Date().toISOString().replace(/[-:T.Z]/g, "").slice(0, 14);
   const hex = Math.floor(Math.random() * 0xffffffff)
     .toString(16)
     .padStart(8, "0");
-  return `qitem-${ts}-${hex}`;
+  return mintQitemId(`qitem-${ts}-${hex}`);
 }
 
 /**
@@ -550,20 +551,20 @@ export function isQitemPrimaryKeyConflict(err: unknown): boolean {
  * surfaces the disagreement rather than overwriting it.
  */
 export function deriveCrossHostSuccessorId(
-  sourceQitemId: string,
+  sourceQitemId: QitemId,
   destinationSession: string,
   hostId: string,
-): string {
+): QitemId {
   const digest = createHash("sha256")
     .update(JSON.stringify([sourceQitemId, destinationSession, hostId]))
     .digest("hex")
     .slice(0, 16);
-  return `qitem-xh-${digest}`;
+  return mintQitemId(`qitem-xh-${digest}`);
 }
 
 /** The retained next owner must describe this closure, not a handoff before a reopen. */
 export function matchesRecordedHandoffTarget(
-  qitemId: string, handedOffTo: string | null, closureTarget: string | null,
+  qitemId: QitemId, handedOffTo: string | null, closureTarget: string | null,
 ): boolean {
   if (!handedOffTo || !closureTarget) return false;
   if (closureTarget === handedOffTo) return true;
@@ -833,7 +834,7 @@ export class QueueRepository {
   /** OPR.0.4.6.WF3 FR-6 — injected by startup (never imported): the
    *  workflow domain's is-live-frontier-packet predicate. */
   private readonly workflowFrontierPredicate:
-    | ((qitemId: string) => { instanceId: string; workflowName: string } | null)
+    | ((qitemId: QitemId) => { instanceId: string; workflowName: string } | null)
     | undefined;
 
   constructor(
@@ -859,7 +860,7 @@ export class QueueRepository {
        * Absent (tests, bootstrap, pre-workflow schemas) = zero new
        * behavior.
        */
-      workflowFrontierPredicate?: (qitemId: string) => { instanceId: string; workflowName: string } | null;
+      workflowFrontierPredicate?: (qitemId: QitemId) => { instanceId: string; workflowName: string } | null;
       /**
        * GHOST-STAGE (h): resolve the SOURCE seat's atom-B occupant generation-uuid so a handoff
        * nudge carries the composing generation on its Sent: line (the injected-predicate precedent —
@@ -955,7 +956,7 @@ export class QueueRepository {
     obligations.register(WAKE_INTENT_PREFIX, ({ id, auditPointer }) => this.whyWakeNotWanted(id, auditPointer));
     // A plain nudge can carry a parked owner's decision, so a claim does not end it; only the item's close does.
     obligations.register(PLAIN_NUDGE_PREFIX, ({ auditPointer }) => {
-      const state = auditPointer ? this.stateOf(auditPointer) : undefined;
+      const state = auditPointer ? this.stateOf(mintQitemId(auditPointer)) : undefined;
       return state !== undefined && isBlockerLive(state) ? null : `queue item ${auditPointer ?? "(none)"} is closed`;
     });
   }
@@ -1034,7 +1035,7 @@ export class QueueRepository {
    * guard (fail-closed, MF2), not silently skipped here.
    */
   stageWakeIntent(
-    successorQitemId: string,
+    successorQitemId: QitemId,
     fromSession: string,
     toSession: string,
     identityProvenance: string | null,
@@ -1095,11 +1096,11 @@ export class QueueRepository {
   }
 
   private stageAutoUnparkWakeIntent(input: {
-    qitemId: string;
+    qitemId: QitemId;
     destinationSession: string;
     fromSession: string;
     identityProvenance: string | null;
-    blockerQitemId: string;
+    blockerQitemId: QitemId;
     resumeTransitionId: number;
   }): string | null {
     return this.recordWakeIntent({
@@ -1136,8 +1137,8 @@ export class QueueRepository {
    * — handoff / handoff-and-complete today, Mission Control / Workflow via P34.
    */
   assertTerminalClosureHasIntent(
-    sourceQitemId: string,
-    successorQitemId: string,
+    sourceQitemId: QitemId,
+    successorQitemId: QitemId,
     nudge: boolean | undefined,
   ): void {
     if (nudge === false) return; // no wake intended ⇒ no intent required
@@ -1163,13 +1164,13 @@ export class QueueRepository {
     }
   }
 
-  private stateOf(qitemId: string): string | undefined {
+  private stateOf(qitemId: QitemId): string | undefined {
     return (this.db.prepare("SELECT state FROM queue_items WHERE qitem_id = ?").get(qitemId) as { state: string } | undefined)?.state;
   }
 
   /** Why a wake row no longer stands for anything, or null while its item waits on it. Reads only. */
   private whyWakeNotWanted(wakeId: string, auditPointer: string | null): string | null {
-    const state = auditPointer ? this.stateOf(auditPointer) : undefined;
+    const state = auditPointer ? this.stateOf(mintQitemId(auditPointer)) : undefined;
     if (state !== "pending") return `queue item ${auditPointer ?? "(none)"} is ${state ?? "gone"}`;
     const resumePrefix = `${WAKE_INTENT_PREFIX}blocker-`;
     if (!wakeId.startsWith(resumePrefix)) return null;
@@ -1188,7 +1189,7 @@ export class QueueRepository {
    * attempt count, is what still runs while a seat is stopped. A superseded row says nothing: it ended because something newer replaced it.
    * A row the typing guard holds counts, on a seat the pump serves: the pump takes it when the guard lifts.
    */
-  pumpedWake(qitemId: string): PumpedWake | null {
+  pumpedWake(qitemId: QitemId): PumpedWake | null {
     const handOff = this.messageHandOff;
     if (!handOff) return null;
     const rows = this.db.prepare(`SELECT message_state AS state, delivery_state AS delivery, destination_session AS seat, ts_dispatched AS at, message_closed_reason AS reason, ack_evidence AS evidence
@@ -1206,7 +1207,7 @@ export class QueueRepository {
   settlePumpedWakes(): void {
     if (!this.messageHandOff) return;
     const items = this.db.prepare(`SELECT qitem_id FROM queue_items WHERE last_nudge_result = ? AND state IN ('pending', 'in-progress', 'blocked')`)
-      .all(PUMP_NUDGE_RESULT) as Array<{ qitem_id: string }>;
+      .all(PUMP_NUDGE_RESULT) as Array<{ qitem_id: QitemId }>;
     for (const { qitem_id: qitemId } of items) {
       const wake = this.pumpedWake(qitemId);
       if (wake && wake.kind !== "open") this.recordNudgeAttempt(qitemId, wake.nudgeResult);
@@ -1233,7 +1234,7 @@ export class QueueRepository {
     const alreadyHeld = this.outbox.getById(outboxId);
     if (alreadyHeld?.deliveryState === "retained" || alreadyHeld?.deliveryState === "retired") {
       // The pump takes a held row when the guard lifts, so on a seat it serves the ladder has no retry to run.
-      if (alreadyHeld.auditPointer) this.recordNudgeAttempt(alreadyHeld.auditPointer, this.messageHandOff?.takes(alreadyHeld.destinationSession) ? "retained:pump" : "retained:typing_guard");
+      if (alreadyHeld.auditPointer) this.recordNudgeAttempt(mintQitemId(alreadyHeld.auditPointer), this.messageHandOff?.takes(alreadyHeld.destinationSession) ? "retained:pump" : "retained:typing_guard");
       return "retained";
     }
     // MF3: CLAIM (pending→sending) BEFORE the external send so overlapping drains
@@ -1293,11 +1294,11 @@ export class QueueRepository {
     // target qitem is missing — a caller-recorded id under this prefix (the route
     // no longer refuses those), or a successor already swept — is finalized
     // `failed`, never sent as a real wake.
-    if (!intent.auditPointer || !this.getById(intent.auditPointer)) {
+    if (!intent.auditPointer || !this.getById(mintQitemId(intent.auditPointer))) {
       this.outbox.finalizeDelivery(outboxId, "failed", { path: "none", evidence: "no_qitem" });
       return "failed";
     }
-    const qitemId = intent.auditPointer ?? outboxId;
+    const qitemId = mintQitemId(intent.auditPointer ?? outboxId);
     // MF4: send the FROZEN envelope stored on the intent verbatim (no re-resolution).
     const outcome = await this.performWakeSend(
       qitemId, intent.destinationSession, intent.senderSession, undefined, group.map(entry => entry.body).join("\n"), group.map(entry => entry.outboxId),
@@ -1306,7 +1307,7 @@ export class QueueRepository {
     const settleHere = outcome.classified !== "native-pending";
     for (const member of group) {
       const intent = member;
-      const qitemId = intent.auditPointer!;
+      const qitemId = mintQitemId(intent.auditPointer!);
       const blockerRef = intent.tags?.includes(AUTO_UNPARK_WAKE_TAG)
         ? intent.tags
             .find((tag) => tag.startsWith(AUTO_UNPARK_BLOCKER_TAG_PREFIX))
@@ -1373,7 +1374,7 @@ export class QueueRepository {
    * real code rather than a promise in a comment.
    */
   async deliverWakeForSuccessor(
-    successorQitemId: string,
+    successorQitemId: QitemId,
     destinationSession: string,
     nudge: boolean | undefined,
     sourceSession?: string,
@@ -1493,7 +1494,7 @@ export class QueueRepository {
    * site holds no copy of its own.
    */
   async maybeNudge(
-    qitemId: string,
+    qitemId: QitemId,
     destinationSession: string,
     nudgeOpt: boolean | undefined,
     sourceSession?: string,
@@ -1519,7 +1520,7 @@ export class QueueRepository {
    * delivered nor demoted to failed.
    */
   private async performWakeSend(
-    qitemId: string,
+    qitemId: QitemId,
     destinationSession: string,
     sourceSession?: string,
     bodyOverride?: string,
@@ -1671,7 +1672,7 @@ export class QueueRepository {
       }
       return created;
     });
-    let id: string;
+    let id: QitemId;
     let persistedEvent: PersistedEvent;
     try {
       ({ qitemId: id, persistedEvent } = txn());
@@ -1755,7 +1756,7 @@ export class QueueRepository {
    * compose with an outer transaction, use create() instead.
    */
   createWithinTransaction(input: QueueCreateInput): {
-    qitemId: string;
+    qitemId: QitemId;
     persistedEvent: PersistedEvent;
     destinationSession: string;
     nudge: boolean | undefined;
@@ -1779,7 +1780,7 @@ export class QueueRepository {
    * provides the atomic boundary).
    */
   private createInTransactionalContext(input: QueueCreateInput): {
-    qitemId: string;
+    qitemId: QitemId;
     persistedEvent: PersistedEvent;
   } {
     // OPR.0.4.4.19 FR-4/FR-5 — human-routed items require summary +
@@ -1895,7 +1896,7 @@ export class QueueRepository {
     return { qitemId: id, persistedEvent };
   }
 
-  private validateReplyTo(replyTo: string, humanIntent: QueueCreateInput["humanIntent"]): void {
+  private validateReplyTo(replyTo: QitemId, humanIntent: QueueCreateInput["humanIntent"]): void {
     if (humanIntent !== "update") {
       throw new QueueRepositoryError("reply_to_requires_update", "replyTo is accepted only with humanIntent update; a decision keeps its own thread so its reply stays unambiguous.");
     }
@@ -2276,7 +2277,7 @@ export class QueueRepository {
    *     never gain `@host`).
    */
   closeCrossHostHandoffSource(input: {
-    qitemId: string;
+    qitemId: QitemId;
     fromSession: string;
     /** Two-part `member@rig` destination — the session-string carrier (BR-1). */
     toSession: string;
@@ -2535,7 +2536,7 @@ export class QueueRepository {
     return this.getByIdOrThrow(input.qitemId);
   }
 
-  unclaim(qitemId: string, destinationSession: string, reason: string, identityProvenance?: string | null): QueueItem {
+  unclaim(qitemId: QitemId, destinationSession: string, reason: string, identityProvenance?: string | null): QueueItem {
     const qitem = this.getById(qitemId);
     if (!qitem) {
       throw new QueueRepositoryError("qitem_not_found", `qitem ${qitemId} not found`);
@@ -2626,7 +2627,7 @@ export class QueueRepository {
    * therefore applies to workflow projection unchanged.
    */
   updateWithinTransaction(input: QueueUpdateInput): {
-    qitemId: string;
+    qitemId: QitemId;
     persistedEvent: PersistedEvent;
     persistedEvents: PersistedEvent[];
   } {
@@ -2635,7 +2636,7 @@ export class QueueRepository {
   }
 
   /** Internal read-only audit pointer for non-state receipts. Never search past a state write. */
-  retainedClaimBlocker(qitemId: string): string | undefined {
+  retainedClaimBlocker(qitemId: QitemId): string | undefined {
     const latest = this.transitionLog.listForQitem(qitemId).at(-1);
     // Explicit state writes do not carry this non-closure audit pointer. Do not
     // search past one, even if an older claim still records a gate in history.
@@ -2834,7 +2835,7 @@ export class QueueRepository {
       ? this.retainedClaimBlocker(input.qitemId)
       : null;
     const effectiveBlockedOn = input.blockedOn ?? qitem.blockedOn ?? previousClaimBlocker ?? null;
-    if (input.state === "blocked" && effectiveBlockedOn && this.getById(effectiveBlockedOn)?.humanIntent === "update") {
+    if (input.state === "blocked" && effectiveBlockedOn && this.getById(mintQitemId(effectiveBlockedOn))?.humanIntent === "update") {
       throw new QueueRepositoryError("invalid_human_notification", "An informational update is not an approval dependency. Create a separate decision request if a human decision is needed.");
     }
     if (qitem.humanIntent === "update" && input.state === "blocked" && isHumanSeatSessionRef(effectiveBlockedOn ?? "")) {
@@ -2892,7 +2893,7 @@ export class QueueRepository {
     // Human-seat parks (isHumanPark) enforce their own FR-6 contract above.
     if (input.state === "blocked" && !isHumanPark && typeof effectiveBlockedOn === "string") {
       if (effectiveBlockedOn.startsWith("qitem-")) {
-        const blocker = this.getById(effectiveBlockedOn);
+        const blocker = this.getById(mintQitemId(effectiveBlockedOn));
         if (!blocker) {
           throw new QueueRepositoryError(
             "blocker_not_found",
@@ -3162,7 +3163,7 @@ export class QueueRepository {
    * `--wake-watchdog` is theirs, may target other rows, and always survives.
    * Non-live jobs are left alone, so calling this twice is harmless.
    */
-  private retireParkGeneratedTimer(qitemId: string, reason: string): void {
+  private retireParkGeneratedTimer(qitemId: QitemId, reason: string): void {
     const armed = this.wakeRepo.getStatus(qitemId);
     if (armed?.kind !== "timer" || !armed.live) return;
     // An explicit --wake-watchdog attachment gives another continuation custody
@@ -3172,7 +3173,7 @@ export class QueueRepository {
   }
 
   private propagateBlockerCompletion(input: {
-    qitemId: string;
+    qitemId: QitemId;
     terminalState: string;
     actorSession: string;
     identityProvenance: string | null;
@@ -3181,12 +3182,12 @@ export class QueueRepository {
     const dependentEvents: PersistedEvent[] = [];
     const blockedRows = this.db
       .prepare("SELECT qitem_id, destination_session FROM queue_items WHERE blocked_on = ? AND state = 'blocked'")
-      .all(input.qitemId) as Array<{ qitem_id: string; destination_session: string }>;
+      .all(input.qitemId) as Array<{ qitem_id: QitemId; destination_session: string }>;
     for (const r of blockedRows) {
       const closed = this.getById(input.qitemId);
       const successors = input.terminalState === "handed-off" ? this.db.prepare(
         "SELECT qitem_id FROM queue_items WHERE handed_off_from = ? AND destination_session = ?",
-      ).all(input.qitemId, closed?.handedOffTo ?? "") as Array<{ qitem_id: string }> : [];
+      ).all(input.qitemId, closed?.handedOffTo ?? "") as Array<{ qitem_id: QitemId }> : [];
       const successor = successors.length === 1 ? this.getById(successors[0]!.qitem_id) : null;
       if (successor && isBlockerLive(successor.state) && successor.destinationSession !== r.destination_session) {
         // Onward custody is a changed blocker. Returning to the waiting owner
@@ -3249,7 +3250,7 @@ export class QueueRepository {
     return dependentEvents;
   }
 
-  getParkWakeStatus(qitemId: string): ParkWakeStatus | null {
+  getParkWakeStatus(qitemId: QitemId): ParkWakeStatus | null {
     return this.wakeRepo.getStatus(qitemId);
   }
 
@@ -3269,11 +3270,11 @@ export class QueueRepository {
   }
 
   /** OPR.0.7.0.12 — the current park's recorded continuation, bounded (see the transition log). */
-  currentParkContinuation(qitemId: string): string | null {
+  currentParkContinuation(qitemId: QitemId): string | null {
     return this.transitionLog.currentParkContinuation(qitemId);
   }
 
-  listTransitions(qitemId: string): Array<ReturnType<QueueTransitionLog["listForQitem"]>[number] & { wake?: ReturnType<QueueWakeRepository["getForTransition"]> }> {
+  listTransitions(qitemId: QitemId): Array<ReturnType<QueueTransitionLog["listForQitem"]>[number] & { wake?: ReturnType<QueueWakeRepository["getForTransition"]> }> {
     return this.transitionLog.listForQitem(qitemId).map((transition) => {
       const wake = this.wakeRepo.getForTransition(transition.transitionId);
       return wake ? { ...transition, wake } : transition;
@@ -3381,7 +3382,7 @@ export class QueueRepository {
    * preserving earlier clicks and leaving the other questions unanswered. A completed
    * button set is already final; its resolve continuation must not overwrite those answers.
    */
-  resolveDirectHumanReply(input: { qitemId: string; actorSession: string; decision: string }): boolean {
+  resolveDirectHumanReply(input: { qitemId: QitemId; actorSession: string; decision: string }): boolean {
     const result = this.db.transaction(() => {
       const item = this.getById(input.qitemId);
       if (item?.state !== "pending" || item.humanIntent === "update"
@@ -3425,7 +3426,7 @@ export class QueueRepository {
    * resolve) with exactly what the seat will read. Anything else is not-applicable (a forged
    * id, a stranger, a decision already resolved), never an error the socket must retry.
    */
-  recordHumanAnswer(input: { qitemId: string; actorSession: string; questionId: string; optionId: string }): RecordHumanAnswerResult {
+  recordHumanAnswer(input: { qitemId: QitemId; actorSession: string; questionId: string; optionId: string }): RecordHumanAnswerResult {
     if (!this.hasHumanQuestionsColumn) return { status: "not-applicable", reason: "schema" };
     return this.db.transaction(() => {
       const item = this.getById(input.qitemId);
@@ -3449,7 +3450,7 @@ export class QueueRepository {
     })();
   }
 
-  getById(qitemId: string): QueueItem | null {
+  getById(qitemId: QitemId): QueueItem | null {
     const row = this.db
       .prepare("SELECT * FROM queue_items WHERE qitem_id = ?")
       .get(qitemId) as QueueItemRow | undefined;
@@ -3470,7 +3471,7 @@ export class QueueRepository {
    *  null = not yet chosen. Only an in-process daemon write counts: any HTTP write carries an
    *  identity provenance (and its actor is caller-asserted), so a note from there could forge
    *  a thread and is ignored. */
-  replyToChoiceFor(qitemId: string): ReplyToChoice | null {
+  replyToChoiceFor(qitemId: QitemId): ReplyToChoice | null {
     for (const t of this.transitionLog.listForQitem(qitemId).reverse()) {
       if (t.actorSession !== REPLY_TO_CHOICE_ACTOR || t.identityProvenance !== null) continue;
       const choice = parseReplyToChoice(t.transitionNote ?? "");
@@ -3496,7 +3497,7 @@ export class QueueRepository {
     ).get(note, withChannel.length, withChannel, REPLY_TO_CHOICE_ACTOR) !== undefined;
   }
 
-  private replyToFallbackFor(qitemId: string): string | null {
+  private replyToFallbackFor(qitemId: QitemId): string | null {
     const choice = this.replyToChoiceFor(qitemId);
     return choice?.kind === "fallback" ? describeReplyToFallback(choice) : null;
   }
@@ -3729,7 +3730,7 @@ export class QueueRepository {
    * Deduplicated: if this obligation has already recorded `closure-overdue`
    * since it was claimed (or created), no duplicate event or transition is emitted.
    */
-  recordClosureOverdue(qitemId: string, opts?: { now?: string }): PersistedEvent | null {
+  recordClosureOverdue(qitemId: QitemId, opts?: { now?: string }): PersistedEvent | null {
     const qitem = this.getById(qitemId);
     if (!qitem || qitem.state !== "in-progress" || !qitem.closureRequiredAt) return null;
     const cutoff = opts?.now ?? new Date().toISOString();
@@ -3956,7 +3957,7 @@ export class QueueRepository {
    *  transitions are same-row but keyed by qitemId:OWNER-transitionId; an old
    *  posted receipt cannot mask a later human park. Legacy pre-OWNER or literal
    *  external rows retain their row-scoped fallback. */
-  deliveryOutcomeFor(qitemId: string): { outcome: "posted" | "transport-failed" | "never-posted"; detail: string } | null {
+  deliveryOutcomeFor(qitemId: QitemId): { outcome: "posted" | "transport-failed" | "never-posted"; detail: string } | null {
     const ledger = this.deliveryLedger(qitemId);
     return ledger ? { outcome: ledger.outcome, detail: ledger.detail } : null;
   }
@@ -3965,7 +3966,7 @@ export class QueueRepository {
    *  to a registered human, aliases included) has a POSTED receipt. Legacy rows with no OWNER
    *  history, inactive episodes, never-posted and transport-failed all read false. Same derivation
    *  as deliveryOutcomeFor; it reads row fields, never the waiting view. */
-  humanNotificationPostedThisEpisode(qitemId: string): boolean {
+  humanNotificationPostedThisEpisode(qitemId: QitemId): boolean {
     if (!this.hasQueueTransitionsTable) return false;
     // Only the ask's own notification binds a recipient: create writes it in state pending, to the destination of
     // that moment. A park notice (its recipient is not retained), a resolution notice, or a later destination change
@@ -3982,7 +3983,7 @@ export class QueueRepository {
     return ledger !== null && ledger.outcome === "posted" && ledger.episode?.notificationKey === `${qitemId}:${owner.transitionId}`;
   }
 
-  private deliveryLedger(qitemId: string, knownOwner?: QueueTransition): { outcome: "posted" | "transport-failed" | "never-posted"; detail: string; episode: { notificationKey: string; startedAt: string } | null } | null {
+  private deliveryLedger(qitemId: QitemId, knownOwner?: QueueTransition): { outcome: "posted" | "transport-failed" | "never-posted"; detail: string; episode: { notificationKey: string; startedAt: string } | null } | null {
     // Some repository-only fixtures intentionally model the pre-transition
     // schema. Delivery projection is additive there: absence means no verdict,
     // never a list failure.
@@ -4027,7 +4028,7 @@ export class QueueRepository {
    *  never-posted (the connector sweep cadence bounds normal posting latency). */
   static readonly NEVER_POSTED_WINDOW_MS = 120_000;
 
-  recordNudgeAttempt(qitemId: string, result: string): void {
+  recordNudgeAttempt(qitemId: QitemId, result: string): void {
     const ts = new Date().toISOString();
     this.db
       .prepare(
@@ -4042,7 +4043,7 @@ export class QueueRepository {
    * Pod-fallback: redirect qitem to a fallback destination (e.g., when a seat
    * is unreachable). Emits qitem.fallback_routed; preserves chain_of_record.
    */
-  routeToFallback(qitemId: string, fallbackDestination: string, reason: string): QueueItem {
+  routeToFallback(qitemId: QitemId, fallbackDestination: string, reason: string): QueueItem {
     const qitem = this.getById(qitemId);
     if (!qitem) {
       throw new QueueRepositoryError("qitem_not_found", `qitem ${qitemId} not found`);
@@ -4091,7 +4092,7 @@ export class QueueRepository {
     return this.getByIdOrThrow(qitemId);
   }
 
-  private getByIdOrThrow(qitemId: string): QueueItem {
+  private getByIdOrThrow(qitemId: QitemId): QueueItem {
     const item = this.getById(qitemId);
     if (!item) {
       throw new QueueRepositoryError("qitem_not_found", `qitem ${qitemId} not found after write`);
@@ -4104,7 +4105,7 @@ export class QueueRepository {
    *  column) are unaffected; only writes when a value is present (NULL is the
    *  default and degrades in the Story consumer). Runs inside the caller's
    *  transaction (create / handoff / handoff-and-complete). */
-  private persistSummary(qitemId: string, summary: string | null): void {
+  private persistSummary(qitemId: QitemId, summary: string | null): void {
     if (this.hasSummaryColumn && summary !== null) {
       this.db.prepare("UPDATE queue_items SET summary = ? WHERE qitem_id = ?").run(summary, qitemId);
     }
@@ -4112,7 +4113,7 @@ export class QueueRepository {
 
   /** OPR.0.4.4.19 FR-5 — persist the optional evidence_ref additively, same
    *  contract as persistSummary (pre-048 fixtures degrade; NULL default). */
-  private persistEvidenceRef(qitemId: string, evidenceRef: string | null): void {
+  private persistEvidenceRef(qitemId: QitemId, evidenceRef: string | null): void {
     if (this.hasEvidenceRefColumn && evidenceRef !== null) {
       this.db.prepare("UPDATE queue_items SET evidence_ref = ? WHERE qitem_id = ?").run(evidenceRef, qitemId);
     }
@@ -4121,7 +4122,7 @@ export class QueueRepository {
   /** GHOST-STAGE (e/Class-B) — persist the MINTING occupant-generation additively (same degrade
    *  contract as persistSummary; NULL when unresolved/pre-063). Forensic provenance of the creator;
    *  the RELEASE discriminator is claimed_by_generation_uuid (stamped at claim), not this. */
-  private persistMintingGeneration(qitemId: string, sourceSession: string): void {
+  private persistMintingGeneration(qitemId: QitemId, sourceSession: string): void {
     if (!this.hasMintingGenColumn) return;
     const gen = this.resolveOccupantGeneration?.(sourceSession) ?? null;
     if (gen === null) return;
@@ -4140,7 +4141,7 @@ export class QueueRepository {
     if (!this.hasClaimedGenColumn || !retiringGeneration) return 0;
     const rows = this.db
       .prepare(`SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_by_generation_uuid = ?`)
-      .all(retiringGeneration) as Array<{ qitem_id: string }>;
+      .all(retiringGeneration) as Array<{ qitem_id: QitemId }>;
     if (rows.length === 0) return 0;
     const ts = new Date().toISOString();
     const txn = this.db.transaction(() => {
@@ -4168,8 +4169,8 @@ export class QueueRepository {
   private activityReader?: WaitingActivityReader;
   attachActivityReader(reader: WaitingActivityReader): void { this.activityReader = reader; }
 
-  private workflowGuidance?: (packetId: string) => string[];
-  attachWorkflowGuidance(reader: (packetId: string) => string[]): void { this.workflowGuidance = reader; }
+  private workflowGuidance?: (packetId: QitemId) => string[];
+  attachWorkflowGuidance(reader: (packetId: QitemId) => string[]): void { this.workflowGuidance = reader; }
 
   evaluateWaitReminder(input: { jobId: string }) {
     const binding = this.wakeRepo.findCurrentQitemsByGeneratedTimer(input.jobId)[0];
@@ -4188,7 +4189,7 @@ export class QueueRepository {
     try { return this.activityReader?.(session) ?? null; } catch { return null; }
   }
 
-  waitingView(qitemId: string): WaitingView | null {
+  waitingView(qitemId: QitemId): WaitingView | null {
     const view = readWaitingView(this.db, qitemId, this.activityReader, this.settings);
     if (view && ["pending", "in-progress"].includes(view.state)) {
       // #514 — the unclaimed sweep skips a pending ask already posted to its human in the current

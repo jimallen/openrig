@@ -3,6 +3,7 @@ import type { QueueTransition } from "./queue-transition-log.js";
 import type { WatchdogHistoryEntry } from "./watchdog-history-log.js";
 import type { ContextUsage, NodeInventoryEntry } from "./types.js";
 import type { OperatingPosture } from "./rig-mode/operating-posture.js";
+import type { QitemId } from "./qitem-id.js";
 
 export const HEALTH_RECORD_SCHEMA = "openrig.health/v0alpha1" as const;
 export const HEALTH_CATEGORIES = ["behavioral", "process", "governance", "epistemic", "context"] as const;
@@ -30,7 +31,7 @@ interface EvidenceBase {
 export type HealthEvidenceReference =
   | (EvidenceBase & {
       type: "queue-transition";
-      qitemId: string;
+      qitemId: QitemId;
       transitionId: number;
       state: string;
       actorSession: string;
@@ -141,11 +142,11 @@ export interface CeremonyProgressAssessment {
 export interface PassiveCeremony {
   origin: "passive";
   stage: "needs-diagnosis" | "confirmed" | "cleared" | "indeterminate";
-  lineageId: string;
+  lineageId: QitemId;
   basis: string;
   transitionIds: number[];
   context: Array<{ path: string; state: "available" | "unavailable"; sha256?: string; role: string }>;
-  workflowReceipts: Array<{ trailId: string; instanceId: string; stepId: string; qitemId: string; closureReason: string; actor: string; at: string; evidence: unknown }>;
+  workflowReceipts: Array<{ trailId: string; instanceId: string; stepId: string; qitemId: QitemId; closureReason: string; actor: string; at: string; evidence: unknown }>;
   assessment?: { result: CeremonyProgressAssessment; actor: string; at: string; transitionId: number; identityProvenance: string | null };
   missingFacts: string[];
 }

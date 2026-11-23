@@ -19,6 +19,7 @@ import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { ThreadSeatMap, parsePostedStamp } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import type { ChannelMapEntry } from "../src/domain/gateway/slack/channel-map.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
@@ -90,7 +91,7 @@ describe("#192 channel map through the real Slack wire", () => {
     alerts.set(qitemId, alert);
     expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before));
-    await vi.waitFor(() => expect(repo.getById(qitemId)?.deliveryOutcome).toBe("posted"));
+    await vi.waitFor(() => expect(repo.getById(mintQitemId(qitemId))?.deliveryOutcome).toBe("posted"));
     return posts.at(-1)!;
   }
   // Another notification episode of an already-posted item (what a later owner notification on
@@ -159,7 +160,7 @@ describe("#192 channel map through the real Slack wire", () => {
     const before = posts.length;
     expect(wire.dispatcher.dispatch("post_message", human, alert)).toMatchObject({ ok: true });
     await vi.waitFor(() => expect(posts.length).toBeGreaterThan(before));
-    await vi.waitFor(() => expect(repo.getById(qitemId)?.deliveryOutcome).toBe("transport-failed"));
+    await vi.waitFor(() => expect(repo.getById(mintQitemId(qitemId))?.deliveryOutcome).toBe("transport-failed"));
     return posts.at(-1)!;
   }
 
@@ -181,7 +182,7 @@ describe("#192 channel map through the real Slack wire", () => {
   });
 
   it("the reply-to choice records its channel only when a map is configured", async () => {
-    const choiceNote = (qitemId: string) => repo.transitionLog.listForQitem(qitemId).map((t) => t.transitionNote ?? "").find((n) => n.startsWith("slack-reply-to-choice"));
+    const choiceNote = (qitemId: string) => repo.transitionLog.listForQitem(mintQitemId(qitemId)).map((t) => t.transitionNote ?? "").find((n) => n.startsWith("slack-reply-to-choice"));
     for (const [map, channelField] of [[MAP, " channel=C0EXAMPLE2"], [undefined, ""]] as const) {
       rewire(map ? [...map] : undefined);
       const decision = await ask("pr@my-rig");

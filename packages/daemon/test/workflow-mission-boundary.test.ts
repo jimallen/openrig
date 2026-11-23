@@ -15,6 +15,7 @@ import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogScheduler } from "../src/domain/watchdog-scheduler.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const boundary = `
 lifecycle:
@@ -85,7 +86,7 @@ describe("authored mission boundary with event-first wait", () => {
 
   const stepTime = (seconds: number) => vi.setSystemTime(Date.now() + seconds * 1000);
   const instantiateInput = () => ({ missionPath: mission, operationKey: "opaque-boundary-operation", rootObjective: "Recover project context", createdBySession: "orch@rig" });
-  const timer = (packet: string) => jobs.getByIdOrThrow(queue.getParkWakeStatus(packet)!.ref);
+  const timer = (packet: string) => jobs.getByIdOrThrow(queue.getParkWakeStatus(mintQitemId(packet))!.ref);
 
   it("compiles only the authored boundary, binds its sources, and replays one instance without interpreting receipts", async () => {
     const before = readFileSync(join(mission, "mission.yaml"), "utf8");

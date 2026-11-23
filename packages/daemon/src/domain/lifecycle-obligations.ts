@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import type { WorkflowStepSpec } from "./workflow-types.js";
+import type { QitemId } from "./qitem-id.js";
 
 export interface LifecycleObligation {
   stepId: string;
@@ -30,7 +31,7 @@ export function lifecycleObligations(
     }>;
   const packets = db.prepare(`SELECT b.step_id, b.packet_id, q.state FROM workflow_frontier_bindings b
     LEFT JOIN queue_items q ON q.qitem_id = b.packet_id WHERE b.instance_id = ?`).all(instanceId) as Array<{
-      step_id: string; packet_id: string; state: string | null;
+      step_id: string; packet_id: QitemId; state: string | null;
     }>;
   return [...new Set([...steps.map((step) => step.id), ...required])].map((stepId) => {
     const trail = trails.filter((item) => item.step_id === stepId).at(-1);

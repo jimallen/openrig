@@ -22,6 +22,7 @@ import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../s
 import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
@@ -69,7 +70,7 @@ describe("compaction through the pump", () => {
     store = new MessageStore(db);
     pump = new MessagePump({
       store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: generation }) }, held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) }, clock: () => clock, timing: { backoffMs: [60_000] },
+      senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: () => clock, timing: { backoffMs: [60_000] },
     });
     const tmuxAdapter = tmuxStub({
       hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",

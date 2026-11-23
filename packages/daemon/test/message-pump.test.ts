@@ -17,6 +17,7 @@ import { MESSAGE_LANES, MessageStore } from "../src/domain/seat-messaging/messag
 import { partId } from "../src/domain/seat-messaging/long-message.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type HeldMessages, type HoldStatus, type SeatDirectory, type SeatFate, type SenderReturn, type SenderReturnResult } from "../src/domain/seat-messaging/pump-ports.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const T0 = 7_000_000;  // 1970: far from wall clock on purpose
 const MIN = 60_000;
@@ -55,7 +56,7 @@ class World {
   readonly fates = new Map<string, SeatFate>();
   readonly holds = new Map<string, HoldStatus>();
   readonly returned: Array<{ id: string; sender: string; reason: string }> = [];
-  returnResult: SenderReturnResult | "throw" = { kind: "returned", qitemId: "qitem-back" };
+  returnResult: SenderReturnResult | "throw" = { kind: "returned", qitemId: mintQitemId("qitem-back") };
   ungated = new Set<string>();
   readonly directory: SeatDirectory = { fate: (seat) => this.fates.get(seat) ?? { kind: "live", occupantGeneration: null } };
   readonly seatHolds = new Map<string, HoldStatus>();
@@ -994,7 +995,7 @@ describe("the message pump", () => {
       w.returnResult = "throw";
       await pump.tick();
       expect(row(db, "m1").message_state).toBe("accepted");
-      w.returnResult = { kind: "returned", qitemId: "q2" };
+      w.returnResult = { kind: "returned", qitemId: mintQitemId("q2") };
       await pump.tick();
       expect(row(db, "m1")).toMatchObject({ message_state: "undeliverable", ack_detail: "q2" });
     });

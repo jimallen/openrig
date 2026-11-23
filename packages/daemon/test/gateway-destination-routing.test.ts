@@ -36,6 +36,7 @@ import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { Hono } from "hono";
 import { queueRoutes } from "../src/routes/queue.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -321,7 +322,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   beforeEach(() => { h = makeHarness(); });
 
   function currentEpisode(qitemId: string) {
-    const transition = h.repo.transitionLog.latestOwnerNotificationForQitem(qitemId);
+    const transition = h.repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(qitemId));
     expect(transition, "fixture must carry a current OWNER notification episode").not.toBeNull();
     return transition!;
   }
@@ -337,7 +338,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
 
   function receipt(qitemId: string, outcome: "posted" | "transport-failed", detail: string): void {
     h.repo.update({
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-${outcome} notification_key=${currentEpisodeKey(qitemId)} ${detail}`,
     });
@@ -345,7 +346,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
 
   async function humanPark(qitemId: string, note: string): Promise<string> {
     h.repo.update({
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "orch-lead@v-openrig-build",
       state: "blocked",
       blockedOn: "human-founder@kernel",

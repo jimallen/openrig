@@ -10,6 +10,7 @@ import { healthHash, type HealthPolicyStore } from "./health-policy.js";
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
 import { RowColumnReader } from "./unreadable-row.js";
 import { adaptQueueTransitionEvidence, boundHealthEvidence, deriveHealthSourceFreshness, healthEpisodeId, type HealthScope, type PassiveCeremony, type CeremonyProgressAssessment } from "./health-projection.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 const detector = "process.ceremony-amplification";
 const familyLimit = 200;
@@ -41,19 +42,19 @@ export class PassiveCeremonySource implements HealthObservationSource {
     this.lastCoverage = undefined;
     const now = this.now(); const p = this.policy.read().policy;
     const start = new Date(Date.parse(now) - p.observationWindowSeconds * 1000).toISOString();
-    const touched = this.queue.db.prepare("SELECT qitem_id AS id, COUNT(*) AS n FROM queue_transitions WHERE ts >= ? AND ts <= ? GROUP BY qitem_id ORDER BY qitem_id LIMIT 2001").all(start, now) as Array<{ id: string; n: number }>;
+    const touched = this.queue.db.prepare("SELECT qitem_id AS id, COUNT(*) AS n FROM queue_transitions WHERE ts >= ? AND ts <= ? GROUP BY qitem_id ORDER BY qitem_id LIMIT 2001").all(start, now) as Array<{ id: QitemId; n: number }>;
     if (touched.length > 2000) throw new Error("health_passive_queue_window_truncated");
-    type Member = { qitemId: string; handedOffFrom: string | null; tags: string[] };
-    const roots = new Map<string, Member>();
-    const members = new Map<string, Set<string>>();
-    const activity = new Map<string, number>();
-    const cached = new Map<string, Member | null>();
+    type Member = { qitemId: QitemId; handedOffFrom: string | null; tags: string[] };
+    const roots = new Map<QitemId, Member>();
+    const members = new Map<QitemId, Set<QitemId>>();
+    const activity = new Map<QitemId, number>();
+    const cached = new Map<QitemId, Member | null>();
     // Read only linkage metadata; the queue's full row projection derives pickup
     // and notification state that this bounded source neither needs nor interprets.
     const lookup = this.queue.db.prepare("SELECT qitem_id AS qitemId, handed_off_from AS handedOffFrom, tags FROM queue_items WHERE qitem_id = ?");
-    const get = (id: string): Member | null => {
+    const get = (id: QitemId): Member | null => {
       if (!cached.has(id)) {
-        const row = lookup.get(id) as { qitemId: string; handedOffFrom: string | null; tags: string | null } | undefined;
+        const row = lookup.get(id) as { qitemId: QitemId; handedOffFrom: string | null; tags: string | null } | undefined;
         // OF-117: a lineage member whose tags are damaged cannot be told from health traffic: refuse by name.
         const tagColumns = new RowColumnReader("queue_items", id);
         const memberTags = tagColumns.json<string[]>("tags", row?.tags ?? "[]") ?? [];
@@ -63,7 +64,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
       return cached.get(id)!;
     };
     for (const item of touched) {
-      let row = get(item.id); const seen = new Set<string>();
+      let row = get(item.id); const seen = new Set<QitemId>();
       while (row && !excluded(row.tags)) {
         if (seen.has(row.qitemId) || seen.size >= 1000) throw new Error("health_passive_lineage_cycle_or_limit");
         seen.add(row.qitemId);
@@ -74,7 +75,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
           activity.set(row.qitemId, (activity.get(row.qitemId) ?? 0) + item.n);
           break;
         }
-        row = get(row.handedOffFrom);
+        row = get(mintQitemId(row.handedOffFrom));
         if (!row) throw new Error("health_passive_lineage_parent_unavailable");
       }
     }
@@ -158,7 +159,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
         const context = contexts.get(scopeKey)!;
         const memberIds = [...new Set(segment.map((t) => t.qitemId))];
         const trails = this.queue.db.prepare(`SELECT trail_id, instance_id, step_id, prior_qitem_id, closure_reason, actor_session, closed_at, closure_evidence_json FROM workflow_step_trails WHERE prior_qitem_id IN (${memberIds.map(() => "?").join(",")}) AND closed_at >= ? AND closed_at <= ? ORDER BY trail_id LIMIT 201`)
-          .all(...memberIds, episodeStartedAt > start ? episodeStartedAt : start, measuredEnd) as Array<{ trail_id: string; instance_id: string; step_id: string; prior_qitem_id: string; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null }>;
+          .all(...memberIds, episodeStartedAt > start ? episodeStartedAt : start, measuredEnd) as Array<{ trail_id: string; instance_id: string; step_id: string; prior_qitem_id: QitemId; closure_reason: string; actor_session: string; closed_at: string; closure_evidence_json: string | null }>;
         if (trails.length > 200) throw new Error("health_passive_workflow_receipts_truncated");
         const workflowReceipts = trails.map((t) => ({ trailId: t.trail_id, instanceId: t.instance_id, stepId: t.step_id, qitemId: t.prior_qitem_id, closureReason: t.closure_reason, actor: t.actor_session, at: t.closed_at, evidence: readReceiptEvidence(t.trail_id, t.closure_evidence_json) }));
         const transitionIds = segment.map((t) => t.transitionId);
@@ -185,7 +186,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
     return observations;
   }
 
-  private closedBoundaries(lineageId: string): Array<{ transitionId: number; endedAt: string }> {
+  private closedBoundaries(lineageId: QitemId): Array<{ transitionId: number; endedAt: string }> {
     const rows = this.queue.list({ tag: `health-lineage:${lineageId}`, limit: 201 });
     if (rows.length > 200) throw new Error("health_passive_episode_history_truncated");
     return rows.flatMap((row) => {
@@ -204,7 +205,7 @@ export class PassiveCeremonySource implements HealthObservationSource {
   }
 
   private assessment(id: string, workspace = this.workspace): (NonNullable<PassiveCeremony["assessment"]> & { evidenceChanged: boolean }) | undefined {
-    const qitemId = `qitem-health-diagnosis-${id}`;
+    const qitemId = mintQitemId(`qitem-health-diagnosis-${id}`);
     const row = this.queue.getById(qitemId);
     if (!row?.tags?.includes("health-diagnosis")) return undefined;
     const transitions = this.queue.listTransitions(qitemId);

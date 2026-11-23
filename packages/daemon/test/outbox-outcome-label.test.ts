@@ -12,6 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { LOCAL_HUMAN_INBOX_ADDRESS } from "../src/domain/gateway/destination-resolver.js";
 import { QueueRepository, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { OutboxHandler, WAKE_INTENT_PREFIX, labelForTmuxSend } from "../src/domain/outbox-handler.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -271,7 +272,7 @@ describe("the wake drain labels the destinations that are not sent through tmux"
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
     const intent = outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
     const realGetById = repo.getById.bind(repo);
-    vi.spyOn(repo, "getById").mockImplementation((id: string) => (id === created.qitemId ? null : realGetById(id)));
+    vi.spyOn(repo, "getById").mockImplementation((id: string) => (id === created.qitemId ? null : realGetById(mintQitemId(id))));
     repo.attachTransport({ async send(session: string) { sent.push(session); return { ok: true, verified: true }; } });
     await repo.drainPendingWakeIntents();
     expect([outbox.getById(intent.outboxId)!.deliveryState, labelOf(db, intent.outboxId), sent]).toEqual(["failed", { delivery_path: "none", ack_evidence: "no_qitem", ack_detail: null }, []]);

@@ -16,6 +16,7 @@ import {
   MissionControlWriteContract,
   MissionControlWriteContractError,
 } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   let db: Database.Database;
@@ -62,14 +63,14 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     const qitemId = await seedQitem();
     const result = await writeContract.act({
       verb: "approve",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human-operator@kernel",
     });
     expect(result.actionId).toMatch(/^[0-9A-Z]{26}$/);
-    expect(queueRepo.getById(qitemId)?.state).toBe("done");
-    expect(queueRepo.getById(qitemId)?.closureReason).toBe("no-follow-on");
-    expect(actionLog.listForQitem(qitemId)).toHaveLength(1);
-    expect(actionLog.listForQitem(qitemId)[0]?.actionVerb).toBe("approve");
+    expect(queueRepo.getById(mintQitemId(qitemId))?.state).toBe("done");
+    expect(queueRepo.getById(mintQitemId(qitemId))?.closureReason).toBe("no-follow-on");
+    expect(actionLog.listForQitem(mintQitemId(qitemId))).toHaveLength(1);
+    expect(actionLog.listForQitem(mintQitemId(qitemId))[0]?.actionVerb).toBe("approve");
     expect(events.some((e) => e.type === "mission_control.action_executed")).toBe(true);
     expect(events.some((e) => e.type === "queue.updated")).toBe(true);
   });
@@ -78,22 +79,22 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     const qitemId = await seedQitem();
     await writeContract.act({
       verb: "deny",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human@r",
       reason: "wrong scope",
     });
-    expect(queueRepo.getById(qitemId)?.closureReason).toBe("denied");
+    expect(queueRepo.getById(mintQitemId(qitemId))?.closureReason).toBe("denied");
   });
 
   it("hold transitions qitem to blocked + sets closure_reason=blocked_on + blocked_on column", async () => {
     const qitemId = await seedQitem();
     await writeContract.act({
       verb: "hold",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human@r",
       reason: "external-gate-x",
     });
-    const closed = queueRepo.getById(qitemId);
+    const closed = queueRepo.getById(mintQitemId(qitemId));
     expect(closed?.state).toBe("blocked");
     expect(closed?.closureReason).toBe("blocked_on");
     expect(closed?.blockedOn).toBe("external-gate-x");
@@ -103,24 +104,24 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     const qitemId = await seedQitem();
     await writeContract.act({
       verb: "drop",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human@r",
       reason: "stale work",
     });
-    expect(queueRepo.getById(qitemId)?.closureReason).toBe("canceled");
+    expect(queueRepo.getById(mintQitemId(qitemId))?.closureReason).toBe("canceled");
   });
 
   it("handoff is atomic 4-step: source closes + destination created + audit + event in same transaction", async () => {
     const qitemId = await seedQitem();
     const result = await writeContract.act({
       verb: "handoff",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human@r",
       destinationSession: "next@r",
       notify: false,
     });
     expect(result.createdQitemId).not.toBeNull();
-    const closed = queueRepo.getById(qitemId);
+    const closed = queueRepo.getById(mintQitemId(qitemId));
     expect(closed?.state).toBe("handed-off");
     expect(closed?.closureReason).toBe("handed_off_to");
     expect(closed?.handedOffTo).toBe("next@r");
@@ -133,7 +134,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     const qitemId = await seedQitem();
     const result = await writeContract.act({
       verb: "route",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human@r",
       destinationSession: "other@r",
       notify: false,
@@ -145,15 +146,15 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
 
   it("annotate has no queue mutation but writes audit + event", async () => {
     const qitemId = await seedQitem();
-    const beforeState = queueRepo.getById(qitemId)?.state;
+    const beforeState = queueRepo.getById(mintQitemId(qitemId))?.state;
     await writeContract.act({
       verb: "annotate",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human@r",
       annotation: "operator note",
     });
-    expect(queueRepo.getById(qitemId)?.state).toBe(beforeState); // unchanged
-    const list = actionLog.listForQitem(qitemId);
+    expect(queueRepo.getById(mintQitemId(qitemId))?.state).toBe(beforeState); // unchanged
+    const list = actionLog.listForQitem(mintQitemId(qitemId));
     expect(list[0]?.actionVerb).toBe("annotate");
     expect(list[0]?.annotation).toBe("operator note");
   });
@@ -163,7 +164,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     try {
       await writeContract.act({
         verb: "annotate",
-        qitemId: "qitem-missing",
+        qitemId: mintQitemId("qitem-missing"),
         actorSession: "human@r",
         annotation: "operator note",
       });
@@ -177,12 +178,12 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
 
   it("annotate rejects terminal qitems like other Mission Control actions", async () => {
     const qitemId = await seedQitem();
-    await writeContract.act({ verb: "approve", qitemId, actorSession: "human@r" });
+    await writeContract.act({ verb: "approve", qitemId: mintQitemId(qitemId), actorSession: "human@r" });
     const auditCountBefore = actionLog.countAll();
     try {
       await writeContract.act({
         verb: "annotate",
-        qitemId,
+        qitemId: mintQitemId(qitemId),
         actorSession: "human@r",
         annotation: "late note",
       });
@@ -196,9 +197,9 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
 
   it("rejects mutations on terminal items with qitem_already_terminal", async () => {
     const qitemId = await seedQitem();
-    await writeContract.act({ verb: "approve", qitemId, actorSession: "human@r" });
+    await writeContract.act({ verb: "approve", qitemId: mintQitemId(qitemId), actorSession: "human@r" });
     try {
-      await writeContract.act({ verb: "approve", qitemId, actorSession: "human@r" });
+      await writeContract.act({ verb: "approve", qitemId: mintQitemId(qitemId), actorSession: "human@r" });
       throw new Error("should have thrown");
     } catch (err) {
       expect(err).toBeInstanceOf(MissionControlWriteContractError);
@@ -209,7 +210,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   it("rejects route/handoff without destinationSession", async () => {
     const qitemId = await seedQitem();
     try {
-      await writeContract.act({ verb: "handoff", qitemId, actorSession: "human@r" });
+      await writeContract.act({ verb: "handoff", qitemId: mintQitemId(qitemId), actorSession: "human@r" });
       throw new Error("should have thrown");
     } catch (err) {
       expect(err).toBeInstanceOf(MissionControlWriteContractError);
@@ -226,7 +227,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
       actionLog,
     });
     const qitemId = await seedQitem();
-    const beforeState = queueRepo.getById(qitemId)?.state;
+    const beforeState = queueRepo.getById(mintQitemId(qitemId))?.state;
     const auditCountBefore = actionLog.countAll();
     const queueCountBefore = db.prepare(`SELECT COUNT(*) AS n FROM queue_items`).get() as { n: number };
 
@@ -234,7 +235,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     try {
       await failingContract.act({
         verb: "handoff",
-        qitemId,
+        qitemId: mintQitemId(qitemId),
         actorSession: "human@r",
         destinationSession: "rejected@r",
       });
@@ -243,7 +244,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
     }
     expect(threw).toBe(true);
     // Rollback: source unchanged, no audit row, no orphan qitem.
-    expect(queueRepo.getById(qitemId)?.state).toBe(beforeState);
+    expect(queueRepo.getById(mintQitemId(qitemId))?.state).toBe(beforeState);
     expect(actionLog.countAll()).toBe(auditCountBefore);
     const queueCountAfter = db.prepare(`SELECT COUNT(*) AS n FROM queue_items`).get() as { n: number };
     expect(queueCountAfter.n).toBe(queueCountBefore.n);
@@ -310,23 +311,23 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
 
     const result = await writeContract.act({
       verb: "resolve",
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       actorSession: "human-review@kernel",
       decision,
     });
 
-    const item = queueRepo.getById(qitemId)!;
+    const item = queueRepo.getById(mintQitemId(qitemId))!;
     // Rail 4: back to the parked owner; no ownership change, no closure.
     expect(item.state).toBe("in-progress");
     expect(item.destinationSession).toBe("driver@rig");
     expect(item.closureReason).toBeNull();
     // Rail 2: decision text queryable forever in the transition log.
-    const transitions = queueRepo.transitionLog.listForQitem(qitemId);
+    const transitions = queueRepo.transitionLog.listForQitem(mintQitemId(qitemId));
     const resolveTransition = transitions.find((t) => t.transitionNote === decision);
     expect(resolveTransition).toBeDefined();
     expect(resolveTransition!.actorSession).toBe("human-review@kernel");
     // Audit row (append-only) records the resolve.
-    const audits = actionLog.listForQitem(qitemId);
+    const audits = actionLog.listForQitem(mintQitemId(qitemId));
     expect(audits.some((a) => a.actionVerb === "resolve" && a.reason === decision)).toBe(true);
     // F-pre/P2 refresh contract: queue.updated emitted for the unpark.
     expect(events.some((e) => e.type === "queue.updated")).toBe(true);
@@ -341,10 +342,10 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
   it("empty/whitespace decision text is rejected (enforcement symmetry)", async () => {
     const qitemId = await parkedQitem();
     await expect(
-      writeContract.act({ verb: "resolve", qitemId, actorSession: "human@kernel", decision: "   " })
+      writeContract.act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "   " })
     ).rejects.toMatchObject({ code: "decision_required" });
     await expect(
-      writeContract.act({ verb: "resolve", qitemId, actorSession: "human@kernel" })
+      writeContract.act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel" })
     ).rejects.toMatchObject({ code: "decision_required" });
   });
 
@@ -368,30 +369,30 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
 
   it("idempotence: re-resolving an already-resolved item is a no-op error, not a double transition", async () => {
     const qitemId = await parkedQitem();
-    await writeContract.act({ verb: "resolve", qitemId, actorSession: "human@kernel", decision: "first" });
-    const transitionsAfterFirst = queueRepo.transitionLog.listForQitem(qitemId).length;
+    await writeContract.act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "first" });
+    const transitionsAfterFirst = queueRepo.transitionLog.listForQitem(mintQitemId(qitemId)).length;
     await expect(
-      writeContract.act({ verb: "resolve", qitemId, actorSession: "human@kernel", decision: "second" })
+      writeContract.act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "second" })
     ).rejects.toMatchObject({ code: "qitem_not_leg1_parked" });
-    expect(queueRepo.transitionLog.listForQitem(qitemId)).toHaveLength(transitionsAfterFirst);
+    expect(queueRepo.transitionLog.listForQitem(mintQitemId(qitemId))).toHaveLength(transitionsAfterFirst);
   });
 
   it("BR-8: the resolve commits even when the owner nudge transport fails", async () => {
     const qitemId = await parkedQitem();
     failTransport = true;
     const result = await writeContract.act({
-      verb: "resolve", qitemId, actorSession: "human@kernel", decision: "commit anyway",
+      verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "commit anyway",
     });
-    expect(queueRepo.getById(qitemId)!.state).toBe("in-progress");
+    expect(queueRepo.getById(mintQitemId(qitemId))!.state).toBe("in-progress");
     // Nudge outcome recorded via the existing last_nudge_* mechanics.
-    expect(queueRepo.getById(qitemId)!.lastNudgeResult).toMatch(/^failed:/);
+    expect(queueRepo.getById(mintQitemId(qitemId))!.lastNudgeResult).toMatch(/^failed:/);
     expect(result.notifyAttempted).toBe(true);
   });
 
   it("the write contract has NO closure mapping for resolve: closure_reason stays null after resolve", async () => {
     const qitemId = await parkedQitem();
-    await writeContract.act({ verb: "resolve", qitemId, actorSession: "human@kernel", decision: "d" });
-    const item = queueRepo.getById(qitemId)!;
+    await writeContract.act({ verb: "resolve", qitemId: mintQitemId(qitemId), actorSession: "human@kernel", decision: "d" });
+    const item = queueRepo.getById(mintQitemId(qitemId))!;
     expect(item.state).toBe("in-progress");
     expect(item.closureReason).toBeNull();
     expect(item.closureTarget).toBeNull();

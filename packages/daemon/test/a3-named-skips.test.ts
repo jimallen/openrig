@@ -26,6 +26,7 @@ import { createCompactionStormSource } from "../src/domain/rsi/event-sources.js"
 import { OutboxUnsettledSource } from "../src/domain/rsi/outbox-source.js";
 import { namedRows, nameRowsThrottled, resetNamedRowThrottle } from "../src/domain/named-rows.js";
 import { cleanupFixtures, fixture, stamp } from "./rsi-a2b-fixture.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -47,7 +48,7 @@ describe("audit browse scope filters", () => {
   afterEach(() => db.close());
 
   const record = (actedAt: string, actorSession: string, auditNotes: Record<string, unknown>) =>
-    log.record({ actionVerb: "approve", qitemId, actorSession, beforeState: { a: 1 }, afterState: { a: 2 }, actedAt, auditNotes });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId(qitemId), actorSession, beforeState: { a: 1 }, afterState: { a: 2 }, actedAt, auditNotes });
   const damage = (actionId: string) => db.prepare("UPDATE mission_control_actions SET audit_notes_json = ? WHERE action_id = ?").run(NOT_JSON, actionId);
   const NOTES = { scope_tier: "mission", scope_id: "m1", scope_path: "p/m1", approval_scope: "all" };
 

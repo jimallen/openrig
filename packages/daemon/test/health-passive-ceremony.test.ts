@@ -15,6 +15,7 @@ import { HealthProjectionService } from "../src/domain/health-detectors.js";
 import { HealthDiagnosisService } from "../src/domain/health-diagnosis.js";
 import { healthAuthority, readHealthArtifact } from "../src/domain/health-context.js";
 import type { CeremonyProgressAssessment } from "../src/domain/health-projection.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
@@ -38,7 +39,7 @@ async function setup(count = 30) {
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
   let now = "2026-09-05T12:00:00.000Z";
   const tags = ["mission:mission", "slice:slice-1"];
-  const row = await queue.create({ qitemId: "root", sourceSession: "builder@rig", destinationSession: "owner@rig", body: "Build product", tags, nudge: false });
+  const row = await queue.create({ qitemId: mintQitemId("root"), sourceSession: "builder@rig", destinationSession: "owner@rig", body: "Build product", tags, nudge: false });
   db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = ?").run(now, row.qitemId);
   db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(now, row.qitemId);
   for (let i = 1; i < count; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES(?,?,?,?)").run(row.qitemId, new Date(Date.parse(now) + i * 1000).toISOString(), "in-progress", "builder@rig");
@@ -56,7 +57,7 @@ async function setup(count = 30) {
   const assessment = (conclusion: CeremonyProgressAssessment["conclusion"] = "established"): CeremonyProgressAssessment => ({ basis: projection.list().records[0]!.ceremony!.basis,
     conclusion, outcomes: conclusion === "established" ? [{ id: "one-public-outcome", observedAt: "2026-09-05T12:00:20.000Z", evidenceRefs: [proof] }] : [],
     boundedAuthority: conclusion === "indeterminate" ? null : false, boundary: "One whole-outcome evaluation; all correction candidates belong to it", evidenceRefs: [proof, join(slice, "SPEC.md")], missingFacts: conclusion === "indeterminate" ? ["No complete product-outcome census for the exact interval"] : [] });
-  const dispose = (id: string, progress: CeremonyProgressAssessment, actor = "owner@rig") => service.dispose(id, actor, { verdict: progress.conclusion === "indeterminate" ? "insufficient evidence" : progress.conclusion === "false-positive" ? "false positive" : "established pathology",
+  const dispose = (id: string, progress: CeremonyProgressAssessment, actor = "owner@rig") => service.dispose(mintQitemId(id), actor, { verdict: progress.conclusion === "indeterminate" ? "insufficient evidence" : progress.conclusion === "false-positive" ? "false positive" : "established pathology",
     causalStart: null, steering: "Follow the authored outcome boundary", uncertainty: "Check beyond this packet", evidenceRefs: [proof], progress }, "transport:v1");
   return { home, workspace, slice, proof, db, queue, source, projection, service, send, policy, assessment, dispose, readiness, setReady: (value: boolean) => { ready = value; }, time: (at: string) => { now = at; } };
 }
@@ -83,7 +84,7 @@ it("automatically admits suspicion without a checkpoint or denominator; owner ju
   expect(t.service.list()[0]!.finding).toEqual(confirmed);
   for (let i = 0; i < 5; i++) await t.service.evaluate("system:health", true);
   expect(t.service.list()).toHaveLength(1); expect(t.send).toHaveBeenCalledTimes(1);
-  expect(readFileSync(t.proof)).toEqual(bytes); expect(t.queue.getById("root")!.state).toBe("pending");
+  expect(readFileSync(t.proof)).toEqual(bytes); expect(t.queue.getById(mintQitemId("root"))!.state).toBe("pending");
 });
 
 it("keeps proportionate/high-consequence assessment quiet and unknown progress honestly indeterminate", async () => {

@@ -15,6 +15,7 @@ import { SlackOutboundDriver, OUTBOUND_OP } from "../src/domain/gateway/slack/ou
 import { subsystemSlackDeliver } from "../src/domain/gateway/slack/slack-delivery.js";
 import { buildInProcessWire } from "../src/domain/gateway/gateway-subsystem.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
   const files = new Map<string, string>();
@@ -36,7 +37,7 @@ const clock = () => new Date("2026-08-26T00:00:00.000Z");
 const flush = () => new Promise((r) => setTimeout(r, 5));
 
 const ALERT: QueueItem = {
-  qitemId: "qitem-a1",
+  qitemId: mintQitemId("qitem-a1"),
   destinationSession: "human-founder@kernel",
   tags: ["founder-alert"],
   state: "pending",
@@ -154,7 +155,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
   it("outbound IMAGE: an https evidenceRef rides as a Block Kit image on the SAME single path (A5b)", async () => {
     const IMG = "https://example.invalid/PROGRAM-BOARD-row.png";
     const { transport, calls } = capturingFetch(200);
-    const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: "qitem-img", evidenceRef: IMG }]), transport);
+    const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: mintQitemId("qitem-img"), evidenceRef: IMG }]), transport);
     await driver.sweepOnce();
     await flush();
     const blocks = (calls[0]!.body.blocks ?? []) as { type?: string; image_url?: string }[];
@@ -165,7 +166,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
 
   it("A5b NEGATIVE CONTROL: a non-https evidenceRef emits NO image block (hygiene rail intact)", async () => {
     const { transport, calls } = capturingFetch(200);
-    const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: "qitem-local", evidenceRef: "/tmp/local-only.png" }]), transport);
+    const { driver } = composeOutbound(home, fakePort([{ ...ALERT, qitemId: mintQitemId("qitem-local"), evidenceRef: "/tmp/local-only.png" }]), transport);
     await driver.sweepOnce();
     await flush();
     const blocks = (calls[0]!.body.blocks ?? []) as { type?: string }[];
@@ -187,7 +188,7 @@ describe("S10 cutover — outbound classes ride the SUBSYSTEM path (slice-11 ite
 
   it("B5: seeding covers the COMPLETE backlog (150 > the old CLI default 100)", async () => {
     const many = Array.from({ length: 150 }, (_, i) => ({
-      qitemId: `q-${i}`, destinationSession: "human-founder@kernel", tags: ["founder-alert"], state: "pending", summary: `s${i}`,
+      qitemId: mintQitemId(`q-${i}`), destinationSession: "human-founder@kernel", tags: ["founder-alert"], state: "pending", summary: `s${i}`,
     }));
     const seen = new SeenStore("/s/seen.jsonl", memFs(), clock);
     const seed = await seedBacklogAsHistory({ queue: fakePort(many), seen, filter: { minimumLevel: "NOTICE" } });
@@ -217,7 +218,7 @@ describe("Slice-11 INBOUND routing — never-drop, on the in-process queue port 
         n++;
         const r = createBehavior();
         if (r instanceof Error) throw r;
-        return r;
+        return mintQitemId(r);
       },
     };
     const fs = memFs();
@@ -280,7 +281,7 @@ describe("Slice-11 INBOUND handleEnvelope — fast-ack (item 8, unchanged)", () 
   const mkRouter = () => {
     const fs = memFs();
     return new InboundRouter({
-      queue: { createQitem: async () => "qitem-x" },
+      queue: { createQitem: async () => mintQitemId("qitem-x") },
       seen: new SeenStore("/s/seen.jsonl", fs, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fs, clock),
       destination: "operator-agent@kernel",
@@ -314,7 +315,7 @@ describe("Slice-11 INBOUND handleEnvelope — fast-ack (item 8, unchanged)", () 
 describe("P28 — ignore-path telemetry discriminates the rejection branch (unchanged)", () => {
   const mkRouterStub = () =>
     new InboundRouter({
-      queue: { createQitem: async () => "qitem-p28" },
+      queue: { createQitem: async () => mintQitemId("qitem-p28") },
       seen: new SeenStore("/s/p28.jsonl", memFs(), clock),
       deadLetter: new DeadLetterStore("/s/p28d.jsonl", memFs(), clock),
       destination: "operator-agent@kernel",

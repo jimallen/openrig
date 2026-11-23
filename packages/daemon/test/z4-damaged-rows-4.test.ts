@@ -32,6 +32,7 @@ import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-de
 import { REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
 import { findDamagedTagRows } from "../src/domain/damaged-tag-rows.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -55,7 +56,7 @@ describe("findDamagedTagRows", () => {
     repo = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
-  const make = (id: string, tags: string[]) => repo.create({ qitemId: id, sourceSession: "s@r", destinationSession: "d@r", body: id, nudge: false, tags });
+  const make = (id: string, tags: string[]) => repo.create({ qitemId: mintQitemId(id), sourceSession: "s@r", destinationSession: "d@r", body: id, nudge: false, tags });
 
   it("finds damaged rows by the whole quoted tag, not a prefix; a readable row and a row missing one tag are not found", async () => {
     const hit = await make("hit", ["a", "instance:i1"]);
@@ -96,7 +97,7 @@ describe("OF-159: workflow runtime exception items", () => {
 
   const exceptionTags = (instance: string, packet: string, extra: string[] = []) =>
     ["workflow-exception", "exception:stuck_overdue", `instance:${instance}`, `occurrence:${packet}`, "workflow:wf", ...extra];
-  const item = (id: string, tags: string[]) => repo.create({ qitemId: id, sourceSession: "ops@r", destinationSession: "owner@r", body: id, nudge: false, tags });
+  const item = (id: string, tags: string[]) => repo.create({ qitemId: mintQitemId(id), sourceSession: "ops@r", destinationSession: "owner@r", body: id, nudge: false, tags });
 
   describe("exceptionObligations (workflow show)", () => {
     it("control: readable items are listed in creation order with their owner and state, unmarked", async () => {
@@ -192,7 +193,7 @@ describe("OF-159: workflow runtime exception items", () => {
 
   describe("closeFailureExceptions (redrive of a failed occurrence)", () => {
     const close = (instanceId: string, packetId: string): number =>
-      db.transaction(() => runtime["closeFailureExceptions"](instanceId, packetId, "step-1", { actorSession: "ops@r" }, () => {}))();
+      db.transaction(() => runtime["closeFailureExceptions"](instanceId, mintQitemId(packetId), "step-1", { actorSession: "ops@r" }, () => {}))();
 
     it("closes the occurrence's readable item and names a damaged one for the same occurrence, which stays open", async () => {
       await item("ex-ok", exceptionTags("i1", "p1"));
@@ -298,9 +299,9 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const { sweep, exceptionRows, queueRepo, packetId } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
     const [first] = exceptionRows();
-    await queueRepo.update({ qitemId: first!.qitem_id, actorSession: "ops@rig", state: "done", closureReason: "no-follow-on" });
+    await queueRepo.update({ qitemId: mintQitemId(first!.qitem_id), actorSession: "ops@rig", state: "done", closureReason: "no-follow-on" });
     truncate(db, first!.qitem_id);
-    queueRepo.transitionLog.append({ qitemId: packetId, state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved after the item closed" });
+    queueRepo.transitionLog.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved after the item closed" });
 
     expect((await sweep()).exceptionItemsCreated, "the stale damaged disposition does not hold the new episode").toBe(1);
     expect(exceptionRows()).toHaveLength(2);
@@ -334,7 +335,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const secondPacket = await queueRepo.create({ sourceSession: "ops@rig", destinationSession: "producer@rig", body: "second overdue packet of the same run", nudge: false });
     const overdue = (id: string) => ({
       workflowName: "z4-stuck-pipeline", workflowVersion: "1", createdBySession: "ops@rig",
-      verdict: { state: "overdue-unclaimed" as const, evidence: { instanceId, stepId: "produce", packetId: id, ownerSession: "producer@rig", packetState: "pending",
+      verdict: { state: "overdue-unclaimed" as const, evidence: { instanceId, stepId: "produce", packetId: mintQitemId(id), ownerSession: "producer@rig", packetState: "pending",
         anchor: "created_at" as const, anchorAt: new Date(0).toISOString(), overdueBySeconds: 3600, ageSeconds: 7200, claimedAt: null } },
     });
 
@@ -359,7 +360,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const [first] = exceptionRows();
     makeHistorical(first!);
     // The new item's id is derived from the packet's last meaningful transition; move it so the new item cannot collide with the old row.
-    queueRepo.transitionLog.append({ qitemId: packetId, state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved" });
+    queueRepo.transitionLog.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved" });
     const tags = (JSON.parse(rawTags(db, first!.qitem_id)) as string[]).map((tag) => (tag === from ? to : tag));
     expect(tags, "the fixture really carries the tag it swaps").toContain(to);
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(JSON.stringify(tags), first!.qitem_id);
@@ -432,7 +433,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await tick("blocked");
     const [alert] = alerts(OPEN);
     expect(alert, "the first tick opens the alert").toBeDefined();
-    await repo.update({ qitemId: alert!.qitem_id, actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    await repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
     await tick("blocked");
     expect(alerts(OPEN)).toEqual([]);
   });
@@ -441,7 +442,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    await repo.update({ qitemId: alert!.qitem_id, actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    await repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
     truncate(db, alert!.qitem_id);
 
     lines.length = 0;
@@ -474,11 +475,11 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     const original = await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    await repo.update({ qitemId: alert!.qitem_id, actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    await repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
     truncate(db, alert!.qitem_id);
     const key2 = `${seat}|fixture#2`;
     for (const transitionNote of [`parked-owner wake reserved: ${key2}; obligations ${original}`, `${REFUSED_PREFIX} ${key2}; Refused: interactive prompt`]) {
-      repo.transitionLog.append({ qitemId: original, state: "pending", actorSession: "watchdog@system", transitionNote });
+      repo.transitionLog.append({ qitemId: mintQitemId(original), state: "pending", actorSession: "watchdog@system", transitionNote });
     }
 
     await tick("blocked");
@@ -495,7 +496,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await tick("blocked");
     const [alert] = alerts(OPEN);
     truncate(db, alert!.qitem_id);
-    await repo.update({ qitemId: original, actorSession: seat, state: "done", closureReason: "no-follow-on" });
+    await repo.update({ qitemId: mintQitemId(original), actorSession: seat, state: "done", closureReason: "no-follow-on" });
 
     lines.length = 0;
     await tick("blocked");

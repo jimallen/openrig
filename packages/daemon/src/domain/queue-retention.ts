@@ -1,5 +1,6 @@
 import type Database from "better-sqlite3";
 import { TERMINAL_QUEUE_STATES } from "./queue-repository.js";
+import type { QitemId } from "./qitem-id.js";
 
 /**
  * OPR.0.4.6 FS-1 (daemon read-path hardening) — W2 retention/prune runner.
@@ -212,7 +213,7 @@ export function archiveAgedTerminalTransitions(
   // migrated table (always present when the tick runs post-migration).
   const eligible = db
     .prepare(`${archivableQitemsSql(terminalStates.length)} LIMIT ?`)
-    .all(...terminalStates, cutoff, batchSize) as Array<{ qitemId: string }>;
+    .all(...terminalStates, cutoff, batchSize) as Array<{ qitemId: QitemId }>;
 
   if (eligible.length === 0) {
     return { archivedQitems: 0, archivedRows: 0 };
@@ -246,7 +247,7 @@ export function archiveAgedTerminalTransitions(
 
   // One transaction PER qitem: the move for a given qitem is all-or-nothing, and
   // a batch that fails partway leaves already-moved qitems durably archived.
-  const moveOne = db.transaction((qitemId: string): number => {
+  const moveOne = db.transaction((qitemId: QitemId): number => {
     const inserted = selectRows.run(opts.nowIso, qitemId).changes;
     deleteRows.run(qitemId);
     return inserted;

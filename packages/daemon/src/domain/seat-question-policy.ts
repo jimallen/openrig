@@ -12,6 +12,7 @@ import { QUESTION_DIALOG_TOOL, type AgentActivityStore } from "./agent-activity-
 
 export { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_HOOK_TIMEOUT_SECONDS, QUESTION_POLL_CHUNK_MS, MAX_QUESTION_WAITS_PER_SEAT, MAX_QUESTION_WAITS_TOTAL, QUESTION_ASKED_AT_MARGIN_MS } from "./seat-question-limits.js";
 import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHUNK_MS, MAX_QUESTION_WAITS_PER_SEAT, MAX_QUESTION_WAITS_TOTAL, QUESTION_ASKED_AT_MARGIN_MS } from "./seat-question-limits.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
 export const QUESTION_WAIT_MAX_BODY_BYTES = 64 * 1024;
@@ -177,7 +178,7 @@ export interface SeatQuestionServiceDeps {
   recordAsking: (seat: { nodeId: string; sessionName: string; runtime: string | null }, generation: string | null, atIso: string, questionKey: string | null) => void;
   emit: (event: Extract<import("./types.js").RigEvent, { type: "seat.question_auto_answered" | "seat.question_held" }>) => void;
   /** Files the one line to the human. Idempotent on `qitemId`. */
-  tell: (note: { qitemId: string; seat: string; body: string; summary: string }) => Promise<void>;
+  tell: (note: { qitemId: QitemId; seat: string; body: string; summary: string }) => Promise<void>;
   /** How to override an answer taken, worded for the note. */
   howToOverride: (seat: string) => string;
   chunkMs?: number;
@@ -317,7 +318,7 @@ export class SeatQuestionService {
     if (row.notedAt === null) {
       const lines = chosen.map((c) => `  - ${c.question} -> ${c.chosen}`).join("\n");
       await this.deps.tell({
-        qitemId: row.id, seat: row.sessionName,
+        qitemId: mintQitemId(row.id), seat: row.sessionName,
         summary: `${row.sessionName}: unanswered question took its recommended answer`,
         body: `${row.sessionName} asked a question and nobody answered it within ${Math.round(waitConfiguredMs / 60_000)} min, so OpenRig sent the (Recommended) answer at ${takenAt}:\n${lines}\n\nHow to override: ${this.deps.howToOverride(row.sessionName)}`,
       });

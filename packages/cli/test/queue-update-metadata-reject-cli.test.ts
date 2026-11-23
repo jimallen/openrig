@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import type Database from "better-sqlite3";
 import { createDb } from "../../daemon/src/db/connection.js";
 import { migrate } from "../../daemon/src/db/migrate.js";
+import { qitemId as mintQitemId } from "../../daemon/src/domain/qitem-id.js";
 import { coreSchema } from "../../daemon/src/db/migrations/001_core_schema.js";
 import { eventsSchema } from "../../daemon/src/db/migrations/003_events.js";
 import { queueItemsSchema } from "../../daemon/src/db/migrations/024_queue_items.js";
@@ -29,7 +30,7 @@ let db: Database.Database;
 let bus: EventBus;
 let repo: QueueRepository;
 // The public read of a row the test just wrote (QueueRepository.getByIdOrThrow is private; this is the same lookup).
-const getItem = (qitemId: string) => must(repo.getById(qitemId), `queue item ${qitemId}`);
+const getItem = (qitemId: string) => must(repo.getById(mintQitemId(qitemId)), `queue item ${qitemId}`);
 let server: any;
 let port = 0;
 

@@ -32,6 +32,7 @@ import {
 } from "../workflow-deadline.js";
 import { readStoredJson } from "../stored-json.js";
 import { setOff, shellWord } from "../active-occupant.js";
+import type { QitemId } from "../qitem-id.js";
 
 interface WorkflowKeepaliveContext {
   /** ULID of the workflow_instances row to keep alive. Required. */
@@ -62,7 +63,7 @@ interface InstanceRow {
 }
 
 interface QueueOwnerRow {
-  qitem_id: string;
+  qitem_id: QitemId;
   destination_session: string;
   state: string;
   ts_created: string;
@@ -302,7 +303,7 @@ function buildStuckNudgeMessage(input: {
   evidence: {
     instanceId: string;
     stepId: string | null;
-    packetId: string;
+    packetId: QitemId;
     ownerSession: string;
     anchor: string;
     anchorAt: string;

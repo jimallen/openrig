@@ -74,6 +74,7 @@ import type {
   WorkflowStepTrailEntry,
 } from "./workflow-types.js";
 import { compileProjectLifecycle, type LifecycleCompilation } from "./project-lifecycle-compiler.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 const OPEN_QUEUE_STATES = ["pending", "in-progress", "blocked"] as const;
 
@@ -134,7 +135,7 @@ export interface InstantiateInput {
 export interface InstantiateResult {
   instance: WorkflowInstance;
   spec: WorkflowSpecRow;
-  entryQitemId: string;
+  entryQitemId: QitemId;
   entryOwnerSession: string;
   /**
    * OPR.0.4.6.FAC1 (arch ruling 2026-07-07, target-rig zero-regression):
@@ -241,12 +242,12 @@ export class WorkflowRuntime {
    * out: a listing that drops it reads as "no such obligation" (OF-159). */
   exceptionObligations(instanceId: string) {
     const instanceTag = `instance:${instanceId}`;
-    const inspectCommand = (qitemId: string) => "rig queue show " + qitemId + " --full --json";
-    const entries: Array<{ tsCreated: string; qitemId: string; entry: ExceptionObligation }> = [];
+    const inspectCommand = (qitemId: QitemId) => "rig queue show " + qitemId + " --full --json";
+    const entries: Array<{ tsCreated: string; qitemId: QitemId; entry: ExceptionObligation }> = [];
     const readable = this.db.prepare(`SELECT qitem_id, ts_created FROM queue_items WHERE json_valid(tags)
       AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
       AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`)
-      .all(instanceTag) as Array<{ qitem_id: string; ts_created: string }>;
+      .all(instanceTag) as Array<{ qitem_id: QitemId; ts_created: string }>;
     for (const row of readable) {
       try {
         const q = this.queueRepo.getById(row.qitem_id)!;
@@ -412,7 +413,7 @@ export class WorkflowRuntime {
         }
         const spec = this.specCache.getByNameVersion(existing.workflowName, existing.workflowVersion);
         const entryQitemId = typeof existing.lifecycleBinding?.entryQitemId === "string"
-          ? existing.lifecycleBinding.entryQitemId
+          ? mintQitemId(existing.lifecycleBinding.entryQitemId)
           : null;
         const entryPacket = entryQitemId ? this.queueRepo.getById(entryQitemId) : null;
         if (!spec || !entryQitemId || !entryPacket) {
@@ -735,7 +736,7 @@ export class WorkflowRuntime {
 
     const createdAt = this.now().toISOString();
     const preallocatedEntryQitemId = newQitemId();
-    let entryQitemId: string | undefined;
+    let entryQitemId: QitemId | undefined;
     let entryQitemDestinationSession: string | undefined;
     let entryQitemNudge: boolean | undefined;
     let instanceId: string | undefined;
@@ -897,7 +898,7 @@ export class WorkflowRuntime {
           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
           AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'exception:stuck_overdue')
           AND (? IS NULL OR EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?))`
-      ).all(instanceId ?? null, `instance:${instanceId}`) as Array<{ qitem_id: string; tags: string }>;
+      ).all(instanceId ?? null, `instance:${instanceId}`) as Array<{ qitem_id: QitemId; tags: string }>;
       // OF-159: a stuck-exception item whose saved tags are damaged cannot be rechecked (its instance and packet live there). It is
       // named every pass and left open, never skipped as if it were not an item.
       for (const damaged of findDamagedTagRows(this.db, { tags: ["workflow-exception", "exception:stuck_overdue", ...(instanceId ? [`instance:${instanceId}`] : [])], states: OPEN_QUEUE_STATES })) {
@@ -914,8 +915,9 @@ export class WorkflowRuntime {
           return values.length === 1 ? values[0]!.slice(prefix.length) : undefined;
         };
         const id = one("instance:");
-        const packetId = one("occurrence:");
-        if (!id || !packetId) continue;
+        const occurrence = one("occurrence:");
+        if (!id || !occurrence) continue;
+        const packetId = mintQitemId(occurrence);
         // OF-136: an instance or packet whose saved columns are damaged cannot certify recovery either. It is named and left
         // for the next pass; one damaged row neither ends the pass for the exceptions beside it nor (this runs inside
         // project()) turns a projection that already succeeded into a failure.
@@ -960,7 +962,7 @@ export class WorkflowRuntime {
   inspect(instanceId: string): {
     instance: WorkflowInstance;
     frontier: Array<{
-      packetId: string;
+      packetId: QitemId;
       stepId: string | null;
       ownerSession: string | null;
       queueState: string | null;
@@ -1119,7 +1121,7 @@ export class WorkflowRuntime {
   }): Promise<{
     instanceId: string;
     stepId: string;
-    newPacketId: string;
+    newPacketId: QitemId;
     ownerSession: string;
     resumeCount: number;
     exceptionItemsClosed: number;
@@ -1132,12 +1134,12 @@ export class WorkflowRuntime {
     let result!: {
       instanceId: string;
       stepId: string;
-      newPacketId: string;
+      newPacketId: QitemId;
       ownerSession: string;
       resumeCount: number;
       exceptionItemsClosed: number;
     };
-    let nudgeTo: { qitemId: string; session: string; nudge: boolean | undefined } | null = null;
+    let nudgeTo: { qitemId: QitemId; session: string; nudge: boolean | undefined } | null = null;
 
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
@@ -1159,7 +1161,7 @@ export class WorkflowRuntime {
       const spec = specRow.spec;
       const decision = (instance.lastContinuationDecision ?? {}) as {
         currentStep?: string;
-        closedPacket?: string;
+        closedPacket?: QitemId;
       };
       const failedStepId = decision.currentStep;
       const failedPacketId = decision.closedPacket;
@@ -1318,7 +1320,7 @@ export class WorkflowRuntime {
     });
     // Closure-assignment cast (the shipped post-commit idiom): TS cannot
     // track the txn-closure write, so narrow via the cast.
-    const resumeNudge = nudgeTo as { qitemId: string; session: string; nudge: boolean | undefined } | null;
+    const resumeNudge = nudgeTo as { qitemId: QitemId; session: string; nudge: boolean | undefined } | null;
     if (resumeNudge) {
       // P34: deliver via the SHARED staged-intent path (claims + finalizes the
       // row staged in the txn, so recovery cannot re-send it); falls back to the
@@ -1336,7 +1338,7 @@ export class WorkflowRuntime {
   /** Called inside the redrive transaction; only this instance's failed packet is resolved. */
   private closeFailureExceptions(
     instanceId: string,
-    failedPacketId: string,
+    failedPacketId: QitemId,
     stepId: string,
     input: { actorSession: string; decision?: string },
     register: (event: PersistedEvent) => void,
@@ -1348,7 +1350,7 @@ export class WorkflowRuntime {
          AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception')
          AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)
          AND EXISTS (SELECT 1 FROM json_each(tags) WHERE value = ?)`,
-    ).all(`instance:${instanceId}`, `occurrence:${failedPacketId}`) as Array<{ qitem_id: string }>;
+    ).all(`instance:${instanceId}`, `occurrence:${failedPacketId}`) as Array<{ qitem_id: QitemId }>;
     // OF-159: an exception item for this occurrence whose saved tags are damaged cannot be closed here (nor read to prove it is this
     // occurrence's); it is named and left open, so the redrive does not report the occurrence cleared while it hides.
     for (const damaged of findDamagedTagRows(this.db, { tags: ["workflow-exception", `instance:${instanceId}`, `occurrence:${failedPacketId}`], states: OPEN_QUEUE_STATES })) {
@@ -1375,7 +1377,7 @@ export class WorkflowRuntime {
   }): Promise<{
     instanceId: string;
     stepId: string;
-    newPacketId: string;
+    newPacketId: QitemId;
     ownerSession: string;
     resumeCount: number;
     exceptionItemsClosed: number;
@@ -1417,12 +1419,12 @@ export class WorkflowRuntime {
     let output!: {
       instanceId: string;
       stepId: string;
-      newPacketId: string;
+      newPacketId: QitemId;
       ownerSession: string;
       resumeCount: number;
       exceptionItemsClosed: number;
     };
-    let wake: { qitemId: string; session: string; nudge: boolean | undefined } | null = null;
+    let wake: { qitemId: QitemId; session: string; nudge: boolean | undefined } | null = null;
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
       if (instance.status === "completed" || instance.status === "aborted") {
@@ -1484,22 +1486,22 @@ export class WorkflowRuntime {
       wake = { qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge };
       output = { instanceId: instance.instanceId, stepId: step.id, newPacketId: created.qitemId, ownerSession: owner, resumeCount: instance.resumeCount + 1, exceptionItemsClosed };
     });
-    const nudge = wake as { qitemId: string; session: string; nudge: boolean | undefined } | null;
+    const nudge = wake as { qitemId: QitemId; session: string; nudge: boolean | undefined } | null;
     if (nudge) await this.queueRepo.deliverWakeForSuccessor(nudge.qitemId, nudge.session, nudge.nudge, input.actorSession);
     return output;
   }
 
   async route(input: {
     instanceId: string;
-    packetId?: string;
+    packetId?: QitemId;
     toSession: string;
     actorSession: string;
     reason?: string;
   }): Promise<{
     instanceId: string;
     stepId: string | null;
-    closedPacketId: string;
-    newPacketId: string;
+    closedPacketId: QitemId;
+    newPacketId: QitemId;
     fromSession: string;
     toSession: string;
     instanceStatus: WorkflowInstance["status"];
@@ -1507,13 +1509,13 @@ export class WorkflowRuntime {
     let result!: {
       instanceId: string;
       stepId: string | null;
-      closedPacketId: string;
-      newPacketId: string;
+      closedPacketId: QitemId;
+      newPacketId: QitemId;
       fromSession: string;
       toSession: string;
       instanceStatus: WorkflowInstance["status"];
     };
-    let nudgeTo: { qitemId: string; session: string; nudge: boolean | undefined } | null = null;
+    let nudgeTo: { qitemId: QitemId; session: string; nudge: boolean | undefined } | null = null;
 
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
@@ -1766,7 +1768,7 @@ export class WorkflowRuntime {
       this.queueRepo.assertTerminalClosureHasIntent(oldPacketId, created.qitemId, created.nudge);
     });
     if (nudgeTo) {
-      const n = nudgeTo as { qitemId: string; session: string; nudge: boolean | undefined };
+      const n = nudgeTo as { qitemId: QitemId; session: string; nudge: boolean | undefined };
       // P34: shared staged-intent delivery (see the resume path above).
       await this.queueRepo.deliverWakeForSuccessor(n.qitemId, n.session, n.nudge, input.actorSession);
     }
@@ -1866,8 +1868,8 @@ export class WorkflowRuntime {
 
 /** One exception item in `workflow show`; a damaged one carries only its id, the damaged columns and the inspect command. */
 export type ExceptionObligation =
-  | { qitemId: string; ownerSession: string; state: string; evidenceRef: string | null; tags: string[] | null; handedOffFrom: string | null; inspectCommand: string; unreadable?: undefined }
-  | { qitemId: string; unreadable: string[]; inspectCommand: string };
+  | { qitemId: QitemId; ownerSession: string; state: string; evidenceRef: string | null; tags: string[] | null; handedOffFrom: string | null; inspectCommand: string; unreadable?: undefined }
+  | { qitemId: QitemId; unreadable: string[]; inspectCommand: string };
 
 /** WorkflowInstance + the derived FR-2 deadline verdict (additive read shape). */
 export type WorkflowInstanceWithDeadline = WorkflowInstance & {
@@ -1889,7 +1891,7 @@ function workflowInstantiateBody(input: {
   entryStep: WorkflowStepSpec;
   rootObjective: string;
   gate?: GateCompileResult | null;
-  packetId: string;
+  packetId: QitemId;
   ownerSession: string;
 }): string {
   const lines = [

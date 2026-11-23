@@ -23,6 +23,7 @@ import { parseSqliteUtcMs } from "./sqlite-time.js";
 import { RSI_FINDING_CATEGORY, RSI_FINDING_SEVERITY } from "./rsi/detector-ids.js";
 import { freshSeatLaunchCommand, shellWord } from "./active-occupant.js";
 import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAILED_TURNS_THRESHOLD, MODEL_ERROR_LOOP_RULE_TEXT, providerRejectedText } from "./model-error-loop-rule.js";
+import type { QitemId } from "./qitem-id.js";
 
 const CONTEXT_PRESSURE_PERCENT = 95;
 const CONTEXT_CRITICAL_PERCENT = 99;
@@ -45,7 +46,7 @@ interface ObservationBase {
 export type HealthDetectorObservation =
   | (ObservationBase & {
       kind: "coordination-lineage";
-      lineageId: string;
+      lineageId: QitemId;
       coordinationTransitions: number;
       productStateChanges: number | null;
       boundedAuthority: boolean;
@@ -55,7 +56,7 @@ export type HealthDetectorObservation =
     })
   | (ObservationBase & {
       kind: "wake-lineage";
-      lineageId: string;
+      lineageId: QitemId;
       wakeCount: number;
       rescueWakeCount: number;
       existingNextAction: boolean;

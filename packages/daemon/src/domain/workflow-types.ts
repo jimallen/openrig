@@ -1,3 +1,4 @@
+import type { QitemId } from "./qitem-id.js";
 // PL-004 Phase D: Workflow Runtime shared types.
 //
 // Reverse-engineered from POC `workflow-runtime-v0/lib/workflow-runtime.rb`
@@ -208,7 +209,7 @@ export interface WorkflowInstance {
   createdAt: string;
   status: WorkflowInstanceStatus;
   /** qitem_ids that are currently active step packets. */
-  currentFrontier: string[];
+  currentFrontier: QitemId[];
   /**
    * R2 fix: durable current-step binding (which step the active
    * frontier packet represents). Set on instantiate (entry step) and
@@ -264,7 +265,7 @@ export interface WorkflowInstance {
 
 export interface WorkflowFrontierBinding {
   instanceId: string;
-  packetId: string;
+  packetId: QitemId;
   stepId: string;
   branchDrive: number;
   hopCount: number;
@@ -275,14 +276,14 @@ export interface WorkflowFrontierBinding {
 export interface WorkflowFailureOccurrence {
   occurrenceId: string;
   instanceId: string;
-  failedPacketId: string;
+  failedPacketId: QitemId;
   stepId: string;
   branchDrive: number;
   hopCount: number;
   hopsBaseline: number;
   failureReason: string | null;
   status: "unresolved" | "resolved";
-  redrivePacketId: string | null;
+  redrivePacketId: QitemId | null;
   resumeDecision: string | null;
   failedAt: string;
   resolvedAt: string | null;
@@ -297,8 +298,8 @@ export interface WorkflowStepTrailEntry {
   closureReason: WorkflowExitKind;
   closureEvidence: Record<string, unknown> | null;
   actorSession: string;
-  nextQitemId: string | null;
-  priorQitemId: string;
+  nextQitemId: QitemId | null;
+  priorQitemId: QitemId;
 }
 
 export interface WorkflowSpecRow {

@@ -23,6 +23,7 @@ import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const registry = {
   ok: true as const,
@@ -122,7 +123,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...DEFAULT_CONFIG, alertTag: "founder-alert" }));
     expect(loadConfig(home)).not.toHaveProperty("alertTag");
     expect(filterHumanAlerts([{
-      qitemId: "qitem-legacy-tag",
+      qitemId: mintQitemId("qitem-legacy-tag"),
       destinationSession: "human-founder@external",
       tags: ["founder-alert"],
       state: "pending",

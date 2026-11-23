@@ -1,4 +1,5 @@
 import type { RigWithRelations, Session, Binding, Pod, AgentActivity, SeatIdentityVerdict } from "./types.js";
+import type { QitemId } from "./qitem-id.js";
 
 export interface RigGraphInput extends RigWithRelations {
   sessions: Session[];
@@ -6,7 +7,7 @@ export interface RigGraphInput extends RigWithRelations {
 }
 
 export interface CurrentQitemSummary {
-  qitemId: string;
+  qitemId: QitemId;
   bodyExcerpt: string;
   tier: string | null;
 }

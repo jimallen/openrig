@@ -16,6 +16,7 @@ import {
   type HealthEvidenceReference,
   type HealthRecordDraft,
 } from "../src/health-projection-surface.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const QUERY = {
   source: "queue-transition" as const,
@@ -34,7 +35,7 @@ function queueEvidence(
       type: "queue-transition",
       sourceOrder,
       observedAt: null,
-      qitemId: "qitem-a",
+      qitemId: mintQitemId("qitem-a"),
       transitionId: sourceOrder + 1,
       state: "in-progress",
       actorSession: "builder@rig",
@@ -42,7 +43,7 @@ function queueEvidence(
     };
   }
   return adaptQueueTransitionEvidence({
-    qitemId: "qitem-a",
+    qitemId: mintQitemId("qitem-a"),
     transitionId: sourceOrder + 1,
     ts: observedAt,
     state: "in-progress",

@@ -11,6 +11,7 @@
 import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { readStoredJsonObject } from "../stored-json.js";
+import type { QitemId } from "../qitem-id.js";
 
 export const MISSION_CONTROL_VERBS = [
   "approve",
@@ -30,7 +31,7 @@ export type MissionControlVerb = (typeof MISSION_CONTROL_VERBS)[number];
 
 export interface MissionControlActionRecordInput {
   actionVerb: MissionControlVerb;
-  qitemId: string | null;
+  qitemId: QitemId | null;
   actorSession: string;
   actedAt: string;
   beforeState?: Record<string, unknown> | null;
@@ -48,7 +49,7 @@ export interface MissionControlActionRecordInput {
 export interface MissionControlActionEntry {
   actionId: string;
   actionVerb: MissionControlVerb;
-  qitemId: string | null;
+  qitemId: QitemId | null;
   actorSession: string;
   actedAt: string;
   beforeState: Record<string, unknown> | null;
@@ -64,7 +65,7 @@ export interface MissionControlActionEntry {
 interface ActionRow {
   action_id: string;
   action_verb: string;
-  qitem_id: string | null;
+  qitem_id: QitemId | null;
   actor_session: string;
   acted_at: string;
   before_state_json: string | null;
@@ -196,7 +197,7 @@ export class MissionControlActionLog {
     return rows.map(rowToEntry);
   }
 
-  listForQitem(qitemId: string, limit = 50): MissionControlActionEntry[] {
+  listForQitem(qitemId: QitemId, limit = 50): MissionControlActionEntry[] {
     const rows = this.db
       .prepare(
         `SELECT * FROM mission_control_actions WHERE qitem_id = ?

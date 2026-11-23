@@ -1,3 +1,4 @@
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 // #96 — the durable record of where a --reply-to update posts. It is written on the row
 // ONCE, before the first post, so every retry, reconcile scan and --verify read the same
 // choice instead of re-deriving it after the referenced item or its root may have changed.
@@ -22,7 +23,7 @@ export type ReplyToRootFallbackReason =
   | "root-other-channel"; // the root lives in a channel other than the one this update posts to
 
 export type ReplyToFallback =
-  | { kind: "fallback"; reason: ReplyToQitemFallbackReason; qitemId: string }
+  | { kind: "fallback"; reason: ReplyToQitemFallbackReason; qitemId: QitemId }
   | { kind: "fallback"; reason: ReplyToRootFallbackReason; threadTs: string };
 
 /** `channel` (#192): the channel the choice was made for, recorded only when a channel map is
@@ -56,7 +57,7 @@ export function parseReplyToChoice(note: string): ReplyToChoice | null {
   const at = channel ? { channel } : {};
   if (kind === "thread" && threadTs) return { kind: "thread", threadTs, ...at };
   if (kind === "fallback" && qitemId && QITEM_REASONS.includes(reason)) {
-    return { kind: "fallback", reason: reason as ReplyToQitemFallbackReason, qitemId, ...at };
+    return { kind: "fallback", reason: reason as ReplyToQitemFallbackReason, qitemId: mintQitemId(qitemId), ...at };
   }
   if (kind === "fallback" && threadTs && ROOT_REASONS.includes(reason)) {
     return { kind: "fallback", reason: reason as ReplyToRootFallbackReason, threadTs, ...at };

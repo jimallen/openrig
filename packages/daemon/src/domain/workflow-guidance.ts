@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { parseAddress, parseMarkdownSections, resolveAddress, slugifyHeader } from "./markdown-address.js";
 import type { ContextPackLibraryService } from "./context-packs/context-pack-library-service.js";
+import type { QitemId } from "./qitem-id.js";
 
 type Mapping = Record<string, any>;
 type Source = { kind: string; path: string; sha256: string; binding: "matches-bound" | "differs-from-bound" | "not-bound" };
@@ -16,7 +17,7 @@ export interface GuidanceInput {
   binding?: Record<string, unknown> | null;
   stepId?: string;
   ownerSession?: string;
-  packetId?: string;
+  packetId?: QitemId;
   component?: string;
   full?: boolean;
   library?: ContextPackLibraryService;

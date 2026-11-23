@@ -10,6 +10,7 @@ import { findOtherSessionOwner } from "./session-owner.js";
 import { heldMessageIdsFor, openMessageIdsFor } from "./seat-messaging/message-store.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
+import type { QitemId } from "./qitem-id.js";
 
 type ClaimedSessionRow = {
   session_id: string;
@@ -86,7 +87,7 @@ export type RemoveNodeResult =
       ok: false;
       code: "rig_not_found" | "node_not_found" | "active_qitems" | "fallback_not_running" | "fallback_in_target" | "kill_failed";
       error: string;
-      activeQitemIds?: string[];
+      activeQitemIds?: QitemId[];
       fallbackDestination?: string;
       reroutedQitemIds?: string[];
     };
@@ -152,7 +153,7 @@ export type ShrinkPodResult =
       ok: false;
       code: "rig_not_found" | "pod_not_found" | "active_qitems" | "fallback_not_running" | "fallback_in_target" | "kill_failed";
       error: string;
-      activeQitemIds?: string[];
+      activeQitemIds?: QitemId[];
       fallbackDestination?: string;
       reroutedQitemIds?: string[];
     };
@@ -802,7 +803,7 @@ export class RigLifecycleService {
     };
   }
 
-  private activeQitemIdsForSessionNames(sessionNames: string[]): string[] {
+  private activeQitemIdsForSessionNames(sessionNames: string[]): QitemId[] {
     const uniqueSessionNames = [...new Set(sessionNames)];
     if (uniqueSessionNames.length === 0) return [];
     const placeholders = uniqueSessionNames.map(() => "?").join(", ");
@@ -812,7 +813,7 @@ export class RigLifecycleService {
       WHERE destination_session IN (${placeholders})
         AND state IN ('pending', 'in-progress', 'blocked')
       ORDER BY qitem_id
-    `).all(...uniqueSessionNames) as Array<{ qitem_id: string }>).map((row) => row.qitem_id);
+    `).all(...uniqueSessionNames) as Array<{ qitem_id: QitemId }>).map((row) => row.qitem_id);
   }
 
   private activeQitemsError(subject: string, activeQitemIds: string[], before = "removal"): string {

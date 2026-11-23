@@ -14,6 +14,7 @@ import { DaemonClient } from "../../cli/src/client.js";
 import { queueCommand } from "../../cli/src/commands/queue.js";
 import { runProgram } from "../../cli/src/cli-error.js";
 import { claimTestPort } from "./helpers/test-ports.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 vi.mock("../../cli/src/daemon-lifecycle.js", () => ({
   getDaemonStatus: async () => ({ state: "running", healthy: true, port: 12345 }),
@@ -127,7 +128,7 @@ describe("queue unknown-write reconciliation", () => {
       const id = h.requests[0]!.body.qitemId;
       // Use the offered recovery ID, if any. The old CLI offered none, so an
       // ordinary retry after this negative read reproduces two owed rows.
-      if (typeof id === "string") expect(h.repo.getById(id)).toBeNull();
+      if (typeof id === "string") expect(h.repo.getById(mintQitemId(id))).toBeNull();
       const retry = await h.run([...createArgs, ...(typeof id === "string" ? ["--id", id] : []), "--no-nudge"]);
       expect(retry.code).toBe(0);
       gate.resolve();
@@ -162,8 +163,8 @@ describe("queue unknown-write reconciliation", () => {
 
   it.each(["create", "handoff", "handoff-and-complete"])("%s returns an HTTP persistence receipt while wake delivery is held", async (verb) => {
     if (verb !== "create") {
-      await h.repo.create({ qitemId: "qitem-source", sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
-      h.repo.claim({ qitemId: "qitem-source", destinationSession: "writer@fixture" });
+      await h.repo.create({ qitemId: mintQitemId("qitem-source"), sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
+      h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
     }
     const wake = deferred();
     let released = false;
@@ -199,17 +200,17 @@ describe("queue unknown-write reconciliation", () => {
       recipientId = row.qitem_id;
       expect(row).toMatchObject({ body: BODY, state: "pending" });
       expect(JSON.stringify(receipt.data)).toContain(recipientId);
-      expect(h.repo.getById(recipientId)?.lastNudgeResult).toBeNull();
+      expect(h.repo.getById(mintQitemId(recipientId))?.lastNudgeResult).toBeNull();
       expect(h.db.prepare("SELECT delivery_state, audit_pointer FROM outbox_entries WHERE outbox_id = ?").get(`wake-intent-${recipientId}`))
         .toEqual({ delivery_state: "sending", audit_pointer: recipientId });
-      if (verb !== "create") expect(h.repo.getById("qitem-source")?.state).toBe(verb === "handoff" ? "handed-off" : "done");
+      if (verb !== "create") expect(h.repo.getById(mintQitemId("qitem-source"))?.state).toBe(verb === "handoff" ? "handed-off" : "done");
     } finally {
       released = true;
       wake.resolve();
       await Promise.all(requests);
       // Delivery can finish after the response; keep the fixture DB open for it.
       const deliveredId = recipientId ?? h.rows().find((r) => r.qitem_id !== "qitem-source")?.qitem_id;
-      if (deliveredId) await vi.waitFor(() => expect(h.repo.getById(deliveredId)?.lastNudgeResult).toBe("verified"));
+      if (deliveredId) await vi.waitFor(() => expect(h.repo.getById(mintQitemId(deliveredId))?.lastNudgeResult).toBe("verified"));
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
@@ -359,8 +360,8 @@ describe("queue unknown-write reconciliation", () => {
   });
 
   it.each(["handoff", "handoff-and-complete"])("%s preserves the source and exactly one successor through delayed wake and retry", async (verb) => {
-    await h.repo.create({ qitemId: "qitem-source", sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
-    await h.repo.claim({ qitemId: "qitem-source", destinationSession: "writer@fixture" });
+    await h.repo.create({ qitemId: mintQitemId("qitem-source"), sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
+    await h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
     const wake = deferred();
     const send = vi.fn(async () => { await wake.promise; return { ok: true, verified: true }; });
     h.repo.attachTransport({ send });
@@ -382,8 +383,8 @@ describe("queue unknown-write reconciliation", () => {
   });
 
   it.each(["handoff", "handoff-and-complete"])("%s leaves the source owned before a late commit and absorbs no second successor", async (verb) => {
-    await h.repo.create({ qitemId: "qitem-source", sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
-    await h.repo.claim({ qitemId: "qitem-source", destinationSession: "writer@fixture" });
+    await h.repo.create({ qitemId: mintQitemId("qitem-source"), sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
+    await h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
     const gate = deferred();
     h.delayNext(gate.promise);
     const args = [verb, "qitem-source", "--to", "reader@fixture", "--summary", "Retain assignment", "--no-nudge"];

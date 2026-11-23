@@ -57,6 +57,7 @@ import type { QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 /** A two-step spec: the entry step hands off, so project(handoff) exercises the
  *  projector's ROUTES branch (:466). */
@@ -389,7 +390,7 @@ describe("P34 RED 4b — NO-FALSE-POSITIVE: a TERMINAL CLOSE with NO SUCCESSOR r
     });
 
     for (const id of exceptionIds) {
-      expect(h.repo.getById(id)?.state).toBe("done");
+      expect(h.repo.getById(mintQitemId(id))?.state).toBe("done");
     }
     const idsAfter = (
       h.db.prepare(`SELECT outbox_id FROM outbox_entries`).all() as Array<{ outbox_id: string }>

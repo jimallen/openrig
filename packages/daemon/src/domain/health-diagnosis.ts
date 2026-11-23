@@ -2,6 +2,7 @@ import type { QueueItem, QueueRepository } from "./queue-repository.js";
 import type { HealthProjectionService, HealthSourceCoverage } from "./health-detectors.js";
 import { healthHash, object, type HealthPolicyStore } from "./health-policy.js";
 import { HEALTH_RECORD_SCHEMA, type HealthRecord, type CeremonyProgressAssessment } from "./health-projection.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export const DIAGNOSIS_VERDICTS = ["false positive", "early real condition", "established pathology", "insufficient evidence", "resolved"] as const;
 export interface HealthDisposition {
@@ -17,7 +18,7 @@ export interface HealthDisposition {
 export interface AuthorityReference { level?: "project" | "mission" | "slice"; path: string; state: "available" | "unavailable"; sha256?: string; content?: string; role?: string; selectedBy?: string; reason?: string; }
 interface Packet { schema: "openrig.health-diagnosis/v0alpha1"; finding: HealthRecord; policyVersion: string; authority: AuthorityReference[]; presentedAt: string; instructions: string; }
 interface Receipt { kind: "health-diagnosis"; at: string; action: "presented" | "observed" | "disposition" | "notification-readiness"; finding?: HealthRecord; disposition?: HealthDisposition; authority?: AuthorityReference[]; episodeCleared?: boolean; progressEvidence?: AuthorityReference[]; correctionEvidence?: AuthorityReference[]; actor?: string; transitionId?: number; notificationReadiness?: { ready: boolean; reason: string }; }
-interface DiagnosisAction { qitemId: string; findingId: string; action: "create" | "represent" | "observe" | "retained" | "deferred" | "notify" | "notification-deferred"; reason?: string; operatingPosture?: HealthRecord["operatingPosture"]; }
+interface DiagnosisAction { qitemId: QitemId; findingId: string; action: "create" | "represent" | "observe" | "retained" | "deferred" | "notify" | "notification-deferred"; reason?: string; operatingPosture?: HealthRecord["operatingPosture"]; }
 const instructions = "This packet is a shortcut, not the whole story. Start with the exact evidence and current project/mission/slice authority below; read those sources again before acting. You may extend the investigation. The deterministic signal is not a psychological or epistemic diagnosis. Self-scout is supported: trace the earliest causal point, examine your own contribution, distinguish another seat or stale control-plane source, and request a second agent only when useful. Record one bounded disposition with causal start (or unknown), smallest corrective steering, evidence and remaining uncertainty. Advice is not authorization to cancel work, change scope/rigor/ownership/lifecycle, restart agents, or relax safety. Human escalation requires explicit policy and verified delivery readiness.";
 const correctionGuidance = "Inspect current selected context and its provenance, including project planning before any successor mission exists. An authorized restriction can still have a disproved premise or be disproportionate; uncertainty about a complete workflow outcome census does not justify retaining that restriction. Apply current corrections within their authority and preserve unrelated valid boundaries, including publication. Normal interactive planning is not itself pathology. Separate automatic wake/receipt bookkeeping from useful owner work; assess the relevance and interruption cost of investigating. Use one bounded correction when useful, not a recurring self-audit or universal reviewer. In an optional correction, record applicability and attributed causalJudgment separately from action {state: proposed|taken, summary, evidenceRefs} and later effect {state: unobserved|observed, summary, evidenceRefs}. A disposition, queue closure, prompt edit or numerical clearance is not observed behavioral improvement. If no later natural opportunity occurs, leave effect unobserved; retained-case replay proves mechanics only. Never infer another seat's context or re-enable live diagnosis from this advice.";
 
@@ -41,7 +42,8 @@ export class HealthDiagnosisService {
     humanReadiness?: (address: string) => Promise<{ ready: boolean; reason: string }>;
   }) {}
   private now(): string { return this.deps.now?.() ?? new Date().toISOString(); }
-  private id(findingId: string): string { return `qitem-health-diagnosis-${findingId}`; }
+  private id(findingId: string): QitemId { return mintQitemId(`qitem-health-diagnosis-${findingId}`); }
+  private humanId(findingId: string): QitemId { return mintQitemId(`qitem-health-human-${findingId}`); }
   private owns(row: QueueItem): boolean {
     // The tag is also used topically; only our existing ID namespace denotes occurrences.
     return row.qitemId.startsWith(this.id("")) && row.tags?.includes("health-diagnosis") === true;
@@ -51,10 +53,10 @@ export class HealthDiagnosisService {
     return { ...finding, operatingPosture: { posture: "unknown", source: "unknown", context: null, binding: null,
       reason: "Current finding unavailable; retained posture cannot admit a new interruption.", grantsAuthority: false } };
   }
-  private receipt(qitemId: string, actor: string, value: Omit<Receipt, "kind" | "at">, identityProvenance: string | null = null): void {
+  private receipt(qitemId: QitemId, actor: string, value: Omit<Receipt, "kind" | "at">, identityProvenance: string | null = null): void {
     this.deps.queue.update({ qitemId, actorSession: actor, identityProvenance, transitionNote: JSON.stringify({ kind: "health-diagnosis", at: this.now(), ...value }) });
   }
-  show(qitemId: string, refresh = true) {
+  show(qitemId: QitemId, refresh = true) {
     const row = this.deps.queue.getById(qitemId);
     if (!row || !this.owns(row)) throw new Error("health_diagnosis_not_found");
     const invalid = () => new Error(`health_diagnosis_invalid_packet: ${qitemId}`);
@@ -65,7 +67,7 @@ export class HealthDiagnosisService {
       || typeof packet.policyVersion !== "string" || !packet.policyVersion || !Array.isArray(packet.authority)
       || typeof packet.instructions !== "string" || !packet.instructions
       || typeof packet.presentedAt !== "string" || !Number.isFinite(Date.parse(packet.presentedAt))) throw invalid();
-    const human = this.deps.queue.getById(`qitem-health-human-${packet.finding.id}`);
+    const human = this.deps.queue.getById(this.humanId(packet.finding.id));
     const receipts: Receipt[] = this.deps.queue.listTransitions(qitemId).flatMap((t) => {
       try { const value = JSON.parse(t.transitionNote ?? "null") as Receipt | null; return value?.kind === "health-diagnosis" ? [{ ...value, actor: t.actorSession, transitionId: t.transitionId }] : []; } catch { return []; }
     });
@@ -137,7 +139,7 @@ export class HealthDiagnosisService {
       }
       if (old && finding.ceremony?.stage === "confirmed" && old.row.destinationSession === policy.owner
         && effective.policy.human.address && effective.policy.human.conditions.includes("confirmed ceremony")
-        && !this.deps.queue.getById(`qitem-health-human-${finding.id}`)) {
+        && !this.deps.queue.getById(this.humanId(finding.id))) {
         if (!apply) actions.push({ ...base, action: "notify" });
         else {
           try { await this.notifyOccurrence(qitemId, actor, null, true); actions.push({ ...base, action: "notify" }); }
@@ -167,12 +169,12 @@ export class HealthDiagnosisService {
     }
     return { policyVersion: effective.version, enabled: true, actions, coverage };
   }
-  private requireOwner(qitemId: string, actor: string) {
+  private requireOwner(qitemId: QitemId, actor: string) {
     const diagnosis = this.show(qitemId);
     if (diagnosis.row.destinationSession !== actor) throw new Error("health_diagnosis_owner_required");
     return diagnosis;
   }
-  dispose(qitemId: string, actor: string, value: unknown, identityProvenance: string | null = null) {
+  dispose(qitemId: QitemId, actor: string, value: unknown, identityProvenance: string | null = null) {
     const diagnosis = this.requireOwner(qitemId, actor);
     const d = object(value, ["verdict", "causalStart", "steering", "uncertainty", "evidenceRefs", ...["progress", "correction"].filter(k => Object.hasOwn(value ?? {}, k))]);
     if (!DIAGNOSIS_VERDICTS.includes(d.verdict as HealthDisposition["verdict"]) || (d.causalStart !== null && typeof d.causalStart !== "string")
@@ -231,10 +233,10 @@ export class HealthDiagnosisService {
     if (evidence.some((e) => e.state !== "available")) throw new Error("health_progress_evidence_unavailable");
     return evidence;
   }
-  async notify(qitemId: string, actor: string, identityProvenance: string | null = null) {
+  async notify(qitemId: QitemId, actor: string, identityProvenance: string | null = null) {
     return this.notifyOccurrence(qitemId, actor, identityProvenance, false);
   }
-  private async notifyOccurrence(qitemId: string, actor: string, identityProvenance: string | null, automatic: boolean) {
+  private async notifyOccurrence(qitemId: QitemId, actor: string, identityProvenance: string | null, automatic: boolean) {
     const diagnosis = automatic ? this.show(qitemId) : this.requireOwner(qitemId, actor);
     if (diagnosis.finding.category === "process" && diagnosis.finding.operatingPosture?.posture !== "delegated") throw new Error("health_process_posture_does_not_admit");
     if (automatic && diagnosis.row.destinationSession !== this.deps.policy.read().policy.diagnosis.owner) throw new Error("health_diagnosis_owner_required");
@@ -244,7 +246,7 @@ export class HealthDiagnosisService {
       || (human.conditions.includes("established pathology") && diagnosis.disposition?.verdict === "established pathology")
       || (human.conditions.includes("confirmed ceremony") && diagnosis.finding.status === "active" && diagnosis.finding.ceremony?.stage === "confirmed");
     if (!human.address || !allowed) throw new Error("health_human_policy_does_not_admit");
-    const id = `qitem-health-human-${diagnosis.packet.finding.id}`;
+    const id = this.humanId(diagnosis.packet.finding.id);
     const existing = this.deps.queue.getById(id);
     if (existing) return { qitemId: existing.qitemId, deliveryOutcome: existing.deliveryOutcome ?? "pending", nextInspection: `rig queue transitions ${id}` };
     const ready = await this.deps.humanReadiness?.(human.address) ?? { ready: false, reason: "no verified delivery readiness" };

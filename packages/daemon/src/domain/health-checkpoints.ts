@@ -6,12 +6,13 @@ import type { QueueRepository } from "./queue-repository.js";
 import { healthHash, object, type HealthPolicyStore } from "./health-policy.js";
 import { adaptQueueTransitionEvidence, adaptLifecycleReceiptEvidence, boundHealthEvidence, deriveHealthSourceFreshness, type HealthScope } from "./health-projection.js";
 import type { HealthDetectorObservation, HealthObservationSource } from "./health-detectors.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 /** Authored outcome-boundary census, not a per-edit event feed. Queue references
  * are verified locally; product/authority meaning remains attributed testimony. */
 export interface HealthCheckpoint {
   schema: "openrig.health-checkpoint/v0alpha1";
-  lineageQitemId: string;
+  lineageQitemId: QitemId;
   includeHandoffs?: boolean;
   scope: HealthScope;
   startedAt: string;
@@ -65,7 +66,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
     for (const list of Object.values(paths)) {
       if (!Array.isArray(list) || list.length > 10) throw new Error("Invalid authority path list"); list.forEach(text);
     }
-    const row = this.queue.getById(c.lineageQitemId);
+    const row = this.queue.getById(mintQitemId(c.lineageQitemId));
     if (!row || row.tags?.some((t) => t === "health-diagnosis" || t === "health-human")) throw new Error("Checkpoint must name existing product work, not health traffic");
     const transitions = this.transitions(value as HealthCheckpoint);
     const members = [...new Set(transitions.map((t) => t.qitemId))].map((id) => this.queue.getById(id)!);

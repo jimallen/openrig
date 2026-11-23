@@ -23,6 +23,7 @@ import type {
   NotificationAdapter,
   NotificationPayload,
 } from "./notification-adapter-types.js";
+import type { QitemId } from "../qitem-id.js";
 
 export interface NotificationDispatcherDeps {
   db: Database.Database;
@@ -39,7 +40,7 @@ export interface NotificationDispatcherDeps {
 }
 
 interface QueueRow {
-  qitem_id: string;
+  qitem_id: QitemId;
   source_session: string;
   destination_session: string;
   tier: string | null;
@@ -148,7 +149,7 @@ export class MissionControlNotificationDispatcher {
      * same qitem don't suppress each other (human-gate-arrival and
      * verb-completion are distinct events). */
     triggerKind: string;
-    qitemId: string | null;
+    qitemId: QitemId | null;
     title: string;
     body: string;
     tags?: string[];
@@ -169,7 +170,7 @@ export class MissionControlNotificationDispatcher {
     }
   }
 
-  private emitSent(qitemId: string | null, _ack: string): void {
+  private emitSent(qitemId: QitemId | null, _ack: string): void {
     this.eventBus.emit({
       type: "mission_control.notification_sent",
       mechanism: this.adapter.mechanism,
@@ -179,7 +180,7 @@ export class MissionControlNotificationDispatcher {
     });
   }
 
-  private emitFailed(qitemId: string | null, error: string): void {
+  private emitFailed(qitemId: QitemId | null, error: string): void {
     this.eventBus.emit({
       type: "mission_control.notification_failed",
       mechanism: this.adapter.mechanism,
@@ -190,7 +191,7 @@ export class MissionControlNotificationDispatcher {
     });
   }
 
-  private lookupQitem(qitemId: string): QueueRow | null {
+  private lookupQitem(qitemId: QitemId): QueueRow | null {
     const row = this.db
       .prepare(
         `SELECT qitem_id, source_session, destination_session, tier, body
@@ -200,7 +201,7 @@ export class MissionControlNotificationDispatcher {
     return row ?? null;
   }
 
-  private qitemRef(qitemId: string | null): string | undefined {
+  private qitemRef(qitemId: QitemId | null): string | undefined {
     if (!qitemId) return undefined;
     if (!this.missionControlBaseUrl) return qitemId;
     const url = new URL("/mission-control", this.missionControlBaseUrl);

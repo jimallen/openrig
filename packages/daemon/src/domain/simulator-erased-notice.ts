@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { BYTES_PER_GB, type SimulatorEraseReason } from "./simulator-lifecycle.js";
 import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
 import type { QueueCreateInput } from "./queue-repository.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 /** The daemon's own author for system-origin queue items (as the returned-message items use). */
 export const SIMULATOR_NOTICE_SOURCE = "daemon@kernel";
@@ -29,9 +30,9 @@ export interface NoticeQueue { create(input: QueueCreateInput): Promise<unknown>
 
 /** One id per (rig, reason, set of devices, minute): a repeat of the same run is the repository's idempotent re-delivery (same id, same source and destination
  *  returns the stored row: no second item). */
-export function simulatorNoticeId(notice: SimulatorErasedNotice): string {
+export function simulatorNoticeId(notice: SimulatorErasedNotice): QitemId {
   const udids = notice.devices.map((d) => d.udid).sort().join(",");
-  return `qitem-simerased-${createHash("sha256").update(`${notice.rigId}|${notice.reason}|${udids}|${notice.at.slice(0, 16)}`).digest("hex").slice(0, 24)}`;
+  return mintQitemId(`qitem-simerased-${createHash("sha256").update(`${notice.rigId}|${notice.reason}|${udids}|${notice.at.slice(0, 16)}`).digest("hex").slice(0, 24)}`);
 }
 
 function size(bytes: number | null): string {

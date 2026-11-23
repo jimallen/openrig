@@ -35,6 +35,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -133,7 +134,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     now = Date.parse("2026-11-15T23:06:00.000Z");
     pump = new MessagePump({
       store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) },
+      senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });
@@ -481,7 +482,7 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
     const store = new MessageStore(db);
     const pump = new MessagePump({
       store, directory: new DbSeatDirectory(db), held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "returned", qitemId: "q" }) },
+      senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: () => Date.now(), log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
     });
     const obligations = new MessageObligations();

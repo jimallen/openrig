@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 import { ADMITTED_EVENT_TYPES } from "./capabilities.js";
 import { escapeSlackText, parseQuestionAction, redactSecrets } from "./message.js";
 import { formatHumanAnswers, unansweredQuestions, type RecordHumanAnswerResult } from "../../human-questions.js";
+import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
 
 export interface SlackEvent {
   type?: string;
@@ -50,7 +51,7 @@ export interface SlackBlockActions {
   actions?: Array<{ block_id?: string; action_id?: string; value?: string; action_ts?: string }>;
 }
 
-export type RecordHumanAnswer = (input: { qitemId: string; actorSession: string; questionId: string; optionId: string }) => RecordHumanAnswerResult;
+export type RecordHumanAnswer = (input: { qitemId: QitemId; actorSession: string; questionId: string; optionId: string }) => RecordHumanAnswerResult;
 
 /** What a person reads in the thread when OpenRig refuses a click or can't record it. Plain words: what happened, and
  *  who may answer or what to do instead. The same clicks are refused as before; they just aren't silent. */
@@ -153,9 +154,9 @@ export interface InboundDeps {
   /** S10 thread routing (deterministic, zero inference): resolve the destination + tags for an
    *  admitted event. Absent → every event lands on the static `destination` (the pre-routing
    *  shape, and the fallback the tests pin). */
-  resolveRoute?: (ev: SlackEvent) => { destination: string; tags?: string[]; correlationQitemId?: string };
+  resolveRoute?: (ev: SlackEvent) => { destination: string; tags?: string[]; correlationQitemId?: QitemId };
   /** Continue an exact human gate through the existing Mission Control resolve primitive. */
-  resolveHumanReply?: (input: { qitemId: string; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">;
+  resolveHumanReply?: (input: { qitemId: QitemId; actorSession: string; decision: string }) => Promise<"resolved" | "already-resolved" | "not-applicable">;
   /** #193 — record a clicked answer on the decision the clicked message belongs to. */
   recordHumanAnswer?: RecordHumanAnswer;
   /** #193 — clicks whose continuation (reply row + resolve) failed; retried with the event
@@ -177,7 +178,7 @@ export class InboundRouter {
   private retryPass: Promise<{ retried: number; landed: number }> | undefined;
   constructor(private readonly deps: InboundDeps) {}
 
-  private summaryOf(ev: SlackEvent, transfer?: InboundFileResult | null, correlationQitemId?: string): { summary: string; body: string } {
+  private summaryOf(ev: SlackEvent, transfer?: InboundFileResult | null, correlationQitemId?: QitemId): { summary: string; body: string } {
     const text = String(ev.text ?? "");
     const meta = `slack channel=${ev.channel} user=${ev.user} ts=${ev.ts}`;
     // OPR.0.5.6.2 — attachments ride the row BODY by LOCAL path (Slack owns
@@ -214,8 +215,8 @@ export class InboundRouter {
     return `${ev.channel ?? "-"}:${ev.ts ?? "-"}`;
   }
 
-  private inboundQitemId(ev: SlackEvent): string {
-    return `qitem-slack-inbound-${createHash("sha256").update(this.inboundEventId(ev)).digest("hex").slice(0, 20)}`;
+  private inboundQitemId(ev: SlackEvent): QitemId {
+    return mintQitemId(`qitem-slack-inbound-${createHash("sha256").update(this.inboundEventId(ev)).digest("hex").slice(0, 20)}`);
   }
 
   /**
@@ -226,9 +227,9 @@ export class InboundRouter {
    */
   private async attemptLand(ev: SlackEvent, isCurrent: () => boolean = () => true): Promise<{
     landed: boolean;
-    qitemId?: string;
+    qitemId?: QitemId;
     reason?: "dup" | "inflight" | "inactive" | "create_failed" | "resolve_failed" | "unregistered";
-    correlationQitemId?: string;
+    correlationQitemId?: QitemId;
     replyResolution?: "resolved" | "already-resolved" | "not-applicable";
   }> {
     const ts = ev.ts ?? "";
@@ -278,7 +279,7 @@ export class InboundRouter {
       // S10 — deterministic route (thread map) when wired; static destination otherwise.
       const route = this.deps.resolveRoute?.(ev) ?? { destination: this.deps.destination };
       const { summary, body } = this.summaryOf(ev, transfer, route.correlationQitemId);
-      let qitemId: string;
+      let qitemId: QitemId;
       try {
         qitemId = await this.deps.queue.createQitem({
           qitemId: this.inboundQitemId(ev),
@@ -321,10 +322,10 @@ export class InboundRouter {
    */
   async route(ev: SlackEvent, attempts = 0, isCurrent: () => boolean = () => true): Promise<{
     landed: boolean;
-    qitemId?: string;
+    qitemId?: QitemId;
     disposition: "accepted" | "ignored" | "refused" | "dead-lettered";
     reason?: string;
-    correlationQitemId?: string;
+    correlationQitemId?: QitemId;
     replyResolution?: "resolved" | "already-resolved" | "not-applicable";
   }> {
     const r = await this.attemptLand(ev, isCurrent);
@@ -413,7 +414,7 @@ export class InboundRouter {
     let resolution: "resolved" | "already-resolved" | "not-applicable" | undefined;
     try {
       await this.deps.queue.createQitem({
-        qitemId: `qitem-slack-answers-${createHash("sha256").update(qitemId).digest("hex").slice(0, 20)}`,
+        qitemId: mintQitemId(`qitem-slack-answers-${createHash("sha256").update(qitemId).digest("hex").slice(0, 20)}`),
         source: who.source,
         destination: route.destination,
         priority: "routine",
@@ -476,7 +477,8 @@ export class InboundRouter {
       return { status: "handler-failed", reason: "route_failed" };
     }
     // A mapped thread names its ask; the unrouted fallback names none.
-    const ask = route?.correlationQitemId ?? route?.tags?.find((tag) => tag.startsWith("reply-to:"))?.slice("reply-to:".length);
+    const askText = route?.tags?.find((tag) => tag.startsWith("reply-to:"))?.slice("reply-to:".length);
+    const ask = route?.correlationQitemId ?? (askText === undefined ? undefined : mintQitemId(askText));
     if (!route || !ask) {
       this.deps.log?.(`reaction ignored: ts=${ev.item?.ts} is not an ask's message`);
       return { status: "ignored", reason: "not-an-ask" };
@@ -484,7 +486,7 @@ export class InboundRouter {
     this.inflight.add(eventId);
     try {
       await this.deps.queue.createQitem({
-        qitemId: `qitem-slack-reaction-${createHash("sha256").update(eventId).digest("hex").slice(0, 20)}`,
+        qitemId: mintQitemId(`qitem-slack-reaction-${createHash("sha256").update(eventId).digest("hex").slice(0, 20)}`),
         source: who.source,
         destination: route.destination,
         priority: "routine",

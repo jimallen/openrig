@@ -10,6 +10,7 @@ import {
   MissionControlAuditBrowse,
   MissionControlAuditQueryError,
 } from "../src/domain/mission-control/audit-browse.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
   let db: Database.Database;
@@ -30,10 +31,10 @@ describe("MissionControlAuditBrowse (PL-005 Phase B; read-only)", () => {
     log = new MissionControlActionLog(db);
     audit = new MissionControlAuditBrowse(db);
     // Seed varied actions across q-1 and q-2 with different verbs + actors + times.
-    log.record({ actionVerb: "approve", qitemId: "q-1", actorSession: "alice@r", actedAt: "2026-05-04T03:00:00.000Z" });
-    log.record({ actionVerb: "deny", qitemId: "q-1", actorSession: "alice@r", actedAt: "2026-05-04T03:01:00.000Z" });
-    log.record({ actionVerb: "approve", qitemId: "q-2", actorSession: "bob@r", actedAt: "2026-05-04T03:02:00.000Z" });
-    log.record({ actionVerb: "annotate", qitemId: "q-2", actorSession: "alice@r", actedAt: "2026-05-04T03:03:00.000Z", annotation: "test" });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T03:00:00.000Z" });
+    log.record({ actionVerb: "deny", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T03:01:00.000Z" });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-2"), actorSession: "bob@r", actedAt: "2026-05-04T03:02:00.000Z" });
+    log.record({ actionVerb: "annotate", qitemId: mintQitemId("q-2"), actorSession: "alice@r", actedAt: "2026-05-04T03:03:00.000Z", annotation: "test" });
   });
 
   afterEach(() => db.close());

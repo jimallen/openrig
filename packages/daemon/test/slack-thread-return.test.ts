@@ -12,6 +12,7 @@ import { ThreadSeatMap } from "../src/domain/gateway/slack/thread-seat-map.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs(): StateFsOps {
   const files = new Map<string, string>();
@@ -42,7 +43,7 @@ function mirrorQueuePort() {
         throw new Error(`destination_session ${i.destination} references an unknown rig`);
       }
       creates.push({ qitemId: i.qitemId, destination: i.destination, tags: i.tags });
-      return i.qitemId ?? `qitem-landed-${creates.length}`;
+      return mintQitemId(i.qitemId ?? `qitem-landed-${creates.length}`);
     },
   };
 }

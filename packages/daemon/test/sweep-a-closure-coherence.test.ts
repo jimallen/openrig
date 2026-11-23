@@ -19,6 +19,7 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { queueItemEvidenceRefSchema } from "../src/db/migrations/048_queue_item_evidence_ref.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("SWEEP-a — closure/blocked coherence guard", () => {
   let db: Database.Database;
@@ -39,8 +40,8 @@ describe("SWEEP-a — closure/blocked coherence guard", () => {
     catch (e) { err = e; }
     expect(err).toBeInstanceOf(QueueRepositoryError);
     expect((err as QueueRepositoryError).code).toBe("closure_fields_not_admitted");
-    expect(repo.getById(id)!.closureReason).toBeNull(); // NO write
-    expect(repo.getById(id)!.state).toBe("pending");
+    expect(repo.getById(mintQitemId(id))!.closureReason).toBeNull(); // NO write
+    expect(repo.getById(mintQitemId(id))!.state).toBe("pending");
   });
 
   it("blocked_on on state=done REJECTS loud", async () => {
@@ -49,14 +50,14 @@ describe("SWEEP-a — closure/blocked coherence guard", () => {
     catch (e) { err = e; }
     expect(err).toBeInstanceOf(QueueRepositoryError);
     expect((err as QueueRepositoryError).code).toBe("blocked_on_not_admitted");
-    expect(repo.getById(id)!.state).toBe("pending"); // the whole update rejected
+    expect(repo.getById(mintQitemId(id))!.state).toBe("pending"); // the whole update rejected
   });
 
   it("CONTROL: done+closure stays green; the blocked park-record form stays green (workflow writers)", async () => {
     await repo.update({ qitemId: id, actorSession: "a@rig", state: "blocked", closureReason: "blocked_on", closureTarget: "gate@rig", blockedOn: "gate@rig" } as never);
-    expect(repo.getById(id)!.state).toBe("blocked");
-    expect(repo.getById(id)!.blockedOn).toBe("gate@rig");
+    expect(repo.getById(mintQitemId(id))!.state).toBe("blocked");
+    expect(repo.getById(mintQitemId(id))!.blockedOn).toBe("gate@rig");
     await repo.update({ qitemId: id, actorSession: "a@rig", state: "done", closureReason: "no-follow-on" } as never);
-    expect(repo.getById(id)!.state).toBe("done");
+    expect(repo.getById(mintQitemId(id))!.state).toBe("done");
   });
 });

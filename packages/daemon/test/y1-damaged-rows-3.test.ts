@@ -41,6 +41,7 @@ import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -119,8 +120,8 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
   });
 
   it("findQueueRecovery matches the whole quoted link, not a prefix of another obligation's id", async () => {
-    const short = await repo.create({ qitemId: "obl-1", sourceSession: "sender@r", destinationSession: "worker@r", body: "short", nudge: false });
-    const long = await repo.create({ qitemId: "obl-1x", sourceSession: "sender@r", destinationSession: "worker@r", body: "long", nudge: false });
+    const short = await repo.create({ qitemId: mintQitemId("obl-1"), sourceSession: "sender@r", destinationSession: "worker@r", body: "short", nudge: false });
+    const long = await repo.create({ qitemId: mintQitemId("obl-1x"), sourceSession: "sender@r", destinationSession: "worker@r", body: "long", nudge: false });
     const recovery = await recoveryFor(long);
     setTags(recovery.qitemId, truncated(recovery.qitemId));
     expect(findQueueRecovery(db, short.qitemId), "obl-1 is not obl-1x").toBeNull();
@@ -444,7 +445,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
   it("a damaged row for ANOTHER pool whose key merely starts the same does not stand in for this pool's blocker", async () => {
     // Pool key is claude:local; a damaged blocker of pool claude:local2 begins "Provider usage limit for claude:local2; ".
     await repo.create({
-      qitemId: "other-pool-blocker", sourceSession: "wake-ladder@system", destinationSession: "wake-ladder@r",
+      qitemId: mintQitemId("other-pool-blocker"), sourceSession: "wake-ladder@system", destinationSession: "wake-ladder@r",
       body: "Provider usage limit for claude:local2; release every dependent once at later.", nudge: false,
       tags: [USAGE_LIMIT_BLOCKER_TAG, "usage-limit-pool:claude:local2"],
     });
@@ -460,7 +461,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
 
   it("a damaged row with the same words but not written by the ladder is not its blocker", async () => {
     await repo.create({
-      qitemId: "lookalike", sourceSession: "someone@r", destinationSession: "wake-ladder@r",
+      qitemId: mintQitemId("lookalike"), sourceSession: "someone@r", destinationSession: "wake-ladder@r",
       body: "Provider usage limit for claude:local; release every dependent once at later.", nudge: false,
     });
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'lookalike'").run(NOT_JSON);

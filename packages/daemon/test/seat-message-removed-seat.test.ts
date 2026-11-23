@@ -34,6 +34,7 @@ import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repositor
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type MessageId, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import type { HeldMessages, SenderReturn } from "../src/domain/seat-messaging/pump-ports.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -84,7 +85,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   let returned: Array<{ id: string; sender: string; reason: string }>;
   let lifecycle: RigLifecycleService;
 
-  const senders: SenderReturn = { returnToSender: async (m, reason) => { returned.push({ id: m.id, sender: m.sender, reason }); return { kind: "returned", qitemId: "qitem-back" }; } };
+  const senders: SenderReturn = { returnToSender: async (m, reason) => { returned.push({ id: m.id, sender: m.sender, reason }); return { kind: "returned", qitemId: mintQitemId("qitem-back") }; } };
   const held: HeldMessages = { status: () => "held" };
   const pumpWith = (hasGate: boolean) => new MessagePump({
     store, directory: new DbSeatDirectory(db), held, senders, clock: () => now, log: () => undefined,

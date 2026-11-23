@@ -56,6 +56,7 @@ import {
 } from "./workflow-keepalive-arming.js";
 import { requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import { shellQuote } from "./shell-quote.js";
+import type { QitemId } from "./qitem-id.js";
 
 const WORKFLOW_CONTEXT_SHORTCUT =
   "Context: this workflow packet is a shortcut, not the whole story; inspect additional project, mission, and receipt evidence before choosing an authored exit.";
@@ -63,7 +64,7 @@ const WORKFLOW_CONTEXT_SHORTCUT =
 /** One occurrence-bound action, shared by packet bodies and authored wait wakes. */
 export function renderWorkflowProjectCommand(input: {
   instanceId: string;
-  packetId: string;
+  packetId: QitemId;
   ownerSession: string;
   step?: Pick<WorkflowStepSpec, "acceptance">;
 }): string {
@@ -89,7 +90,7 @@ export function withWorkflowContinuation(input: {
   binding?: GuidanceInput["binding"];
   library?: GuidanceInput["library"];
   instanceId: string;
-  packetId: string;
+  packetId: QitemId;
   ownerSession: string;
   step?: Pick<WorkflowStepSpec, "acceptance"> & { id?: string };
 }): string {
@@ -112,7 +113,7 @@ export function workflowWaitWakeMessage(input: {
   spec: WorkflowSpec;
   instance: WorkflowInstance;
   step: WorkflowStepSpec;
-  packetId: string;
+  packetId: QitemId;
   ownerSession: string;
 }): string {
   return [
@@ -155,7 +156,7 @@ export class WorkflowProjectorError extends Error {
 export interface ProjectStepInput {
   instanceId: string;
   /** The qitem being closed (must be in instance.currentFrontier). */
-  currentPacketId: string;
+  currentPacketId: QitemId;
   /** What kind of exit closes this packet. */
   exit: WorkflowExitKind;
   /** Free-form closure result text (POC: --result). */
@@ -177,10 +178,10 @@ export interface ProjectStepInput {
 
 export interface ProjectStepResult {
   instance: WorkflowInstance;
-  closurePriorPacketId: string;
+  closurePriorPacketId: QitemId;
   closureReason: WorkflowExitKind;
   /** null on terminal closures (waiting / done / failed / no-successor). */
-  nextQitemId: string | null;
+  nextQitemId: QitemId | null;
   /** null on terminal closures. */
   nextOwnerSession: string | null;
   /** null on terminal closures. */
@@ -460,14 +461,14 @@ export class WorkflowProjector {
     // undefined for unbound instances (tier 3 does not exist for them).
     const roleCtx = roleResolutionContext(this.db, instance.boundRig);
 
-    let nextQitemId: string | null = null;
+    let nextQitemId: QitemId | null = null;
     let nextOwnerSession: string | null = null;
     let nextStepId: string | null = null;
     type PostCommitNudge = { destinationSession: string; nudge: boolean | undefined };
     let nextQitemCreatePostCommit: PostCommitNudge | null = null;
     // OPR.0.4.6.WF5 FR-2 class (a): the exception item's post-commit nudge
     // (delivery is best-effort; the durable item is the guarantee).
-    let exceptionItemPostCommit: (PostCommitNudge & { qitemId: string }) | null = null;
+    let exceptionItemPostCommit: (PostCommitNudge & { qitemId: QitemId }) | null = null;
     const persistedEvents: PersistedEvent[] = [];
     this.eventBus.withNotifyEnvelope((register) => {
       const registerEvent = (event: PersistedEvent): void => {
@@ -553,7 +554,7 @@ export class WorkflowProjector {
       // target compiles to the gate item (FR-5) — the SHIPPED write
       // path (tier/summary/evidence_ref) — instead of an ordinary
       // step packet; the instance then PARKS (status ladder below).
-      let createdNext: { qitemId: string; persistedEvent: PersistedEvent; destinationSession: string; nudge: boolean | undefined } | null = null;
+      let createdNext: { qitemId: QitemId; persistedEvent: PersistedEvent; destinationSession: string; nudge: boolean | undefined } | null = null;
       if (routes && nextStep && resolvedNextOwner) {
         nextOwnerSession = resolvedNextOwner;
         nextStepId = nextStep.id;
@@ -694,7 +695,7 @@ export class WorkflowProjector {
       const remainingFrontier = instance.currentFrontier.filter(
         (id) => id !== input.currentPacketId,
       );
-      let nextFrontier: string[];
+      let nextFrontier: QitemId[];
       if (nextQitemId) {
         // OPR.0.4.6.WF2: a ROUTED close (structural handoff OR a
         // branch-mapped exit — including a mapped `waiting`) moves the
@@ -847,7 +848,7 @@ export class WorkflowProjector {
       // closure reaches neither arm: the primitive itself returns early on a
       // non-terminal source, and a closure with no successor has no wake to make
       // durable.
-      const excStaged = exceptionItemPostCommit as (PostCommitNudge & { qitemId: string }) | null;
+      const excStaged = exceptionItemPostCommit as (PostCommitNudge & { qitemId: QitemId }) | null;
       if (createdNext) {
         this.queueRepo.assertTerminalClosureHasIntent(
           input.currentPacketId,
@@ -871,7 +872,7 @@ export class WorkflowProjector {
     // without finalizing, leaving the intent `pending` for the startup recovery
     // sweep to deliver a SECOND time. With no intent store attached the shared
     // path falls back to the same best-effort nudge as before.
-    const excPost = exceptionItemPostCommit as (PostCommitNudge & { qitemId: string }) | null;
+    const excPost = exceptionItemPostCommit as (PostCommitNudge & { qitemId: QitemId }) | null;
     if (excPost) {
       await this.queueRepo.deliverWakeForSuccessor(
         excPost.qitemId,
@@ -912,7 +913,7 @@ export class WorkflowProjector {
     failureReason: string | null,
     registerEvent: (event: PersistedEvent) => void,
     occurrenceId?: string,
-  ): { qitemId: string; destinationSession: string; nudge: boolean | undefined } {
+  ): { qitemId: QitemId; destinationSession: string; nudge: boolean | undefined } {
     const exception = classifyFailureOccurrence({
       instance, failedStepId: currentStep.id, failedPacketId: input.currentPacketId, failureReason,
     });
@@ -1069,7 +1070,7 @@ export class WorkflowProjector {
     const evaluatedAt = this.now().toISOString();
     const emitted: PersistedEvent[] = [];
     let exceptionWake: ReturnType<WorkflowProjector["admitFailureException"]> | null = null;
-    const createdPackets: Array<{ qitemId: string; step: WorkflowStepSpec; owner: string; nudge: boolean | undefined; blocked: boolean }> = [];
+    const createdPackets: Array<{ qitemId: QitemId; step: WorkflowStepSpec; owner: string; nudge: boolean | undefined; blocked: boolean }> = [];
     this.eventBus.withNotifyEnvelope((register) => {
       const addEvent = (event: PersistedEvent): void => { emitted.push(event); register(event); };
       const ownerPlans = nextSteps.map((step) => {
@@ -1785,7 +1786,7 @@ function workflowHandoffBody(input: {
   actorSession: string;
   resultNote: string | undefined;
   gate?: GateCompileResult | null;
-  packetId: string;
+  packetId: QitemId;
   ownerSession: string;
 }): string {
   const lines = [

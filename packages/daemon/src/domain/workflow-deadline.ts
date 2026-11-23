@@ -1,3 +1,4 @@
+import type { QitemId } from "./qitem-id.js";
 // OPR.0.4.6.WF1 FR-2: the step-deadline evaluator (pure).
 //
 // Closes G1 — the 0.4.3 dead-seat class: before this slice a dead or
@@ -62,7 +63,7 @@ export interface DeadlineInstanceView {
 }
 
 export interface DeadlinePacketView {
-  qitemId: string;
+  qitemId: QitemId;
   state: string;
   destinationSession: string;
   tsCreated: string;
@@ -97,7 +98,7 @@ export interface WorkflowStepDeadlineEvidence {
   instanceId: string;
   /** The instance's durable current step binding (may be null pre-R2). */
   stepId: string | null;
-  packetId: string;
+  packetId: QitemId;
   ownerSession: string;
   packetState: string;
   /** Which anchor classified this packet (the JSDoc classification). */

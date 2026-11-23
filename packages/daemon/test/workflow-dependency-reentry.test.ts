@@ -11,6 +11,7 @@ import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import type { ProjectStepResult } from "../src/domain/workflow-projector.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const BUILD = `workflow:
   id: build-with-signoff
@@ -96,7 +97,7 @@ describe("dependency graph re-entry through a routed exit", () => {
     return { id: started.instance.instanceId, entry: started.entryQitemId };
   }
   const project = (instanceId: string, packet: string, exit: "handoff" | "done" | "failed") =>
-    runtime.project({ instanceId, currentPacketId: packet, actorSession: "owner@rig", exit });
+    runtime.project({ instanceId, currentPacketId: mintQitemId(packet), actorSession: "owner@rig", exit });
   // The packet projected for a step: a dependency-graph advance sets nextStepIds and nextQitemIds (optional on the result).
   const packetFor = (result: ProjectStepResult, stepId: string): string => {
     const packet = result.nextQitemIds?.[(result.nextStepIds ?? []).indexOf(stepId)];

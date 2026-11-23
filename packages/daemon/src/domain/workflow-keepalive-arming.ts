@@ -28,6 +28,7 @@ import type {
   WatchdogJob,
   WatchdogJobsRepository,
 } from "./watchdog-jobs-repository.js";
+import type { QitemId } from "./qitem-id.js";
 
 /**
  * Evaluation cadence for auto-armed keepalive jobs. Deadline-gated
@@ -37,7 +38,7 @@ import type {
  */
 export const WORKFLOW_KEEPALIVE_AUTO_INTERVAL_SECONDS = 15 * 60;
 
-export function buildKeepaliveSpecYaml(instanceId: string, targetSession: string, packetId?: string): string {
+export function buildKeepaliveSpecYaml(instanceId: string, targetSession: string, packetId?: QitemId): string {
   return [
     "policy: workflow-keepalive",
     "target:",
@@ -58,7 +59,7 @@ export function buildKeepaliveSpecYaml(instanceId: string, targetSession: string
 export function findArmedKeepaliveJob(
   repo: WatchdogJobsRepository,
   instanceId: string,
-  packetId?: string,
+  packetId?: QitemId,
 ): WatchdogJob | null {
   return (
     repo
@@ -85,7 +86,7 @@ export function ensureWorkflowKeepaliveArmed(
     instanceId: string;
     targetSession: string;
     registeredBySession: string;
-    packetId?: string;
+    packetId?: QitemId;
   },
 ): { jobId: string; newlyArmed: boolean } {
   const existing = findArmedKeepaliveJob(repo, input.instanceId, input.packetId);
@@ -109,7 +110,7 @@ export function disarmWorkflowKeepalive(
   repo: WatchdogJobsRepository,
   instanceId: string,
   reason: string,
-  packetId?: string,
+  packetId?: QitemId,
 ): string | null {
   const existing = findArmedKeepaliveJob(repo, instanceId, packetId);
   if (!existing) return null;

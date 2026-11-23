@@ -8,6 +8,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const OLD = "2026-01-01T00:00:00.000Z";
 const NOW = "2026-09-11T00:00:00.000Z";
@@ -25,7 +26,7 @@ function seed(db: ReturnType<typeof createDb>, id: string, state = "done", paren
     VALUES (?, ?, ?, 'sender@rig-a', 'owner@rig-a', ?, 'routine', 'archive test', ?)`).run(id, OLD, OLD, state, parent);
   const log = new QueueTransitionLog(db);
   for (const identityProvenance of ["transport:v1", "claimed:v1", null]) {
-    log.append({ qitemId: id, state, actorSession: "owner@rig-a", identityProvenance,
+    log.append({ qitemId: mintQitemId(id), state, actorSession: "owner@rig-a", identityProvenance,
       transitionNote: "slack-owner-notification-posted notification_key=fixture:key",
       closureReason: state === "done" ? "no-follow-on" : undefined,
       ownerNotificationKind: "human-decision-resolved", ownerNotificationLevel: "NOTICE" });
@@ -46,7 +47,7 @@ describe("archived audit identity — real migration, writer and history readers
     expect(column).toMatchObject({ notnull: 0 });
     expect(db.prepare("SELECT * FROM queue_transitions_archive").get()).toEqual({ ...before, identity_provenance: null });
     migrate(db, ALL_MIGRATIONS);
-    expect(new QueueTransitionLog(db).listForQitem("legacy")[0]?.identityProvenance).toBeNull();
+    expect(new QueueTransitionLog(db).listForQitem(mintQitemId("legacy"))[0]?.identityProvenance).toBeNull();
   });
 
   it("retains complete transition values through archival, public history and bounded readers", async () => {
@@ -54,20 +55,20 @@ describe("archived audit identity — real migration, writer and history readers
     const log = seed(db, "archived");
     seed(db, "child", "handed-off", "archived");
     const repo = new QueueRepository(db, new EventBus(db));
-    const before = repo.listTransitions("archived");
+    const before = repo.listTransitions(mintQitemId("archived"));
     const actorBefore = log.listForActor("owner@rig-a");
     const recentBefore = log.listRecent({ kind: "rig", rig: "rig-a" });
-    const familyBefore = log.listForHandoffWindow("archived", OLD, NOW, 100);
+    const familyBefore = log.listForHandoffWindow(mintQitemId("archived"), OLD, NOW, 100);
     expect(before.map((t) => t.identityProvenance)).toEqual(["transport:v1", "claimed:v1", null]);
     expect(archiveAgedTerminalTransitions(db, { nowIso: NOW })).toEqual({ archivedQitems: 2, archivedRows: 6 });
-    expect(repo.listTransitions("archived")).toEqual(before);
+    expect(repo.listTransitions(mintQitemId("archived"))).toEqual(before);
     expect(log.listForActor("owner@rig-a")).toEqual(actorBefore);
     expect(log.listRecent({ kind: "rig", rig: "rig-a" })).toEqual(recentBefore);
-    expect(log.listForQitemWindow("archived", OLD, NOW, 2)).toEqual(before.slice(0, 2));
-    expect(log.listForHandoffWindow("archived", OLD, NOW, 100)).toEqual(familyBefore);
-    expect(log.latestOwnerNotificationForQitem("archived")).toEqual(before.at(-1));
-    expect(log.hasOwnerNotificationReceipt("archived", "fixture:key")).toBe(true);
-    expect(log.hasOwnerNotificationReceipt("archived", "different:key")).toBe(false);
+    expect(log.listForQitemWindow(mintQitemId("archived"), OLD, NOW, 2)).toEqual(before.slice(0, 2));
+    expect(log.listForHandoffWindow(mintQitemId("archived"), OLD, NOW, 100)).toEqual(familyBefore);
+    expect(log.latestOwnerNotificationForQitem(mintQitemId("archived"))).toEqual(before.at(-1));
+    expect(log.hasOwnerNotificationReceipt(mintQitemId("archived"), "fixture:key")).toBe(true);
+    expect(log.hasOwnerNotificationReceipt(mintQitemId("archived"), "different:key")).toBe(false);
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
     app.route("/api/queue", queueRoutes());
@@ -75,8 +76,8 @@ describe("archived audit identity — real migration, writer and history readers
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(before);
     // A newer live row and an archived row must share one ordering/limit.
-    const newer = log.append({ qitemId: "archived", state: "done", actorSession: "owner@rig-a", identityProvenance: "transport:v1" });
-    expect(log.listForQitem("archived")).toEqual([...before, newer]);
+    const newer = log.append({ qitemId: mintQitemId("archived"), state: "done", actorSession: "owner@rig-a", identityProvenance: "transport:v1" });
+    expect(log.listForQitem(mintQitemId("archived"))).toEqual([...before, newer]);
     expect(log.listForActor("owner@rig-a", 1)).toEqual([newer]);
     expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }).archivedRows).toBe(0);
   });
@@ -92,7 +93,7 @@ describe("archived audit identity — real migration, writer and history readers
     expect(archiveAgedTerminalTransitions(db, { nowIso: NOW }).archivedRows).toBe(0);
     db.prepare("UPDATE workflow_instances SET status='completed', current_frontier_json='[]'").run();
     expect(archiveAgedTerminalTransitions(db, { nowIso: NOW })).toEqual({ archivedQitems: 1, archivedRows: 3 });
-    expect(new QueueTransitionLog(db).listForQitem("frontier").map((t) => t.identityProvenance))
+    expect(new QueueTransitionLog(db).listForQitem(mintQitemId("frontier")).map((t) => t.identityProvenance))
       .toEqual(["transport:v1", "claimed:v1", null]);
     expect((db.prepare("SELECT COUNT(*) n FROM queue_transitions").get() as { n: number }).n).toBe(6);
   });

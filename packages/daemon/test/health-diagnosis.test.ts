@@ -17,6 +17,7 @@ import { Hono } from "hono";
 import { healthDiagnosisRoutes } from "../src/routes/health-diagnosis.js";
 import { healthAuthority } from "../src/domain/health-context.js";
 import { healthRoutes } from "../src/routes/health.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
@@ -33,10 +34,10 @@ function setup() {
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";
   const policy = new HealthPolicyStore(home, () => ({ warningPercent: 95, criticalPercent: 99 }));
-  const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: "lineage", ts: now, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
+  const evidence = [adaptQueueTransitionEvidence({ transitionId: 1, qitemId: mintQitemId("lineage"), ts: now, state: "in-progress", actorSession: "owner@rig", identityProvenance: "transport:v1" }, 0)];
   const observation = {
     kind: "coordination-lineage" as const, scope: { type: "rig" as const, rigId: "rig" },
-    episodeStartedAt: now, lastObservedAt: now, lineageId: "lineage",
+    episodeStartedAt: now, lastObservedAt: now, lineageId: mintQitemId("lineage"),
     coordinationTransitions: 257, productStateChanges: 0, boundedAuthority: false,
     reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
     source: boundHealthEvidence(evidence, { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
@@ -67,14 +68,14 @@ it("ignores a canceled topical Markdown receipt in the census and scheduled eval
   vi.useFakeTimers(); vi.setSystemTime(new Date("2026-09-05T21:00:00Z"));
   const t = setup(); const p = t.policy.read().policy;
   const foreignId = "qitem-xh-1d22fe73dfa8f0e1";
-  await t.queue.create({ qitemId: foreignId, sourceSession: "peer@rig", destinationSession: "owner@rig", nudge: false,
+  await t.queue.create({ qitemId: mintQitemId(foreignId), sourceSession: "peer@rig", destinationSession: "owner@rig", nudge: false,
     body: "# OpenRig 0.5.10 Slice 09 Founder-Visible Dogfood Receipt\n\nOrdinary cross-host receipt, not a typed occurrence.",
     tags: ["slice-09", "dogfood", "health-diagnosis", "cross-host"] });
-  t.queue.update({ qitemId: foreignId, state: "canceled", actorSession: "peer@rig" });
-  const foreign = t.queue.getById(foreignId); const transitions = t.queue.listTransitions(foreignId);
+  t.queue.update({ qitemId: mintQitemId(foreignId), state: "canceled", actorSession: "peer@rig" });
+  const foreign = t.queue.getById(mintQitemId(foreignId)); const transitions = t.queue.listTransitions(mintQitemId(foreignId));
   const before = t.db.prepare("SELECT total_changes() AS n").get();
   expect(t.service.list()).toEqual([]);
-  expect(() => t.service.show(foreignId)).toThrow("health_diagnosis_not_found");
+  expect(() => t.service.show(mintQitemId(foreignId))).toThrow("health_diagnosis_not_found");
   const app = new Hono(); app.use("*", async (c, next) => { c.set("healthDiagnosis" as never, t.service); await next(); });
   app.route("/api/health-diagnosis", healthDiagnosisRoutes());
   expect(await (await app.request("/api/health-diagnosis")).json()).toEqual([]);
@@ -91,8 +92,8 @@ it("ignores a canceled topical Markdown receipt in the census and scheduled eval
   expect(t.service.list().map((o) => o.row.qitemId)).toEqual([id]);
   await t.service.evaluate("actor@rig", true);
   expect(t.service.list().map((o) => o.row.qitemId)).toEqual([id]);
-  expect(t.queue.getById(foreignId)).toEqual(foreign);
-  expect(t.queue.listTransitions(foreignId)).toEqual(transitions);
+  expect(t.queue.getById(mintQitemId(foreignId))).toEqual(foreign);
+  expect(t.queue.listTransitions(mintQitemId(foreignId))).toEqual(transitions);
 });
 
 it.each(["markdown", "null", "schema", "finding-id", "authority", "presentedAt"])("refuses corrupt owned occurrence state (%s) instead of hiding or certifying it", async (defect) => {
@@ -165,7 +166,7 @@ async function checkpointSetup() {
   const subject = { lineage: "synthetic-reminder-lineage", scope: { type: "rig" as const, rigId: "fixture" },
     window: { startedAt: "2026-09-04T04:00:00.000Z" },
     autoUnparks: Array.from({ length: 52 }, (_, i) => ({ transitionId: 100000 + i, observedAt: new Date(Date.parse("2026-09-04T04:00:00.000Z") + i * 60000).toISOString() })) };
-  const row = await t.queue.create({ qitemId: subject.lineage, sourceSession: "actor@rig", destinationSession: "owner@rig", body: "synthetic replay lineage", nudge: false });
+  const row = await t.queue.create({ qitemId: mintQitemId(subject.lineage), sourceSession: "actor@rig", destinationSession: "owner@rig", body: "synthetic replay lineage", nudge: false });
   // Each transition is explicit; the source must verify the complete census.
   const insert = t.db.prepare("INSERT INTO queue_transitions(transition_id,qitem_id,ts,state,actor_session) VALUES(?,?,?,?,?)");
   for (const event of subject.autoUnparks) insert.run(event.transitionId, row.qitemId, event.observedAt, "pending", "watchdog");
@@ -202,9 +203,9 @@ it("drives synthetic checkpoint ingestion, clear and recurrence without a wake s
   t.source.submit({ ...t.cp, observedAt: "2026-09-04T04:53:00Z", boundedAuthority: { applies: true, evidenceRef: t.cp.boundedAuthority.evidenceRef } }, "author@rig");
   expect(t.projection.get(first.id)?.status).toBe("cleared");
   await t.service.evaluate("actor@rig", true);
-  const transitions = t.queue.listTransitions(`qitem-health-diagnosis-${first.id}`).length;
+  const transitions = t.queue.listTransitions(mintQitemId(`qitem-health-diagnosis-${first.id}`)).length;
   await t.service.evaluate("actor@rig", true);
-  expect(t.queue.listTransitions(`qitem-health-diagnosis-${first.id}`)).toHaveLength(transitions);
+  expect(t.queue.listTransitions(mintQitemId(`qitem-health-diagnosis-${first.id}`))).toHaveLength(transitions);
   t.time("2026-09-04T04:54:00Z");
   t.source.submit({ ...t.cp, observedAt: "2026-09-04T04:54:00Z" }, "author@rig");
   expect(t.projection.list().records[0]!.id).not.toBe(first.id);

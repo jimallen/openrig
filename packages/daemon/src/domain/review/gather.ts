@@ -40,6 +40,7 @@ import { evaluateStepDeadline } from "../workflow-deadline.js";
 import type { AgentActivityStore } from "../agent-activity-store.js";
 import { isHumanSeatSession } from "../human-route-enforcer.js";
 import { resolveNodeFileVia } from "../scope/node-file.js";
+import type { QitemId } from "../qitem-id.js";
 
 export interface ReviewGathererDeps {
   db: Database.Database;
@@ -55,7 +56,7 @@ export interface ReviewGathererDeps {
 }
 
 interface QitemRow {
-  qitem_id: string;
+  qitem_id: QitemId;
   ts_created: string;
   destination_session: string;
   state: string;
@@ -402,7 +403,7 @@ export class ReviewGatherer {
                  FROM queue_items WHERE qitem_id = ?`,
               )
               .get(id) as
-              | { qitem_id: string; state: string; destination_session: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }
+              | { qitem_id: QitemId; state: string; destination_session: string; ts_created: string; claimed_at: string | null; closure_required_at: string | null }
               | undefined,
         );
         const frontierRefsNonOpenPacket =
@@ -438,7 +439,7 @@ export class ReviewGatherer {
              ORDER BY ts_created DESC LIMIT 1`,
           )
           .get(`%"instance:${row.instance_id}"%`, `%"workflow-exception"%`) as
-          | { qitem_id: string; destination_session: string; tier: string | null; ts_created: string; summary: string | null }
+          | { qitem_id: QitemId; destination_session: string; tier: string | null; ts_created: string; summary: string | null }
           | undefined;
         out.push({
           instanceId: row.instance_id,
@@ -766,7 +767,7 @@ export class ReviewGatherer {
            WHERE t.closure_reason = 'handed_off_to' AND t.ts >= ?
            ORDER BY t.ts DESC`,
         )
-        .all(todayStartIso) as Array<{ qitem_id: string; ts: string; actor_session: string; closure_target: string | null; summary: string | null }>;
+        .all(todayStartIso) as Array<{ qitem_id: QitemId; ts: string; actor_session: string; closure_target: string | null; summary: string | null }>;
       const settled: SettledRow[] = rows.map((r) => ({
         fromSession: r.actor_session,
         toSession: r.closure_target ?? "unknown",

@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { ClosureReason } from "./hot-potato-enforcer.js";
 import { archiveWhereClause } from "./rig-repository.js";
 import { isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
+import type { QitemId } from "./qitem-id.js";
 
 export const OWNER_NOTIFICATION_LEVELS = ["RECORD", "NOTICE", "ALERT"] as const;
 export type OwnerNotificationLevel = (typeof OWNER_NOTIFICATION_LEVELS)[number];
@@ -15,7 +16,7 @@ export function ownerNotificationLevelAtLeast(
 
 export interface QueueTransition {
   transitionId: number;
-  qitemId: string;
+  qitemId: QitemId;
   ts: string;
   state: string;
   transitionNote: string | null;
@@ -30,7 +31,7 @@ export interface QueueTransition {
 }
 
 export interface QueueTransitionInput {
-  qitemId: string;
+  qitemId: QitemId;
   state: string;
   actorSession: string;
   transitionNote?: string;
@@ -52,7 +53,7 @@ export type RecentQueueTransitionScope = { kind: "instance" } | { kind: "rig"; r
  * silently become event semantics. */
 export interface RecentQueueTransition {
   transitionId: number;
-  qitemId: string;
+  qitemId: QitemId;
   ts: string;
   actorSession: string;
   change: string;
@@ -68,7 +69,7 @@ export interface RecentQueueTransition {
 
 interface QueueTransitionRow {
   transition_id: number;
-  qitem_id: string;
+  qitem_id: QitemId;
   ts: string;
   state: string;
   transition_note: string | null;
@@ -82,7 +83,7 @@ interface QueueTransitionRow {
 
 interface RecentQueueTransitionRow {
   transition_id: number;
-  qitem_id: string;
+  qitem_id: QitemId;
   ts: string;
   state: string;
   actor_session: string;
@@ -210,7 +211,7 @@ export class QueueTransitionLog {
     return this.rowToTransition(row);
   }
 
-  listForQitem(qitemId: string): QueueTransition[] {
+  listForQitem(qitemId: QitemId): QueueTransition[] {
     const rows = this.db
       .prepare(
         `SELECT * FROM ${this.historySource} WHERE qitem_id = ? ORDER BY transition_id ASC`
@@ -230,7 +231,7 @@ export class QueueTransitionLog {
    * history. The marker match is exact-case, as `rig queue block` writes it. The live table
    * suffices: retention archives only terminal rows, and a parked row is not terminal.
    */
-  currentParkContinuation(qitemId: string): string | null {
+  currentParkContinuation(qitemId: QitemId): string | null {
     const newestFirst = this.db.prepare(
       "SELECT state, transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC",
     );
@@ -243,7 +244,7 @@ export class QueueTransitionLog {
   }
 
   /** Bounded source adapter: apply the time window and limit before materializing rows. */
-  listForQitemWindow(qitemId: string, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
+  listForQitemWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
     const start = new Date(startedAt).toISOString();
     const end = new Date(endedAt).toISOString();
@@ -254,7 +255,7 @@ export class QueueTransitionLog {
 
   /** Follow declared handoffs only. Bound the family before materializing its
    * transitions; cycles converge through UNION, and overflow refuses explicitly. */
-  listForHandoffWindow(qitemId: string, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
+  listForHandoffWindow(qitemId: QitemId, startedAt: string, endedAt: string, limit: number): QueueTransition[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 10001) throw new Error("Invalid transition window limit");
     const start = new Date(startedAt).toISOString();
     const end = new Date(endedAt).toISOString();
@@ -359,7 +360,7 @@ export class QueueTransitionLog {
     return this.listRecent({ kind: "rig", rig }, requestedLimit);
   }
 
-  latestOwnerNotificationForQitem(qitemId: string): QueueTransition | null {
+  latestOwnerNotificationForQitem(qitemId: QitemId): QueueTransition | null {
     if (!this.hasOwnerNotificationColumns) return null;
     const row = this.db
       .prepare(
@@ -371,7 +372,7 @@ export class QueueTransitionLog {
     return row ? this.rowToTransition(row) : null;
   }
 
-  hasOwnerNotificationReceipt(qitemId: string, notificationKey: string): boolean {
+  hasOwnerNotificationReceipt(qitemId: QitemId, notificationKey: string): boolean {
     const rows = this.db
       .prepare(
         `SELECT transition_note FROM ${this.historySource}

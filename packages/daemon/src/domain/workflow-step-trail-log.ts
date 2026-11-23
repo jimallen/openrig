@@ -12,6 +12,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import { RowColumnReader } from "./unreadable-row.js";
 import type { WorkflowExitKind, WorkflowStepTrailEntry } from "./workflow-types.js";
+import type { QitemId } from "./qitem-id.js";
 
 export interface WorkflowStepTrailRecordInput {
   instanceId: string;
@@ -22,8 +23,8 @@ export interface WorkflowStepTrailRecordInput {
   closureEvidence?: Record<string, unknown> | null;
   actorSession: string;
   /** null for terminal closures (`done`, `failed`, `waiting`). */
-  nextQitemId?: string | null;
-  priorQitemId: string;
+  nextQitemId?: QitemId | null;
+  priorQitemId: QitemId;
 }
 
 interface TrailRow {
@@ -35,8 +36,8 @@ interface TrailRow {
   closure_reason: string;
   closure_evidence_json: string | null;
   actor_session: string;
-  next_qitem_id: string | null;
-  prior_qitem_id: string;
+  next_qitem_id: QitemId | null;
+  prior_qitem_id: QitemId;
 }
 
 export class WorkflowStepTrailLog {

@@ -13,6 +13,7 @@ import {
   type RigComposeInputs,
 } from "../src/domain/review/compose.js";
 import type { SettledRow } from "../src/domain/review/types.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOW = "2026-07-04T18:00:00.000Z";
 
@@ -34,7 +35,7 @@ function agent(overrides: Partial<AgentInput> = {}): AgentInput {
 
 function park(overrides: Partial<AttentionInput> = {}): AttentionInput {
   return {
-    qitemId: "qitem-1",
+    qitemId: mintQitemId("qitem-1"),
     summary: "waiting on your follow-mode call",
     leg: "park-on-human",
     where: "human-review@kernel",
@@ -190,7 +191,7 @@ describe("FR-4 — coordination health + SETTLED (same computation, two renders)
 
   it("SETTLED rows agree with the health count when supplied from the one query", () => {
     const settled: SettledRow[] = [
-      { fromSession: "a@r", toSession: "b@r", summary: "shipped the panel", closedAtIso: NOW, qitemId: "qitem-9" },
+      { fromSession: "a@r", toSession: "b@r", summary: "shipped the panel", closedAtIso: NOW, qitemId: mintQitemId("qitem-9") },
     ];
     const composed = composeRigAgents(inputs({ settled, handoffsToday: settled.length }));
     expect(composed.settled).toHaveLength(1);

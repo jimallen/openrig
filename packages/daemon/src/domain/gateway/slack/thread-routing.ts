@@ -12,12 +12,13 @@
 
 import type { SlackEvent } from "./inbound.js";
 import type { ThreadSeatMap } from "./thread-seat-map.js";
+import { qitemId as mintQitemId, type QitemId } from "../../qitem-id.js";
 
 export interface InboundRoute {
   destination: string;
   tags: string[];
   /** Exact human-gate qitem this thread was opened for. Absent on unmapped traffic. */
-  correlationQitemId?: string;
+  correlationQitemId?: QitemId;
   /** The routing class that fired — receipts per class ride the row tags + logs. */
   routeClass: "existing-thread" | "closed-thread" | "unmapped-thread" | "human-initiated";
 }
@@ -48,7 +49,7 @@ export function makeThreadRouteResolver(opts: {
           return {
             destination: part.seat,
             tags: [...BASE_TAGS, "thread", `reply-to:${part.conversationId}`],
-            correlationQitemId: part.conversationId,
+            correlationQitemId: mintQitemId(part.conversationId),
             routeClass: "existing-thread",
           };
         }
@@ -68,7 +69,7 @@ export function makeThreadRouteResolver(opts: {
         return {
           destination: mapping.seat,
           tags: [...BASE_TAGS, "thread", `reply-to:${mapping.conversationId}`],
-          ...(current ? { correlationQitemId: mapping.conversationId } : {}),
+          ...(current ? { correlationQitemId: mintQitemId(mapping.conversationId) } : {}),
           routeClass,
         };
       }

@@ -53,6 +53,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -362,7 +363,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
     it("an unrelated damaged event does not stop the dedupe check; the overdue item is still recorded once", () => {
       const { db, repo } = legacyRepo();
       db.prepare("INSERT INTO events (type, payload) VALUES ('qitem.closure_overdue', ?)").run(NOT_JSON);
-      const first = repo.recordClosureOverdue("qitem-w1_overdue_2", { now: new Date().toISOString() });
+      const first = repo.recordClosureOverdue(mintQitemId("qitem-w1_overdue_2"), { now: new Date().toISOString() });
       expect(first?.type).toBe("qitem.closure_overdue");
       expect(overdueEvents(db)).toBe(1);
       db.close();
@@ -371,7 +372,7 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
     it("a damaged event that still names the item counts as recorded: no second event is emitted on a guess", () => {
       const { db, repo } = legacyRepo();
       db.prepare("INSERT INTO events (type, payload) VALUES ('qitem.closure_overdue', ?)").run(`{"qitemId":"${QITEM}","closureRequiredAt":`);
-      expect(repo.recordClosureOverdue(QITEM, { now: new Date().toISOString() })).toBeNull();
+      expect(repo.recordClosureOverdue(mintQitemId(QITEM), { now: new Date().toISOString() })).toBeNull();
       expect(overdueEvents(db)).toBe(0);
       db.close();
     });
@@ -379,8 +380,8 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
     it("control: a readable event for the item dedupes, and a damaged event naming only a different item does not hide this one", () => {
       const { db, repo } = legacyRepo();
       db.prepare("INSERT INTO events (type, payload) VALUES ('qitem.closure_overdue', ?)").run(`{"qitemId":"qitem-w1_overdue_2","oops":`);
-      expect(repo.recordClosureOverdue(QITEM, { now: new Date().toISOString() })?.type).toBe("qitem.closure_overdue");
-      expect(repo.recordClosureOverdue(QITEM, { now: new Date().toISOString() })).toBeNull();
+      expect(repo.recordClosureOverdue(mintQitemId(QITEM), { now: new Date().toISOString() })?.type).toBe("qitem.closure_overdue");
+      expect(repo.recordClosureOverdue(mintQitemId(QITEM), { now: new Date().toISOString() })).toBeNull();
       db.close();
     });
   });

@@ -26,6 +26,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 /**
  * OPR.0.4.6.WF3 FR-4 — `route` contract pins. THE ZOMBIE REVOCATION
@@ -311,7 +312,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     // impossible under better-sqlite3's synchronous single-writer, so
     // the stale-read simulation is the faithful race, arch-blessed).
     expect(() =>
-      runtime.instanceStore.updateFrontier(instanceId, ["qitem-fake"], "active", {
+      runtime.instanceStore.updateFrontier(instanceId, [mintQitemId("qitem-fake")], "active", {
         expectedVersion: stale.version,
       }),
     ).toThrowError(/instance_version_conflict|version/);
@@ -486,8 +487,8 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     await runtime.project({ instanceId, currentPacketId: inst.entryQitemId, exit: "handoff", actorSession: "producer@rig" });
     const reviewPacket = frontier()[0]!;
     // review projected WAITING -> blocked on the NON-HUMAN "external-gate", metadata retained
-    await runtime.project({ instanceId, currentPacketId: reviewPacket, exit: "waiting", actorSession: "handler@rig" });
-    const waited = queueRepo["getByIdOrThrow"](reviewPacket);
+    await runtime.project({ instanceId, currentPacketId: mintQitemId(reviewPacket), exit: "waiting", actorSession: "handler@rig" });
+    const waited = queueRepo["getByIdOrThrow"](mintQitemId(reviewPacket));
     expect(waited.state).toBe("blocked");
     expect(waited.blockedOn).toBe("external-gate");
     expect(waited.summary).toBe("needs handler sign-off");
@@ -512,14 +513,14 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     expect(after.currentStepId).toBe(before.currentStepId);
     expect(after.status).toBe("waiting");
     // successor: owner=handler2@rig, still blocked on the EXACT non-human blocker, metadata RETAINED
-    const successor = queueRepo["getByIdOrThrow"](body.newPacketId);
+    const successor = queueRepo["getByIdOrThrow"](mintQitemId(body.newPacketId));
     expect(successor.destinationSession).toBe("handler2@rig");
     expect(successor.state).toBe("blocked");
     expect(successor.blockedOn).toBe("external-gate");
     expect(successor.summary).toBe("needs handler sign-off");
     expect(successor.evidenceRef).toBe("proof/review.md");
     // the OLD blocked packet is closed HONESTLY: handed-off with the EXACT closure target (no orphan)
-    const old = queueRepo["getByIdOrThrow"](reviewPacket);
+    const old = queueRepo["getByIdOrThrow"](mintQitemId(reviewPacket));
     expect(old.state).toBe("handed-off");
     expect(old.closureReason).toBe("handed_off_to");
     expect(old.closureTarget).toBe("handler2@rig");

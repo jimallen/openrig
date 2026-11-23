@@ -11,6 +11,7 @@
 import type { QueueRepository } from "../queue-repository.js";
 import type { WatchdogJobsRepository } from "../watchdog-jobs-repository.js";
 import type { Policy, PolicyJob, PolicyEvaluation } from "./types.js";
+import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
 
 export const DELIVERY_DEFERRAL_POLICY = "delivery-deferral";
 export const DELIVERY_DEFERRAL_ARMED_PREFIX = "delivery-deferral-armed";
@@ -19,7 +20,7 @@ export const DELIVERY_DEFERRAL_FIRED_PREFIX = "delivery-deferral-fired";
 export interface ArmDeliveryDeferralInput {
   jobsRepo: WatchdogJobsRepository;
   queueRepo: QueueRepository;
-  qitemId: string;
+  qitemId: QitemId;
   entityId: string;
   minutes: number;
   notificationKey?: string;
@@ -27,7 +28,7 @@ export interface ArmDeliveryDeferralInput {
 }
 
 interface DeferralContext {
-  qitemId: string;
+  qitemId: QitemId;
   entityId: string;
   minutes: number;
   armedAt: string;
@@ -81,7 +82,7 @@ export interface FireDeliveryDeferralInput {
   jobId: string;
   /** R1 B-3: the EPISODE key rides the fire so the Slice 14 receipt lands
    *  current-episode-exact — never the bare-qitemId fallback. */
-  deliverInterrupt: (qitemId: string, notificationKey: string) => Promise<{ ok: boolean }>;
+  deliverInterrupt: (qitemId: QitemId, notificationKey: string) => Promise<{ ok: boolean }>;
   now?: Date;
 }
 
@@ -96,7 +97,7 @@ function parseContext(specYaml: string): DeferralContext | null {
   const armedAt = grab("armedAt");
   const notificationKey = grab("notificationKey");
   if (!qitemId || !entityId || !minutes || !armedAt || !notificationKey) return null;
-  return { qitemId, entityId, minutes: Number(minutes), armedAt, notificationKey };
+  return { qitemId: mintQitemId(qitemId), entityId, minutes: Number(minutes), armedAt, notificationKey };
 }
 
 /** Fire the deferral iff due — v3 (dual-rebind repair, R1 76a8cfd1 + R2
@@ -175,7 +176,7 @@ export async function fireDeliveryDeferralIfDue(input: FireDeliveryDeferralInput
 export function makeDeliveryDeferralPolicy(deps: {
   jobsRepo: WatchdogJobsRepository;
   queueRepo: QueueRepository;
-  deliverInterrupt: (qitemId: string, notificationKey: string) => Promise<{ ok: boolean }>;
+  deliverInterrupt: (qitemId: QitemId, notificationKey: string) => Promise<{ ok: boolean }>;
 }): Policy {
   return {
     name: DELIVERY_DEFERRAL_POLICY,

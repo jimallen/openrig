@@ -36,6 +36,7 @@ import { addHostEntry as daemonAddHostEntry } from "../src/domain/hosts/hosts-re
 import { addHostEntry as cliAddHostEntry } from "../../cli/src/host-registry.js";
 import type { HumanFragment, LoadResult } from "../src/domain/gateway/human-registry.js";
 import { hostsRoutes } from "../src/routes/hosts.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const BEARER = "test-bearer-token-fixture";
 
@@ -242,7 +243,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
 
   it("issuance mints the ONE human approval moment: a human-routed qitem with code + summary + evidence_ref", async () => {
     const { code, approvalQitemId } = await issue();
-    const item = repo.getById(approvalQitemId)!;
+    const item = repo.getById(mintQitemId(approvalQitemId))!;
     expect(item.destinationSession).toBe("alex@external");
     expect(item.tier).toBe("human-gate");
     expect(item.summary).toContain(code);
@@ -256,7 +257,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
     const pending = await app.request(`/api/hosts/pair-request/${pairId}`);
     expect(((await pending.json()) as { status: string }).status).toBe("pending");
 
-    await repo.update({ qitemId: approvalQitemId, actorSession: "alex@external", state: "done", closureReason: "no-follow-on" });
+    await repo.update({ qitemId: mintQitemId(approvalQitemId), actorSession: "alex@external", state: "done", closureReason: "no-follow-on" });
 
     const approved = await app.request(`/api/hosts/pair-request/${pairId}`);
     const body = await approved.json() as { status: string; token: string };
@@ -269,7 +270,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
 
   it("deny → status denied, and the pairing dies (nothing to hand over)", async () => {
     const { pairId, approvalQitemId } = await issue();
-    await repo.update({ qitemId: approvalQitemId, actorSession: "alex@external", state: "denied" });
+    await repo.update({ qitemId: mintQitemId(approvalQitemId), actorSession: "alex@external", state: "denied" });
     const res = await app.request(`/api/hosts/pair-request/${pairId}`);
     expect(((await res.json()) as { status: string }).status).toBe("denied");
     const second = await app.request(`/api/hosts/pair-request/${pairId}`);
@@ -282,7 +283,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
     expect(new Set(issued.map((r) => r.pairId)).size).toBe(21);
     expect(new Set(issued.map((r) => r.approvalQitemId)).size).toBe(21);
     for (const r of issued) {
-      expect(repo.getById(r.approvalQitemId)?.state).toBe("pending");
+      expect(repo.getById(mintQitemId(r.approvalQitemId))?.state).toBe("pending");
       expect(await (await app.request(`/api/hosts/pair-request/${r.pairId}`)).json())
         .toEqual({ status: "pending", code: r.code });
     }
@@ -321,7 +322,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
     });
     expect(res.status).toBe(200);
     const json = (await res.json()) as { approvalQitemId: string };
-    const item = repo.getById(json.approvalQitemId)!;
+    const item = repo.getById(mintQitemId(json.approvalQitemId))!;
     expect(item.summary).not.toContain("\r");
     expect(item.summary).not.toContain("\n");
     expect(item.summary).not.toContain("\u2028");
@@ -337,7 +338,7 @@ describe("pair-request — the target-side issuance handshake (FR-6)", () => {
     });
     expect(res.status).toBe(200);
     const json = (await res.json()) as { approvalQitemId: string };
-    const item = repo.getById(json.approvalQitemId)!;
+    const item = repo.getById(mintQitemId(json.approvalQitemId))!;
     expect(item.summary).toContain("unknown requester");
   });
 

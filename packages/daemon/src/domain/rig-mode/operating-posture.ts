@@ -12,6 +12,7 @@ import { validateModeName, validateRecord } from "./rig-mode-validator.js";
 import { RowColumnReader } from "../unreadable-row.js";
 import { inferCatalogProject, rigFromSession, selectCatalogProject, ProjectReadError } from "../workspace/project-catalog.js";
 import type { SettingsStore } from "../user-settings/settings-store.js";
+import type { QitemId } from "../qitem-id.js";
 
 /** Production wiring for the catalogPath callback: an explicitly configured
  *  workspace.catalog_path (env or config file). When it's only the derived
@@ -39,7 +40,7 @@ export interface OperatingPosture {
   binding: { id: string; scope: OperatorContextScope; setAt: string; evidence: string } | null;
   reason: string;
   grantsAuthority: false;
-  members?: Array<{ qitemId: string; posture: string; source: string; bindingId: string | null }>;
+  members?: Array<{ qitemId: QitemId; posture: string; source: string; bindingId: string | null }>;
 }
 
 const segment = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;

@@ -15,6 +15,7 @@ import {
   type GateTripView,
 } from "../src/domain/workflow-exception.js";
 import type { WorkflowDeadlineVerdict } from "../src/domain/workflow-deadline.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const failedView = (over: Partial<FailedInstanceView["instance"]> = {}): FailedInstanceView => ({
   instance: {
@@ -26,7 +27,7 @@ const failedView = (over: Partial<FailedInstanceView["instance"]> = {}): FailedI
     ...over,
   },
   failedStepId: "review",
-  failedPacketId: "qitem-000-failpacket",
+  failedPacketId: mintQitemId("qitem-000-failpacket"),
   failureReason: "boom",
 });
 
@@ -35,7 +36,7 @@ const overdueVerdict: WorkflowDeadlineVerdict = {
   evidence: {
     instanceId: "01WFI",
     stepId: "review",
-    packetId: "qitem-000-stuckpacket",
+    packetId: mintQitemId("qitem-000-stuckpacket"),
     ownerSession: "crew-reviewer@wf5-proof",
     packetState: "pending",
     anchor: "created_at",
@@ -51,7 +52,7 @@ const gateTrip = (over: Partial<GateTripView> = {}): GateTripView => ({
   instanceId: "01WFI",
   gatedStepId: "signoff",
   gateKind: "human",
-  gatePacketId: "qitem-000-gatepacket",
+  gatePacketId: mintQitemId("qitem-000-gatepacket"),
   parkOn: "human@kernel",
   ...over,
 });
@@ -115,7 +116,7 @@ describe("WF-5 FR-1 taxonomy", () => {
     expect(occurrenceDedupKey(first!.identity)).toBe(occurrenceDedupKey(reDetected!.identity));
     const afterResume = classifyFailedInstance({
       ...failedView(),
-      failedPacketId: "qitem-001-secondfail",
+      failedPacketId: mintQitemId("qitem-001-secondfail"),
     });
     expect(occurrenceDedupKey(afterResume!.identity)).not.toBe(
       occurrenceDedupKey(first!.identity),

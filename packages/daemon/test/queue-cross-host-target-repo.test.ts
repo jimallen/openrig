@@ -26,6 +26,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import type { HostRegistry } from "../src/domain/hosts/hosts-registry-reader.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const REGISTRY: HostRegistry = {
   hosts: [{ id: "vps-b", transport: "http", url: "http://vps-b:7433", bearer_env: "MH3B" }],
@@ -109,7 +110,7 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
 
   it("cross-host HANDOFF with an invalid explicit targetRepo: 400 BEFORE the forward; source NOT closed", async () => {
     h = makeHarness();
-    await h.repo.create({ qitemId: "qitem-src", sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
+    await h.repo.create({ qitemId: mintQitemId("qitem-src"), sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
     const res = await h.post("/api/queue/qitem-src/handoff", {
       fromSession: "worker@rig-a", toSession: "dev@rig-b",
       hostId: "vps-b", targetRepo: "repo-BOGUS", nudge: false,
@@ -117,40 +118,40 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
     expect(res.status).toBe(400);
     expect((await res.json()) as { error: string }).toMatchObject({ error: "unknown_target_repo" });
     expect(h.forwards()).toBe(0);
-    const source = h.repo.getById("qitem-src")!;
+    const source = h.repo.getById(mintQitemId("qitem-src"))!;
     expect(source.state).toBe("pending");
     expect(source.closureTarget).toBeNull();
   });
 
   it("cross-host HANDOFF-AND-COMPLETE with an invalid explicit targetRepo: 400 BEFORE the forward; source NOT closed", async () => {
     h = makeHarness();
-    await h.repo.create({ qitemId: "qitem-src2", sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
+    await h.repo.create({ qitemId: mintQitemId("qitem-src2"), sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
     const res = await h.post("/api/queue/qitem-src2/handoff-and-complete", {
       fromSession: "worker@rig-a", toSession: "dev@rig-b",
       hostId: "vps-b", targetRepo: "repo-BOGUS", nudge: false,
     });
     expect(res.status).toBe(400);
     expect(h.forwards()).toBe(0);
-    expect(h.repo.getById("qitem-src2")!.state).toBe("pending");
+    expect(h.repo.getById(mintQitemId("qitem-src2"))!.state).toBe("pending");
   });
 
   it("cross-host HANDOFF with a valid explicit targetRepo: validated, forwarded, source closed", async () => {
     h = makeHarness();
-    await h.repo.create({ qitemId: "qitem-src3", sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
+    await h.repo.create({ qitemId: mintQitemId("qitem-src3"), sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
     const res = await h.post("/api/queue/qitem-src3/handoff", {
       fromSession: "worker@rig-a", toSession: "dev@rig-b",
       hostId: "vps-b", targetRepo: "repo-ok", nudge: false,
     });
     expect(res.status).toBe(201);
     expect(h.forwards()).toBe(1);
-    expect(h.repo.getById("qitem-src3")!.state).toBe("handed-off");
+    expect(h.repo.getById(mintQitemId("qitem-src3"))!.state).toBe("handed-off");
   });
 
   it("INHERITED source.targetRepo (no explicit override) is NOT re-validated on cross-host handoff (already accepted on the source row)", async () => {
     h = makeHarness();
     // Seed the source row with a targetRepo the fake authority would REJECT
     // today (repo layer accepts it — older rows / evolved workspaces exist).
-    await h.repo.create({ qitemId: "qitem-src4", sourceSession: "someone@rig-z", destinationSession: "worker@rig-a", body: "src", targetRepo: "repo-legacy", nudge: false });
+    await h.repo.create({ qitemId: mintQitemId("qitem-src4"), sourceSession: "someone@rig-z", destinationSession: "worker@rig-a", body: "src", targetRepo: "repo-legacy", nudge: false });
     const res = await h.post("/api/queue/qitem-src4/handoff", {
       fromSession: "worker@rig-a", toSession: "dev@rig-b",
       hostId: "vps-b", nudge: false,
@@ -159,7 +160,7 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
     // inherited value rides the forwarded body.
     expect(res.status).toBe(201);
     expect(h.forwards()).toBe(1);
-    expect(h.repo.getById("qitem-src4")!.state).toBe("handed-off");
+    expect(h.repo.getById(mintQitemId("qitem-src4"))!.state).toBe("handed-off");
   });
 
   it("LOCAL create/handoff validation ordering unchanged (invalid explicit targetRepo still 400s locally)", async () => {
@@ -169,7 +170,7 @@ describe("MH-3 guard fixback — PL-007 target_repo validates BEFORE any cross-h
       body: "x", targetRepo: "repo-BOGUS", nudge: false,
     });
     expect(create.status).toBe(400);
-    await h.repo.create({ qitemId: "qitem-src5", sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
+    await h.repo.create({ qitemId: mintQitemId("qitem-src5"), sourceSession: "orch@rig-a", destinationSession: "worker@rig-a", body: "src", nudge: false });
     const handoff = await h.post("/api/queue/qitem-src5/handoff", {
       fromSession: "worker@rig-a", toSession: "peer@rig-a", targetRepo: "repo-BOGUS", nudge: false,
     });

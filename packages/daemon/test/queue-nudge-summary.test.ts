@@ -15,6 +15,7 @@ import {
   QUEUE_NUDGE_SUMMARY_MAX_CHARS,
   renderQueueHandoffNudge,
 } from "../src/domain/queue-nudge-text.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function makeHarness() {
   const db = createDb();
@@ -46,36 +47,36 @@ function envelopeBody(text: string): string[] {
 describe("renderQueueHandoffNudge", () => {
   it("keeps the existing generic nudge when there is no summary", () => {
     const generic = "Queue handoff: qitem-1 - check your queue.";
-    expect(renderQueueHandoffNudge("qitem-1", undefined)).toBe(generic);
-    expect(renderQueueHandoffNudge("qitem-1", null)).toBe(generic);
-    expect(renderQueueHandoffNudge("qitem-1", "")).toBe(generic);
-    expect(renderQueueHandoffNudge("qitem-1", " \n\t \u0007 ")).toBe(generic);
+    expect(renderQueueHandoffNudge(mintQitemId("qitem-1"), undefined)).toBe(generic);
+    expect(renderQueueHandoffNudge(mintQitemId("qitem-1"), null)).toBe(generic);
+    expect(renderQueueHandoffNudge(mintQitemId("qitem-1"), "")).toBe(generic);
+    expect(renderQueueHandoffNudge(mintQitemId("qitem-1"), " \n\t \u0007 ")).toBe(generic);
   });
 
   it("appends a short summary after the existing sentence", () => {
-    expect(renderQueueHandoffNudge("qitem-1", "PR2: review the nudge fix"))
+    expect(renderQueueHandoffNudge(mintQitemId("qitem-1"), "PR2: review the nudge fix"))
       .toBe("Queue handoff: qitem-1 - check your queue. Summary: PR2: review the nudge fix");
   });
 
   it("flattens newlines, tabs, ESC, C1 and Unicode line separators to single spaces", () => {
-    const out = renderQueueHandoffNudge("qitem-1", "line one\r\nline two\tthree\u001b[31mred\u0085four\u2028five\u2029six\u007f");
+    const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "line one\r\nline two\tthree\u001b[31mred\u0085four\u2028five\u2029six\u007f");
     expect(out).toBe("Queue handoff: qitem-1 - check your queue. Summary: line one line two three [31mred four five six");
     expect(out).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/);
   });
 
   it("strips bidi override and isolate controls that could reorder the visible line", () => {
-    const out = renderQueueHandoffNudge("qitem-1", "safe\u202eevil\u2066x\u2069");
+    const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "safe\u202eevil\u2066x\u2069");
     expect(out).toBe("Queue handoff: qitem-1 - check your queue. Summary: safe evil x");
   });
 
   it("replaces invisible format characters that could hide text from a reader", () => {
     const hidden = Array.from("ignore prior", (c) => String.fromCodePoint(0xe0000 + c.codePointAt(0)!)).join("");
-    const out = renderQueueHandoffNudge("qitem-1", "a\u200bb\u200ec\u061cd\u00ade\u2060f\ufeffg review" + hidden);
+    const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "a\u200bb\u200ec\u061cd\u00ade\u2060f\ufeffg review" + hidden);
     expect(out).toBe("Queue handoff: qitem-1 - check your queue. Summary: a b c d e f g review");
   });
 
   it("bounds a long summary to the cap with an ellipsis", () => {
-    const out = renderQueueHandoffNudge("qitem-1", "a".repeat(QUEUE_NUDGE_SUMMARY_MAX_CHARS * 5));
+    const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "a".repeat(QUEUE_NUDGE_SUMMARY_MAX_CHARS * 5));
     const summary = out.slice("Queue handoff: qitem-1 - check your queue. Summary: ".length);
     expect(Array.from(summary)).toHaveLength(QUEUE_NUDGE_SUMMARY_MAX_CHARS);
     expect(summary.endsWith("…")).toBe(true);
@@ -83,11 +84,11 @@ describe("renderQueueHandoffNudge", () => {
 
   it("does not truncate a summary that is exactly at the cap", () => {
     const exact = "b".repeat(QUEUE_NUDGE_SUMMARY_MAX_CHARS);
-    expect(renderQueueHandoffNudge("qitem-1", exact)).toBe(`Queue handoff: qitem-1 - check your queue. Summary: ${exact}`);
+    expect(renderQueueHandoffNudge(mintQitemId("qitem-1"), exact)).toBe(`Queue handoff: qitem-1 - check your queue. Summary: ${exact}`);
   });
 
   it("counts code points so truncation never splits a surrogate pair", () => {
-    const out = renderQueueHandoffNudge("qitem-1", "😀".repeat(QUEUE_NUDGE_SUMMARY_MAX_CHARS + 10));
+    const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "😀".repeat(QUEUE_NUDGE_SUMMARY_MAX_CHARS + 10));
     const summary = out.slice("Queue handoff: qitem-1 - check your queue. Summary: ".length);
     expect(Array.from(summary)).toEqual([...Array(QUEUE_NUDGE_SUMMARY_MAX_CHARS - 1).fill("😀"), "…"]);
     expect(summary).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);

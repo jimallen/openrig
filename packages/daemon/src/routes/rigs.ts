@@ -49,6 +49,7 @@ import type { RigLifecycleService } from "../domain/rig-lifecycle-service.js";
 import { rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { RigEdgeService } from "../domain/rig-edge-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
+import type { QitemId } from "../domain/qitem-id.js";
 
 export const rigsRoutes = new Hono();
 
@@ -72,7 +73,7 @@ export function loadCurrentQitemsForSessions(
        FROM queue_items
        WHERE state = 'in-progress' AND destination_session IN (${placeholders})
        ORDER BY ts_updated DESC`
-  ).all(...sessionNames) as Array<{ qitem_id: string; destination_session: string; body: string; tier: string | null }>;
+  ).all(...sessionNames) as Array<{ qitem_id: QitemId; destination_session: string; body: string; tier: string | null }>;
   for (const row of rows) {
     const list = out.get(row.destination_session) ?? [];
     if (list.length < MAX_QITEMS_PER_NODE) {

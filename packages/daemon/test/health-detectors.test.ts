@@ -21,6 +21,7 @@ import {
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 interface ReplayCorpus {
   cases: {
@@ -101,7 +102,7 @@ function queueEvidence(input: {
 }): HealthEvidenceReference {
   return adaptQueueTransitionEvidence({
     transitionId: input.transitionId,
-    qitemId: input.qitemId ?? "qitem-lineage",
+    qitemId: mintQitemId(input.qitemId ?? "qitem-lineage"),
     ts: input.observedAt,
     state: input.state ?? "in-progress",
     actorSession: "orchestrator@rig",
@@ -140,7 +141,7 @@ function staleConductorObservations(): HealthDetectorObservation[] {
     {
       ...base,
       kind: "coordination-lineage",
-      lineageId: subject.lineage,
+      lineageId: mintQitemId(subject.lineage),
       coordinationTransitions: subject.transitionIds.length,
       productStateChanges: null, // The recorded full-day fixture has no product-outcome census.
       boundedAuthority: false,
@@ -151,7 +152,7 @@ function staleConductorObservations(): HealthDetectorObservation[] {
     {
       ...base,
       kind: "wake-lineage",
-      lineageId: subject.lineage,
+      lineageId: mintQitemId(subject.lineage),
       wakeCount: subject.autoUnparks.length,
       rescueWakeCount: 0,
       existingNextAction: true,
@@ -213,7 +214,7 @@ describe("deterministic health detectors", () => {
     const records = evaluateHealthDetectors([{
       ...simpleSource(subject.scope, receipt, subject.window.startedAt, endedAt),
       kind: "coordination-lineage",
-      lineageId: subject.authority.receiptId,
+      lineageId: mintQitemId(subject.authority.receiptId),
       coordinationTransitions: subject.protectedSeats.length,
       productStateChanges: subject.authority.effectCount,
       boundedAuthority: subject.authority.stopOnMismatch,
@@ -231,7 +232,7 @@ describe("deterministic health detectors", () => {
     const observation = {
       ...base,
       kind: "coordination-lineage" as const,
-      lineageId: "candidate-a",
+      lineageId: mintQitemId("candidate-a"),
       coordinationTransitions: 12,
       productStateChanges: 0,
       boundedAuthority: false,
@@ -258,7 +259,7 @@ describe("deterministic health detectors", () => {
     const base = {
       ...simpleSource(scope, evidence),
       kind: "wake-lineage" as const,
-      lineageId: "row-a",
+      lineageId: mintQitemId("row-a"),
       wakeCount: 4,
       rescueWakeCount: 0,
       existingNextAction: true,
@@ -474,20 +475,20 @@ describe("deterministic health detectors", () => {
       {
         kind: "coordination-lineage", scope: mission,
         episodeStartedAt: queue.events[0]!.observedAt!, lastObservedAt: queue.events.at(-1)!.observedAt!,
-        source: queueSource, lineageId: "ordinary-review", coordinationTransitions: queue.events.length,
+        source: queueSource, lineageId: mintQitemId("ordinary-review"), coordinationTransitions: queue.events.length,
         productStateChanges: 1, boundedAuthority: false, reviewReturns: 1, candidateChanges: 1, newRiskClasses: 0,
       },
       {
         kind: "coordination-lineage", scope: mission,
         episodeStartedAt: productive.events[0]!.observedAt!, lastObservedAt: productive.events.at(-1)!.observedAt!,
-        source: productiveSource, lineageId: "productive-volume", coordinationTransitions: productive.events.length,
+        source: productiveSource, lineageId: mintQitemId("productive-volume"), coordinationTransitions: productive.events.length,
         productStateChanges: new Set(productive.events.map((event) => event.candidate)).size,
         boundedAuthority: false, reviewReturns: 0, candidateChanges: 2, newRiskClasses: 0,
       },
       {
         kind: "wake-lineage", scope: mission,
         episodeStartedAt: recovery.events[0]!.observedAt!, lastObservedAt: recovery.events.at(-1)!.observedAt!,
-        source: wakeSource, lineageId: "ordinary-wake", wakeCount: 1, rescueWakeCount: 1, existingNextAction: true,
+        source: wakeSource, lineageId: mintQitemId("ordinary-wake"), wakeCount: 1, rescueWakeCount: 1, existingNextAction: true,
       },
       {
         kind: "context-pressure", scope: seat,

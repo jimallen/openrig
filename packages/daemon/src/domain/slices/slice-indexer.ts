@@ -19,11 +19,12 @@ import * as path from "node:path";
 import type Database from "better-sqlite3";
 import { parseScopeTags } from "./qitem-membership.js";
 import { resolveNodeFile, withSpecFirst } from "../scope/node-file.js";
+import type { QitemId } from "../qitem-id.js";
 
 export type SliceStatus = "active" | "done" | "blocked" | "draft";
 
 export interface SliceQitemRef {
-  qitemId: string;
+  qitemId: QitemId;
   state: string;
   sourceSession: string;
   destinationSession: string;
@@ -771,7 +772,7 @@ export class SliceIndexer {
       const placeholders = idsArr.map(() => "?").join(",");
       const tsRows = this.db.prepare(
         `SELECT qitem_id, ts_created FROM queue_items WHERE qitem_id IN (${placeholders})`,
-      ).all(...idsArr) as Array<{ qitem_id: string; ts_created: string | null }>;
+      ).all(...idsArr) as Array<{ qitem_id: QitemId; ts_created: string | null }>;
       const tsByQitemId = new Map<string, string>();
       for (const r of tsRows) if (r.ts_created) tsByQitemId.set(r.qitem_id, r.ts_created);
       idsArr.sort((a, b) => {
@@ -870,7 +871,7 @@ export class SliceIndexer {
       const stmt = this.db.prepare(
         `SELECT qitem_id, tags FROM queue_items WHERE tags LIKE '%slice:%' ORDER BY ts_created DESC, qitem_id DESC`,
       );
-      for (const r of stmt.iterate() as Iterable<{ qitem_id: string; tags: string | null }>) {
+      for (const r of stmt.iterate() as Iterable<{ qitem_id: QitemId; tags: string | null }>) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
         for (const tagged of parseScopeTags(r.tags).slices) {
           const bucket = typedBySlice.get(tagged);
@@ -942,7 +943,7 @@ export class SliceIndexer {
       const scan = tagsColumnPresent
         ? this.db.prepare(`SELECT qitem_id, body, tags FROM queue_items`)
         : this.db.prepare(`SELECT qitem_id, body FROM queue_items`);
-      for (const r of scan.iterate() as Iterable<{ qitem_id: string; body: string; tags?: string | null }>) {
+      for (const r of scan.iterate() as Iterable<{ qitem_id: QitemId; body: string; tags?: string | null }>) {
         if (this.projectId && !belongsToProject(r.tags, this.projectId)) continue;
         const hayBody = asciiFold(sqliteVisiblePrefix(r.body));
         const hayTags = r.tags != null ? asciiFold(sqliteVisiblePrefix(r.tags)) : null;

@@ -21,6 +21,7 @@ import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", summary: "Stale on replay?", body: "A decision whose first post fails.", nudge: false };
@@ -46,7 +47,7 @@ describe("a retained Slack post replayed after its row closed", () => {
     stops.push(() => w.stop());
     return w;
   };
-  const notes = (qitemId: string) => repo.listTransitions(qitemId).map((t) => t.transitionNote ?? "");
+  const notes = (qitemId: string) => repo.listTransitions(mintQitemId(qitemId)).map((t) => t.transitionNote ?? "");
 
   /** Run 1: the first post fails in transport, so the decision stays in the dispatch buffer. */
   async function failFirstPost(): Promise<string> {
@@ -65,7 +66,7 @@ describe("a retained Slack post replayed after its row closed", () => {
 
   it("posts nothing for a row that closed before the replay, says why on the row, and drains the buffer", async () => {
     const qitemId = await failFirstPost();
-    repo.update({ qitemId, actorSession: "human-founder@external", state: "done", closureReason: "no-follow-on", transitionNote: "answered elsewhere" });
+    repo.update({ qitemId: mintQitemId(qitemId), actorSession: "human-founder@external", state: "done", closureReason: "no-follow-on", transitionNote: "answered elsewhere" });
 
     let posts = 0;
     const wire2 = wire(async (url) => {

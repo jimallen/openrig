@@ -22,6 +22,7 @@ import type Database from "better-sqlite3";
 import { effectiveGateRoles } from "../gate-predicate.js";
 import type { SeatActivityService } from "../seat-activity-service.js";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
+import type { QitemId } from "../qitem-id.js";
 
 export interface IdleGateQitemDeps {
   db: Database.Database;
@@ -34,7 +35,7 @@ export interface IdleGateQitemDeps {
 }
 
 interface PendingGateRow {
-  qitem_id: string;
+  qitem_id: QitemId;
   tags: string | null;
   tier: string | null;
 }
@@ -251,7 +252,7 @@ function gatedConditionFingerprint(db: Database.Database, qitemIds: readonly str
 
 function buildIdleGateMessage(input: {
   seat: string;
-  qitemId: string;
+  qitemId: QitemId;
   roles: string[];
   pendingCount: number;
 }): string {

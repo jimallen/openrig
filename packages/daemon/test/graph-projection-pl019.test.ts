@@ -6,6 +6,7 @@ import { describe, it, expect } from "vitest";
 import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { InventoryOverlay, RigGraphInput } from "../src/domain/graph-projection.js";
 import type { Pod, RigWithRelations, Session, AgentActivity } from "../src/domain/types.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string }[],
@@ -126,8 +127,8 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
         restoreOutcome: "n-a",
         agentActivity: RUNNING_ACTIVITY,
         currentQitems: [
-          { qitemId: "qitem-20260504001234-aaaa1111", bodyExcerpt: "Audit row 1", tier: "mode2" },
-          { qitemId: "qitem-20260504001235-bbbb2222", bodyExcerpt: "Phase A R1", tier: null },
+          { qitemId: mintQitemId("qitem-20260504001234-aaaa1111"), bodyExcerpt: "Audit row 1", tier: "mode2" },
+          { qitemId: mintQitemId("qitem-20260504001235-bbbb2222"), bodyExcerpt: "Phase A R1", tier: null },
         ],
       },
     ];

@@ -48,6 +48,7 @@ import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import { existsSync } from "node:fs";
 import { loadHumanRegistry, type LoadResult } from "../domain/gateway/human-registry.js";
+import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 
 const PAIR_TTL_MS = 10 * 60 * 1000;
 const PAIR_PRUNE_GRACE_MS = 60 * 60 * 1000;
@@ -57,7 +58,7 @@ const PAIR_SOURCE_SESSION = "host-pair@kernel";
 
 interface IssuedPair {
   code: string;
-  qitemId: string;
+  qitemId: string; // "" until the approval item exists
   requester: string;
   createdAt: number;
 }
@@ -185,7 +186,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
     // Retain the request while its approval item is being created; remove it on failure.
     issued.set(pairId, { code, qitemId: "", requester, createdAt: Date.now() });
 
-    let qitemId: string;
+    let qitemId: QitemId;
     try {
       const item = await getRepo(c).create({
         sourceSession: PAIR_SOURCE_SESSION,
@@ -223,7 +224,7 @@ export function hostsRoutes(opts?: { bearerToken?: string | null; humanRegistry?
       issued.delete(pairId);
       return c.json({ status: "expired" });
     }
-    const item = rec.qitemId ? getRepo(c).getById(rec.qitemId) : null;
+    const item = rec.qitemId ? getRepo(c).getById(mintQitemId(rec.qitemId)) : null;
     const state = item?.state ?? "pending";
     if (state === "done") {
       // Single-shot handover: the first approved read consumes the pairing.

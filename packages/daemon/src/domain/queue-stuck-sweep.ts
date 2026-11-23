@@ -32,6 +32,7 @@ import { loadHostRegistry } from "./hosts/hosts-registry-reader.js";
 import type { CredentialFileReader } from "./credential-file.js";
 import { isUnreadableRowError } from "./unreadable-row.js";
 import { namedRows } from "./named-rows.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export const STUCK_SWEEP_INTERVAL_KEY = "queue.stuck_sweep_interval_seconds";
 export const DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS = 300;
@@ -59,7 +60,7 @@ export type StuckFindingKind =
   | "dangling-closure";
 
 /** Idempotency key: one open finding row per (stuck row, finding kind). */
-export function findingDedupTag(kind: StuckFindingKind, qitemId: string): string {
+export function findingDedupTag(kind: StuckFindingKind, qitemId: QitemId): string {
   return `stuck-sweep:${kind}:${qitemId}`;
 }
 
@@ -153,8 +154,8 @@ export interface StuckSweepDeps {
 
 export interface StuckSweepFindingAction {
   kind: StuckFindingKind;
-  qitemId: string;
-  findingQitemId: string;
+  qitemId: QitemId;
+  findingQitemId: QitemId;
   action: "created" | "refreshed" | "closed" | "unreadable";
 }
 
@@ -184,7 +185,7 @@ interface TransitionNoteRow {
  *  union is the complete audit history. */
 export const CUSTODY_VERIFIED_PREFIX = "custody-verified:";
 
-function custodyVerifiedTargets(db: Database.Database, qitemId: string): Set<string> {
+function custodyVerifiedTargets(db: Database.Database, qitemId: QitemId): Set<string> {
   const notes = db
     .prepare(
       `SELECT transition_note FROM queue_transitions WHERE qitem_id = ? AND transition_note LIKE ?
@@ -229,7 +230,7 @@ function defaultIsRegisteredHost(log: (line: string) => void, credentialFiles: C
   };
 }
 
-function hasSeatTargetSuccessor(db: Database.Database, sourceQitemId: string, target: string): boolean {
+function hasSeatTargetSuccessor(db: Database.Database, sourceQitemId: QitemId, target: string): boolean {
   try {
     const successor = db
       .prepare(
@@ -253,7 +254,7 @@ function hasSeatTargetSuccessor(db: Database.Database, sourceQitemId: string, ta
 /** OF-168: the rows that could be this closed row's successor on a seat target but whose `chain_of_record` is not JSON, so
  *  `hasSeatTargetSuccessor` cannot tell. Found by the quoted source id (instr: exact, no wildcards). The finding still opens
  *  (unknown is not "verified"); these rows are named in it and in the log so it does not read as "there is no successor". */
-function unreadableSeatTargetSuccessors(db: Database.Database, sourceQitemId: string, target: string): string[] {
+function unreadableSeatTargetSuccessors(db: Database.Database, sourceQitemId: QitemId, target: string): string[] {
   try {
     return (db.prepare(
       `SELECT s.qitem_id FROM queue_items s
@@ -261,13 +262,13 @@ function unreadableSeatTargetSuccessors(db: Database.Database, sourceQitemId: st
           AND s.chain_of_record IS NOT NULL AND NOT json_valid(s.chain_of_record)
           AND instr(s.chain_of_record, '"' || ? || '"') > 0
         ORDER BY s.qitem_id`,
-    ).all(target, target, sourceQitemId, sourceQitemId) as Array<{ qitem_id: string }>).map((row) => row.qitem_id);
+    ).all(target, target, sourceQitemId, sourceQitemId) as Array<{ qitem_id: QitemId }>).map((row) => row.qitem_id);
   } catch {
     return [];
   }
 }
 
-function hasLiveLadder(db: Database.Database, qitemId: string): boolean {
+function hasLiveLadder(db: Database.Database, qitemId: QitemId): boolean {
   const notes = db
     .prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC")
     .all(qitemId) as TransitionNoteRow[];
@@ -286,7 +287,7 @@ function minutesSince(iso: string | null | undefined, now: Date): number {
   return Math.max(0, Math.round((now.getTime() - then) / 60_000));
 }
 
-function lastTransitionLine(db: Database.Database, qitemId: string): string {
+function lastTransitionLine(db: Database.Database, qitemId: QitemId): string {
   const row = db
     .prepare(
       `SELECT ts, transition_note FROM queue_transitions
@@ -398,7 +399,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // An unreadable row is also remembered: a row the sweep could not read is not a row that stopped being stuck, so its open
     // finding is left open below instead of being closed as "no longer detected".
     const unreadableIds = new Set<string>();
-    const skipUnreadable = (row: { qitemId: string; unreadable?: string[] }): boolean => {
+    const skipUnreadable = (row: { qitemId: QitemId; unreadable?: string[] }): boolean => {
       if (!row.unreadable) return false;
       unreadableIds.add(row.qitemId);
       log(`[stuck-sweep] ${row.qitemId} skipped: its saved ${row.unreadable.join(", ")} is not readable JSON (repair or remove the row)`);
@@ -408,7 +409,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     const isLocalHumanInbox = (destination: string): boolean => deps.queueRepo.classifyDestinationOf(destination).class === "local-human-inbox";
     // The same for every loop below that reads a row by id (claimed, unclaimed, wait-notice, custody) and for the lookups that
     // read a related row: a damaged row is named and skipped (null), never a failed tick for every other row.
-    const readRow = (qitemId: string, existsIfUnreadable = false) => {
+    const readRow = (qitemId: QitemId, existsIfUnreadable = false) => {
       try {
         return deps.queueRepo.getById(qitemId);
       } catch (err) {
@@ -440,7 +441,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     // pickup module remains the ONE derivation rule; this loop only enumerates and routes.
     const claimedRows = deps.db
       .prepare("SELECT qitem_id FROM queue_items WHERE state = 'in-progress' AND claimed_at IS NOT NULL")
-      .all() as Array<{ qitem_id: string }>;
+      .all() as Array<{ qitem_id: QitemId }>;
     for (const { qitem_id } of claimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
@@ -465,7 +466,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
     for (const job of waitJobs) {
       const notice = queueWaitNotice(job.spec_yaml);
       if (!notice || now.getTime() - Date.parse(notice.at) <= resolvePickupThresholdMinutes(settings) * 60_000) continue;
-      const binding = deps.db.prepare("SELECT qitem_id FROM queue_transition_wakes WHERE wake_ref = ? AND phase = 'armed' ORDER BY transition_id DESC LIMIT 1").get(job.job_id) as { qitem_id: string } | undefined;
+      const binding = deps.db.prepare("SELECT qitem_id FROM queue_transition_wakes WHERE wake_ref = ? AND phase = 'armed' ORDER BY transition_id DESC LIMIT 1").get(job.job_id) as { qitem_id: QitemId } | undefined;
       const row = binding ? readRow(binding.qitem_id) : null;
       if (!row || row.state !== "blocked" || deps.queueRepo.getParkWakeStatus(row.qitemId)?.ref !== job.job_id) continue;
       const response = lastMeaningfulTransition(deps.db, row.qitemId);
@@ -511,7 +512,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
             AND ts_created <= ?
             AND (last_nudge_result IS NULL OR last_nudge_result NOT LIKE 'failed:%')`,
       )
-      .all(cutoff) as Array<{ qitem_id: string }>;
+      .all(cutoff) as Array<{ qitem_id: QitemId }>;
     for (const { qitem_id } of unclaimedRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
@@ -589,7 +590,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
             AND (q.handed_off_to IS NULL OR q.closure_target IS NOT q.handed_off_to)))
             AND (q.closure_target LIKE 'qitem-%' OR q.closure_reason = 'handed_off_to')`,
       )
-      .all(custodyCutoff, JSON.stringify(openDanglingIds)) as Array<{ qitem_id: string }>;
+      .all(custodyCutoff, JSON.stringify(openDanglingIds)) as Array<{ qitem_id: QitemId }>;
     for (const { qitem_id } of custodyRows) {
       const row = readRow(qitem_id);
       if (!row || isFindingRow(row)) continue;
@@ -619,7 +620,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
             );
           }
           // A successor row that exists but cannot be read is still a local successor (named in the log, not a failed tick).
-          return readRow(target, true) === null;
+          return readRow(mintQitemId(target), true) === null;
         }
         if (hasSeatTargetSuccessor(deps.db, row.qitemId, target)) return false;
         for (const id of unreadableSeatTargetSuccessors(deps.db, row.qitemId, target)) unreadableSuccessors.add(id);
@@ -668,7 +669,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
             LIMIT 1`,
         )
         .get(`%"${dedupTag}"%`) as
-        | { qitem_id: string; source_session: string; state: string; ts_updated: string }
+        | { qitem_id: QitemId; source_session: string; state: string; ts_updated: string }
         | undefined;
       const existingIsOpen = existing && ["pending", "in-progress", "blocked"].includes(existing.state);
       if (existing && existingIsOpen) {
@@ -698,7 +699,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
           WHERE state IN ('pending', 'in-progress', 'blocked')
             AND tags LIKE ?`,
       )
-      .all(`%"${STUCK_SWEEP_FINDING_TAG}"%`) as Array<{ qitem_id: string; source_session: string; tags: string }>;
+      .all(`%"${STUCK_SWEEP_FINDING_TAG}"%`) as Array<{ qitem_id: QitemId; source_session: string; tags: string }>;
     for (const f of openFindings) {
       let tags: string[] = [];
       try {
@@ -725,7 +726,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (kind && stuckId) {
         findings.push({
           kind: kind as StuckFindingKind,
-          qitemId: stuckId,
+          qitemId: mintQitemId(stuckId),
           findingQitemId: f.qitem_id,
           action: "closed",
         });

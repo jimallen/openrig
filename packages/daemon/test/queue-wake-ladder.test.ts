@@ -37,6 +37,7 @@ import {
   runStuckSweep,
   createStuckSweepStatus,
 } from "../src/domain/queue-stuck-sweep.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const ladderMod = () => import("../src/domain/queue-wake-ladder.js");
 
@@ -918,7 +919,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       getProviderReadModel: async () => model,
     });
     const blockerId = repo.getById(baton.qitemId)?.blockedOn;
-    const timerId = blockerId ? repo.getParkWakeStatus(blockerId)?.ref : undefined;
+    const timerId = blockerId ? repo.getParkWakeStatus(mintQitemId(blockerId))?.ref : undefined;
     expect(timerId).toBeTruthy();
 
     repo.recordWatchdogWakeAttempt(timerId!, "failed:synthetic timer target");

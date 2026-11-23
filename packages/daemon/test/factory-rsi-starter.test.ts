@@ -38,6 +38,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const BUILTIN_WORKFLOW_DIR = resolve(import.meta.dirname, "../src/builtins/workflow-specs");
 const RSI_SPEC = join(BUILTIN_WORKFLOW_DIR, "factory-rsi.yaml");
@@ -156,12 +157,12 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
     expect(walk.stepId).toBe("release_prep");
     expect(walk.ownerSession).toBe("release-manager@factory-rsi");
     expect(runtime.instanceStore.getById(walk.instanceId)?.status).toBe("active");
-    expect(queueRepo.getById(walk.packetId)?.state).not.toBe("blocked");
+    expect(queueRepo.getById(mintQitemId(walk.packetId))?.state).not.toBe("blocked");
 
     // The release-manager finishes prep and hands off to the sign-off gate.
     const toSignoff = await runtime.project({
       instanceId: walk.instanceId,
-      currentPacketId: walk.packetId,
+      currentPacketId: mintQitemId(walk.packetId),
       exit: "handoff",
       actorSession: "release-manager@factory-rsi",
       resultNote: "release artifacts prepared",

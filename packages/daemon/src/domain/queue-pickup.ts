@@ -18,6 +18,7 @@
 // the first honest row-scoped writer. daemon-lifecycle-store.recordHeartbeat remains live and distinct.
 
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import type { QitemId } from "./qitem-id.js";
 
 export const PICKUP_STALL_THRESHOLD_KEY = "queue.pickup_stall_threshold_minutes";
 export const DEFAULT_PICKUP_STALL_THRESHOLD_MINUTES = 3;
@@ -96,12 +97,12 @@ export interface StalledPickupFinding {
   kind: "stalled-after-claim";
   /** The claimant (the row's destination — the seat that claimed and went quiet). */
   target: string;
-  qitemId: string;
+  qitemId: QitemId;
   evidence: string;
 }
 
 export function stalledPickupFinding(item: {
-  qitemId: string;
+  qitemId: QitemId;
   destinationSession?: string | null;
   pickup?: PickupReceipt;
 }): StalledPickupFinding | null {

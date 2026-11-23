@@ -23,6 +23,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
@@ -82,12 +83,12 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
       episodeRows.push(row.qitemId);
     }
     episodeRows.sort();
-    const row = repo.getById(episodeRows[0]!)!;
+    const row = repo.getById(mintQitemId(episodeRows[0]!))!;
     const history: WatchdogHistoryEntry[] = [];
     const policy = makeParkedOwnerConsumerPolicy({
       diagnoseRig: () => ({ seats: [{ sessionName: seat, parked: true,
         activity: { value: "idle-at-prompt", needsInput: { count: 1, reason: "permission prompt" } },
-        obligations: { items: episodeRows.map(qitemId => ({ qitemId, state: "in-progress", summary: "assigned work" })), held: [] },
+        obligations: { items: episodeRows.map(qitemId => ({ qitemId: mintQitemId(qitemId), state: "in-progress", summary: "assigned work" })), held: [] },
       }] }),
       history: { listForJob: () => history, countForJob: () => history.length },
       rows: {
@@ -158,7 +159,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     expect(posts).toEqual([]);
   });
 
-  function notes(id: string) { return repo.listTransitions(id).map(t => t.transitionNote ?? ""); }
+  function notes(id: string) { return repo.listTransitions(mintQitemId(id)).map(t => t.transitionNote ?? ""); }
   function alerts() { return repo.list({ state: ["pending", "in-progress", "blocked"], limit: 1000 }).filter(r => r.tags?.includes("wake-prompt-refusal")); }
   function tick(port: ReturnType<typeof engine>, opts: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) {
     return runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null, readPromptState: () => state,
@@ -177,7 +178,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     for (let i = 0; i < 3; i++) await tick(port); // all state is re-read from the DB
     expect(posts).toHaveLength(1);
     expect(notes(alert.qitemId).filter(n => n.startsWith("ladder-exhausted:"))).toHaveLength(1);
-    for (const id of episodeRows) expect(repo.getById(id)?.state).toBe("in-progress");
+    for (const id of episodeRows) expect(repo.getById(mintQitemId(id))?.state).toBe("in-progress");
   });
 
   it("a fallback finding at the same blocked seat cannot mask the human route", async () => {
@@ -472,7 +473,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await tick(port); await tick(port);
     expect(alerts()).toHaveLength(0); expect(posts).toEqual([]);
     expect(repo.list({ limit: 1000 }).filter(row => row.tags?.includes("wake-prompt-refusal"))).toHaveLength(1);
-    expect(queueRecoveryOwnsWake(db, repo.getById(episodeRows[0]!))).toBe(true);
+    expect(queueRecoveryOwnsWake(db, repo.getById(mintQitemId(episodeRows[0]!)))).toBe(true);
   });
 
   it("a new refusal after positive clearing gets a new episode, without reopening the old alert", async () => {

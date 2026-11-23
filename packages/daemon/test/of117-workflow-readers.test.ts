@@ -27,6 +27,7 @@ import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { Hono } from "hono";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const NOT_JSON = "{not json";
 const SPEC = `workflow:
@@ -147,7 +148,7 @@ describe("workflow instances", () => {
     const unrelated = await queueRepo.create({ sourceSession: "a@rig", destinationSession: "b@rig", body: "unrelated", nudge: false });
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(NOT_JSON, unrelated.qitemId);
     // Bracket access reaches the private method under its real signature: no cast.
-    expect(runtime["closeFailureExceptions"]("inst-x", "packet-x", "step-x", { actorSession: "ops@rig" }, () => {})).toBe(0);
+    expect(runtime["closeFailureExceptions"]("inst-x", mintQitemId("packet-x"), "step-x", { actorSession: "ops@rig" }, () => {})).toBe(0);
   });
 });
 

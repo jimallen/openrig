@@ -4,9 +4,10 @@ import { lastMeaningfulTransition, type WaitingView } from "./queue-waiting.js";
 import type { PolicyEvaluation } from "./policies/types.js";
 import { readSliceReadiness } from "./proof/judgments.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
+import type { QitemId } from "./qitem-id.js";
 
 interface WaitState {
-  qitemId: string;
+  qitemId: QitemId;
   blocker: string | null;
   blockerTransition: number | null;
   evidence: Record<string, unknown> | null;
@@ -48,7 +49,7 @@ function blockerTransition(db: Database.Database, blocker: string | null): numbe
 
 export function armQueueWait(db: Database.Database, jobs: WatchdogJobsRepository, input: {
   previousJobId?: string;
-  qitemId: string;
+  qitemId: QitemId;
   blocker: string | null;
   evidence?: Record<string, unknown>;
   initialSeconds: number;

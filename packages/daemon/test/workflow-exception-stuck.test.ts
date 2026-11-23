@@ -22,6 +22,7 @@ import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-e
 import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const SPEC = `workflow:
   id: wf5-stuck-pipeline
@@ -211,8 +212,8 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
     const first = String(exceptionRows(db)[0]!.qitem_id);
     await f.runtime.project({ instanceId: f.inst.instance.instanceId, currentPacketId: f.packetId,
       actorSession: "producer@rig", exit: "waiting", blockedOn: "authored-external-condition" });
-    expect(f.queueRepo.getById(first)?.state).toBe("done");
-    expect(f.queueRepo.getById(first)?.closureReason).toBe("no-follow-on");
+    expect(f.queueRepo.getById(mintQitemId(first))?.state).toBe("done");
+    expect(f.queueRepo.getById(mintQitemId(first))?.closureReason).toBe("no-follow-on");
     expect(db.prepare("SELECT count(*) n FROM queue_transitions WHERE qitem_id = ?").get(first)).toMatchObject({ n: 2 });
     expect(f.runtime.reconcileStuckExceptions()).toBe(0);
     await f.queueRepo.update({ qitemId: f.packetId, actorSession: "producer@rig", state: "pending", transitionNote: "condition cleared" });
@@ -261,7 +262,7 @@ describe("WF-5 FR-2 class (b): detection-time stuck exception items", () => {
       body: "unknown provenance", tags: ["workflow-exception", "exception:stuck_overdue", "workflow:wf5-stuck-pipeline",
         "instance:unknown-instance", `occurrence:${f.packetId}`] });
     expect(f.runtime.reconcileStuckExceptions()).toBe(0);
-    expect(f.queueRepo.getById(overdue)?.state).toBe("pending");
+    expect(f.queueRepo.getById(mintQitemId(overdue))?.state).toBe("pending");
     await f.queueRepo.update({ qitemId: f.packetId, actorSession: "producer@rig", state: "blocked",
       closureReason: "blocked_on", blockedOn: "authored-condition", transitionNote: "waiting" });
     expect(f.runtime.reconcileStuckExceptions()).toBe(1);

@@ -10,6 +10,7 @@
 import { createHash } from "node:crypto";
 import { pickLatestByOrdering } from "./agent-activity-store.js";
 import type { AgentActivity } from "./types.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 /** The sweep's cadence: fixed (CoS ruling 2026-11-22), so the unit adds two settings keys, not three. */
 export const IDLE_SEAT_SWEEP_INTERVAL_MS = 60_000;
@@ -36,7 +37,7 @@ export interface IdleSeat {
 /** What the CoS is told: enough to act without a lookup (seat, idle since, minutes). */
 export interface IdleSeatAlert {
   /** Derived from (seat, idleSince): the same spell always yields the same id. */
-  readonly alertId: string;
+  readonly alertId: QitemId;
   readonly seat: string;
   readonly logicalId: string;
   readonly idleSince: string;
@@ -130,7 +131,7 @@ export interface IdleSeatFacts {
 
 function alertFor(facts: IdleSeatFacts, idleSince: string, idleMinutes: number, orchestrator: string): IdleSeatAlert {
   const seat = facts.seat.sessionName;
-  const alertId = `qitem-idle-${createHash("sha256").update(JSON.stringify([seat, idleSince])).digest("hex").slice(0, 16)}`;
+  const alertId = mintQitemId(`qitem-idle-${createHash("sha256").update(JSON.stringify([seat, idleSince])).digest("hex").slice(0, 16)}`);
   return {
     alertId,
     seat,
@@ -179,7 +180,7 @@ export interface IdleSeatPorts {
   backgroundJobs(seat: IdleSeat): number | null | Promise<number | null>;
   orchestratorOf(sessionName: string): string | null;
   /** Whether this spell's alert was ever raised (open or settled). */
-  alertRaised(alertId: string): boolean;
+  alertRaised(alertId: QitemId): boolean;
   raise(alert: IdleSeatAlert): Promise<void>;
 }
 

@@ -9,6 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
 import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const INDEX = "idx_queue_items_recovery_tags";
 // The pre-099 statement, kept here as the reference the new one must agree with.
@@ -42,17 +43,17 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   it("findQueueRecovery's statement reads the index rather than scanning queue_items", () => {
     row("source", "pending");
-    const [sql] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(db, "source"));
+    const [sql] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(db, mintQitemId("source")));
     expect(sql).toBeDefined();
-    expect(plan(sql!, recoveryTag("source"))).toContain(INDEX);
-    expect(plan(sql!, recoveryTag("source"))).not.toMatch(/SCAN queue_items(?! USING)/);
+    expect(plan(sql!, recoveryTag(mintQitemId("source")))).toContain(INDEX);
+    expect(plan(sql!, recoveryTag(mintQitemId("source")))).not.toMatch(/SCAN queue_items(?! USING)/);
   });
 
   it("the projection path (getById of a pending row, and so list and whoami) reads the index", () => {
     row("source", "pending");
-    const seen = preparedDuring(isRecoveryLookup, () => repo.getById("source"));
+    const seen = preparedDuring(isRecoveryLookup, () => repo.getById(mintQitemId("source")));
     expect(seen.length).toBeGreaterThan(0);
-    for (const sql of seen) expect(plan(sql, recoveryTag("source"))).toContain(INDEX);
+    for (const sql of seen) expect(plan(sql, recoveryTag(mintQitemId("source")))).toContain(INDEX);
   });
 
   it("the stuck sweep's dedup lookup reads the index", async () => {
@@ -69,16 +70,16 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   it("finds a recovery tag the wake ladder appends to an existing row", () => {
     row("source", "pending"); row("aggregate", "pending", JSON.stringify(["wake-escalation", "wake-escalation:dest"]));
-    expect(findQueueRecovery(db, "source")).toBeNull();
+    expect(findQueueRecovery(db, mintQitemId("source"))).toBeNull();
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'aggregate'")
-      .run(JSON.stringify(["wake-escalation", "wake-escalation:dest", recoveryTag("source")]));
-    expect(findQueueRecovery(db, "source")).toEqual({ qitemId: "aggregate", state: "pending" });
+      .run(JSON.stringify(["wake-escalation", "wake-escalation:dest", recoveryTag(mintQitemId("source"))]));
+    expect(findQueueRecovery(db, mintQitemId("source"))).toEqual({ qitemId: "aggregate", state: "pending" });
   });
 
   it("finds a user-created row carrying the tag, whatever its id", async () => {
     row("source", "pending");
-    const created = await repo.create({ sourceSession: "person@r", destinationSession: "worker@r", body: "by hand", tags: ["note", recoveryTag("source")], nudge: false });
-    expect(findQueueRecovery(db, "source")).toEqual({ qitemId: created.qitemId, state: "pending" });
+    const created = await repo.create({ sourceSession: "person@r", destinationSession: "worker@r", body: "by hand", tags: ["note", recoveryTag(mintQitemId("source"))], nudge: false });
+    expect(findQueueRecovery(db, mintQitemId("source"))).toEqual({ qitemId: created.qitemId, state: "pending" });
   });
 
   it.each([
@@ -88,22 +89,22 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     ["id JSON must escape", "odd'\"\\\n%_ id", (t: string) => JSON.stringify([t])],
   ])("keeps exact decoded membership: %s", (_label, id, encode) => {
     row(id, "pending");
-    row("substring", "pending", JSON.stringify([recoveryTag(id) + "suffix"]));
+    row("substring", "pending", JSON.stringify([recoveryTag(mintQitemId(id)) + "suffix"]));
     row("malformed", "pending", "{"); row("null-tags", "pending", null);
-    row("holder", "blocked", encode(recoveryTag(id)));
-    expect(findQueueRecovery(db, id)).toEqual({ qitemId: "holder", state: "blocked" });
-    expect(db.prepare(UNINDEXED).get(recoveryTag(id))).toMatchObject({ qitem_id: "holder" });
+    row("holder", "blocked", encode(recoveryTag(mintQitemId(id))));
+    expect(findQueueRecovery(db, mintQitemId(id))).toEqual({ qitemId: "holder", state: "blocked" });
+    expect(db.prepare(UNINDEXED).get(recoveryTag(mintQitemId(id)))).toMatchObject({ qitem_id: "holder" });
   });
 
   it("keeps open-before-closed, then newest, then highest id", () => {
     row("source", "pending");
-    const tags = JSON.stringify([recoveryTag("source")]);
+    const tags = JSON.stringify([recoveryTag(mintQitemId("source"))]);
     row("z-closed-newest", "done", tags, "2026-10-09T12:00:00.000Z");
     row("a-open", "pending", tags, "2026-10-09T10:00:00.000Z");
     row("b-open", "blocked", tags, "2026-10-09T10:00:00.000Z");
-    expect(findQueueRecovery(db, "source")).toEqual({ qitemId: "b-open", state: "blocked" });
+    expect(findQueueRecovery(db, mintQitemId("source"))).toEqual({ qitemId: "b-open", state: "blocked" });
     db.prepare("UPDATE queue_items SET ts_updated = '2026-10-09T11:00:00.000Z' WHERE qitem_id = 'a-open'").run();
-    expect(findQueueRecovery(db, "source")).toEqual({ qitemId: "a-open", state: "pending" });
+    expect(findQueueRecovery(db, mintQitemId("source"))).toEqual({ qitemId: "a-open", state: "pending" });
   });
 
   it("chooses the same row as the unindexed query across mixed encodings, states and times", () => {
@@ -113,18 +114,18 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
       (t: string[]) => JSON.stringify(Object.fromEntries(t.map((v, i) => [`k${i}`, v]))), () => "{not json", () => null];
     const states = ["pending", "in-progress", "blocked", "done", "canceled"];
     for (let i = 0; i < 400; i++) {
-      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.6 ? recoveryTag(ids[Math.floor(rnd() * ids.length)]!) : `stuck-sweep:k:${i}`));
+      const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.6 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${i}`));
       const encode = encodings[Math.floor(rnd() * encodings.length)]!;
       row(`r-${i}`, states[Math.floor(rnd() * states.length)]!, encode(tags), `2026-10-0${1 + Math.floor(rnd() * 8)}T00:00:00.000Z`);
     }
-    const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(db, ids[1]!));
+    const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(db, mintQitemId(ids[1]!)));
     let compared = 0;
     for (const id of [...ids, "absent"]) {
-      const reference = db.prepare(UNINDEXED).get(recoveryTag(id)) as { qitem_id: string; state: string } | undefined;
+      const reference = db.prepare(UNINDEXED).get(recoveryTag(mintQitemId(id))) as { qitem_id: string; state: string } | undefined;
       // The chosen row, open or closed, is identical; the later transition check is shared code.
-      expect(db.prepare(indexed!).get(recoveryTag(id))).toEqual(reference);
+      expect(db.prepare(indexed!).get(recoveryTag(mintQitemId(id)))).toEqual(reference);
       if (reference && ["pending", "in-progress", "blocked"].includes(reference.state)) {
-        expect(findQueueRecovery(db, id)).toEqual({ qitemId: reference.qitem_id, state: reference.state });
+        expect(findQueueRecovery(db, mintQitemId(id))).toEqual({ qitemId: reference.qitem_id, state: reference.state });
       }
       compared++;
     }

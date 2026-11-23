@@ -27,6 +27,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { archiveAgedTerminalTransitions } from "../src/domain/queue-retention.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const sweepMod = () => import("../src/domain/queue-stuck-sweep.js");
 
@@ -290,7 +291,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(findings).toHaveLength(1);
     const finding = findings[0]!;
     expect(finding.evidenceRef).toBe(`rig queue show ${row.qitemId}`);
-    expect(repo.getById(finding.evidenceRef!.slice("rig queue show ".length))?.body).toBe(row.body);
+    expect(repo.getById(mintQitemId(finding.evidenceRef!.slice("rig queue show ".length)))?.body).toBe(row.body);
     expect(finding.destinationSession).toBe(destinationSession);
     expect(finding.lastNudgeResult).toMatch(/^unroutable:/);
     expect(sent).toEqual([]);
@@ -410,7 +411,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(findings[0]!.body).not.toMatch(/Resolve the underlying row|rewrite the historical row/i);
 
     const successor = await repo.create({
-      qitemId: "qitem-20990101000000-livefeed",
+      qitemId: mintQitemId("qitem-20990101000000-livefeed"),
       sourceSession: "worker@r",
       destinationSession: "next@r",
       body: "successor",
@@ -430,8 +431,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   });
 
   it("COMMA SPLIT: fully local fan-out is clean; a partial local miss names only the member requiring verification", async () => {
-    const a = await repo.create({ qitemId: "qitem-local-a", sourceSession: "worker@r", destinationSession: "a@r", body: "a" });
-    const b = await repo.create({ qitemId: "qitem-local-b", sourceSession: "worker@r", destinationSession: "b@r", body: "b" });
+    const a = await repo.create({ qitemId: mintQitemId("qitem-local-a"), sourceSession: "worker@r", destinationSession: "a@r", body: "a" });
+    const b = await repo.create({ qitemId: mintQitemId("qitem-local-b"), sourceSession: "worker@r", destinationSession: "b@r", body: "b" });
     const complete = await mkRow();
     repo.update({
       qitemId: complete.qitemId,
@@ -1477,9 +1478,9 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     return repo.create({ sourceSession: "asker@r", destinationSession, body: "Pick option A or B", summary: "A or B?",
       evidenceRef: "rig queue show qitem-fixture", humanIntent: "decision" } as never);
   }
-  const currentKey = (id: string) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(id)!.transitionId}`;
+  const currentKey = (id: string) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))!.transitionId}`;
   const receipt = (id: string, kind: "posted" | "transport-failed", key = currentKey(id)) => repo.update({
-    qitemId: id, actorSession: "daemon@kernel",
+    qitemId: mintQitemId(id), actorSession: "daemon@kernel",
     transitionNote: `slack-owner-notification-${kind} notification_key=${key} level=ALERT ${kind === "posted" ? "message_ts=1.2" : "detail=http-500"}`,
   });
   /** Fixture aging of existing facts: the row and every transition move back by `minutes`. */

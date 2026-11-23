@@ -19,6 +19,7 @@ import { IDLE_SEAT_NOTICE_SOURCE, IdleSeatAlertNotifier, liveStateOf } from "../
 import { IDLE_SEAT_ALERT_TAG, parseIdleAlertSeats } from "../src/domain/idle-seat-alert.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import type { AgentActivity, SeatActivity } from "../src/domain/types.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
 const iso = (minutes: number): string => new Date(T0 + minutes * 60_000).toISOString();
@@ -108,7 +109,7 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
     db,
     queue: {
       create: async (input) => { if (failCreate.times > 0) { failCreate.times -= 1; throw new Error("queue unavailable (fixture)"); } created.push(input); return queue.create(input); },
-      getById: (id) => queue.getById(id),
+      getById: (id) => queue.getById(mintQitemId(id)),
     },
     // THE production composition (startup.ts hands the same function the real services); tmux is never reached on its capture-free path.
     inventory: () => { inventoryReads.count += 1; return inventoryOfLiveRigsWithActivity(db, {

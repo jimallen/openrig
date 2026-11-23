@@ -6,6 +6,7 @@
 // https://docs.slack.dev/reference/block-kit/blocks/ (50 blocks)
 import { createHash } from "node:crypto";
 import { MAX_OPTION_LABEL, type HumanQuestion } from "../../human-questions.js";
+import type { QitemId } from "../../qitem-id.js";
 
 export const SLACK_TEXT_CAP = 3900; // Our conservative complete-fallback budget, not Slack’s hard limit.
 export const SLACK_SECTION_CAP = 3000;
@@ -13,7 +14,7 @@ export const SLACK_SECTION_CAP = 3000;
 export const DEFAULT_BODY_EXCERPT = SLACK_SECTION_CAP;
 
 export interface QitemLike {
-  qitemId: string;
+  qitemId: QitemId;
   summary?: string | null;
   body?: string | null;
   destinationSession?: string | null;

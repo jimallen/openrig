@@ -23,6 +23,7 @@ import { messageId, type GateRecord, type LastHop, type LastHopResult, type Seat
 import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -72,7 +73,7 @@ describe("a wake on a seat the pump serves", () => {
     pump = new MessagePump({
       store, ports, obligations, clock: () => nowMs,
       directory: { fate: (seat) => (gone ? { kind: "gone", reason: "the rig is archived" } : new DbSeatDirectory(db).fate(seat)) },
-      held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: "returned-item" }) },
+      held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("returned-item") }) },
       timing: { backoffMs: [0], pauseRecheckMs: 0 }, log: () => undefined,
     });
     const handOff = new PumpHandOff(store, pump, ports);
@@ -204,7 +205,7 @@ describe("a wake on a seat the pump serves", () => {
     // workspaces-d7l: `/queue/create` takes a caller's qitem id as it is, and the nudge's id carries it. Outside the alphabet a gate marker
     // carries, the nudge skipped the pump and was typed past it.
     it("d7l: a plain nudge for an item whose caller-chosen id holds `@` goes to the pump under an id a marker carries, and nothing is written", async () => {
-      const { qitemId } = await repo.create({ qitemId: "ask@team-1", sourceSession: "sender@hr", destinationSession: SEAT, body: "the work", nudge: false });
+      const { qitemId } = await repo.create({ qitemId: mintQitemId("ask@team-1"), sourceSession: "sender@hr", destinationSession: SEAT, body: "the work", nudge: false });
       await repo.maybeNudge(qitemId, SEAT, true, "sender@hr");
       await settle();
       expect(rowsFor(qitemId).map((r) => r.outbox_id)).toEqual([expect.stringMatching(/^guard-nudge-ask_40team-1-[0-9a-f]{64}$/)]);
@@ -213,7 +214,7 @@ describe("a wake on a seat the pump serves", () => {
     });
 
     it("d7l: the wake of an item whose caller-chosen id holds `@` is the pump's, under an id a marker carries, and nothing is written", async () => {
-      const { qitemId } = await repo.create({ qitemId: "ask@team-2", sourceSession: "sender@hr", destinationSession: SEAT, body: "the work" });
+      const { qitemId } = await repo.create({ qitemId: mintQitemId("ask@team-2"), sourceSession: "sender@hr", destinationSession: SEAT, body: "the work" });
       await settle();
       await pump.tick();
       expect(rowsFor(qitemId).map((r) => r.outbox_id)).toEqual(["wake-intent-ask_40team-2"]);
@@ -239,10 +240,10 @@ describe("a wake on a seat the pump serves", () => {
 
     it("the default attempt on a row that exists sends nothing and answers in the nudge grammar", async () => {
       const { qitemId, wakeId } = await baton();
-      expect(repo.pumpedWake(qitemId)).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
+      expect(repo.pumpedWake(mintQitemId(qitemId))).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
       seen.set(messageId(wakeId), { id: messageId(wakeId), recordedAt: new Date(nowMs).toISOString(), nonce: null });
       await pump.tick();
-      expect(repo.pumpedWake(qitemId)).toEqual({ kind: "received", nudgeResult: "verified" });
+      expect(repo.pumpedWake(mintQitemId(qitemId))).toEqual({ kind: "received", nudgeResult: "verified" });
     });
 
     it("a stale failure on a wake that arrived: the attempt reads the row, says verified, and sends nothing", async () => {
@@ -282,17 +283,17 @@ describe("a wake on a seat the pump serves", () => {
 
     it("a claimed item ends its wake too: only a pending item is waiting to be woken", async () => {
       const { qitemId, wakeId } = await baton();
-      await repo.claim({ qitemId, destinationSession: SEAT });
+      await repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
       await pump.tick();
       expect(row(wakeId)).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded" });
     });
 
     it("a plain nudge carrying a parked owner's decision outlives the claim, and ends when the item closes", async () => {
       const { qitemId, wakeId } = await baton();
-      await repo.claim({ qitemId, destinationSession: SEAT });
+      await repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
       await pump.tick();
       expect(row(wakeId).message_state).toBe("undeliverable");
-      await repo.maybeNudge(qitemId, SEAT, true, "relay@hr", "Your decision came back.");
+      await repo.maybeNudge(mintQitemId(qitemId), SEAT, true, "relay@hr", "Your decision came back.");
       await settle();
       await pump.tick();
       const nudge = rowsFor(qitemId).map((r) => r.outbox_id).find((id) => id.startsWith("guard-nudge-"))!;
@@ -309,7 +310,7 @@ describe("a wake on a seat the pump serves", () => {
       await pump.tick();
       expect(row("wake-intent-blocker-999999")).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded" });
       expect(item(qitemId).state).toBe("pending");
-      expect(repo.pumpedWake(qitemId)).toBeNull();  // superseded says nothing about the item: the ladder's own path is open to it
+      expect(repo.pumpedWake(mintQitemId(qitemId))).toBeNull();  // superseded says nothing about the item: the ladder's own path is open to it
     });
   });
 
@@ -330,7 +331,7 @@ describe("a wake on a seat the pump serves", () => {
 
     it("a second delivery of a row the pump has is a skip, and leaves it open", async () => {
       const { qitemId, wakeId } = await baton();
-      await repo.deliverWakeForSuccessor(qitemId, SEAT, true);
+      await repo.deliverWakeForSuccessor(mintQitemId(qitemId), SEAT, true);
       expect(row(wakeId)).toMatchObject({ delivery_state: "pending", message_state: "attempting" });
     });
   });
@@ -365,7 +366,7 @@ describe("a wake on a seat the pump serves", () => {
       const { qitemId, wakeId } = await baton();
       hold(wakeId);
       db.prepare("UPDATE queue_items SET last_nudge_result = 'retained:typing_guard' WHERE qitem_id = ?").run(qitemId);
-      expect(repo.pumpedWake(qitemId)).toMatchObject({ kind: "open" });
+      expect(repo.pumpedWake(mintQitemId(qitemId))).toMatchObject({ kind: "open" });
       age(qitemId, INTERVAL_S / 60 + 1);  // due, and short of the notice
       await ladder();
       await settle();
@@ -376,7 +377,7 @@ describe("a wake on a seat the pump serves", () => {
     it("a re-delivery says the pump holds it, so the ladder never reads a retry there", async () => {
       const { qitemId, wakeId } = await baton();
       hold(wakeId);
-      await repo.deliverWakeForSuccessor(qitemId, SEAT, true);
+      await repo.deliverWakeForSuccessor(mintQitemId(qitemId), SEAT, true);
       expect(item(qitemId).last_nudge_result).toBe("retained:pump");
     });
   });
@@ -401,7 +402,7 @@ describe("a wake on a seat the pump serves", () => {
     it("a queue with no pump attached reads no row", async () => {
       const bare = new QueueRepository(db, new EventBus(db), { validateRig: () => true });
       const { qitemId } = await baton();
-      expect(bare.pumpedWake(qitemId)).toBeNull();
+      expect(bare.pumpedWake(mintQitemId(qitemId))).toBeNull();
     });
   });
 });

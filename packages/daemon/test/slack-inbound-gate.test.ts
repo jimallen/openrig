@@ -4,6 +4,7 @@ import { makeInboundSenderResolver, type RegistrySurface } from "../src/domain/g
 import { SeenStore, DeadLetterStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 import { resolveSlackHandle } from "@openrig/daemon/gateway-human-registry";
 import type { HumanFragment } from "@openrig/daemon/gateway-human-registry";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 // M1 A6 v3 — the inbound REGISTRATION gate. admit-iff-registered: an inbound Slack message
 // becomes a human-provenance qitem ONLY when its sender resolves to a REGISTERED human; the
@@ -31,7 +32,7 @@ function makeRouter(resolveSender: (u: string) => { admitted: true; source: stri
   const queue = {
     createQitem: async (input: { source: string; destination: string }) => {
       creates.push({ source: input.source, destination: input.destination });
-      return "qitem-in-9";
+      return mintQitemId("qitem-in-9");
     },
   };
   const dead = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);

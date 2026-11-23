@@ -10,6 +10,7 @@ import {
   MissionControlActionLogError,
   MISSION_CONTROL_VERBS,
 } from "../src/domain/mission-control/mission-control-action-log.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
   let db: Database.Database;
@@ -31,7 +32,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
     for (const verb of MISSION_CONTROL_VERBS) {
       const e = log.record({
         actionVerb: verb,
-        qitemId: "q-1",
+        qitemId: mintQitemId("q-1"),
         actorSession: "human-operator@kernel",
         actedAt: "2026-05-04T01:00:00.000Z",
         annotation: verb === "annotate" ? "test annotation" : undefined,
@@ -47,7 +48,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
     try {
       log.record({
         actionVerb: "annotate",
-        qitemId: "q-1",
+        qitemId: mintQitemId("q-1"),
         actorSession: "x@r",
         actedAt: "2026-05-04T01:00:00.000Z",
       });
@@ -63,7 +64,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
       try {
         log.record({
           actionVerb: verb,
-          qitemId: "q-1",
+          qitemId: mintQitemId("q-1"),
           actorSession: "x@r",
           actedAt: "2026-05-04T01:00:00.000Z",
         });
@@ -79,7 +80,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
     try {
       log.record({
         actionVerb: "totally-bogus" as never,
-        qitemId: "q-1",
+        qitemId: mintQitemId("q-1"),
         actorSession: "x@r",
         actedAt: "2026-05-04T01:00:00.000Z",
       });
@@ -93,7 +94,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
   it("record JSON-encodes before/after state and audit notes", () => {
     log.record({
       actionVerb: "approve",
-      qitemId: "q-1",
+      qitemId: mintQitemId("q-1"),
       actorSession: "human@r",
       actedAt: "2026-05-04T01:00:00.000Z",
       beforeState: { state: "pending" },
@@ -107,17 +108,17 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
   });
 
   it("listRecent returns DESC by acted_at", () => {
-    log.record({ actionVerb: "approve", qitemId: "q-1", actorSession: "x@r", actedAt: "2026-05-04T01:00:00.000Z" });
-    log.record({ actionVerb: "approve", qitemId: "q-1", actorSession: "x@r", actedAt: "2026-05-04T01:01:00.000Z" });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "x@r", actedAt: "2026-05-04T01:00:00.000Z" });
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "x@r", actedAt: "2026-05-04T01:01:00.000Z" });
     const list = log.listRecent();
     expect(list[0]?.actedAt).toBe("2026-05-04T01:01:00.000Z");
     expect(list[1]?.actedAt).toBe("2026-05-04T01:00:00.000Z");
   });
 
   it("listForQitem + listForActor filter correctly", () => {
-    log.record({ actionVerb: "approve", qitemId: "q-1", actorSession: "alice@r", actedAt: "2026-05-04T01:00:00.000Z" });
-    log.record({ actionVerb: "deny", qitemId: "q-1", actorSession: "bob@r", actedAt: "2026-05-04T01:01:00.000Z" });
-    expect(log.listForQitem("q-1")).toHaveLength(2);
+    log.record({ actionVerb: "approve", qitemId: mintQitemId("q-1"), actorSession: "alice@r", actedAt: "2026-05-04T01:00:00.000Z" });
+    log.record({ actionVerb: "deny", qitemId: mintQitemId("q-1"), actorSession: "bob@r", actedAt: "2026-05-04T01:01:00.000Z" });
+    expect(log.listForQitem(mintQitemId("q-1"))).toHaveLength(2);
     expect(log.listForActor("alice@r")).toHaveLength(1);
     expect(log.listForActor("bob@r")).toHaveLength(1);
   });

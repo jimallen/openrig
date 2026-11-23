@@ -182,7 +182,7 @@ export interface NeedsYouItem {
   /** Computed what-it-unblocks (the park relation), or null. */
   unblocks: string | null;
   /** #6 read-contract members: the actionable qitem's real destination/actor identity. */
-  qitemId: string | null;
+  qitemId: QitemId | null;
   destinationSession: string | null;
   derived: DerivedException | null;
 }
@@ -233,7 +233,7 @@ export interface SettledRow {
   /** The qitem's C6 summary; null degrades to the qitem id at render. */
   summary: string | null;
   closedAtIso: string;
-  qitemId: string;
+  qitemId: QitemId;
 }
 
 /** The composed rig-agents read root (slice 22 FR-1..FR-4): NEEDS YOU +
@@ -258,6 +258,7 @@ export interface ComposedRigAgents {
 // its own time-derived ▲; the fleet never recomputes exception truth). ---
 
 import type { PerHostStatus } from "../hosts/fanout-contract.js";
+import type { QitemId } from "../qitem-id.js";
 
 /** One fleet NEEDS-YOU row: the per-host row carried VERBATIM (kind-agnostic
  *  — whatever DerivedException the host composed flows through; the WF-4 Q6

@@ -44,6 +44,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
 import { reanchorBuiltinStartupFile } from "./builtin-startup-files.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 export interface RoleOrientation {
   state: "unknown" | "no-record" | "not-declared" | "missing" | "present";
@@ -140,11 +141,11 @@ interface TaggedRow {
   /** Optional, but the production call site passes full queue items so it is populated
    *  there. A refusal that names the offending ROW is one command from actionable; one
    *  that names only the values leaves the reader to go find which row meant it. */
-  qitemId?: string | null;
+  qitemId?: QitemId | null;
 }
 
 /** How a row is referred to in a refusal. Falls back cleanly when no id was supplied. */
-function rowLabel(qitemId?: string | null): string {
+function rowLabel(qitemId?: QitemId | null): string {
   return qitemId ? `row ${qitemId}` : "a row";
 }
 
@@ -263,7 +264,7 @@ export function deriveCurrentWork(
 
   if (!missionsRoot) return refuse("no missions root configured");
 
-  const typed: { mission: string; slice: string; qitemId?: string | null }[] = [];
+  const typed: { mission: string; slice: string; qitemId?: QitemId | null }[] = [];
   const conflicts: string[] = [];
   for (const r of rows) {
     if (r.state !== "in-progress") continue;
@@ -355,7 +356,7 @@ export function deriveCurrentWork(
  */
 export interface WorkCandidate {
   kind: "tag" | "ancestry";
-  qitemId: string | null;
+  qitemId: QitemId | null;
   mission: string;
   slice: string | null;
   /** The slice node when the slice resolves, else the mission node; null when the mission does not. */
@@ -370,9 +371,9 @@ export interface WorkCandidates {
   missionsRoot: string | null;
   candidates: WorkCandidate[];
   /** In-progress rows whose work the queue cannot name. */
-  unknown: Array<{ qitemId: string | null; summary: string | null; reason: string }>;
-  next: Array<{ qitemId: string | null; summary: string | null; missions: string[] }>;
-  held: Array<{ qitemId: string | null; summary: string | null; blockedOn: string | null; continuation: string | null }>;
+  unknown: Array<{ qitemId: QitemId | null; summary: string | null; reason: string }>;
+  next: Array<{ qitemId: QitemId | null; summary: string | null; missions: string[] }>;
+  held: Array<{ qitemId: QitemId | null; summary: string | null; blockedOn: string | null; continuation: string | null }>;
   /** Mission directories on this host, bounded, so an agent can name one without guessing. */
   missionsOnHost: string[];
   missionsOnHostTruncated: boolean;
@@ -388,9 +389,9 @@ interface CandidateRow extends TaggedRow {
 
 export interface WorkCandidateLookups {
   /** A row by id on this host, or null when it is not here (remote or removed). */
-  getRow: (qitemId: string) => CandidateRow | null;
+  getRow: (qitemId: QitemId) => CandidateRow | null;
   /** The recorded park continuation of a blocked row, or null. */
-  continuationOf: (qitemId: string) => string | null;
+  continuationOf: (qitemId: QitemId) => string | null;
 }
 
 const MISSIONS_ON_HOST_LIMIT = 30;
@@ -526,7 +527,7 @@ export function deriveWorkCandidates(
     }
     let found = false;
     for (const ancestorId of ancestry) {
-      const ancestor = lookups.getRow(ancestorId);
+      const ancestor = lookups.getRow(mintQitemId(ancestorId));
       if (!ancestor) {
         unknown.push({ qitemId, summary,
           reason: `handoff ancestor ${ancestorId} is not on this host (remote or removed); no mission assumed` });

@@ -1,11 +1,12 @@
 import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import { lastMeaningfulTransition } from "./queue-waiting.js";
+import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 
 /** Common provenance on existing diagnostic queue rows, never a second ledger.
  * Both deadline and delivery detectors consult the same recovery disposition. */
-export const recoveryTag = (qitemId: string): string => `recovery-for:${qitemId}`;
-function failedAttempt(db: Database.Database, qitemId: string): string | null {
+export const recoveryTag = (qitemId: QitemId): string => `recovery-for:${qitemId}`;
+function failedAttempt(db: Database.Database, qitemId: QitemId): string | null {
   // A typing-guard refusal (retained:) is newer evidence about the original
   // obligation exactly like a failed nudge: a wake WAS offered after the
   // recovery disposition was written (#344). Without this arm the refusal was
@@ -14,8 +15,8 @@ function failedAttempt(db: Database.Database, qitemId: string): string | null {
   // the unclaimed baton's retry path.
   return (db.prepare("SELECT last_nudge_attempt AS at FROM queue_items WHERE qitem_id = ? AND (last_nudge_result LIKE 'failed:%' OR last_nudge_result LIKE 'retained:%')").get(qitemId) as { at: string | null } | undefined)?.at ?? null;
 }
-export function recoveryId(db: Database.Database, qitemId: string): string {
-  return `qitem-recovery-${createHash("sha256").update(JSON.stringify([qitemId, lastMeaningfulTransition(db, qitemId)?.id ?? null, failedAttempt(db, qitemId)])).digest("hex").slice(0, 16)}`;
+export function recoveryId(db: Database.Database, qitemId: QitemId): QitemId {
+  return mintQitemId(`qitem-recovery-${createHash("sha256").update(JSON.stringify([qitemId, lastMeaningfulTransition(db, qitemId)?.id ?? null, failedAttempt(db, qitemId)])).digest("hex").slice(0, 16)}`);
 }
 /** Rows whose tag text could hold a recovery tag: valid JSON stores a string verbatim or with
  * backslash escapes, so this superset loses no exact match. It repeats the first group of
@@ -27,10 +28,10 @@ const RECOVERY_ORDER = "ORDER BY CASE WHEN state IN ('pending','in-progress','bl
  * and still holds the link, so it is not "no recovery": every caller reads the row by id next (which names it) and leaves the
  * original alone, instead of retrying, exhausting or re-opening a finding on a guess. A row whose tags were overwritten so
  * that the quoted link text is gone cannot be found here at all (the same residual as OF-147's tags overwrite). */
-export interface QueueRecoveryRef { qitemId: string; state: string; unreadable?: true }
+export interface QueueRecoveryRef { qitemId: QitemId; state: string; unreadable?: true }
 const OPEN_STATES = ["pending", "in-progress", "blocked"];
-type RecoveryCandidate = { qitem_id: string; state: string; ts_updated: string };
-export function findQueueRecovery(db: Database.Database, qitemId: string): QueueRecoveryRef | null {
+type RecoveryCandidate = { qitem_id: QitemId; state: string; ts_updated: string };
+export function findQueueRecovery(db: Database.Database, qitemId: QitemId): QueueRecoveryRef | null {
   const tag = recoveryTag(qitemId);
   // The readable lookup is the pre-OF-143 statement, byte for byte (migration 099's index, one bound tag, the same row choice).
   const row = db.prepare(`SELECT qitem_id, state, ts_updated FROM queue_items

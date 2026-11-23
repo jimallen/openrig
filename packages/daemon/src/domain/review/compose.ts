@@ -59,6 +59,7 @@ import {
   selectProofContractBody,
 } from "../scope/scaffold-placeholder.js";
 import { parseLogicalCheckboxes, type LogicalCheckboxItem } from "../scope/logical-checkbox.js";
+import type { QitemId } from "../qitem-id.js";
 
 // --- Fixed, visible v1 thresholds (markdown-steered tuning is a named fast-follow) ---
 export const IDLE_WITH_WORK_THRESHOLD_MIN = 30;
@@ -603,7 +604,7 @@ export function composeDelivered(promised: PromisedItem[], artifacts: ProofArtif
 // ---------------------------------------------------------------------------
 
 export interface AttentionInput {
-  qitemId: string;
+  qitemId: QitemId;
   summary: string | null;
   leg: string;
   where: string;
@@ -806,7 +807,7 @@ export interface WorkflowExceptionInput {
   unreadable?: string[];
   /** The OPEN exception item for this instance (tag query), if any. */
   openItem: {
-    qitemId: string;
+    qitemId: QitemId;
     destinationSession: string;
     humanRouted: boolean;
     createdAtIso: string | null;

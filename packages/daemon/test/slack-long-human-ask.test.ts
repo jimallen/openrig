@@ -20,6 +20,7 @@ import { DEFAULT_CONFIG, saveConfig } from "../src/domain/gateway/slack/config.j
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", summary: "Approve the rollout plan?", evidenceRef: "/private/retained-proof.md", nudge: false };
@@ -495,10 +496,10 @@ describe("long human asks (#897)", () => {
       wire.startServices?.();
       const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
       wire.dispatcher.dispatch("post_message", request.destinationSession, alert);
-      await vi.waitFor(() => expect(repo.getById(`${item.qitemId}-undeliverable`)).toBeTruthy());
+      await vi.waitFor(() => expect(repo.getById(mintQitemId(`${item.qitemId}-undeliverable`))).toBeTruthy());
       wire.dispatcher.dispatch("post_message", request.destinationSession, alert);
       await new Promise((r) => setTimeout(r, 50));
-      const notice = repo.getById(`${item.qitemId}-undeliverable`)!;
+      const notice = repo.getById(mintQitemId(`${item.qitemId}-undeliverable`))!;
       expect(notice).toMatchObject({ sourceSession: "author@rig", destinationSession: "author@rig", state: "pending" });
       expect(notice.body).toContain(item.qitemId);
       expect(notice.body).toMatch(/maximum 20/);
