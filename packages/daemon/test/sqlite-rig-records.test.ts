@@ -1,6 +1,7 @@
 // workspaces-pocg.9 U12a-1a: the RigRecords port and its SQLite adapter. One contract table of rows over the real adapter (the port has no fake
 // yet: its only consumers, the lifecycle and the spec-source service, are tested over this adapter), the atomicity rows, the same-connection
 // guard rows (the adapter's own, the spec-source service's, and the honest "unavailable" shape where the port is not wired).
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
@@ -147,5 +148,19 @@ describe("the archive routes where the port is not wired", () => {
     const res = await setup.app.request(`/api/rigs/${rig.id}/${verb}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
     expect(res.status).toBe(503);
     expect(setup.rigRepo.getRigSummaries({ archivedOnly: true }).length).toBe(verb === "unarchive" ? 1 : 0);
+  });
+});
+
+describe("the composition root wires the port (the optional dep must not silently be absent in production)", () => {
+  const startup = readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
+  it("startup builds the adapter over the repository's connection, and hands it to the app", () => {
+    expect(startup).toMatch(/new SqliteRigRecords\(db, rigRepo\)/);
+    expect(startup).toMatch(/deps\.rigRecords = rigRecords;/);
+  });
+  it("no domain file builds the adapter (positive control: startup and the test helper do)", () => {
+    const domainSources = ["rig-records", "rig-record-lifecycle", "rig-spec-source-service", "rig-lifecycle-service", "rig-teardown"]
+      .map((name) => readFileSync(new URL(`../src/domain/${name}.ts`, import.meta.url), "utf8"));
+    expect(domainSources.filter((text) => /from "[^"]*sqlite-rig-records[^"]*"/.test(text))).toEqual([]);
+    expect(readFileSync(new URL("./helpers/test-app.ts", import.meta.url), "utf8")).toMatch(/new SqliteRigRecords\(/);
   });
 });
