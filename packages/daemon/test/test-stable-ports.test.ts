@@ -34,15 +34,15 @@ describe("ports a child binds later come from below the kernel's own range (work
   });
 
   it("a number that is taken is skipped: with the first candidate held by another listener, the answer is another free number", async () => {
-    const held = await ports.probeStablePort();
+    const heldPort = await ports.probeStablePort();
     const holder = createServer();
-    await new Promise<void>((done) => holder.listen(held, "127.0.0.1", done));
+    await new Promise<void>((done) => holder.listen(heldPort, "127.0.0.1", () => done()));
     try {
       const span = Math.min(ports.ephemeralRangeLow(), 32768) - ports.STABLE_PORT_FLOOR;
-      const draws = [(held - ports.STABLE_PORT_FLOOR + 0.5) / span, 0.5];   // the first draw lands exactly on the held number
+      const draws = [(heldPort - ports.STABLE_PORT_FLOOR + 0.5) / span, 0.5];   // the first draw lands exactly on the heldPort number
       vi.spyOn(Math, "random").mockImplementation(() => draws.shift() ?? 0.5);
       const port = await ports.probeStablePort();
-      expect(port).not.toBe(held);
+      expect(port).not.toBe(heldPort);
       expect(await listenable(port)).toBe(true);
     } finally {
       await new Promise<void>((done) => holder.close(() => done()));
