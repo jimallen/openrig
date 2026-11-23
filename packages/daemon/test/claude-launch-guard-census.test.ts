@@ -196,8 +196,11 @@ describe("OF-250 census: every Claude launch command is built through operationa
     expect(found).toEqual(["classic", "managed"]);
   });
 
-  it("OF-252: the spawn and join shapes are in the population: one site today (the `claude --help` probe, listed as a non-launch), no join site", () => {
-    expect(all.filter((s) => s.kind === "spawn").map((s) => s.file)).toEqual(["domain/permission-drift-observer.ts"]);
+  // workspaces-pocg.3 step 4: the `claude --help` probe no longer spawns in the domain; permission-drift-observer asks the CliProbe port for it (the executable is a
+  // field of the request, like managed-launch's, so the finder does not follow it; test/cli-probe-consumers.test.ts pins the request). The adapter that runs it
+  // (adapters/node-cli-probe.ts) takes the executable from the request, never a literal "claude".
+  it("OF-252: the spawn and join shapes are in the population: no spawn site today (the `claude --help` probe goes through the CliProbe port), no join site", () => {
+    expect(all.filter((s) => s.kind === "spawn").map((s) => s.file)).toEqual([]);
     expect(all.filter((s) => s.kind === "join")).toEqual([]);
     expect(launchSites.filter((s) => s.kind === "spawn" || s.kind === "join")).toEqual([]);
   });
