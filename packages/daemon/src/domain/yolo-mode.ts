@@ -20,7 +20,7 @@
 export type ResolvedLaunchPosture = "floor" | "full_bypass" | "auto";
 
 export function yoloEnabled(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
   resolvedPosture?: ResolvedLaunchPosture,
 ): boolean {
   if (resolvedPosture) return resolvedPosture === "full_bypass";
@@ -36,7 +36,7 @@ export function yoloEnabled(
 /** Claude launch posture flag: floor `--permission-mode acceptEdits`, or the full bypass
  *  (global YOLO, or a per-seat resolved full_bypass policy attachment). */
 export function claudePostureFlag(
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
   resolvedPosture?: ResolvedLaunchPosture,
   permissionMode?: string,
 ): string {
@@ -61,7 +61,7 @@ export function claudePostureFlag(
  */
 export function codexPostureArg(
   profileArg: string,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
   resolvedPosture?: ResolvedLaunchPosture,
 ): string {
   if (resolvedPosture === "full_bypass") return " -s danger-full-access -a never";
@@ -73,7 +73,7 @@ export function codexPostureArg(
  *  YOLO forces `approve`; otherwise the configured posture (default `no-approve`). */
 export function piTrust(
   configured: "approve" | "no-approve" | undefined,
-  env: NodeJS.ProcessEnv = process.env,
+  env: NodeJS.ProcessEnv,
   resolvedPosture?: ResolvedLaunchPosture,
 ): "approve" | "no-approve" {
   // Pi wording discipline: this is RESOURCE TRUST, not a permission policy — a resolved
@@ -98,7 +98,7 @@ export function piTrust(
  * Returns a command PREFIX ("VAR=1 ", trailing space) to prepend to the `claude`
  * launch command, or "" when disabled (then the command is byte-identical to pre-OPR.0.5.3.1).
  */
-export function claudeClassicRendererEnvPrefix(env: NodeJS.ProcessEnv = process.env): string {
+export function claudeClassicRendererEnvPrefix(env: NodeJS.ProcessEnv): string {
   const v = env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN;
   return v === "0" || v === "false" ? "" : "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 ";
 }

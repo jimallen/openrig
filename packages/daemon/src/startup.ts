@@ -57,7 +57,7 @@ import { GuardHeldMessages, QueueSenderReturn } from "./domain/seat-messaging/se
 import { DbSeatDirectory } from "./adapters/sqlite-seat-directory-repository.js";
 import { watchdogDeliveryOutcome, watchdogWakeObligation } from "./domain/watchdog-delivery-status.js";
 import { resolveOnPath } from "./adapters/tmux-exec.js";
-import { createHerdrAppCli } from "./domain/terminal/herdr-app-provider.js";
+import { createHerdrAppCli } from "./adapters/herdr-app-cli.js";
 import { HcAdapter } from "./adapters/hc-adapter.js";
 import { HcClient } from "./adapters/hc-client.js";
 import { connectHcCore, pinCallsToCore, type HcCoreWatch } from "./adapters/hc-core-watch.js";
@@ -2303,7 +2303,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // built, those scopes honestly return not-found rather than throwing.
   {
     const { TerminalService } = await import("./domain/terminal/terminal-service.js");
-    const { HerdrAppProvider, createHerdrAppCli } = await import("./domain/terminal/herdr-app-provider.js");
+    const { HerdrAppProvider } = await import("./domain/terminal/herdr-app-provider.js");
+    const { createHerdrAppCli } = await import("./adapters/herdr-app-cli.js");
     const { TerminalViewsStore } = await import("./domain/terminal/terminal-views-store.js");
     const { getNodeInventory, getNodeInventoryForRigs } = await import("./domain/node-inventory.js");
     const { loadHostRegistry, resolveHost: resolveHostInRegistry } = await import(

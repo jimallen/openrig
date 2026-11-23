@@ -1,0 +1,53 @@
+// workspaces-pocg.3 (verify-sec finding 2): the real Herdr app CLI, the edge implementation of the domain's AppPort (domain/terminal/herdr-app-port.ts). It runs
+// `herdr-app ls` and `herdr-app do <command> <json>` with node:child_process; the domain provider (domain/terminal/herdr-app-provider.ts) only sees the port. The
+// two errors it raises are the domain's, so the provider and the placement adapter can recognise them.
+import { execFile } from "node:child_process";
+import { HerdrAppCommandError, HerdrAppUnavailableError } from "../domain/terminal/herdr-app-provider.js";
+import type { AppLs, AppPort } from "../domain/terminal/herdr-app-port.js";
+
+const FIX_NOT_INSTALLED = "Install the Herdr app on the daemon's host and open it, or, from a terminal on that host, attach to a seat with its `hc attach` command.";
+const FIX_NOT_RUNNING = "Open the Herdr app on that machine's desktop, then run this again; with no desktop session, attach to a seat from a terminal on that host with its `hc attach` command.";
+
+export interface HerdrAppExec {
+  (file: string, args: string[], timeoutMs: number): Promise<{ code: number | null; stdout: string; stderr: string; missing?: boolean }>;
+}
+
+const nodeExec: HerdrAppExec = (file, args, timeoutMs) => new Promise((resolve) => {
+  execFile(file, args, { timeout: timeoutMs, encoding: "utf8", maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
+    if (!err) return resolve({ code: 0, stdout, stderr });
+    const e = err as NodeJS.ErrnoException & { code?: number | string };
+    if (e.code === "ENOENT") return resolve({ code: null, stdout: "", stderr: "", missing: true });
+    resolve({ code: typeof e.code === "number" ? e.code : null, stdout: stdout ?? "", stderr: stderr ?? "" });
+  });
+});
+
+const APP_TIMEOUT_MS = 30_000;
+
+/** The real `AppPort`: `herdr-app ls` and `herdr-app do <command> <json>`. The binary is the daemon's own resolution of
+ *  `herdr-app` (an absolute path), or a bare name left to PATH. Never starts the app: `ls` exits non-zero when no window is open.
+ *  `timeoutMs` bounds each call (default 30 s; the seat host passes 2 s, OF-281). */
+export function createHerdrAppCli(binary = "herdr-app", exec: HerdrAppExec = nodeExec, timeoutMs: number = APP_TIMEOUT_MS): AppPort {
+  return {
+    async ls(): Promise<AppLs> {
+      const out = await exec(binary, ["ls"], timeoutMs);
+      if (out.missing) throw new HerdrAppUnavailableError("herdr-app is not installed", FIX_NOT_INSTALLED);
+      if (out.code !== 0) throw new HerdrAppUnavailableError("the Herdr app is not running (herdr-app ls found no window)", FIX_NOT_RUNNING);
+      try {
+        const parsed: unknown = JSON.parse(out.stdout);
+        if (parsed !== null && typeof parsed === "object" && Array.isArray((parsed as { spaces?: unknown }).spaces)) return parsed as AppLs;
+      } catch { /* falls through */ }
+      throw new HerdrAppCommandError("herdr-app ls answered something unreadable");
+    },
+    async do(command, args): Promise<Record<string, unknown>> {
+      const out = await exec(binary, ["do", command, JSON.stringify(args)], timeoutMs);
+      if (out.missing) throw new HerdrAppUnavailableError("herdr-app is not installed", FIX_NOT_INSTALLED);
+      let body: unknown = {};
+      try { body = JSON.parse(out.stdout); } catch { /* an error answer need not be JSON */ }
+      const error = body !== null && typeof body === "object" ? (body as { error?: unknown }).error : undefined;
+      if (out.code !== 0 || body === null || typeof body !== "object" || Array.isArray(body) || error) {
+        throw new HerdrAppCommandError(`herdr-app do ${command} failed: ${(typeof error === "string" ? error : `${out.stdout}${out.stderr}`).trim().slice(0, 200)}`);
+      }
+      return body as Record<string, unknown>;
+    },
+  };
+}

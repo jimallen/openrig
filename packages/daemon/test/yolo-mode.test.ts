@@ -1,4 +1,5 @@
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { yoloEnabled, codexPostureArg, piTrust } from "../src/adapters/yolo-mode.js";
 import { buildCodexResumeCore } from "../src/domain/native-resume-probe.js";
@@ -149,5 +150,23 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
     expect(piTrust(undefined, {} as NodeJS.ProcessEnv)).toBe("no-approve");
     expect(piTrust("approve", {} as NodeJS.ProcessEnv)).toBe("approve");
     expect(piTrust("no-approve", { OPENRIG_YOLO: "1" } as NodeJS.ProcessEnv)).toBe("approve");
+  });
+});
+
+describe("workspaces-pocg.3 (verify-sec): the launch posture rules read no ambient process state", () => {
+  it("domain/yolo-mode.ts names no process.env: every helper takes the environment it judges, and its callers pass it", () => {
+    const text = readFileSync(new URL("../src/domain/yolo-mode.ts", import.meta.url), "utf8");
+    expect(text.length, "positive control: the file was read").toBeGreaterThan(500);
+    expect(text.match(/process\.env/g) ?? []).toEqual([]);
+  });
+
+  it("the verdict follows the environment it is given, not the process's own", () => {
+    vi.stubEnv("OPENRIG_YOLO", "1");
+    try {
+      expect(yoloEnabled({}, undefined)).toBe(false);
+      expect(yoloEnabled({ OPENRIG_YOLO: "1" }, undefined)).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

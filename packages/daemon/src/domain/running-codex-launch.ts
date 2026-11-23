@@ -9,4 +9,3 @@ export interface RunningCodexLaunch {
   daemonOptOut: boolean;
   addDirs: string[];
 }
-

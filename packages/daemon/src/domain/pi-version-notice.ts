@@ -18,4 +18,3 @@ export function piVersionNotice(output: string, probed: { seatExecutable?: strin
       ? `Pi ${version} at ${probed.seatExecutable}, as a login shell started the way a seat's is resolves it; this does not verify provider access. Credentials are checked for the managed seat before Pi starts.`
       : `Pi version ${version} answered on the daemon's PATH; this does not verify the pane's executable or provider access. Credentials are checked for the managed seat before Pi starts.`;
 }
-

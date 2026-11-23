@@ -352,4 +352,3 @@ export function lineStartsAtDocumentLevel(content: string): boolean[] {
   }
   return out;
 }
-

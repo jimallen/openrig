@@ -11,4 +11,3 @@ export interface AppPort {
   ls(): Promise<AppLs>;
   do(command: string, args: Record<string, unknown>): Promise<Record<string, unknown>>;
 }
-

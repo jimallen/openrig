@@ -5,8 +5,9 @@
 import { describe, expect, it } from "vitest";
 import type { AppLs, AppPort } from "../src/adapters/hc-placement.js";
 import {
-  balancedSplits, createHerdrAppCli, HerdrAppCommandError, HerdrAppProvider, HerdrAppUnavailableError, type HerdrAppExec,
+  balancedSplits, HerdrAppCommandError, HerdrAppProvider, HerdrAppUnavailableError,
 } from "../src/domain/terminal/herdr-app-provider.js";
+import { createHerdrAppCli, type HerdrAppExec } from "../src/adapters/herdr-app-cli.js";
 import type { ComposedPane, ComposedView } from "../src/domain/terminal/terminal-provider.js";
 
 // Restated, not imported: rig-here's `balanced_splits` (~/.agents/scripts/rig-here, measured there on herdr-app 0.1.10),

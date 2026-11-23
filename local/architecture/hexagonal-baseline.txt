@@ -300,7 +300,6 @@ src/domain/steering/steering-composer.ts node:fs value upstream
 src/domain/stream-store.ts better-sqlite3 type upstream
 src/domain/successor-session-launcher.ts src/adapters/tmux.js type upstream
 src/domain/system-world.ts node:fs value upstream
-src/domain/terminal/herdr-app-provider.ts node:child_process value fork
 src/domain/terminal/terminal-views-store.ts node:fs value upstream
 src/domain/tmux-option-defaults.ts node:child_process value upstream
 src/domain/tmux-option-defaults.ts src/adapters/tmux.js type upstream
