@@ -36,13 +36,14 @@ function sitesOf(name: string, kind: "new" | "call"): Site[] {
 const isNothing = (e: ts.Expression): boolean =>
   e.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(e) && e.text === "undefined") || ts.isVoidExpression(e);
 
-/** Whether an expression is a real value that names the repository: an identifier, property access or call whose text matches `name`, and is not `undefined`/`null`. */
+/** Whether an expression is a real value that names the repository. Only a plain name qualifies: an identifier or property access whose text matches `name` (parentheses, `as` and `!` looked through);
+ *  `a ?? b` when BOTH sides qualify; never `undefined`/`null`, never a conditional, `&&` or `||` (each can yield nothing while naming the repository), and never a call. */
 function namesValue(e: ts.Expression, source: ts.SourceFile, name: RegExp): boolean {
   if (isNothing(e)) return false;
-  let hit = false;
-  const visit = (n: ts.Node): void => { if ((ts.isIdentifier(n) || ts.isPropertyAccessExpression(n)) && name.test(n.getText(source))) hit = true; ts.forEachChild(n, visit); };
-  visit(e);
-  return hit;
+  if (ts.isParenthesizedExpression(e) || ts.isNonNullExpression(e) || ts.isAsExpression(e)) return namesValue(e.expression, source, name);
+  if (ts.isBinaryExpression(e)) return e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken && namesValue(e.left, source, name) && namesValue(e.right, source, name);
+  if (ts.isIdentifier(e) || ts.isPropertyAccessExpression(e)) return name.test(e.getText(source));
+  return false;
 }
 
 /** The object literal argument at `index`, or null. */
@@ -110,7 +111,7 @@ describe("every production construction of a workspace-repository reader hands i
         expect(options, `${site.rel}:${site.line} new ${name}(...) takes an options object`).not.toBeNull();
         const value = propertyValue(options!, how.prop);
         expect(value, `${site.rel}:${site.line} new ${name}({ ${how.prop} }) is given the property`).not.toBeNull();
-        expect(namesValue(value!, site.source, /orkspaceRepository|^repository$/), `${site.rel}:${site.line} ${how.prop} is a real repository, not undefined or null`).toBe(true);
+        expect(namesValue(value!, site.source, /orkspaceRepository|^repository$/i), `${site.rel}:${site.line} ${how.prop} is a real repository, not undefined or null`).toBe(true);
       } else {
         const arg = site.node.arguments?.[how.positional];
         expect(arg, `${site.rel}:${site.line} new ${name}(...) has argument ${how.positional}`).toBeDefined();
@@ -173,7 +174,7 @@ describe("every production call of a free reader hands a real repository", () =>
     for (const site of sites) {
       const arg = site.node.arguments?.[position];
       expect(arg, `${site.rel}:${site.line} ${name}(...) has argument ${position}`).toBeDefined();
-      expect(namesValue(arg!, site.source, /epository/), `${site.rel}:${site.line} ${name}(...) argument ${position} is a real repository`).toBe(true);
+      expect(namesValue(arg!, site.source, /epository/i), `${site.rel}:${site.line} ${name}(...) argument ${position} is a real repository`).toBe(true);
     }
   });
 
@@ -187,7 +188,7 @@ describe("every production call of a free reader hands a real repository", () =>
       expect(options, `${site.rel}:${site.line} passes an options object`).not.toBeNull();
       const value = propertyValue(options!, "repository");
       expect(value, `${site.rel}:${site.line} options name repository`).not.toBeNull();
-      expect(namesValue(value!, site.source, /epository/), `${site.rel}:${site.line} the repository is a real value`).toBe(true);
+      expect(namesValue(value!, site.source, /epository/i), `${site.rel}:${site.line} the repository is a real value`).toBe(true);
     }
   });
 
