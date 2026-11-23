@@ -40,14 +40,14 @@
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { accessSync, constants as fsConstants, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, join, relative, isAbsolute } from "node:path";
+import { basename, join, relative, isAbsolute, sep } from "node:path";
 import { registerHcScratchRoot } from "../../../../test/hc-scratch-tripwire.js";
 import { HcClient, resolveHcSocket } from "../../src/adapters/hc-client.js";
 import { withoutSeatPath } from "../../../../scripts/seat-path.mjs";
 import {
   canSweepEnviron, hasProcFs, identityOf, pidsWithEnv, reapWhenOwnerDies, sameProcess, type ProcessIdentity,
 } from "./orphan-reaper.js";
-import { registerPrivateHcRoot } from "./private-hc-target.js";
+import { isInsideOwnPrivateRoot, registerPrivateHcRoot, resolveThroughExistingAncestor } from "./private-hc-target.js";
 
 type EnvLike = Record<string, string | undefined>;
 
@@ -142,13 +142,22 @@ export function hcServerUntilUpResult(
  *  within the test's bound). A longer timeout would hide the hold, not set it; a test that wants the hold writes its own value over this. */
 export const PRIVATE_CORE_CONFIG = "draft_wait = 0\n";
 
-/** Give a private core its own config.toml, in ITS config home, unless it has one. Refuses an env that would reach the host's config (no
- *  HOME, or HOME the real home with no XDG_CONFIG_HOME): the live ~/.config/herdr-core is never written. Returns the path. */
-export function ensurePrivateCoreConfig(env: NodeJS.ProcessEnv): string {
+/** Give a private core its own config.toml, in ITS config home, unless it has one. Refuses, before anything is made, a config home that would reach
+ *  the host's own: no HOME and no XDG_CONFIG_HOME, HOME the real home with no XDG_CONFIG_HOME, or a config home that IS the real home or lies
+ *  under it (symlinks followed) and is not inside a root this process made as a private one. The live ~/.config/herdr-core is never written
+ *  (workspaces-xquh, verify-screen2 N1: Sparky has no live config file today, so a caller reaching ~/.config would CREATE the live core's).
+ *  `realHome` is the account's home; a test hands a stand-in so a mutant of this check can only ever write inside a temp dir. Returns the path. */
+export function ensurePrivateCoreConfig(env: NodeJS.ProcessEnv, realHome: string = homedir()): string {
   const home = env.HOME;
   const base = env.XDG_CONFIG_HOME ?? (home !== undefined ? join(home, ".config") : undefined);
-  if (base === undefined || (env.XDG_CONFIG_HOME === undefined && home === homedir())) {
+  if (base === undefined || (env.XDG_CONFIG_HOME === undefined && home === realHome)) {
     throw new Error("a private hc core's config is only written under the core's own config home: XDG_CONFIG_HOME (or a private HOME) is not set, and the host's is never written");
+  }
+  const resolvedBase = resolveThroughExistingAncestor(base);
+  const resolvedHome = resolveThroughExistingAncestor(realHome);
+  const underRealHome = resolvedBase === resolvedHome || relative(resolvedHome, resolvedBase).split(sep)[0] !== "..";
+  if (underRealHome && !isInsideOwnPrivateRoot(base)) {
+    throw new Error(`a private hc core's config home ${base} is the real home or lies under it, outside any private root this run made: the host's config is never written`);
   }
   const dir = join(base, "herdr-core");
   const file = join(dir, "config.toml");

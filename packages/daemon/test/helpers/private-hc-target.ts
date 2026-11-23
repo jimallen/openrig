@@ -15,7 +15,7 @@
  *   symlink.
  */
 import { accessSync, constants, lstatSync, mkdtempSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative } from "node:path";
 import { hcSessionOfSocketFileName } from "../../src/adapters/hc-client.js";
 
 export interface HcCoreTarget { hc: string; runtimeDir: string; session: string }
@@ -49,6 +49,27 @@ export function mkPrivateHcRoot(base: string, prefix: string): string {
   const root = mkdtempSync(join(base, prefix));
   registerPrivateHcRoot(root);
   return root;
+}
+
+/** True when `path`, resolved through its nearest existing ancestor (symlinks followed), lies strictly inside a root this process made and
+ *  recorded as its own private one. The path itself need not exist yet. */
+export function isInsideOwnPrivateRoot(path: string): boolean {
+  const real = resolveThroughExistingAncestor(path);
+  return [...ownRoots].some((root) => strictlyInside(root, real));
+}
+
+/** realpath of the nearest ancestor that exists, with the missing remainder appended: a config dir that is about to be made resolves where it will land. */
+export function resolveThroughExistingAncestor(path: string): string {
+  let head = path;
+  const tail: string[] = [];
+  for (;;) {
+    const real = resolved(head);
+    if (real !== null) return tail.length > 0 ? join(real, ...tail.reverse()) : real;
+    const parent = dirname(head);
+    if (parent === head) return path;
+    tail.push(basename(head));
+    head = parent;
+  }
 }
 
 const strictlyInside = (root: string, path: string): boolean => {
