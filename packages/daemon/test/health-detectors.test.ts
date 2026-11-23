@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 interface ReplayCorpus {
   cases: {
@@ -545,7 +546,7 @@ describe("daemon health projection route", () => {
       const setup = createTestApp(db);
       const rig = setup.rigRepo.createRig("health-route-rig");
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
-      const session = setup.sessionRegistry.registerSession(node.id, "worker@health-route-rig");
+      const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("worker@health-route-rig"));
       forceSessionStatus(setup.sessionRegistry, session.id, "running");
       const baseMs = Date.now() - 60_000;
       const sampleAt = (offsetSeconds: number) => new Date(baseMs + offsetSeconds * 1000).toISOString();

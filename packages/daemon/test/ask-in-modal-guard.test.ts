@@ -16,6 +16,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SCRIPT = askInModalGuardScriptPath();
 /** The Stop hook's non-error continuation (hooks docs, "Stop decision control"). */
@@ -385,9 +386,9 @@ function tmuxMock(): TmuxAdapter {
   return mockShellCommand(partial as TmuxAdapter);
 }
 const fsOps = { readFile: () => { throw new Error("nf"); }, writeFile: vi.fn(), exists: () => false, mkdirp: vi.fn(), copyFile: vi.fn(), listFiles: () => [] };
-const binding = (extra: Partial<NodeBinding>): NodeBinding => ({ id: "b", nodeId: "n", tmuxSession: "exec-cos@test", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: existingRigRoot("aim-work"), ...extra }) as NodeBinding;
+const binding = (extra: Partial<NodeBinding>): NodeBinding => ({ id: "b", nodeId: "n", tmuxSession: mintSessionName("exec-cos@test"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: existingRigRoot("aim-work"), ...extra }) as NodeBinding;
 const KINDS = ["fresh", "resume", "fork"] as const;
-const opts = (kind: (typeof KINDS)[number]) => ({ name: "exec-cos@test", ...(kind === "resume" ? { resumeToken: "old-id" } : {}), ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) });
+const opts = (kind: (typeof KINDS)[number]) => ({ name: mintSessionName("exec-cos@test"), ...(kind === "resume" ? { resumeToken: "old-id" } : {}), ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) });
 /** The settings JSON values of every `--settings` token in a classic command string. */
 const classicSettings = (cmd: string): string[] => [...cmd.matchAll(/(?:^| )'--settings' '((?:[^']|'"'"')*)'/g)].map((m) => m[1]!.replace(/'"'"'/g, "'"));
 const managedSettings = (args: string[]): string[] => args.flatMap((a, i) => (a === "--settings" ? [args[i + 1]!] : []));
@@ -430,7 +431,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
     it(`restore (classic) / ${label}`, async () => {
       const tmux = tmuxMock();
       await new ClaudeResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [] })
-        .resume("exec-cos@test", "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, undefined, undefined, undefined, undefined,
+        .resume(mintSessionName("exec-cos@test"), "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, undefined, undefined, undefined, undefined,
           extra.kernelAuthority, undefined, extra.remoteControl, extra.askInModal);
       const sent = vi.mocked(tmux.sendShellCommand).mock.calls[0]?.[1] ?? vi.mocked(tmux.sendText).mock.calls[0]![1];
       expect(hasGuard(classicSettings(sent as string))).toBe(expected);
@@ -440,7 +441,7 @@ describe("every Claude launch of a declaring seat carries the guard; an undeclar
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
       const managed = { prepare: async () => ({ configDir: "/inert", assertCurrent: () => {}, command }) };
       await new ClaudeResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [], claudeManagedLaunch: managed as never })
-        .resume("exec-cos@test", "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
+        .resume(mintSessionName("exec-cos@test"), "claude_id", "tok", existingRigRoot("aim-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           extra.kernelAuthority, undefined, extra.remoteControl, extra.askInModal);
       expect(hasGuard(managedSettings(command.mock.calls[0]![0] as string[]))).toBe(expected);
     });

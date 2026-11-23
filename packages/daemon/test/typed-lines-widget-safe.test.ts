@@ -7,6 +7,7 @@ import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher
 import { tmuxAttachCommand } from "../src/adapters/tmux-server.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Every command line OpenRig types into a pane shell is TYPED: a keystroke-rewriting line-editor
 // widget (zsh-autopair inserts the closer for each opener) sees it. A launch whose typed line is
@@ -132,7 +133,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   describe("claude-resume fallback without a seat launch environment", () => {
     it("types only the staged-script source line", async () => {
       const h = harness();
-      await new ClaudeResumeAdapter(h.tmux, { sleep: async () => {} }).resume("seat@rig", "claude_id", "tok'en (1)", "/work").catch(() => undefined);
+      await new ClaudeResumeAdapter(h.tmux, { sleep: async () => {} }).resume(mintSessionName("seat@rig"), "claude_id", "tok'en (1)", "/work").catch(() => undefined);
       expectOnlySafeTyping(h, /^\. \/tmp\/of65-\d+\.txt$/);
       expect(h.scriptFor(h.typed()[0]!)).toContain("--resume 'tok'\"'\"'en (1)'");
     });
@@ -145,7 +146,7 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
         tmux: h.tmux, runtime: "stub", runnerEntryPath: "/opt/rig/stub (runner).js", sleep: async () => {},
         fsOps: { exists: () => true, readFile: () => { throw new Error("no sidecar"); }, writeFile: () => {}, mkdirp: () => {} },
       });
-      await stub.launchHarness(binding({ cwd: "/work [x]" }), { name: "seat" });
+      await stub.launchHarness(binding({ cwd: "/work [x]" }), { name: mintSessionName("seat") });
       expectOnlySafeTyping(h, /^\/bin\/sh \/tmp\/of65-\d+\.txt$/);
       // The staged script replaces its shell with the runner, as the Pi runner's does.
       expect(h.scriptFor(h.typed()[0]!)).toContain("exec node '/opt/rig/stub (runner).js'");

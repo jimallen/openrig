@@ -21,6 +21,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
@@ -96,7 +97,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     const rig = rigRepo.createRig("drain");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     sessionName = "worker@drain";
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     clock = Date.now();
@@ -160,7 +161,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     await monitor.pollOnce();
     expect(preparation).toHaveLength(2);
     expect(preparation[1]).toMatch(/^\/compact/);
-    expect(enforcer.hasPendingPostCompactStage(sessionName)).toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName))).toBe(true);
     deliver = true;
   }
 
@@ -179,7 +180,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     await monitor.pollOnce();
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
-    expect(enforcer.hasPendingPostCompactStage(sessionName)).toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName))).toBe(true);
 
     // Compaction finishes: the pane shows an empty composer. No new hook is needed.
     pane = IDLE_PANE;
@@ -207,7 +208,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     await monitor.pollOnce();
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
-    expect(enforcer.hasPendingPostCompactStage(sessionName)).toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName))).toBe(true);
 
     pane = COMPACTED_PANE;
     await monitor.pollOnce();
@@ -232,7 +233,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     await monitor.pollOnce();
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendKeys).not.toHaveBeenCalled();
-    expect(enforcer.hasPendingPostCompactStage(sessionName)).toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName))).toBe(true);
     const ordinary = await realTransport.send(sessionName, "ordinary message", { waitForIdleMs: 40 });
     expect(ordinary.ok).toBe(false);
     expect(tmux.sendText).not.toHaveBeenCalled();
@@ -245,7 +246,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     pane = "";
     await monitor.pollOnce();
     expect(tmux.sendText).not.toHaveBeenCalled();
-    expect(enforcer.hasPendingPostCompactStage(sessionName)).toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName))).toBe(true);
   });
 
   it("ordinary wait-for-idle sends keep trusting a fresh idle hook", async () => {

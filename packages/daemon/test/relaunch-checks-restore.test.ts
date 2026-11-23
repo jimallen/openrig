@@ -11,6 +11,7 @@ import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", () => {
   let db: Database.Database;
@@ -44,7 +45,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
     const nodes = ["dev.impl", "dev.qa"].map((logicalId) => {
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", podId: pod.id });
-      const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}@${name}`);
+      const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@${name}`));
       forceSessionStatus(setup.sessionRegistry, session.id, "stopped");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
       return node;

@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import type { RigId } from "./rig-id.js";
+import type { SessionName } from "./session-name.js";
 
 export type ExecDep = (cmd: string, args: string[]) => Promise<{ stdout: string; exitCode: number }>;
 
@@ -311,7 +312,7 @@ export class HistoryQuery {
    * proves the search spans tenures. Honest-degraded (never a silent zero-hits):
    * a missing / empty / boundary-only transcript says so.
    */
-  async searchSeat(rigName: string, seatSessionName: string, question: string): Promise<SeatSearchResult> {
+  async searchSeat(rigName: string, seatSessionName: SessionName, question: string): Promise<SeatSearchResult> {
     const base = { backend: "read" as const, seat: seatSessionName, generations: 0, hits: [] as SeatHit[] };
     const filePath = join(this.transcriptsRoot, rigName, `${seatSessionName}.log`);
 

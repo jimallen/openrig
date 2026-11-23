@@ -5,6 +5,7 @@
 
 import { dirname, join } from "node:path";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
+import type { SessionName } from "../session-name.js";
 import { programOfNative } from "../runtime.js";
 
 export interface ProcessRow {
@@ -31,10 +32,10 @@ export type CurrentRecordResolution =
   | { ok: false; reason: string };
 
 export interface ClaudeOccupantRecordInput {
-  sessionName: string;
+  sessionName: SessionName;
   generation: string | null;
   occupantBootAt: string | null;
-  binding: { tmuxSession: string | null; tmuxPane: string | null } | null;
+  binding: { tmuxSession: SessionName | null; tmuxPane: string | null } | null;
   identity: {
     verdict: string;
     sessionName: string | null;

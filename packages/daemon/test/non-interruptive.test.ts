@@ -26,6 +26,7 @@ import { GUARD_FLAG, GUARD_JSON } from "./helpers/claude-guard.js";
 // OF-250: the non-interruptive launch's one --settings now also carries the rig-body guard group.
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 const NI_JSON = JSON.stringify({ skipDangerousModePermissionPrompt: true, hooks: JSON.parse(GUARD_JSON).hooks });
 
 const roots: string[] = [];
@@ -111,7 +112,7 @@ describe("non-interruptive launch choice", () => {
   it.each(["fresh", "resume", "fork"] as const)("Claude %s emits only the selected per-launch settings", async mode => {
     const { tmux, fsOps, binding } = fixture("claude-code");
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "fresh-id" });
-    const opts = { name: "dev@test", ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
+    const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
     const result = await adapter.launchHarness(binding, opts);
     if (mode === "fresh") {
@@ -130,7 +131,7 @@ describe("non-interruptive launch choice", () => {
   it.each(["fresh", "resume", "fork"] as const)("Codex %s uses the same notices without changing model, sandbox or profile", async mode => {
     const { tmux, fsOps, binding } = fixture("codex");
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps, sleep: async () => {} });
-    const opts = { name: "dev@test", ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
+    const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
     const result = await adapter.launchHarness(binding, opts);
     if (mode === "fresh") {
@@ -159,7 +160,7 @@ describe("non-interruptive launch choice", () => {
       const adapter = new CodexRuntimeAdapter({ tmux, fsOps, resolveGitAddDirs: async () => [],
         verifyProfilePreflight: async profile => ({ ok: true, profile }) });
       await adapter.launchHarness({ ...binding, ...choice, nonInterruptive: false, model: "chosen-model", effort: "high" }, {
-        name: "dev@test",
+        name: mintSessionName("dev@test"),
         ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
         ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}),
       });
@@ -184,7 +185,7 @@ describe("non-interruptive launch choice", () => {
     const managed = { prepare: async () => ({ configDir: "/inert/claude", assertCurrent: () => {}, command }) };
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {},
       claudeManagedLaunch: managed as unknown as import("../src/domain/claude-managed-launch.js").ClaudeManagedLaunch });
-    const opts = { name: "dev@test", ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
+    const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
     for (const permissionMode of ["bypassPermissions", "acceptEdits", "auto"]) {
       command.mockClear();
@@ -198,8 +199,8 @@ describe("non-interruptive launch choice", () => {
 
   it("legacy restore adapters also receive the launch-only override", async () => {
     const claude = fixture("claude-code"); const codex = fixture("codex");
-    await new ClaudeResumeAdapter(claude.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume("dev@test", "claude_id", "old-id", "/work", "full_bypass", null, undefined, undefined, undefined, true);
-    await new CodexResumeAdapter(codex.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume("dev@test", "codex_id", "old-id", "/work", undefined, "full_bypass", null, undefined, true);
+    await new ClaudeResumeAdapter(claude.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "claude_id", "old-id", "/work", "full_bypass", null, undefined, undefined, undefined, true);
+    await new CodexResumeAdapter(codex.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "codex_id", "old-id", "/work", undefined, "full_bypass", null, undefined, true);
     expect(vi.mocked(claude.tmux.sendText).mock.calls[0]![1]).toContain("skipDangerousModePermissionPrompt");
     expect(vi.mocked(codex.tmux.sendShellCommand).mock.calls[0]![1]).toContain("notice.hide_full_access_warning=true");
   });

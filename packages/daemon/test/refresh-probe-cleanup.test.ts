@@ -11,6 +11,7 @@ import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** A minimal tmux: sessions with one pane each; pane ids count up from `firstPane` like a fresh server. */
 class FakeTmux {
@@ -103,10 +104,10 @@ describe("#188 snapshot refresh probe cleanup", () => {
   function claudeSeat(pane: string | null) {
     const rig = rigRepo.createRig("first-project-claude");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.check"), { role: "checker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-check@first-project-claude");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-check@first-project-claude"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@first-project-claude", ...(pane ? { tmuxPane: pane } : {}) });
-    return { sessionId: session.id, sessionName: "dev-check@first-project-claude", runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/tmp" };
+    sessionRegistry.updateBinding(node.id, { tmuxSession: mintSessionName("dev-check@first-project-claude"), ...(pane ? { tmuxPane: pane } : {}) });
+    return { sessionId: session.id, sessionName: mintSessionName("dev-check@first-project-claude"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "tok-1", cwd: "/tmp" };
   }
 
   function refresher(tmux: FakeTmux) {
@@ -158,7 +159,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
       const probe = [...tmux.sessions.values()].find((_, i) => [...tmux.sessions.keys()][i]!.startsWith("rigged-refresh-"))!;
       const rig = rigRepo.createRig("stale-writer");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.stale"), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-stale@stale-writer", tmuxPane: probe.pane });
+      sessionRegistry.updateBinding(node.id, { tmuxSession: mintSessionName("dev-stale@stale-writer"), tmuxPane: probe.pane });
     };
     await expect(refresher(tmux).refresh([seat])).resolves.toBeUndefined();
 

@@ -34,6 +34,7 @@ import { WatchdogJobsRepository } from "../src/domain/watchdog-jobs-repository.j
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { pruneWatchdogHistory } from "../src/domain/queue-retention.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const RIG = "test-rig";
 const SEAT = `dev-planner@${RIG}`;
@@ -65,7 +66,7 @@ const ROW_IDS = ["qitem-a-bd7eef84", "qitem-b-f115c617", "qitem-c-64f888d1"].map
 
 function parkedSeat(overrides: Partial<ParkedSeatDiagnosisView> = {}): ParkedSeatDiagnosisView {
   return {
-    sessionName: SEAT,
+    sessionName: mintSessionName(SEAT),
     parked: true,
     activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } },
     obligations: {
@@ -339,14 +340,14 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
       const { wake, resume } = harness();
       await wake();
       await resume(); // the old owner's wake was delivered and its episode closed
-      const handedOver = parkedSeat({ sessionName: SEAT2 });
+      const handedOver = parkedSeat({ sessionName: mintSessionName(SEAT2) });
       expect((await wake(handedOver)).action).toBe("send");
     });
 
     it("a fallback while the old owner's episode is still open gives the new owner its wake", async () => {
       const { wake } = harness();
       expect((await wake()).action).toBe("send"); // the old owner stays parked: its episode stays open
-      const handedOver = await wake(parkedSeat({ sessionName: SEAT2 }));
+      const handedOver = await wake(parkedSeat({ sessionName: mintSessionName(SEAT2) }));
       expect(handedOver.action).toBe("send");
       expect(String(handedOver.notes?.["episodeKey"]).startsWith(`${SEAT2}|`)).toBe(true);
     });
@@ -438,7 +439,7 @@ describe("parked-owner-consumer policy — unit contract (OPR.0.5.6.24)", () => 
     const store = new RowStore();
     await makeParkedOwnerConsumerPolicy(makeDeps([parkedSeat()], store)).evaluate(makeJob()); // receipt for SEAT
     const seat2 = parkedSeat({
-      sessionName: SEAT2,
+      sessionName: mintSessionName(SEAT2),
       obligations: { items: [{ qitemId: mintQitemId("qitem-seat2-row-1"), state: "in-progress", summary: null }], held: [] },
     });
     store.openIds = (dest) => (dest === SEAT2 ? ["qitem-seat2-row-1"] : ROW_IDS);

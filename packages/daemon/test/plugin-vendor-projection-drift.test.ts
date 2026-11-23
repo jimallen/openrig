@@ -27,6 +27,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PLUGIN = "openrig-core";
 const VERSION = "0.1.9";
@@ -128,7 +129,7 @@ const plan = (runtime: string, cwd: string, entries: ProjectionEntry[]): Project
   runtime, cwd, entries, startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
 });
 
-const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "s", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
+const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("s"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
 const read = (p: string) => fs.readFileSync(p, "utf-8");
 
 describe("o9o.17: an installed package newer than OPENRIG_HOME/plugins projects the package's openrig-core", () => {

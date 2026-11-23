@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import { findSessionNameMatches, type SessionNameMatch } from "./session-name-matches.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * The single session row that answers a session name: the newest row of a live rig, or, when no
@@ -16,7 +17,7 @@ export function findLatestSessionNameMatch(db: Database.Database, sessionName: s
   // as these lookups behaved before they became archive-aware.
   const row = db
     .prepare("SELECT id, node_id, session_name FROM sessions WHERE session_name = ? ORDER BY id DESC LIMIT 1")
-    .get(sessionName) as { id: string; node_id: NodeId; session_name: string } | undefined;
+    .get(sessionName) as { id: string; node_id: NodeId; session_name: SessionName } | undefined;
   return row ? { ...row, rig_id: "" } : null;
 }
 

@@ -22,6 +22,7 @@ import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -105,7 +106,7 @@ function world(options: WorldOptions = {}) {
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: "/work", ...(options.savedModel !== null ? { model: options.savedModel ?? "gpt-5.5" } : {}) });
   if (options.savedEffort?.authored) rigRepo.setNodeEffort(node.id, options.savedEffort.authored);
   if (options.savedEffort?.choice) rigRepo.setNodeEffortChoice(node.id, options.savedEffort.choice);
-  const session = sessionRegistry.registerSession(node.id, SEAT);
+  const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
   forceSessionStatus(sessionRegistry, session.id, "running");
   let livePane = options.hc ? "t1" : "%1";
   if (options.hc) {
@@ -864,7 +865,7 @@ describe("#1196 round 1: launch choices come from the running Codex (LOW-1); ver
     });
     const binding = { id: "", nodeId: "n", attachmentType: "tmux", tmuxSession: SEAT, tmuxWindow: null, tmuxPane: "%1",
       updatedAt: "", cwd: "/work", codexConfigProfile: "prof", teamPermissionDefault: true } as NodeBinding;
-    const built = await adapter.buildResumeCommand(binding, { name: SEAT, resumeToken: TOKEN, running: { networkOverride: false, daemonOptOut: true, addDirs: ["/a b"] } });
+    const built = await adapter.buildResumeCommand(binding, { name: mintSessionName(SEAT), resumeToken: TOKEN, running: { networkOverride: false, daemonOptOut: true, addDirs: ["/a b"] } });
     expect(probes).toEqual([]);
     expect(built).toMatchObject({ ok: true, core: expect.stringContaining("--no-daemon") });
     if (built.ok) {
@@ -922,7 +923,7 @@ describe("#1196 round 2: the shell branch keeps the running settings (F1)", () =
     (adapter as unknown as { verifyResumeInPane: (s: string, t: string) => Promise<HarnessLaunchResult> }).verifyResumeInPane =
       async (_s, token) => { verified.push(token); return { ok: true, resumeToken: token, resumeType: "codex_id" }; };
     const command = `env CODEX_HOME='${HOME}' codex --no-daemon resume --add-dir '/a b' '${TOKEN}'`;
-    expect(await adapter.sendResumeCommand(SEAT, command, TOKEN)).toMatchObject({ ok: true });
+    expect(await adapter.sendResumeCommand(mintSessionName(SEAT), command, TOKEN)).toMatchObject({ ok: true });
     expect(sent).toEqual([command]);
     expect(verified).toEqual([TOKEN]);
   });

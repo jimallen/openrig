@@ -36,6 +36,7 @@ import { resolveSharedDocsRoot } from "../src/openrig-compat.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
@@ -101,7 +102,7 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       const rig = rigRepo.createRig("s5f4-rig");
       // Created pinned to the DEFAULT — the value a stale read would thread.
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd, model: CREATED_MODEL });
-      const session = sessionRegistry.registerSession(node.id, SEAT);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-26T07:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });

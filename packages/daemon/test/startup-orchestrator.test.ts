@@ -24,6 +24,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -71,7 +72,7 @@ function emptyPlan(): ProjectionPlan {
 }
 
 function makeBinding(): NodeBinding {
-  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
+  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
 }
 
 function makeAction(overrides?: Partial<StartupAction>): StartupAction {
@@ -140,7 +141,7 @@ describe("StartupOrchestrator", () => {
   function seedSession(): { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string } {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "r01-impl");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
@@ -187,7 +188,7 @@ describe("StartupOrchestrator", () => {
   // launch (including the fallback after a refused resume) in the seat's declaration; the launching row records the mode it ran in.
   it.each([[true], [false]])("finding 4: a resume runs in the conversation's recorded mode (%s); its fresh fallback takes the declaration", async (conversationInCodeMode) => {
     const seed = seedSession();
-    const earlier = sessionRegistry.registerSession(mintNodeId(seed.nodeId), "r01-impl");
+    const earlier = sessionRegistry.registerSession(mintNodeId(seed.nodeId), mintSessionName("r01-impl"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-9', code_mode = ? WHERE id = ?").run(conversationInCodeMode ? 1 : null, earlier.id);
     const launchHarness = vi.fn(async (_b: NodeBinding, opts: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => (opts.resumeToken
       ? { ok: false, error: "No conversation found", recovery: "retry_fresh", missingConversation: true }
@@ -210,7 +211,7 @@ describe("StartupOrchestrator", () => {
 
   it.each([[true], [false]])("finding 4: a native-id FORK through startNode runs in the forked conversation's recorded mode (%s), not the declaration", async (conversationInCodeMode) => {
     const seed = seedSession();
-    const parent = sessionRegistry.registerSession(mintNodeId(seed.nodeId), "r01-impl");
+    const parent = sessionRegistry.registerSession(mintNodeId(seed.nodeId), mintSessionName("r01-impl"));
     db.prepare("UPDATE sessions SET resume_token = 'parent-7', code_mode = ? WHERE id = ?").run(conversationInCodeMode ? 1 : null, parent.id);
     const launchHarness = vi.fn(async (_b: NodeBinding, _o: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => ({ ok: true, resumeToken: "fork-own-1", resumeType: "claude_id" }));
     const input = makeInput(seed, { adapter: mockAdapter({ launchHarness }), forkSource: { kind: "native_id", value: "parent-7" },
@@ -239,11 +240,11 @@ describe("StartupOrchestrator", () => {
     const held = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
     const otherRig = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-    const holder = sessionRegistry.registerSession(otherNode.id, "r02-impl");
+    const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("r02-impl"));
     forceSessionStatus(sessionRegistry, holder.id, "running");
     expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
     const launchHarness = vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, resumeToken: held, resumeType: "claude_id" }));
-    const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: "r01-impl" }));
+    const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: mintSessionName("r01-impl") }));
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(seed.sessionId) as { resume_token: string | null }).resume_token).toBeNull();
     const warnings = (result as { warnings?: string[] }).warnings ?? [];
@@ -258,7 +259,7 @@ describe("StartupOrchestrator", () => {
     const hookTok = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e60", launchTok = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e61";
     expect(sessionRegistry.updateResumeToken(seed.sessionId, "claude_id", hookTok, "hook")).toBe(true);
     const launchHarness = vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, resumeToken: launchTok, resumeType: "claude_id" }));
-    const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: "r01-impl" }));
+    const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ launchHarness }), sessionName: mintSessionName("r01-impl") }));
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(seed.sessionId) as { resume_token: string | null }).resume_token).toBe(hookTok);
     expect(((result as { warnings?: string[] }).warnings ?? []).filter((w) => w.includes("not recorded"))).toEqual([]);

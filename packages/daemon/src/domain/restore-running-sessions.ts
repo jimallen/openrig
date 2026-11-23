@@ -6,6 +6,7 @@
 // identity verdict has relabelled) and asks tmux about each row's own session name. A live row refuses the restore, a
 // row whose liveness cannot be read refuses it too (fail closed), and a dead row is stale and does not.
 import type { SessionLiveness } from "./session-liveness.js";
+import type { SessionName } from "./session-name.js";
 
 export interface RunningSessionClassification {
   live: string[];
@@ -21,8 +22,8 @@ export interface RunningSessionClassification {
  * A probe that throws fails closed: classified unknown so restore blocks.
  */
 export async function classifyRunningSessions(
-  sessions: ReadonlyArray<{ id: string; sessionName: string; status: string }>,
-  probe: (sessionName: string) => Promise<SessionLiveness>,
+  sessions: ReadonlyArray<{ id: string; sessionName: SessionName; status: string }>,
+  probe: (sessionName: SessionName) => Promise<SessionLiveness>,
 ): Promise<RunningSessionClassification> {
   const live: string[] = [];
   const stale: string[] = [];

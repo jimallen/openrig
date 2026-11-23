@@ -13,6 +13,7 @@ import { createDaemon } from "../src/startup.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("Snapshot routes", () => {
   let db: Database.Database;
@@ -239,7 +240,7 @@ describe("Restore routes", () => {
   it("POST restore returns 409 not_attempted when pre-restore validation blocks", async () => {
     const rig = rigRepo.createRig("r99");
     const fixtureNode = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
-    const session = sessionRegistry.registerSession(fixtureNode.id, "r99-worker");
+    const session = sessionRegistry.registerSession(fixtureNode.id, mintSessionName("r99-worker"));
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-blocked", "relaunch_fresh", session.id);
     forceSessionStatus(sessionRegistry, session.id, "running");
@@ -349,7 +350,7 @@ describe("Restore routes", () => {
 
     const rig = setup.rigRepo.createRig("r99");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = setup.sessionRegistry.registerSession(node.id, "r99-worker");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("r99-worker"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     const snap = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
 

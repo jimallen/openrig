@@ -39,6 +39,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const TOKEN = "tok-lead";
 
@@ -127,7 +128,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
       sessionName = "orch-lead@poc";
     }
     const node = rigRepo.addNode(rig.id, mintLogicalId(opts.podAware ? "orch.lead" : "lead"), { role: "lead", runtime, cwd, ...(podId ? { podId } : {}) });
-    const sess = sessionRegistry.registerSession(node.id, sessionName);
+    const sess = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, sess.id, "running");
     if (opts.podAware) {
       sessionRegistry.updateResumeToken(sess.id, runtime === "codex" ? "codex_id" : "claude_id", TOKEN);

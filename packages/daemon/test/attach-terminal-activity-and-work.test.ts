@@ -24,6 +24,7 @@ import {
   countPendingWorkForSession,
 } from "../src/domain/ps-projection.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function seedRig(db: Database.Database, name: string): string {
   const id = `rig-${name}`;
@@ -397,7 +398,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     expect(entry!.pendingWorkCount).toBe(2);
     expect(entry!.inProgressWorkCount).toBe(1);
     expect(entry!.blockedWorkCount).toBe(1);
-    expect(countPendingWorkForSession(db, "dev@rig")).toBe(2);
+    expect(countPendingWorkForSession(db, mintSessionName("dev@rig"))).toBe(2);
   });
 
   it("slice 17 batch and per-session computation sites return identical state counts", () => {
@@ -406,7 +407,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     }
 
     expect(readAssignedWorkBySession(db).get("dev@rig")).toEqual(
-      countAssignedWorkForSession(db, "dev@rig"),
+      countAssignedWorkForSession(db, mintSessionName("dev@rig")),
     );
   });
 });

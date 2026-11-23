@@ -17,6 +17,7 @@ import type { PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -72,7 +73,7 @@ describe("Reconciler", () => {
     const nodes: { id: string; logicalId: string }[] = [];
     for (const s of statuses) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(s.logicalId), { role: "worker" });
-      const session = sessionRegistry.registerSession(node.id, s.sessionName);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(s.sessionName));
       forceSessionStatus(sessionRegistry, session.id, s.status);
       nodes.push({ id: node.id, logicalId: s.logicalId });
     }

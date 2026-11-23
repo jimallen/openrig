@@ -5,6 +5,7 @@ import {
   getTranscriptRotationOptionsFromEnv,
 } from "./transcript-rotation.js";
 import { type PaneObservation } from "./seat-terminal.js";
+import type { SessionName } from "./session-name.js";
 
 /** What this file needs of a seat's terminal: PaneObservation (domain/seat-terminal.ts). */
 type SeatTerminal = PaneObservation;
@@ -42,7 +43,7 @@ export async function startTmuxTranscriptCapture(
 
 interface RunningTranscriptSession {
   rig_name: string;
-  session_name: string;
+  session_name: SessionName;
 }
 
 /** Restore process-local rotation timers after daemon restart. */

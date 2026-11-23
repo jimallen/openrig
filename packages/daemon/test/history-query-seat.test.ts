@@ -3,6 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HistoryQuery } from "../src/domain/history-query.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // searchSeat is a direct-read path (generation labeling needs positional info),
 // so exec is never invoked here — a throwing stub proves that.
@@ -42,7 +43,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
     writeSeatLog(rig, "review-r1@my-rig", "deployment noise in another seat\n");
 
     const hq = new HistoryQuery({ transcriptsRoot: root, exec: throwExec });
-    const res = await hq.searchSeat(rig, seat, "deployment");
+    const res = await hq.searchSeat(rig, mintSessionName(seat), "deployment");
 
     expect(res.seat).toBe(seat);
     expect(res.generations).toBe(2);
@@ -61,7 +62,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
     writeSeatLog(rig, seat, "--- SESSION BOUNDARY: launch at 2026-08-06T00:00:00.000Z ---\n\n");
 
     const hq = new HistoryQuery({ transcriptsRoot: root, exec: throwExec });
-    const res = await hq.searchSeat(rig, seat, "deployment");
+    const res = await hq.searchSeat(rig, mintSessionName(seat), "deployment");
 
     expect(res.degraded).toBeDefined();
     expect(res.degraded?.reason).toBe("boundary_only");
@@ -72,7 +73,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
 
   it("honest-degraded (capture_missing) when the seat has no transcript file", async () => {
     const hq = new HistoryQuery({ transcriptsRoot: root, exec: throwExec });
-    const res = await hq.searchSeat("my-rig", "ghost@my-rig", "deployment");
+    const res = await hq.searchSeat("my-rig", mintSessionName("ghost@my-rig"), "deployment");
 
     expect(res.degraded?.reason).toBe("capture_missing");
     expect(res.hits.length).toBe(0);

@@ -12,6 +12,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { setSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 afterEach(() => setSelfHostId(null));
 
@@ -20,7 +21,7 @@ function seedRig(db: ReturnType<typeof createFullTestDb>) {
   const reg = new SessionRegistry(db);
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-  const sess = reg.registerSession(node.id, "dev-impl@r");
+  const sess = reg.registerSession(node.id, mintSessionName("dev-impl@r"));
   forceSessionStatus(reg, sess.id, "running");
   return { rigRepo, reg, rig, node, sess };
 }
@@ -104,7 +105,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
     const reg = new SessionRegistry(db);
     const rig = rigRepo.createRig("r2");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
-    const sess = reg.registerSession(node.id, "dev-worker@r2");
+    const sess = reg.registerSession(node.id, mintSessionName("dev-worker@r2"));
     forceSessionStatus(reg, sess.id, "running");
     const { app } = createTestApp(db, { activityHookToken: "tok" });
 
@@ -123,7 +124,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
     const reg = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "mystery-runtime" });
-    const sess = reg.registerSession(node.id, "dev-impl@r");
+    const sess = reg.registerSession(node.id, mintSessionName("dev-impl@r"));
     forceSessionStatus(reg, sess.id, "running");
     const { app } = createTestApp(db, { activityHookToken: "tok" });
 
@@ -173,7 +174,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
     const reg = new SessionRegistry(db);
     const rig = rigRepo.createRig("r3");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "pi" });
-    const sess = reg.registerSession(node.id, "dev-worker@r3");
+    const sess = reg.registerSession(node.id, mintSessionName("dev-worker@r3"));
     forceSessionStatus(reg, sess.id, "running");
     const { app } = createTestApp(db, { activityHookToken: "tok" });
 
@@ -192,7 +193,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
     const reg = new SessionRegistry(db);
     const rig = rigRepo.createRig("r4");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "omp" });
-    const sess = reg.registerSession(node.id, "dev-worker@r4");
+    const sess = reg.registerSession(node.id, mintSessionName("dev-worker@r4"));
     forceSessionStatus(reg, sess.id, "running");
     const ownFile = { current: "" };
     const { app } = createTestApp(db, { activityHookToken: "tok", adapters: { omp: { readSessionFile: () => ownFile.current ? { ok: true, sessionFile: ownFile.current } : { ok: false, reason: "missing_sidecar" } } as never } });

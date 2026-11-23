@@ -22,6 +22,7 @@ import { TmuxAdapter, type SessionProbe, type TmuxPane, type TmuxResult } from "
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -116,7 +117,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const host = new HcHostStandIn();
     const rig = rigRepo.createRig("launched-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
-    registry.registerSession(node.id, "dev-impl@launched-rig");
+    registry.registerSession(node.id, mintSessionName("dev-impl@launched-rig"));
 
     const out = await lifecycle(host).releaseRig(rig.id);
 

@@ -1,4 +1,5 @@
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 /** Runtime hint from fingerprinting */
 import type { RuntimeHint } from "./runtime.js";
 export type { RuntimeHint };
@@ -15,7 +16,7 @@ export type SessionOrigin = "launched" | "claimed";
 /** A discovered (unmanaged) tmux session */
 export interface DiscoveredSession {
   id: string;
-  tmuxSession: string;
+  tmuxSession: SessionName;
   tmuxWindow: string | null;
   tmuxPane: string | null;
   pid: number | null;

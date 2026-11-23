@@ -15,6 +15,7 @@ import { StartupOrchestrator } from "../../src/domain/startup-orchestrator.js";
 import { createDaemon } from "../../src/startup.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
 
 const { SPD_DB: db, SPD_DIR: dir, SPD_SEAT: seat, SPD_SEAT_COMMAND: seatCommand, SPD_NODE: nodeId, SPD_RIG: rigId, SPD_SESSION: sessionId } = process.env;
 if (!db || !dir || !seat || !seatCommand || !nodeId || !rigId || !sessionId) throw new Error("SPD_DB, SPD_DIR, SPD_SEAT, SPD_SEAT_COMMAND, SPD_NODE, SPD_RIG and SPD_SESSION are required");
@@ -79,7 +80,7 @@ const orchestrator = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, 
 note("booted");
 const result = await orchestrator.startNode({
   rigId: mintRigId(rigId), nodeId: mintNodeId(nodeId), sessionId, adapter, isRestore: false, startupActions: [],
-  binding: { id: "b", nodeId: mintNodeId(nodeId), tmuxSession: seat, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: dir },
+  binding: { id: "b", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(seat), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: dir },
   plan: { runtime: "stub", cwd: dir, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
   resolvedStartupFiles: [file("one.txt"), file("two.txt")],
 });

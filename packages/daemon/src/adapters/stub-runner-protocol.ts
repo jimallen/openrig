@@ -18,6 +18,7 @@
 
 import nodePath from "node:path";
 import { shellQuote } from "./shell-quote.js";
+import type { SessionName } from "../domain/session-name.js";
 
 // ── Readiness sidecar layout ────────────────────────────────────────────────
 // <cwd>/.openrig/stub/state.json → the runner's readiness sidecar (the daemon's
@@ -143,7 +144,7 @@ export interface StubRunnerLaunchOpts {
   /** Absolute path to the compiled runner entry (daemon dist). */
   runnerEntryPath: string;
   /** The seat's canonical session name (identity). */
-  sessionName: string;
+  sessionName: SessionName;
   /** Managed working directory (the readiness sidecar root). */
   cwd: string;
   /** Launch-attempt scope stamped into the runner's sidecar writes. */

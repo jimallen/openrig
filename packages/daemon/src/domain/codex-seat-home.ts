@@ -6,6 +6,7 @@ import { parse as parseToml } from "smol-toml";
 import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "./codex-config-write-policy.js";
 import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, guardedFileOpsFrom, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type SeatCredentialLink } from "./credential-file.js";
 import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, lineStartsAtDocumentLevel, upsertCodexHookTrust, upsertVerifiedCodexHookTrust } from "./codex-hook-trust.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * OPR-fork: codex seats must NOT share one ~/.codex app-server environment.
@@ -485,7 +486,7 @@ async function seedSeatPackages(home: string, shared: string): Promise<string[]>
  * codex creates its own session/state files inside the home).
  */
 export async function ensureCodexSeatHome(
-  sessionName: string,
+  sessionName: SessionName,
   /** credentialFiles (o9o.151): how the seat's auth.json link and the shared login are judged; required, wired by the launchers. */
   opts: { openrigHome?: string; sharedCodexHome?: string; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader },
 ): Promise<CodexSeatHome> {

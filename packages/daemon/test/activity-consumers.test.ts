@@ -7,6 +7,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type Database from "better-sqlite3";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.19 A8 — consumers render FROM the taxonomy: the enrichment serves the
 // arbitrated state with display pre-derived through the ONE bridge; ps/TUI consume the
@@ -37,7 +38,7 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
       defaultWindowSeconds: 3,
       now: () => new Date(clock.now),
     });
-    svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, {
+    svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [
         { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },

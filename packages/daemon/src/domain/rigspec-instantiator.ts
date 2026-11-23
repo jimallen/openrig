@@ -17,7 +17,7 @@ import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import type { PreflightSpecContext, RigSpecPreflight } from "./rigspec-preflight.js";
-import { deriveCanonicalSessionName, validateSessionComponents } from "./session-name.js";
+import { deriveCanonicalSessionName, validateSessionComponents, type SessionName } from "./session-name.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { LegacyRigSpec as RigSpec, LegacyRigSpecEdge as RigSpecEdge, InstantiateOutcome, InstantiateResult } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
@@ -442,7 +442,7 @@ export interface LaunchMaterializedNodeResult {
   nodeId: string; // a failed member that never got a node carries "": a sentinel, not an id
   status: "launched" | "failed" | "attention_required";
   error?: string;
-  sessionName?: string;
+  sessionName?: SessionName;
 }
 
 export type LaunchMaterializedOutcome =
@@ -466,7 +466,7 @@ export interface AddMemberResult {
     nodeId: string;
     status: "launched" | "failed" | "attention_required";
     error?: string;
-    sessionName?: string;
+    sessionName?: SessionName;
   };
   /** Pod-local edges persisted with the add (empty when none declared). The
    *  endpoints are qualified logical ids. Edges carry no runtime behavior yet
@@ -1259,7 +1259,7 @@ export class PodRigInstantiator {
    * effects; no node, history, token or startup-context row is fabricated here. */
   async retryFirstStart(rigId: RigId, nodeId: NodeId, memberFragment: Record<string, unknown>, rigRoot: string): Promise<
     { ok: false; code: string; message: string } |
-    { ok: true; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; status: "launched"; sessionName?: string; warnings?: string[] }
+    { ok: true; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; status: "launched"; sessionName?: SessionName; warnings?: string[] }
   > {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(nodeId)) {
@@ -1543,7 +1543,7 @@ export class PodRigInstantiator {
     }
 
     // 5. Create pods + nodes + edges, then launch in topological order
-    const nodeResults: { logicalId: LogicalId; status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; paneTail?: string }[] = [];
+    const nodeResults: { logicalId: LogicalId; status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: SessionName; paneTail?: string }[] = [];
     const nodeIdMap: Record<string, NodeId> = {}; // "pod.member" -> node DB id
     const launchedSessionNames: string[] = []; // Track for orphan cleanup on total failure
     const podInstantiateWarnings = preflight.warnings;
@@ -2112,7 +2112,7 @@ export class PodRigInstantiator {
     qualifiedId: LogicalId;
     nodeId: NodeId;
     cwdOverride?: string;
-  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; warnings?: string[]; paneTail?: string }> {
+  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: SessionName; warnings?: string[]; paneTail?: string }> {
     return input.member.agentRef === "builtin:terminal"
       ? this.launchExistingTerminalMember(input)
       : this.launchExistingAgentMember(input);
@@ -2162,7 +2162,7 @@ export class PodRigInstantiator {
    *  canonical session name: the same owner at first launch and at every re-read. */
   private seatSkillProjection(
     config: { skillLoadout?: SkillLoadout; runtime: string; cwd: string },
-    canonicalSessionName: string,
+    canonicalSessionName: SessionName,
   ): SeatSkillProjection | null {
     if (!config.skillLoadout || !this.deps.skillReconciler) return null;
     if (config.runtime !== "claude-code" && config.runtime !== "codex") return null;
@@ -2218,7 +2218,7 @@ export class PodRigInstantiator {
     force?: boolean;
     resolveResult?: ReturnType<typeof resolveAgentRef> extends infer T ? T : never;
     configResult?: ReturnType<typeof resolveNodeConfig> extends infer T ? T : never;
-  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; warnings?: string[]; paneTail?: string }> {
+  }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: SessionName; warnings?: string[]; paneTail?: string }> {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingAgentMember(input));
@@ -2524,7 +2524,7 @@ export class PodRigInstantiator {
     qualifiedId: LogicalId;
     nodeId: NodeId;
     cwdOverride?: string;
-  }): Promise<{ status: "launched" | "failed"; error?: string; sessionName?: string; warnings?: string[] }> {
+  }): Promise<{ status: "launched" | "failed"; error?: string; sessionName?: SessionName; warnings?: string[] }> {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingTerminalMember(input));

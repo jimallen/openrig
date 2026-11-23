@@ -9,6 +9,7 @@ import type {
   HarnessLaunchResult,
 } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../domain/projection-planner.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /**
  * Terminal runtime adapter for infrastructure nodes.
@@ -33,7 +34,7 @@ export class TerminalAdapter implements RuntimeAdapter {
 
   async launchHarness(
     _binding: NodeBinding,
-    opts: { name: string; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
+    opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
   ): Promise<HarnessLaunchResult> {
     if (opts.forkSource) {
       return {

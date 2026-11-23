@@ -2,11 +2,12 @@ import type Database from "better-sqlite3";
 import { questionKeyOf, turnEndAbandons, type SeatQuestionRepository, type SeatQuestionRow, type SeatQuestionState } from "../domain/seat-question-policy.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 // OF-278 — the SQLite side of the record of questions seats put to the human (migration 128). Every move is a compare-and-set on `state`.
 
 interface Row {
-  id: string; rig_id: RigId; node_id: NodeId; session_name: string; generation: string | null; state: string; tool_input: string;
+  id: string; rig_id: RigId; node_id: NodeId; session_name: SessionName; generation: string | null; state: string; tool_input: string;
   asked_at: string; due_at: string | null; settled_at: string | null; logged_at: string | null; noted_at: string | null; answers: string | null; note: string | null;
 }
 
@@ -28,7 +29,7 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
     return row ? toRow(row) : null;
   }
 
-  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean {
+  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean {
     return this.db.prepare(`INSERT OR IGNORE INTO seat_questions (id, rig_id, node_id, session_name, generation, state, tool_input, asked_at, due_at, note)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(row.id, row.rigId, row.nodeId, row.sessionName, row.generation, row.state, JSON.stringify(row.toolInput), row.askedAt, row.dueAt, row.note).changes === 1;
   }
@@ -92,8 +93,8 @@ export class SqliteSeatQuestionStore implements SeatQuestionRepository {
   }
 
   /** Questions the daemon answered since `sinceIso` (sent, or sent and seen to land). SELECT only. */
-  autoAnsweredSince(sinceIso: string): Array<{ id: string; sessionName: string; state: SeatQuestionState; logged: boolean; noted: boolean }> {
-    return (this.db.prepare("SELECT id, session_name, state, logged_at IS NOT NULL AS logged, noted_at IS NOT NULL AS noted FROM seat_questions WHERE state IN ('answered_auto', 'confirmed_auto') AND settled_at >= ? ORDER BY settled_at").all(sinceIso) as Array<{ id: string; session_name: string; state: string; logged: number; noted: number }>)
+  autoAnsweredSince(sinceIso: string): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }> {
+    return (this.db.prepare("SELECT id, session_name, state, logged_at IS NOT NULL AS logged, noted_at IS NOT NULL AS noted FROM seat_questions WHERE state IN ('answered_auto', 'confirmed_auto') AND settled_at >= ? ORDER BY settled_at").all(sinceIso) as Array<{ id: string; session_name: SessionName; state: string; logged: number; noted: number }>)
       .map((r) => ({ id: r.id, sessionName: r.session_name, state: r.state as SeatQuestionState, logged: r.logged === 1, noted: r.noted === 1 }));
   }
 

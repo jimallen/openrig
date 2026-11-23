@@ -6,6 +6,7 @@ import type { WhoamiResult } from "./whoami-service.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 export type { ChatSearchResult };
 
@@ -19,7 +20,7 @@ export interface AskDeps {
     searchSession(sessionToken: string, question: string): Promise<SessionSearchResult>;
   };
   transcriptsEnabled: boolean;
-  whoamiService?: { resolve(query: { nodeId?: NodeId; sessionName?: string }): WhoamiResult | null };
+  whoamiService?: { resolve(query: { nodeId?: NodeId; sessionName?: SessionName }): WhoamiResult | null };
 }
 
 export interface AskRigInfo {
@@ -76,7 +77,7 @@ export class AskService {
     this.deps = deps;
   }
 
-  async ask(rigName: string, question: string, context?: { nodeId?: NodeId; sessionName?: string; seat?: string; session?: string }): Promise<AskResult> {
+  async ask(rigName: string, question: string, context?: { nodeId?: NodeId; sessionName?: SessionName; seat?: string; session?: string }): Promise<AskResult> {
     // Resolve rig
     const rigs = this.deps.rigRepo.findRigsByName(rigName);
 
@@ -250,7 +251,7 @@ export class AskService {
     rigId: RigId,
     rigName: string,
     question: string,
-    context?: { nodeId?: NodeId; sessionName?: string },
+    context?: { nodeId?: NodeId; sessionName?: SessionName },
   ): StructuredAnswer | null {
     const normalized = question.trim().toLowerCase();
     if (!normalized) return null;
@@ -273,7 +274,7 @@ export class AskService {
     return null;
   }
 
-  private resolveIdentity(context?: { nodeId?: NodeId; sessionName?: string }): WhoamiResult | null {
+  private resolveIdentity(context?: { nodeId?: NodeId; sessionName?: SessionName }): WhoamiResult | null {
     if (!context?.nodeId && !context?.sessionName) return null;
     return this.deps.whoamiService?.resolve(context) ?? null;
   }

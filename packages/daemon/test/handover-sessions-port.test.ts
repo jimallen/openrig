@@ -12,6 +12,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SRC = new URL("../src/domain/", import.meta.url).pathname;
 /** SQL that names the sessions table as a source or a target: bare, schema-qualified (main., temp.), or quoted as SQLite takes an
@@ -83,9 +84,9 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
   it("resumeTokenOf: the id a row holds, as stored; null for a row without one and for no row", () => {
     const f = seat();
     try {
-      const withId = f.reg.registerSession(f.node.id, "dev-worker@port");
+      const withId = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       f.reg.updateResumeToken(withId.id, "claude_id", "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", "hook");
-      const without = f.reg.registerSession(f.other.id, "dev-other@port");
+      const without = f.reg.registerSession(f.other.id, mintSessionName("dev-other@port"));
       expect(f.reg.resumeTokenOf(withId.id)).toBe("0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001");
       expect(f.reg.resumeTokenOf(without.id)).toBeNull();
       expect(f.reg.resumeTokenOf("01NOSUCHROW")).toBeNull();
@@ -96,11 +97,11 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
     const f = seat();
     try {
       expect(f.reg.latestSessionOf(f.node.id)).toBeNull();
-      const first = f.reg.registerSession(f.node.id, "dev-worker@port");
+      const first = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       forceSessionStatus(f.reg, first.id, "running");
-      const second = f.reg.registerSession(f.node.id, "dev-worker@port");
+      const second = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       forceSessionStatus(f.reg, second.id, "exited");
-      f.reg.registerSession(f.other.id, "dev-other@port");
+      f.reg.registerSession(f.other.id, mintSessionName("dev-other@port"));
       expect(f.reg.latestSessionOf(f.node.id)).toEqual({ id: second.id, session_name: "dev-worker@port", status: "exited", origin: "launched" });
     } finally { f.db.close(); }
   });
@@ -110,12 +111,12 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
     try {
       const ids: Record<string, string> = {};
       for (const status of ["running", "superseded", "detached", "exited", "unknown"]) {
-        const s = f.reg.registerSession(f.node.id, "dev-worker@port");
+        const s = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
         forceSessionStatus(f.reg, s.id, status);
         f.stale(s.id);
         ids[status] = s.id;
       }
-      const elsewhere = f.reg.registerSession(f.other.id, "dev-other@port");
+      const elsewhere = f.reg.registerSession(f.other.id, mintSessionName("dev-other@port"));
       forceSessionStatus(f.reg, elsewhere.id, "running");
       f.stale(elsewhere.id);
       const before = { superseded: f.row(ids.superseded!), detached: f.row(ids.detached!), exited: f.row(ids.exited!), elsewhere: f.row(elsewhere.id) };
@@ -137,7 +138,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
     try {
       const ids: Record<string, string> = {};
       for (const status of ["running", "idle", "unknown", "stopped", "failed", "bogus"]) {
-        const s = f.reg.registerSession(f.node.id, "dev-worker@port");
+        const s = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
         forceSessionStatus(f.reg, s.id, status);
         f.stale(s.id);
         ids[status] = s.id;
@@ -152,7 +153,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
   it("supersedeLiveSessions: no live row, nothing written, no ids", () => {
     const f = seat();
     try {
-      const s = f.reg.registerSession(f.node.id, "dev-worker@port");
+      const s = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       f.reg.markIntentionallyStopped(s.id);
       const before = f.row(s.id);
       expect(f.reg.supersedeLiveSessions(f.node.id)).toEqual([]);
@@ -163,7 +164,7 @@ describe("workspaces-fcw: the handover's sessions questions are SessionRegistry'
   it("supersedeLiveSessions keeps intentionally_stopped as today's write did (it is not markSuperseded)", () => {
     const f = seat();
     try {
-      const s = f.reg.registerSession(f.node.id, "dev-worker@port");
+      const s = f.reg.registerSession(f.node.id, mintSessionName("dev-worker@port"));
       forceSessionStatus(f.reg, s.id, "running");
       f.db.prepare("UPDATE sessions SET intentionally_stopped = 1 WHERE id = ?").run(s.id);
       f.reg.supersedeLiveSessions(f.node.id);

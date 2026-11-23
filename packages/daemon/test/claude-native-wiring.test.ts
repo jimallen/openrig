@@ -35,6 +35,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { GUARD_GROUP } from "./helpers/claude-guard.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -75,7 +76,7 @@ function inboxFor(d: Database.Database, opts?: { enabled?: boolean; write?: "non
 }
 
 async function registered(d: Database.Database, inbox: ClaudeNativeInbox) {
-  await inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: SEAT, generation: null, socketPath: "/tmp/cc-socks/4242.sock",
+  await inbox.registerEndpoint({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), generation: null, socketPath: "/tmp/cc-socks/4242.sock",
     transcriptPath: "/t.jsonl", claudePid: 4242, execPath: "/bin/claude" });
 }
 
@@ -614,13 +615,13 @@ describe("ncomms-3b G1: a late native copy after a tmux fallback that may have l
   ] as const)("fallback %s → the late native copy is blocked", async (_label, state, label) => {
     const { inbox, outbox, id, nonce } = await failedOver();
     outbox.settleFallback(id, state, label);
-    expect(inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [], block: true });
+    expect(inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id, nonce }] })).toEqual({ acked: [], block: true });
   });
 
   it("control: a fallback that FAILED outright (nothing landed) → the late native copy is the delivery", async () => {
     const { inbox, outbox, id, nonce } = await failedOver();
     outbox.settleFallback(id, "failed", { path: "tmux", evidence: "send_failed", detail: "target_needs_input" });
-    expect(inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: SEAT, markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
+    expect(inbox.ack({ nodeId: mintNodeId("node-a"), sessionName: mintSessionName(SEAT), markers: [{ id, nonce }] })).toEqual({ acked: [id], block: false });
   });
 });
 

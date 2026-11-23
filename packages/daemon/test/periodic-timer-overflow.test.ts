@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 it("does not snapshot a monthly schedule immediately through native timer overflow", async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "monthly-snapshot-"));
@@ -30,7 +31,7 @@ it("does not snapshot a monthly schedule immediately through native timer overfl
     expect(interval).toMatchObject({ value: 2592000, source: "file" });
     const rig = rigRepo.createRig("monthly");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
-    const session = sessionRegistry.registerSession(node.id, "worker@monthly");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@monthly"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     scheduler.start((interval.value as number) * 1000, 10);
     await new Promise((resolve) => setTimeout(resolve, 40));
@@ -52,7 +53,7 @@ it("honors complete timer chunks, remainders, restart and ordinary cadence", asy
   try {
     const rig = rigRepo.createRig("chunked");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
-    const session = sessionRegistry.registerSession(node.id, "worker@chunked");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@chunked"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const maxDelay = 2 ** 31 - 1;
     const interval = maxDelay * 2 + 40;

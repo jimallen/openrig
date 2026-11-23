@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // GHOST-STAGE (e) — the OccupantInvalidator seam the cutover slice calls at SeatHandoverService.commit().
 // Class-A hard-deletes the retiring occupant's name-keyed state (safe by TIMING at commit). Class-B is
@@ -13,7 +14,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     const inv = new DefaultOccupantInvalidator({ enforcer, contextUsage });
 
     // Under a cutover the successor reuses the name — retiring === successor. Class-A keys on RETIRING.
-    inv.invalidateRetiringOccupant({ retiringSessionName: "seat@rig", successorSessionName: "seat@rig" });
+    inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig") });
 
     expect(enforcer.invalidateOccupant).toHaveBeenCalledWith("seat@rig");
     expect(contextUsage.invalidateOccupantSidecar).toHaveBeenCalledWith("seat@rig");
@@ -26,7 +27,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
       contextUsage: { invalidateOccupantSidecar: () => {} },
       log: (m) => logs.push(m),
     });
-    inv.invalidateRetiringOccupant({ retiringSessionName: "seat@rig", successorSessionName: "seat@rig" });
+    inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig") });
     expect(logs.some((l) => /PENDING atom-B/.test(l) && /NOT name-scoping/.test(l))).toBe(true);
   });
 
@@ -34,7 +35,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
     const enforcer = { invalidateOccupant: vi.fn() };
     const contextUsage = { invalidateOccupantSidecar: vi.fn() };
     new DefaultOccupantInvalidator({ enforcer, contextUsage })
-      .invalidateRetiringOccupant({ retiringSessionName: "s@r", successorSessionName: "s@r" });
+      .invalidateRetiringOccupant({ retiringSessionName: mintSessionName("s@r"), successorSessionName: mintSessionName("s@r") });
     expect(enforcer.invalidateOccupant).toHaveBeenCalledTimes(1);
     expect(contextUsage.invalidateOccupantSidecar).toHaveBeenCalledTimes(1);
   });
@@ -47,7 +48,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
       contextUsage: { invalidateOccupantSidecar: () => {} },
       watchdog: { dropArmedByRegisteringGeneration },
       log: (m) => logs.push(m),
-    }).invalidateRetiringOccupant({ retiringSessionName: "seat@rig", successorSessionName: "seat@rig", retiringGeneration: "gen-retired" });
+    }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     // No queue dep wired, so no park timers are kept.
     expect(dropArmedByRegisteringGeneration).toHaveBeenCalledWith("gen-retired", []);
     expect(logs.some((l) => /stopped 2 armed watchdog/.test(l))).toBe(true);
@@ -59,7 +60,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
       contextUsage: { invalidateOccupantSidecar: () => {} },
     });
     expect(() =>
-      inv.invalidateRetiringOccupant({ retiringSessionName: "s@r", successorSessionName: "s@r", retiringGeneration: "gen-x" }),
+      inv.invalidateRetiringOccupant({ retiringSessionName: mintSessionName("s@r"), successorSessionName: mintSessionName("s@r"), retiringGeneration: "gen-x" }),
     ).not.toThrow();
   });
 
@@ -71,7 +72,7 @@ describe("GHOST-STAGE (e) DefaultOccupantInvalidator", () => {
       contextUsage: { invalidateOccupantSidecar: () => {} },
       queue: { releaseClaimsByGeneration },
       log: (m) => logs.push(m),
-    }).invalidateRetiringOccupant({ retiringSessionName: "seat@rig", successorSessionName: "seat@rig", retiringGeneration: "gen-retired" });
+    }).invalidateRetiringOccupant({ retiringSessionName: mintSessionName("seat@rig"), successorSessionName: mintSessionName("seat@rig"), retiringGeneration: "gen-retired" });
     expect(releaseClaimsByGeneration).toHaveBeenCalledWith("gen-retired");
     expect(logs.some((l) => /released 3 in-progress queue item/.test(l))).toBe(true);
   });

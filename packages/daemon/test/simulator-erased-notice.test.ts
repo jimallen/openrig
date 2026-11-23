@@ -16,6 +16,7 @@ import { makeSimulatorErasedNotifier, simulatorNoticeId, SIMULATOR_NOTICE_SOURCE
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -56,7 +57,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   function eztrack(name = "eztrack", seats = ["build.impl", "verify.qa", "build.ux"]) {
     const rig = rigs.createRig(name);
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
-    sessions.registerSession(cos.id, `exec-cos@${name}`);
+    sessions.registerSession(cos.id, mintSessionName(`exec-cos@${name}`));
     const nodes: Record<string, { id: string }> = {};
     for (const id of seats) { nodes[id] = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, mintNodeId(nodes[id]!.id), "delegates_to"); }
     return { rig, nodes };

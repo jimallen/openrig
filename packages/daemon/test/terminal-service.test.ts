@@ -20,6 +20,7 @@ import type {
 } from "../src/domain/terminal/terminal-provider.js";
 import type { LiveSeatRow, SavedView } from "../src/domain/terminal/terminal-views-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** The hc terminal name of a seat, restated here (`s-` + the first 24 hex digits of sha-256 of the canonical name) so the pin does not import the recipe it pins. */
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
@@ -54,16 +55,16 @@ class RecordingProvider implements TerminalProvider {
 }
 
 const rigRows: LiveSeatRow[] = [
-  { canonicalSessionName: "dev-driver@acme-build", attachmentType: "tmux", tmuxSession: "dev-driver@acme-build", rigName: "acme-build", logicalId: mintLogicalId("dev.driver") },
-  { canonicalSessionName: "rev-r1@acme-build", attachmentType: "tmux", tmuxSession: "rev-r1@acme-build", rigName: "acme-build", logicalId: mintLogicalId("rev.r1") },
+  { canonicalSessionName: mintSessionName("dev-driver@acme-build"), attachmentType: "tmux", tmuxSession: mintSessionName("dev-driver@acme-build"), rigName: "acme-build", logicalId: mintLogicalId("dev.driver") },
+  { canonicalSessionName: mintSessionName("rev-r1@acme-build"), attachmentType: "tmux", tmuxSession: mintSessionName("rev-r1@acme-build"), rigName: "acme-build", logicalId: mintLogicalId("rev.r1") },
 ];
 
 const savedView: SavedView = {
   id: "watchtower",
   name: "Watchtower",
   members: [
-    { seat: "lead@acme-ops", tmuxSession: "lead@acme-ops", readOnly: true },
-    { seat: "builder@acme-ops", tmuxSession: "builder@acme-ops" },
+    { seat: "lead@acme-ops", tmuxSession: mintSessionName("lead@acme-ops"), readOnly: true },
+    { seat: "builder@acme-ops", tmuxSession: mintSessionName("builder@acme-ops") },
   ],
 };
 
@@ -83,7 +84,7 @@ function makeDeps(overrides: Partial<TerminalServiceDeps> = {}): {
     listPodSeats: (rigArg, pod) => (rigArg === "acme-build" && pod === "dev" ? [rigRows[0]!] : null),
     listScopeSeats: (scope) =>
       scope === "mission:4.6" || scope === "slice:02"
-        ? [{ canonicalSessionName: "dev-driver@acme-build", attachmentType: "tmux", tmuxSession: "dev-driver@acme-build", rigName: "acme-build", logicalId: mintLogicalId("dev.driver") }]
+        ? [{ canonicalSessionName: mintSessionName("dev-driver@acme-build"), attachmentType: "tmux", tmuxSession: mintSessionName("dev-driver@acme-build"), rigName: "acme-build", logicalId: mintLogicalId("dev.driver") }]
         : null,
     listRigNames: () => ["acme-build"],
     resolveHost: () => null,
@@ -290,18 +291,18 @@ describe("Herdr plan ids", () => {
   }
 
   it.each(["membership", "target"])("changes the plan id when saved view %s changes", async change => {
-    const saved: SavedView = { id: "team", name: "Team", members: [{ seat: "lead", tmuxSession: "original" }] };
+    const saved: SavedView = { id: "team", name: "Team", members: [{ seat: "lead", tmuxSession: mintSessionName("original") }] };
     const { deps, herdr } = makeDeps({ viewsStore: { list: () => [saved], get: () => saved } });
     const service = new TerminalService(deps);
     const before = await rendered(service, herdr, "saved:team");
     expect(await rendered(service, herdr, "saved:team")).toBe(before);
-    if (change === "membership") saved.members.push({ seat: "worker", tmuxSession: "worker" });
+    if (change === "membership") saved.members.push({ seat: "worker", tmuxSession: mintSessionName("worker") });
     else saved.members[0]!.tmuxSession = "replacement";
     expect(await rendered(service, herdr, "saved:team")).not.toBe(before);
   });
 
   it("separates saved and derived views with the same resolved id and different members", async () => {
-    const saved: SavedView = { id: "rig:acme-build", name: "Saved", members: [{ seat: "other", tmuxSession: "other" }] };
+    const saved: SavedView = { id: "rig:acme-build", name: "Saved", members: [{ seat: "other", tmuxSession: mintSessionName("other") }] };
     const { deps, herdr } = makeDeps({ viewsStore: { list: () => [saved], get: id => id === saved.id ? saved : null } });
     const service = new TerminalService(deps);
     const before = await rendered(service, herdr, "saved:rig:acme-build");
@@ -316,10 +317,10 @@ describe("default saved kernel conversations", () => {
   function kernel(operatorRuntime = "codex", advisorRuntime = "claude-code"): LiveSeatRow[] {
     // Bindings deliberately differ from the logical IDs and inventory order.
     return [
-      { logicalId: mintLogicalId("queue.worker"), runtime: "codex", canonicalSessionName: "queue-bound", attachmentType: "tmux" },
-      { logicalId: mintLogicalId("operator.human"), runtime: "terminal", canonicalSessionName: "tui-bound", tmuxSession: "actual-tui", attachmentType: "tmux" },
-      { logicalId: mintLogicalId("operator.agent"), runtime: operatorRuntime, canonicalSessionName: "operator-bound", attachmentType: "tmux" },
-      { logicalId: mintLogicalId("advisor.lead"), runtime: advisorRuntime, canonicalSessionName: "advisor-bound", attachmentType: "tmux" },
+      { logicalId: mintLogicalId("queue.worker"), runtime: "codex", canonicalSessionName: mintSessionName("queue-bound"), attachmentType: "tmux" },
+      { logicalId: mintLogicalId("operator.human"), runtime: "terminal", canonicalSessionName: mintSessionName("tui-bound"), tmuxSession: mintSessionName("actual-tui"), attachmentType: "tmux" },
+      { logicalId: mintLogicalId("operator.agent"), runtime: operatorRuntime, canonicalSessionName: mintSessionName("operator-bound"), attachmentType: "tmux" },
+      { logicalId: mintLogicalId("advisor.lead"), runtime: advisorRuntime, canonicalSessionName: mintSessionName("advisor-bound"), attachmentType: "tmux" },
     ];
   }
   function makeKernel(rows: LiveSeatRow[], saved: SavedView[] = []) {

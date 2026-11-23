@@ -18,6 +18,7 @@ import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 import { isRuntime, programOfNative, type Runtime } from "./runtime.js";
 
 /**
@@ -69,16 +70,16 @@ interface SessionReconcilerDeps {
   // that omit them make capture a silent no-op). contextUsageStore reads the
   // Claude status-line sidecar; resumeTokenCapturer derives the Codex thread id.
   contextUsageStore?: {
-    readSidecar(sessionName: string): { ok: true; data: { session_id?: string; sampled_at?: string } } | { ok: false; reason: string };
+    readSidecar(sessionName: SessionName): { ok: true; data: { session_id?: string; sampled_at?: string } } | { ok: false; reason: string };
   };
   /** #421 — start time of the pane's current Claude process; a sidecar sampled earlier is skipped. */
   claudeProcessStartedAt?: ResumeTokenCaptureDeps["claudeProcessStartedAt"];
   resumeTokenCapturer?: {
-    captureCodexThreadId(sessionName: string): Promise<string | undefined>;
+    captureCodexThreadId(sessionName: SessionName): Promise<string | undefined>;
   };
   /** OPR.0.4.6.PI1 FR-6 — pi-runner sidecar reader for Pi resume-token capture. */
   piRunnerStateStore?: {
-    readSessionFile(sessionName: string): { ok: true; sessionFile: string } | { ok: false; reason: string };
+    readSessionFile(sessionName: SessionName): { ok: true; sessionFile: string } | { ok: false; reason: string };
   };
   ompRunnerStateStore?: ResumeTokenCaptureDeps["ompRunnerStateStore"];
 }

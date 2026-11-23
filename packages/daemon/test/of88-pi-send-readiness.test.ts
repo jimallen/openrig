@@ -35,6 +35,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-pi@my-rig";
 // A reply ending in a question: the pane classifier reads it as a permission prompt.
@@ -100,7 +101,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi" });
     const sessions = new SessionRegistry(db);
-    const session = sessions.registerSession(node.id, SEAT);
+    const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
   });
@@ -283,7 +284,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const { transport, sendText, sendKeys, tmux } = setup("node");
     const { pump, hopInput, rows } = pumpOn(tmux);
     const monitor = new ModelDivergenceMonitor({
-      listPinnedSeats: () => [{ nodeId: mintNodeId("n-x"), sessionName: "dev-x@other", rigId: mintRigId("rig-x"), rigName: "other", runtime: "codex", pinnedModel: "gpt-a", generation: "g-1" }],
+      listPinnedSeats: () => [{ nodeId: mintNodeId("n-x"), sessionName: mintSessionName("dev-x@other"), rigId: mintRigId("rig-x"), rigName: "other", runtime: "codex", pinnedModel: "gpt-a", generation: "g-1" }],
       readEffectiveModel: () => ({ ok: true as const, model: "gpt-b" }),
       // As startup.ts wires it.
       sendToSession: async (to, message, deliveryId) => {

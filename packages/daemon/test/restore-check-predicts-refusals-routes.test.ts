@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("refusal prediction through the routes", () => {
   let db: Database.Database;
@@ -18,7 +19,7 @@ describe("refusal prediction through the routes", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     // A rig whose recorded spec source no longer exists: a seat listed with --fresh is refused, one that is not is not.
     setup.rigRepo.setRigSpecSource(rig.id, "/nonexistent-of32/rig.yaml");
-    const session = setup.sessionRegistry.registerSession(node.id, "worker@pred-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("worker@pred-rig"));
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?").run("claude_name", "tok-1", "running", session.id);
     setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     forceSessionStatus(setup.sessionRegistry, session.id, "detached");
@@ -77,7 +78,7 @@ describe("refusal prediction through the routes", () => {
   it("GET /api/rigs/:id/status folds a blocked restore-check for a saved context restore cannot replay", async () => {
     const rig = setup.rigRepo.createRig("status-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = setup.sessionRegistry.registerSession(node.id, "worker@status-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("worker@status-rig"));
     db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only', status = 'exited' WHERE id = ?").run(session.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
     setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
@@ -106,7 +107,7 @@ describe("refusal prediction through the routes", () => {
     const other = setup.rigRepo.createRig("other-rig");
     const node = setup.rigRepo.addNode(other.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     setup.rigRepo.setRigSpecSource(other.id, "/nonexistent-of32-other/rig.yaml");
-    const session = setup.sessionRegistry.registerSession(node.id, "worker@other-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("worker@other-rig"));
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?").run("claude_name", "tok-2", "running", session.id);
     setup.snapshotCapture.captureSnapshot(other.id, "auto-pre-down");
     forceSessionStatus(setup.sessionRegistry, session.id, "detached");

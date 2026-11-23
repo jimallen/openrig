@@ -16,14 +16,15 @@ import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import { isLiveSessionStatus, LIVE_SESSION_STATUSES, sqlStatusList } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 type ClaimedSessionRow = {
   session_id: string;
-  session_name: string;
+  session_name: SessionName;
   node_id: NodeId;
   rig_id: RigId;
   logical_id: LogicalId;
-  tmux_session: string | null;
+  tmux_session: SessionName | null;
 };
 
 type NodeLifecycleRow = {
@@ -31,9 +32,9 @@ type NodeLifecycleRow = {
   rig_id: RigId;
   logical_id: LogicalId;
   pod_id: string | null;
-  tmux_session: string | null;
+  tmux_session: SessionName | null;
   latest_session_id: string | null;
-  latest_session_name: string | null;
+  latest_session_name: SessionName | null;
   latest_session_status: string | null;
   latest_session_origin: string | null;
 };
@@ -42,7 +43,7 @@ type RigReleaseRow = {
   node_id: NodeId;
   logical_id: LogicalId;
   session_id: string | null;
-  session_name: string | null;
+  session_name: SessionName | null;
   session_origin: string | null;
 };
 
@@ -59,7 +60,7 @@ export type UnclaimSessionResult =
       nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string;
-      sessionName: string;
+      sessionName: SessionName;
       /** OF-144 review F1: what was left as it was, and why (an older row whose tmux name a live row of the seat also carries). */
       warnings?: string[];
     }
@@ -107,13 +108,13 @@ export type ReleaseRigResult =
         nodeId: NodeId;
         logicalId: LogicalId;
         sessionId: string;
-        sessionName: string;
+        sessionName: SessionName;
       }>;
       failed: Array<{
         nodeId: NodeId;
         logicalId: LogicalId;
         sessionId: string | null;
-        sessionName: string | null;
+        sessionName: SessionName | null;
         error: string;
       }>;
       /** OF-211: with `delete`, the seat messages still open for the rig's seats when its record was deleted. Unlike a removed seat (`rig remove`,
@@ -349,13 +350,13 @@ export class RigLifecycleService {
       nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string;
-      sessionName: string;
+      sessionName: SessionName;
     }> = [];
     const failed: Array<{
       nodeId: NodeId;
       logicalId: LogicalId;
       sessionId: string | null;
-      sessionName: string | null;
+      sessionName: SessionName | null;
       error: string;
     }> = [];
 
@@ -514,7 +515,7 @@ export class RigLifecycleService {
     // was just killed (it is the same tmux session).
     const adoptedOlderNames = (this.db.prepare(
       `SELECT DISTINCT session_name FROM sessions WHERE node_id = ? AND id <> ? AND origin = 'claimed' AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})`,
-    ).all(node.node_id, node.latest_session_id ?? "") as Array<{ session_name: string }>).map((r) => r.session_name)
+    ).all(node.node_id, node.latest_session_id ?? "") as Array<{ session_name: SessionName }>).map((r) => r.session_name)
       .filter((name) => keepSession || name !== node.latest_session_name);
 
     const removedSeats = this.simulatorLifecycle?.seatsForRemoval(rigId, node.node_id) ?? [];
@@ -623,7 +624,7 @@ export class RigLifecycleService {
       FROM nodes n
       WHERE n.rig_id = ? AND n.pod_id = ?
       ORDER BY n.logical_id
-    `).all(rigId, pod.id) as Array<{ id: NodeId; logical_id: LogicalId; latest_session_name: string | null; latest_session_id: string | null }>;
+    `).all(rigId, pod.id) as Array<{ id: NodeId; logical_id: LogicalId; latest_session_name: SessionName | null; latest_session_id: string | null }>;
 
     const guard = this.tmuxAdapter?.deliveryGuard;
     const ids = nodes.map(node => node.id);
@@ -862,11 +863,11 @@ export class RigLifecycleService {
    *  not an adopted (`claimed`) session, which is not OpenRig's to kill (`rig seat stop` refuses it); not a name another
    *  live node owns (the name is only a historical label); not the latest row's own name (its kill covers it); each
    *  name once. */
-  private olderSessionNamesToKill(node: { node_id: NodeId; latest_session_id: string | null; latest_session_name: string | null }, excludeNodeIds: readonly string[] = []): string[] {
+  private olderSessionNamesToKill(node: { node_id: NodeId; latest_session_id: string | null; latest_session_name: SessionName | null }, excludeNodeIds: readonly string[] = []): string[] {
     if (!node.latest_session_id) return [];
     const rows = this.db.prepare(
       `SELECT session_name, origin FROM sessions WHERE node_id = ? AND id <> ? AND status IN (${sqlStatusList(LIVE_SESSION_STATUSES)}) ORDER BY created_at, id`,
-    ).all(node.node_id, node.latest_session_id) as Array<{ session_name: string; origin: string | null }>;
+    ).all(node.node_id, node.latest_session_id) as Array<{ session_name: SessionName; origin: string | null }>;
     // OF-116 N3: a launched row that carries the name of one of the node's adopted rows is not a second session: the name
     // is the person's, so it is not killed through the launched row either.
     const adoptedNames = new Set(rows.filter((row) => row.origin === "claimed").map((row) => row.session_name));

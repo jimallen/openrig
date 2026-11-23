@@ -21,6 +21,7 @@ import { claudeSidecarAge, type ResumeTokenCaptureDeps } from "./resume-token-ca
 import { observeClaudePaneRuntime, readProcessTable, reportProcessTableFailure, reportProcessTableRead, type NativeProcessLister } from "./native-process-lineage.js";
 import { validateResumeToken, isTypedResumeWord, observedResumeTokenToWrite } from "./resume-token-validation.js";
 import { type PaneObservation, type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
+import type { SessionName } from "./session-name.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle;
@@ -28,7 +29,7 @@ type SeatTerminal = SeatDelivery & PaneObservation & SessionLifecycle;
 
 export interface ResumeRefreshSession {
   sessionId: string;
-  sessionName: string;
+  sessionName: SessionName;
   runtime: string | null;
   resumeType: string | null;
   resumeToken: string | null;
@@ -40,7 +41,7 @@ interface ResumeMetadataRefresherDeps {
   tmuxAdapter: SeatTerminal;
   listProcesses?: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
   readCodexThreadIdByPid?: (pid: number, identity?: string) => Promise<string | undefined> | string | undefined;
-  probeClaudeResume?: (sessionName: string, resumeToken: string, cwd?: string | null) => Promise<"resumable" | "not_resumable" | "inconclusive">;
+  probeClaudeResume?: (sessionName: SessionName, resumeToken: string, cwd?: string | null) => Promise<"resumable" | "not_resumable" | "inconclusive">;
   resolveHomeDirByPid?: ResolveHomeDirByPid;
   sleep?: (ms: number) => Promise<void>;
   homeDir?: string;
@@ -50,7 +51,7 @@ interface ResumeMetadataRefresherDeps {
   // Optional + structurally typed (older wirings/tests omit it → Claude null-fill
   // is a silent no-op, Codex behavior unchanged).
   contextUsageStore?: {
-    readSidecar(sessionName: string): { ok: true; data: { session_id?: string; sampled_at?: string } } | { ok: false; reason: string };
+    readSidecar(sessionName: SessionName): { ok: true; data: { session_id?: string; sampled_at?: string } } | { ok: false; reason: string };
   };
   /** #421 — start time of the pane's current Claude process; a sidecar sampled earlier is not used. */
   claudeProcessStartedAt?: ResumeTokenCaptureDeps["claudeProcessStartedAt"];
@@ -72,7 +73,7 @@ export class ResumeMetadataRefresher {
   private tmuxAdapter: SeatTerminal;
   private listProcesses: () => Array<{ pid: number; ppid: number; command: string }> | Promise<Array<{ pid: number; ppid: number; command: string }>>;
   private readCodexThreadIdByPid: (pid: number, identity?: string) => Promise<string | undefined> | string | undefined;
-  private probeClaudeResume: (sessionName: string, resumeToken: string, cwd?: string | null, seatClaudeConfigDir?: string | null, codeMode?: boolean) => Promise<"resumable" | "not_resumable" | "inconclusive">;
+  private probeClaudeResume: (sessionName: SessionName, resumeToken: string, cwd?: string | null, seatClaudeConfigDir?: string | null, codeMode?: boolean) => Promise<"resumable" | "not_resumable" | "inconclusive">;
   private seatClaudeConfigDir: (session: ResumeRefreshSession) => string | null;
   private sessionCodeMode: (session: ResumeRefreshSession) => boolean;
   private resolveHomeDirByPid: ResolveHomeDirByPid;
@@ -333,7 +334,7 @@ export class ResumeMetadataRefresher {
   }
 
   private async defaultProbeClaudeResume(
-    sessionName: string,
+    sessionName: SessionName,
     resumeToken: string,
     cwd?: string | null,
     seatClaudeConfigDir?: string | null,
@@ -532,7 +533,7 @@ function resolveProbeCwd(cwd: string | null | undefined, homeDir: string): strin
  *  (its conversation lives there), and for a code_mode seat with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (a Code Mode session exits 1
  *  without it, which would read as not resumable; workspaces-o9o.123). A home outside the plain-path set is never typed
  *  (`untyped_home`); null when there is no resume command. */
-export function claudeProbeCommand(resumeToken: string, sessionName: string, seatClaudeConfigDir?: string | null, codeMode?: boolean): string | null | "untyped_home" {
+export function claudeProbeCommand(resumeToken: string, sessionName: SessionName, seatClaudeConfigDir?: string | null, codeMode?: boolean): string | null | "untyped_home" {
   if (seatClaudeConfigDir && !/^\/[A-Za-z0-9._\/-]+$/.test(seatClaudeConfigDir)) return "untyped_home";
   const resume = buildNativeResumeCommand("claude-code", resumeToken, sessionName);
   if (!resume) return resume;

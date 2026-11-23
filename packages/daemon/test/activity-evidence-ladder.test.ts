@@ -15,6 +15,7 @@ import type {
   EvidenceRungId,
 } from "../src/domain/activity-taxonomy.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.19 A3 — the ranked evidence ladder on the ONE oracle. Every pin here drives
 // SeatActivityService through its S19 surfaces with an injected clock; no tmux, no
@@ -80,7 +81,7 @@ describe("S19 A3 — the ladder ranks and falls honestly", () => {
   let h: ReturnType<typeof makeHarness>;
   beforeEach(() => {
     h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_INVENTORY);
   });
 
   it("self-report decides working/idle when present, above hooks and sampling", () => {
@@ -135,7 +136,7 @@ describe("S19 A3 — the ladder ranks and falls honestly", () => {
 describe("S19 A3 — AM-1: alive-and-partial degradation, visible", () => {
   it("persistent hook-vs-sampler contradiction degrades the hook rung to identity-only with a rung-health event", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_INVENTORY);
     const events: RungHealthEvent[] = [];
     h.svc.onRungHealth((e) => events.push(e));
 
@@ -161,7 +162,7 @@ describe("S19 A3 — AM-1: alive-and-partial degradation, visible", () => {
 describe("S19 A3 — flap dies, waits don't race", () => {
   it("sampling-decided working→idle debounces for the stated ticks; an authoritative turn boundary bypasses instantly", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_INVENTORY);
     h.svc.reportEvidence(ev(h.clock, "window-sampling", "tmux:window-activity", "working"));
     expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
 
@@ -186,7 +187,7 @@ describe("S19 A3 — flap dies, waits don't race", () => {
 
   it("state changes carry a monotonic seq and wait-after-seq observes a fast transient transition (lost-wakeup fixture)", async () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_INVENTORY);
     h.svc.reportEvidence(ev(h.clock, "self-report", "claude:pid-json", "idle-at-prompt"));
     const s0 = h.svc.getSeatState(mintNodeId(SEAT))!;
 
@@ -206,7 +207,7 @@ describe("S19 A3 — AM-2: symmetric admission (trial → measured promotion)", 
     const h = makeHarness();
     const codexSeat = "node-codex-1";
     const codexSession = "orch-lead@v-openrig-build";
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId(codexSeat), sessionName: codexSession }, CODEX_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(codexSeat), sessionName: mintSessionName(codexSession) }, CODEX_INVENTORY);
     const events: RungHealthEvent[] = [];
     h.svc.onRungHealth((e) => events.push(e));
 
@@ -251,7 +252,7 @@ describe("S19 A3 — AM-2: symmetric admission (trial → measured promotion)", 
 describe("S19 A3 — seat-keyed state through an occupant swap", () => {
   it("a swap is its OWN visible event: no activity flicker, no bleed, and rung trust resets (AM-1 corollary)", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_INVENTORY);
     h.svc.reportEvidence(ev(h.clock, "self-report", "claude:pid-json", "working"));
     expect(h.svc.getSeatState(mintNodeId(SEAT))!.activity).toBe("working");
 
@@ -265,15 +266,15 @@ describe("S19 A3 — seat-keyed state through an occupant swap", () => {
     expect(s.rungs.every((r) => r.trust === "absent" || r.lastEvidenceAt === null)).toBe(true);
 
     // Re-declaration starts the successor UNPROMOTED per its inventory's initial trust:
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CODEX_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CODEX_INVENTORY);
     const after = h.svc.getSeatState(mintNodeId(SEAT))!;
     expect(after.rungs.find((r) => r.rung === "lifecycle-hooks")!.trust).toBe("trial");
   });
 
   it("two seats are independent (seat-keyed, never session-global)", () => {
     const h = makeHarness();
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: "a@rig" }, CLAUDE_INVENTORY);
-    h.svc.declareRungInventory({ seatNodeId: mintNodeId("node-b"), sessionName: "b@rig" }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("a@rig") }, CLAUDE_INVENTORY);
+    h.svc.declareRungInventory({ seatNodeId: mintNodeId("node-b"), sessionName: mintSessionName("b@rig") }, CLAUDE_INVENTORY);
     h.svc.reportEvidence({ ...ev(h.clock, "self-report", "claude:pid-json", "working"), seatNodeId: mintNodeId("node-a"), sessionName: "a@rig" });
     expect(h.svc.getSeatState(mintNodeId("node-a"))!.activity).toBe("working");
     expect(h.svc.getSeatState(mintNodeId("node-b"))!.activity).toBe("unknown");

@@ -8,6 +8,7 @@ import type { PdaSeatResume } from "../domain/seat-resume-ports.js";
 import { PDA_RESUME_TYPE } from "./pda-runner-protocol.js";
 import type { PdaRuntimeAdapter } from "./pda-runtime-adapter.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 export class PdaResumeAdapter implements PdaSeatResume {
   constructor(private readonly adapter: Pick<PdaRuntimeAdapter, "launchHarness">) {}
@@ -17,7 +18,7 @@ export class PdaResumeAdapter implements PdaSeatResume {
   }
 
   /** Never `retry_fresh`: a missing agent needs a person (attention_required), and pda has no fresh start. */
-  async resume(nodeId: NodeId, tmuxSessionName: string, resumeType: string | null, resumeToken: string | null, cwd: string): Promise<ResumeResult> {
+  async resume(nodeId: NodeId, tmuxSessionName: SessionName, resumeType: string | null, resumeToken: string | null, cwd: string): Promise<ResumeResult> {
     if (!this.canResume(resumeType, resumeToken)) return { ok: false, code: "no_resume", message: "pda resume not available" };
     const result = await this.adapter.launchHarness({
       id: "", nodeId, tmuxSession: tmuxSessionName, tmuxWindow: null, tmuxPane: null,

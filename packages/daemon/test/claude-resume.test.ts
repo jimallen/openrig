@@ -3,6 +3,7 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const CLAUDE_FLOOR_EFFECT = {
   runtime: "claude-code",
@@ -69,7 +70,7 @@ describe("ClaudeResumeAdapter", () => {
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new ClaudeResumeAdapter(tmux, { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo");
+      await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
 
       expect(sendText).toHaveBeenCalledOnce();
       expect(sendText.mock.calls[0]![0]).toBe("r99-demo1-lead");
@@ -87,7 +88,7 @@ describe("ClaudeResumeAdapter", () => {
       const tmux = mockTmux({ sendText });
       const adapter = new ClaudeResumeAdapter(tmux, { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo", undefined, "gpt-5.4-cheap");
+      await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo", undefined, "gpt-5.4-cheap");
 
       expect(sendText.mock.calls[0]![1]).toBe(
         `OPENRIG_RESUME_LAUNCH='my-session' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --model 'gpt-5.4-cheap' --resume 'my-session'`
@@ -99,7 +100,7 @@ describe("ClaudeResumeAdapter", () => {
       const tmux = mockTmux({ sendText });
       const adapter = new ClaudeResumeAdapter(tmux, { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo", undefined, "gpt-5.4-cheap", undefined, undefined, "high");
+      await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo", undefined, "gpt-5.4-cheap", undefined, undefined, "high");
 
       expect(sendText.mock.calls[0]![1]).toBe(
         `OPENRIG_RESUME_LAUNCH='my-session' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --model 'gpt-5.4-cheap' --effort 'high' --resume 'my-session'`
@@ -108,28 +109,28 @@ describe("ClaudeResumeAdapter", () => {
 
     it("returns { ok: true } on success", async () => {
       const adapter = new ClaudeResumeAdapter(mockTmux(), { settleMs: 0 });
-      const result = await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
       expect(result).toEqual({ ok: true, appliedLaunch: CLAUDE_FLOOR_EFFECT });
     });
 
     it("returns { ok: false, code: 'resume_failed' } on sendText failure", async () => {
       const sendText = vi.fn(async () => ({ ok: false as const, code: "session_not_found", message: "err" }));
       const adapter = new ClaudeResumeAdapter(mockTmux({ sendText }));
-      const result = await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("resume_failed");
     });
 
     it("resume_type=none -> { ok: false, code: 'no_resume' }", async () => {
       const adapter = new ClaudeResumeAdapter(mockTmux(), { settleMs: 0 });
-      const result = await adapter.resume("r99-demo1-lead", "none", "token", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "none", "token", "/repo");
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("no_resume");
     });
 
     it("no token -> { ok: false, code: 'no_resume' }", async () => {
       const adapter = new ClaudeResumeAdapter(mockTmux(), { settleMs: 0 });
-      const result = await adapter.resume("r99-demo1-lead", "claude_name", null, "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", null, "/repo");
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("no_resume");
     });
@@ -139,7 +140,7 @@ describe("ClaudeResumeAdapter", () => {
       const sendKeys = vi.fn(async () => ({ ok: true as const }));
       const adapter = new ClaudeResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-lead", "claude_name", "tok; rm -rf /", "/repo");
+      await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "tok; rm -rf /", "/repo");
 
       expect(sendText.mock.calls[0]![1]).toBe(`OPENRIG_RESUME_LAUNCH='tok; rm -rf /' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --resume 'tok; rm -rf /'`);
     });
@@ -157,7 +158,7 @@ describe("ClaudeResumeAdapter", () => {
         { pollMs: 0, maxWaitMs: 0, sleep: async () => {} }
       );
 
-      const result = await adapter.resume("r99-demo1-lead", "claude_name", "missing-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "missing-session", "/repo");
 
       expect(result).toEqual({
         ok: false,
@@ -175,7 +176,7 @@ describe("ClaudeResumeAdapter", () => {
         getPaneCommand: async () => command,
         capturePaneContent: async () => content,
       }), { pollMs: 0, maxWaitMs: 0 });
-      expect(await adapter.resume("worker", "claude_id", "retained-history", "/repo"))
+      expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
         .toMatchObject({ ok: false, code: "attention_required", message: expect.stringContaining("launch retained") });
     });
 
@@ -184,7 +185,7 @@ describe("ClaudeResumeAdapter", () => {
         getPaneCommand: async () => { if (failedRead === "command") throw new Error("observation unavailable"); return "2.1.283"; },
         capturePaneContent: async () => { throw new Error("observation unavailable"); },
       }), { pollMs: 0, maxWaitMs: 0 });
-      expect(await adapter.resume("worker", "claude_id", "retained-history", "/repo"))
+      expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
         .toMatchObject({ ok: false, code: "attention_required", message: expect.stringContaining("observation unavailable") });
     });
 
@@ -196,7 +197,7 @@ describe("ClaudeResumeAdapter", () => {
       const adapter = new ClaudeResumeAdapter(mockTmux({
         getPaneCommand: async () => "2.1.283", capturePaneContent,
       }), { pollMs: 0, maxWaitMs: 0 });
-      expect(await adapter.resume("worker", "claude_id", "retained-history", "/repo"))
+      expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
         .toMatchObject({ ok: false, code });
     });
 
@@ -204,7 +205,7 @@ describe("ClaudeResumeAdapter", () => {
       const adapter = new ClaudeResumeAdapter(mockTmux({
         getPaneCommand: async () => "zsh", capturePaneContent: async () => "$ ",
       }), { pollMs: 0, maxWaitMs: 0 });
-      expect(await adapter.resume("worker", "claude_id", "retained-history", "/repo"))
+      expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
         .toMatchObject({ ok: false, code: "retry_fresh" });
     });
 
@@ -220,7 +221,7 @@ describe("ClaudeResumeAdapter", () => {
         { pollMs: 0, maxWaitMs: 1, sleep: async () => {} }
       );
 
-      const result = await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
 
       expect(result).toEqual({ ok: true, appliedLaunch: CLAUDE_FLOOR_EFFECT });
       expect(getPaneCommand).toHaveBeenCalledTimes(3); // two polls plus the OF-167 settle read
@@ -247,7 +248,7 @@ describe("ClaudeResumeAdapter", () => {
         { pollMs: 0, maxWaitMs: 1, sleep: async () => {} }
       );
 
-      const result = await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
 
       expect(result).toEqual({ ok: true, appliedLaunch: CLAUDE_FLOOR_EFFECT });
     });
@@ -274,7 +275,7 @@ describe("ClaudeResumeAdapter", () => {
         { pollMs: 0, maxWaitMs: 0, sleep: async () => {} },
       );
 
-      const result = await adapter.resume("r99-worker", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-worker"), "claude_name", "my-session", "/repo");
 
       // attention_required, not failed
       expect(result.ok).toBe(false);
@@ -318,7 +319,7 @@ describe("ClaudeResumeAdapter", () => {
         { pollMs: 200, maxWaitMs: 5_000, sleep },
       );
 
-      const result = await adapter.resume("r99-worker", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-worker"), "claude_name", "my-session", "/repo");
 
       expect(result).toMatchObject({ ok: false, code: "attention_required" });
       expect(sleep).not.toHaveBeenCalled();
@@ -341,7 +342,7 @@ describe("ClaudeResumeAdapter", () => {
         { pollMs: 0, maxWaitMs: 0, sleep: async () => {} },
       );
 
-      const result = await adapter.resume("r99-worker", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-worker"), "claude_name", "my-session", "/repo");
 
       expect(result).toEqual({ ok: true, appliedLaunch: CLAUDE_FLOOR_EFFECT });
     });
@@ -367,7 +368,7 @@ describe("ClaudeResumeAdapter", () => {
         { pollMs: 0, maxWaitMs: 1, sleep: async () => {} }
       );
 
-      const result = await adapter.resume("r99-demo1-lead", "claude_name", "my-session", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
 
       expect(result).toEqual({ ok: true, appliedLaunch: CLAUDE_FLOOR_EFFECT });
     });
@@ -392,7 +393,7 @@ describe("ClaudeResumeAdapter", () => {
         ],
       });
 
-      const result = await adapter.resume("r99-demo1-lead", "claude_id", "resume-id", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_id", "resume-id", "/repo");
 
       // The process the identity check proved is the launch's record of what it started (#1077).
       expect(result).toEqual({ ok: true, appliedLaunch: CLAUDE_FLOOR_EFFECT, launchedProcess: { pid: 1235, startedAt: "Sat Jan  1 12:00:00 2000" } });
@@ -417,7 +418,7 @@ describe("ClaudeResumeAdapter", () => {
         ],
       });
 
-      const result = await adapter.resume("r99-demo1-lead", "claude_id", "resume-id", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_id", "resume-id", "/repo");
 
       expect(result).toMatchObject({ ok: false, code: expectedCode });
     });

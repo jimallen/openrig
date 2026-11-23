@@ -4,6 +4,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { getNodeInventoryWithContext, getNodeDetailWithContext } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("Context Usage Projection", () => {
   let db: Database.Database;
@@ -39,7 +40,7 @@ describe("Context Usage Projection", () => {
   it("getNodeInventoryWithContext includes known contextUsage", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     store.persist(node.id, KNOWN_USAGE);
 
     const inventory = getNodeInventoryWithContext(db, rig.id, store);
@@ -54,7 +55,7 @@ describe("Context Usage Projection", () => {
   it("getNodeInventoryWithContext returns unknown for non-Claude node", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
-    setup.sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@test-rig"));
 
     const inventory = getNodeInventoryWithContext(db, rig.id, store);
     const entry = inventory.find((e) => e.logicalId === "dev.qa");
@@ -66,7 +67,7 @@ describe("Context Usage Projection", () => {
   it("getNodeDetailWithContext includes full contextUsage", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     store.persist(node.id, KNOWN_USAGE);
 
     const detail = getNodeDetailWithContext(db, rig.id, mintLogicalId("dev.impl"), store);
@@ -79,7 +80,7 @@ describe("Context Usage Projection", () => {
   it("graph overlay includes compact context data from inventory", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     store.persist(node.id, KNOWN_USAGE);
 
     // Test via HTTP route which uses context-aware inventory
@@ -97,7 +98,7 @@ describe("Context Usage Projection", () => {
   it("whoami includes contextUsage for Claude node", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     store.persist(node.id, KNOWN_USAGE);
 
     const res = await setup.app.request(`/api/whoami?nodeId=${node.id}`);
@@ -112,7 +113,7 @@ describe("Context Usage Projection", () => {
   it("whoami returns unknown contextUsage for codex node", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
-    setup.sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@test-rig"));
 
     const res = await setup.app.request(`/api/whoami?nodeId=${node.id}`);
     expect(res.status).toBe(200);
@@ -125,7 +126,7 @@ describe("Context Usage Projection", () => {
   it("node detail route includes contextUsage", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     store.persist(node.id, KNOWN_USAGE);
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);

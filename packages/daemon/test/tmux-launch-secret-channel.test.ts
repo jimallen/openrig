@@ -7,6 +7,7 @@ import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OF-46. The activity-hook token (and every provider key) is a credential. A process's command line is readable by every local user
 // through `ps`, and a core that keeps its clients' argv would keep it. These tests pin the consequence on hc: no process the adapter
@@ -71,7 +72,7 @@ describe.skipIf(!findHc())("OF-46 hc: the credential reaches the seat and never 
       // What later reads of the launch see: identity names, never the credential.
       expect(await adapter.getSessionEnv(name, "OPENRIG_NODE_ID")).toBe("node-1");
       expect(await adapter.getSessionEnv(name, "OPENRIG_ACTIVITY_HOOK_TOKEN")).toBeUndefined();
-      expect(await adapter.hasSessionEnv(name, "OPENRIG_ACTIVITY_HOOK_TOKEN")).toBe(true);
+      expect(await adapter.hasSessionEnv(mintSessionName(name), "OPENRIG_ACTIVITY_HOOK_TOKEN")).toBe(true);
       // The pane's own shell (the process the seat launch types into). One printenv per name: BSD printenv (macOS) prints only the first.
       const got = await inSeat(name, "printenv OPENRIG_ACTIVITY_HOOK_TOKEN; printenv ANTHROPIC_API_KEY");
       expect(got.split("\n").filter(Boolean)).toEqual([HOOK, PROVIDER]);

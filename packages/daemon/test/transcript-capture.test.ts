@@ -23,6 +23,7 @@ import { clearAllTranscriptRotationsForTest } from "../src/domain/transcript-rot
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("transcript capture boot recovery", () => {
   let db: Database.Database;
@@ -56,7 +57,7 @@ describe("transcript capture boot recovery", () => {
     const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("restart-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessions.registerSession(node.id, "dev-impl@restart-rig");
+    const session = sessions.registerSession(node.id, mintSessionName("dev-impl@restart-rig"));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: "dev-impl@restart-rig" });
 

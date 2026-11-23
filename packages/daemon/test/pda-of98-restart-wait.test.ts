@@ -35,6 +35,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { assistantEntry, HOOK_TOKEN, makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SESSION = "research@rig";
 const BASE = "http://127.0.0.1:8150";
@@ -67,7 +68,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
   });
 
   const binding = (): NodeBinding => ({
-    id: "b1", nodeId: mintNodeId("node-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("node-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd: "/work", pda: { agent: "research", baseUrl: BASE },
   });
   const writeLock = (over: Record<string, unknown> = {}) =>
@@ -104,7 +105,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
       pidAlive: () => true,
       sleep: async () => { sleeps += 1; log.push("slept"); if (sleeps === 3) fs.rmSync(lockPath); },
     });
-    await adapter.launchHarness(binding(), { name: "x" });
+    await adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(log.indexOf("typed")).toBe(3);                       // three polls of the live lock, then the lock cleared
     expect(log.slice(0, 3)).toEqual(["slept", "slept", "slept"]);
   });
@@ -112,7 +113,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
   it("a previous runner that stays live past the bound: the launch is refused, nothing is typed, the pid is named", async () => {
     writeLock({ pid: 31337 });
     const { adapter, log } = adapterWith({ pidAlive: () => true });
-    const result = await adapter.launchHarness(binding(), { name: "x" });
+    const result = await adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(result.ok).toBe(false);
     expect((result as { error: string }).error).toContain("pid 31337");
     expect((result as { error: string }).error).toContain("nothing was typed");
@@ -124,7 +125,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
   it("a SIGKILLed runner leaves its lock behind with a dead pid: no wait, the launch proceeds at once", async () => {
     writeLock();
     const { adapter, log } = adapterWith({ pidAlive: () => false });
-    await adapter.launchHarness(binding(), { name: "x" });
+    await adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(log[0]).toBe("typed");
   });
 
@@ -132,29 +133,29 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
     writeLock();
     writeSidecar({ aliveAt: new Date(NOW.getTime() - 3_600_000).toISOString() });
     const { adapter, log } = adapterWith({ pidAlive: () => true });
-    await adapter.launchHarness(binding(), { name: "x" });
+    await adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(log[0]).toBe("typed");
   });
 
   it("a live pid with no sidecar of the lock's launch: stale once the lock itself is older than the alive window, waited for before", async () => {
     writeLock({ at: new Date(NOW.getTime() - 3_600_000).toISOString() });   // killed before its first sidecar write, pid since reused
     const old = adapterWith({ pidAlive: () => true });
-    await old.adapter.launchHarness(binding(), { name: "x" });
+    await old.adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(old.log[0]).toBe("typed");
     writeLock({ at: new Date(NOW.getTime() - 60_000).toISOString() });      // a runner that has only just started
     const fresh = adapterWith({ pidAlive: () => true });
-    const result = await fresh.adapter.launchHarness(binding(), { name: "x" });
+    const result = await fresh.adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(result.ok).toBe(false);
     expect(fresh.log).not.toContain("typed");
   });
 
   it("no lock, or a lock that is not a lock: no wait", async () => {
     const none = adapterWith({ pidAlive: () => true });
-    await none.adapter.launchHarness(binding(), { name: "x" });
+    await none.adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(none.log[0]).toBe("typed");
     fs.writeFileSync(lockPath, "{not json");
     const garbage = adapterWith({ pidAlive: () => true });
-    await garbage.adapter.launchHarness(binding(), { name: "x" });
+    await garbage.adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(garbage.log[0]).toBe("typed");
   });
 
@@ -173,7 +174,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
         heldWhileRunnerLives: (g) => { calls.push("held"); gone = g; },
       } }),
     });
-    const result = await adapter.launchHarness(binding(), { name: "x" });
+    const result = await adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(result.ok).toBe(false);
     expect(calls).toEqual(["held"]);
     expect(gone!()).toBe(false); // the previous runner's lock still names a live process
@@ -191,7 +192,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
         heldWhileRunnerLives: () => { calls.push("held"); },
       } }),
     });
-    const result = await adapter.launchHarness(binding(), { name: "x" });
+    const result = await adapter.launchHarness(binding(), { name: mintSessionName("x") });
     expect(result.ok).toBe(false);
     expect(calls).toEqual(["failed"]);
   });
@@ -199,7 +200,7 @@ describe("(a) launchHarness waits, bounded, for the seat's previous runner to fi
   it("a launch refused for another reason (no binding) never reads the lock", async () => {
     writeLock();
     const { adapter, log } = adapterWith({ pidAlive: () => true });
-    const result = await adapter.launchHarness({ ...binding(), pda: undefined }, { name: "x" });
+    const result = await adapter.launchHarness({ ...binding(), pda: undefined }, { name: mintSessionName("x") });
     expect(result.ok).toBe(false);
     expect(log).toEqual([]);
   });
@@ -385,7 +386,7 @@ describe("(b) the real runner process: main()'s signal handlers, the SIGKILL pat
       pollMs: 10, launchWaitMs: 20, oldRunnerWaitMs: 30_000,                        // real pid check: the dead pid must end the wait at once
     });
     const t0 = Date.now();
-    await adapter.launchHarness({ id: "b", nodeId: mintNodeId("n"), tmuxSession: rig.args.sessionName, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: "x" });
+    await adapter.launchHarness({ id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName(rig.args.sessionName), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: mintSessionName("x") });
     expect(typedAt).toHaveLength(1);
     expect(typedAt[0]! - t0).toBeLessThan(2000);
   }, 60000 * MAX_LOAD_SCALE);
@@ -411,7 +412,7 @@ describe("(d) the restart race: the next runner is not started until the old one
       pollMs: 25, launchWaitMs: 20,
     });
     p.hangup!();                             // what tmux kill-session does: the pty master closes, then SIGHUP
-    const result = await adapter.launchHarness({ id: "b", nodeId: mintNodeId("n"), tmuxSession: rig.args.sessionName, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: "x" });
+    const result = await adapter.launchHarness({ id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName(rig.args.sessionName), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/", pda: { agent: "research", baseUrl: rig.args.baseUrl } }, { name: mintSessionName("x") });
     expect(result.ok).toBe(false);           // the fake pane starts no new runner, so the attach wait times out: only the typing moment matters
     expect(atTyping).toEqual({ spill: true, lock: false });
     expect(await p.exit).toEqual({ code: 0, signal: null });

@@ -7,6 +7,7 @@ import { ModeTracker, type TerminalModes } from "./hc-modes.js";
 import { hcSeatName, isAbsentFailure, isHcFailure } from "./hc-identity.js";
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
 import type { TmuxClient, TmuxCursorPosition, TmuxResult } from "./tmux.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /**
  * The live view of a terminal, on `terminal.attach` instead of `pipe-pane` plus `capture-pane`.
@@ -384,13 +385,13 @@ export class HcViewer {
   /** tmux: `pipe-pane -t <pane> 'cat >> file'`. DECISION: not provided. The one caller was the terminal session broker (four
    *  sites), which now reads the stream itself; a file sink would hide the gaps a slow reader leaves (spike 3), and what
    *  needs every byte reads `terminal.read` or the runtime's files. */
-  async startPipePane(sessionName: string, outputPath: string): Promise<TmuxResult> {
+  async startPipePane(sessionName: SessionName, outputPath: string): Promise<TmuxResult> {
     void outputPath;
     return { ok: false, code: "unsupported", message: `hc has no pipe-pane: watch ${sessionName} with the viewer (terminal.attach as an observer)` };
   }
 
   /** tmux: `pipe-pane -t <pane>` with no command stops the pipe. No pipe is ever started here, so stopping succeeds. */
-  async stopPipePane(sessionName: string): Promise<TmuxResult> {
+  async stopPipePane(sessionName: SessionName): Promise<TmuxResult> {
     void sessionName;
     return { ok: true };
   }

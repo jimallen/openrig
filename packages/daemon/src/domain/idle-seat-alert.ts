@@ -12,6 +12,7 @@ import { pickLatestByOrdering } from "./agent-activity-store.js";
 import type { AgentActivity } from "./types.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** The sweep's cadence: fixed (CoS ruling 2026-11-22), so the unit adds two settings keys, not three. */
 export const IDLE_SEAT_SWEEP_INTERVAL_MS = 60_000;
@@ -29,7 +30,7 @@ export interface IdleSeatAlertConfig {
 
 /** A seat the adapter found: its canonical session, its logical id, its runtime, and whether it is running and ready. */
 export interface IdleSeat {
-  readonly sessionName: string;
+  readonly sessionName: SessionName;
   readonly logicalId: LogicalId;
   readonly runtime: string | null;
   readonly running: boolean;
@@ -173,13 +174,13 @@ export function judgeIdleSeat(facts: IdleSeatFacts): IdleSeatVerdict {
 export interface IdleSeatPorts {
   listSeats(): readonly IdleSeat[];
   activityHistory(seat: IdleSeat): ReadonlyArray<AgentActivity | null | undefined>;
-  ownedWorkCount(sessionName: string): number;
+  ownedWorkCount(sessionName: SessionName): number;
   /** The oracle's live answer for the seat. */
   liveState(seat: IdleSeat): LiveSeatState;
   /** The seat's running background jobs, or null when they cannot be observed (a runtime whose job shape was not measured, an unreadable
    *  process table). */
   backgroundJobs(seat: IdleSeat): number | null | Promise<number | null>;
-  orchestratorOf(sessionName: string): string | null;
+  orchestratorOf(sessionName: SessionName): string | null;
   /** Whether this spell's alert was ever raised (open or settled). */
   alertRaised(alertId: QitemId): boolean;
   raise(alert: IdleSeatAlert): Promise<void>;

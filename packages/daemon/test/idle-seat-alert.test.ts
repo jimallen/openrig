@@ -22,6 +22,7 @@ import {
 } from "../src/domain/idle-seat-alert.js";
 import type { AgentActivity } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 type Runtime = "claude-code" | "pi";
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
@@ -180,7 +181,7 @@ describe("the configuration", () => {
 });
 
 const seatOf = (runtime: Runtime, logicalId = runtime === "pi" ? "verify.qa" : "build.impl4", running = true): IdleSeat => ({
-  sessionName: `${logicalId.replace(".", "-")}@openrig`, logicalId: mintLogicalId(logicalId), runtime, running,
+  sessionName: mintSessionName(`${logicalId.replace(".", "-")}@openrig`), logicalId: mintLogicalId(logicalId), runtime, running,
 });
 
 function facts(over: Partial<IdleSeatFacts> & { runtime?: Runtime } = {}): IdleSeatFacts {
@@ -383,7 +384,7 @@ describe("sweepIdleSeats", () => {
   it("the seat's next spell is a new alert", async () => {
     const w = world([{ seat: seatOf("claude-code", "build.impl4"), history: history(claude("Stop", null, at(0))) }]);
     await sweepIdleSeats(w.ports, CONFIG, NOW);
-    w.byName.get("build-impl4@openrig")!.history = history(claude("Stop", null, at(0)), claude("UserPromptSubmit", null, at(61)), claude("Stop", null, at(70)));
+    w.byName.get(mintSessionName("build-impl4@openrig"))!.history = history(claude("Stop", null, at(0)), claude("UserPromptSubmit", null, at(61)), claude("Stop", null, at(70)));
     const later = await sweepIdleSeats(w.ports, CONFIG, new Date(at(100)));
     expect(later.raised).toHaveLength(1);
     expect(w.raised).toHaveLength(2);

@@ -39,6 +39,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -124,7 +125,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     // The seat and its live old occupant.
     const rig = rigRepo.createRig("race-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: SEAT_DIR, model: "claude-current" });
-    const session = sessionRegistry.registerSession(node.id, SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
     alive.add(SEAT);
@@ -379,7 +380,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   }
 
   const eligible: NativeEligibility = { ok: true, nodeId: mintNodeId(NODE), endpoint: {
-    node_id: mintNodeId(NODE), session_name: SEAT, generation: null, socket_path: "/s", transcript_path: null, claude_pid: 1, exec_path: null, claude_version: null,
+    node_id: mintNodeId(NODE), session_name: mintSessionName(SEAT), generation: null, socket_path: "/s", transcript_path: null, claude_pid: 1, exec_path: null, claude_version: null,
     probe_result: null, registered_at: "2026-11-15T23:00:00.000Z" } };
 
   it("pump: a lease already holding the seat pauses the hop before it reads eligibility or writes", async () => {
@@ -438,7 +439,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("race-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "terminal" });
-    const session = sessionRegistry.registerSession(node.id, SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
     new EventBus(db);

@@ -20,6 +20,7 @@ import { resolveSharedDocsRoot } from "../src/openrig-compat.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // 0.5.2-07 — THE MONEY PROOF (the EFFECT leg, PM gate). Boot a codex seat PINNED to a CHEAP model,
 // HAND IT OVER through the REAL SeatHandoverService + the REAL CodexRuntimeAdapter, then read the
@@ -109,7 +110,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       const rig = rigRepo.createRig("mf-rig");
       // THE PIN: the seat is spec-pinned to the cheap model.
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd, model: SPEC_MODEL });
-      const session = sessionRegistry.registerSession(node.id, SEAT);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });

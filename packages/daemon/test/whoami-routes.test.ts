@@ -21,6 +21,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -55,7 +56,7 @@ describe("whoami routes", () => {
   function seedRig() {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const sess = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, sess.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
     return { rig, node, sess };
@@ -136,11 +137,11 @@ describe("whoami routes", () => {
     // Two rigs with same session name
     const rig1 = rigRepo.createRig("rig-a");
     const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node1.id, "dev-impl@shared");
+    sessionRegistry.registerSession(node1.id, mintSessionName("dev-impl@shared"));
 
     const rig2 = rigRepo.createRig("rig-b");
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node2.id, "dev-impl@shared");
+    sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@shared"));
 
     const app = createApp();
     const res = await app.request("/api/whoami?sessionName=dev-impl@shared");

@@ -18,6 +18,7 @@ import { terminatePaneInPlace, type PaneTerminationResult } from "./pane-cutover
 import { getSeatCwdFault, handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * OPR.0.4.3.04 — the explicit successor-creation seam for the seat-handover
@@ -87,7 +88,7 @@ export type SuccessorLaunchResult =
   | {
       ok: true;
       discoveredId: string;
-      tmuxSession: string;
+      tmuxSession: SessionName;
       tmuxPane: string;
       resumeToken?: string;
       resumeType?: string;
@@ -196,7 +197,7 @@ export class SuccessorSessionLauncher {
    */
   async createSuccessor(input: {
     node: SuccessorNode;
-    departingSessionName: string;
+    departingSessionName: SessionName;
     occupantGeneration?: string | null;
     /** Synchronous physical-cutover observer; runs after the retiree is proven gone and before respawn. */
     onReplacementStarted?: () => void;
@@ -434,7 +435,7 @@ export class SuccessorSessionLauncher {
    */
   private async startAgent(
     node: SuccessorNode,
-    tmuxSession: string,
+    tmuxSession: SessionName,
     tmuxPane: string,
     cwd: string | undefined,
     forkSource?: ForkSource,

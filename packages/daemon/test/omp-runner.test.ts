@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { RunnerCore, parseRunnerArgs, resolveRuntimeExecutable, type ExecutableResolverOps, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { buildPiChildArgs, buildPiChildEnv, buildPiRunnerCommand, OMP_PROVIDER_ENV_VARS, OMP_PROVIDER_EXTRA_ENV_VARS, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { collectAllowlistedProviderAuthEnv } from "../src/startup.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
-const sessionName = "omp-worker@rig";
+const sessionName = mintSessionName("omp-worker@rig");
 const sessionFile = "/openrig/state/omp/omp-worker@rig/sessions/2026_0197.jsonl";
 
 function runner() {

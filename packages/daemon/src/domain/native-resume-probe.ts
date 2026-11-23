@@ -1,6 +1,7 @@
 import { shellQuote } from "./shell-quote.js";
 import { claudeCodeModePrefix } from "./claude-code-mode.js";
 import { codexPostureArg } from "./yolo-mode.js";
+import type { SessionName } from "./session-name.js";
 import { programOfNative } from "./runtime.js";
 
 // L3 adds `attention_required` for the Claude resume-selection prompt proxy.
@@ -48,7 +49,7 @@ export function buildClaudeResumePickerCommand(codeMode?: boolean, claudeConfigD
 export function buildNativeResumeCommand(
   runtime: string | null,
   resumeToken: string | null,
-  sessionName?: string | null,
+  sessionName?: SessionName | null,
   codexConfigProfile?: string | null,
   /** workspaces-o9o.123: the conversation runs in Code Mode (sessions.code_mode), which resumes only with the variable set. */
   codeMode?: boolean,

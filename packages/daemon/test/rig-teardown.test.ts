@@ -19,6 +19,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -68,7 +69,7 @@ describe("RigTeardownOrchestrator", () => {
   function seedRig(): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"));
-    const session = sessionRegistry.registerSession(node.id, "r01-dev");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
@@ -76,7 +77,7 @@ describe("RigTeardownOrchestrator", () => {
   function seedRigWithNode(opts: { runtime: string; cwd: string; sessionStatus?: string }): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: opts.runtime, cwd: opts.cwd });
-    const session = sessionRegistry.registerSession(node.id, "r01-dev");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev"));
     forceSessionStatus(sessionRegistry, session.id, opts.sessionStatus ?? "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
@@ -160,7 +161,7 @@ describe("RigTeardownOrchestrator", () => {
   it("kills live sessions before probing already-detached seats", async () => {
     const { rigId } = seedRig();
     const detached = rigRepo.addNode(mintRigId(rigId), mintLogicalId("old"));
-    const session = sessionRegistry.registerSession(detached.id, "r01-old");
+    const session = sessionRegistry.registerSession(detached.id, mintSessionName("r01-old"));
     sessionRegistry.markDetached(session.id);
     const calls: string[] = [];
     const tmux = mockTmux();
@@ -280,7 +281,7 @@ describe("RigTeardownOrchestrator", () => {
     db.prepare("UPDATE sessions SET created_at = '2000-01-01' WHERE id = ?").run(sessionId);
     const tmux = mockTmux();
     tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
-      const newer = sessionRegistry.registerSession(mintNodeId(nodeId), "r01-new");
+      const newer = sessionRegistry.registerSession(mintNodeId(nodeId), mintSessionName("r01-new"));
       forceSessionStatus(sessionRegistry, newer.id, "running");
       return { state: "absent" };
     });
@@ -343,7 +344,7 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, nodeId, sessionId } = seedRigWithNode({ runtime: "codex", cwd: tmpDir });
     sessionRegistry.updateResumeToken(sessionId, "codex_id", "saved-thread", "operator");
     const missingTokenNode = rigRepo.addNode(mintRigId(rigId), mintLogicalId("new-seat"), { runtime: "codex", cwd: tmpDir });
-    const missingTokenSession = sessionRegistry.registerSession(missingTokenNode.id, "new-seat@test-rig");
+    const missingTokenSession = sessionRegistry.registerSession(missingTokenNode.id, mintSessionName("new-seat@test-rig"));
     forceSessionStatus(sessionRegistry, missingTokenSession.id, "running");
     const checkpointStore = new SqliteCheckpointStore(db);
     checkpointStore.createCheckpoint(mintNodeId(nodeId), { summary: "latest work", nextStep: "finish review" });
@@ -456,7 +457,7 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, nodeId, sessionId } = seedRigWithNode({ runtime, cwd: tmpDir });
     if (fileName === "CLAUDE.local.md") rigRepo.setRigClaudeManagedBlockFile(mintRigId(rigId), fileName);
     const sibling = rigRepo.addNode(mintRigId(rigId), mintLogicalId("survivor"), { runtime, cwd: tmpDir });
-    const survivingSession = sessionRegistry.registerSession(sibling.id, "survivor@test-rig");
+    const survivingSession = sessionRegistry.registerSession(sibling.id, mintSessionName("survivor@test-rig"));
     forceSessionStatus(sessionRegistry, survivingSession.id, "running");
     const guidance = path.join(tmpDir, fileName);
     const content = "Operator notes\n<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nworking guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n";
@@ -498,7 +499,7 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId } = seedRigWithNode({ runtime: "codex", cwd: tmpDir });
     const other = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("dev"), { runtime: "codex", cwd: tmpDir });
-    const session = sessionRegistry.registerSession(otherNode.id, "dev@other-rig");
+    const session = sessionRegistry.registerSession(otherNode.id, mintSessionName("dev@other-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const guidance = path.join(tmpDir, "AGENTS.md");
     const content = "<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nshared guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n";
@@ -556,7 +557,7 @@ describe("RigTeardownOrchestrator", () => {
     rigRepo.archiveRig(mintRigId(stale.rigId));
     const liveRig = rigRepo.createRig("test-rig");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev"));
-    const liveSession = sessionRegistry.registerSession(liveNode.id, "r01-dev");
+    const liveSession = sessionRegistry.registerSession(liveNode.id, mintSessionName("r01-dev"));
     forceSessionStatus(sessionRegistry, liveSession.id, "running");
     sessionRegistry.updateBinding(liveNode.id, { tmuxSession: "r01-dev" });
     db.prepare("UPDATE nodes SET runtime = 'claude-code', cwd = ? WHERE id IN (?, ?)")
@@ -827,9 +828,9 @@ describe("RigTeardownOrchestrator", () => {
     function olderLiveSeat(newerStatus: "exited" | "running") {
       const rig = rigRepo.createRig("test-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code", cwd: tmpDir });
-      const older = sessionRegistry.registerSession(node.id, OLD);
+      const older = sessionRegistry.registerSession(node.id, mintSessionName(OLD));
       forceSessionStatus(sessionRegistry, older.id, "running");
-      const newer = sessionRegistry.registerSession(node.id, NEW);
+      const newer = sessionRegistry.registerSession(node.id, mintSessionName(NEW));
       forceSessionStatus(sessionRegistry, newer.id, newerStatus);
       db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(older.id);
       db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(newer.id);
@@ -879,7 +880,7 @@ describe("RigTeardownOrchestrator", () => {
       const { rigId, olderId } = olderLiveSeat("exited");
       const other = rigRepo.createRig("other-rig");
       const otherNode = rigRepo.addNode(other.id, mintLogicalId("dev"));
-      const otherSession = sessionRegistry.registerSession(otherNode.id, OLD);
+      const otherSession = sessionRegistry.registerSession(otherNode.id, mintSessionName(OLD));
       forceSessionStatus(sessionRegistry, otherSession.id, "running");
       const tmux = tmuxWith([OLD]);
 
@@ -897,9 +898,9 @@ describe("RigTeardownOrchestrator", () => {
       const { rigId, nodeId, olderId } = olderLiveSeat("exited");
       sessionRegistry.updateBinding(nodeId, { tmuxSession: OLD });
       const peer = rigRepo.addNode(rigId, mintLogicalId("peer"), { runtime: "claude-code", cwd: tmpDir });
-      const peerOlder = sessionRegistry.registerSession(peer.id, OLD);
+      const peerOlder = sessionRegistry.registerSession(peer.id, mintSessionName(OLD));
       forceSessionStatus(sessionRegistry, peerOlder.id, "running");
-      const peerNewer = sessionRegistry.registerSession(peer.id, "r01-peer-new");
+      const peerNewer = sessionRegistry.registerSession(peer.id, mintSessionName("r01-peer-new"));
       forceSessionStatus(sessionRegistry, peerNewer.id, "exited");
       db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(peerOlder.id);
       db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(peerNewer.id);
@@ -968,9 +969,9 @@ describe("RigTeardownOrchestrator", () => {
 
         const other = rigRepo.createRig("other-rig");
         const node = rigRepo.addNode(other.id, mintLogicalId("dev"));
-        const older = sessionRegistry.registerSession(node.id, OLD);
+        const older = sessionRegistry.registerSession(node.id, mintSessionName(OLD));
         forceSessionStatus(sessionRegistry, older.id, "running");
-        const newer = sessionRegistry.registerSession(node.id, "r01-other-new");
+        const newer = sessionRegistry.registerSession(node.id, mintSessionName("r01-other-new"));
         forceSessionStatus(sessionRegistry, newer.id, "exited");
         db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(older.id);
         db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(newer.id);
@@ -1062,7 +1063,7 @@ describe("RigTeardownOrchestrator", () => {
       function holder(status: string, origin: "claimed" | "launched", archived = false) {
         const other = rigRepo.createRig("other-rig");
         const node = rigRepo.addNode(other.id, mintLogicalId("human"));
-        const held = sessionRegistry.registerSession(node.id, OLD);
+        const held = sessionRegistry.registerSession(node.id, mintSessionName(OLD));
         db.prepare("UPDATE sessions SET status = ?, origin = ? WHERE id = ?").run(status, origin, held.id);
         if (archived) db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run(new Date().toISOString(), other.id);
       }
@@ -1196,7 +1197,7 @@ describe("RigTeardownOrchestrator", () => {
         const rig = rigRepo.createRig("test-rig");
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code", cwd: tmpDir });
         const make = (origin: string, created: string, status: string, name: string) => {
-          const s = sessionRegistry.registerSession(node.id, name);
+          const s = sessionRegistry.registerSession(node.id, mintSessionName(name));
           db.prepare("UPDATE sessions SET status = ?, origin = ?, created_at = ? WHERE id = ?").run(status, origin, created, s.id);
           return s.id;
         };
@@ -1230,7 +1231,7 @@ describe("RigTeardownOrchestrator", () => {
         const { rigId } = olderLiveSeat("running");
         db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run(new Date().toISOString(), rigId);
         const other = rigRepo.createRig("other-rig");
-        const held = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, NEW);
+        const held = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, mintSessionName(NEW));
         db.prepare("UPDATE sessions SET status = ?, origin = ? WHERE id = ?").run(status, origin, held.id);
         const refresh = vi.fn(async () => undefined);
         const td = new RigTeardownOrchestrator({

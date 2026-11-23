@@ -44,6 +44,7 @@ import { contextUsageDirectory, providerUsageDirectory } from "../domain/telemet
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { CLAUDE_MCP_POLICY, CLAUDE_SETTINGS_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 export interface ClaudeAdapterFsOps {
   readFile(path: string): string;
@@ -310,7 +311,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
 
   async launchHarness(
     binding: NodeBinding,
-    opts: { name: string; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
+    opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
   ): Promise<HarnessLaunchResult> {
     binding = { ...binding };
     this.autoLaunches.delete(binding.nodeId);
@@ -481,7 +482,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   }
 
   /** Best-effort public seam for tmux-bound Claude sessions adopted outside the launch path. */
-  ensureContextCollector(binding: { cwd?: string | null; tmuxSession?: string | null }): void {
+  ensureContextCollector(binding: { cwd?: string | null; tmuxSession?: SessionName | null }): void {
     this.provisionContextCollector(binding);
   }
 
@@ -494,7 +495,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   /** Best-effort public seam for user-scope Claude bootstrap used by managed sessions. Returns the guard refusals (each a launch-aborting
    *  delivery failure: the state file or a seat's own home is a DETECTED link or wrong-typed path) and the non-fatal warnings (any other
    *  reason, a file system that cannot guard included — the real adapter always wires the no-follow primitives, so that is test-only). */
-  ensureManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: string | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
+  ensureManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: SessionName | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
     return this.provisionManagedBootstrap(binding);
   }
 
@@ -814,7 +815,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     return resolveConcreteHint(path, content);
   }
 
-  private provisionManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: string | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
+  private provisionManagedBootstrap(binding: { nodeId?: NodeId; cwd?: string | null; tmuxSession?: SessionName | null; permissionMode?: NodeBinding["permissionMode"] }): ManagedBootstrapOutcome {
     // OPR.0.4.8.2 agnostic rip-out: provisionRigPermissions (C2) removed — OpenRig no longer
     // authors any config-file permission policy. Trust/onboarding (C3/C4) are neutral plumbing, kept.
     const home = this.fs.homedir ?? (typeof process !== "undefined" ? process.env.HOME : undefined);
@@ -1005,7 +1006,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
    *   cache for that seat is retained.
    * The read-modify-write below is not safe against a concurrent writer of the same file.
    */
-  private provisionContextCollector(binding: { cwd?: string | null; tmuxSession?: string | null }): void {
+  private provisionContextCollector(binding: { cwd?: string | null; tmuxSession?: SessionName | null }): void {
     if (!this.stateDir || !this.collectorAssetPath || !binding.cwd) return;
     const contextDir = contextUsageDirectory(this.stateDir);
     const providerUsageDir = providerUsageDirectory(this.stateDir);

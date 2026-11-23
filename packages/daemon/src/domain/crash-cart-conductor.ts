@@ -12,6 +12,7 @@
 import { setOff, shellWord } from "./active-occupant.js";
 import { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** The shipped closed per-rig union (never widened at the fleet layer). `not_attempted`
  *  is first-class — a rig the conductor did not reach (no usable snapshot, or cancelled). */
@@ -153,10 +154,10 @@ export interface AdoptRigDeps {
   /** The rig's DB-running sessions whose tmux panes are ALIVE — the same
    *  classification restore's 409 guard runs (sessionRegistry rows ×
    *  tmuxAdapter.hasSession); the conductor never invents a probe. */
-  probeLiveSessions: (rigId: RigId) => Promise<Array<{ sessionName: string; logicalId: LogicalId }>>;
+  probeLiveSessions: (rigId: RigId) => Promise<Array<{ sessionName: SessionName; logicalId: LogicalId }>>;
   /** The shipped no-launch adopt (SessionReconciler.reconcileSession — the
    *  `rig reconcile-session` precedent): session state only, never input. */
-  reconcileSession: (sessionName: string) => Promise<{ ok: boolean; code?: string; message?: string }>;
+  reconcileSession: (sessionName: SessionName) => Promise<{ ok: boolean; code?: string; message?: string }>;
   /** The rig's full seat roster (logical ids) — adoption's complement is what
    *  per-seat resume verification must cover. */
   listRigSeats: (rigId: RigId) => LogicalId[];
@@ -170,7 +171,7 @@ export interface AdoptRigDeps {
  *  authority, so the fold cannot invent a fifth outcome or a second mapping). */
 async function adoptLivePanesRig(
   rigId: RigId,
-  live: Array<{ sessionName: string; logicalId: LogicalId }>,
+  live: Array<{ sessionName: SessionName; logicalId: LogicalId }>,
   deps: AdoptRigDeps,
 ): Promise<{ outcome: PerRigOutcome; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
   const nodes: RestoreNodeLite[] = [];

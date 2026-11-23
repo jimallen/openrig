@@ -13,6 +13,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 let tmp: string;
 let cwd: string;
@@ -43,7 +44,7 @@ const daemonFs: ClaudeAdapterFsOps = {
   rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options),
 };
 const tmux = () => ({ sendText: vi.fn(async () => ({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
-const binding = (): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-dev", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
+const binding = (): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
 const fragmentPlan = (resourceType: "claude_settings_fragment" | "claude_mcp_fragment", fragment: string): ProjectionPlan => ({
   runtime: "claude-code", cwd,
   entries: [{ category: "runtime_resource", effectiveId: "frag", sourceSpec: "base", sourcePath: tmp, resourcePath: "runtime/frag.json", absolutePath: fragment, classification: "safe_projection", resourceType }],

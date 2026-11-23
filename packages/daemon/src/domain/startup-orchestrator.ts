@@ -41,6 +41,7 @@ import { startupTextId } from "./seat-messaging/long-message.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 // Expanded startup text can put the current input marker above 50 scrollback lines.
 const STARTUP_SUBMIT_CAPTURE_LINES = 200;
@@ -91,7 +92,7 @@ export interface StartupInput {
   startupActions: StartupAction[];
   isRestore: boolean;
   /** Session name for harness launch (used as --name flag). */
-  sessionName?: string;
+  sessionName?: SessionName;
   /** Resume token for restore path. Mutually exclusive with forkSource. */
   resumeToken?: string;
   /** Runtime-native type for resumeToken (for example claude_id or codex_id). */
@@ -1300,7 +1301,7 @@ export class StartupOrchestrator {
    * Remaining ambiguity: a person who clears a collapsed paste with the same line count inside the window reads
    * as submitted.
    */
-  private async settleOwnPaste(tmuxSession: string, pane: string, text: string, runtime: string | null): Promise<{ pane: string; state: ReturnType<typeof inspectStartupStagedText>; looks: number }> {
+  private async settleOwnPaste(tmuxSession: SessionName, pane: string, text: string, runtime: string | null): Promise<{ pane: string; state: ReturnType<typeof inspectStartupStagedText>; looks: number }> {
     let state = inspectStartupStagedText(pane, text, runtime);
     let looks = 0;
     while (state === "unverified" && looks < STARTUP_SUBMIT_SETTLE_LOOKS && startupOwnCollapsedPaste(pane, text, runtime)) {

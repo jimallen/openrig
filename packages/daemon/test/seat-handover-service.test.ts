@@ -31,6 +31,7 @@ import { judgeLeases, type RelaunchCheckName, type RelaunchChecks } from "../src
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -142,7 +143,7 @@ describe("SeatHandoverService", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: opts?.runtime ?? "codex", cwd: "/project", model: opts?.model, codexConfigProfile: opts?.codexConfigProfile, effort: opts?.effort, ...(opts?.remoteControl ? { remoteControl: true } : {}), ...(opts?.askInModal ? { askInModal: true } : {}), ...(opts?.codeMode ? { codeMode: true } : {}) });
     let sessionId: string | null = null;
     if (opts?.withSession !== false) {
-      const session = sessionRegistry.registerSession(node.id, `dev-impl@${rig.name}`);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(`dev-impl@${rig.name}`));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
       sessionRegistry.updateBinding(node.id, { tmuxSession: `dev-impl@${rig.name}`, tmuxPane: "%0" });
@@ -153,7 +154,7 @@ describe("SeatHandoverService", () => {
 
   function seedDiscovery(opts?: { id?: string; tmuxSession?: string; tmuxPane?: string; runtimeHint?: "codex" | "claude-code" | "terminal" | "unknown" }) {
     const discovered = discoveryRepo.upsertDiscoveredSession({
-      tmuxSession: opts?.tmuxSession ?? "successor-session",
+      tmuxSession: mintSessionName(opts?.tmuxSession ?? "successor-session"),
       tmuxPane: opts?.tmuxPane ?? "%1",
       tmuxWindow: "0",
       runtimeHint: opts?.runtimeHint ?? "codex",
@@ -1176,7 +1177,7 @@ describe("SeatHandoverService", () => {
     const { node } = seedSeat({ runtime: "codex" });
     const otherRig = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/elsewhere" });
-    const holder = sessionRegistry.registerSession(otherNode.id, "dev-other@other-rig");
+    const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("dev-other@other-rig"));
     expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", "codex-discovered-tok", "hook")).toBe(true);
     const discovered = seedDiscovery();
 
@@ -1288,7 +1289,7 @@ describe("SeatHandoverService", () => {
       const setup = createTestApp(db);
       const rig = setup.rigRepo.createRig("seat-rig");
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
-      const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+      const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
       forceSessionStatus(setup.sessionRegistry, session.id, "running");
       setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
       db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(session.id);
@@ -1308,7 +1309,7 @@ describe("SeatHandoverService", () => {
     const forkFromOtherRuntime = (): string => {
       const other = rigRepo.createRig("other-rig");
       const node = rigRepo.addNode(other.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
-      const session = sessionRegistry.registerSession(node.id, "dev-impl@other-rig");
+      const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@other-rig"));
       sessionRegistry.updateResumeToken(session.id, "claude_session_id", "claude-native", "scrape");
       return "fork:dev-impl@other-rig";
     };
@@ -1672,7 +1673,7 @@ describe("SeatHandoverService", () => {
   function seedArchivedGeneration(): void {
     const old = rigRepo.createRig("seat-rig");
     const oldNode = rigRepo.addNode(old.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
-    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(oldNode.id, "dev-impl@seat-rig").id, "exited");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(oldNode.id, mintSessionName("dev-impl@seat-rig")).id, "exited");
     sessionRegistry.updateBinding(oldNode.id, { tmuxSession: "dev-impl@seat-rig", tmuxPane: "%0" });
     rigRepo.archiveRig(old.id);
   }
@@ -1773,11 +1774,11 @@ describe("SeatHandoverService", () => {
     const setup = createTestApp(db, { tmux: routeTmux });
     const rig = setup.rigRepo.createRig("seat-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
-    const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
     const discovered = setup.discoveryRepo.upsertDiscoveredSession({
-      tmuxSession: "route-successor",
+      tmuxSession: mintSessionName("route-successor"),
       tmuxPane: "%2",
       runtimeHint: "codex",
       confidence: "high",

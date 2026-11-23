@@ -21,6 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Shape of Fleet's Claude 2.1.220 auto-mode screen after full down/up:
 // the header has scrolled out; the empty prompt and mode footer remain.
@@ -45,7 +46,7 @@ describe("managed Claude full down/up", () => {
       const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code", podId: "restore-pod" });
       new NativePermissionStore(db).write(node.id, { runtime: "claude-code", mode: "auto" }, "fixture", "retained Fleet posture");
       const name = "test-c@restore-test";
-      const old = sessionRegistry.registerSession(node.id, name);
+      const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(sessionRegistry, old.id, "running");
       sessionRegistry.updateResumeToken(old.id, "claude_id", token, "scrape");
       sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
@@ -152,7 +153,7 @@ describe("pod-aware Claude resume failure outcomes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code", podId: "restore-pod" });
     new NativePermissionStore(db).write(node.id, { runtime: "claude-code", mode: "auto" }, "fixture", "retained posture");
     const name = "test-c@restore-test";
-    const old = sessionRegistry.registerSession(node.id, name);
+    const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
     sessionRegistry.updateResumeToken(old.id, "claude_id", token, "scrape");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });

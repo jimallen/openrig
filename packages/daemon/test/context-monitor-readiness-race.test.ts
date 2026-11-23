@@ -18,6 +18,7 @@ import type { NodeBinding, ProjectionResult, ReadinessResult, RuntimeAdapter } f
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -41,7 +42,7 @@ describe("ContextMonitor readiness ownership", () => {
   function seed(runtime = "claude-code", name = "dev-agent@fixture") {
     const rig = repo.createRig(name);
     const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime });
-    const session = registry.registerSession(node.id, name);
+    const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     forceStartupStatus(registry, session.id, "failed");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%11" });

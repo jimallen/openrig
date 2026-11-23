@@ -10,6 +10,7 @@ import * as path from "node:path";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const POD_YAML = (name: string) => [
   'version: "0.2"',
@@ -61,7 +62,7 @@ describe("POST /api/up — running-name refusal crosses the route boundary (S5b 
   function seedRunningRig(name: string) {
     const rig = setup.rigRepo.createRig(name);
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("crew.a"), { runtime: "claude-code", cwd: "/" });
-    const session = setup.sessionRegistry.registerSession(node.id, `crew-a@${name}`);
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`crew-a@${name}`));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     return rig;
   }

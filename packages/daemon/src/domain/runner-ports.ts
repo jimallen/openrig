@@ -1,3 +1,4 @@
+import type { SessionName } from "./session-name.js";
 // The runner ports (workspaces-31l, hexagonal unit 3): what the domain asks of a runner seat's files, in the domain's
 // words, so the domain stops importing the pda and pi runner protocols. A pda or pi seat's runner keeps its own files
 // under the runtime's state root; where they are and how its sidecar reads are the runner protocol's business, and the
@@ -7,7 +8,7 @@
 /** A pda seat's runner, as `rig seat pda-release` needs it. */
 export interface PdaSeatRunner {
   /** The seat's state folder under the pda state root, and the two files a release reads and writes there. */
-  paths(stateRoot: string, sessionName: string): PdaSeatRunnerPaths;
+  paths(stateRoot: string, sessionName: SessionName): PdaSeatRunnerPaths;
   /** What the runner's sidecar says, or null when the text is not a sidecar. */
   sidecar(raw: string): PdaSidecar | null;
 }

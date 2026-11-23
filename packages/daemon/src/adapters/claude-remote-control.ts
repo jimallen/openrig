@@ -1,4 +1,5 @@
 import { shellQuote } from "./shell-quote.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /**
  * Claude Code Remote Control for a seat that declares `remote_control: true` (claude 2.1.296:
@@ -12,16 +13,16 @@ import { shellQuote } from "./shell-quote.js";
  */
 
 /** The argv fragment: ONE argument `["--remote-control=<name>"]`, or nothing when the seat did not declare it. */
-export function claudeRemoteControlArgs(enabled: boolean | undefined, sessionName: string): string[] {
+export function claudeRemoteControlArgs(enabled: boolean | undefined, sessionName: SessionName): string[] {
   return enabled ? ["--remote-control=" + sessionName.trim()] : [];
 }
 
 /** The shell-string fragment, with its leading space: ` '--remote-control=<name>'` (the whole token quoted), or "". */
-export function claudeRemoteControlArg(enabled: boolean | undefined, sessionName: string): string {
+export function claudeRemoteControlArg(enabled: boolean | undefined, sessionName: SessionName): string {
   return enabled ? ` ${shellQuote(`--remote-control=${sessionName.trim()}`)}` : "";
 }
 
 /** A declared flag with no name to pass would be silently dropped; callers refuse the launch instead. */
-export function claudeRemoteControlNameMissing(enabled: boolean | undefined, sessionName: string): boolean {
+export function claudeRemoteControlNameMissing(enabled: boolean | undefined, sessionName: SessionName): boolean {
   return enabled === true && sessionName.trim() === "";
 }

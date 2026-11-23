@@ -19,6 +19,7 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { GUARD_GROUP, GUARD_JSON, GUARD_SCRIPT } from "./helpers/claude-guard.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const TEAM = JSON.stringify({ permissions: { allow: ["Bash(rig:*)"], deny: ["Bash(chmod:*)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "team-hook", timeout: 5 }] }] } });
 
@@ -445,8 +446,8 @@ function tmuxMock(): TmuxAdapter {
   return mockShellCommand(partial as TmuxAdapter);
 }
 const fsOps = { readFile: () => { throw new Error("nf"); }, writeFile: vi.fn(), exists: () => false, mkdirp: vi.fn(), copyFile: vi.fn(), listFiles: () => [] };
-const binding = (extra: Partial<NodeBinding>): NodeBinding => ({ id: "b", nodeId: "n", tmuxSession: "dev@test", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: existingRigRoot("of250-work"), ...extra }) as NodeBinding;
-const opts = (kind: (typeof KINDS)[number]) => ({ name: "dev@test", ...(kind === "resume" ? { resumeToken: "old-id" } : {}), ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) });
+const binding = (extra: Partial<NodeBinding>): NodeBinding => ({ id: "b", nodeId: "n", tmuxSession: mintSessionName("dev@test"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: existingRigRoot("of250-work"), ...extra }) as NodeBinding;
+const opts = (kind: (typeof KINDS)[number]) => ({ name: mintSessionName("dev@test"), ...(kind === "resume" ? { resumeToken: "old-id" } : {}), ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) });
 
 /** The settings JSON values of every `--settings` token in a classic command string. */
 function classicSettings(cmd: string): string[] {
@@ -489,7 +490,7 @@ describe("every managed Claude launch carries the guard in exactly one --setting
     it(`restore (classic) / ${v.name}`, async () => {
       const tmux = tmuxMock();
       await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [] })
-        .resume("dev@test", "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, undefined, undefined, undefined, undefined,
+        .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, undefined, undefined, undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
       const sent = vi.mocked(tmux.sendShellCommand).mock.calls[0]?.[1] ?? vi.mocked(tmux.sendText).mock.calls[0]![1];
       expectGuardMerged(classicSettings(sent as string), v);
@@ -499,7 +500,7 @@ describe("every managed Claude launch carries the guard in exactly one --setting
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
       const managed = { prepare: async () => ({ configDir: "/inert", assertCurrent: () => {}, command }) };
       await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [], claudeManagedLaunch: managed as never })
-        .resume("dev@test", "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
+        .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
       const args = command.mock.calls[0]![0] as string[];
       expectGuardMerged(args.flatMap((a, i) => (a === "--settings" ? [args[i + 1]!] : [])), { ...v, ...(v.binding.teamPermissionDefault ? { name: "managed explicit native mode" } : {}), expectsKey: v.nativeInbox ? "crossSessionInbound" : undefined });
@@ -521,7 +522,7 @@ describe("a missing hook script refuses the launch before anything is typed", ()
   }
   it("restore", async () => {
     const tmux = tmuxMock();
-    const r = await new ClaudeResumeAdapter(tmux, { rigBodyGuardScript: MISSING }).resume("dev@test", "claude_id", "tok", "/repo");
+    const r = await new ClaudeResumeAdapter(tmux, { rigBodyGuardScript: MISSING }).resume(mintSessionName("dev@test"), "claude_id", "tok", "/repo");
     expect(r).toMatchObject({ ok: false, message: expect.stringContaining("not launching Claude without it") });
     expect(tmux.sendText).not.toHaveBeenCalled();
     expect(tmux.sendShellCommand).not.toHaveBeenCalled();

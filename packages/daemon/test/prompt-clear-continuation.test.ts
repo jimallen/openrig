@@ -13,6 +13,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence } from "../src/domain/activity-taxonomy.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const seat = "worker@fixture";
 const epoch = Date.parse("2026-01-01T00:00:00.000Z");
@@ -61,7 +62,7 @@ describe("original wake continuation after prompt clearing", () => {
         changedAt: at(second).toISOString(), rungs: [{ rung: "needs-input-chrome", sourceId: "fixture", trust: "authoritative", lastEvidenceAt: at(second).toISOString() }] };
     };
     const policy = makeParkedOwnerConsumerPolicy({
-      diagnoseRig: () => ({ seats: [{ sessionName: seat, parked: true,
+      diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName(seat), parked: true,
         activity: { value: "idle-at-prompt", needsInput: observed?.needsInput ?? { count: 0, reason: null } },
         obligations: { items: [{ qitemId: id, state: repo.getById(id)!.state, summary: "work" }], held: [] },
       }] }),
@@ -249,7 +250,7 @@ describe("original wake continuation after prompt clearing", () => {
     async function episode(drive: (report: (e: Omit<ActivityEvidence, "seatNodeId" | "sessionName" | "seq">) => void) => void) {
       const f = await fixture("pending-failed");
       const svc = new SeatActivityService({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3, now: () => new Date() });
-      svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: seat }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
+      svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: mintSessionName(seat) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
       let n = 0;
       vi.setSystemTime(at(20));
       drive((e) => svc.reportEvidence({ seatNodeId: node, sessionName: seat, seq: ++n, ...e } as ActivityEvidence));

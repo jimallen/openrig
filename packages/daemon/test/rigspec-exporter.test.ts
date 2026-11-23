@@ -24,6 +24,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import type { LegacyRigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -118,7 +119,7 @@ describe("RigSpecExporter", () => {
   it("export excludes session IDs, resume tokens, binding data", () => {
     const { rig, n1 } = seedRig();
     // Add a session with resume data
-    const sess = sessionRegistry.registerSession(n1.id, "r99-orchestrator");
+    const sess = sessionRegistry.registerSession(n1.id, mintSessionName("r99-orchestrator"));
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ? WHERE id = ?")
       .run("claude_name", "secret-token", sess.id);
 

@@ -10,6 +10,7 @@ import { isUnconfirmedHcSend, SEAT_MESSAGE_ID_PREFIX } from "./outbox-handler.js
 import type { CompactionStageStore } from "./compaction-stage-store.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import { messageId, type MessageId } from "./seat-messaging/ports.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * Slice 27 — Claude auto-compaction policy enforcer.
@@ -656,7 +657,7 @@ export class ClaudeCompactionEnforcer {
   }
 
   /** True while a post-compact stage (turn boundary, restore or audit) is still owed to this seat. */
-  hasPendingPostCompactStage(sessionName: string): boolean {
+  hasPendingPostCompactStage(sessionName: SessionName): boolean {
     return this.pendingPostCompactRestore.has(sessionName);
   }
 

@@ -13,6 +13,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
   return stubOf<TmuxAdapter>({
@@ -74,7 +75,7 @@ describe("ResumeMetadataRefresher", () => {
       const refresher = new ResumeMetadataRefresher({ sessionRegistry: registry, tmuxAdapter: tmux, sleep: async () => {} });
 
       await refresher.refresh([
-        { sessionId: "sess-1", sessionName: "dev-design@demo-rig", runtime: "claude-code",
+        { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code",
           resumeType: "claude_id", resumeToken: "abc\u001b[201~123", cwd: "/repo" },
       ]);
 
@@ -107,7 +108,7 @@ describe("ResumeMetadataRefresher", () => {
     });
 
     await refresher.refresh(
-      [{ sessionId: "s1", sessionName: "codex@r", runtime: "codex", resumeType: null, resumeToken: null }],
+      [{ sessionId: "s1", sessionName: mintSessionName("codex@r"), runtime: "codex", resumeType: null, resumeToken: null }],
       { fillNullOnly: true },
     );
 
@@ -140,7 +141,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       {
         sessionId: "sess-1",
-        sessionName: "dev-qa@demo-rig",
+        sessionName: mintSessionName("dev-qa@demo-rig"),
         runtime: "codex",
         resumeType: null,
         resumeToken: null,
@@ -178,7 +179,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       {
         sessionId: "sess-1",
-        sessionName: "dev-qa@demo-rig",
+        sessionName: mintSessionName("dev-qa@demo-rig"),
         runtime: "codex",
         resumeType: null,
         resumeToken: null,
@@ -220,7 +221,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       {
         sessionId: "sess-1",
-        sessionName: "dev-qa@demo-rig",
+        sessionName: mintSessionName("dev-qa@demo-rig"),
         runtime: "codex",
         resumeType: null,
         resumeToken: null,
@@ -262,7 +263,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       {
         sessionId: "sess-1",
-        sessionName: "dev-qa@demo-rig",
+        sessionName: mintSessionName("dev-qa@demo-rig"),
         runtime: "codex",
         resumeType: null,
         resumeToken: null,
@@ -292,7 +293,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       {
         sessionId: "sess-1",
-        sessionName: "dev-qa@demo-rig",
+        sessionName: mintSessionName("dev-qa@demo-rig"),
         runtime: "codex",
         resumeType: "codex_id",
         resumeToken: "existing-token",
@@ -328,7 +329,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       {
         sessionId: "sess-1",
-        sessionName: "dev-design@demo-rig",
+        sessionName: mintSessionName("dev-design@demo-rig"),
         runtime: "claude-code",
         resumeType: "claude_native",
         resumeToken: "abc-123",
@@ -359,7 +360,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       {
         sessionId: "sess-1",
-        sessionName: "dev-design@demo-rig",
+        sessionName: mintSessionName("dev-design@demo-rig"),
         runtime: "claude-code",
         resumeType: "claude_id",
         resumeToken: "abc-123",
@@ -387,7 +388,7 @@ describe("ResumeMetadataRefresher", () => {
       sleep: async () => {},
     });
     await refresher.refresh([
-      { sessionId: "sess-1", sessionName: "dev-design@demo-rig", runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: "/repo" },
+      { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: "/repo" },
     ]);
     expect(sessionRegistry.markResumeProbeResult).toHaveBeenCalledWith("sess-1", "resumable");
     expect(sessionRegistry.clearResumeToken).not.toHaveBeenCalled();
@@ -403,7 +404,7 @@ describe("ResumeMetadataRefresher", () => {
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-uuid-xyz" } }) },
     });
     await refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
     expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
   });
@@ -416,8 +417,8 @@ describe("ResumeMetadataRefresher", () => {
       const rigs = new RigRepository(db);
       const registry = new SessionRegistry(db);
       const held = "0199c0de-0000-7000-8000-00000000f5f5";
-      const mine = registry.registerSession(rigs.addNode(rigs.createRig("one").id, mintLogicalId("dev.a"), { runtime: "claude-code" }).id, "dev-a@one");
-      const holder = registry.registerSession(rigs.addNode(rigs.createRig("two").id, mintLogicalId("dev.c"), { runtime: "claude-code" }).id, "dev-c@two");
+      const mine = registry.registerSession(rigs.addNode(rigs.createRig("one").id, mintLogicalId("dev.a"), { runtime: "claude-code" }).id, mintSessionName("dev-a@one"));
+      const holder = registry.registerSession(rigs.addNode(rigs.createRig("two").id, mintLogicalId("dev.c"), { runtime: "claude-code" }).id, mintSessionName("dev-c@two"));
       forceSessionStatus(registry, holder.id, "running");
       expect(registry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);
       const warn = vi.fn();
@@ -427,7 +428,7 @@ describe("ResumeMetadataRefresher", () => {
         contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: held } }) },
         warn,
       });
-      const sessions = [{ sessionId: mine.id, sessionName: "dev-a@one", runtime: "claude-code", resumeType: null, resumeToken: null }];
+      const sessions = [{ sessionId: mine.id, sessionName: mintSessionName("dev-a@one"), runtime: "claude-code", resumeType: null, resumeToken: null }];
       await refresher.refresh(sessions);
       await refresher.refresh(sessions);
       expect((db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(mine.id) as { resume_token: string | null }).resume_token).toBeNull();
@@ -454,7 +455,7 @@ describe("ResumeMetadataRefresher", () => {
       claudeProcessStartedAt,
     } as never);
     await refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
     if (fills) expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
     else expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
@@ -470,7 +471,7 @@ describe("ResumeMetadataRefresher", () => {
       contextUsageStore: { readSidecar: () => ({ ok: false as const, reason: "missing_sidecar" }) },
     });
     await refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
     expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
   });
@@ -484,7 +485,7 @@ describe("ResumeMetadataRefresher", () => {
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "   " } }) },
     });
     await refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
     expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
   });
@@ -500,7 +501,7 @@ describe("ResumeMetadataRefresher", () => {
       probeClaudeResume: async () => "resumable",
     });
     await refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: "claude_id", resumeToken: "existing-tok" },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "existing-tok" },
     ]);
     expect(readSidecar).not.toHaveBeenCalled(); // present token → validate branch, no null-fill
     expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
@@ -511,7 +512,7 @@ describe("ResumeMetadataRefresher", () => {
       isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
     const refresher = new ResumeMetadataRefresher({ sessionRegistry, tmuxAdapter: mockTmux() });
     await refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
     expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
   });
@@ -532,7 +533,7 @@ describe("ResumeMetadataRefresher", () => {
       sleep: async () => {},
     });
     await refresher.refresh([
-      { sessionId: "sess-1", sessionName: "dev-design@demo-rig", runtime: "claude-code", resumeType: "claude_id", resumeToken: "present-tok", cwd: "/repo" },
+      { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "present-tok", cwd: "/repo" },
     ], { fillNullOnly: true });
     expect(probeClaudeResume).not.toHaveBeenCalled();                // rev1-r1: no `claude --resume` spawn on the recurring path
     expect(sessionRegistry.clearResumeToken).not.toHaveBeenCalled(); // rev1-r2: present-but-not-resumable token SURVIVES for FR-6
@@ -556,7 +557,7 @@ describe("ResumeMetadataRefresher", () => {
       sleep: async () => {},
     });
     await refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ], { fillNullOnly: true });
     expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
     expect(probeClaudeResume).not.toHaveBeenCalled();                // still no probe — null-fill is a pure sidecar read
@@ -577,7 +578,7 @@ describe("ResumeMetadataRefresher", () => {
       sleep: async () => {},
     });
     await refresher.refresh([
-      { sessionId: "sess-x", sessionName: "dev-qa@demo-rig", runtime: "codex", resumeType: null, resumeToken: null },
+      { sessionId: "sess-x", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: null },
     ], { fillNullOnly: true });
     expect(sessionRegistry.writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019d45c3-e909-7152-b52e-34edab4070ed", "scrape");
   });
@@ -597,7 +598,7 @@ describe("ResumeMetadataRefresher", () => {
         sleep: async () => {},
       });
       await refresher.refresh([
-        { sessionId: "sess-1", sessionName: "dev-qa@demo-rig", runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
+        { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
       expect(sessionRegistry.markResumeProbeResult).toHaveBeenCalledWith("sess-1", "resumable");
       expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled(); // freshness-only, never re-writes the token
@@ -614,7 +615,7 @@ describe("ResumeMetadataRefresher", () => {
         sleep: async () => {},
       });
       await refresher.refresh([
-        { sessionId: "sess-1", sessionName: "dev-qa@demo-rig", runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
+        { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
       expect(sessionRegistry.markResumeProbeResult).not.toHaveBeenCalled();
       expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
@@ -631,7 +632,7 @@ describe("ResumeMetadataRefresher", () => {
         sleep: async () => {},
       });
       await refresher.refresh([
-        { sessionId: "sess-1", sessionName: "dev-qa@demo-rig", runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
+        { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
       expect(sessionRegistry.markResumeProbeResult).not.toHaveBeenCalled();
       expect(sessionRegistry.writeResumeToken).not.toHaveBeenCalled();
@@ -649,7 +650,7 @@ describe("ResumeMetadataRefresher", () => {
         sleep: async () => {},
       });
       await refresher.refresh([
-        { sessionId: "sess-c", sessionName: "dev-design@demo-rig", runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
+        { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
       expect(sessionRegistry.markResumeProbeResult).toHaveBeenCalledWith("sess-c", "resumable");
       expect(probeClaudeResume).not.toHaveBeenCalled(); // NO heavyweight claude --resume on the periodic path
@@ -675,7 +676,7 @@ describe("ResumeMetadataRefresher", () => {
         sleep: async () => {},
       });
       await refresher.refresh([
-        { sessionId: "sess-c", sessionName: "dev-design@demo-rig", runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
+        { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
       if (restamps) expect(sessionRegistry.markResumeProbeResult).toHaveBeenCalledWith("sess-c", "resumable");
       else expect(sessionRegistry.markResumeProbeResult).not.toHaveBeenCalled();
@@ -694,7 +695,7 @@ describe("ResumeMetadataRefresher", () => {
         sleep: async () => {},
       });
       await refresher.refresh([
-        { sessionId: "sess-c", sessionName: "dev-design@demo-rig", runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
+        { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
       expect(sessionRegistry.markResumeProbeResult).not.toHaveBeenCalled();
       expect(probeClaudeResume).not.toHaveBeenCalled();
@@ -713,7 +714,7 @@ describe("ResumeMetadataRefresher", () => {
         sleep: async () => {},
       });
       await refresher.refresh([
-        { sessionId: "sess-c", sessionName: "dev-design@demo-rig", runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
+        { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
       expect(sessionRegistry.markResumeProbeResult).not.toHaveBeenCalled();
       expect(probeClaudeResume).not.toHaveBeenCalled();

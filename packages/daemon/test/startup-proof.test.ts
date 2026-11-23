@@ -24,6 +24,7 @@ import {
 } from "../src/domain/startup-proof.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const CONTRACT = JSON.stringify([{ path: "role.md", effectiveId: "guidance/role.md" }]);
 
@@ -36,7 +37,7 @@ function setup() {
   const rig = rigRepo.createRig("test-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
   const sessionName = "dev-worker@test-rig";
-  sessionRegistry.registerSession(node.id, sessionName);
+  sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
   return { db, eventBus, store, rigId: rig.id, nodeId: node.id, sessionName };
 }
 
@@ -170,7 +171,7 @@ describe("startup-proof — issue + verify", () => {
     // A second real managed seat in the same rig.
     const nodeB = new RigRepository(ctx.db).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
     const sessionNameB = "dev-worker-b@test-rig";
-    new SessionRegistry(ctx.db).registerSession(nodeB.id, sessionNameB);
+    new SessionRegistry(ctx.db).registerSession(nodeB.id, mintSessionName(sessionNameB));
 
     const result = verifyStartupProof({ store: ctx.store, eventBus: ctx.eventBus }, {
       nodeId: ctx.nodeId,        // node-a
@@ -299,7 +300,7 @@ describe("startup-proof — authenticated route ingestion", () => {
   it("rejects a nodeId/sessionName mismatch via the hook (404 identity_mismatch), no false-verify", async () => {
     const challengeA = issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     const nodeB = new RigRepository(ctx.db).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
-    new SessionRegistry(ctx.db).registerSession(nodeB.id, "dev-worker-b@test-rig");
+    new SessionRegistry(ctx.db).registerSession(nodeB.id, mintSessionName("dev-worker-b@test-rig"));
     const res = await post({ eventFamily: "startup_proof", nodeId: ctx.nodeId, sessionName: "dev-worker-b@test-rig", challengeId: challengeA.challengeId, answer: challengeA.expectedAnswer });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ ok: false, code: "identity_mismatch" });

@@ -16,6 +16,7 @@ import { postRestartDeliveryId, type PostRestartSendResult } from "../src/domain
 import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -32,7 +33,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const outbox = new OutboxHandler(db);
   const rig = rigRepo.createRig("wired-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
-  const session = registry.registerSession(node.id, "dev-impl@wired-rig");
+  const session = registry.registerSession(node.id, mintSessionName("dev-impl@wired-rig"));
   forceSessionStatus(registry, session.id, "running");
   const clock = { t: Date.now() };
   const sent: Sent[] = [];
@@ -81,7 +82,7 @@ describe("OF-184: restore.completed on the event bus reaches the seat (the start
   it("with two running sessions on the node the latest is the one judged: a newer one that started after the restore is a replacement", async () => {
     const w = world();
     w.wiring();
-    const newer = new SessionRegistry(w.db).registerSession(w.node.id, "dev-impl-2@wired-rig");
+    const newer = new SessionRegistry(w.db).registerSession(w.node.id, mintSessionName("dev-impl-2@wired-rig"));
     forceSessionStatus(new SessionRegistry(w.db), newer.id, "running");
     w.db.prepare("UPDATE sessions SET created_at = '2999-01-01 00:00:00' WHERE id = ?").run(newer.id);
     w.emitRestore();

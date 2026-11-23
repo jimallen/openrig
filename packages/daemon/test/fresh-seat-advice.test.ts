@@ -6,6 +6,7 @@ import { freshSeatLaunchCommand } from "../src/domain/active-occupant.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -38,7 +39,7 @@ function fixture(opts: { token?: string | null; policy?: string; nodePolicy?: st
   db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "Dev");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", podId: "pod", cwd: "/tmp", ...(opts.nodePolicy ? { restorePolicy: opts.nodePolicy } : {}) });
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
-  const row = sessionRegistry.registerSession(node.id, "dev-worker@advice-rig");
+  const row = sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@advice-rig"));
   // `occupied`: the seat's session was running when the snapshot was taken, so restore resolves it as the occupant.
   forceSessionStatus(sessionRegistry, row.id, opts.occupied ? "running" : "exited");
   forceStartupStatus(sessionRegistry, row.id, "ready");
@@ -141,11 +142,11 @@ describe("every fresh-start suggestion is a command that works in the state it i
 describe("a terminal seat's restore policy survives a restart (operator.human@kernel)", () => {
   it("a new occupant inherits its seat's restore policy instead of the column default", () => {
     const h = fixture({ nodePolicy: "checkpoint_only", withSibling: false });
-    const next = h.sessionRegistry.registerSession(h.node.id, "dev-worker@advice-rig");
+    const next = h.sessionRegistry.registerSession(h.node.id, mintSessionName("dev-worker@advice-rig"));
     const stored = h.db.prepare("SELECT restore_policy FROM sessions WHERE id = ?").get(next.id) as { restore_policy: string };
     expect(stored.restore_policy).toBe("checkpoint_only");
     const plain = fixture({ withSibling: false });
-    const plainNext = plain.sessionRegistry.registerSession(plain.node.id, "dev-worker@advice-rig");
+    const plainNext = plain.sessionRegistry.registerSession(plain.node.id, mintSessionName("dev-worker@advice-rig"));
     expect((plain.db.prepare("SELECT restore_policy FROM sessions WHERE id = ?").get(plainNext.id) as { restore_policy: string }).restore_policy).toBe("resume_if_possible");
   });
 

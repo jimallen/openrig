@@ -10,6 +10,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // The terminal structure and warning text are retained from Claude 2.1.220 captures.
 // Conversation/paths are omitted. The weekly-limit full screen was captured BEFORE
@@ -76,7 +77,7 @@ describe("Claude composer below noninteractive status warnings", () => {
   it.each(nestedDrafts)("does not read draft continuations as a new empty input: %s", async (_name, content) => {
     expect(classifyPaneActivity(content).state).not.toBe("agent_idle");
     const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-    expect((await service.pollSeat("seat@rig"))?.state).not.toBe("agent_idle");
+    expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).not.toBe("agent_idle");
   });
 
   it("does not confuse completed prompt history with a current draft", () => {
@@ -87,7 +88,7 @@ describe("Claude composer below noninteractive status warnings", () => {
   it.each(workingCaptures)("keeps current work ahead of the empty composer: %s", async (_name, content) => {
     expect(classifyPaneActivity(content)).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
     const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-    expect(await service.pollSeat("seat@rig")).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
+    expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
   });
 
   it.each([[], [update], [update, focus], [update, weekly]])("keeps completed work idle with suffix %j", (...trailers) => {
@@ -119,13 +120,13 @@ describe("Claude composer below noninteractive status warnings", () => {
   it.each(incompleteBlocks)("keeps an incomplete status block unknown: %s", async (_name, content) => {
     expect(classifyPaneActivity(content)).toMatchObject({ state: "unknown", reason: "no_activity_signal" });
     const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-    expect((await service.pollSeat("seat@rig"))?.state).toBe("unknown");
+    expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).toBe("unknown");
   });
 
   it.each(alternateWorking)("recognizes work independently of the mode hint: %s", async (_name, content) => {
     expect(classifyPaneActivity(content).state).toBe("agent_active");
     const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-    expect((await service.pollSeat("seat@rig"))?.state).toBe("agent_active");
+    expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).toBe("agent_active");
   });
 
   it.each(otherBars)("keeps completed work idle under mode hint %s", (hint) => {
@@ -178,13 +179,13 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each(captures)("shares recognition with the structural-activity consumer: %s", async (_name, content) => {
     const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-    expect(await service.pollSeat("seat@rig")).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
+    expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
   });
 
   it("keeps structural draft and warning-only observations unsendable", async () => {
     for (const content of [pane([update, focus], "❯ unfinished message"), focus]) {
       const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-      expect((await service.pollSeat("seat@rig"))?.state).not.toBe("agent_idle");
+      expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).not.toBe("agent_idle");
     }
   });
 });
@@ -214,7 +215,7 @@ describe("#808: Claude permission-mode footers below status warnings", () => {
       const content = modePane(hint, trailers);
       expect(classifyPaneActivity(content)).toMatchObject({ state: "agent_idle", reason: "idle_prompt", evidence: "❯" });
       const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-      expect(await service.pollSeat("seat@rig")).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
+      expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
     }
   });
 
@@ -263,7 +264,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     const rig = repo.createRig("footer-test");
     const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
     const name = "worker-a@footer-test";
-    const session = registry.registerSession(node.id, name);
+    const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name });
     const prior = registry.currentOccupantTenure(node.id)!.generationUuid;

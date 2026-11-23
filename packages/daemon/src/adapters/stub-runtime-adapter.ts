@@ -34,6 +34,7 @@ import {
 } from "./stub-runner-protocol.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import type { SessionName } from "../domain/session-name.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -167,7 +168,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
 
   async launchHarness(
     binding: NodeBinding,
-    opts: { name: string; resumeToken?: string; forkSource?: ForkSource },
+    opts: { name: SessionName; resumeToken?: string; forkSource?: ForkSource },
   ): Promise<HarnessLaunchResult> {
     if (!binding.tmuxSession) {
       return { ok: false, error: "No tmux session bound — cannot launch the stub harness" };
@@ -324,7 +325,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
 
   /** The pane's recent text with soft-wrapped lines joined (as Pi reads it, o9o.3), so a token wider than the pane is
    *  redacted whole; "" when the pane cannot be read. */
-  private async joinedPane(sessionName: string | null | undefined): Promise<string> {
+  private async joinedPane(sessionName: SessionName | null | undefined): Promise<string> {
     if (!sessionName) return "";
     try {
       return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";

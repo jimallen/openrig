@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -55,11 +56,11 @@ describe("WhoamiService", () => {
     const nodeB = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "reviewer", runtime: "codex", label: "QA", podId: "pod-dev" });
     rigRepo.addEdge(rig.id, nodeA.id, nodeB.id, "delegates_to");
 
-    const sessA = sessionRegistry.registerSession(nodeA.id, "dev-impl@my-rig");
+    const sessA = sessionRegistry.registerSession(nodeA.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, sessA.id, "running");
     sessionRegistry.updateBinding(nodeA.id, { tmuxSession: "dev-impl@my-rig" });
 
-    const sessB = sessionRegistry.registerSession(nodeB.id, "dev-qa@my-rig");
+    const sessB = sessionRegistry.registerSession(nodeB.id, mintSessionName("dev-qa@my-rig"));
     forceSessionStatus(sessionRegistry, sessB.id, "running");
     sessionRegistry.updateBinding(nodeB.id, { tmuxSession: "dev-qa@my-rig" });
 
@@ -140,7 +141,7 @@ describe("WhoamiService", () => {
     function seedPeer(logicalId: string, rigId: string, rows: Array<{ name: string; status: string }>, bindTmux?: string) {
       const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
       for (const row of rows) {
-        const sess = sessionRegistry.registerSession(node.id, row.name);
+        const sess = sessionRegistry.registerSession(node.id, mintSessionName(row.name));
         forceSessionStatus(sessionRegistry, sess.id, row.status);
       }
       if (bindTmux) sessionRegistry.updateBinding(node.id, { tmuxSession: bindTmux });
@@ -438,11 +439,11 @@ describe("WhoamiService", () => {
     // Create two rigs with same session name
     const rig1 = rigRepo.createRig("rig-a");
     const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node1.id, "dev-impl@shared");
+    sessionRegistry.registerSession(node1.id, mintSessionName("dev-impl@shared"));
 
     const rig2 = rigRepo.createRig("rig-b");
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node2.id, "dev-impl@shared");
+    sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@shared"));
 
     expect(() => svc.resolve({ sessionName: "dev-impl@shared" })).toThrow(/ambiguous/i);
   });
@@ -453,7 +454,7 @@ describe("WhoamiService", () => {
     function seatIn(rigName: string, archive: boolean) {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(node.id, NAME);
+      sessionRegistry.registerSession(node.id, mintSessionName(NAME));
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
       return { rig, node };
     }
@@ -545,7 +546,7 @@ describe("WhoamiService", () => {
     sessionRegistry.registerClaimedSession(node.id, "orch1-lead@rigged-buildout");
     sessionRegistry.updateBinding(node.id, {
       attachmentType: "external_cli",
-      externalSessionName: "orch1-lead@rigged-buildout",
+      externalSessionName: mintSessionName("orch1-lead@rigged-buildout"),
     });
 
     const result = svc.resolve({ nodeId: node.id });

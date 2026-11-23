@@ -27,6 +27,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -75,7 +76,7 @@ describe("transcript routes", () => {
   function seedRigWithTranscript(content: string) {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -152,7 +153,7 @@ describe("transcript routes", () => {
     // Create rig + session but NO transcript file
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
@@ -172,7 +173,7 @@ describe("transcript routes", () => {
     clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -207,7 +208,7 @@ describe("transcript routes", () => {
     clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -235,7 +236,7 @@ describe("transcript routes", () => {
     const rig = rigRepo.createRig("my-rig");
     for (const [logical, session, attachmentType] of [["dev-hc", "dev-hc@my-rig", "hc"], ["dev-ex", "dev-ex@my-rig", "external_cli"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.registerSession(node.id, session);
+      sessionRegistry.registerSession(node.id, mintSessionName(session));
       sessionRegistry.updateBinding(node.id, { attachmentType, tmuxSession: session });
     }
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -305,11 +306,11 @@ describe("transcript routes", () => {
     // Create two rigs with same name and same session name
     const rig1 = rigRepo.createRig("my-rig");
     const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node1.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node1.id, mintSessionName("dev-impl@my-rig"));
 
     const rig2 = rigRepo.createRig("other-rig");
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev-impl2"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node2.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@my-rig"));
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
@@ -324,7 +325,7 @@ describe("transcript routes", () => {
     const seats = [0, 1].map(() => {
       const rig = rigRepo.createRig("my-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-      sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+      sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
       return { rig, node };
     });
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -443,7 +444,7 @@ describe("transcript routes", () => {
     // Create rig + session but NO transcript file.
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
@@ -458,11 +459,11 @@ describe("transcript routes", () => {
     // Two rigs, same session name → ambiguity 409 (mirrors tail/grep behavior).
     const rig1 = rigRepo.createRig("my-rig");
     const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node1.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node1.id, mintSessionName("dev-impl@my-rig"));
 
     const rig2 = rigRepo.createRig("other-rig");
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev-impl2"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node2.id, "dev-impl@my-rig");
+    sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@my-rig"));
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store });
@@ -498,7 +499,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
   function seatIn(rigName: string, archive: boolean, transcript?: string) {
     const rig = rigRepo.createRig(rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "orchestrator", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, NAME);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(NAME));
     forceSessionStatus(sessionRegistry, session.id, "running");
     if (transcript !== undefined) {
       store.ensureTranscriptDir(rigName);

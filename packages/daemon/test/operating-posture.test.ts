@@ -27,6 +27,7 @@ import { healthRoutes } from "../src/routes/health.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 
 const cleanup: Array<() => void> = [];
@@ -320,7 +321,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
   mkdirSync(join(home, "elsewhere"));
   const seat = (rigName: string, cwd: string) => {
     const rig = rigs.createRig(rigName), node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { cwd });
-    sessions.registerSession(node.id, "dev-impl@" + rigName);
+    sessions.registerSession(node.id, mintSessionName("dev-impl@" + rigName));
     return "dev-impl@" + rigName;
   };
   const row = (qitemId: string, destinationSession: string, tags: string[]) =>

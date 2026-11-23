@@ -4780,9 +4780,6 @@
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
     },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
     "@typescript-eslint/require-await": {
       "count": 2
     },
@@ -7316,7 +7313,7 @@
       "count": 15
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 12
+      "count": 11
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 17

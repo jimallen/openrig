@@ -19,6 +19,7 @@ import { queueRecoveryOwnsWake, runWakeLadderTick } from "../src/domain/queue-wa
 import { makeParkedOwnerConsumerPolicy } from "../src/domain/policies/parked-owner-consumer.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("quiet waits and bounded recovery on existing domain seams", () => {
   let db: Database.Database, bus: EventBus, queue: QueueRepository, jobs: WatchdogJobsRepository;
@@ -148,7 +149,7 @@ describe("quiet waits and bounded recovery on existing domain seams", () => {
     queue.recordNudgeAttempt(handoff.created.qitemId, "failed: synthetic unavailable");
     const independently = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "Different decision", nudge: false });
     const policy = makeParkedOwnerConsumerPolicy({
-      diagnoseRig: () => ({ seats: [{ sessionName: "worker@rig", parked: true, activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } }, obligations: { items: queue.list({ destinationSession: "worker@rig" }).map(r => ({ qitemId: r.qitemId, state: r.state, summary: r.summary })), held: [] } }] }),
+      diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName("worker@rig"), parked: true, activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } }, obligations: { items: queue.list({ destinationSession: "worker@rig" }).map(r => ({ qitemId: r.qitemId, state: r.state, summary: r.summary })), held: [] } }] }),
       history: { listForJob: () => [], countForJob: () => 0 },
       rows: { listTransitions: id => queue.listTransitions(id), appendNote: () => ({ ok: true }), recordNudgeResult: (id, result) => queue.recordNudgeAttempt(id, result), listOpenIds: () => [handoff.created.qitemId, independently.qitemId], recoveryOwnsWake: id => queueRecoveryOwnsWake(db, queue.getById(id)) },
     });

@@ -10,6 +10,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -119,7 +120,7 @@ describe("current Claude question picker", () => {
 
   it("shares native picker recognition with the structural consumer", async () => {
     const service = new SeatStructuralActivityService({ capturePaneContent: async () => native.picker100! });
-    expect(await service.pollSeat("seat@rig")).toMatchObject({ state: "attention", reason: "selection_prompt" });
+    expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "attention", reason: "selection_prompt" });
   });
 });
 
@@ -131,7 +132,7 @@ describe("ordinary transport under current and historical questions", () => {
         const repo = new RigRepository(db), registry = new SessionRegistry(db), rig = repo.createRig("picker-test");
         const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
         const name = "worker-a@picker-test";
-        const session = registry.registerSession(node.id, name);
+        const session = registry.registerSession(node.id, mintSessionName(name));
         forceSessionStatus(registry, session.id, "running");
         registry.updateBinding(node.id, { tmuxSession: name });
         const generation = registry.currentOccupantTenure(node.id)!.generationUuid;

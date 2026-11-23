@@ -19,6 +19,7 @@ import type { HarnessLaunchResult, NodeBinding, RuntimeAdapter } from "../src/do
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
@@ -51,14 +52,14 @@ function forkedThenEnded() {
   const registry = new SessionRegistry(db);
   const rig = rigRepo.createRig("mo3k");
   const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-  const parent = registry.registerSession(node.id, "impl@mo3k");
+  const parent = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   registry.updateResumeToken(parent.id, "claude_id", PARENT, "hook");
   forceSessionStatus(registry, parent.id, "superseded");
-  const fork = registry.registerSession(node.id, "impl@mo3k");
+  const fork = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   registry.updateResumeToken(fork.id, "claude_id", OWN, "hook");
   forceSessionStatus(registry, fork.id, "exited");
   db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
-  const next = registry.registerSession(node.id, "impl@mo3k");
+  const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   forceSessionStatus(registry, next.id, "running");
   const orchestrator = new StartupOrchestrator({
     guardedRead: nodeGuardedReadOps, db, sessionRegistry: registry, eventBus: new EventBus(db),
@@ -75,7 +76,7 @@ function forkedThenEnded() {
   });
   const input = (overrides: Partial<StartupInput>): StartupInput => ({
     rigId: rig.id, nodeId: node.id, sessionId: next.id,
-    binding: { id: "b1", nodeId: node.id, tmuxSession: "impl@mo3k", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+    binding: { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("impl@mo3k"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
     adapter: resumes, plan: { runtime: "claude-code", cwd: ".", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
     resolvedStartupFiles: [], startupActions: [], isRestore: true, ...overrides,
   });
@@ -171,12 +172,12 @@ function firstFork(parentOn: "another node" | "the fork's node") {
   db.prepare("UPDATE nodes SET continuity_outcome = NULL WHERE id = ?").run(f.node.id);
   const rigRepo = new RigRepository(db);
   const target = parentOn === "the fork's node" ? f.node : rigRepo.addNode(f.rig.id, mintLogicalId("forked-member"), { runtime: "claude-code" });
-  const row = parentOn === "the fork's node" ? f.nextId : f.registry.registerSession(target.id, "forked-member@mo3k").id;
+  const row = parentOn === "the fork's node" ? f.nextId : f.registry.registerSession(target.id, mintSessionName("forked-member@mo3k")).id;
   forceSessionStatus(f.registry, row, "running");
   const continuity = () => (db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(target.id) as { continuity_outcome: string | null }).continuity_outcome;
   expect(continuity(), "premise: the fork's node has never read 'forked'").toBeNull();
   const input = (overrides: Partial<StartupInput>) => f.input({ nodeId: target.id, sessionId: row, forkSource: { kind: "native_id", value: PARENT }, ...overrides,
-    binding: { id: "b2", nodeId: target.id, tmuxSession: "forked-member@mo3k", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." } });
+    binding: { id: "b2", nodeId: target.id, tmuxSession: mintSessionName("forked-member@mo3k"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." } });
   const token = () => (db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(row) as { resume_token: string | null }).resume_token;
   return { ...f, target, row, continuity, input, token };
 }

@@ -42,6 +42,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -143,18 +144,18 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
         needsInputEvidence: null, decidedBy: null, seq: 1, changedAt: "", rungs: [], lastSwap: null }) } as never } });
     const rig = setupApp.rigRepo.createRig(seat.split("@")[1]!);
     const node = setupApp.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: work });
-    const session = setupApp.sessionRegistry.registerSession(node.id, seat);
+    const session = setupApp.sessionRegistry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(setupApp.sessionRegistry, session.id, "running");
     setupApp.sessionRegistry.updateResumeToken(session.id, "codex_id", TOKEN, "scrape");
 
     // The running Codex starts with exactly the flags the seat's managed relaunch composes.
     const override = new NativePermissionStore(db).launchOverride(node.id, "codex");
     const built = await adapter.buildResumeCommand({
-      id: "", nodeId: node.id, attachmentType: "hc", tmuxSession: seat, tmuxWindow: null, tmuxPane: null,
+      id: "", nodeId: node.id, attachmentType: "hc", tmuxSession: mintSessionName(seat), tmuxWindow: null, tmuxPane: null,
       updatedAt: "", cwd: work, launchPosture: "floor",
       kernelAuthority: override.kernelAuthority, teamPermissionDefault: override.teamPermissionDefault,
       nonInterruptive: setupApp.rigRepo.getRigNonInterruptive(rig.id),
-    }, { name: seat, resumeToken: TOKEN, ...(opts.running ? { running: opts.running } : {}) });
+    }, { name: mintSessionName(seat), resumeToken: TOKEN, ...(opts.running ? { running: opts.running } : {}) });
     if (!built.ok) throw new Error(built.error);
     // The terminal's processes start from env -i, non-login: nothing of the core's or the test's environment reaches them.
     const cleanStart = ["env", "-i", `PATH=${launchPath}`, `HOME=${root}`, `CODEX_HOME=${home}`, "TERM=screen", ...(opts.quiet ? ["STUB_QUIET=1"] : []), "/bin/sh"];

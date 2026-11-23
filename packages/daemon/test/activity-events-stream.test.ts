@@ -4,6 +4,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.19 AM-R18 — the push substrate: the oracle EMITS arbitrated state changes
 // onto the event bus. Change-notification only — the payload carries identity + seq,
@@ -21,7 +22,7 @@ function makeSvc(emit: ReturnType<typeof vi.fn>, clock: { now: number }) {
     now: () => new Date(clock.now),
     eventBus: { emit } as unknown as EventBus,
   });
-  svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, {
+  svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   });

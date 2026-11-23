@@ -15,6 +15,7 @@ import {RigRepository} from '../src/domain/rig-repository.js';
 import {SessionRegistry} from '../src/domain/session-registry.js';
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -285,7 +286,7 @@ function seatDb(cwd?:string){
  const db=createFullTestDb();
  const rig=new RigRepository(db).createRig('demo');
  const node=new RigRepository(db).addNode(rig.id,mintLogicalId('writer'),{role:'worker',runtime:'claude-code',cwd});
- new SessionRegistry(db).registerSession(node.id,seat);
+ new SessionRegistry(db).registerSession(node.id,mintSessionName(seat));
  return db;
 }
 function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){

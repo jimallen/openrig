@@ -11,6 +11,7 @@ import {
   telemetrySidecarPath,
 } from "./telemetry-state-paths.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** Freshness threshold: samples older than this are considered stale for compact displays. */
 export const FRESHNESS_THRESHOLD_MS = 600_000; // 10 minutes per PM spec
@@ -49,7 +50,7 @@ interface SidecarRaw {
 interface ContextUsageRow {
   node_id: NodeId;
   session_id: string | null;
-  session_name: string | null;
+  session_name: SessionName | null;
   availability: string;
   reason: string | null;
   source: string | null;
@@ -135,7 +136,7 @@ export class ContextUsageStore {
    * the freshness gate). NOTE: this is the DISK sidecar (name-keyed); the context_usage DB table is
    * node_id-keyed + already session_mismatch-gated, so it needs no invalidation here.
    */
-  invalidateOccupantSidecar(sessionName: string): void {
+  invalidateOccupantSidecar(sessionName: SessionName): void {
     const filePath = this.getSidecarPath(sessionName);
     try {
       if (existsSync(filePath)) unlinkSync(filePath);
@@ -172,7 +173,7 @@ export class ContextUsageStore {
   }
 
   /** Read the latest Codex token_count event for a thread and normalize it. */
-  readCodexAndNormalize(input: { threadId: string | null | undefined; sessionName: string }): ContextUsage {
+  readCodexAndNormalize(input: { threadId: string | null | undefined; sessionName: SessionName }): ContextUsage {
     const threadId = input.threadId?.trim();
     if (!threadId) return this.unknownUsage("no_data");
 
@@ -231,7 +232,7 @@ export class ContextUsageStore {
   /** Normalize a Codex token_count JSONL event into ContextUsage. */
   private normalizeCodexTokenCount(input: {
     event: CodexTokenCountEvent;
-    sessionName: string;
+    sessionName: SessionName;
     threadId: string;
     transcriptPath: string;
   }): ContextUsage {
@@ -338,7 +339,7 @@ export class ContextUsageStore {
   }
 
   /** Batch get context usage for multiple nodes. Session-aware per entry. */
-  getForNodes(entries: Array<{ nodeId: string; currentSessionName: string | null }>): Map<string, ContextUsage> {
+  getForNodes(entries: Array<{ nodeId: string; currentSessionName: SessionName | null }>): Map<string, ContextUsage> {
     const result = new Map<string, ContextUsage>();
     if (entries.length === 0) return result;
 

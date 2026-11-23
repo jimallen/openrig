@@ -36,6 +36,7 @@ import { HANDOVER_FILE_REACH_MS, handoverFileBeyondReach, type RelaunchCheckPort
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "build-ux2@ulss-rig";
 const HOUR = 60 * 60_000;
@@ -125,7 +126,7 @@ describe("workspaces-ulss: a handover file written more than a day before a fres
     });
     const rig = rigRepo.createRig("ulss-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("build.ux2"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
-    const session = sessionRegistry.registerSession(node.id, SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     alive.add(SEAT);

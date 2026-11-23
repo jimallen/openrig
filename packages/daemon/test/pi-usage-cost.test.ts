@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import nodePath from "node:path";
 import { buildPiRunnerCommand } from "../src/adapters/pi-runner-protocol.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const usage = (input: number, output: number, cost?: number) => ({
   input, output, cacheRead: 5, cacheWrite: 1, totalTokens: input + output + 6,
@@ -153,7 +154,7 @@ describe("extractPiUsageFacts (Pi 1.3.0, session format v3)", () => {
   });
 });
 
-const SESSION = "devpi-a@rig";
+const SESSION = mintSessionName("devpi-a@rig");
 const SESSION_FILE = "/state/pi/devpi-a@rig/sessions/2026_0197.jsonl";
 const HEADER = (parentSession?: string) => JSON.stringify({ type: "session", version: 3, id: "0197a2f0", timestamp: at(8), cwd: "/w", ...(parentSession ? { parentSession } : {}) });
 

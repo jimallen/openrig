@@ -27,6 +27,7 @@ import type { NodeInventoryEntry } from "../src/domain/types.js";
 import { makeRig, runEnd, runStart, snapshotEvent, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
@@ -38,7 +39,7 @@ function seat(runtime: "pda" | "codex" = "pda") {
   const rig = rigs.createRig("held-visible");
   const node = rigs.addNode(rig.id, mintLogicalId("lab.research"), { runtime });
   const sessions = new SessionRegistry(db);
-  const session = sessions.registerSession(node.id, "lab-research@held-visible");
+  const session = sessions.registerSession(node.id, mintSessionName("lab-research@held-visible"));
   forceSessionStatus(sessions, session.id, "running");
   const eventBus = new EventBus(db);
   const store = new AgentActivityStore({

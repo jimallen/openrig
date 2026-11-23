@@ -34,6 +34,7 @@ import {
   type PiRunnerState, type PiModelErrorLoop, type RunnerRuntime,
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
+import type { SessionName } from "../domain/session-name.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
 
@@ -69,13 +70,13 @@ export interface PiRuntimeAdapterDeps {
   /** OPR.0.7.0.2 K4: whether usage.pi_openrouter_charge is on, read at each launch (absent = off). */
   openRouterChargeEnabled?: () => boolean;
   /** The seat's extra environment names (spec `env_passthrough`), by session name; absent or [] = the baseline. */
-  envPassthroughFor?: (sessionName: string) => string[];
+  envPassthroughFor?: (sessionName: SessionName) => string[];
   /** OF-270: the seat's model overrides (spec `model_overrides`), by session name, read at each launch; absent or undefined = none. */
-  modelOverridesFor?: (sessionName: string) => PiModelOverrides | undefined;
+  modelOverridesFor?: (sessionName: SessionName) => PiModelOverrides | undefined;
   /** OF-279: the host's operator Pi login folder (`pi.operator_login_dir`), read at each launch; absent or undefined = no link. */
   operatorLoginDirFor?: () => string | undefined;
   /** OF-279: the seat's `pi.link_operator_models`, by session name, read at each launch; absent = false. */
-  linkOperatorModelsFor?: (sessionName: string) => boolean;
+  linkOperatorModelsFor?: (sessionName: SessionName) => boolean;
   /** The clock `sendReadiness` judges the sidecar's alive tick against (tests inject; defaults to the wall clock). */
   now?: () => Date;
 }
@@ -92,10 +93,10 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   private newLaunchId: () => string;
   private usageFactsEnabled: () => boolean;
   private openRouterChargeEnabled: () => boolean;
-  private envPassthroughFor: (sessionName: string) => string[];
-  private modelOverridesFor: (sessionName: string) => PiModelOverrides | undefined;
+  private envPassthroughFor: (sessionName: SessionName) => string[];
+  private modelOverridesFor: (sessionName: SessionName) => PiModelOverrides | undefined;
   private operatorLoginDirFor: () => string | undefined;
-  private linkOperatorModelsFor: (sessionName: string) => boolean;
+  private linkOperatorModelsFor: (sessionName: SessionName) => boolean;
   private now: () => Date;
 
   constructor(deps: PiRuntimeAdapterDeps) {
@@ -118,7 +119,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
   /** The pi-runner sidecar reader shape resume-token-capture consumes
    *  (deriveResumeToken's piRunnerStateStore dep). */
-  readSessionFile(sessionName: string): { ok: true; sessionFile: string } | { ok: false; reason: string } {
+  readSessionFile(sessionName: SessionName): { ok: true; sessionFile: string } | { ok: false; reason: string } {
     const state = this.readRunnerState(sessionName);
     if (state === null) {
       const { runnerStatePath } = piSeatPaths(this.stateRoot, sessionName);
@@ -148,7 +149,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   }
 
   /** Conflict detection must inspect this seat's copy, not a Claude sibling. */
-  skillTargetPath(tmuxSession: string | null, effectiveId: string): string | null {
+  skillTargetPath(tmuxSession: SessionName | null, effectiveId: string): string | null {
     if (!tmuxSession) return null;
     return nodePath.join(piSeatPaths(this.stateRoot, tmuxSession).agentDir, "skills", effectiveId, "SKILL.md");
   }
@@ -232,7 +233,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
   async launchHarness(
     binding: NodeBinding,
-    opts: { name: string; resumeToken?: string; forkSource?: ForkSource },
+    opts: { name: SessionName; resumeToken?: string; forkSource?: ForkSource },
   ): Promise<HarnessLaunchResult> {
     if (!binding.tmuxSession) {
       return { ok: false, error: `No tmux session bound — cannot launch the ${this.runtime === "pi" ? "Pi" : "OMP"} harness` };
@@ -473,7 +474,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
   }
 
   private async waitForRunnerReady(
-    sessionName: string,
+    sessionName: SessionName,
     launchId: string,
   ): Promise<{ ok: true; value: PiRunnerState } | { ok: false; failure: HarnessLaunchResult }> {
     const pollMs = 250;
@@ -522,7 +523,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
 
   /** The pane's recent text with soft-wrapped lines joined (workspaces-o9o.3 review), so a token wider than the pane
    *  reaches redaction whole. */
-  private async joinedPane(sessionName: string): Promise<string> {
+  private async joinedPane(sessionName: SessionName): Promise<string> {
     return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
   }
 

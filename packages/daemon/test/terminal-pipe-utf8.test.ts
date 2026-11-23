@@ -10,6 +10,7 @@ import { TerminalSessionBroker, type TerminalSubscriber } from "../src/terminal/
 import { isStreamHost } from "../src/terminal/HcStreamSession.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const EXPECTED = "UTF8_START:🚀 café 中文 :UTF8_END";
 
@@ -69,7 +70,7 @@ process.stdout.write(Buffer.concat([bytes.subarray(2),Buffer.from(' café 中文
       no_parent: true, no_notify: true, outlive_parent: true,
     });
     const live = subscriber();
-    const broker = new TerminalSessionBroker(seat, viewer);
+    const broker = new TerminalSessionBroker(mintSessionName(seat), viewer);
     await broker.attach(live);
     try {
       await until(live.text, (text) => text.includes("READY"), "the first paint");

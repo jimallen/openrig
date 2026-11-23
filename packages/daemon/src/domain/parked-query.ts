@@ -18,6 +18,7 @@
 import type { ArbitratedSeatState, NeedsInput } from "./activity-taxonomy.js";
 import type { QitemId } from "./qitem-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** One open obligation row from the queue's obligation face. HELD rows (state=blocked —
  *  the deliberate queue-level hold with an owner and a resolution path) are the
@@ -64,7 +65,7 @@ export interface ParkedQueryDeps {
 
 export interface SeatParkedDiagnosis {
   seatNodeId: NodeId;
-  sessionName: string;
+  sessionName: SessionName;
   /** true / false, or "indeterminate" when an input cannot support the verdict. */
   parked: boolean | "indeterminate";
   reason: string;
@@ -118,7 +119,7 @@ function parseWake(value: unknown): ParkWakeDiagnosis | null {
 
 export function diagnoseSeatParked(
   deps: ParkedQueryDeps,
-  seat: { seatNodeId: NodeId; sessionName: string },
+  seat: { seatNodeId: NodeId; sessionName: SessionName },
 ): SeatParkedDiagnosis {
   const state = deps.getSeatState(seat.seatNodeId);
   const scope = `destination=${seat.sessionName} state=pending,in-progress,blocked limit=${PARKED_OBLIGATION_LIMIT}`;
@@ -196,7 +197,7 @@ export function diagnoseSeatParked(
 
 export function diagnoseRigParked(
   deps: ParkedQueryDeps,
-  seats: Array<{ seatNodeId: NodeId; sessionName: string }>,
+  seats: Array<{ seatNodeId: NodeId; sessionName: SessionName }>,
 ): RigParkedDiagnosis {
   const diagnoses = seats.map((s) => diagnoseSeatParked(deps, s));
   const parkedSeats = diagnoses.filter((d) => d.parked === true);

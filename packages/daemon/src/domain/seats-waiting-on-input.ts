@@ -12,6 +12,7 @@ import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 export interface SeatWaitingOnInput {
   /** The seat's state as the rig table ranks it (verify-screen F1, CoS ruling: the Feed agrees with the table). A state the table
@@ -27,7 +28,7 @@ export interface SeatWaitingOnInput {
   rigId: RigId;
   rigName: string;
   logicalId: LogicalId;
-  sessionName: string;
+  sessionName: SessionName;
   runtime: string | null;
   /** True when the wait is a question put to the human (OF-278), not a permission or other input prompt. */
   question: boolean;
@@ -40,11 +41,11 @@ export interface SeatWaitingOnInput {
 }
 
 export interface SeatInputReaders {
-  arbitrated?: (sessionName: string) => Pick<ArbitratedSeatState, "needsInput" | "needsInputEvidence" | "decidedBy" | "changedAt"> | null;
-  hook?: (sessionName: string, now: Date) => AgentActivity | null;
+  arbitrated?: (sessionName: SessionName) => Pick<ArbitratedSeatState, "needsInput" | "needsInputEvidence" | "decidedBy" | "changedAt"> | null;
+  hook?: (sessionName: SessionName, now: Date) => AgentActivity | null;
   /** OF-286 (workspaces-icgv): the model-error-loop flag for a running Pi/OMP seat, or null. Only `.line` is read, so this stays
    *  decoupled from seat-model-error-loop; the caller (attention route) supplies store.modelErrorLoopFor, which already guards runtime. */
-  modelErrorLoop?: (sessionName: string, runtime: string | null, now: Date) => { line: string } | null;
+  modelErrorLoop?: (sessionName: SessionName, runtime: string | null, now: Date) => { line: string } | null;
 }
 
 export function seatsWaitingOnInput(seats: readonly NodeInventoryEntry[], readers: SeatInputReaders, now: Date): SeatWaitingOnInput[] {

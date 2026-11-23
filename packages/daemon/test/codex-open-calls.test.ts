@@ -23,6 +23,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -110,22 +111,22 @@ describe("the rollout adapter", () => {
   it("reads the seat's rollout on each call, so a call is open until its output is written", () => {
     const path = rollout([R.turnStart(0), R.call("c1", SEC)]);
     const source = new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null));
-    expect(source.openToolCalls({ sessionName: SEAT }).map((c) => c.callId)).toEqual(["c1"]);
+    expect(source.openToolCalls({ sessionName: mintSessionName(SEAT) }).map((c) => c.callId)).toEqual(["c1"]);
     appendFileSync(path, `${R.output("c1", 2 * SEC)}\n`);
-    expect(source.openToolCalls({ sessionName: SEAT })).toEqual([]);
+    expect(source.openToolCalls({ sessionName: mintSessionName(SEAT) })).toEqual([]);
   });
 
   it("reads only the tail: the line the window cuts into is dropped, and a call before the window is not shown", () => {
     const path = rollout([R.turnStart(0), R.call("old", SEC), ...Array.from({ length: 20 }, (_, i) => R.message((2 + i) * SEC)), R.call("new", 30 * SEC)]);
     const window = Buffer.byteLength(`${R.message(21 * SEC)}\n${R.call("new", 30 * SEC)}\n`) + 10;  // cuts into the message before
-    expect(new CodexRolloutOpenCalls(() => path, window).openToolCalls({ sessionName: SEAT }).map((c) => c.callId)).toEqual(["new"]);
-    expect(new CodexRolloutOpenCalls(() => path).openToolCalls({ sessionName: SEAT }).map((c) => c.callId)).toEqual(["old", "new"]);
+    expect(new CodexRolloutOpenCalls(() => path, window).openToolCalls({ sessionName: mintSessionName(SEAT) }).map((c) => c.callId)).toEqual(["new"]);
+    expect(new CodexRolloutOpenCalls(() => path).openToolCalls({ sessionName: mintSessionName(SEAT) }).map((c) => c.callId)).toEqual(["old", "new"]);
   });
 
   it("a window that starts exactly at a line's start keeps that whole line", () => {
     const path = rollout([R.turnStart(0), ...Array.from({ length: 5 }, (_, i) => R.message((1 + i) * SEC)), R.call("edge", 30 * SEC)]);
     const window = Buffer.byteLength(`${R.call("edge", 30 * SEC)}\n`);  // exactly the last line
-    expect(new CodexRolloutOpenCalls(() => path, window).openToolCalls({ sessionName: SEAT }).map((c) => c.callId)).toEqual(["edge"]);
+    expect(new CodexRolloutOpenCalls(() => path, window).openToolCalls({ sessionName: mintSessionName(SEAT) }).map((c) => c.callId)).toEqual(["edge"]);
   });
 
   // o9o.31 review FIX 2: the path comes from a database another program writes. Opening a FIFO with no writer blocks the daemon.
@@ -135,9 +136,9 @@ describe("the rollout adapter", () => {
     const folder = join(dir, "rollout.d"); mkdirSync(folder);
     const link = join(dir, "rollout.link"); symlinkSync(real, link);
     const t0 = Date.now();
-    for (const path of [fifo, folder, link]) expect(new CodexRolloutOpenCalls(() => path).openToolCalls({ sessionName: SEAT }), path).toEqual([]);
+    for (const path of [fifo, folder, link]) expect(new CodexRolloutOpenCalls(() => path).openToolCalls({ sessionName: mintSessionName(SEAT) }), path).toEqual([]);
     expect(Date.now() - t0).toBeLessThan(1_000);
-    expect(new CodexRolloutOpenCalls(() => real).openToolCalls({ sessionName: SEAT }).map((c) => c.callId)).toEqual(["c1"]);
+    expect(new CodexRolloutOpenCalls(() => real).openToolCalls({ sessionName: mintSessionName(SEAT) }).map((c) => c.callId)).toEqual(["c1"]);
   });
 
   it("a path swapped after its lstat: the open neither follows a link nor waits on a FIFO (in a child, so a block cannot hang this run)", () => {
@@ -160,9 +161,9 @@ describe("the rollout adapter", () => {
   }, 20_000);
 
   it("no seat, no rollout, a missing file or a lookup that throws: no open calls, never an error", () => {
-    expect(new CodexRolloutOpenCalls(() => "/nonexistent/o9o31/rollout.jsonl").openToolCalls({ sessionName: SEAT })).toEqual([]);
-    expect(new CodexRolloutOpenCalls(() => null).openToolCalls({ sessionName: SEAT })).toEqual([]);
-    expect(new CodexRolloutOpenCalls(() => { throw new Error("db closed"); }).openToolCalls({ sessionName: SEAT })).toEqual([]);
+    expect(new CodexRolloutOpenCalls(() => "/nonexistent/o9o31/rollout.jsonl").openToolCalls({ sessionName: mintSessionName(SEAT) })).toEqual([]);
+    expect(new CodexRolloutOpenCalls(() => null).openToolCalls({ sessionName: mintSessionName(SEAT) })).toEqual([]);
+    expect(new CodexRolloutOpenCalls(() => { throw new Error("db closed"); }).openToolCalls({ sessionName: mintSessionName(SEAT) })).toEqual([]);
     expect(new CodexRolloutOpenCalls(() => { throw new Error("not asked"); }).openToolCalls({ sessionName: null })).toEqual([]);
   });
 });
@@ -175,7 +176,7 @@ function codexSeat(runtime = "codex") {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
   const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
-  forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, SEAT).id, "running");
+  forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
   const store = new AgentActivityStore({ db, eventBus });
   const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0));
@@ -254,7 +255,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("cx1"), { runtime: "codex" });
       const reg = new SessionRegistry(db);
-      forceSessionStatus(reg, reg.registerSession(node.id, SEAT).id, "running");
+      forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SEAT)).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
       const now = Date.now();  // the routes read on wall clock: this test's records are dated relative to it
       const path = rolloutFile([R.turnStart(-90 * SEC, now), R.call("c1", -30 * SEC, now)]);

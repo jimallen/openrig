@@ -27,6 +27,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -59,7 +60,7 @@ describe("a wake on a seat the pump serves", () => {
     const rig = rigRepo.createRig("hr");
     for (const [logical, session] of [["dev", SEAT], ["plain", PLAIN], ["lead", LEAD]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
-      forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, session).id, "running");
+      forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(session)).id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: session, tmuxPane: "%1" });
     }
     const gate: SeatGate = { version: 1, lookup: async (_seat, id) => { const record = seen.get(id); return record ? { kind: "seen", record } : { kind: "not_seen" }; } };

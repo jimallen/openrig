@@ -12,6 +12,7 @@ import type { SnapshotData } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -270,7 +271,7 @@ describe("SnapshotRepository", () => {
         sessions: [{
           id: "sess-1",
           nodeId: mintNodeId(opts?.nodeId ?? "node-a"),
-          sessionName: opts?.sessionName ?? "r01-worker",
+          sessionName: mintSessionName(opts?.sessionName ?? "r01-worker"),
           status: "detached",
           resumeType: null,
           resumeToken: null,

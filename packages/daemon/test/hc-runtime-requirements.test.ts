@@ -13,6 +13,7 @@ import { operationalLaunchArg } from "../src/adapters/kernel-authority.js";
 import { buildCodexResumeCore } from "../src/domain/native-resume-probe.js";
 import { claudeRemoteControlArgs } from "../src/adapters/claude-remote-control.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const semver = (text: string) => {
   const parsed = parseSemVer(text);
@@ -276,6 +277,6 @@ describe("what could switch Remote Control off in a seat's env", () => {
   it("leaves the Remote Control argv alone: it is one argument built from the canonical seat name, not the hc name", () => {
     // The launch builders take the canonical name (`cos@rig`), which `hcTerminalName` replaces in hc; the flag must
     // keep it, because it is the session title on claude.ai.
-    expect(claudeRemoteControlArgs(true, "cos@rig")).toEqual(["--remote-control=cos@rig"]);
+    expect(claudeRemoteControlArgs(true, mintSessionName("cos@rig"))).toEqual(["--remote-control=cos@rig"]);
   });
 });

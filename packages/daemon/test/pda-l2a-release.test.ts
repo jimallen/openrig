@@ -23,6 +23,7 @@ import { makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-research@rig";
 let db: Database.Database;
@@ -43,7 +44,7 @@ function seat(name: string, runtime = "pda"): string {
   const rig = repo.createRig(`rig-${Math.random().toString(36).slice(2, 8)}`);
   const node = repo.addNode(rig.id, mintLogicalId(`dev.${name.replace(/[^a-z]/g, "").slice(0, 8) || "x"}`), { runtime });
   const sessions = new SessionRegistry(db);
-  const session = sessions.registerSession(node.id, name);
+  const session = sessions.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessions, session.id, "running");
   return node.id;
 }

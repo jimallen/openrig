@@ -10,6 +10,7 @@ import { agentRefSegment, rigChiefOfStaff } from "../src/domain/rig-chief-of-sta
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("rigChiefOfStaff", () => {
   let db: Database.Database;
@@ -26,7 +27,7 @@ describe("rigChiefOfStaff", () => {
       const { id, role, agentRef, session } = typeof seat === "string" ? { id: seat, role: undefined, agentRef: undefined, session: undefined } : seat;
       const node = rigs.addNode(r.id, mintLogicalId(id), { runtime: "claude-code", ...(role ? { role } : {}), ...(agentRef ? { agentRef } : {}) });
       nodes.set(id, node.id);
-      if (session !== false) sessions.registerSession(node.id, `${id.replace(".", "-")}@${name}`);
+      if (session !== false) sessions.registerSession(node.id, mintSessionName(`${id.replace(".", "-")}@${name}`));
     }
     for (const [from, to] of edges) rigs.addEdge(r.id, mintNodeId(nodes.get(from)!), mintNodeId(nodes.get(to)!), "delegates_to");
     return r;
@@ -75,7 +76,7 @@ describe("rigChiefOfStaff", () => {
   it("only delegates_to makes a root: a can_observe edge does not", () => {
     const r = rigs.createRig("observe");
     const a = rigs.addNode(r.id, mintLogicalId("a.one"), { runtime: "claude-code" }), b = rigs.addNode(r.id, mintLogicalId("b.two"), { runtime: "claude-code" });
-    sessions.registerSession(a.id, "a-one@observe");
+    sessions.registerSession(a.id, mintSessionName("a-one@observe"));
     rigs.addEdge(r.id, a.id, b.id, "can_observe");
     expect(rigChiefOfStaff(db, r.id)).toEqual({ ok: false, reason: "no_delegates_to_root" });
   });
@@ -84,7 +85,7 @@ describe("rigChiefOfStaff", () => {
   it("a root keeps being a root when something else points at it with another kind of edge", () => {
     const r = rigs.createRig("watched");
     const cos = rigs.addNode(r.id, mintLogicalId("exec.cos"), { runtime: "claude-code" }), impl = rigs.addNode(r.id, mintLogicalId("build.impl"), { runtime: "claude-code" });
-    sessions.registerSession(cos.id, "exec-cos@watched"); sessions.registerSession(impl.id, "build-impl@watched");
+    sessions.registerSession(cos.id, mintSessionName("exec-cos@watched")); sessions.registerSession(impl.id, mintSessionName("build-impl@watched"));
     rigs.addEdge(r.id, cos.id, impl.id, "delegates_to");
     rigs.addEdge(r.id, impl.id, cos.id, "can_observe"); // an incoming edge, but not a delegation: exec.cos is still delegated to by nobody
     expect(rigChiefOfStaff(db, r.id)).toMatchObject({ ok: true, logicalId: "exec.cos", basis: "delegates_to_root" });

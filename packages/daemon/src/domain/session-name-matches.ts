@@ -2,11 +2,12 @@ import { setOff } from "./active-occupant.js";
 import type Database from "better-sqlite3";
 import { archiveWhereClause } from "./rig-repository.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 export interface SessionNameMatch {
   id: string;
   node_id: NodeId;
-  session_name: string;
+  session_name: SessionName;
   rig_id: string;
 }
 

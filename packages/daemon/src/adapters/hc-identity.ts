@@ -1,6 +1,7 @@
 import { HcClient, HcError, HcOutcomeUnknownError, HcUnavailableError, type HcTerminal } from "./hc-client.js";
 import { SEAT_LABEL, hcTerminalName } from "./hc-seat.js";
 import type { SessionWindowSnapshot, TmuxPane, TmuxResult, TmuxSession, TmuxWindow } from "./tmux.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /** hc addresses (`t7`, or `machine/t7` for a terminal on another machine). The number after `t` is written in base 30: the digits
  *  and the letters `bcdfghjkmnpqrstvwxyz` (no vowels, no `l`), so the 20th terminal of a core is `t1b` and the 1,000th `t1t0`
@@ -182,7 +183,7 @@ export class HcIdentity {
     }));
   }
 
-  async listWindows(sessionName: string): Promise<TmuxWindow[]> {
+  async listWindows(sessionName: SessionName): Promise<TmuxWindow[]> {
     const terminal = await this.find(sessionName);
     if (!terminal || terminal.state !== "live") return [];
     return [{ index: 0, name: terminal.labels[SEAT_LABEL] ?? terminal.name ?? terminal.address, panes: 1, active: true }];
@@ -305,7 +306,7 @@ export class HcIdentity {
 
   /** Sets a tmux user option (`@name`) as a label. An empty value removes it, as hc does and as rig-lifecycle-service.ts relies on to clear
    *  `@rigged_*`. Built-in tmux options (`mouse`, `status`) have no hc counterpart and are refused. The value is never echoed. */
-  async setSessionOption(sessionName: string, key: string, value: string): Promise<TmuxResult> {
+  async setSessionOption(sessionName: SessionName, key: string, value: string): Promise<TmuxResult> {
     const label = optionLabelKey(key);
     if (label === null) return { ok: false, code: "unsupported_option", message: `Option ${JSON.stringify(key)} is not a user option (@name); hc has no session options.` };
     const ref = hcTerminalRef(sessionName);
@@ -323,7 +324,7 @@ export class HcIdentity {
   }
 
   /** A user option's value, keeping "unset" (ok, null) apart from "could not be read" (not ok). */
-  async readSessionOption(sessionName: string, key: string): Promise<{ ok: true; value: string | null } | { ok: false; error: string }> {
+  async readSessionOption(sessionName: SessionName, key: string): Promise<{ ok: true; value: string | null } | { ok: false; error: string }> {
     const label = optionLabelKey(key);
     if (label === null) return { ok: false, error: `invalid option: ${key}` };
     try {
@@ -337,7 +338,7 @@ export class HcIdentity {
   }
 
   /** Null when unset or on any error. */
-  async getSessionOption(sessionName: string, key: string): Promise<string | null> {
+  async getSessionOption(sessionName: SessionName, key: string): Promise<string | null> {
     const read = await this.readSessionOption(sessionName, key);
     return read.ok ? read.value : null;
   }
@@ -357,7 +358,7 @@ export class HcIdentity {
   }
 
   /** Whether the launch recorded a nonblank value for the name, never the value; null when it cannot be asked. */
-  async hasSessionEnv(sessionName: string, varName: string): Promise<boolean | null> {
+  async hasSessionEnv(sessionName: SessionName, varName: string): Promise<boolean | null> {
     try {
       const terminal = await this.find(sessionName);
       if (terminal === null) return null;

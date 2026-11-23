@@ -18,6 +18,7 @@ import type { PolicyJob } from "../src/domain/policies/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const NOW = new Date("2026-07-03T12:00:00.000Z");
 const FRESH = "2026-07-03T11:59:00.000Z"; // 1 min ago — within 5 min freshness
@@ -72,7 +73,7 @@ describe("idle-gate-qitem policy (OPR.0.4.3.16)", () => {
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, attachmentType: "tmux" });
   }

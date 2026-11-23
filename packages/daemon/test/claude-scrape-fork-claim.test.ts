@@ -14,10 +14,11 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
 const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
-const SEAT = "worker@kpp-scrape";
+const SEAT = mintSessionName("worker@kpp-scrape");
 const STARTED = "2020-01-01T01:00:00Z";
 
 const cleanups: Array<() => void> = [];
@@ -39,7 +40,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   const rig = rigRepo.createRig("kpp-scrape");
   const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
   const registry = new SessionRegistry(db);
-  const retiree = registry.registerSession(node.id, SEAT);
+  const retiree = registry.registerSession(node.id, mintSessionName(SEAT));
   registry.updateResumeToken(retiree.id, "claude_id", PARENT, "hook");
   forceSessionStatus(registry, retiree.id, "superseded");
   const successor = registry.registerSession(node.id, SEAT);

@@ -12,6 +12,7 @@ import { readFreshStartupPending } from "./startup-orchestrator.js";
 import { SessionRegistry } from "./session-registry.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
@@ -19,7 +20,7 @@ export const DEFAULT_POLL_INTERVAL_MS = 30_000;
 interface EligibleSession {
   node_id: NodeId;
   session_id: string;
-  session_name: string;
+  session_name: SessionName;
   runtime: string | null;
   resume_token: string | null;
   cwd: string | null;
@@ -38,7 +39,7 @@ interface EligibleSession {
 }
 
 interface ClaudeContextProvisioner {
-  ensureContextCollector(binding: { cwd?: string | null; tmuxSession?: string | null }): void;
+  ensureContextCollector(binding: { cwd?: string | null; tmuxSession?: SessionName | null }): void;
   checkReady?(binding: NodeBinding): Promise<ReadinessResult>;
 }
 

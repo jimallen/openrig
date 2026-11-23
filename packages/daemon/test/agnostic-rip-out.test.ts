@@ -7,6 +7,7 @@ import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/clau
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.4.8.2 — agnostic permission RIP-OUT (founder-locked; rip-list = ASSESSMENT sha 5d450fdd).
 // Strips the three OpenRig-baked CONFIG-FILE policy writes beyond the floor: C1b (fragment
@@ -55,7 +56,7 @@ function makeBinding(cwd = "/project"): NodeBinding {
   return {
     id: "b1",
     nodeId: mintNodeId("n1"),
-    tmuxSession: "r01-impl",
+    tmuxSession: mintSessionName("r01-impl"),
     tmuxWindow: null,
     tmuxPane: null,
     updatedAt: "",
@@ -107,7 +108,7 @@ describe("OPR.0.4.8.2 agnostic rip-out — config-file policy writes stripped, l
       fsOps: mockFs(),
       sessionIdFactory: () => "11111111-1111-4111-8111-111111111111",
     });
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
     const cmd = sendText.mock.calls[0]?.[1] as string;

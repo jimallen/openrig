@@ -3,6 +3,7 @@ import {
   AGENT_ACTIVITY_FRESHNESS_MS,
   type AgentActivityStore,
 } from "../agent-activity-store.js";
+import type { SessionName } from "../session-name.js";
 
 /**
  * Codex usage-limit banner detector (#763).
@@ -135,14 +136,14 @@ const LAST_RECORDED_CAP = 1000;
  * seat shows no current banner: the episode is over, so a banner that
  * appears later is new even if its reset text matches the old one.
  */
-export function clearRecordedBanner(sessionName: string): void {
+export function clearRecordedBanner(sessionName: SessionName): void {
   lastRecordedBySession.delete(sessionName);
 }
 
 export function recordCodexLimitBanner(deps: {
   store: Pick<AgentActivityStore, "getLatestForNode" | "recordHookEvent">;
-  resolveGeneration: (sessionName: string) => string | null;
-  sessionName: string;
+  resolveGeneration: (sessionName: SessionName) => string | null;
+  sessionName: SessionName;
   banner: CodexLimitBanner | null;
   now?: () => Date;
 }): boolean {

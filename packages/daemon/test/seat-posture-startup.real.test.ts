@@ -26,6 +26,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -51,7 +52,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const rig = repo.createRig("sps-rig");
     rigId = rig.id;
     const node = repo.addNode(rig.id, mintLogicalId("build.arch"), { role: "worker", runtime: "pi", cwd: dir });
-    const session = sessions.registerSession(node.id, SEAT);
+    const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     // A Pi-like seat: reports `working` the way the Pi runner does (OSC 7501), then says nothing.
     const terminal = await core.client.call<{ id: string }>("terminal.run", {

@@ -17,6 +17,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dir = mkTemp(join(tmpdir(), "of91-"));
 const ompFile = join(dir, "claim-omp.jsonl");
@@ -52,7 +53,7 @@ async function post(seatRuntime: string, claim: Runtime | "terminal" | null, spe
     const rig = rigRepo.createRig("of91");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: seatRuntime });
     const reg = new SessionRegistry(db);
-    const sess = reg.registerSession(node.id, "dev-worker@of91");
+    const sess = reg.registerSession(node.id, mintSessionName("dev-worker@of91"));
     forceSessionStatus(reg, sess.id, "running");
     const seed = SEEDED[seatRuntime];
     if (seed) reg.updateResumeToken(sess.id, seed.type, seed.token, "hook");

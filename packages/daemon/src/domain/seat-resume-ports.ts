@@ -4,6 +4,7 @@
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import type { ClaudeLaunchedProcess } from "./native-process-lineage.js";
 import type { SeatMcpSelection } from "./codex-mcp-servers.js";
+import type { SessionName } from "./session-name.js";
 
 /** How one resume ended. `launchedProcess` (Claude): the process this resume's own identity check observed (#1077). `warnings`:
  *  observations that did not fail the resume (an unreadable settle read). `attention_required` is non-terminal: a chooser or an
@@ -21,7 +22,7 @@ export type ResumePosture = "floor" | "full_bypass" | "auto";
 export interface ClaudeSeatResume {
   canResume(resumeType: string | null, resumeToken: string | null): boolean;
   resume(
-    tmuxSessionName: string,
+    tmuxSessionName: SessionName,
     resumeType: string | null,
     resumeToken: string | null,
     cwd: string,
@@ -43,7 +44,7 @@ export interface ClaudeSeatResume {
 export interface CodexSeatResume {
   canResume(resumeType: string | null, resumeToken: string | null): boolean;
   resume(
-    tmuxSessionName: string,
+    tmuxSessionName: SessionName,
     resumeType: string | null,
     resumeToken: string | null,
     cwd: string,
@@ -62,7 +63,7 @@ export interface CodexSeatResume {
 export interface PiSeatResume {
   canResume(resumeType: string | null, resumeToken: string | null): boolean;
   resume(
-    tmuxSessionName: string,
+    tmuxSessionName: SessionName,
     resumeType: string | null,
     resumeToken: string | null,
     cwd: string,
@@ -74,5 +75,5 @@ export interface PiSeatResume {
 /** The pda runner's resume. It never starts a fresh session: a missing agent needs a person. */
 export interface PdaSeatResume {
   canResume(resumeType: string | null, resumeToken: string | null): boolean;
-  resume(nodeId: string, tmuxSessionName: string, resumeType: string | null, resumeToken: string | null, cwd: string): Promise<ResumeResult>;
+  resume(nodeId: string, tmuxSessionName: SessionName, resumeType: string | null, resumeToken: string | null, cwd: string): Promise<ResumeResult>;
 }

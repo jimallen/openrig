@@ -41,6 +41,7 @@ import { TerminalSessionBroker, type BrokerTmux } from "../src/terminal/Terminal
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const START = "\u001b[200~";
 const END = "\u001b[201~";
@@ -145,7 +146,7 @@ describe("OF-148 TerminalSessionBroker: a text message is stripped of paste term
       startPipePane: async () => ({ ok: true }), stopPipePane: async () => ({ ok: true }), sendKeys, sendText,
       capturePaneScreen: async () => null, getPaneCursorPosition: async () => null, capturePaneContent: async () => null,
     };
-    const b = new TerminalSessionBroker("dev@rig", tmux, { pollMs: 10 });
+    const b = new TerminalSessionBroker(mintSessionName("dev@rig"), tmux, { pollMs: 10 });
     liveBrokers.push(b);
     return { b, sendText, sendKeys };
   }
@@ -196,7 +197,7 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
     const sessions = new SessionRegistry(db);
     for (const [seat, logical, runtime] of [[SEAT, "dev.impl", "claude-code"], [PI_SEAT, "dev.pi", "pi"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
-      const session = sessions.registerSession(node.id, seat);
+      const session = sessions.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessions, session.id, "running");
       sessions.updateBinding(node.id, { tmuxSession: seat });
     }
@@ -662,7 +663,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     ] as const) {
       fs.mkdirSync(paths(root, seat).seatRoot, { recursive: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
-      const session = sessions.registerSession(node.id, seat);
+      const session = sessions.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessions, session.id, "running");
       sessions.updateBinding(node.id, { tmuxSession: seat });
     }

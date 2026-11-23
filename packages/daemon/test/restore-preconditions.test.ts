@@ -5,6 +5,7 @@ import type { SnapshotData, RigServicesRecord, NodeStartupSnapshot } from "../sr
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function data(): SnapshotData {
   return {
@@ -25,7 +26,7 @@ function services(): RigServicesRecord {
 function node(rigId = "rig-1", running = false): NodeInventoryEntry {
   return {
     nodeId: mintNodeId("node-1"), logicalId: mintLogicalId("seat"), rigId: mintRigId(rigId), rigName: rigId,
-    podId: null, canonicalSessionName: `seat@${rigId}`, nodeKind: "infrastructure", runtime: "terminal",
+    podId: null, canonicalSessionName: mintSessionName(`seat@${rigId}`), nodeKind: "infrastructure", runtime: "terminal",
     sessionStatus: running ? "running" : "exited", startupStatus: "ready", tmuxAttachCommand: null, latestError: null,
   };
 }

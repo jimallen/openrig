@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { activityRoutes } from "../src/routes/activity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.19 A7 — the /api/activity/parked surface: read-only join of the oracle and
 // the queue's obligation face, with the honest 503/404 refusals.
@@ -17,7 +18,7 @@ function makeApp(opts: { withDeps: boolean; rows?: Array<{ qitemId: string; stat
     defaultWindowSeconds: 3,
     now: () => new Date(clock.now),
   });
-  svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, {
+  svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter",
     runtime: "claude-code",
     rungs: [{ rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" }],

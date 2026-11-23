@@ -43,6 +43,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -126,7 +127,7 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     // ORGANIC seat: claim/self-attach shape — direct addNode, NO member spec, NO node provenance
     const organic = setup1.rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.organic"), { runtime: "claude-code", cwd: SEAT_DIR });
     // a resumable session for the organic seat (legacy restore path)
-    const session = setup1.sessionRegistry.registerSession(organic.id, "dev-organic@lifecycle-rig");
+    const session = setup1.sessionRegistry.registerSession(organic.id, mintSessionName("dev-organic@lifecycle-rig"));
     forceSessionStatus(setup1.sessionRegistry, session.id, "running");
     db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-123' WHERE id = ?").run(session.id);
     const intendedNodeIds = setup1.rigRepo.getRig(mintRigId(rigId))!.nodes.map((node) => node.id);
@@ -277,7 +278,7 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
       launchPosture: "full_bypass",
     });
     db1.prepare("UPDATE nodes SET permission_policy = 'policies/operator-full.md' WHERE id = ?").run(implNode.id);
-    const session = setup1.sessionRegistry.registerSession(implNode.id, "dev-impl@f3-rig");
+    const session = setup1.sessionRegistry.registerSession(implNode.id, mintSessionName("dev-impl@f3-rig"));
     forceSessionStatus(setup1.sessionRegistry, session.id, "running");
     db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-f3' WHERE id = ?").run(session.id);
     const snap = setup1.snapshotCapture.captureSnapshot(rigId, "manual");
@@ -336,7 +337,7 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
       for (const [posture, expected] of [["full_bypass", "--dangerously-skip-permissions"], ["floor", "--permission-mode acceptEdits"]] as const) {
         const tmux = mockTmux();
         const adapter = new ClaudeCodeAdapter({ tmux, fsOps: claudeMockFs(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
-        const result = await adapter.launchHarness(binding(posture), { name: "dev-impl@test-rig" });
+        const result = await adapter.launchHarness(binding(posture), { name: mintSessionName("dev-impl@test-rig") });
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         expect(cmd).toContain(expected);
         expect(result.ok && result.appliedLaunch).toMatchObject({
@@ -355,7 +356,7 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
     // fresh
     for (const [posture, expected, absent] of [["full_bypass", " -s danger-full-access", ""], ["floor", " -s workspace-write", "danger-full-access"]] as const) {
       const tmux = mockTmux();
-      const result = await new CodexRuntimeAdapter({ sleep: async () => {}, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: "dev-qa@test-rig" });
+      const result = await new CodexRuntimeAdapter({ sleep: async () => {}, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: mintSessionName("dev-qa@test-rig") });
       const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
       expect(cmd).toContain(expected);
       expect(result.ok && result.appliedLaunch).toMatchObject({ axis: "sandbox", state: "observed", value: posture === "floor" ? "workspace-write" : "danger-full-access" });
@@ -364,7 +365,7 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
     // native fork (the Slice-02 helper remains the only flag translator)
     for (const [posture, expected] of [["full_bypass", " -s danger-full-access"], ["floor", " -s workspace-write"]] as const) {
       const tmux = mockTmux();
-      const result = await new CodexRuntimeAdapter({ sleep: async () => {}, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: "dev-qa@test-rig", forkSource: { kind: "native_id", value: "parent-thread-1" } });
+      const result = await new CodexRuntimeAdapter({ sleep: async () => {}, tmux, fsOps: codexFs }).launchHarness(binding(posture), { name: mintSessionName("dev-qa@test-rig"), forkSource: { kind: "native_id", value: "parent-thread-1" } });
       const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
       expect(cmd).toContain("fork");
       expect(cmd).toContain(expected);
@@ -379,7 +380,7 @@ describe("F4 — REAL adapter command pins (floor + full_bypass on every launch 
       for (const [posture, expected] of [["full_bypass", "--dangerously-skip-permissions"], ["floor", "--permission-mode acceptEdits"]] as const) {
         const tmux = mockTmux();
         const adapter = new RealClaudeResume(tmux);
-        const result = await adapter.resume("s1", "claude_id", "tok-1", "/w", posture);
+        const result = await adapter.resume(mintSessionName("s1"), "claude_id", "tok-1", "/w", posture);
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         expect(cmd).toContain("claude");
         expect(cmd).toContain("--resume");
@@ -424,7 +425,7 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
         declaringDir: declRoot, launchPosture: "full_bypass",
       });
     }
-    const session = setup1.sessionRegistry.registerSession(node.id, `dev-seat@gf1-${kind}`);
+    const session = setup1.sessionRegistry.registerSession(node.id, mintSessionName(`dev-seat@gf1-${kind}`));
     forceSessionStatus(setup1.sessionRegistry, session.id, "running");
     db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-gf1' WHERE id = ?").run(session.id);
     const snap = setup1.snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -491,7 +492,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const rigId = (outcome as { ok: true; result: { rigId: string } }).result.rigId;
       const implNode = db1.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.impl'").get() as { id: string };
       // pod-aware = snapshot carries podId nodes; the materialized member has one
-      const session = setup1.sessionRegistry.registerSession(mintNodeId(implNode.id), "dev-impl@lifecycle-rig");
+      const session = setup1.sessionRegistry.registerSession(mintNodeId(implNode.id), mintSessionName("dev-impl@lifecycle-rig"));
       forceSessionStatus(setup1.sessionRegistry, session.id, "running");
       db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-pod' WHERE id = ?").run(session.id);
       const snap = setup1.snapshotCapture.captureSnapshot(mintRigId(rigId), "manual");
@@ -560,7 +561,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         const adapter = new RealCodexResume(tmux, { sleep: async () => {} });
         (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("codex");
         (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything");
-        const result = await adapter.resume("s1", "codex_id", "thread-1", "/w", null, posture);
+        const result = await adapter.resume(mintSessionName("s1"), "codex_id", "thread-1", "/w", null, posture);
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         expect(cmd).toContain("codex");
         expect(cmd).toContain("resume");
@@ -580,7 +581,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       for (const [posture, expectedTrust] of [["full_bypass", "approve"], ["floor", "no-approve"]] as const) {
         const tmux = mockTmux();
         const adapter = new PiRuntimeAdapter({ tmux, fsOps: piFs, stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js", sleep: async () => {} });
-        await adapter.launchHarness(binding2(posture), { name: "dev-pi@test-rig" });
+        await adapter.launchHarness(binding2(posture), { name: mintSessionName("dev-pi@test-rig") });
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         // RESOURCE TRUST wording: Pi's --approve/--no-approve govern resource trust, not permissions
         if (expectedTrust === "approve") { expect(cmd).toMatch(/--approve/); expect(cmd).not.toMatch(/--no-approve/); }
@@ -589,7 +590,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       for (const [posture, expectedTrust] of [["full_bypass", "approve"], ["floor", "no-approve"]] as const) {
         const tmux = mockTmux();
         const adapter = new PiResumeAdapter(tmux, piFs, { stateRoot: "/tmp/pi-state", runnerEntryPath: "/tmp/pi-runner.js" }, { sleep: async () => {} });
-        await adapter.resume("s1", "pi_session_file", "/tmp/pi-state/session.json", "/w", null, posture);
+        await adapter.resume(mintSessionName("s1"), "pi_session_file", "/tmp/pi-state/session.json", "/w", null, posture);
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         if (expectedTrust === "approve") { expect(cmd).toMatch(/--approve/); expect(cmd).not.toMatch(/--no-approve/); }
         else expect(cmd).toContain("--no-approve");
@@ -604,7 +605,7 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
         const tmux = mockTmux();
         const store: Record<string, string> = {};
         const adapter = new ClaudeCodeAdapter({ sleep: async () => {}, tmux, fsOps: { readFile: (p: string) => { if (p in store) return store[p]!; throw new Error("nf"); }, writeFile: (p: string, c: string) => { store[p] = c; }, exists: (p: string) => p in store, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] } as ClaudeAdapterFsOps, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
-        await adapter.launchHarness(binding2(posture), { name: "dev-impl@test-rig", forkSource: { kind: "native_id", value: "parent-session-1" } });
+        await adapter.launchHarness(binding2(posture), { name: mintSessionName("dev-impl@test-rig"), forkSource: { kind: "native_id", value: "parent-session-1" } });
         const cmd = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
         expect(cmd).toContain("claude");
         expect(cmd).toContain(expected);
@@ -665,7 +666,7 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const setup1 = createTestApp(db1, { podInstantiatorFsOps: fsOps() });
       const rig = setup1.rigRepo.createRig("absent-rig");
       const node = setup1.rigRepo.addNode(rig.id, mintLogicalId("dev.bare"), { runtime: "claude-code", cwd: SEAT_DIR });
-      const session = setup1.sessionRegistry.registerSession(node.id, "dev-bare@absent-rig");
+      const session = setup1.sessionRegistry.registerSession(node.id, mintSessionName("dev-bare@absent-rig"));
       forceSessionStatus(setup1.sessionRegistry, session.id, "running");
       db1.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'tok-abs' WHERE id = ?").run(session.id);
       const snap = setup1.snapshotCapture.captureSnapshot(rig.id, "manual");

@@ -7,6 +7,7 @@ import { SeatSwitchClientService } from "../src/domain/seat-switch-client-servic
 import { TmuxAdapter, type TmuxClient, type TmuxWindow, type TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /**
  * OPR.0.4.3.26 — VIEW-ONLY switch-client retarget. The service holds only
@@ -67,7 +68,7 @@ describe("SeatSwitchClientService", () => {
   function seedLiveSeat() {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     return { rig, node, session };
   }

@@ -102,6 +102,7 @@ import type { SettingsReader } from "./user-settings/settings-store.js";
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
@@ -1143,10 +1144,10 @@ export class RestoreOrchestrator {
 
     // Derive canonical session name for pod-aware nodes
     const rig = this.rigRepo.getRig(rigId);
-    let launchOpts: { sessionName?: string; cwd?: string } | undefined = node.cwd
+    let launchOpts: { sessionName?: SessionName; cwd?: string } | undefined = node.cwd
       ? { cwd: node.cwd }
       : undefined;
-    let expectedSessionName: string | undefined;
+    let expectedSessionName: SessionName | undefined;
 
     // OPR.0.4.3.20 FR-5 — pin the resume target to the DURABLY-BOUND session.
     // priorState.binding was captured (above) BEFORE clearStaleState deleted the
@@ -1430,7 +1431,7 @@ export class RestoreOrchestrator {
    *  unknown-but-possibly-valid continuity. */
   private async rollbackToZeroSession(
     nodeId: NodeId,
-    sessionName: string,
+    sessionName: SessionName,
     launchedSessionId: string | undefined,
     priorState: { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] } | undefined,
   ): Promise<void> {
@@ -1452,8 +1453,8 @@ export class RestoreOrchestrator {
     liveNodeId: NodeId,
     rigId: RigId,
     data: SnapshotData,
-    sessionName: string,
-    launchResult?: { ok: true; sessionName: string; session: import("./types.js").Session; binding: import("./types.js").Binding },
+    sessionName: SessionName,
+    launchResult?: { ok: true; sessionName: SessionName; session: import("./types.js").Session; binding: import("./types.js").Binding },
     opts?: RestoreSeatOpts,
     warnings?: string[],
     priorState?: { binding: import("./types.js").Binding | null; sessions: { id: string; status: string }[] },
@@ -1965,7 +1966,7 @@ export class RestoreOrchestrator {
    * rebound and its process identity agrees with the declared seat runtime. */
   private async finishJoinedResume(
     node: SnapshotData["nodes"][number],
-    sessionName: string,
+    sessionName: SessionName,
     resumeToken: string | null,
     sessionId?: string,
     managedClaudeResume = false,
@@ -1987,7 +1988,7 @@ export class RestoreOrchestrator {
       // current and running, owns this readiness write after those awaits.
       const current = this.db.prepare(
         "SELECT id, session_name, status FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-      ).get(node.id) as { id: string; session_name: string; status: string } | undefined;
+      ).get(node.id) as { id: string; session_name: SessionName; status: string } | undefined;
       if (current?.id === sessionId && current.session_name === sessionName && current.status === "running") {
         this.sessionRegistry.transitionStartup(sessionId, "attention_required");
       }
@@ -2008,7 +2009,7 @@ export class RestoreOrchestrator {
       && isShellForeground(identity.command?.trim().toLowerCase() ?? "");
     if ((node.runtime === "codex" || provedClaudeWrapper || managedClaudeResume) && sessionId && resumeToken) {
       const current = this.db.prepare("SELECT node_id, session_name, status, resume_token FROM sessions WHERE id = ?").get(sessionId) as
-        { node_id: NodeId; session_name: string; status: string; resume_token: string | null } | undefined;
+        { node_id: NodeId; session_name: SessionName; status: string; resume_token: string | null } | undefined;
       const sameSession = current?.node_id === node.id && current.session_name === sessionName && current.status === "running";
       // Startup already retained the managed token. Recheck after the awaited
       // join; a hook/operator may have changed it meanwhile. Never backfill here.
@@ -2113,7 +2114,7 @@ export class RestoreOrchestrator {
 
   private async attemptResume(
     nodeId: NodeId,
-    sessionName: string,
+    sessionName: SessionName,
     resumeType: string,
     resumeToken: string | null,
     cwd: string,
@@ -2351,7 +2352,7 @@ export class RestoreOrchestrator {
     // Resolve canonical session name for this node so we can probe tmux/pane.
     const bindingRow = this.db.prepare(
       "SELECT tmux_session FROM bindings WHERE node_id = ?"
-    ).get(nodeId) as { tmux_session: string | null } | undefined;
+    ).get(nodeId) as { tmux_session: SessionName | null } | undefined;
     const sessionName = bindingRow?.tmux_session ?? null;
     if (!sessionName) {
       return { ok: false, code: "tmux_session_missing", detail: "No tmux session bound for this node." };
@@ -2359,7 +2360,7 @@ export class RestoreOrchestrator {
 
     const sessRow = this.db.prepare(
       "SELECT session_name, resume_type, resume_token, resume_provenance, resume_rotated_from, resume_rotated_process, resume_launch_process FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1",
-    ).get(nodeId) as { session_name: string; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null } | undefined;
+    ).get(nodeId) as { session_name: SessionName; resume_type: string | null; resume_token: string | null; resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null } | undefined;
     if (!sessRow || sessRow.session_name !== sessionName) {
       return { ok: false, code: "binding_mismatch", detail: `Canonical binding ${sessionName} does not match the latest session row.` };
     }

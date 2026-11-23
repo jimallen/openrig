@@ -16,6 +16,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Only private fake executables, a loopback fixture and memory SQLite. No daemon,
 // provider, native account, tmux server, startup/config bootstrap or global homes.
@@ -47,7 +48,7 @@ function fixture() {
   writeFileSync(rc, `export OPENRIG_HOME=/wrong OPENRIG_URL=http://127.0.0.1:1 OPENRIG_NODE_ID=wrong OPENRIG_OCCUPANT_GENERATION=wrong\nexport PATH=${shellQuote(userBin + ":" + bin + ":/usr/bin:/bin")}\nexport HOME=/user/home CODEX_HOME=/user/codex CLAUDE_CONFIG_DIR=/user/claude USER_VALUE=keep\n`);
   const launch = new SeatLaunchEnvironment(tmux, env, root, path.join(bin, "rig"));
   const commands: string[] = [];
-  const binding: NodeBinding = { id: "b", nodeId: mintNodeId("node-current"), tmuxSession: "seat@rig", tmuxPane: "%1", tmuxWindow: null, updatedAt: "", cwd: path.join(root, "workspace") };
+  const binding: NodeBinding = { id: "b", nodeId: mintNodeId("node-current"), tmuxSession: mintSessionName("seat@rig"), tmuxPane: "%1", tmuxWindow: null, updatedAt: "", cwd: path.join(root, "workspace") };
   const send = async (_session: string, command: string) => { commands.push(command); return { ok: true as const }; };
   vi.spyOn(tmux, "sendText").mockImplementation(send);
   vi.spyOn(tmux, "sendShellCommand").mockImplementation(send);
@@ -85,7 +86,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     const f = fixture(); await f.serve();
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch, sleep: async () => {} });
     vi.spyOn(adapter as any, "verifyResumeLaunch").mockResolvedValue({ ok: true });
-    const result = await adapter.launchHarness(f.binding, { name: "seat", ...(kind === "resume" ? { resumeToken: "old-id" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-id" } } : {}) });
+    const result = await adapter.launchHarness(f.binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old-id" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-id" } } : {}) });
     expect(result.ok).toBe(true); expect(f.commands).toHaveLength(1);
     await f.execute(f.commands[0]!);
     expect(f.tmux.sendKeys).not.toHaveBeenCalled(); // staged helper owns the one submit
@@ -97,7 +98,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     vi.spyOn(adapter as any, "dismissSkippableCodexUpdatePrompt").mockResolvedValue(undefined);
     vi.spyOn(adapter as any, "verifyResumeLaunch").mockResolvedValue({ ok: true });
     vi.spyOn(adapter as any, "captureFreshThreadId").mockResolvedValue("new-native-id");
-    const result = await adapter.launchHarness(f.binding, { name: "seat", ...(kind === "resume" ? { resumeToken: "old-id" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-id" } } : {}) });
+    const result = await adapter.launchHarness(f.binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old-id" } : kind === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent-id" } } : {}) });
     expect(result.ok).toBe(true); expect(f.commands).toHaveLength(1);
     expect(f.commands[0]).toContain(`${shellQuote(path.join(f.bin, "codex"))} --no-daemon`);
     await f.execute(f.commands[0]!);
@@ -106,7 +107,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
     const f = fixture(); await f.serve();
     const adapter = runtime === "claude" ? new ClaudeResumeAdapter(f.tmux, { seatLaunchEnvironment: f.launch }) : new CodexResumeAdapter(f.tmux, { seatLaunchEnvironment: f.launch, launchPath: f.env.PATH });
     vi.spyOn(adapter as any, "verifyResume").mockResolvedValue({ ok: true });
-    expect((await adapter.resume("seat@rig", runtime === "claude" ? "claude_id" : "codex_id", "native-id", f.binding.cwd)).ok).toBe(true);
+    expect((await adapter.resume(mintSessionName("seat@rig"), runtime === "claude" ? "claude_id" : "codex_id", "native-id", f.binding.cwd)).ok).toBe(true);
     await f.execute(f.commands[0]!);
   });
   it("managed Claude has the same public-channel override defect, without changing its bound native environment", async () => {
@@ -159,7 +160,7 @@ describe.skipIf(process.platform === "win32")("seat launch environment after she
   it("same-pane successor reasserts its reserved generation, not tmux's predecessor environment", async () => {
     const f = fixture(); await f.serve(); f.identity.OPENRIG_OCCUPANT_GENERATION = "predecessor-generation"; f.identity.OPENRIG_RUNTIME = "codex";
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, fsOps: f.fsOps, seatLaunchEnvironment: f.launch });
-    expect((await adapter.launchHarness({ ...f.binding, launchGeneration: "successor-generation" }, { name: "seat" })).ok).toBe(true);
+    expect((await adapter.launchHarness({ ...f.binding, launchGeneration: "successor-generation" }, { name: mintSessionName("seat") })).ok).toBe(true);
     expect((await f.execute(f.commands[0]!)).runtime).toBe("claude-code");
     expect(await f.launch.command("seat@rig", "claude", { nodeId: mintNodeId("different-node") })).toBe("claude");
   });

@@ -9,6 +9,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("a seat's history: the registry's read and the consent state's read are one set (workspaces-7mwx)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -22,7 +23,7 @@ describe("a seat's history: the registry's read and the consent state's read are
     const seatWith = (rigId: string, logicalId: string, statuses: string[]) => {
       const node = setup.rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { runtime: "codex" });
       statuses.forEach((status, i) => {
-        const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}-${i}@rig`);
+        const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}-${i}@rig`));
         forceSessionStatus(setup.sessionRegistry, session.id, status);
         if (i % 2 === 0) setup.sessionRegistry.updateResumeToken(session.id, "codex_id", `tok-${logicalId}-${i}`, "adoption");
       });

@@ -16,6 +16,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
@@ -24,7 +25,7 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   const rig = repo.createRig('attention-specimen');
   const node = repo.addNode(rig.id, mintLogicalId('worker'), {role:'worker',runtime:'claude-code'});
   const name = 'worker@attention-specimen';
-  const session = registry.registerSession(node.id, name);
+  const session = registry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(registry, session.id,'running');
   forceStartupStatus(registry, session.id,kind === 'startup' ? 'attention_required' : 'ready');
   registry.updateBinding(node.id,{tmuxSession:name,tmuxPane:'%991'});

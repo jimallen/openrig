@@ -7,6 +7,7 @@ import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/cod
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Issue #121: in a linked git worktree `<cwd>/.git` is a FILE ("gitdir: ..."), so passing it to Codex as
 // `--add-dir` breaks the Linux sandbox for every command. These tests use real temporary Git repositories
@@ -63,7 +64,7 @@ const fsOps: CodexAdapterFsOps = {
 
 function binding(cwd: string): NodeBinding {
   return {
-    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd,
   };
 }
@@ -73,7 +74,7 @@ async function freshLaunchCommand(cwd: string): Promise<string> {
   const adapter = new CodexRuntimeAdapter({
     tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined,
   });
-  await adapter.launchHarness(binding(cwd), { name: "dev@issue121-rig" });
+  await adapter.launchHarness(binding(cwd), { name: mintSessionName("dev@issue121-rig") });
   return vi.mocked(tmux.sendText).mock.calls[0]![1] as string;
 }
 
@@ -119,7 +120,7 @@ describe("Codex fresh launch git add-dirs (issue #121)", () => {
     const adapter = new CodexRuntimeAdapter({
       tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined, resolveGitAddDirs,
     });
-    await adapter.launchHarness(binding(root), { name: "dev@issue121-rig", resumeToken: "thread-1" });
+    await adapter.launchHarness(binding(root), { name: mintSessionName("dev@issue121-rig"), resumeToken: "thread-1" });
     expect(resolveGitAddDirs).not.toHaveBeenCalled();
     expect(vi.mocked(tmux.sendText).mock.calls[0]![1]).not.toContain("/should/not/appear");
   });

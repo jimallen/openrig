@@ -18,6 +18,7 @@ import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PENDING: HcPendingSend = { version: 1, seat: "reviewer@rig", address: "t4", token: "tok-9", sendStartedAtMs: 4_100_000_000_000, preTurn: 2, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
 
@@ -123,7 +124,7 @@ describe("the post-restart prompt to an hc seat", () => {
     const sent: string[] = [];
     const queue = [...script];
     const notifier = new PostRestartNotifier({
-      enabled: () => true, sessionOf: () => ({ name: "dev-a@rig1", startedAt: "2026-10-30T17:59:00.000Z" }), rigNameOf: () => "rig1",
+      enabled: () => true, sessionOf: () => ({ name: mintSessionName("dev-a@rig1"), startedAt: "2026-10-30T17:59:00.000Z" }), rigNameOf: () => "rig1",
       send: async (name) => { sent.push(name); return queue.shift() ?? { ok: true, verified: true }; },
       outbox, now: () => new Date(clock.t), sleep: async (ms) => { clock.t += ms; },
       firstDelayMs: 20_000, retryEveryMs: 60_000, windowMs: 30 * 60_000, waitForIdleMs: 60_000,

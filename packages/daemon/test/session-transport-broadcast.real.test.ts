@@ -30,6 +30,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** A status-reporting program on a pty that starts no run: idle at rest, it echoes what it is typed and stays idle. */
 const STUB = `
@@ -82,7 +83,7 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
       writeFileSync(logOf(seat), "");
       await core.client.call("terminal.run", { argv: ["python3", "-I", stub, logOf(seat)], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(seat.split("@")[0]!), { role: "worker", runtime: "claude-code" });
-      const session = sessionRegistry.registerSession(node.id, seat);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     }

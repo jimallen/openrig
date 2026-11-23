@@ -25,6 +25,7 @@ import { DEFAULT_SYSTEM_WORLD_MANIFEST } from "../src/domain/system-world.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
@@ -58,7 +59,7 @@ function seedDbWithStaleSessions(dbPath: string, rigs: { rigName: string; logica
   for (const r of rigs) {
     const rig = rigRepo.createRig(r.rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId(r.logicalId));
-    const session = sessionRegistry.registerSession(node.id, r.sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(r.sessionName));
     // Seed the old schema directly; createDaemon must apply newer migrations.
     db.prepare("UPDATE sessions SET status = 'running', last_seen_at = datetime('now') WHERE id = ?").run(session.id);
   }
@@ -75,7 +76,7 @@ function seedArchivedZombie(dbPath: string) {
   for (const [rigName, sessionName] of [["cel-track", "exec-cos@cel-track"], ["live-rig", "dev@live-rig"]] as const) {
     const rig = rigRepo.createRig(rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"));
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     db.prepare("UPDATE sessions SET status = 'running', last_seen_at = datetime('now') WHERE id = ?").run(session.id);
     if (rigName === "cel-track") rigRepo.archiveRig(rig.id);
   }
@@ -340,12 +341,12 @@ describe("createDaemon startup composition", () => {
       const target = deps.rigRepo.createRig("membership-target");
       deps.rigRepo.addNode(target.id, mintLogicalId("product.ba"), { runtime: null as never });
       const stopped = deps.rigRepo.addNode(target.id, mintLogicalId("product.stopped"), { runtime: null as never });
-      const session = deps.sessionRegistry.registerSession(stopped.id, "product-stopped@membership-target");
+      const session = deps.sessionRegistry.registerSession(stopped.id, mintSessionName("product-stopped@membership-target"));
       forceSessionStatus(deps.sessionRegistry, session.id, "exited");
       deps.rigRepo.addNode(target.id, mintLogicalId("product.member.dot"), { runtime: null as never });
       deps.rigRepo.addNode(target.id, mintLogicalId("flat"), { runtime: null as never });
       const adopted = deps.rigRepo.addNode(target.id, mintLogicalId("product.adopted"), { runtime: null as never });
-      deps.sessionRegistry.registerSession(adopted.id, "adopted-alias@membership-target");
+      deps.sessionRegistry.registerSession(adopted.id, mintSessionName("adopted-alias@membership-target"));
       const sender = "sender-ba@membership-source";
       const post = (url: string, body: Record<string, unknown>) => app.request(url, {
         method: "POST",
@@ -398,7 +399,7 @@ describe("createDaemon startup composition", () => {
       expect(dottedResult.advisories[0].message).toContain("matches no session address");
       expect(deps.queueRepo!.getById(dottedResult.qitemId)?.destinationSession).toBe(dotted);
       const dottedAlias = deps.rigRepo.addNode(target.id, mintLogicalId("pod.adopted-dot"), { runtime: null as never });
-      deps.sessionRegistry.registerSession(dottedAlias.id, "adopted.dot@membership-target");
+      deps.sessionRegistry.registerSession(dottedAlias.id, mintSessionName("adopted.dot@membership-target"));
       const aliasResponse = await create("adopted.dot@membership-target");
       expect(aliasResponse.status).toBe(201);
       expect(((await aliasResponse.json()) as any).advisories).toBeUndefined();
@@ -555,7 +556,7 @@ describe("createDaemon startup composition", () => {
       const adapter = result.deps.runtimeAdapters?.codex;
       expect(adapter).toBeDefined();
       await adapter!.deliverStartup([], {
-        id: "gap7-binding", nodeId: mintNodeId("gap7-node"), tmuxSession: "gap7-session",
+        id: "gap7-binding", nodeId: mintNodeId("gap7-node"), tmuxSession: mintSessionName("gap7-session"),
         tmuxWindow: null, tmuxPane: null,
         updatedAt: "", cwd: workspace,
       });
@@ -592,7 +593,7 @@ describe("createDaemon startup composition", () => {
         tmuxExec: async () => "",
       });
       await result.deps.runtimeAdapters!.codex!.deliverStartup([], {
-        id: "of183-binding", nodeId: mintNodeId("of183-node"), tmuxSession: "of183-session",
+        id: "of183-binding", nodeId: mintNodeId("of183-node"), tmuxSession: mintSessionName("of183-session"),
         tmuxWindow: null, tmuxPane: null,
         updatedAt: "", cwd: workspace,
       });

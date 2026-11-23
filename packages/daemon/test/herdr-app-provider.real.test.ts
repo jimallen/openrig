@@ -22,6 +22,7 @@ import type { LiveSeatRow } from "../src/domain/terminal/terminal-views-store.js
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, ms = 20_000): Promise<T> {
   const bound = waitBound(ms);
@@ -80,7 +81,7 @@ if (argv[0] === "ls") {
         labels: { [SEAT_LABEL]: seat }, cwd: scratch.root, no_parent: true, no_notify: true, outlive_parent: true,
       });
     }
-    const rows: LiveSeatRow[] = SEATS.map((seat) => ({ canonicalSessionName: seat, attachmentType: "hc", tmuxSession: seat, rigName: "w37", logicalId: mintLogicalId(seat.split("@")[0]!) }));
+    const rows: LiveSeatRow[] = SEATS.map((seat) => ({ canonicalSessionName: mintSessionName(seat), attachmentType: "hc", tmuxSession: mintSessionName(seat), rigName: "w37", logicalId: mintLogicalId(seat.split("@")[0]!) }));
     const host = new HcHost(scratch.client());
     const deps: TerminalServiceDeps = {
       resolveProvider: (name) => (name === "herdr" ? new HerdrAppProvider(createHerdrAppCli(path.join(dir, "herdr-app"))) : null),

@@ -21,6 +21,7 @@ import {
 } from "./pi-runner-protocol.js";
 import { observePiResourceTrust, observeOmpApprovalMode } from "../domain/permission-drift.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import type { SessionName } from "../domain/session-name.js";
 
 export { type ResumeResult };
 
@@ -44,13 +45,13 @@ interface PiResumeOptions {
   /** OPR.0.7.0.2 K4: whether usage.pi_openrouter_charge is on, read at each resume (absent = off). */
   openRouterChargeEnabled?: () => boolean;
   /** The seat's extra environment names (spec `env_passthrough`), by session name; absent or [] = the baseline. */
-  envPassthroughFor?: (sessionName: string) => string[];
+  envPassthroughFor?: (sessionName: SessionName) => string[];
   /** OF-270: the seat's model overrides (spec `model_overrides`), by session name, read at each resume; absent or undefined = none. */
-  modelOverridesFor?: (sessionName: string) => PiModelOverrides | undefined;
+  modelOverridesFor?: (sessionName: SessionName) => PiModelOverrides | undefined;
   /** OF-279: the host's operator Pi login folder (`pi.operator_login_dir`), read at each resume; absent or undefined = no link. */
   operatorLoginDirFor?: () => string | undefined;
   /** OF-279: the seat's `pi.link_operator_models`, by session name, read at each resume; absent = false. */
-  linkOperatorModelsFor?: (sessionName: string) => boolean;
+  linkOperatorModelsFor?: (sessionName: SessionName) => boolean;
 }
 
 export class PiResumeAdapter implements PiSeatResume {
@@ -69,7 +70,7 @@ export class PiResumeAdapter implements PiSeatResume {
   }
 
   async resume(
-    tmuxSessionName: string,
+    tmuxSessionName: SessionName,
     resumeType: string | null,
     resumeToken: string | null,
     cwd: string,
@@ -152,7 +153,7 @@ export class PiResumeAdapter implements PiSeatResume {
   // and a prior resume of the SAME file would even match; guard fold,
   // code-review qitem-20260707011908). Resumed = THIS attempt's sidecar is
   // ready AND names exactly the requested session file.
-  private async verifyResume(tmuxSessionName: string, sessionFile: string, launchId: string): Promise<ResumeResult> {
+  private async verifyResume(tmuxSessionName: SessionName, sessionFile: string, launchId: string): Promise<ResumeResult> {
     const pollMs = this.options.pollMs ?? 250;
     const maxWaitMs = this.options.maxWaitMs ?? 15_000;
     const sleepFn = this.options.sleep ?? sleep;

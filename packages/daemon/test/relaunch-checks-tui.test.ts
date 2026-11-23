@@ -12,6 +12,7 @@ import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({
   ...await original<typeof import("../src/domain/kernel-boot.js")>(),
@@ -58,7 +59,7 @@ describe("o9o.71: the TUI's explicit fresh launch of a stopped-pane seat runs th
   it("a live lease refuses the TUI's fresh launch with relaunch_check_held, and no session is started", async () => {
     const rig = setup.rigRepo.createRig("tui-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", model: "fable", cwd: seatDir });
-    const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@tui-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@tui-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "exited");
     // A stopped seat keeps its last binding: that names the session the TUI observed stopped.
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });

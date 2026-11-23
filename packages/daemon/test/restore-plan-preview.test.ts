@@ -6,6 +6,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.4.3.20 FR-6 — restore-plan per-seat token state (read-only forecast).
 
@@ -227,7 +228,7 @@ describe("FR-6 live path — DB → collectPreviewSessionRows → plan state", (
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "t");
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES (?,?,?,?,?)").run("n1", "rig-1", "a", "worker", "claude-code");
     const reg = new SessionRegistry(db);
-    const s = reg.registerSession(mintNodeId("n1"), "r01-a");
+    const s = reg.registerSession(mintNodeId("n1"), mintSessionName("r01-a"));
     forceSessionStatus(reg, s.id, "running");
     reg.updateResumeToken(s.id, "claude_id", "tok-1", "adoption"); // stamps verified + resumable
     reg.markResumeProbeResult(s.id, "not_resumable");              // mark stale, keep the token

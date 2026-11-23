@@ -14,6 +14,7 @@ import { formatWatchdogDeliveryMessage } from "../src/domain/watchdog-policy-eng
 import { ModelDivergenceMonitor, type PinnedSeat } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 
@@ -33,7 +34,7 @@ describe("watchdog message (startup.ts: formatWatchdogDeliveryMessage feeds Sess
 });
 
 describe("model monitor message (startup.ts sendToSession)", () => {
-  const SEAT: PinnedSeat = { nodeId: mintNodeId("n1"), sessionName: "dev-impl@r", rigId: mintRigId("rig-1"), rigName: "r", runtime: "codex", pinnedModel: "gpt-5.1-codex-mini", generation: "gen-1" };
+  const SEAT: PinnedSeat = { nodeId: mintNodeId("n1"), sessionName: mintSessionName("dev-impl@r"), rigId: mintRigId("rig-1"), rigName: "r", runtime: "codex", pinnedModel: "gpt-5.1-codex-mini", generation: "gen-1" };
   it("an effective model read from a record cannot put controls into any proclamation sent to a seat", async () => {
     const sent: string[] = [];
     const monitor = new ModelDivergenceMonitor({

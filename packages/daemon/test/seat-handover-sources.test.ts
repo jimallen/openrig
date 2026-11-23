@@ -20,6 +20,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.5 (05-handover-sources-real) — fork/rebuild handover sources EXECUTE
 // the plan they print. The v0 B3 refusal (`source_not_supported`) is replaced by
@@ -128,7 +129,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   function seedSeat(opts?: { resumeToken?: string | null }) {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig", tmuxPane: "%0" });
@@ -457,7 +458,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     const { node } = seedSeat();
     const otherRig = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/elsewhere" });
-    const holder = sessionRegistry.registerSession(otherNode.id, "dev-other@other-rig");
+    const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("dev-other@other-rig"));
     forceSessionStatus(sessionRegistry, holder.id, "running");
     expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", LAUNCH_TOK, "hook")).toBe(true);
     launchHarness.mockResolvedValueOnce({ ok: true, resumeToken: LAUNCH_TOK, resumeType: "codex_id" });
@@ -501,7 +502,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   it("a seat-pane discovery row claimed by another node still refuses the handover (#237 holds)", async () => {
     const { rig, node, sessionId } = seedSeat();
     const other = rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/project" });
-    const row = discoveryRepo.upsertDiscoveredSession({ tmuxSession: "dev-impl@seat-rig", tmuxPane: "%9", runtimeHint: "codex", confidence: "high" });
+    const row = discoveryRepo.upsertDiscoveredSession({ tmuxSession: mintSessionName("dev-impl@seat-rig"), tmuxPane: "%9", runtimeHint: "codex", confidence: "high" });
     discoveryRepo.markClaimed(row.id, other.id);
 
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "a", source: "rebuild" });

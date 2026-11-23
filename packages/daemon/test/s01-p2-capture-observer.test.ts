@@ -20,6 +20,7 @@ import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
@@ -62,7 +63,7 @@ describe("S01/S02 P2 capture observer", () => {
   function seed(pane = "%7") {
     const rig = rigRepo.createRig("obs-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-    const s = sessions.registerSession(node.id, "dev-impl@obs-rig");
+    const s = sessions.registerSession(node.id, mintSessionName("dev-impl@obs-rig"));
     forceSessionStatus(sessions, s.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: "dev-impl@obs-rig", tmuxPane: pane });
     // registerSession mints the first occupant tenure; read the real one back.
@@ -217,7 +218,7 @@ describe("S01/S02 P2 capture observer", () => {
 
     it("a historical session row does not label the current binding's pane/occupant", async () => {
       const node = seed("%7");
-      const old = sessions.registerSession(node.id, "dev-impl-old@obs-rig");
+      const old = sessions.registerSession(node.id, mintSessionName("dev-impl-old@obs-rig"));
       forceSessionStatus(sessions, old.id, "running");
       const o = new CaptureObserver();
       // The node's binding still names dev-impl@obs-rig; sending to the OLD name must not borrow it.

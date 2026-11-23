@@ -16,6 +16,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("SeatAttentionReconciler", () => {
   let db: Database.Database;
@@ -39,7 +40,7 @@ describe("SeatAttentionReconciler", () => {
   function seedAttentionSeat(rigName: string, sessionName: string): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig(rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceStartupStatus(sessionRegistry, session.id, "attention_required");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
@@ -157,7 +158,7 @@ describe("SeatAttentionReconciler", () => {
   it("returns not_in_attention for already-ready seat", async () => {
     const rig = rigRepo.createRig("r8");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r8");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r8"));
     forceStartupStatus(sessionRegistry, session.id, "ready");
 
     const result = await reconciler.clearAttention("worker@r8");
@@ -169,7 +170,7 @@ describe("SeatAttentionReconciler", () => {
   it("rebinds a healthy replacement pane and clears the pane-identity attention class", async () => {
     const rig = rigRepo.createRig("r-pane-rebind");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r-pane-rebind");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-pane-rebind"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
@@ -208,7 +209,7 @@ describe("SeatAttentionReconciler", () => {
   it("names pane_identity when the replacement terminal cannot be resolved exactly", async () => {
     const rig = rigRepo.createRig("r-pane-ambiguous");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r-pane-ambiguous");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-pane-ambiguous"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%old" });
     new SeatIdentityStore(db).upsert({
@@ -449,7 +450,7 @@ describe("SeatAttentionReconciler", () => {
   function seedDerivedAttentionSeat(rigName: string, sessionName: string): { rigId: string; nodeId: string; sessionId: string; attemptId: number } {
     const rig = rigRepo.createRig(rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "running");
     const started = eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-1" });
@@ -509,7 +510,7 @@ describe("SeatAttentionReconciler", () => {
   it("OPR.0.5.9.14: preserves generic reconciliation for a subset restore with no attempt receipt", async () => {
     const rig = rigRepo.createRig("r-subset-derived");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r-subset-derived");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-subset-derived"));
     forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "running");
     eventBus.emit({
@@ -584,7 +585,7 @@ describe("SeatAttentionReconciler", () => {
   it("OPR.0.4.0.16: clears both classes when startupStatus + restoreOutcome both in attention", async () => {
     const rig = rigRepo.createRig("r-both");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r-both");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-both"));
     forceStartupStatus(sessionRegistry, session.id, "attention_required");
     forceSessionStatus(sessionRegistry, session.id, "running");
     eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-1" });
@@ -657,7 +658,7 @@ describe("SeatAttentionReconciler", () => {
   it("OPR.0.5.9.14: refuses a non-running derived outcome when strict live lineage is absent", async () => {
     const rig = rigRepo.createRig("r-nonrun-attn");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r-nonrun-attn");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-nonrun-attn"));
     forceStartupStatus(sessionRegistry, session.id, "ready");
     // Session is exited, not running
     forceSessionStatus(sessionRegistry, session.id, "exited");
@@ -691,7 +692,7 @@ describe("SeatAttentionReconciler", () => {
   it("OF-136: an unreadable saved reconciliation event is answered with its own guidance, not the resume-token recovery", async () => {
     const rig = rigRepo.createRig("r-unreadable-prior");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r-unreadable-prior");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-unreadable-prior"));
     forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "exited");
     eventBus.emit({
@@ -717,7 +718,7 @@ describe("SeatAttentionReconciler", () => {
   it("OPR.0.4.0.16: non-running restoreOutcome=failed does NOT clear derived class (mirrors deriveNodeLifecycleState)", async () => {
     const rig = rigRepo.createRig("r-nonrun-failed");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "worker@r-nonrun-failed");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-nonrun-failed"));
     forceStartupStatus(sessionRegistry, session.id, "ready");
     forceSessionStatus(sessionRegistry, session.id, "exited");
     eventBus.emit({

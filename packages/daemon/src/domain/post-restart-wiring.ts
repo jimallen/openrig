@@ -14,6 +14,7 @@ import {
   type PostRestartOutcome,
 } from "./post-restart-notifier.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
+import type { SessionName } from "./session-name.js";
 
 export interface PostRestartWiringOptions {
   db: Database.Database;
@@ -60,7 +61,7 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
     sessionOf: (nodeId) => {
       const row = db
         .prepare("SELECT session_name AS name, created_at AS createdAt FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY rowid DESC LIMIT 1")
-        .get(nodeId) as { name: string; createdAt: string } | undefined;
+        .get(nodeId) as { name: SessionName; createdAt: string } | undefined;
       return row ? { name: row.name, startedAt: sqliteUtcToIso(row.createdAt) } : null;
     },
     rigNameOf: (rigId) => (db.prepare("SELECT name FROM rigs WHERE id = ?").get(rigId) as { name: string } | undefined)?.name ?? null,

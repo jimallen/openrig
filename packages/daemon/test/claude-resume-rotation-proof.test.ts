@@ -18,6 +18,7 @@ import { CLAUDE_RESUME_ROTATION_COLUMNS, SessionRegistry, claudeResumeRotation }
 import { verifyClaudePaneProcess, observeClaudeDelivery, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -41,7 +42,7 @@ function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: t
   const rigRepo = new RigRepository(db), registry = new SessionRegistry(db);
   const rig = rigRepo.createRig("rotation");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-  const session = registry.registerSession(node.id, "dev-impl@rotation");
+  const session = registry.registerSession(node.id, mintSessionName("dev-impl@rotation"));
   // OpenRig arms the launch before starting `claude --resume T1` (startup-orchestrator, legacy restore).
   if (opts.armed !== false) registry.recordResumeLaunch(session.id, T1);
   // The launch path's own record of the process it started on T1 (null: it could not observe one).

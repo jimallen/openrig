@@ -4,6 +4,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { seedClaimedSession } from "./helpers/claimed-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("Rig lifecycle routes", () => {
   let db: Database.Database;
@@ -21,7 +22,7 @@ describe("Rig lifecycle routes", () => {
   it("POST /api/rigs/:rigId/release releases claimed sessions without killing tmux and deletes the rig", async () => {
     const rig = setup.rigRepo.createRig("release-rig");
     const discoveredA = setup.discoveryRepo.upsertDiscoveredSession({
-      tmuxSession: "manual-release-a",
+      tmuxSession: mintSessionName("manual-release-a"),
       tmuxPane: "%11",
       cwd: "/tmp",
       activeCommand: "codex",
@@ -29,7 +30,7 @@ describe("Rig lifecycle routes", () => {
       confidence: "high",
     });
     const discoveredB = setup.discoveryRepo.upsertDiscoveredSession({
-      tmuxSession: "manual-release-b",
+      tmuxSession: mintSessionName("manual-release-b"),
       tmuxPane: "%12",
       cwd: "/tmp",
       activeCommand: "codex",
@@ -76,7 +77,7 @@ describe("Rig lifecycle routes", () => {
   it("POST /api/rigs/:rigId/release refuses rigs containing launched nodes", async () => {
     const rig = setup.rigRepo.createRig("release-mixed-rig");
     const launchedNode = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
-    setup.sessionRegistry.registerSession(launchedNode.id, "dev-impl@release-mixed-rig");
+    setup.sessionRegistry.registerSession(launchedNode.id, mintSessionName("dev-impl@release-mixed-rig"));
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/release`, {
       method: "POST",
@@ -411,7 +412,7 @@ describe("Rig lifecycle routes", () => {
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef preserves a previously detached claimed session while removing the node", async () => {
     const rig = setup.rigRepo.createRig("remove-detached-rig");
     const discovered = setup.discoveryRepo.upsertDiscoveredSession({
-      tmuxSession: "phase4-detached-remove",
+      tmuxSession: mintSessionName("phase4-detached-remove"),
       tmuxPane: "%44",
       cwd: "/tmp",
       activeCommand: "zsh",

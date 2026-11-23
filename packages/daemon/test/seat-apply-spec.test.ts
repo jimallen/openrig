@@ -20,6 +20,7 @@ import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const NEW_ENV = ["OPENAI_API_KEY"];
 const wins = (w: number) => ({ "openai-codex": { "gpt-6-luna": { contextWindow: w } } });
@@ -52,7 +53,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     mkdirSync(cwd, { recursive: true });
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: retained.runtime ?? "pi", cwd, agentRef: "local:agents/ops", profile: "default",
       ...(retained.env ? { envPassthrough: retained.env } : {}), ...(retained.models ? { modelOverrides: retained.models } : {}), ...(retained.link ? { piLinkOperatorModels: true } : {}) });
-    new SessionRegistry(db).registerSession(node.id, `verify-ops@${rigName}`);
+    new SessionRegistry(db).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
     return { rig, node, ref: `verify-ops@${rigName}` };
   }
   const row = (nodeId: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as Record<string, unknown>;
@@ -378,7 +379,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         // workspaces-o9o.123 round 2: a code_mode seat needs its own claude_config_dir — set one when the test turns code_mode on.
         ...(retained.home ? { claudeConfigDir: retained.home } : {}),
         ...(retained.rc ? { remoteControl: true } : {}), ...(retained.ask ? { askInModal: true } : {}), ...(retained.cm ? { codeMode: true } : {}) });
-      new SessionRegistry(db).registerSession(node.id, `verify-ops@${rigName}`);
+      new SessionRegistry(db).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
       return { rig, node, ref: `verify-ops@${rigName}` };
     }
     const claudeOf = (nodeId: string) => rigRepo.getNodeClaudeRetainedFields(mintNodeId(nodeId));
@@ -618,7 +619,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: opts.runtime ?? "claude-code", cwd, agentRef: opts.agentRef ?? OLD_REF, profile: opts.profile ?? "default",
         ...(opts.rc ? { remoteControl: true } : {}) });
       const ref = `${logicalId.replace(".", "-")}@${rigName}`;
-      new SessionRegistry(db).registerSession(node.id, ref);
+      new SessionRegistry(db).registerSession(node.id, mintSessionName(ref));
       return { rig, node, ref };
     }
     const identityOf = (nodeId: string) => db.prepare("SELECT agent_ref AS agentRef, profile FROM nodes WHERE id = ?").get(nodeId) as { agentRef: string | null; profile: string | null };

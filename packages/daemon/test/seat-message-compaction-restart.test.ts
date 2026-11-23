@@ -11,6 +11,7 @@ import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforc
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -45,13 +46,13 @@ describe("compaction stages across a restart", () => {
 
   it("a seat that compacted before the restart still gets each stage, in order, once, and the row is gone at the end", async () => {
     seed("turn_boundary");
-    expect(enforcer().hasPendingPostCompactStage(SEAT)).toBe(true);
+    expect(enforcer().hasPendingPostCompactStage(mintSessionName(SEAT))).toBe(true);
     await enforcer().drainPendingPostCompactStage(tick);              // first boot
     await enforcer().drainPendingPostCompactStage(tick);              // restart after turn_boundary
     await enforcer().drainPendingPostCompactStage(tick);              // restart after restore_prompt
     expect(ids()).toEqual(["seat-msg-compaction-cycle-1-turn_boundary", "seat-msg-compaction-cycle-1-restore_prompt", "seat-msg-compaction-cycle-1-compliance_prompt"]);
     expect(stored()).toEqual([]);
-    expect(enforcer().hasPendingPostCompactStage(SEAT)).toBe(false);
+    expect(enforcer().hasPendingPostCompactStage(mintSessionName(SEAT))).toBe(false);
   });
 
   it("a stage whose send failed stays, and its retry after a restart carries the same id", async () => {
@@ -102,7 +103,7 @@ describe("compaction stages across a restart", () => {
     seed("turn_boundary");
     db.prepare("INSERT INTO compaction_stages (session_name, state, updated_at) VALUES ('bad@demo', '{', 'x')").run();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    expect(enforcer().hasPendingPostCompactStage(SEAT)).toBe(true);
+    expect(enforcer().hasPendingPostCompactStage(mintSessionName(SEAT))).toBe(true);
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
   });

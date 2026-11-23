@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("SessionRegistry.latestSessionWasIntentionallyStopped", () => {
   let db: Database.Database;
@@ -19,8 +20,8 @@ describe("SessionRegistry.latestSessionWasIntentionallyStopped", () => {
   afterEach(() => { if (db.open) db.close(); });
 
   function twoRows(): { first: string; second: string } {
-    const first = registry.registerSession(mintNodeId("node-1"), "first@r").id;
-    const second = registry.registerSession(mintNodeId("node-1"), "second@r").id;
+    const first = registry.registerSession(mintNodeId("node-1"), mintSessionName("first@r")).id;
+    const second = registry.registerSession(mintNodeId("node-1"), mintSessionName("second@r")).id;
     expect(second > first, "ids are monotonic, so the second row is the newer one").toBe(true);
     return { first, second };
   }

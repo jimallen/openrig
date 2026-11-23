@@ -8,6 +8,7 @@ import {
 } from "../src/domain/native-resume-probe.js";
 
 import { CLAUDE_BYPASS_CONSENT } from "./fixtures/claude-bypass-consent.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const currentUpdatePrompt = fs.readFileSync(new URL("./fixtures/codex-update-0.160.0.txt", import.meta.url), "utf8");
 
@@ -204,7 +205,7 @@ describe("native resume probe", () => {
   });
   it("builds a Claude resume command with the canonical session name when provided", () => {
     expect(
-      buildNativeResumeCommand("claude-code", "abc-123", "dev-impl@demo-rig")
+      buildNativeResumeCommand("claude-code", "abc-123", mintSessionName("dev-impl@demo-rig"))
     ).toBe("claude --resume 'abc-123' --name='dev-impl@demo-rig'");
   });
 

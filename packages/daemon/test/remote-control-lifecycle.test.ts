@@ -25,6 +25,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -56,7 +57,7 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
     const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code", podId: "restore-pod", ...(remoteControl ? { remoteControl: true } : {}) });
     new NativePermissionStore(db).write(node.id, { runtime: "claude-code", mode: "auto" }, "fixture", "retained posture");
     const name = "exec-cos@restore-test";
-    const old = sessionRegistry.registerSession(node.id, name);
+    const old = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, old.id, "running");
     sessionRegistry.updateResumeToken(old.id, "claude_id", token, "scrape");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%old" });
@@ -113,7 +114,7 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { runtime: "claude-code", cwd: WORKSPACE, ...(remoteControl ? { remoteControl: true } : {}) });
-    const session = sessionRegistry.registerSession(node.id, "cos@legacy-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("cos@legacy-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", new Date().toISOString());
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-1' WHERE id = ?").run(session.id);

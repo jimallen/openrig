@@ -11,6 +11,7 @@ import type { RigEvent } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** The skills a seat's recorded selection and its spec's current selection disagree on. Both lists are sorted. */
 export interface SeatSkillDrift {
@@ -119,7 +120,7 @@ export function readSeatSkillDrift(events: SkillsDriftEventReader, nodeId: NodeI
  * nothing was compared.
  */
 export function skillsDriftEventAfterLaunch(
-  seat: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: string },
+  seat: { rigId: RigId; nodeId: NodeId; logicalId: LogicalId; sessionName: SessionName },
   after: SkillsAfterLaunch,
   shownDrift: boolean,
 ): SkillsDriftEvent | null {

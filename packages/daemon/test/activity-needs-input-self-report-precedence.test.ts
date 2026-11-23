@@ -15,6 +15,7 @@ import type { HcView, HcViewTerminal } from "../src/adapters/hc-core-watch.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { evidenceFromHookActivity } from "../src/routes/activity.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "node-codex-hc-bode";
 const NAME = "build-impl@openrig";
@@ -71,7 +72,7 @@ function harness() {
   const hook = (hookState: AgentActivityState, reason = "") => {
     const at = new Date(clock.now).toISOString();
     const evd = evidenceFromHookActivity({
-      seatNodeId: mintNodeId(SEAT), sessionName: NAME, runtime: "codex", seq: ++hookSeq,
+      seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(NAME), runtime: "codex", seq: ++hookSeq,
       activity: { state: hookState, reason, evidenceSource: "runtime_hook", sampledAt: at, eventAt: at, evidence: null },
     });
     svc.reportEvidence(evd!);
@@ -179,7 +180,7 @@ describe("workspaces-bode: the rule across rungs (declared inventories, evidence
       defaultWindowSeconds: 3,
       now: () => new Date(clock.now),
     });
-    svc.declareRungInventory({ seatNodeId: mintNodeId(CLAUDE_SEAT), sessionName: CLAUDE_NAME }, inventory);
+    svc.declareRungInventory({ seatNodeId: mintNodeId(CLAUDE_SEAT), sessionName: mintSessionName(CLAUDE_NAME) }, inventory);
     let seq = 0;
     const ev = (over: Partial<ActivityEvidence> & Pick<ActivityEvidence, "rung" | "sourceId">): ActivityEvidence => ({
       seatNodeId: mintNodeId(CLAUDE_SEAT), sessionName: CLAUDE_NAME, seq: ++seq, observedAt: new Date(clock.now).toISOString(), ...over,

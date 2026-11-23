@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 import type { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // The daemon runs every `run(argv, legacy)` call as argv on POSIX. A legacy string that a shell would split
 // differently from its argv means the shell path and the argv path hand tmux different arguments. A real
@@ -136,8 +137,8 @@ async function driveEveryMethod(): Promise<RunCall[]> {
   await a.getSessionEnv(SESSION, "OPENRIG_NODE_ID");
   await a.getSessionEnv(SESSION, "DOLLAR_KEY"); // a $ in the value is measured: scratch variable set, read back, unset
   await a.hasSessionEnv(SESSION, "OPENRIG_NODE_ID");
-  await a.startPipePane(SESSION, "/tmp/out dir/it's.log");
-  await a.stopPipePane(SESSION);
+  await a.startPipePane(mintSessionName(SESSION), "/tmp/out dir/it's.log");
+  await a.stopPipePane(mintSessionName(SESSION));
   await a.capturePanesContent([SESSION, "alpha", "missing"], 50);
   // workspaces-o9o.28: transcript rotation's joined capture (`-J`), batched and per target.
   await a.capturePanesContent([SESSION, "alpha"], 50, undefined, { joinWrappedLines: true });
@@ -149,8 +150,8 @@ async function driveEveryMethod(): Promise<RunCall[]> {
   await a.setSessionOption(SESSION, "@openrig-x", "a b'c");
   await a.setServerOption("copy-command", "pbcopy -x 'y'");
   await a.showServerOption("copy-command");
-  await a.getSessionOption(SESSION, "@openrig-x");
-  await a.readSessionOption(SESSION, "@openrig-x");
+  await a.getSessionOption(mintSessionName(SESSION), "@openrig-x");
+  await a.readSessionOption(mintSessionName(SESSION), "@openrig-x");
   await a.readAllSessionWindowActivity();
   await a.readAllPaneProcesses();
   await a.readPaneLastActivity(SESSION);

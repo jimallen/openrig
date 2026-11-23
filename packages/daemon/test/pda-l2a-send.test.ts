@@ -20,6 +20,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-research@my-rig";
 // The review's frame F1: a reply ending in a question, which the pane classifier reads as a permission prompt.
@@ -37,7 +38,7 @@ beforeEach(() => {
   const rig = rigRepo.createRig("my-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.research"), { role: "worker", runtime: "pda" });
   const sessions = new SessionRegistry(db);
-  const session = sessions.registerSession(node.id, SEAT);
+  const session = sessions.registerSession(node.id, mintSessionName(SEAT));
   forceSessionStatus(sessions, session.id, "running");
   sessions.updateBinding(node.id, { tmuxSession: SEAT });
 });

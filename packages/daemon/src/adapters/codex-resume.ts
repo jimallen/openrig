@@ -17,6 +17,7 @@ import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "..
 import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
 import { codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/codex-network-default.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
+import type { SessionName } from "../domain/session-name.js";
 
 const CODEX_TYPES = new Set(["codex_id", "codex_last"]);
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh"]);
@@ -45,9 +46,9 @@ interface CodexResumeOptions {
   /** Server names other Codex config layers define for this launch; asked only for a seat with a switched-on server. */
   /** The MCP trust rule's file-system reads; production never sets it. */
   mcpTrustIo?: PathJudgeIo;
-  existingMcpServerNames?: (launch: { cwd: string; sessionName: string; profile: string | null }) => ReturnType<typeof codexConfigServerNames>;
+  existingMcpServerNames?: (launch: { cwd: string; sessionName: SessionName; profile: string | null }) => ReturnType<typeof codexConfigServerNames>;
   /** S2: settle the seat's seen store against its rollout, with the old process gone and before the resume is typed. */
-  reconcileSeatGate?: (sessionName: string, threadId: string | null) => void;
+  reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
 }
 
 export class CodexResumeAdapter implements CodexSeatResume {
@@ -66,7 +67,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
   }
 
   async resume(
-    tmuxSessionName: string,
+    tmuxSessionName: SessionName,
     resumeType: string | null,
     resumeToken: string | null,
     cwd: string,
@@ -175,7 +176,7 @@ export class CodexResumeAdapter implements CodexSeatResume {
   // based on observable runtime state. The `attention_required` outcome
   // (Codex auth refusal — stored OAuth token can no longer be refreshed)
   // closes the deferral recorded by the lifecycle scenario matrix slice.
-  private async verifyResume(tmuxSessionName: string): Promise<ResumeResult> {
+  private async verifyResume(tmuxSessionName: SessionName): Promise<ResumeResult> {
     const pollMs = this.options.pollMs ?? 200;
     const maxWaitMs = this.options.maxWaitMs ?? 5_000;
     const sleepFn = this.options.sleep ?? sleep;

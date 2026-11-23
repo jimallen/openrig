@@ -1,3 +1,4 @@
+import type { SessionName } from "./session-name.js";
 // GHOST-STAGE (e) — the CANONICAL OccupantInvalidator seam. The INTERFACE is the contract the cutover
 // slice (SeatHandoverService.commit()) calls to invalidate a RETIRING occupant's seat-name-keyed
 // state, so a successor — which under a cutover RESUMES INTO THE SAME PANE and REUSES the canonical
@@ -16,8 +17,8 @@
 
 export interface OccupantInvalidator {
   invalidateRetiringOccupant(args: {
-    retiringSessionName: string;
-    successorSessionName: string;
+    retiringSessionName: SessionName;
+    successorSessionName: SessionName;
     retiringGeneration?: string;
   }): void;
 }
@@ -25,8 +26,8 @@ export interface OccupantInvalidator {
 /** Deps the default invalidator composes — structural so tests inject fakes and there is no hard
  *  import cycle with the enforcer / context-usage store. */
 export interface OccupantInvalidatorDeps {
-  enforcer: { invalidateOccupant(sessionName: string): void };
-  contextUsage: { invalidateOccupantSidecar(sessionName: string): void };
+  enforcer: { invalidateOccupant(sessionName: SessionName): void };
+  contextUsage: { invalidateOccupantSidecar(sessionName: SessionName): void };
   /** (e/Class-B) durable watchdog_jobs store — armed jobs registered by the retiring generation are
    *  stopped at swap (a stale wake into the successor's context is the ghost). Optional: absent ⇒ the
    *  watchdog branch is skipped (never a name-scoped fallback). */
@@ -42,8 +43,8 @@ export class DefaultOccupantInvalidator implements OccupantInvalidator {
   constructor(private readonly deps: OccupantInvalidatorDeps) {}
 
   invalidateRetiringOccupant(args: {
-    retiringSessionName: string;
-    successorSessionName: string;
+    retiringSessionName: SessionName;
+    successorSessionName: SessionName;
     retiringGeneration?: string;
   }): void {
     const { retiringSessionName, retiringGeneration } = args;

@@ -18,6 +18,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 /** The provisioner ContextMonitor takes as its third parameter: the slots the spies below fill. */
 type ContextProvisioner = NonNullable<ConstructorParameters<typeof ContextMonitor>[2]>;
 
@@ -61,7 +62,7 @@ describe("ContextMonitor", () => {
   function seedClaudeNode(logicalId = "dev.impl", sessionName = "dev-impl@test") {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     // Mark as running so the monitor considers it eligible
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
     return { rig, node, sessionName };
@@ -70,7 +71,7 @@ describe("ContextMonitor", () => {
   function seedCodexNode(status: "running" | "detached" = "running") {
     const rig = rigRepo.createRig("test-rig-2");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
-    const session = sessionRegistry.registerSession(node.id, "dev-qa@test");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@test"));
     db.prepare("UPDATE sessions SET status = ?, resume_type = 'codex_id', resume_token = ? WHERE id = ?")
       .run(status, "thread-1", session.id);
     return { rig, node, sessionName: "dev-qa@test", threadId: "thread-1" };
@@ -90,14 +91,14 @@ describe("ContextMonitor", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
     const session = sessionRegistry.registerClaimedSession(node.id, "orch-lead@test");
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
-    sessionRegistry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: "orch-lead@test" });
+    sessionRegistry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("orch-lead@test") });
     return { rig, node };
   }
 
   function seedStubNode(logicalId = "dev.stub", sessionName = "dev-stub@test") {
     const rig = rigRepo.createRig("test-rig-stub");
     const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "stub" });
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     // Mark as running so the monitor considers it eligible
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
     return { rig, node, sessionName };
@@ -413,7 +414,7 @@ describe("ContextMonitor", () => {
     const { node: node1, sessionName: s1 } = seedClaudeNode("dev.impl1", "impl1@test");
     const rig2 = rigRepo.createRig("rig2");
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl2"), { runtime: "claude-code" });
-    const s2 = sessionRegistry.registerSession(node2.id, "impl2@test");
+    const s2 = sessionRegistry.registerSession(node2.id, mintSessionName("impl2@test"));
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(s2.id);
 
     // Write valid sidecar for node2 only; node1 has no sidecar
@@ -502,7 +503,7 @@ describe("ContextMonitor", () => {
     const { sessionName, session } = (() => {
       const rig = rigRepo.createRig("test-rig-5");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
-      const session = sessionRegistry.registerSession(node.id, "dev-impl@test");
+      const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test"));
       db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed' WHERE id = ?").run(session.id);
       return { sessionName: "dev-impl@test", session };
     })();
@@ -524,7 +525,7 @@ describe("ContextMonitor", () => {
     const { sessionName, session } = (() => {
       const rig = rigRepo.createRig("test-rig-5b");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
-      const session = sessionRegistry.registerSession(node.id, "dev-impl-trust@test");
+      const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl-trust@test"));
       db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed' WHERE id = ?").run(session.id);
       return { sessionName: "dev-impl-trust@test", session };
     })();
@@ -545,7 +546,7 @@ describe("ContextMonitor", () => {
     const { sessionName, session } = (() => {
       const rig = rigRepo.createRig("test-rig-5c");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
-      const session = sessionRegistry.registerSession(node.id, "dev-impl-shell@test");
+      const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl-shell@test"));
       db.prepare("UPDATE sessions SET status = 'running', startup_status = 'failed' WHERE id = ?").run(session.id);
       return { sessionName: "dev-impl-shell@test", session };
     })();
@@ -565,7 +566,7 @@ describe("ContextMonitor", () => {
   it("pollOnce normalizes stale Codex attention_required state after the trust prompt is cleared", async () => {
     const rig = rigRepo.createRig("test-rig-codex-trust");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/project" });
-    const session = sessionRegistry.registerSession(node.id, "dev-qa-trust@test");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-qa-trust@test"));
     db.prepare("UPDATE sessions SET status = 'running', startup_status = 'attention_required', resume_token = NULL WHERE id = ?")
       .run(session.id);
 
@@ -597,7 +598,7 @@ describe("ContextMonitor", () => {
     const { sessionName, session } = (() => {
       const rig = rigRepo.createRig("test-rig-6");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
-      const session = sessionRegistry.registerSession(node.id, "dev-impl-pending@test");
+      const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl-pending@test"));
       db.prepare("UPDATE sessions SET status = 'running', startup_status = 'pending' WHERE id = ?").run(session.id);
       return { sessionName: "dev-impl-pending@test", session };
     })();

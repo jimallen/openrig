@@ -10,6 +10,7 @@ import {
 } from "../src/domain/transcript-rotation.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("TranscriptStore", () => {
   let tmpDir: string;
@@ -58,7 +59,7 @@ describe("TranscriptStore", () => {
       const filePath = store.getTranscriptPath("my-rig", "dev-impl@my-rig");
       writeFileSync(filePath, "prior content\n");
 
-      const result = store.writeBoundaryMarker("my-rig", "dev-impl@my-rig", "restored from snapshot abc123");
+      const result = store.writeBoundaryMarker("my-rig", mintSessionName("dev-impl@my-rig"), "restored from snapshot abc123");
       expect(result).toBe(true);
 
       const content = readFileSync(filePath, "utf-8");
@@ -76,7 +77,7 @@ describe("TranscriptStore", () => {
       const collisionPath = join(tmpDir, "rig-name-collision");
       writeFileSync(collisionPath, "regular file in the way");
       const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir });
-      const result = store.writeBoundaryMarker("rig-name-collision", "dev-impl@my-rig", "test");
+      const result = store.writeBoundaryMarker("rig-name-collision", mintSessionName("dev-impl@my-rig"), "test");
       expect(result).toBe(false);
     });
   });
@@ -121,7 +122,7 @@ describe("TranscriptStore", () => {
       expect(store.getTranscriptPath("my-rig", "dev@my-rig")).toBe(join(tmpDir, "my-rig", "dev@my-rig.log"));
       // Write operations return false/skip
       expect(store.ensureTranscriptDir("my-rig")).toBe(false);
-      expect(store.writeBoundaryMarker("my-rig", "dev@my-rig", "test")).toBe(false);
+      expect(store.writeBoundaryMarker("my-rig", mintSessionName("dev@my-rig"), "test")).toBe(false);
       // Directory was NOT created
       expect(existsSync(join(tmpDir, "my-rig"))).toBe(false);
     });

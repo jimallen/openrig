@@ -23,6 +23,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
@@ -84,7 +85,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     const rig = setup.rigRepo.createRig(name);
     const nodes = ["dev.impl", "dev.qa"].map((logicalId) => {
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code" });
-      const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}@${name}`);
+      const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@${name}`));
       forceSessionStatus(setup.sessionRegistry, session.id, "stopped");
       forceStartupStatus(setup.sessionRegistry, session.id, "failed");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
@@ -118,7 +119,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "ok", claudeCode: "ok" });
     const rig = setup.rigRepo.createRig("selected");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "m" });
-    const session = setup.sessionRegistry.registerSession(node.id, "operator-agent@selected");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("operator-agent@selected"));
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'codex')").run(node.id, NOT_JSON);
@@ -175,7 +176,7 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
     const rig = setup.rigRepo.createRig("resume-rig");
     const [seat, other] = ["dev.impl", "dev.qa"].map((logicalId) => {
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "codex" });
-      const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}@resume-rig`);
+      const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@resume-rig`));
       forceSessionStatus(setup.sessionRegistry, session.id, "stopped");
       forceStartupStatus(setup.sessionRegistry, session.id, "failed");
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'codex')").run(node.id);

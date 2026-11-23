@@ -9,6 +9,7 @@ import { HcViewer, cursorOfPaint, type ViewEnd, type ViewHandlers, type ViewSize
 import { TerminalBrokerRegistry, TerminalSessionBroker, type TerminalSubscriber } from "../src/terminal/TerminalSessionBroker.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** The live view against a private hc core (own HOME, XDG paths and HC_SESSION; the host's core and the app are never contacted).
  *  Programs are node scripts, so the suite needs nothing but node and hc. */
@@ -179,7 +180,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       await readyLogger("wheel@rig");
       const registry = new TerminalBrokerRegistry(viewer);
       const sub = subscriber();
-      const broker = await registry.attach("wheel@rig", sub);
+      const broker = await registry.attach(mintSessionName("wheel@rig"), sub);
       try {
         await waitUntil(async () => sub.text(), (t) => t.includes("READY"), "the paint");
         for (const offset of [5, 50, 5, 0, 7]) await broker.scroll(sub, offset);
@@ -205,7 +206,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       });
       await waitUntil(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName("lines@rig"), lines: 0 })).text, (t) => t.includes("L0300"), "lines@rig");
       const sub = subscriber();
-      const broker = new TerminalSessionBroker("lines@rig", viewer);
+      const broker = new TerminalSessionBroker(mintSessionName("lines@rig"), viewer);
       await broker.attach(sub);
       try {
         await waitUntil(async () => sub.text(), (t) => t.includes("L0300"), "the live screen");
@@ -227,7 +228,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       await runLogger("typed@rig", "plain");
       await readyLogger("typed@rig");
       const sub = subscriber();
-      const broker = new TerminalSessionBroker("typed@rig", viewer);
+      const broker = new TerminalSessionBroker(mintSessionName("typed@rig"), viewer);
       await broker.attach(sub);
       try {
         await waitUntil(async () => sub.text(), (t) => t.includes("READY"), "the paint");
@@ -248,8 +249,8 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       const registry = new TerminalBrokerRegistry(viewer);
       const a = subscriber();
       const b = subscriber();
-      const broker = await registry.attach("pair@rig", a);
-      await registry.attach("pair@rig", b);
+      const broker = await registry.attach(mintSessionName("pair@rig"), a);
+      await registry.attach(mintSessionName("pair@rig"), b);
       expect(registry.size).toBe(1);
       await waitUntil(async () => [a.text(), b.text()], ([x, y]) => x!.includes("PAIR-SCREEN") && y!.includes("PAIR-SCREEN"), "both paints");
       await waitUntil(async () => [a.closed.length, b.closed.length], ([x, y]) => x === 1 && y === 1, "both closes");
@@ -262,7 +263,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     it("closes 1008 for a session that is not there", async () => {
       const registry = new TerminalBrokerRegistry(viewer);
       const sub = subscriber();
-      await registry.attach("nobody@rig", sub);
+      await registry.attach(mintSessionName("nobody@rig"), sub);
       expect(sub.closed).toEqual([{ code: 1008, reason: "session not found: nobody@rig" }]);
       expect(registry.size).toBe(0);
     });

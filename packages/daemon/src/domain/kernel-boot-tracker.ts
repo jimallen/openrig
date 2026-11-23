@@ -25,6 +25,7 @@ import type { RigRepository } from "./rig-repository.js";
 import type { BootstrapResult } from "./bootstrap-orchestrator.js";
 import type { Session } from "./types.js";
 import type { RigId } from "./rig-id.js";
+import type { SessionName } from "./session-name.js";
 
 export type KernelState =
   | "skipped"           // OPENRIG_NO_KERNEL=1 / VITEST auto-skip / kernel already managed
@@ -38,7 +39,7 @@ export type KernelState =
 
 export interface KernelAgentStatus {
   /** Session name (e.g. `advisor-lead@kernel`). */
-  sessionName: string;
+  sessionName: SessionName;
   /** Runtime declared in the agent profile (claude-code / codex / terminal). */
   runtime: string;
   /** Startup status from the sessions table. Same enum as session-registry. */

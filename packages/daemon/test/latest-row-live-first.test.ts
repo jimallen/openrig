@@ -33,6 +33,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -50,7 +51,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
     const liveRig = rigRepo.createRig("alpha");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/live/cwd" });
-    const liveSession = registry.registerSession(liveNode.id, NAME);
+    const liveSession = registry.registerSession(liveNode.id, mintSessionName(NAME));
     // created_at is set explicitly (archived strictly newer): sessions created within one second share a
     // created_at, which would let a created_at-ordered revert pass by insertion-order accident.
     db.prepare("UPDATE sessions SET resume_token = 'LIVE-TOKEN', status = 'running', created_at = '2026-01-01 00:00:00' WHERE id = ?").run(liveSession.id);
@@ -58,7 +59,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
     const oldRig = rigRepo.createRig("alpha-old");
     const oldNode = rigRepo.addNode(oldRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd: "/archived/cwd" });
-    const oldSession = registry.registerSession(oldNode.id, NAME);
+    const oldSession = registry.registerSession(oldNode.id, mintSessionName(NAME));
     db.prepare("UPDATE sessions SET resume_token = 'ARCHIVED-TOKEN', status = 'running', created_at = '2026-06-01 00:00:00' WHERE id = ?").run(oldSession.id);
     expect(rigRepo.archiveRig(oldRig.id)).toBe(true);
     archived = { nodeId: oldNode.id, sessionId: oldSession.id, rigId: oldRig.id };
@@ -189,7 +190,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   it("queue terminal-transport check follows the live seat's binding, not an archived tmux binding", () => {
     // Live seat attaches externally (no tmux); the archived predecessor had a tmux binding.
     registry.updateBinding(mintNodeId(archived.nodeId), { tmuxSession: NAME });
-    registry.updateBinding(mintNodeId(live.nodeId), { attachmentType: "external_cli", externalSessionName: "ext" });
+    registry.updateBinding(mintNodeId(live.nodeId), { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
     const repo = Object.create(QueueRepositoryClass.prototype) as unknown as { db: Database.Database; hasTerminalTransport(d: string): boolean };
     repo.db = db;
     expect(repo.hasTerminalTransport(NAME)).toBe(false);
@@ -198,7 +199,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   it("with two live rigs holding the name, the NEWEST live row answers (not the oldest, not an archived one)", () => {
     const newerRig = rigRepo.createRig("alpha-2");
     const newerNode = rigRepo.addNode(newerRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/newer/cwd" });
-    registry.registerSession(newerNode.id, NAME);
+    registry.registerSession(newerNode.id, mintSessionName(NAME));
     expect(resolveSessionNodeId(db, NAME)).toBe(newerNode.id);
     expect(nodeRuntimeOf(db, NAME)).toBe("codex");
   });
@@ -218,7 +219,7 @@ describe("claim-service binding lookup is live-first (OF-2)", () => {
     const make = (rigName: string, archive: boolean) => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-      registry.registerSession(node.id, BOUND);
+      registry.registerSession(node.id, mintSessionName(BOUND));
       registry.updateBinding(node.id, { tmuxSession: BOUND });
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
       return node.id;
@@ -251,7 +252,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
     const make = (rigName: string, archive: boolean, pane: string) => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-      const session = registry.registerSession(node.id, BOUND);
+      const session = registry.registerSession(node.id, mintSessionName(BOUND));
       db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
       registry.updateBinding(node.id, { tmuxSession: BOUND, tmuxPane: pane });
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
@@ -279,7 +280,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
     const registry = new SessionRegistry(db);
     const bind = (rigName: string) => {
       const node = rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-      registry.registerSession(node.id, BOUND);
+      registry.registerSession(node.id, mintSessionName(BOUND));
       registry.updateBinding(node.id, { tmuxSession: BOUND });
       return node.id;
     };

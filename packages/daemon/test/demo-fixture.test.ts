@@ -10,6 +10,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const DEMO_ROOT = path.resolve(__dirname, "../../../demo");
 
@@ -136,7 +137,7 @@ describe("Demo fixture validation", () => {
     // Create a rig with a session (simulating demo state)
     const rig = rigRepo.createRig("demo-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "orch-lead@demo-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("orch-lead@demo-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     const tmux = {

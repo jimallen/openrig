@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function seedRigNodes(db: Database.Database) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "test-rig");
@@ -43,7 +44,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
 
   it("sets a claude token (operator provenance), redacts the token, emits an audit event", async () => {
     const { app, sessionRegistry } = createTestApp(db);
-    sessionRegistry.registerSession(mintNodeId("node-1"), "dev1-impl@test-rig");
+    sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
 
     const res = await post(app, "dev1-impl@test-rig", { token: "claude-sess-" + "abc123", reason: "founder re-authed, confirmed live" });
     expect(res.status).toBe(200);
@@ -75,7 +76,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
 
   it("operator set OUTRANKS an existing hook token", async () => {
     const { app, sessionRegistry } = createTestApp(db);
-    const s = sessionRegistry.registerSession(mintNodeId("node-1"), "dev1-impl@test-rig");
+    const s = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
     sessionRegistry.updateResumeToken(s.id, "claude_id", "hook-token", "hook");
 
     const res = await post(app, "dev1-impl@test-rig", { token: "operator-token", reason: "manual set" });
@@ -106,12 +107,12 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
       it.each(["running", "exited"])("writes only the latest %s registration", async (status) => {
         const { app, sessionRegistry } = createTestApp(db);
         const name = "dev1-impl@test-rig";
-        const old = sessionRegistry.registerSession(mintNodeId("node-1"), name);
+        const old = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName(name));
         sessionRegistry.updateResumeToken(old.id, "claude_id", "historical-token", "adoption");
         sessionRegistry.markSuperseded(old.id);
         const historical = db.prepare("SELECT * FROM sessions WHERE id = ?").get(old.id);
         vi.setSystemTime(clock + delta);
-        const current = sessionRegistry.registerSession(mintNodeId("node-1"), name);
+        const current = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName(name));
         forceSessionStatus(sessionRegistry, current.id, status);
         sessionRegistry.updateResumeToken(current.id, "claude_id", "current-hook-token", "hook");
         expect(current.id > old.id).toBe(true);
@@ -135,7 +136,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
 
   it("rejects a malformed token (422) WITHOUT echoing it, and does not persist", async () => {
     const { app, sessionRegistry } = createTestApp(db);
-    const s = sessionRegistry.registerSession(mintNodeId("node-1"), "dev1-impl@test-rig");
+    const s = sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
 
     const evil = "tok; rm -rf / #";
     const res = await post(app, "dev1-impl@test-rig", { token: evil, reason: "x" });
@@ -151,7 +152,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
 
   it("requires --reason (400 when missing)", async () => {
     const { app, sessionRegistry } = createTestApp(db);
-    sessionRegistry.registerSession(mintNodeId("node-1"), "dev1-impl@test-rig");
+    sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
     const res = await post(app, "dev1-impl@test-rig", { token: "claude-tok" });
     expect(res.status).toBe(400);
   });
@@ -164,7 +165,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
 
   it("422 for a runtime with no resume token (terminal)", async () => {
     const { app, sessionRegistry } = createTestApp(db);
-    sessionRegistry.registerSession(mintNodeId("node-3"), "infra-term@test-rig");
+    sessionRegistry.registerSession(mintNodeId("node-3"), mintSessionName("infra-term@test-rig"));
     const res = await post(app, "infra-term@test-rig", { token: "anything", reason: "x" });
     expect(res.status).toBe(422);
   });
@@ -172,7 +173,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
   it("AC-6: the route REQUIRES terminalAuthGuard (401 without the bearer, OK with it)", async () => {
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    sessionRegistry.registerSession(mintNodeId("node-1"), "dev1-impl@test-rig");
+    sessionRegistry.registerSession(mintNodeId("node-1"), mintSessionName("dev1-impl@test-rig"));
 
     const authApp = new Hono();
     authApp.use("*", async (c, next) => {

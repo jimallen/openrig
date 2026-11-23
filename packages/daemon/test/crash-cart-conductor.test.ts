@@ -17,6 +17,7 @@ import {
 } from "../src/domain/crash-cart-conductor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // kernel FIRST, then the rest — the founder's order the conductor must honor.
 // workspaces-vvpq: each rig's name differs from its id, as a real rig's does (its id is a ULID), so a row that carries the id where
@@ -270,8 +271,8 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
       },
       {
         probeLiveSessions: async () => [
-          { sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") },
-          { sessionName: "dev-driver@r", logicalId: mintLogicalId("dev.driver") },
+          { sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") },
+          { sessionName: mintSessionName("dev-driver@r"), logicalId: mintLogicalId("dev.driver") },
         ],
         reconcileSession: async () => ({ ok: true }),
         listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.driver")],
@@ -287,7 +288,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("some seats adopted + the engineered non-resumable seat lands on triage with its EXACT --fresh line → partially_restored", async () => {
     const subsetCalls: string[][] = [];
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
+      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: true }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
       launchNodeSubset: async (_rigId, ids) => {
@@ -313,7 +314,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("mis-probe (probe LIVE, panes died before adopt): every adoption fails → not_attempted with reason+remediation; the subset launcher is NEVER reached", async () => {
     let subsetCalled = false;
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
+      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: false, code: "session_not_found", message: "No live tmux session" }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
       launchNodeSubset: async () => { subsetCalled = true; return { ok: true, launched: [] }; },
@@ -352,7 +353,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
 
   it("subset launcher refusal (e.g. no usable snapshot) + failed targets fold LOUD: rows for every unverified seat, outcome partially_restored", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
+      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: true }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa"), mintLogicalId("dev.guard")],
       launchNodeSubset: async () => ({ ok: false, code: "no_usable_snapshot", message: "No usable snapshot for rig rig-1" }),
@@ -367,8 +368,8 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("r1 LOW: an adopt-FAILED seat the launcher proves alreadyRunning is RUNNING — the stale failed node is dropped, triage never names a running seat", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
       probeLiveSessions: async () => [
-        { sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") },
-        { sessionName: "dev-qa@r", logicalId: mintLogicalId("dev.qa") },
+        { sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") },
+        { sessionName: mintSessionName("dev-qa@r"), logicalId: mintLogicalId("dev.qa") },
       ],
       // dev.qa's adopt errors transiently — but its pane IS live, which the shipped
       // launcher then proves (alreadyRunning). The seat is running; triage must not
@@ -388,7 +389,7 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
 
   it("held + failed subset targets become triage rows (never silent); outcome stays in the CLOSED union", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
+      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: true }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa"), mintLogicalId("dev.guard")],
       launchNodeSubset: async () => ({

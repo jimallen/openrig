@@ -38,6 +38,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -61,7 +62,7 @@ function seedDbWithStaleSessions(
   for (const r of rigs) {
     const rig = rigRepo.createRig(r.rigName);
     const node = rigRepo.addNode(rig.id, mintLogicalId(r.logicalId));
-    const session = sessionRegistry.registerSession(node.id, r.sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(r.sessionName));
     // Seed the old schema directly; createDaemon must apply newer migrations.
     db.prepare("UPDATE sessions SET status = 'running', last_seen_at = datetime('now') WHERE id = ?").run(session.id);
   }
@@ -460,7 +461,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const tmux = mockTmuxForRestore({ paneCommand: "codex", paneContent: "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything" });
         const adapter = new CodexResumeAdapter(tmux, fastOptions);
 
-        const r = await adapter.resume("r99-worker", "codex_id", "tok-abc", "/tmp");
+        const r = await adapter.resume(mintSessionName("r99-worker"), "codex_id", "tok-abc", "/tmp");
 
         expect(tmux.sendShellCommand).toHaveBeenCalledWith("r99-worker", "codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' resume 'tok-abc'", undefined, { asTerminalProgram: true });
         expect(tmux.sendText).not.toHaveBeenCalled();
@@ -479,7 +480,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       it("a Codex process with no interactive prompt is not a successful resume", async () => {
         const tmux = mockTmuxForRestore({ paneCommand: "codex", paneContent: "" });
         const adapter = new CodexResumeAdapter(tmux, fastOptions);
-        const result = await adapter.resume("r99-worker", "codex_id", "tok-abc", "/tmp");
+        const result = await adapter.resume(mintSessionName("r99-worker"), "codex_id", "tok-abc", "/tmp");
         expect(result).toMatchObject({ ok: false, code: "resume_failed" });
       });
 
@@ -490,7 +491,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         });
         const adapter = new CodexResumeAdapter(tmux, fastOptions);
 
-        const r = await adapter.resume("r99-worker", "codex_id", "tok-abc", "/tmp");
+        const r = await adapter.resume(mintSessionName("r99-worker"), "codex_id", "tok-abc", "/tmp");
 
         expect(r.ok).toBe(false);
         if (!r.ok) expect(r.code).toBe("retry_fresh");
@@ -500,7 +501,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const tmux = mockTmuxForRestore({ paneCommand: "zsh", paneContent: "" });
         const adapter = new CodexResumeAdapter(tmux, fastOptions);
 
-        const r = await adapter.resume("r99-worker", "codex_id", "tok-abc", "/tmp");
+        const r = await adapter.resume(mintSessionName("r99-worker"), "codex_id", "tok-abc", "/tmp");
 
         expect(r.ok).toBe(false);
         if (!r.ok) expect(r.code).toBe("retry_fresh");
@@ -621,7 +622,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), {
           role: "worker", runtime: "codex", podId: "pod-codex-attention",
         });
-        const session = sessionRegistry.registerSession(node.id, "dev-qa@r96");
+        const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@r96"));
         forceSessionStatus(sessionRegistry, session.id, "running");
         sessionRegistry.updateResumeToken(session.id, "codex_id", "stale-codex-token");
         db.prepare(
@@ -909,7 +910,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const rig = rigRepo.createRig(`r${Math.floor(Math.random() * 90) + 10}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: opts.runtime });
       sessionRegistry.updateBinding(node.id, { tmuxSession: `${rig.name}-worker` });
-      const sess = sessionRegistry.registerSession(node.id, `${rig.name}-worker`);
+      const sess = sessionRegistry.registerSession(node.id, mintSessionName(`${rig.name}-worker`));
       if (opts.withResumeToken ?? true) {
         db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ? WHERE id = ?").run(
           opts.runtime === "codex" ? "codex_id" : "claude_id",

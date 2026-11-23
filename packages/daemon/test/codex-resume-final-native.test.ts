@@ -6,6 +6,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Each row drives a real hc terminal and polls it for output that arrives on its own; the polls resolve the
 // moment the text is there. The ceilings only bound a genuine hang (10 s / 30 s were overrun on a heavily
@@ -59,7 +60,7 @@ async function finalObservation(output: string) {
       // the final read, not the wall-clock duration of the production timeout.
       sleep: async () => {},
     });
-    const result = await resume.resume("fixture", "codex_id", "fixture-id", home);
+    const result = await resume.resume(mintSessionName("fixture"), "codex_id", "fixture-id", home);
     // A resume the poll accepts takes one more read after the settle window (OF-167). An attention outcome takes one more
     // too: its evidence is read again with soft wraps joined (workspaces-o9o.3). A fresh-retry outcome takes neither.
     expect(capture).toHaveBeenCalledTimes(result.ok || (!result.ok && result.code === "attention_required") ? 28 : 27);

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { clearAllTranscriptRotationsForTest, getActiveRotationCount, startTranscriptRotation, stopTranscriptRotation } from "../src/domain/transcript-rotation.js";
 import type { TranscriptFiles, TranscriptReader } from "../src/domain/transcript-files.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // workspaces-o9o.69: transcript storage is a domain decision (what to read and write, which modes, replace through a temp
 // file and a rename) carried out through the TranscriptFiles port. These drive the store and the rotation through an
@@ -49,7 +50,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
   it("a boundary marker creates the rig folder 0700 and appends to a 0600 file, and nothing else", () => {
     const files = memoryFiles();
     const store = new TranscriptStore({ files, transcriptsRoot: "/transcripts" });
-    expect(store.writeBoundaryMarker("rig", "seat@rig", "restore")).toBe(true);
+    expect(store.writeBoundaryMarker("rig", mintSessionName("seat@rig"), "restore")).toBe(true);
     expect(files.ops).toEqual([
       { op: "makeFolder", path: "/transcripts/rig", mode: 0o700 },
       { op: "append", path: "/transcripts/rig/seat@rig.log", mode: 0o600 },

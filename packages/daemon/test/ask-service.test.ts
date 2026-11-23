@@ -4,6 +4,7 @@ import type { PsEntry } from "../src/domain/ps-projection.js";
 import type { Rig } from "../src/domain/types.js";
 import type { SearchResult } from "../src/domain/history-query.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function makeDeps(overrides?: Partial<AskDeps>): AskDeps {
   return {
@@ -226,7 +227,7 @@ describe("AskService", () => {
     });
     const svc = new AskService(deps);
 
-    const result = await svc.ask("my-rig", "who are my peers?", { sessionName: "dev-impl@my-rig" });
+    const result = await svc.ask("my-rig", "who are my peers?", { sessionName: mintSessionName("dev-impl@my-rig") });
 
     expect(result.evidence.backend).toBe("structured");
     expect(result.evidence.excerpts[0]).toContain("dev.qa");

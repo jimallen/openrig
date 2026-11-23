@@ -6,6 +6,7 @@ import type { ClaudeNativeInbox } from "../../src/domain/claude-native-inbox.js"
 import type { LastHop } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
+import { sessionName as mintSessionName, type SessionName } from "../../src/domain/session-name.js";
 
 const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none" } = process.env;
 if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
@@ -25,7 +26,7 @@ const noted = (hop: LastHop): LastHop => ({
   },
 });
 
-let reconcileSeat: ((sessionName: string, threadId: string | null) => void) | undefined;
+let reconcileSeat: ((sessionName: SessionName, threadId: string | null) => void) | undefined;
 let inbox: ClaudeNativeInbox | undefined;
 const daemon = await createDaemon({
   dbPath: db,
@@ -45,7 +46,7 @@ const reconcile = join(dir, "reconcile");
 const seat = process.env.MPD_SEAT;
 setInterval(() => {
   if (!seat || !existsSync(reconcile)) return;
-  reconcileSeat?.(seat, null);
+  reconcileSeat?.(mintSessionName(seat), null);
   note("reconciled");
   appendFileSync(reconcile + ".done", "x");
 }, 50).unref();
@@ -56,6 +57,6 @@ setInterval(() => {
   if (registered || !existsSync(register)) return;
   registered = true;
   const input = JSON.parse(readFileSync(register, "utf8")) as { nodeId: string; sessionName: string; transcriptPath: string };
-  void inbox?.registerEndpoint({ ...input, nodeId: mintNodeId(input.nodeId), generation: null, socketPath: join(dir, "no.sock"), claudePid: process.pid, execPath: null }).then(() => note("registered"));
+  void inbox?.registerEndpoint({ ...input, nodeId: mintNodeId(input.nodeId), sessionName: mintSessionName(input.sessionName), generation: null, socketPath: join(dir, "no.sock"), claudePid: process.pid, execPath: null }).then(() => note("registered"));
 }, 50).unref();
 setInterval(() => undefined, 60_000);

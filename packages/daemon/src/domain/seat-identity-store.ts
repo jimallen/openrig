@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import type { SeatIdentityVerdict } from "./types.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 interface VerdictRow {
   node_id: NodeId;
@@ -12,7 +13,7 @@ interface VerdictRow {
   observed_pid: number | null;
   observed_command: string | null;
   matched_layer: number | null;
-  session_name: string | null;
+  session_name: SessionName | null;
   observed_at: string;
 }
 

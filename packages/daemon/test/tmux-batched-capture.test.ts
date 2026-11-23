@@ -10,6 +10,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 type Panes = Record<string, string>;
 /** Runs a tmux argv against `panes` the way tmux does: `;` separates commands, and the first failing one ends it. */
@@ -171,7 +172,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     const rig = rigRepo.createRig("r");
     for (const n of names) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime: "claude-code" });
-      const sess = reg.registerSession(node.id, `${n}@r`);
+      const sess = reg.registerSession(node.id, mintSessionName(`${n}@r`));
       forceSessionStatus(reg, sess.id, "running");
       reg.updateBinding(node.id, { tmuxSession: `${n}@r`, attachmentType: "tmux" });
     }
@@ -192,9 +193,9 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     (svc as unknown as { latestBySession: Map<string, unknown> }).latestBySession.set("c@r", { state: "agent_idle", reason: "x", evidence: null, observedAt: new Date().toISOString() });
     await svc.pollAllRunningTmuxSeats(db);
     expect([batches, single]).toEqual([1, 0]);
-    expect(svc.getStructuralActivity("a@r")?.state).toBe("agent_active");
-    expect(svc.getStructuralActivity("b@r")?.state).toBe("agent_idle");
-    expect(svc.getStructuralActivity("c@r")).toBeNull();
+    expect(svc.getStructuralActivity(mintSessionName("a@r"))?.state).toBe("agent_active");
+    expect(svc.getStructuralActivity(mintSessionName("b@r"))?.state).toBe("agent_idle");
+    expect(svc.getStructuralActivity(mintSessionName("c@r"))).toBeNull();
   });
 
   it("an observation keeps its capture's own time: after a slow sweep an early capture is not renewed and expires (#309 review)", async () => {
@@ -211,8 +212,8 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     const svc = new SeatStructuralActivityService(tmux, () => new Date(clock));
     await svc.pollAllRunningTmuxSeats(db);
     // a's text is 5.2 s old: past the 5 s freshness window, so it is not served as current
-    expect(svc.getStructuralActivity("a@r")).toBeNull();
-    expect(svc.getStructuralActivity("b@r")?.observedAt).toBe(new Date(clock).toISOString());
+    expect(svc.getStructuralActivity(mintSessionName("a@r"))).toBeNull();
+    expect(svc.getStructuralActivity(mintSessionName("b@r"))?.observedAt).toBe(new Date(clock).toISOString());
   });
 
   it("a seat the batch left out, or a failed/absent batch, is captured per seat as before", async () => {
@@ -225,7 +226,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     const svc = new SeatStructuralActivityService(partial);
     await svc.pollAllRunningTmuxSeats(db);
     expect(perSeat).toEqual(["b@r"]);
-    expect(svc.getStructuralActivity("b@r")?.state).toBe("agent_active");
+    expect(svc.getStructuralActivity(mintSessionName("b@r"))?.state).toBe("agent_active");
     const failed: string[] = [];
     const down = new SeatStructuralActivityService({
       capturePanesContent: async () => { throw new Error("tmux gone"); },

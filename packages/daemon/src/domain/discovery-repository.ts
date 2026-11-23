@@ -1,11 +1,12 @@
 import type { DiscoveredSession, DiscoveryStatus, RuntimeHint, Confidence } from "./discovery-types.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 // workspaces-pocg.9 U5: the discovered-session records the daemon keeps for tmux sessions it found but did not launch, behind a port in the
 // domain's words. The SQLite adapter is adapters/sqlite-discovery-repository.ts; this file holds no driver import.
 
 export interface UpsertData {
-  tmuxSession: string;
+  tmuxSession: SessionName;
   tmuxPane: string;
   tmuxWindow?: string;
   pid?: number;

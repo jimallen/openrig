@@ -11,6 +11,7 @@ import {
   resolveLiveCodexThreadId,
   type ProcessRow,
 } from "../src/domain/model-divergence/current-generation-record.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("resolveIdentityVerifiedClaudeRecord — canonical occupant identity", () => {
   const canonicalId = "f16594c5-179a-4be7-bf5e-fd759b2b87a3";
@@ -189,10 +190,10 @@ describe("resolveIdentityVerifiedClaudeRecord — occupant boot_at is a SQLite U
       const sessionId = "f16594c5-179a-4be7-bf5e-fd759b2b87a3";
       const out = await resolveIdentityVerifiedClaudeRecord(
         {
-          sessionName: "seat@rig",
+          sessionName: mintSessionName("seat@rig"),
           generation: "generation-current",
           occupantBootAt: "2026-09-04 02:00:00",
-          binding: { tmuxSession: "seat@rig", tmuxPane: "%1" },
+          binding: { tmuxSession: mintSessionName("seat@rig"), tmuxPane: "%1" },
           identity: {
             verdict: "verified",
             sessionName: "seat@rig",

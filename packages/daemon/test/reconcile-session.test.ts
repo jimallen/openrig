@@ -17,6 +17,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** Fully-instrumented tmux adapter: records every call by method name. */
 function spyTmux(overrides?: Partial<Record<string, unknown>>) {
@@ -116,7 +117,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     // An earlier occupant ran on another home; the live process (the newest row of this name) was launched on the seat's own home,
     // and the seat's choice was cleared since (set-claude-home restarts nothing).
     db.prepare("UPDATE sessions SET claude_config_dir = '/h/old' WHERE node_id = ? AND session_name = ?").run(node.id, sessionName);
-    const newestLaunch = setup.sessionRegistry.registerSession(node.id, sessionName);
+    const newestLaunch = setup.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     db.prepare("UPDATE sessions SET claude_config_dir = '/h/cel' WHERE id = ?").run(newestLaunch.id);
     setup.sessionRegistry.markDetached(newestLaunch.id);
     const result = await setup.sessionReconciler.reconcileSession({ sessionName });
@@ -130,7 +131,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
   // carries the mode the newest row of this name recorded, whatever the seat declares now, so its later resume decides the same way.
   it.each([[true], [false]])("a re-adopted process keeps the Code Mode its conversation was launched in (%s), not the seat's current declaration", async (launchedInCodeMode) => {
     const { node, sessionName } = await seedDetachedSeat();
-    const newestLaunch = setup.sessionRegistry.registerSession(node.id, sessionName);
+    const newestLaunch = setup.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     db.prepare("UPDATE sessions SET code_mode = ? WHERE id = ?").run(launchedInCodeMode ? 1 : null, newestLaunch.id);
     setup.rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode);
     setup.sessionRegistry.markDetached(newestLaunch.id);
@@ -210,7 +211,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     // A claude-code node whose live pane command reads "zsh" cannot be proven.
     const rig = setup.rigRepo.createRig("drift-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/work/repo" });
-    const sess = setup.sessionRegistry.registerSession(node.id, "dev-impl@drift-rig");
+    const sess = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@drift-rig"));
     setup.sessionRegistry.markDetached(sess.id);
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@drift-rig" });
 
@@ -229,7 +230,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const local = createTestApp(localDb, { tmux: spy.adapter });
     const rig = local.rigRepo.createRig("ghost-rig");
     const node = local.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
-    local.sessionRegistry.registerSession(node.id, "dev-impl@ghost-rig");
+    local.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@ghost-rig"));
 
     const result = await local.sessionReconciler.reconcileSession({ sessionName: "dev-impl@ghost-rig" });
     expect(result.ok).toBe(false);
@@ -312,7 +313,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     for (const runtime of ["claude-code", "codex", "terminal"] as const) {
       const rig = setup.rigRepo.createRig(`rt-${runtime}`);
       const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime });
-      const sess = setup.sessionRegistry.registerSession(node.id, `dev-impl@rt-${runtime}`);
+      const sess = setup.sessionRegistry.registerSession(node.id, mintSessionName(`dev-impl@rt-${runtime}`));
       setup.sessionRegistry.markDetached(sess.id);
 
       const result = await setup.sessionReconciler.reconcileSession({ sessionName: `dev-impl@rt-${runtime}` });
@@ -342,7 +343,7 @@ describe("reconcile_session on the converge spine (OPR.0.3.4.3)", () => {
   it("convergeOp dispatches reconcile_session to the claim service (on-spine, not a one-off)", async () => {
     const rig = setup.rigRepo.createRig("spine-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
-    const sess = setup.sessionRegistry.registerSession(node.id, "dev-impl@spine-rig");
+    const sess = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@spine-rig"));
     setup.sessionRegistry.markDetached(sess.id);
 
     const result = await convergeOp(
@@ -394,7 +395,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
   it("returns 200 with the reconcile result for a live detached seat", async () => {
     const rig = setup.rigRepo.createRig("route-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
-    const sess = setup.sessionRegistry.registerSession(node.id, "dev-impl@route-rig");
+    const sess = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@route-rig"));
     setup.sessionRegistry.markDetached(sess.id);
 
     const res = await post("dev-impl@route-rig");
@@ -416,7 +417,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
     const rig = setup.rigRepo.createRig("route-rig2");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     setup.rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "terminal" });
-    setup.sessionRegistry.registerSession(node.id, "dev-impl@route-rig2");
+    setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@route-rig2"));
 
     const res = await post("dev-impl@route-rig2", { rigId: rig.id, logicalId: "dev.other" });
     expect(res.status).toBe(409);

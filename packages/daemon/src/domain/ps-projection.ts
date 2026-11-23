@@ -14,6 +14,7 @@ import type { ArbitratedSeatState, EvidenceRungId } from "./activity-taxonomy.js
 import type { RigId } from "./rig-id.js";
 import { LIVE_SESSION_STATUSES, INACTIVE_SESSION_STATUSES } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** The rungs that can answer the needs-input signal (the ones `arbitrate` consults,
  *  chrome > self-report while live > hooks; workspaces-bode). Sampling carries no needs-input evidence. */
@@ -403,13 +404,13 @@ export class PsProjectionService {
  * Compatibility helper: count pending-only qitems for one canonical session.
  * The wider assigned-work projection uses countAssignedWorkForSession below.
  */
-export function countPendingWorkForSession(db: Database.Database, canonicalSessionName: string): number {
+export function countPendingWorkForSession(db: Database.Database, canonicalSessionName: SessionName): number {
   return countAssignedWorkForSession(db, canonicalSessionName).pendingWorkCount;
 }
 
 export function countAssignedWorkForSession(
   db: Database.Database,
-  canonicalSessionName: string,
+  canonicalSessionName: SessionName,
 ): AssignedWorkCounts {
   return readAssignedWorkBySession(db).get(canonicalSessionName) ?? {
     assignedWorkCount: 0,

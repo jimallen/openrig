@@ -24,6 +24,7 @@ import { classifierLeasesSchema } from "../src/db/migrations/029_classifier_leas
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { leasesOn } from "./helpers/classification-stores.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
@@ -53,7 +54,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
     // Topology exists, so the empty-database fail-open is not what answers.
     const rig = new RigRepository(db).createRig("alpha");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(db).registerSession(node.id, "dev-impl@alpha");
+    new SessionRegistry(db).registerSession(node.id, mintSessionName("dev-impl@alpha"));
   });
   afterEach(() => db.close());
 
@@ -66,8 +67,8 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
     const registry = new SessionRegistry(db);
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "codex" });
-    registry.registerSession(node.id, "r01-dev1-impl");
-    registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: "ext" });
+    registry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
+    registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext") });
     expect(terminalTransport(db, "r01-dev1-impl")).toBe(true);
   });
 
@@ -113,11 +114,11 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
     const registry = new SessionRegistry(db);
     const archivedRig = rigRepo.createRig(rigName);
     const archivedNode = rigRepo.addNode(archivedRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
-    forceSessionStatus(registry, registry.registerSession(archivedNode.id, name).id, "running");
+    forceSessionStatus(registry, registry.registerSession(archivedNode.id, mintSessionName(name)).id, "running");
     expect(rigRepo.archiveRig(archivedRig.id)).toBe(true);
     const liveRig = rigRepo.createRig(rigName);
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
-    forceSessionStatus(registry, registry.registerSession(liveNode.id, name).id, live);
+    forceSessionStatus(registry, registry.registerSession(liveNode.id, mintSessionName(name)).id, live);
   }
 
   it("the model-divergence monitor's oversight probe names the seat only while the live-first row is running", () => {

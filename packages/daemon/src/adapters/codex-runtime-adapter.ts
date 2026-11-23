@@ -47,6 +47,7 @@ import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
 import { OPENRIG_ACTIVITY_HOOKS_BEGIN, OPENRIG_ACTIVITY_HOOKS_END, OPENRIG_ACTIVITY_HOOK_EVENTS, codexActivityHookTrustRecords, lineStartsAtDocumentLevel, upsertVerifiedCodexHookTrust } from "../domain/codex-hook-trust.js";
 import { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
+import type { SessionName } from "../domain/session-name.js";
 export { type RunningCodexLaunch } from "../domain/running-codex-launch.js";
 
 export { upsertVerifiedCodexHookTrust, codexHookTrustEditAccepted, upsertCodexHookTrust, lineStartsAtDocumentLevel, findTomlTable, computeCodexHandlerHash, codexActivityHookTrustRecords, computeCodexHookTrust, codexManagedHookGroupIndex, type CodexHookTrustInput } from "../domain/codex-hook-trust.js";
@@ -160,7 +161,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   // version-matched to the running daemon (NOT ${PLUGIN_ROOT}, NOT a per-cwd copy).
   private activityRelayPath?: string;
   // S2: settle the seat's seen store against its rollout. Called only with the old process gone, before the resume is typed.
-  private reconcileSeatGate?: (sessionName: string, threadId: string | null) => void;
+  private reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
   // OF-183: whether this daemon may change a given Codex config.toml. Startup always injects the real policy; absent
   // (unit tests, other embedders) keeps every write as it was.
   private configWritePolicy: CodexConfigWritePolicy;
@@ -181,7 +182,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     resolveHomeDirByPid?: ResolveHomeDirByPid;
     sleep?: (ms: number) => Promise<void>;
     activityRelayPath?: string;
-    reconcileSeatGate?: (sessionName: string, threadId: string | null) => void;
+    reconcileSeatGate?: (sessionName: SessionName, threadId: string | null) => void;
     /** Explicit CODEX_HOME; absent preserves the legacy OS/PID home behavior. */
     codexHome?: string;
     stateDir?: string;
@@ -457,7 +458,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
   async launchHarness(
     binding: NodeBinding,
-    opts: { name: string; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
+    opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
   ): Promise<HarnessLaunchResult> {
     if (!binding.tmuxSession) {
       return { ok: false, error: "No tmux session bound — cannot launch Codex harness" };
@@ -552,7 +553,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
    *  for a caller that runs it itself (a respawned direct-native pane). Nothing is sent to the pane. */
   async buildResumeCommand(
     binding: NodeBinding,
-    opts: { name: string; resumeToken: string; running?: RunningCodexLaunch },
+    opts: { name: SessionName; resumeToken: string; running?: RunningCodexLaunch },
   ): Promise<{ ok: true; command: string; core: string; appliedLaunch: AppliedLaunchObservation } | { ok: false; error: string }> {
     if (!binding.tmuxSession) return { ok: false, error: "No tmux session bound — cannot build a Codex resume command" };
     const prepared = await this.prepareLaunch(binding, opts.name, opts.running);
@@ -563,7 +564,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
   /** Type a command buildResumeCommand built into the pane's shell, then verify the resume as launchHarness
    *  does. Nothing is prepared again, so the command runs exactly as it was built and checked. */
-  async sendResumeCommand(tmuxSession: string, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
+  async sendResumeCommand(tmuxSession: SessionName, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
     this.settleSeatGate(tmuxSession, resumeToken);
     const textResult = await this.tmux.sendShellCommand(tmuxSession, command, undefined, { asTerminalProgram: true });
     if (!textResult.ok) return { ok: false, error: `Failed to send launch command: ${textResult.message}` };
@@ -571,7 +572,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   }
 
   /** A store that cannot be settled must not stop the resume: its records stay, and the next restart settles them. */
-  private settleSeatGate(sessionName: string, threadId: string | null): void {
+  private settleSeatGate(sessionName: SessionName, threadId: string | null): void {
     try {
       this.reconcileSeatGate?.(sessionName, threadId);
     } catch (err) {
@@ -581,7 +582,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
 
   /** launchHarness's resume verification for a resume the caller started itself: dismiss a skippable update
    *  prompt, then require a proven resumed conversation (never process-alive alone). */
-  async verifyResumeInPane(tmuxSession: string, resumeToken: string): Promise<HarnessLaunchResult> {
+  async verifyResumeInPane(tmuxSession: SessionName, resumeToken: string): Promise<HarnessLaunchResult> {
     const updatePrompt: UpdatePromptAttempt = { handled: false };
     await this.dismissSkippableCodexUpdatePrompt(tmuxSession, updatePrompt);
     if (updatePrompt.failure) return updatePrompt.failure;
@@ -710,7 +711,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   }
 
   private async dismissSkippableCodexUpdatePrompt(
-    tmuxSession: string, updatePrompt: UpdatePromptAttempt, attempts = 6,
+    tmuxSession: SessionName, updatePrompt: UpdatePromptAttempt, attempts = 6,
   ): Promise<boolean> {
     for (let attempt = 0; attempt < attempts; attempt++) {
       const paneCommand = await this.tmux.getPaneCommand(tmuxSession);
@@ -1063,7 +1064,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     return undefined;
   }
 
-  private async verifyResumeLaunch(tmuxSession: string, updatePrompt: UpdatePromptAttempt, opts?: { resumeToken?: string }): Promise<HarnessLaunchResult> {
+  private async verifyResumeLaunch(tmuxSession: SessionName, updatePrompt: UpdatePromptAttempt, opts?: { resumeToken?: string }): Promise<HarnessLaunchResult> {
     const quickAttempts = 6;
     const extendedAttempts = 24;
     const quickSleepMs = 200;

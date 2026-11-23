@@ -21,6 +21,7 @@ import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 import type { ViewMemberInput } from "./view-composer.js";
 import type { LogicalId } from "../logical-id.js";
+import type { SessionName } from "../session-name.js";
 
 /** One persisted member of a saved view. Optionals are omitted-when-absent on write. */
 export interface SavedViewMember {
@@ -151,13 +152,13 @@ export class TerminalViewsStore {
  * testable. Field names match `NodeInventoryEntry`.
  */
 export interface LiveSeatRow {
-  canonicalSessionName: string | null;
+  canonicalSessionName: SessionName | null;
   /** Runtime identity from the live node inventory (for provider-specific agent hints). */
   runtime?: string | null;
   /** "tmux" or "hc" for seats in a terminal; other kinds have no attachable terminal. */
   attachmentType: string | null;
   /** The tmux session name (canonical session name for tmux-backed seats). */
-  tmuxSession?: string | null;
+  tmuxSession?: SessionName | null;
   rigName?: string | null;
   logicalId?: LogicalId | null;
 }

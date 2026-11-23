@@ -7,7 +7,7 @@
 // route's.
 //
 // Domain core: no I/O, no framework, no persistence import.
-import { deriveCanonicalSessionName, isHumanSeatSessionRef, parseSessionName } from "./session-name.js";
+import { deriveCanonicalSessionName, isHumanSeatSessionRef, parseSessionName, type SessionName } from "./session-name.js";
 
 /** Outbound port: what the daemon has on record for the rigs it knows by name. */
 export interface LocalSeatDirectory {
@@ -18,7 +18,7 @@ export interface LocalSeatDirectory {
   /** The logical id of every node of the rig. A cheap read: it is all that deciding membership needs. */
   logicalIds(rigId: string): readonly string[];
   /** Every node of the rig: its logical id and the name of its latest session, if it has had one. Read only to say what the rig does have. */
-  seatNames(rigId: string): ReadonlyArray<{ readonly logicalId: string; readonly latestSessionName: string | null }>;
+  seatNames(rigId: string): ReadonlyArray<{ readonly logicalId: string; readonly latestSessionName: SessionName | null }>;
 }
 
 /**

@@ -22,6 +22,7 @@ import type { ClaudeSeatResume, ResumeResult } from "../domain/seat-resume-ports
 export type { ResumeResult };
 
 import { isClaudeResumeType } from "../domain/claude-resume-type.js";
+import type { SessionName } from "../domain/session-name.js";
 export { isClaudeResumeType };
 
 interface ClaudeResumeOptions {
@@ -56,7 +57,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
   }
 
   async resume(
-    tmuxSessionName: string,
+    tmuxSessionName: SessionName,
     resumeType: string | null,
     resumeToken: string | null,
     cwd: string,
@@ -146,7 +147,7 @@ export class ClaudeResumeAdapter implements ClaudeSeatResume {
     return { ...held, appliedLaunch, ...(warnings.length > 0 ? { warnings } : {}) };
   }
 
-  private async verifyResume(tmuxSessionName: string, resumeToken: string): Promise<ResumeResult> {
+  private async verifyResume(tmuxSessionName: SessionName, resumeToken: string): Promise<ResumeResult> {
     const pollMs = this.options.pollMs ?? 200;
     const maxWaitMs = this.options.maxWaitMs ?? 5_000;
     const sleepFn = this.options.sleep ?? sleep;

@@ -13,6 +13,7 @@ import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js"
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const run = promisify(execFile);
 const quote = (s: string) => "'" + s.replaceAll("'", "'\"'\"'") + "'";
@@ -168,7 +169,7 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
             // Only the subsequent native observation is stubbed: the recorder
             // cannot establish Claude identity or continuity.
             (adapter as any).verifyResume = async () => ({ ok: false, code: "not_assessed", message: "offline recorder" });
-            await adapter.resume(name, "claude_id", token, dir, "floor", model, undefined, mintNodeId(name));
+            await adapter.resume(mintSessionName(name), "claude_id", token, dir, "floor", model, undefined, mintNodeId(name));
           } else {
             const adapter = new ClaudeCodeAdapter({ tmux: transport, seatLaunchEnvironment: helper,
               fsOps: { readFile: () => { throw Error("no native files"); }, writeFile: () => {}, exists: () => false,
@@ -176,7 +177,7 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
               sessionIdFactory: () => "22222222-2222-4222-8222-222222222222" });
             (adapter as any).verifyResumeLaunch = async () => ({ ok: false, error: "native identity not assessed" });
             await adapter.launchHarness({ nodeId: name, id: name, tmuxSession: name, cwd: dir, model,
-              launchGeneration: "1", launchPosture: "floor" } as never, { name,
+              launchGeneration: "1", launchPosture: "floor" } as never, { name: mintSessionName(name),
               ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } }
                 : kind === "launch-resume" ? { resumeToken: token } : {}) });
           }

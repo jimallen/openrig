@@ -30,6 +30,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -149,7 +150,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       logicalId: "analyst",
       runtime: "claude-code",
       sessionName: "dev-analyst@e2e-rig",
-      tmuxSession: "e2e-session",
+      tmuxSession: mintSessionName("e2e-session"),
       tmuxPane: "%0",
       updatedAt: "",
       cwd: WORKSPACE,
@@ -162,7 +163,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     expect(lastClaudeCmd).toContain("--model 'claude-3-7-sonnet-20250219'");
 
     // Register running session and snapshot
-    const session = ctx.sessionRegistry.registerSession(node.id, "dev-analyst@e2e-rig");
+    const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("dev-analyst@e2e-rig"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-123' WHERE id = ?").run(session.id);
@@ -292,7 +293,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
       logicalId: "coder",
       runtime: "codex",
       sessionName: "dev-coder@e2e-codex-rig",
-      tmuxSession: "e2e-session",
+      tmuxSession: mintSessionName("e2e-session"),
       tmuxPane: "%0",
       updatedAt: "",
       cwd: WORKSPACE,
@@ -305,7 +306,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     expect(lastCodexCmd).toContain("-m 'o3-mini'");
 
     // Register running session and snapshot
-    const session = ctx.sessionRegistry.registerSession(node.id, "dev-coder@e2e-codex-rig");
+    const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("dev-coder@e2e-codex-rig"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = 'sess-codex-1' WHERE id = ?").run(session.id);
@@ -441,7 +442,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       logicalId: "analyst",
       runtime: "claude-code",
       sessionName: "dev-analyst@relaunch-rig",
-      tmuxSession: "relaunch-session",
+      tmuxSession: mintSessionName("relaunch-session"),
       tmuxPane: "%0",
       updatedAt: "",
       cwd: WORKSPACE,
@@ -488,7 +489,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
       logicalId: "analyst",
       runtime: "claude-code",
       sessionName: "dev-analyst@relaunch-rig",
-      tmuxSession: "relaunch-session",
+      tmuxSession: mintSessionName("relaunch-session"),
       tmuxPane: "%0",
       updatedAt: "",
       cwd: WORKSPACE,
@@ -500,7 +501,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     expect(relaunchCmd).not.toContain("--effort");
 
     // 4. Fresh restore: snapshot and restore should also omit effort
-    const session = ctx.sessionRegistry.registerSession(node.id, "dev-analyst@relaunch-rig");
+    const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("dev-analyst@relaunch-rig"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     // A resumable session. The node above is `checkpoint_only`, which a new session now inherits (it used to fall back to the
@@ -563,7 +564,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-rig");
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("coder"), { runtime: "codex", model: "o3-mini", effort: "medium", cwd: WORKSPACE });
-    const session = ctx.sessionRegistry.registerSession(node.id, "coder@prec-rig");
+    const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("coder@prec-rig"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = 'sess-codex-1' WHERE id = ?").run(session.id);
@@ -598,7 +599,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-claude");
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("analyst"), { runtime: "claude-code", model: "opus", effort: "medium", cwd: WORKSPACE });
-    const session = ctx.sessionRegistry.registerSession(node.id, "analyst@prec-claude");
+    const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("analyst@prec-claude"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-prec' WHERE id = ?").run(session.id);
@@ -637,7 +638,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       const rig = ctx.rigRepo.createRig(`regrow-${runtime}`);
       const opts = { runtime, model: runtime === "codex" ? "o3-mini" : "opus", effort: "medium", cwd: WORKSPACE };
       const old = ctx.rigRepo.addNode(rig.id, mintLogicalId("seat"), opts);
-      const first = ctx.sessionRegistry.registerSession(old.id, `seat@regrow-${runtime}`);
+      const first = ctx.sessionRegistry.registerSession(old.id, mintSessionName(`seat@regrow-${runtime}`));
       forceSessionStatus(ctx.sessionRegistry, first.id, "running");
       forceStartupStatus(ctx.sessionRegistry, first.id, "ready", new Date().toISOString());
       ctx.db.prepare("UPDATE sessions SET resume_type = ?, resume_token = 'tok-regrow' WHERE id = ?")
@@ -681,7 +682,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
     const rig = ctx.rigRepo.createRig("prec-clear");
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("coder"), { runtime: "codex", model: "o3-mini", effort: "medium", cwd: WORKSPACE });
     ctx.rigRepo.setNodeEffortChoice(node.id, "high"); // the snapshot holds the choice high
-    const session = ctx.sessionRegistry.registerSession(node.id, "coder@prec-clear");
+    const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("coder@prec-clear"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     ctx.db.prepare("UPDATE sessions SET resume_type = 'codex_id', resume_token = 'sess-codex-2' WHERE id = ?").run(session.id);

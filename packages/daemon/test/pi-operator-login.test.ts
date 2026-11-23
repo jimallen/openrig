@@ -11,6 +11,7 @@ import { linkPiOperatorLogin, realPiOperatorLoginFs, type PiOperatorLoginFs } fr
 import { PI_CREDENTIAL_TABLE_PI_VERSION, PI_FULLY_DEFINED_CREDENTIAL_ENV, piCredentialLaunchGate, piCredentialSource, piVersionNumber } from "../src/adapters/pi-readiness.js";
 import { main, parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import { buildPiRunnerCommand, PI_PROVIDER_ENV_VARS, type PiRunnerLaunchOpts } from "../src/adapters/pi-runner-protocol.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PACKAGE_DIR = fileURLToPath(new URL("..", import.meta.url));
 const RUNNER = nodePath.join(PACKAGE_DIR, "src", "adapters", "pi-runner.ts");
@@ -470,7 +471,7 @@ describe("rule 4: refuse a launch with no credential (the gate)", () => {
 });
 
 describe("the runner command and arguments", () => {
-  const opts: PiRunnerLaunchOpts = { runnerEntryPath: "/r.js", sessionName: "verify-qa@ez", stateRoot: "/s", cwd: "/w", trust: "approve", launchId: "l-1" };
+  const opts: PiRunnerLaunchOpts = { runnerEntryPath: "/r.js", sessionName: mintSessionName("verify-qa@ez"), stateRoot: "/s", cwd: "/w", trust: "approve", launchId: "l-1" };
   const argv = ["--session-name", "s", "--state-root", "/s", "--cwd", "/w", "--launch-id", "l", "--approve"];
 
   it("--operator-login-dir carries the folder, --link-operator-models the declaration; neither without; none for OMP", () => {

@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 type Launched = Awaited<ReturnType<RuntimeAdapter["launchHarness"]>>;
 const LAUNCHED: Launched = { ok: true, resumeType: "codex_id" };
@@ -64,7 +65,7 @@ describe("workspaces-sl1: a launch's own conversation id, reported while it laun
     const reg = built.sessionRegistry;
     const rig = built.rigRepo.createRig("seat-rig");
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
-    const session = reg.registerSession(node.id, SEAT);
+    const session = reg.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(reg, session.id, "running");
     forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
@@ -203,7 +204,7 @@ describe("workspaces-sl1 (verify-qa2 F2): a handover that THROWS drops its launc
     const reg = built.sessionRegistry;
     const rig = built.rigRepo.createRig("seat-rig");
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
-    const session = reg.registerSession(node.id, SEAT);
+    const session = reg.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(reg, session.id, "running");
     forceStartupStatus(reg, session.id, "ready", "2026-04-20T12:00:00Z");
     reg.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
@@ -300,7 +301,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
     const built = daemonWhoseLaunchHooks("relaunch-own-id");
     const rig = built.rigRepo.createRig("nl-rig");
     const node = built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() }); // node-launcher checks the folder exists
-    const old = built.sessionRegistry.registerSession(node.id, "dev-impl@nl-rig");
+    const old = built.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@nl-rig"));
     built.sessionRegistry.updateResumeToken(old.id, "codex_id", "old-occupant-id", "scrape");
     forceSessionStatus(built.sessionRegistry, old.id, "exited");
     const launched = await built.nodeLauncher.launchNode(rig.id, mintLogicalId("dev.impl"));
@@ -356,7 +357,7 @@ describe("workspaces-sl1: node-launcher holds its launch's id the same way", () 
       eventBus: box.built.eventBus, tmuxAdapter: tmux, tmuxOptionDefaults });
     const rig = box.built.rigRepo.createRig("nl-rig");
     const node = box.built.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: tmpdir() });
-    const old = box.built.sessionRegistry.registerSession(node.id, "dev-impl@nl-rig");
+    const old = box.built.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@nl-rig"));
     forceSessionStatus(box.built.sessionRegistry, old.id, "exited");
     const reserve = vi.spyOn(box.built.sessionRegistry, "reserveOccupantGeneration");
     return { built: box.built, launcher, rigId: rig.id, nodeId: node.id, reserve, during: () => box.during };

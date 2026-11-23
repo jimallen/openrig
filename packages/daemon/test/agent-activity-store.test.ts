@@ -7,6 +7,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore, hookEventState } from "../src/domain/agent-activity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const NOW = new Date("2026-04-24T12:00:00.000Z");
 
@@ -31,7 +32,7 @@ describe("AgentActivityStore", () => {
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId(runtime === "codex" ? "dev.qa" : "dev.impl"), { runtime });
     const sessionName = runtime === "codex" ? "dev-qa@test-rig" : "dev-impl@test-rig";
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, attachmentType: "tmux" });
     return { rig, node, session, sessionName };
@@ -76,7 +77,7 @@ describe("AgentActivityStore", () => {
     const rig = rigRepo.createRig("omp-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("qa.worker"), { runtime: "omp" });
     const sessionName = "qa-worker@omp-rig";
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const store = new AgentActivityStore({ db, eventBus, now: () => NOW });
     store.recordHookEvent({ sessionName, runtime: "omp", hookEvent: "Notification", subtype: "runtime_error" });
@@ -89,7 +90,7 @@ describe("AgentActivityStore", () => {
     const rig = rigRepo.createRig("pi-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     const sessionName = "verify-sec@pi-rig";
-    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, sessionName).id, "running");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(sessionName)).id, "running");
     const store = new AgentActivityStore({ db, eventBus, now: () => NOW });
     store.recordHookEvent({ sessionName, runtime: "pi", hookEvent: "Notification", subtype: "runtime_error" });
     expect(store.getLatestForNode({ nodeId: node.id, sessionName, now: NOW })).toMatchObject({ state: "needs_input", reason: "runtime_error" });
@@ -296,7 +297,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
     const rig = rigRepo.createRig("gen-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     const sessionName = "dev-qa@gen-rig";
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, attachmentType: "tmux" });
     return { node, sessionName };

@@ -16,6 +16,7 @@ import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { RigId } from "./rig-id.js";
 import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
@@ -57,7 +58,7 @@ interface TeardownDeps {
 interface LatestNodeSession {
   nodeId: NodeId;
   sessionId: string;
-  sessionName: string;
+  sessionName: SessionName;
   status: string;
   runtime: string | null;
   resumeType: string | null;
@@ -79,7 +80,7 @@ interface TeardownRun {
    *  newest row's name) follow the first row's outcome instead of killing, or reporting a failure, a second time. */
   handledNames: Map<string, "ended" | "failed">;
   /** Duplicate rows ended before the snapshot with no kill of their own (their name is a kept row's): put back if that kill fails. */
-  rowsEndedEarly: Array<{ sessionId: string; sessionName: string; status: string }>;
+  rowsEndedEarly: Array<{ sessionId: string; sessionName: SessionName; status: string }>;
   /** Per node, the tmux names of its live adopted (`claimed`) rows. */
   claimedNames: ReadonlyMap<string, ReadonlySet<string>>;
   currentLiveGuidanceTargets: () => Set<string>;
@@ -363,7 +364,7 @@ export class RigTeardownOrchestrator {
         AND s.id = (SELECT latest.id FROM sessions latest WHERE latest.node_id = n.id
           ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
     `);
-    for (const row of eligible.all(rigId) as Array<{ id: string; node_id: NodeId; session_name: string }>) {
+    for (const row of eligible.all(rigId) as Array<{ id: string; node_id: NodeId; session_name: SessionName }>) {
       const binding = this.deps.sessionRegistry.getBindingForNode(row.node_id);
       if (binding && ((binding.attachmentType !== "tmux" && binding.attachmentType !== "hc") || binding.tmuxSession !== row.session_name)) continue;
       try {

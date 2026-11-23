@@ -2,6 +2,7 @@ import { boundHealthEvidence, deriveHealthSourceFreshness, type HealthEvidenceRe
 import type { HealthDetectorObservation, HealthObservationSource } from "./health-detectors.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
 import type { NodeInventoryEntry } from "./types.js";
+import type { SessionName } from "./session-name.js";
 
 const FRESH_SECONDS = 900;
 const RETENTION_SECONDS = 86_400;
@@ -10,7 +11,7 @@ export interface SeatModelErrorLoopHealthDeps {
   /** Every seat of every live rig, as `rig ps` reads them (the node inventory). */
   inventory(): readonly NodeInventoryEntry[];
   /** The flag the seat's runner publishes (Pi or OMP), or null. Reads the runner's sidecar only. */
-  modelErrorLoop(runtime: "pi" | "omp", sessionName: string): PublishedModelErrorLoop | null;
+  modelErrorLoop(runtime: "pi" | "omp", sessionName: SessionName): PublishedModelErrorLoop | null;
   now?: () => Date;
 }
 

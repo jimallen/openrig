@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import type { OpenToolCall } from "../domain/agent-activity-store.js";
 import { openCallsIn, type SeatOpenCallsSource, type SeatTurnEvent } from "../domain/codex-open-calls.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /** How much of a rollout's end is read. A turn's start and its open calls are near the end; a call older than the window is not shown, which
  *  reads as today's "turn running" line, never a wrong tool. */
@@ -36,9 +37,9 @@ export function codexRolloutEvent(line: string): SeatTurnEvent | null {
  * read only, and never throws: no rollout, or one it cannot or will not read, has no open calls.
  */
 export class CodexRolloutOpenCalls implements SeatOpenCallsSource {
-  constructor(private readonly rolloutOf: (sessionName: string) => string | null, private readonly tailBytes = CODEX_ROLLOUT_TAIL_BYTES) {}
+  constructor(private readonly rolloutOf: (sessionName: SessionName) => string | null, private readonly tailBytes = CODEX_ROLLOUT_TAIL_BYTES) {}
 
-  openToolCalls(input: { sessionName?: string | null }): OpenToolCall[] {
+  openToolCalls(input: { sessionName?: SessionName | null }): OpenToolCall[] {
     try {
       const path = input.sessionName ? this.rolloutOf(input.sessionName) : null;
       const lines = path ? tailLines(path, this.tailBytes) : null;

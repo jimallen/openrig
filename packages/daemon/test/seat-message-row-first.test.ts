@@ -21,6 +21,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -50,7 +51,7 @@ describe("a seat message's row", () => {
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
-    const session = sessionRegistry.registerSession(node.id, SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
     return new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux });

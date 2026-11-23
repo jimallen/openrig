@@ -13,6 +13,7 @@
 import type { SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import type { MessageHandOff } from "./seat-messaging/hand-off.js";
 import type { ShellExecOptions } from "./shell-exec.js";
+import type { SessionName } from "./session-name.js";
 
 /** How a terminal operation ended. */
 export type TerminalResult =
@@ -112,7 +113,7 @@ export interface PaneObservation {
   capturePaneContent(paneId: string, lines?: number, opts?: { escapeSequences?: boolean; joinWrappedLines?: boolean }): Promise<string | null>;
   capturePaneScreen(paneId: string): Promise<string | null>;
   listPanes(target: string): Promise<TerminalPane[]>;
-  listWindows(sessionName: string): Promise<TerminalWindow[]>;
+  listWindows(sessionName: SessionName): Promise<TerminalWindow[]>;
   /** Many panes in one read; null when the terminal server could not be read. */
   capturePanesContent(targets: string[], lines?: number, now?: () => Date, opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null>;
   /** Epoch seconds of a pane's last output; null when unknown. */
@@ -155,11 +156,11 @@ export interface SessionLifecycle {
 }
 
 export interface SessionControl {
-  setSessionOption(sessionName: string, key: string, value: string): Promise<TerminalResult>;
+  setSessionOption(sessionName: SessionName, key: string, value: string): Promise<TerminalResult>;
   setServerOption(option: string, value: string): Promise<TerminalResult>;
   getSessionEnv(session: string, key: string): Promise<string | undefined>;
   /** Whether the session's environment names a variable; null when that could not be read. */
-  hasSessionEnv(sessionName: string, varName: string): Promise<boolean | null>;
+  hasSessionEnv(sessionName: SessionName, varName: string): Promise<boolean | null>;
   getDefaultShell(): Promise<string | null>;
   /** A pane's own value of an option: undefined when the option is not set on the pane, null when it could not be read. */
   getPaneLocalOption(paneTarget: string, option: string): Promise<string | null | undefined>;

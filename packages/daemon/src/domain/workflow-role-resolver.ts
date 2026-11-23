@@ -1,4 +1,5 @@
 import type { LogicalId } from "./logical-id.js";
+import type { SessionName } from "./session-name.js";
 // OPR.0.4.6.FAC1 — the PURE role→seat selection policy (BR-1).
 //
 // THE PURITY CONTRACT (arch Q1 = guard B4, binding): this module is a
@@ -49,7 +50,7 @@ export interface RoleSeatCandidateFacts {
   coordinate: string | null;
   /** The occupant-era session name (latest session row). Managed seats:
    *  equals `coordinate`. Adopted seats: the raw tmux name. */
-  rawSessionName: string | null;
+  rawSessionName: SessionName | null;
 }
 
 /** One evaluated-and-disqualified candidate — the loud-with-candidates

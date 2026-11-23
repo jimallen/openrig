@@ -2,6 +2,7 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { describe, it, expect, vi } from "vitest";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const CODEX_FLOOR_EFFECT = {
   runtime: "codex",
@@ -63,7 +64,7 @@ describe("CodexResumeAdapter", () => {
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(sendText).toHaveBeenCalledOnce();
       expect(sendText.mock.calls[0]![0]).toBe("r99-demo1-impl");
@@ -79,7 +80,7 @@ describe("CodexResumeAdapter", () => {
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo", null, undefined, "gpt-5.4-cheap");
+      await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", null, undefined, "gpt-5.4-cheap");
 
       expect(sendText.mock.calls[0]![1]).toBe("codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' -m 'gpt-5.4-cheap' resume 'uuid-123'");
     });
@@ -90,7 +91,7 @@ describe("CodexResumeAdapter", () => {
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo", null, undefined, "gpt-5.4-cheap", "high");
+      await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", null, undefined, "gpt-5.4-cheap", "high");
 
       expect(sendText.mock.calls[0]![1]).toBe("codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' -m 'gpt-5.4-cheap' -c 'model_reasoning_effort=\"high\"' resume 'uuid-123'");
     });
@@ -101,7 +102,7 @@ describe("CodexResumeAdapter", () => {
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-impl", "codex_last", null, "/repo");
+      await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_last", null, "/repo");
 
       expect(sendText).toHaveBeenCalledOnce();
       expect(sendText.mock.calls[0]![1]).toBe("codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' resume --last");
@@ -110,28 +111,28 @@ describe("CodexResumeAdapter", () => {
 
     it("returns { ok: true } on success", async () => {
       const adapter = new CodexResumeAdapter(mockTmux(), { settleMs: 0 });
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
       expect(result).toEqual({ ok: true, appliedLaunch: CODEX_FLOOR_EFFECT });
     });
 
     it("returns { ok: false, code: 'resume_failed' } on failure", async () => {
       const sendText = vi.fn(async () => ({ ok: false as const, code: "session_not_found", message: "err" }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText }));
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("resume_failed");
     });
 
     it("resume_type=none -> { ok: false, code: 'no_resume' }", async () => {
       const adapter = new CodexResumeAdapter(mockTmux(), { settleMs: 0 });
-      const result = await adapter.resume("r99-demo1-impl", "none", null, "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "none", null, "/repo");
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("no_resume");
     });
 
     it("no token + not codex_last -> { ok: false, code: 'no_resume' }", async () => {
       const adapter = new CodexResumeAdapter(mockTmux(), { settleMs: 0 });
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", null, "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", null, "/repo");
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("no_resume");
     });
@@ -141,7 +142,7 @@ describe("CodexResumeAdapter", () => {
       const sendKeys = vi.fn(async () => ({ ok: true as const }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-impl", "codex_id", "uuid; rm -rf /", "/repo");
+      await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid; rm -rf /", "/repo");
 
       expect(sendText.mock.calls[0]![1]).toBe("codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' resume 'uuid; rm -rf /'");
     });
@@ -152,7 +153,7 @@ describe("CodexResumeAdapter", () => {
       const exec = vi.fn(async () => "[my-profile]\n");
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { exec });
 
-      await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo", "my-profile");
+      await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", "my-profile");
 
       expect(exec).toHaveBeenCalled();
       expect(sendText.mock.calls[0]![1]).toBe("codex -p 'my-profile' '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' resume 'uuid-123'");
@@ -164,7 +165,7 @@ describe("CodexResumeAdapter", () => {
       const exec = vi.fn(async () => { throw new Error("codex not found"); });
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { exec });
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo", "bad-profile");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", "bad-profile");
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -182,7 +183,7 @@ describe("CodexResumeAdapter", () => {
         .mockResolvedValueOnce({ ok: true as const });
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("resume_failed");
@@ -195,7 +196,7 @@ describe("CodexResumeAdapter", () => {
       const sendKeys = vi.fn(async () => ({ ok: true as const }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
-      await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(sendKeys).not.toHaveBeenCalled();
     });
@@ -211,7 +212,7 @@ describe("CodexResumeAdapter", () => {
       const adapter = new CodexResumeAdapter(mockTmux({
         getPaneCommand: async () => "codex", capturePaneContent: async () => "",
       }), fastOptions);
-      expect(await adapter.resume("pane", "codex_id", "same-id", "/repo")).toMatchObject({ ok: false, code: "resume_failed" });
+      expect(await adapter.resume(mintSessionName("pane"), "codex_id", "same-id", "/repo")).toMatchObject({ ok: false, code: "resume_failed" });
     });
 
     it("probe returns resumed (codex foreground and ready prompt) -> { ok: true }", async () => {
@@ -222,7 +223,7 @@ describe("CodexResumeAdapter", () => {
         fastOptions,
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result).toEqual({ ok: true, appliedLaunch: CODEX_FLOOR_EFFECT });
       expect(getPaneCommand).toHaveBeenCalled();
@@ -237,7 +238,7 @@ describe("CodexResumeAdapter", () => {
         fastOptions,
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result).toEqual({ ok: true, appliedLaunch: CODEX_FLOOR_EFFECT });
     });
@@ -251,7 +252,7 @@ describe("CodexResumeAdapter", () => {
         fastOptions,
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -271,7 +272,7 @@ describe("CodexResumeAdapter", () => {
         fastOptions,
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -289,7 +290,7 @@ describe("CodexResumeAdapter", () => {
         fastOptions,
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -308,7 +309,7 @@ describe("CodexResumeAdapter", () => {
         { pollMs: 1, maxWaitMs: 50, sleep: async () => {} },
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result).toEqual({ ok: true, appliedLaunch: CODEX_FLOOR_EFFECT });
       expect(attempt).toBeGreaterThanOrEqual(2);
@@ -331,7 +332,7 @@ describe("CodexResumeAdapter", () => {
         fastOptions,
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       expect(result.ok).toBe(false);
       if (!result.ok) {
@@ -354,7 +355,7 @@ describe("CodexResumeAdapter", () => {
         fastOptions,
       );
 
-      const result = await adapter.resume("r99-demo1-impl", "codex_id", "uuid-123", "/repo");
+      const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
 
       // A ready prompt is still present; the auth-refusal pattern requires both anchors.
       expect(result.ok).toBe(true);

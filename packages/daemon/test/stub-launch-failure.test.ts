@@ -9,6 +9,7 @@ import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { stubSeatScriptPath, stubSeatSidecarPath } from "../src/adapters/stub-runner-protocol.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // workspaces-o9o.29: a stub seat can be held short of ready, so the launch-failure paths o9o.3 reports (a readiness
 // timeout, a runner that exits before ready) can be exercised end to end. The runner used to write its ready sidecar
@@ -58,7 +59,7 @@ function adapterWith(sidecar: () => string | null, pane: string, capture?: (opts
       mkdirp: () => {},
     },
   });
-  return adapter.launchHarness({ tmuxSession: "dev@rig", cwd: "/work" } as Parameters<StubRuntimeAdapter["launchHarness"]>[0], { name: "dev@rig" });
+  return adapter.launchHarness({ tmuxSession: "dev@rig", cwd: "/work" } as Parameters<StubRuntimeAdapter["launchHarness"]>[0], { name: mintSessionName("dev@rig") });
 }
 
 describe("o9o.29: a stub launch failure says what the pane showed", () => {

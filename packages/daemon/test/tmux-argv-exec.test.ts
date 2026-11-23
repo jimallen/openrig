@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { TmuxAdapter, type ArgvExecFn } from "../src/adapters/tmux.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function memFs() {
   return {
@@ -49,7 +50,7 @@ describe("tmux argv exec path", () => {
   it("pipe-pane sink travels as ONE unit with inner quoting intact", async () => {
     const seen: string[][] = [];
     const { adapter } = argvAdapter(seen);
-    await adapter.startPipePane("seat@rig", "/tmp/out dir/x.log");
+    await adapter.startPipePane(mintSessionName("seat@rig"), "/tmp/out dir/x.log");
     expect(seen).toEqual([["tmux", "pipe-pane", "-t", "=seat@rig:", "cat >> '/tmp/out dir/x.log'"]]);
   });
 

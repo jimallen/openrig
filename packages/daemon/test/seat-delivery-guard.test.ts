@@ -32,6 +32,7 @@ import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function fixture() {
   const db = new Database(":memory:");
@@ -460,7 +461,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
 
  it("broker explicit human text survives while its automatic redraw and compaction refuse",async()=>{
   const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
-  const broker=new TerminalSessionBroker("worker@test",f.tmux);
+  const broker=new TerminalSessionBroker(mintSessionName("worker@test"),f.tmux);
   await broker.input({type:"text",text:"human draft"});
   expect(f.writes.filter(command=>command.includes("paste-buffer"))).toHaveLength(1);
   expect(f.writes.some(command=>command.includes("send-keys"))).toBe(false);const count=f.writes.length;
@@ -477,7 +478,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
  });
  it("model notice channels label retained custody and reuse producer identity without delivery claim",async()=>{
   const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");const recorded:any[]=[];
-  const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:mintNodeId("b"),sessionName:"sibling@test",rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
+  const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:mintNodeId("b"),sessionName:mintSessionName("sibling@test"),rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
    readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{},
    sendToSession:async(target,message,id)=>{
     const result=await f.transport.send(target,f.outbox.getById(id!)?.body??message,{deliveryId:id,actorSession:"model-monitor@system",auditPointer:id});return {ok:result.ok,outcome:result.outcome};

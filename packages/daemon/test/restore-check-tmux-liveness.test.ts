@@ -21,6 +21,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 type Probe = "present" | "absent" | "throw" | "hang";
 
@@ -87,7 +88,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
       // A terminal seat is `checkpoint_only` in production (it never has a resume token); the default policy would make
       // restore stop each seat for a decision (OF-40), which is not what these rows are about.
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { runtime: "terminal", restorePolicy: "checkpoint_only" });
-      const session = sessionRegistry.registerSession(node.id, `${logical}@${rigName}`);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(`${logical}@${rigName}`));
       forceSessionStatus(sessionRegistry, session.id, state);
       if (state === "running") forceStartupStatus(sessionRegistry, session.id, "ready");
       insertStartupContextRow(db, node.id);

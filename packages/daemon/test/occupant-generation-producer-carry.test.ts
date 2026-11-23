@@ -5,6 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("SessionRegistry — W2a producer generation reservation", () => {
   let db: Database.Database;
@@ -29,7 +30,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
     expect(initialGeneration).toMatch(/^[0-9a-f-]{36}$/i);
     expect(db.prepare("SELECT COUNT(*) AS n FROM occupant_tenures").get()).toEqual({ n: 0 });
 
-    registry.registerSession(mintNodeId(nodeId), "dev-impl@producer-rig", "initial", initialGeneration);
+    registry.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@producer-rig"), "initial", initialGeneration);
     expect(registry.currentOccupantTenure(mintNodeId(nodeId))?.generationUuid).toBe(initialGeneration);
 
     const claimedGeneration = registry.reserveOccupantGeneration(mintNodeId(secondNodeId));
@@ -56,7 +57,7 @@ describe("SessionRegistry — W2a producer generation reservation", () => {
 
   it("registered-generation membership is node-scoped", () => {
     const generation = registry.reserveOccupantGeneration(mintNodeId(nodeId));
-    registry.registerSession(mintNodeId(nodeId), "dev-impl@producer-rig", "initial", generation);
+    registry.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@producer-rig"), "initial", generation);
 
     expect(registry.isOccupantGenerationRegistered(mintNodeId(nodeId), generation!)).toBe(true);
     expect(registry.isOccupantGenerationRegistered(mintNodeId(secondNodeId), generation!)).toBe(false);

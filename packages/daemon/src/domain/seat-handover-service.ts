@@ -37,6 +37,7 @@ import type { SettingsReader } from "./user-settings/settings-store.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * How long a handover waits for the gate to record its packet. Under the pump's pause recheck on purpose: a typed attempt from the pump's
@@ -67,7 +68,7 @@ export type PredecessorRecapResolution = PredecessorRecap | { unavailableReason:
 export type PredecessorRecapResolver = (args: {
   nodeId: NodeId;
   runtime: string | null;
-  sessionName: string;
+  sessionName: SessionName;
 }) => PredecessorRecapResolution;
 
 export interface SeatHandoverMutationResult {
@@ -89,7 +90,7 @@ export interface SeatHandoverMutationResult {
   discovery: {
     id: string;
     status: "claimed";
-    tmuxSession: string;
+    tmuxSession: SessionName;
     tmuxPane: string | null;
   };
   currentStatus: SeatHandoverPlan["currentStatus"];
@@ -152,7 +153,7 @@ interface NodeRow {
 
 interface SessionRow {
   id: string;
-  session_name: string;
+  session_name: SessionName;
   status: string;
   /** `claimed` for a session OpenRig adopted rather than launched (OF-164). */
   origin?: string | null;
@@ -877,7 +878,7 @@ export class SeatHandoverService {
    * nothing + a redacted skip event. NEVER throws, never logs the token.
    */
   private async captureDiscoveredResumeToken(input: {
-    rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: string; runtime: string | null;
+    rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: SessionName; runtime: string | null;
   }): Promise<void> {
     try {
       const derived = await deriveResumeToken(
@@ -911,7 +912,7 @@ export class SeatHandoverService {
   }
 
   private emitCaptureSkip(
-    input: { rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: string },
+    input: { rigId: RigId; nodeId: NodeId; sessionId: string; sessionName: SessionName },
     runtime: string,
     reason: "missing_sidecar" | "parse_error" | "probe_timeout" | "invalid_token" | "stale_sidecar" | "process_table_unavailable",
   ): void {
@@ -1197,7 +1198,7 @@ export class SeatHandoverService {
     return this.sessionRegistry.latestSessionOf(nodeId);
   }
 
-  private lookupManagedOwner(tmuxSession: string, targetNodeId: NodeId, ignoreArchived: boolean): BindingOwnerRow | null {
+  private lookupManagedOwner(tmuxSession: SessionName, targetNodeId: NodeId, ignoreArchived: boolean): BindingOwnerRow | null {
     return findOtherSessionOwner(this.db, tmuxSession, targetNodeId, { ignoreArchived });
   }
 
@@ -1502,8 +1503,8 @@ export function buildRestorePacket(info: {
 
 /** What a seat's binding row is rewritten to. `hc` names the terminal the core minted (`t7`); a pane id means nothing there. */
 export type SeatBindingWrite =
-  | { attachmentType: "tmux"; tmuxSession: string; tmuxWindow: string | null; tmuxPane: string | null }
-  | { attachmentType: "hc"; tmuxSession: string; terminalAddress: string };
+  | { attachmentType: "tmux"; tmuxSession: SessionName; tmuxWindow: string | null; tmuxPane: string | null }
+  | { attachmentType: "hc"; tmuxSession: SessionName; terminalAddress: string };
 
 /**
  * Point a node's binding at a new occupant, inserting the row if the node has none. The column DEFAULT is 'tmux' (SQLite

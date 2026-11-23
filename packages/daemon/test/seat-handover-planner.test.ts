@@ -7,6 +7,7 @@ import { SeatHandoverPlanner, parseHandoverSource } from "../src/domain/seat-han
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("SeatHandoverPlanner", () => {
   let db: Database.Database;
@@ -28,7 +29,7 @@ describe("SeatHandoverPlanner", () => {
   function seedSeat() {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
@@ -163,7 +164,7 @@ describe("SeatHandoverPlanner", () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("seat-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
-    const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
 
     const res = await setup.app.request("/api/seat/handover/dev-impl%40seat-rig", {

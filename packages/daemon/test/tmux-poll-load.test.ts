@@ -19,6 +19,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
@@ -55,7 +56,7 @@ function dbWithRunningSeats(names: string[], runtime = "claude-code") {
   const nodeIds: Record<string, string> = {};
   names.forEach((n, i) => {
     const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime });
-    const sess = reg.registerSession(node.id, `${n}@r`);
+    const sess = reg.registerSession(node.id, mintSessionName(`${n}@r`));
     forceSessionStatus(reg, sess.id, "running");
     reg.updateBinding(node.id, { tmuxSession: `${n}@r`, tmuxPane: `%${i + 1}`, attachmentType: "tmux" });
     nodeIds[n] = node.id;
@@ -192,7 +193,7 @@ describe("SeatStructuralActivityService sweep: idle panes cost no capture", () =
     expect(await h.sweep(1_003_000)).toEqual([]);
     expect(await h.sweep(1_005_000)).toEqual([]);
     h.at(1_007_000); // 6.5 s after the capture, 2 s after the last re-observation
-    expect(h.svc.getStructuralActivity("a@r")?.observedAt).toBe(new Date(1_005_000).toISOString());
+    expect(h.svc.getStructuralActivity(mintSessionName("a@r"))?.observedAt).toBe(new Date(1_005_000).toISOString());
   });
 
   it("output in a later second than the capture's: captured again", async () => {
@@ -240,8 +241,8 @@ describe("SeatStructuralActivityService sweep: idle panes cost no capture", () =
     await h.sweep(1_000_500);
     h.stamps.delete("b@r");
     expect(await h.sweep(1_001_500)).toEqual([]);
-    expect(h.svc.getStructuralActivity("b@r")).toBeNull();
-    expect(h.svc.getStructuralActivity("a@r")).not.toBeNull();
+    expect(h.svc.getStructuralActivity(mintSessionName("b@r"))).toBeNull();
+    expect(h.svc.getStructuralActivity(mintSessionName("a@r"))).not.toBeNull();
   });
 });
 

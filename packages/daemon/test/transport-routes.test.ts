@@ -32,6 +32,7 @@ import type { HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -97,12 +98,12 @@ describe("transport routes", () => {
   function seedRig() {
     const rig = rigRepo.createRig("my-rig");
     const node1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const sess1 = sessionRegistry.registerSession(node1.id, "dev-impl@my-rig");
+    const sess1 = sessionRegistry.registerSession(node1.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, sess1.id, "running");
     sessionRegistry.updateBinding(node1.id, { tmuxSession: "dev-impl@my-rig" });
 
     const node2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
-    const sess2 = sessionRegistry.registerSession(node2.id, "dev-qa@my-rig");
+    const sess2 = sessionRegistry.registerSession(node2.id, mintSessionName("dev-qa@my-rig"));
     forceSessionStatus(sessionRegistry, sess2.id, "running");
     sessionRegistry.updateBinding(node2.id, { tmuxSession: "dev-qa@my-rig" });
     return { rig, node1, node2 };
@@ -114,7 +115,7 @@ describe("transport routes", () => {
     const session = sessionRegistry.registerClaimedSession(node.id, "orch1-lead@rigged-buildout");
     sessionRegistry.updateBinding(node.id, {
       attachmentType: "external_cli",
-      externalSessionName: "orch1-lead@rigged-buildout",
+      externalSessionName: mintSessionName("orch1-lead@rigged-buildout"),
     });
     return { rig, node, session };
   }
@@ -709,7 +710,7 @@ describe("transport routes", () => {
   function seedRunnerSeat() {
     const { rig } = seedRig();
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });
-    const sess = sessionRegistry.registerSession(node.id, "dev-pda@my-rig");
+    const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-pda@my-rig"));
     forceSessionStatus(sessionRegistry, sess.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-pda@my-rig" });
   }
@@ -894,7 +895,7 @@ describe("transport routes", () => {
     for (let i = 0; i < 2; i++) {
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(node.id, "exec-cos@eztrack");
+      sessionRegistry.registerSession(node.id, mintSessionName("exec-cos@eztrack"));
     }
     const transport = new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: mockTmux({ sendText: sendTextSpy }) });
     const app = createApp({ sessionTransport: transport });
@@ -913,11 +914,11 @@ describe("transport routes", () => {
     // Create two rigs, both with same canonical session name
     const rig1 = rigRepo.createRig("rig-a");
     const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node1.id, "dev-impl@shared");
+    sessionRegistry.registerSession(node1.id, mintSessionName("dev-impl@shared"));
 
     const rig2 = rigRepo.createRig("rig-b");
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    sessionRegistry.registerSession(node2.id, "dev-impl@shared");
+    sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@shared"));
 
     const tmux = mockTmux();
     const transport = new SessionTransport({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux });

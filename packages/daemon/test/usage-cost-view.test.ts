@@ -21,6 +21,7 @@ import { telemetryRoutes } from "../src/routes/telemetry.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -155,7 +156,7 @@ describe("the poll tick carries the estimate into the series", () => {
     migrate(db, ALL_MIGRATIONS);
     const rig = new RigRepository(db).createRig("t-rig");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
-    const session = new SessionRegistry(db).registerSession(node.id, "dev-qa@t-rig");
+    const session = new SessionRegistry(db).registerSession(node.id, mintSessionName("dev-qa@t-rig"));
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
     const dir = scratch();
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });

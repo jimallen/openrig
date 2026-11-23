@@ -9,6 +9,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("SeatStatusService", () => {
   let db: Database.Database;
@@ -31,7 +32,7 @@ describe("SeatStatusService", () => {
     const { app, rigRepo: repo, sessionRegistry: registry } = createTestApp(db);
     const rig = repo.createRig("missing-seat");
     const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
-    const session = registry.registerSession(node.id, "dev-impl@missing-seat");
+    const session = registry.registerSession(node.id, mintSessionName("dev-impl@missing-seat"));
     forceSessionStatus(registry, session.id, "running");
     forceStartupStatus(registry, session.id, "ready");
     registry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
@@ -54,7 +55,7 @@ describe("SeatStatusService", () => {
   it("returns honest no-handover defaults for an existing active node", () => {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", "2026-04-20T12:00:00Z");
 
@@ -80,7 +81,7 @@ describe("SeatStatusService", () => {
   it("returns populated handover axes and provenance fields", () => {
     const rig = rigRepo.createRig("seat-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     db.prepare(`
       UPDATE nodes SET
         occupant_lifecycle = 'retired',
@@ -122,7 +123,7 @@ describe("SeatStatusService", () => {
     rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId: pod.id });
     rigRepo.addNode(rig.id, mintLogicalId("dev.member.dot"), { runtime: "terminal", podId: pod.id });
     const stopped = rigRepo.addNode(rig.id, mintLogicalId("dev.stopped"), { runtime: "terminal", podId: pod.id });
-    const session = sessionRegistry.registerSession(stopped.id, "former-alias@seat-rig");
+    const session = sessionRegistry.registerSession(stopped.id, mintSessionName("former-alias@seat-rig"));
     forceSessionStatus(sessionRegistry, session.id, "exited");
 
     expect(service.getStatus("dev-impl@seat-rig")).toMatchObject({
@@ -175,7 +176,7 @@ describe("SeatStatusService", () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("seat-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
-    const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@seat-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
 
     const res = await setup.app.request("/api/seat/status/dev-impl%40seat-rig");

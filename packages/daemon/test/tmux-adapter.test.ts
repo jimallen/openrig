@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn, TmuxResult } from "../src/adapters/tmux.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const NO_SERVER_ERROR = new Error("no server running on /tmp/tmux-1000/default");
 
@@ -660,7 +661,7 @@ describe("TmuxAdapter", () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("node-abc123\n");
       const adapter = new TmuxAdapter(exec);
 
-      const val = await adapter.getSessionOption("organic-session", "@rigged_node_id");
+      const val = await adapter.getSessionOption(mintSessionName("organic-session"), "@rigged_node_id");
 
       expect(exec).toHaveBeenCalledOnce();
       expect(exec.mock.calls[0]![0]).toBe(
@@ -672,13 +673,13 @@ describe("TmuxAdapter", () => {
     it("returns null on error (session not found, no server, etc.)", async () => {
       const err = new Error("can't find session: ghost");
       const adapter = new TmuxAdapter(mockExec({ "show-option": { error: err } }));
-      const val = await adapter.getSessionOption("ghost", "@rigged_node_id");
+      const val = await adapter.getSessionOption(mintSessionName("ghost"), "@rigged_node_id");
       expect(val).toBeNull();
     });
 
     it("returns null on empty output", async () => {
       const adapter = new TmuxAdapter(mockExec({ "show-option": { stdout: "\n" } }));
-      const val = await adapter.getSessionOption("s", "@k");
+      const val = await adapter.getSessionOption(mintSessionName("s"), "@k");
       expect(val).toBeNull();
     });
   });
@@ -801,7 +802,7 @@ describe("TmuxAdapter", () => {
       const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
       const adapter = new TmuxAdapter(exec);
 
-      await adapter.startPipePane("dev-impl@my-rig", "/home/user/.openrig/transcripts/my-rig/dev-impl@my-rig.log");
+      await adapter.startPipePane(mintSessionName("dev-impl@my-rig"), "/home/user/.openrig/transcripts/my-rig/dev-impl@my-rig.log");
 
       // The command is: tmux pipe-pane -t <quoted session> <quoted 'cat >> <quoted path>'>
       const cmd = (exec as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
@@ -814,7 +815,7 @@ describe("TmuxAdapter", () => {
       const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
       const adapter = new TmuxAdapter(exec);
 
-      await adapter.startPipePane("dev@rig", "/path/with spaces/transcript.log");
+      await adapter.startPipePane(mintSessionName("dev@rig"), "/path/with spaces/transcript.log");
 
       const cmd = (exec as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
       expect(cmd).toContain("tmux pipe-pane -t '=dev@rig:'");
@@ -826,7 +827,7 @@ describe("TmuxAdapter", () => {
       const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
       const adapter = new TmuxAdapter(exec);
 
-      await adapter.startPipePane("dev@rig", "/path/it's/transcript.log");
+      await adapter.startPipePane(mintSessionName("dev@rig"), "/path/it's/transcript.log");
 
       const cmd = (exec as ReturnType<typeof vi.fn>).mock.calls[0]![0] as string;
       expect(cmd).toContain("tmux pipe-pane -t '=dev@rig:'");
@@ -838,7 +839,7 @@ describe("TmuxAdapter", () => {
       const exec: ExecFn = vi.fn(async () => { throw new Error("can't find session: dev@rig"); }) as unknown as ExecFn;
       const adapter = new TmuxAdapter(exec);
 
-      const result = await adapter.startPipePane("dev@rig", "/tmp/test.log");
+      const result = await adapter.startPipePane(mintSessionName("dev@rig"), "/tmp/test.log");
       expect(result).toEqual({ ok: false, code: "session_not_found", message: "can't find session: dev@rig" });
     });
   });
@@ -848,7 +849,7 @@ describe("TmuxAdapter", () => {
       const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
       const adapter = new TmuxAdapter(exec);
 
-      await adapter.stopPipePane("dev-impl@my-rig");
+      await adapter.stopPipePane(mintSessionName("dev-impl@my-rig"));
 
       expect(exec).toHaveBeenCalledWith("tmux pipe-pane -t '=dev-impl@my-rig:'");
     });

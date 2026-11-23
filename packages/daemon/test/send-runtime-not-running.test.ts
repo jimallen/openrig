@@ -27,6 +27,7 @@ import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function tmuxWithPane(getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(async () => ({ ok: true as const }));
@@ -59,7 +60,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   function seat(runtime: string, name: string) {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId(name.split("@")[0]!.replace("-", ".")), { role: "worker", runtime });
-    const session = sessionRegistry.registerSession(node.id, name);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name });
     return { node, session };
@@ -359,7 +360,7 @@ describe("#142 the parked-owner wake records the refusal honestly and does not r
     const history: WatchdogHistoryEntry[] = [];
     const deps = (): ParkedOwnerConsumerDeps => ({
       diagnoseRig: () => ({ seats: [{
-        sessionName: SEAT,
+        sessionName: mintSessionName(SEAT),
         parked: true,
         activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } },
         obligations: { items: [{ qitemId: mintQitemId(ROW), state: "in-progress", summary: null }], held: [] },

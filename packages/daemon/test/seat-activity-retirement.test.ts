@@ -10,6 +10,7 @@ import { runtimeRungInventory } from "../src/domain/activity-taxonomy.js";
 import { readWaitingView } from "../src/domain/queue-waiting.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const cleanups: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
@@ -108,7 +109,7 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
 
   it("sweep retires hook-only evidence even when no terminal observation was cached", async () => {
     const f = await fixture();
-    f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: "a@fixture" }, runtimeRungInventory("claude-code"));
+    f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("a@fixture") }, runtimeRungInventory("claude-code"));
     f.svc.reportEvidence({ seatNodeId: mintNodeId("node-a"), sessionName: "a@fixture", sourceId: "claude:hooks",
       rung: "lifecycle-hooks", seq: 1, observedAt: new Date().toISOString(), activity: "working",
       needsInput: { count: 1, reason: "permission" } });
@@ -122,10 +123,10 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
     const f = await fixture();
     const report = (sessionName: string, seq: number) => f.svc.reportEvidence({ seatNodeId: mintNodeId("node-a"), sessionName,
       sourceId: "tmux:window-activity", rung: "window-sampling", seq, observedAt: new Date().toISOString(), activity: "idle-at-prompt" });
-    f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: "old@fixture" }, runtimeRungInventory(null));
+    f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("old@fixture") }, runtimeRungInventory(null));
     report("old@fixture", 1); f.svc.forgetSeat("old@fixture");
     expect(f.svc.getSeatState(mintNodeId("node-a"))!.activity).toBe("unknown");
-    f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: "new@fixture" }, runtimeRungInventory(null));
+    f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("new@fixture") }, runtimeRungInventory(null));
     report("new@fixture", 1); f.svc.forgetSeat("old@fixture");
     expect(f.svc.getSeatStateBySession("new@fixture")!.activity).toBe("idle-at-prompt");
   });

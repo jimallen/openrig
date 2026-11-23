@@ -2,11 +2,12 @@ import { describe, it, expect } from "vitest";
 import { TerminalAdapter } from "../src/adapters/terminal-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const MOCK_BINDING: NodeBinding = {
   id: "bind-1",
   nodeId: mintNodeId("node-1"),
-  tmuxSession: "infra-server@test-rig",
+  tmuxSession: mintSessionName("infra-server@test-rig"),
   tmuxWindow: null,
   tmuxPane: null,
   updatedAt: "",
@@ -48,7 +49,7 @@ describe("TerminalAdapter", () => {
 
   // NS-T04
   it("launchHarness is no-op returning ok", async () => {
-    const result = await adapter.launchHarness(MOCK_BINDING, { name: "infra-server@test-rig" });
+    const result = await adapter.launchHarness(MOCK_BINDING, { name: mintSessionName("infra-server@test-rig") });
     expect(result).toEqual({ ok: true });
   });
 });

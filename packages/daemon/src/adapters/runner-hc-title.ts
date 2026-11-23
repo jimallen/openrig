@@ -1,3 +1,4 @@
+
 // OF-213: a pane-hosted Pi runner names its seat in the terminal's title and on its first pane line.
 //
 // Why. A Claude seat's terminal title is its session name (`build-arch@eztrack`), so the Herdr pane header and the terminal

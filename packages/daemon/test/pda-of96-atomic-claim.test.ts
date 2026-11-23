@@ -26,6 +26,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -55,7 +56,7 @@ afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 function seat(rigName: string, logicalId: string, sessionName: string, binding: { agent: string; baseUrl: string }) {
   const rig = repo.createRig(rigName);
   const node = repo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "pda", pda: binding });
-  const session = sessions.registerSession(node.id, sessionName);
+  const session = sessions.registerSession(node.id, mintSessionName(sessionName));
   forceSessionStatus(sessions, session.id, "running");
   return { rigId: rig.id, nodeId: node.id, sessionId: session.id, sessionName };
 }
@@ -98,11 +99,11 @@ function pda(opts?: { hold?: boolean; attach?: boolean; sendThrows?: boolean }) 
 }
 
 const nodeBinding = (s: { nodeId: string; sessionName: string }, bound: { agent: string; baseUrl: string }): NodeBinding => ({
-  id: "b", nodeId: mintNodeId(s.nodeId), tmuxSession: s.sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName(s.sessionName), tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", pda: bound,
 });
 const launchWithToken = (p: ReturnType<typeof pda>, s: { nodeId: string; sessionName: string }, token: string) =>
-  p.adapter.launchHarness(nodeBinding(s, { agent: `own-${s.nodeId.slice(-4)}`, baseUrl: PORT }), { name: s.sessionName, resumeToken: token });
+  p.adapter.launchHarness(nodeBinding(s, { agent: `own-${s.nodeId.slice(-4)}`, baseUrl: PORT }), { name: mintSessionName(s.sessionName), resumeToken: token });
 /** Lets a started launch run to its first await (the held send). */
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 20));
 
@@ -134,7 +135,7 @@ describe("OF-96: two seats given tokens for one free agent cannot both launch", 
     const p = pda({ hold: true });
     const first = launchWithToken(p, a, X_TOKEN);
     await settle();
-    const resuming = new PdaResumeAdapter(p.adapter).resume(b.nodeId, b.sessionName, "pda_agent", X_TOKEN, "/work");
+    const resuming = new PdaResumeAdapter(p.adapter).resume(b.nodeId, mintSessionName(b.sessionName), "pda_agent", X_TOKEN, "/work");
     await settle();
     expect(p.typed, "the legacy restore must not type onto the agent A is taking").toHaveLength(1);
     p.open();

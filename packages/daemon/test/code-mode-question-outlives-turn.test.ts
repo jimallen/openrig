@@ -25,6 +25,7 @@ import { SeatQuestionService, activityBackedPorts, settleQuestionsOnActivity, ty
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -112,7 +113,7 @@ for (const mode of ["code", "plain"] as const) {
       const rigs = new RigRepository(db); const sessions = new SessionRegistry(db);
       const rig = rigs.createRig("cm-trial");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code" }); nodeId = node.id;
-      const session = sessions.registerSession(node.id, sessionName); forceSessionStatus(sessions, session.id, "running");
+      const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
       if (mode === "code") recordSessionCodeMode(db, session.id, true);
       env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
       questions = new SqliteSeatQuestionStore(db);
@@ -190,7 +191,7 @@ for (const mode of ["code", "plain"] as const) {
 
       it("the NEWEST session decides: a seat whose earlier conversation ran in Code Mode, relaunched without it, abandons on Stop", async () => {
         // An older session of this seat was launched in Code Mode; the running one (registered after it) was not.
-        const older = new SessionRegistry(db).registerSession(mintNodeId(nodeId), sessionName);
+        const older = new SessionRegistry(db).registerSession(mintNodeId(nodeId), mintSessionName(sessionName));
         recordSessionCodeMode(db, older.id, true);
         db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(`00000000-${older.id}`, older.id);   // sorts first: it is the older row
         await asksWhileBackgroundRuns();

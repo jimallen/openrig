@@ -27,6 +27,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** A test double that implements only what the code under test calls. */
 function partial<T>(implemented: Partial<T>): T { return implemented as T; }
@@ -361,7 +362,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
   function seat(logicalId: string, runtime = "claude-code") {
     const rig = rigRepo.findRigsByName("ch-rig")[0] ?? rigRepo.createRig("ch-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime, cwd: "/project" });
-    const session = new SessionRegistry(db).registerSession(node.id, `${logicalId.replace(".", "-")}@ch-rig`);
+    const session = new SessionRegistry(db).registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@ch-rig`));
     forceSessionStatus(new SessionRegistry(db), session.id, "running");
     return { rig, node, sessionName: `${logicalId.replace(".", "-")}@ch-rig` };
   }
@@ -513,7 +514,7 @@ describe("a native fork across Claude homes is refused up front", () => {
     try {
       const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: new ClaudeManagedLaunch(db, { HOME: home, PATH: "/usr/bin" }, {}, () => []) });
       const binding = { id: "b", nodeId: node.id, cwd: root, tmuxSession: "dev-cel@r", tmuxPane: "%1" } as NodeBinding;
-      const result = await adapter.launchHarness(binding, { name: "dev-cel@r", forkSource: { kind: "native_id", value: "parent-1" } });
+      const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-cel@r"), forkSource: { kind: "native_id", value: "parent-1" } });
       expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/^fork_across_claude_homes:/) });
       expect(typed).toHaveLength(0);
     } finally {

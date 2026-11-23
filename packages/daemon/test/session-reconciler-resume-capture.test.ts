@@ -19,6 +19,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 /** What SessionReconciler takes: the slots the mocks below fill. */
 type ReconcilerDeps = ConstructorParameters<typeof SessionReconciler>[0];
 
@@ -265,7 +266,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     readSidecar.mockReturnValue({ ok: true, data: { session_id: "claude-uuid-held" } });
     const other = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/elsewhere" });
-    const holder = sessionRegistry.registerSession(otherNode.id, "orch-lead@other-rig");
+    const holder = sessionRegistry.registerSession(otherNode.id, mintSessionName("orch-lead@other-rig"));
     expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", "claude-uuid-held", "hook")).toBe(true);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });

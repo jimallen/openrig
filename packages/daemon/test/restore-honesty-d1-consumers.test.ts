@@ -27,6 +27,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -203,10 +204,10 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-E1: live preview (no snapshot) selects the exactly-one-RUNNING row as the occupant, not the newest row", () => {
     const { rigW, nodeId } = seedRig();
-    const s1 = sessionRegistry.registerSession(nodeId, "r77-seat");
+    const s1 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat"));
     forceSessionStatus(sessionRegistry, s1.id, "running");
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-active' WHERE id = ?").run(s1.id);
-    const s2 = sessionRegistry.registerSession(nodeId, "r77-seat-v2"); // newer ULID, status unknown, no token
+    const s2 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat-v2")); // newer ULID, status unknown, no token
     expect(s2.id > s1.id).toBe(true);
     const node = previewNode(rigW, null);
     // base: the live SELECT carries no status; the reduce picks the newer
@@ -217,8 +218,8 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-E2: live preview with SEVERAL running rows is explicit-null ambiguity — awaiting-decision, freshRequired=false (capture parity)", () => {
     const { rigW, nodeId } = seedRig();
-    const s1 = sessionRegistry.registerSession(nodeId, "r77-seat");
-    const s2 = sessionRegistry.registerSession(nodeId, "r77-seat-v2");
+    const s1 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat"));
+    const s2 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat-v2"));
     forceSessionStatus(sessionRegistry, s1.id, "running");
     forceSessionStatus(sessionRegistry, s2.id, "running");
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-a' WHERE id = ?").run(s1.id);
@@ -230,8 +231,8 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-E2b: live preview with ZERO running rows is explicit-null ambiguity — a historical token is never borrowed, and --fresh cannot override", () => {
     const { rigW, nodeId } = seedRig();
-    const s1 = sessionRegistry.registerSession(nodeId, "r77-seat");
-    const s2 = sessionRegistry.registerSession(nodeId, "r77-seat-v2");
+    const s1 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat"));
+    const s2 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat-v2"));
     // none running; the older historical row carries a token so the assertion
     // below proves token truth is NOT borrowed from a non-occupant row.
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-historical' WHERE id = ?").run(s1.id);
@@ -246,7 +247,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   it("R-E3 parity floor: preview over the CAPTURED snapshot and preview over the same live state agree per node", () => {
     const { rigId, rigW, nodeId } = seedRig();
-    const s1 = sessionRegistry.registerSession(nodeId, "r77-seat");
+    const s1 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat"));
     forceSessionStatus(sessionRegistry, s1.id, "running");
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-active' WHERE id = ?").run(s1.id);
     const snap = snapshotCapture.captureSnapshot(rigId, "manual");

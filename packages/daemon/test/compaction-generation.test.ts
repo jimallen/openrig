@@ -19,6 +19,7 @@ import { shellQuote } from "../src/adapters/shell-quote.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const seat = "writer@test-rig", node = "test-node";
 const input = { sessionName: seat, runtime: "claude-code", usedPercentage: 90 };
@@ -46,7 +47,7 @@ function fixture(kind: "legacy" | "fresh" | "adopt" = "legacy", primaryMiss = fa
     .run("test-binding", node, "tmux", seat, "%1");
   const registry = new SessionRegistry(db), rigRepo = new RigRepository(db);
   if (kind === "fresh") {
-    const s = registry.registerSession(mintNodeId(node), seat);
+    const s = registry.registerSession(mintNodeId(node), mintSessionName(seat));
     forceSessionStatus(registry, s.id, "running");
   }
   if (kind === "adopt") registry.registerClaimedSession(mintNodeId(node), seat);

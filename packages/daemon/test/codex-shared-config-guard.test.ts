@@ -23,6 +23,7 @@ import {
 import { startupCodexConfigWritePolicy } from "../src/domain/codex-config-write-policy.js";
 import { ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
@@ -182,7 +183,7 @@ const realSymlinkTarget = (p: string): string | undefined => {
 function installedPolicy(): CodexConfigWritePolicy {
   const cli = path.join(tmp, "lib", "node_modules", "@openrig", "cli");
   fs.mkdirSync(path.join(cli, "daemon", "dist"), { recursive: true });
-  fs.writeFileSync(path.join(cli, "package.json"), JSON.stringify({ name: "@openrig/cli" }));
+  fs.writeFileSync(path.join(cli, "package.json"), JSON.stringify({ name: mintSessionName("@openrig/cli") }));
   return createCodexConfigWritePolicy({
     codeRoot: path.join(cli, "daemon"),
     openrigHome: path.join(hostHome, ".openrig"),
@@ -218,7 +219,7 @@ const plan = (): ProjectionPlan => ({
   } as never],
   startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
 });
-const binding = () => ({ id: "b", nodeId: mintNodeId("n"), tmuxSession: "s", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: path.join(tmp, "workspace") });
+const binding = () => ({ id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("s"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: path.join(tmp, "workspace") });
 
 describe("OF-183 the shared ~/.codex/config.toml, adapter writers", () => {
   /** The installed daemon provisions the host config once; that file is what a second daemon must not touch. */
@@ -347,7 +348,7 @@ describe("OF-183 the shared ~/.codex/config.toml, seat-home trust mirror", () =>
   });
 
   const launch = (configWritePolicy?: CodexConfigWritePolicy) =>
-    ensureCodexSeatHome("dev-impl@r", { credentialFiles: TMP_CREDENTIAL_FILES, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
+    ensureCodexSeatHome(mintSessionName("dev-impl@r"), { credentialFiles: TMP_CREDENTIAL_FILES, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
 
   it("CONTROL: the installed daemon mirrors the trust to the seat key in the shared file", async () => {
     const before = fs.readFileSync(hostConfig);
@@ -422,7 +423,7 @@ describe("OF-187 start-up wiring, from an npm-shaped layout", () => {
   const npmLayout = () => {
     const cli = path.join(tmp, "lib", "node_modules", "@openrig", "cli");
     fs.mkdirSync(path.join(cli, "daemon", "dist"), { recursive: true });
-    fs.writeFileSync(path.join(cli, "package.json"), JSON.stringify({ name: "@openrig/cli" }));
+    fs.writeFileSync(path.join(cli, "package.json"), JSON.stringify({ name: mintSessionName("@openrig/cli") }));
     return path.join(cli, "daemon", "dist");
   };
   // The product asks the account database (os.userInfo) for the host's home. The test answers that question itself, so it never

@@ -10,6 +10,7 @@ import path from "node:path";
 import { defaultInPlaceRestartIo } from "../src/domain/seat-restart-in-place.js";
 import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/codex-seat-home.js";
 import { probeCodexReadiness } from "../src/domain/kernel-boot.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 let dir: string;
 let shared: string;
@@ -66,7 +67,7 @@ describe("the kernel boot probe does not choose a credential from a refused conf
 describe("a Codex seat's config.toml link is made and kept only to a shared config that passes the rule (o9o.160, the F2 shape)", () => {
   const openrigHome = () => path.join(dir, "openrig");
   const seatConfig = () => path.join(codexSeatHomePath(openrigHome(), "dev@r"), "config.toml");
-  const launch = () => ensureCodexSeatHome("dev@r", { openrigHome: openrigHome(), sharedCodexHome: shared, log: () => {}, credentialFiles: TMP_CREDENTIAL_FILES });
+  const launch = () => ensureCodexSeatHome(mintSessionName("dev@r"), { openrigHome: openrigHome(), sharedCodexHome: shared, log: () => {}, credentialFiles: TMP_CREDENTIAL_FILES });
   beforeEach(() => { fs.mkdirSync(path.join(dir, "openrig"), { mode: 0o700 }); });
 
   it("CONTROL: a shared config others may read but not change is linked", async () => {

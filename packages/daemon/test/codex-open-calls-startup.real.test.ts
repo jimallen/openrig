@@ -25,6 +25,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -76,7 +77,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
       let current = null as ReturnType<typeof sessions.registerSession> | null;
       for (const [i, token] of tokens.entries()) {
         if (current) forceSessionStatus(sessions, current.id, "exited");
-        current = sessions.registerSession(node.id, seat, i === 0 ? "initial" : "fresh");
+        current = sessions.registerSession(node.id, mintSessionName(seat), i === 0 ? "initial" : "fresh");
         if (token) expect(sessions.updateResumeToken(current.id, "codex", token, "operator")).toBe(true);
       }
       forceSessionStatus(sessions, current!.id, "running");

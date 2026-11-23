@@ -20,6 +20,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -35,7 +36,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const census = new ProcessCensus({ list: underlying, freshnessMs: 0, now: advancingClock() });
     const seats = ["a", "b", "c"].map((id) => ({
       nodeId: mintNodeId(`n-${id}`), rigId: mintRigId("r"), rigName: "rig", runtime: "codex",
-      pinnedModel: "gpt-x", sessionName: `${id}@rig`, generation: `gen-${id}`,
+      pinnedModel: "gpt-x", sessionName: mintSessionName(`${id}@rig`), generation: `gen-${id}`,
     }));
     const monitor = new ModelDivergenceMonitor({
       processCensus: census,
@@ -68,7 +69,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     for (const rigName of ["rig-a", "rig-b"]) {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/w" });
-      const session = sessionRegistry.registerSession(node.id, `dev-qa@${rigName}`);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(`dev-qa@${rigName}`));
       forceSessionStatus(sessionRegistry, session.id, "running");
     }
 

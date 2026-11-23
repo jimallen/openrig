@@ -21,6 +21,7 @@ import type { QueueCreateInput } from "./queue-repository.js";
 import { rigChiefOfStaff, type TopologyDb } from "./rig-chief-of-staff.js";
 import type { AgentActivity, NodeInventoryEntry } from "./types.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 export const IDLE_SEAT_NOTICE_SOURCE = "daemon@kernel";
 
@@ -33,7 +34,7 @@ export interface IdleSeatNoticeDeps {
   /** A node's recorded activity, newest first (AgentActivityStore.recentRecorded). */
   recentActivity(nodeId: NodeId): ReadonlyArray<AgentActivity | null | undefined>;
   /** Queue rows addressed to a session that are pending, in progress or blocked; the count may stop at 1. */
-  ownedWork(sessionName: string): number;
+  ownedWork(sessionName: SessionName): number;
   /** A seat's pane pid, as the daemon finds its Claude (the tmux adapter's getPanePid). */
   tmux: { getPanePid(target: string): Promise<number | null> };
   /** One snapshot of the process table; read at most once per pass, and only when a Claude Code seat reaches the job check. */

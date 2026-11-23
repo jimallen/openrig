@@ -9,6 +9,7 @@ import { evidenceFromHookActivity } from "../src/routes/activity.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY } from "../src/domain/activity-taxonomy.js";
 import type { ActivityEvidence, RungHealthEvent } from "../src/domain/activity-taxonomy.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // The rig attention total against a Claude seat's hook-reported approval prompt. Real
 // SeatActivityService, AgentActivityStore and PsProjectionService over one test DB and one
@@ -45,7 +46,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
     health = [];
     svc.onRungHealth((e) => health.push(e));
     // Production auto-declares the runtime's inventory on the first sampler tick or hook.
-    svc.declareRungInventory({ seatNodeId: mintNodeId(nodeId), sessionName: SESSION }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
+    svc.declareRungInventory({ seatNodeId: mintNodeId(nodeId), sessionName: mintSessionName(SESSION) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
     ps = new PsProjectionService({ db, agentActivity: store, seatActivity: svc });
   });
 
@@ -63,7 +64,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
   }
   /** A hook as production delivers it: recorded, then fed to the oracle. */
   function hook(hookEvent: string, subtype: string | null = null) {
-    const evd = evidenceFromHookActivity({ seatNodeId: mintNodeId(nodeId), sessionName: SESSION, runtime: "claude-code", activity: record(hookEvent, subtype), seq: ++seq });
+    const evd = evidenceFromHookActivity({ seatNodeId: mintNodeId(nodeId), sessionName: mintSessionName(SESSION), runtime: "claude-code", activity: record(hookEvent, subtype), seq: ++seq });
     if (evd) svc.reportEvidence(evd);
   }
   /** A hook the store holds and the oracle never received: after a daemon restart the store
@@ -175,7 +176,7 @@ describe("needs-input provenance goes through the change notification", () => {
       now: () => new Date(),
       eventBus: { emit: (e: { type: string; seq: number }) => { pushed.push(e); return e; } } as never,
     });
-    const seat = { seatNodeId: mintNodeId("node-1"), sessionName: "dev@fixture" };
+    const seat = { seatNodeId: mintNodeId("node-1"), sessionName: mintSessionName("dev@fixture") };
     svc.declareRungInventory(seat, CLAUDE_ACTIVITY_RUNG_INVENTORY);
     svc.reportEvidence({ ...seat, rung: "window-sampling", sourceId: "tmux:window-activity", seq: 1, observedAt: new Date().toISOString(), activity: "working" });
     const before = svc.getSeatState(mintNodeId(seat.seatNodeId))!;

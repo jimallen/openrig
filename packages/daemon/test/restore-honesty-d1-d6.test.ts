@@ -40,6 +40,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Hand-authored ULIDs where lexical order is the trap: OLD sorts before NEW,
 // so "latest = max id" (the retired defect) would pick NEW.
@@ -136,7 +137,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
   function seedSnapshot(opts?: { startupContext?: { entries: unknown[]; files: unknown[]; actions: unknown[] } }): { snap: Snapshot; nodeId: string } {
     const rig = rigRepo.createRig("r77");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
-    const sess = sessionRegistry.registerSession(node.id, "r77-seat");
+    const sess = sessionRegistry.registerSession(node.id, mintSessionName("r77-seat"));
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-seed", "resume_if_possible", sess.id);
     if (opts?.startupContext) {
@@ -307,7 +308,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     // exactly-one-running, so the fixture states the occupancy explicitly.)
     const rigA = rigRepo.createRig("rt-a");
     const nodeA = rigRepo.addNode(rigA.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
-    const sessA = sessionRegistry.registerSession(nodeA.id, "r78-seat");
+    const sessA = sessionRegistry.registerSession(nodeA.id, mintSessionName("r78-seat"));
     forceSessionStatus(sessionRegistry, sessA.id, "running");
     const snapA = snapshotCapture.captureSnapshot(rigA.id, "manual");
     const rawA = db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapA.id) as { data: string };
@@ -317,8 +318,8 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     // null (ambiguous at source, recorded honestly) and JSON keeps it.
     const rigB = rigRepo.createRig("rt-b");
     const nodeB = rigRepo.addNode(rigB.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
-    const s1 = sessionRegistry.registerSession(nodeB.id, "r79-seat");
-    const s2 = sessionRegistry.registerSession(nodeB.id, "r79-seat-v2");
+    const s1 = sessionRegistry.registerSession(nodeB.id, mintSessionName("r79-seat"));
+    const s2 = sessionRegistry.registerSession(nodeB.id, mintSessionName("r79-seat-v2"));
     forceSessionStatus(sessionRegistry, s1.id, "running");
     forceSessionStatus(sessionRegistry, s2.id, "running");
     const snapB = snapshotCapture.captureSnapshot(rigB.id, "manual");

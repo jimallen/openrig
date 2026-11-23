@@ -12,6 +12,7 @@ import { StubRuntimeAdapter, type StubRuntimeAdapterDeps } from "../src/adapters
 import { stubSeatSidecarPath } from "../src/adapters/stub-runner-protocol.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const RUNNER = resolve(HERE, "../src/adapters/stub-runner.ts");
@@ -110,7 +111,7 @@ describe("the stub adapter preseeds under the daemon's HOME before the runner st
     };
     const adapter = new StubRuntimeAdapter(deps);
     const binding = { tmuxSession: "dev@rig", cwd } as Parameters<StubRuntimeAdapter["launchHarness"]>[0];
-    return { files, order, run: adapter.launchHarness(binding, { name: "dev@rig" }) };
+    return { files, order, run: adapter.launchHarness(binding, { name: mintSessionName("dev@rig") }) };
   }
 
   it("writes {launchId} at <daemon HOME>/.openrig-stub/preseed/<session> before the launch command", async () => {

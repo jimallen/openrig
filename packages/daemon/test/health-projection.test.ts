@@ -19,6 +19,7 @@ import {
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const QUERY = {
   source: "queue-transition" as const,
@@ -182,7 +183,7 @@ describe("health projection contract", () => {
       }),
       adaptTopologyActivityEvidence({
         logicalId: mintLogicalId("seat-a"),
-        canonicalSessionName: "builder@rig",
+        canonicalSessionName: mintSessionName("builder@rig"),
         lastActivityAt: "2026-09-03T00:33:00Z",
         agentActivity: undefined,
         activityState: {

@@ -1,6 +1,7 @@
 import type { RigWithRelations, Session, Binding, Pod, AgentActivity, SeatIdentityVerdict } from "./types.js";
 import type { QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
+import type { SessionName } from "./session-name.js";
 
 export interface RigGraphInput extends RigWithRelations {
   sessions: Session[];
@@ -29,7 +30,7 @@ interface RFNodeData {
    *  launch that did not complete is this one at attention_required; startupStatus alone cannot tell it from a running seat
    *  whose pane does not match its identity. */
   storedStartupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
-  canonicalSessionName: string | null;
+  canonicalSessionName: SessionName | null;
   podId: string | null;
   restoreOutcome: string;
   // OPR.0.4.3.06 — challenge-verified orientation, distinct from startupStatus.
@@ -87,7 +88,7 @@ export interface InventoryOverlay {
   startupStatus: "pending" | "ready" | "attention_required" | "failed" | null;
   /** workspaces-k3qe: the node route's storedStartupStatus (before the identity down-rank). Absent = the registry row's. */
   storedStartupStatus?: "pending" | "ready" | "attention_required" | "failed" | null;
-  canonicalSessionName: string | null;
+  canonicalSessionName: SessionName | null;
   restoreOutcome: string;
   oriented?: string;
   contextUsedPercentage?: number | null;

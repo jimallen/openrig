@@ -17,6 +17,7 @@ import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { GUARD_GROUP, GUARD_JSON } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dbs: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.unstubAllEnvs(); });
@@ -26,7 +27,7 @@ function fixture(runtime: string, name = "workshop") {
   const rigRepo = new RigRepository(db), rig = rigRepo.createRig(name);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.builder"), { runtime, cwd: "/inert/project" });
   const store = new NativePermissionStore(db), registry = new SessionRegistry(db);
-  const session = registry.registerSession(node.id, `dev-builder@${name}`);
+  const session = registry.registerSession(node.id, mintSessionName(`dev-builder@${name}`));
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/project", tmuxSession: session.sessionName,
     launchPosture: "floor" } as NodeBinding;
   return { db, rigRepo, rig, node, store, registry, session, binding };

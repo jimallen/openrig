@@ -17,6 +17,7 @@ import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import type { AgentActivity } from "../src/domain/types.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function mkTmux(counter: { captures: number }) {
   return {
@@ -118,7 +119,7 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
   it("MF1 fold-fallback: once the REAL service invalidates the obs (capture outage), attachAgentActivity falls back to the honest stale hook — no false-live", async () => {
     let content: string | null = "⠋ Working… esc to interrupt";
     const svc = new SeatStructuralActivityService({ capturePaneContent: async () => content });
-    await svc.pollSeat("s@rig"); // agent_active cached
+    await svc.pollSeat(mintSessionName("s@rig")); // agent_active cached
     const call = async () =>
       (await attachAgentActivity(entries("s@rig"), {
         tmuxAdapter: mkTmux({ captures: 0 }),
@@ -128,7 +129,7 @@ describe("5b — structural ACTIVITY signal (lifted into the default derivation,
     const before = await call();
     expect(before[0]!.agentActivity.state).toBe("running"); // structural overrides the stale hook
     content = null; // capture outage
-    await svc.pollSeat("s@rig"); // invalidates the row
+    await svc.pollSeat(mintSessionName("s@rig")); // invalidates the row
     const after = await call();
     expect(after[0]!.agentActivity.state).toBe("unknown"); // fell back to the honest stale hook
     expect(after[0]!.agentActivity.reason).toBe("stale_runtime_hook");

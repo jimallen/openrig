@@ -10,6 +10,7 @@ import { ContextUsageStore, FRESHNESS_THRESHOLD_MS } from "../src/domain/context
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 
 describe("ContextUsageStore", () => {
@@ -123,7 +124,7 @@ describe("ContextUsageStore", () => {
     const codexStore = new ContextUsageStore(db, { stateDir: "/tmp/openrig-test", codexHomeDir: codexHome });
     const usage = codexStore.readCodexAndNormalize({
       threadId: "thread-1",
-      sessionName: "dev-qa@test-rig",
+      sessionName: mintSessionName("dev-qa@test-rig"),
     });
 
     expect(usage.availability).toBe("known");
@@ -246,7 +247,7 @@ describe("ContextUsageStore", () => {
     store.persist(node.id, usage);
 
     const results = store.getForNodes([
-      { nodeId: node.id, currentSessionName: "different-session" },
+      { nodeId: node.id, currentSessionName: mintSessionName("different-session") },
     ]);
 
     expect(results.get(node.id)?.availability).toBe("unknown");
@@ -342,7 +343,7 @@ describe("ContextUsageStore", () => {
     store.persist(node.id, usage);
 
     const results = store.getForNodes([
-      { nodeId: node.id, currentSessionName: "dev-impl@test-rig" },
+      { nodeId: node.id, currentSessionName: mintSessionName("dev-impl@test-rig") },
     ]);
 
     expect(results.get(node.id)?.availability).toBe("known");
@@ -420,7 +421,7 @@ describe("ContextUsageStore", () => {
       const { node } = seedNode();
       persistFrozen(node.id, "2026-08-07T08:00:00.000Z");
       bootAtByNode.set(node.id, "2026-08-07T08:05:00.000Z");
-      const results = genStore.getForNodes([{ nodeId: node.id, currentSessionName: "dev-impl@test-rig" }]);
+      const results = genStore.getForNodes([{ nodeId: node.id, currentSessionName: mintSessionName("dev-impl@test-rig") }]);
       expect(results.get(node.id)?.reason).toBe("stale_generation");
     });
 

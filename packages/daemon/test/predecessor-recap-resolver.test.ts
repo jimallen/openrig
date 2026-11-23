@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makePredecessorRecapResolver } from "../src/domain/predecessor-recap-resolver.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Production resolver for the seat-handover boot recap (the permanent claude-runtime leg of
 // scrollback preservation): given the departing seat's
@@ -28,7 +29,7 @@ describe("makePredecessorRecapResolver", () => {
         lookupResumeToken: () => "departing-thread",
         maxExchanges: 2,
       });
-      expect(resolve({ nodeId: mintNodeId("n"), runtime: "codex", sessionName: "worker@rig" })).toEqual({
+      expect(resolve({ nodeId: mintNodeId("n"), runtime: "codex", sessionName: mintSessionName("worker@rig") })).toEqual({
         recordPath: path,
         recap: [{ role: "user", content: "finish the review" }, { role: "assistant", content: "first result\nsecond result" }],
       });
@@ -38,7 +39,7 @@ describe("makePredecessorRecapResolver", () => {
         lookupResumeToken: () => "departing-thread",
         maxExchanges: 1,
         maxCharsPerExchange: 5,
-      })({ nodeId: mintNodeId("n"), runtime: "codex", sessionName: "worker@rig" });
+      })({ nodeId: mintNodeId("n"), runtime: "codex", sessionName: mintSessionName("worker@rig") });
       expect("recap" in bounded && bounded.recap).toEqual([{ role: "assistant", content: "first… [truncated; full text in the predecessor record]" }]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -62,7 +63,7 @@ describe("makePredecessorRecapResolver", () => {
       maxExchanges: 6,
     });
 
-    const out = resolve({ nodeId: mintNodeId("n1"), runtime: "claude-code", sessionName: "dev-impl@rig" });
+    const out = resolve({ nodeId: mintNodeId("n1"), runtime: "claude-code", sessionName: mintSessionName("dev-impl@rig") });
 
     expect(readClaudeRecord).toHaveBeenCalledWith("dev-impl@rig");
     expect(readCodexTranscriptPath).not.toHaveBeenCalled();
@@ -85,7 +86,7 @@ describe("makePredecessorRecapResolver", () => {
       parseExchanges,
     });
 
-    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: "s" });
+    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
 
     expect("unavailableReason" in out).toBe(true);
     if ("unavailableReason" in out) {
@@ -102,7 +103,7 @@ describe("makePredecessorRecapResolver", () => {
       lookupResumeToken: () => null,
       parseExchanges: () => [{ role: "user", content: "hello" }],
     });
-    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: "s" });
+    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
     expect("recap" in out).toBe(true);
   });
 
@@ -119,7 +120,7 @@ describe("makePredecessorRecapResolver", () => {
       parseExchanges,
     });
 
-    const out = resolve({ nodeId: mintNodeId("n2"), runtime: "codex", sessionName: "dev-impl@rig" });
+    const out = resolve({ nodeId: mintNodeId("n2"), runtime: "codex", sessionName: mintSessionName("dev-impl@rig") });
 
     expect(lookupResumeToken).toHaveBeenCalledWith("n2", "dev-impl@rig");
     expect(readCodexTranscriptPath).toHaveBeenCalledWith({ threadId: "codex-thread-xyz", sessionName: "dev-impl@rig" });
@@ -136,7 +137,7 @@ describe("makePredecessorRecapResolver", () => {
       parseExchanges,
     });
 
-    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: "s" });
+    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
     expect("unavailableReason" in out && out.unavailableReason).toContain("sidecar");
     expect(parseExchanges).not.toHaveBeenCalled();
   });
@@ -154,7 +155,7 @@ describe("makePredecessorRecapResolver", () => {
       maxCharsPerExchange: 100,
     });
 
-    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: "s" });
+    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
     if (!("recap" in out)) throw new Error("expected recap");
     expect(out.recap[0]).toEqual({ role: "user", content: "short" });
     expect(out.recap[1]!.content).toHaveLength(100 + "… [truncated; full text in the predecessor record]".length);
@@ -170,7 +171,7 @@ describe("makePredecessorRecapResolver", () => {
       parseExchanges: () => [{ role: "user", content: "y".repeat(10_000) }],
     });
 
-    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: "s" });
+    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
     if (!("recap" in out)) throw new Error("expected recap");
     expect(out.recap[0]!.content.startsWith("y".repeat(500))).toBe(true);
     expect(out.recap[0]!.content).toContain("[truncated; full text in the predecessor record]");
@@ -185,7 +186,7 @@ describe("makePredecessorRecapResolver", () => {
       parseExchanges: () => [],
     });
 
-    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: "s" });
+    const out = resolve({ nodeId: mintNodeId("n"), runtime: "claude-code", sessionName: mintSessionName("s") });
     expect("unavailableReason" in out && out.unavailableReason).toContain("/p/empty.jsonl");
   });
 });

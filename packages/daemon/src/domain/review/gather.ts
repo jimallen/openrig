@@ -12,7 +12,7 @@ import * as path from "node:path";
 import { execFileSync } from "node:child_process";
 import YAML from "yaml";
 import type Database from "better-sqlite3";
-import { sessionMemberLabel } from "../session-name.js";
+import { sessionMemberLabel, type SessionName } from "../session-name.js";
 import type { SliceIndexer, SliceRecord } from "../slices/slice-indexer.js";
 import { parseScopeTags } from "../slices/qitem-membership.js";
 import {
@@ -704,7 +704,7 @@ export class ReviewGatherer {
            FROM sessions s JOIN nodes n ON n.id = s.node_id
            WHERE s.session_name IS NOT NULL`,
         )
-        .all() as Array<{ session_name: string; runtime: string | null }>;
+        .all() as Array<{ session_name: SessionName; runtime: string | null }>;
       for (const r of rows) if (r.runtime) out.set(r.session_name, r.runtime);
     } catch {
       /* degrade to unknown runtimes */

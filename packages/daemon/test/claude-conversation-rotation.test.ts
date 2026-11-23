@@ -16,6 +16,7 @@ import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { observeClaudeDelivery, verifyClaudePaneProcess } from "../src/domain/native-process-lineage.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
@@ -47,7 +48,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     const rigRepo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db);
     const rig = rigRepo.createRig("rotation");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
-    const session = registry.registerSession(node.id, name);
+    const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     // OpenRig launched this seat with `--resume original`.

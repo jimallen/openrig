@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { getNodeDetail, getNodeInventory } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const CM = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1";
 
@@ -20,7 +21,7 @@ function seat(opts: { runtime?: string; home?: string; codeMode?: boolean } = {}
     runtime: opts.runtime ?? "claude-code", cwd: "/repo",
     ...(opts.home ? { claudeConfigDir: opts.home } : {}), ...(opts.codeMode ? { codeMode: true } : {}),
   });
-  const session = sessions.registerSession(node.id, "dev-impl@r");
+  const session = sessions.registerSession(node.id, mintSessionName("dev-impl@r"));
   db.prepare("UPDATE sessions SET resume_type = ?, resume_token = 'conv-1' WHERE id = ?").run(opts.runtime === "codex" ? "codex_id" : "claude_id", session.id);
   const list = () => getNodeInventory(db, rig.id).find((e) => e.logicalId === "dev.impl")!;
   const guidance = () => getNodeDetail(db, rig.id, mintLogicalId("dev.impl"))!.recoveryGuidance!;

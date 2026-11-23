@@ -15,6 +15,7 @@ import { DEFAULT_AUTO_ANSWER_MINUTES, MAX_AUTO_ANSWER_MINUTES, QUESTION_POLL_CHU
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** A dialog's whole input: up to four questions, each with up to four options and their descriptions. */
 export const QUESTION_WAIT_MAX_BODY_BYTES = 64 * 1024;
@@ -102,7 +103,7 @@ export interface SeatQuestionRow {
   id: string;
   rigId: RigId;
   nodeId: NodeId;
-  sessionName: string;
+  sessionName: SessionName;
   generation: string | null;
   state: SeatQuestionState;
   toolInput: unknown;
@@ -122,7 +123,7 @@ export interface SeatQuestionRow {
 export interface SeatQuestionRepository {
   get(id: string): SeatQuestionRow | null;
   /** False when a row with this id exists already (the first writer's row stands). */
-  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: string; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean;
+  insert(row: { id: string; rigId: RigId; nodeId: NodeId; sessionName: SessionName; generation: string | null; state: "waiting" | "held"; toolInput: unknown; askedAt: string; dueAt: string | null; note: string | null }): boolean;
   /** waiting -> answered_auto, once. The single writer of the answer: a second caller gets false and answers nothing. */
   claimAutoAnswer(id: string, atIso: string, answers: Record<string, string>): boolean;
   /** Moves a question that is still in one of `from` to `to`. Returns whether it moved. */
@@ -143,7 +144,7 @@ export interface SeatQuestionRepository {
   /** Records that an auto-answer's note to the human is filed. */
   markNoted(id: string, atIso: string): boolean;
   /** Questions the daemon answered since `sinceIso` (sent, or sent and seen to land). */
-  autoAnsweredSince(sinceIso: string): Array<{ id: string; sessionName: string; state: SeatQuestionState; logged: boolean; noted: boolean }>;
+  autoAnsweredSince(sinceIso: string): Array<{ id: string; sessionName: SessionName; state: SeatQuestionState; logged: boolean; noted: boolean }>;
   /** The rig's stored wait in minutes: null is the default, 0 is off. */
   rigWaitMinutes(rigId: RigId): number | null;
 }
@@ -173,11 +174,11 @@ export interface SeatQuestionServiceDeps {
   store: SeatQuestionRepository;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
-  resolveSeat: (input: { sessionName: string | null; nodeId: NodeId | null }) => { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null } | null;
+  resolveSeat: (input: { sessionName: string | null; nodeId: NodeId | null }) => { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null } | null;
   /** Whether the seat's newest activity is still this open dialog: the question_dialog reason, in this generation. */
   stillAsking: (nodeId: NodeId, generation: string | null) => boolean;
   /** Records the dialog as the seat's activity when the daemon never saw it (it was down when the hook first fired). */
-  recordAsking: (seat: { nodeId: NodeId; sessionName: string; runtime: string | null }, generation: string | null, atIso: string, questionKey: string | null) => void;
+  recordAsking: (seat: { nodeId: NodeId; sessionName: SessionName; runtime: string | null }, generation: string | null, atIso: string, questionKey: string | null) => void;
   emit: (event: Extract<import("./types.js").RigEvent, { type: "seat.question_auto_answered" | "seat.question_held" }>) => void;
   /** Files the one line to the human. Idempotent on `qitemId`. */
   tell: (note: { qitemId: QitemId; seat: string; body: string; summary: string }) => Promise<void>;
@@ -221,7 +222,7 @@ export class SeatQuestionService {
     finally { this.active.set(seat.nodeId, (this.active.get(seat.nodeId) ?? 1) - 1); this.activeTotal -= 1; }
   }
 
-  private async serve(req: SeatQuestionRequest, seat: { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async serve(req: SeatQuestionRequest, seat: { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null }): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const id = SeatQuestionService.rowId(seat.nodeId, req.requestId);
     let row = store.get(id);
@@ -244,7 +245,7 @@ export class SeatQuestionService {
     return await this.hold(row, seat);
   }
 
-  private async hold(first: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async hold(first: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null }): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const until = now().getTime() + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
     for (;;) {
@@ -265,7 +266,7 @@ export class SeatQuestionService {
     }
   }
 
-  private async take(row: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async take(row: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null }): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const atIso = now().toISOString();
     // The rig's setting now, not the one the question was asked under: a rig that turned the policy off while this waited gets no answer.

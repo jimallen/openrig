@@ -26,6 +26,7 @@ import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { forceSessionStatus } from "./force-session-status.js";
 import { forceStartupStatus } from "./force-startup-status.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
 
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
@@ -143,7 +144,7 @@ daemon.deps.runtimeAdapters!.stub = adapter;
 async function seedSeat(rigName: string, logical: string, seat: string) {
   const rig = rigs.createRig(rigName);
   const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "stub", cwd: dir });
-  const session = sessions.registerSession(node.id, seat);
+  const session = sessions.registerSession(node.id, mintSessionName(seat));
   forceSessionStatus(sessions, session.id, "running");
   forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
   await client.call("terminal.run", { argv: ["/bin/sh", "-c", SEAT_COMMAND], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
@@ -156,7 +157,7 @@ async function seedSeat(rigName: string, logical: string, seat: string) {
 
 async function seedSibling(rigId: string, logical: string, seat: string) {
   const node = rigs.addNode(mintRigId(rigId), mintLogicalId(logical), { role: "worker", runtime: "stub", cwd: dir });
-  const session = sessions.registerSession(node.id, seat);
+  const session = sessions.registerSession(node.id, mintSessionName(seat));
   forceSessionStatus(sessions, session.id, "running");
   forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
   await client.call("terminal.run", { argv: ["/bin/sh", "-c", SEAT_COMMAND], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });

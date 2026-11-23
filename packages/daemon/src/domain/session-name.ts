@@ -1,4 +1,19 @@
 import type { LogicalId } from "./logical-id.js";
+// A session's name (workspaces-pocg.7, Tier 2d of build-arch's pocg1 review, fifth and last id). It is the name a session is registered and addressed by:
+// canonical {pod}-{member}@{rig}, legacy r{NN}-{suffix}, or the name a claimed tmux session already had. A string at rest (`sessions.session_name`) and
+// on the wire, a SessionName inside the daemon, so a rig id, a node id, a logical id or a queue item id can no longer be passed where a session's name
+// belongs. The brand is born where a string BECOMES a session name: the derivations below, a stored row's `session_name`, a route's explicit session-name
+// parameter. A REF (`--seat <ref>`: a name, a logical id or an alias) is never minted: resolving it is the lookup's job and it yields the stored name.
+// The template is MessageId (seat-messaging/ports.ts), QitemId, LogicalId, RigId and NodeId.
+
+/** A session's name. Validity is the grammar's rule (validateSessionName, validateClaimedSessionName), not the mint's. */
+export type SessionName = string & { readonly __sessionName: unique symbol };
+
+/** Mints the brand. Checks no shape; keeps its input exactly. Only text that IS a session name is minted, never a ref that may be one. */
+export function sessionName(name: string): SessionName {
+  return name as SessionName;
+}
+
 // Session naming: canonical pod-aware format + legacy flat-node format.
 // Canonical: {pod}-{member}@{rig} — human-authored, system-validated.
 // Legacy: r{NN}-{suffix} — for flat rigs without pods.
@@ -15,8 +30,8 @@ export function deriveCanonicalSessionName(
   podName: string,
   memberName: string,
   rigName: string
-): string {
-  return `${podName}-${memberName}@${rigName}`;
+): SessionName {
+  return sessionName(`${podName}-${memberName}@${rigName}`);
 }
 
 /**
@@ -26,11 +41,11 @@ export function deriveCanonicalSessionName(
 export function deriveSessionName(
   rigName: string,
   logicalId: LogicalId
-): string {
+): SessionName {
   const stem = MANAGED_STEM_PATTERN.test(rigName) ? rigName : `r00-${rigName}`;
   // tmux replaces dots with underscores in session names — normalize to match
   const safeId = logicalId.replace(/\./g, "_");
-  return `${stem}-${safeId}`;
+  return sessionName(`${stem}-${safeId}`);
 }
 
 /**

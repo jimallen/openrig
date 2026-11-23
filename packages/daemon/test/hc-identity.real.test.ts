@@ -4,6 +4,7 @@ import { HcClient, type HcTerminal } from "../src/adapters/hc-client.js";
 import { HcHost, hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
 import { HcIdentity, sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { HC, PrivateCore, waitUntil } from "./helpers/hc-private-core.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** The process's name as the OS reports it: `comm` on Linux (the bare name); on macOS `comm` is the full path, so its `ucomm` (the process name). */
 const comm = (pid: number) => spawnSync("ps", ["-p", String(pid), "-o", process.platform === "darwin" ? "ucomm=" : "comm="], { encoding: "utf8" }).stdout.trim();
@@ -45,7 +46,7 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
     ]);
     await expect(identity.listPanes(terminal.address)).resolves.toHaveLength(1);
     await expect(identity.listPanes("nobody@rig")).resolves.toEqual([]);
-    await expect(identity.listWindows("qa@rig")).resolves.toEqual([{ index: 0, name: "qa@rig", panes: 1, active: true }]);
+    await expect(identity.listWindows(mintSessionName("qa@rig"))).resolves.toEqual([{ index: 0, name: "qa@rig", panes: 1, active: true }]);
   });
 
   it("reads the shell's own pid, and its name, from the address or the seat", async () => {
@@ -72,28 +73,28 @@ describe.skipIf(!HC)("HcIdentity against a private hc core", () => {
   });
 
   it("sets, reads and clears a user option as a label, and keeps unset apart from a missing seat", async () => {
-    await expect(identity.setSessionOption("qa@rig", "@rigged_node_id", "node-1")).resolves.toEqual({ ok: true });
-    await expect(identity.readSessionOption("qa@rig", "@rigged_node_id")).resolves.toEqual({ ok: true, value: "node-1" });
-    await expect(identity.getSessionOption("qa@rig", "@rigged_node_id")).resolves.toBe("node-1");
+    await expect(identity.setSessionOption(mintSessionName("qa@rig"), "@rigged_node_id", "node-1")).resolves.toEqual({ ok: true });
+    await expect(identity.readSessionOption(mintSessionName("qa@rig"), "@rigged_node_id")).resolves.toEqual({ ok: true, value: "node-1" });
+    await expect(identity.getSessionOption(mintSessionName("qa@rig"), "@rigged_node_id")).resolves.toBe("node-1");
     expect((await get("qa@rig")).labels[SEAT_LABEL]).toBe("qa@rig");
-    await expect(identity.setSessionOption("qa@rig", "@rigged_node_id", "")).resolves.toEqual({ ok: true });
-    await expect(identity.readSessionOption("qa@rig", "@rigged_node_id")).resolves.toEqual({ ok: true, value: null });
-    await expect(identity.readSessionOption("nobody@rig", "@rigged_node_id")).resolves.toMatchObject({ ok: false });
-    await expect(identity.setSessionOption("nobody@rig", "@x", "v")).resolves.toMatchObject({ ok: false, code: "session_not_found" });
-    await expect(identity.setSessionOption("qa@rig", "mouse", "on")).resolves.toMatchObject({ ok: false, code: "unsupported_option" });
+    await expect(identity.setSessionOption(mintSessionName("qa@rig"), "@rigged_node_id", "")).resolves.toEqual({ ok: true });
+    await expect(identity.readSessionOption(mintSessionName("qa@rig"), "@rigged_node_id")).resolves.toEqual({ ok: true, value: null });
+    await expect(identity.readSessionOption(mintSessionName("nobody@rig"), "@rigged_node_id")).resolves.toMatchObject({ ok: false });
+    await expect(identity.setSessionOption(mintSessionName("nobody@rig"), "@x", "v")).resolves.toMatchObject({ ok: false, code: "session_not_found" });
+    await expect(identity.setSessionOption(mintSessionName("qa@rig"), "mouse", "on")).resolves.toMatchObject({ ok: false, code: "unsupported_option" });
   });
 
   it("holds a long value with newlines and quotes whole", async () => {
     const value = `${"é日".repeat(2000)}\nline "two" 'three' \\ end`;
-    await identity.setSessionOption("dev@rig", "@rigged_logical_id", value);
-    await expect(identity.getSessionOption("dev@rig", "@rigged_logical_id")).resolves.toBe(value);
+    await identity.setSessionOption(mintSessionName("dev@rig"), "@rigged_logical_id", value);
+    await expect(identity.getSessionOption(mintSessionName("dev@rig"), "@rigged_logical_id")).resolves.toBe(value);
   });
 
   it("reads the launch environment back from the labels the launch wrote", async () => {
     await core.client.call("terminal.label", { terminal: hcTerminalName("qa@rig"), labels: sessionEnvLabels({ OPENRIG_NODE_ID: "node-qa", OPENRIG_ACTIVITY_HOOK_TOKEN: "t0ken" }) });
     await expect(identity.getSessionEnv("qa@rig", "OPENRIG_NODE_ID")).resolves.toBe("node-qa");
     await expect(identity.getSessionEnv("qa@rig", "CODEX_HOME")).resolves.toBeUndefined();
-    await expect(identity.hasSessionEnv("qa@rig", "OPENRIG_ACTIVITY_HOOK_TOKEN")).resolves.toBe(true);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_ACTIVITY_HOOK_TOKEN")).resolves.toBe(true);
     expect(JSON.stringify((await get("qa@rig")).labels)).not.toContain("t0ken");
   });
 

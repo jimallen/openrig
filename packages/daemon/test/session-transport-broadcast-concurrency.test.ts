@@ -15,6 +15,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const seat = (i: number) => `s${String(i).padStart(2, "0")}@bc-rig`;
 
@@ -31,7 +32,7 @@ describe("SessionTransport.broadcast", () => {
     const rig = rigRepo.createRig("bc-rig");
     for (let i = 1; i <= 20; i++) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`s${String(i).padStart(2, "0")}`), { role: "worker", runtime: "claude-code" });
-      const session = sessionRegistry.registerSession(node.id, seat(i));
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(seat(i)));
       forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat(i) });
     }

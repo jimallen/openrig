@@ -22,6 +22,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const T = "0199c0de-0000-7000-8000-00000000d1e1";
 const OTHER = "0199c0de-0000-7000-8000-00000000d1e2";
@@ -38,7 +39,7 @@ function world(runtime = "codex") {
   const seat = (rigId: string, rigName: string, logicalId: string) => {
     const node = rigs.addNode(mintRigId(rigId), mintLogicalId(logicalId), { runtime });
     const name = `${logicalId.replace(".", "-")}@${rigName}`;
-    const session = reg.registerSession(node.id, name);
+    const session = reg.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(reg, session.id, "running");
     return { nodeId: node.id, sessionId: session.id, name };
   };
@@ -73,7 +74,7 @@ describe("the registry: a token another live node's row holds is never written",
     const w = world();
     w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
     forceSessionStatus(w.reg, w.a.sessionId, "exited");
-    const next = w.reg.registerSession(w.a.nodeId, w.a.name);
+    const next = w.reg.registerSession(w.a.nodeId, mintSessionName(w.a.name));
     expect(w.reg.updateResumeToken(next.id, "codex_id", T, "hook")).toBe(true);
     expect(w.tokenOf(next.id)).toBe(T);
   });
@@ -119,7 +120,7 @@ describe("the registry: a token another live node's row holds is never written",
     w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
     w.rigs.deleteNode(w.a.nodeId);
     const grown = w.rigs.addNode(w.one.id, mintLogicalId("dev.a"), { runtime: "codex" });
-    const row = w.reg.registerSession(grown.id, w.a.name);
+    const row = w.reg.registerSession(grown.id, mintSessionName(w.a.name));
     expect(w.reg.updateResumeToken(row.id, "codex_id", T, "scrape")).toBe(true);
     expect(w.tokenOf(row.id)).toBe(T);
   });

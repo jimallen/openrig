@@ -14,6 +14,7 @@ import type { RestoreNodeResult, RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -37,7 +38,7 @@ function make(opts: { script?: PostRestartSendResult[]; enabled?: boolean; sessi
   const sessions: Record<string, string | null> = opts.sessions ?? { "node-a": "dev-a@rig1", "node-b": "dev-b@rig1", "node-c": "dev-c@rig1", "node-d": "dev-d@rig1" };
   const notifier = new PostRestartNotifier({
     enabled: () => opts.enabled ?? true,
-    sessionOf: (nodeId) => (sessions[nodeId] ? { name: sessions[nodeId]!, startedAt: opts.startedAt?.[nodeId] ?? SEAT_START } : null),
+    sessionOf: (nodeId) => (sessions[nodeId] ? { name: mintSessionName(sessions[nodeId]!), startedAt: opts.startedAt?.[nodeId] ?? SEAT_START } : null),
     log: (line) => logs.push(line),
     rigNameOf: () => "rig1",
     send: async (sessionName, text, o) => {
@@ -81,7 +82,7 @@ describe("who gets the prompt", () => {
       node("node-d", "rebuilt"),
     ]) });
     expect(f.sent.map((s) => [s.sessionName, s.deliveryId, s.actorSession])).toEqual([["dev-a@rig1", "post-restart-41-node-a", POST_RESTART_SENDER]]);
-    expect(out).toEqual([{ nodeId: "node-a", sessionName: "dev-a@rig1", outcome: "delivered", attempts: 1 }]);
+    expect(out).toEqual([{ nodeId: "node-a", sessionName: mintSessionName("dev-a@rig1"), outcome: "delivered", attempts: 1 }]);
   });
 });
 
@@ -273,7 +274,7 @@ describe("OF-192: a crash between the tmux send and the outbox record resends th
   it("the record never happened, the restart re-derives, the prompt is sent a second time, then settles", async () => {
     const f = make();
     const crashing = new PostRestartNotifier({
-      enabled: () => true, sessionOf: () => ({ name: "dev-a@rig1", startedAt: SEAT_START }), rigNameOf: () => "rig1",
+      enabled: () => true, sessionOf: () => ({ name: mintSessionName("dev-a@rig1"), startedAt: SEAT_START }), rigNameOf: () => "rig1",
       send: async (sessionName, text, o) => { f.sent.push({ sessionName, text, ...o }); return { ok: true, verified: true }; },
       outbox: {
         getById: (id) => f.outbox.getById(id), markDelivered: (id, l) => f.outbox.markDelivered(id, l), markFailed: (id, l) => f.outbox.markFailed(id, l), markIndeterminate: (id, l) => f.outbox.markIndeterminate(id, l),
@@ -287,7 +288,7 @@ describe("OF-192: a crash between the tmux send and the outbox record resends th
     expect(f.outbox.getById("post-restart-77-node-a")).toBeNull(); // the premise: the send happened, no row
 
     const boot = await f.notifier.onRestoreCompleted(ev); // the next boot's re-derive (a fresh notifier over the same outbox)
-    expect(boot).toEqual([{ nodeId: "node-a", sessionName: "dev-a@rig1", outcome: "delivered", attempts: 1 }]);
+    expect(boot).toEqual([{ nodeId: "node-a", sessionName: mintSessionName("dev-a@rig1"), outcome: "delivered", attempts: 1 }]);
     expect(f.sent.map((s) => s.deliveryId)).toEqual(["post-restart-77-node-a", "post-restart-77-node-a"]); // the duplicate
     const third = await f.notifier.onRestoreCompleted(ev);
     expect(third[0]!.outcome).toBe("already_sent");

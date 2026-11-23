@@ -37,6 +37,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -77,7 +78,7 @@ afterEach(async () => {
 function seat(rigName: string, logicalId: string, sessionName: string, binding: { agent: string; baseUrl: string }) {
   const rig = repo.createRig(rigName);
   const node = repo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "pda", pda: binding });
-  const session = sessions.registerSession(node.id, sessionName);
+  const session = sessions.registerSession(node.id, mintSessionName(sessionName));
   forceSessionStatus(sessions, session.id, "running");
   sessions.updateBinding(node.id, { tmuxSession: sessionName });
   return { rigId: rig.id, nodeId: node.id, sessionId: session.id, sessionName };
@@ -135,11 +136,11 @@ function pda(mode: RunnerMode, opts?: { readLockThrows?: boolean; oldRunnerWaitM
 }
 
 const nodeBinding = (s: { nodeId: string; sessionName: string }): NodeBinding => ({
-  id: "b", nodeId: mintNodeId(s.nodeId), tmuxSession: s.sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName(s.sessionName), tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", pda: { agent: `own-${s.nodeId.slice(-4)}`, baseUrl: PORT },
 });
 const launch = (p: ReturnType<typeof pda>, s: { nodeId: string; sessionName: string }, token: string) =>
-  p.adapter.launchHarness(nodeBinding(s), { name: s.sessionName, resumeToken: token });
+  p.adapter.launchHarness(nodeBinding(s), { name: mintSessionName(s.sessionName), resumeToken: token });
 
 // ── OF-112 ───────────────────────────────────────────────────────────────────
 
@@ -511,7 +512,7 @@ describe("OF-109: the runner's own word about its agent, and the archived rig's 
     writeLock("L");
     fs.writeFileSync(paths.runnerStatePath, JSON.stringify(sidecarOf({ launchId: "L", agent: "research" })));
     expect(repo.findPdaDrivers(X).map((h) => h.logicalId), "positive control: the live runner on X holds X").toEqual(["dev.a"]);
-    expect(probeAdapter.runnerAttachedTo(a.sessionName)).toEqual(X);
+    expect(probeAdapter.runnerAttachedTo(mintSessionName(a.sessionName))).toEqual(X);
     // another agent than the one asked about, and the same name at another port (the agent is the pair)
     expect(repo.findPdaDrivers({ agent: "elsewhere", baseUrl: PORT })).toEqual([]);
     expect(repo.findPdaDrivers({ agent: "research", baseUrl: "http://127.0.0.1:8151" })).toEqual([]);
@@ -536,10 +537,10 @@ describe("OF-109: the runner's own word about its agent, and the archived rig's 
     fs.mkdirSync(paths.seatRoot, { recursive: true });
     fs.writeFileSync(paths.runnerLockPath, JSON.stringify({ pid: RUNNER_PID, launchId: "L", at: NOW.toISOString() }));
     alive.add(RUNNER_PID);
-    expect(readable.adapter.runnerAttachedTo(a.sessionName), "positive control: readable, no sidecar of that launch = nothing known").toBeNull();
+    expect(readable.adapter.runnerAttachedTo(mintSessionName(a.sessionName)), "positive control: readable, no sidecar of that launch = nothing known").toBeNull();
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toEqual([]);
     const unreadable = pda("silent", { runnerProbe: true, readLockThrows: true });
-    expect(unreadable.adapter.runnerAttachedTo(a.sessionName)).toBe("unknown");
+    expect(unreadable.adapter.runnerAttachedTo(mintSessionName(a.sessionName))).toBe("unknown");
     const refusal = repo.findPdaLaunchConflicts(X, b.nodeId).join(" ");
     expect(refusal).toContain('seat "dev.a"');
     expect(refusal).toContain("runner whose lock cannot be read");
@@ -583,7 +584,7 @@ describe("OF-109: the runner's own word about its agent, and the archived rig's 
     // workspaces-dnec: two live seats never share a token, so A's old session names Y first and B takes Y once A is archived.
     expect(sessions.updateResumeToken(a.sessionId, "pda_agent", Y_TOKEN, "scrape")).toBe(true); // A's OLD session named Y
     db.prepare("UPDATE sessions SET created_at = '2031-01-01 00:00:00' WHERE id = ?").run(a.sessionId);
-    const newer = sessions.registerSession(a.nodeId, "dev-a@rig-a");
+    const newer = sessions.registerSession(a.nodeId, mintSessionName("dev-a@rig-a"));
     sessions.updateResumeToken(newer.id, "pda_agent", `${PORT}/agents/free`, "scrape"); // A's current token names a free agent
     db.prepare("UPDATE sessions SET created_at = '2031-02-01 00:00:00' WHERE id = ?").run(newer.id);
     repo.archiveRig(a.rigId);

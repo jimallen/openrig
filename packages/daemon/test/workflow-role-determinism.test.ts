@@ -26,6 +26,7 @@ import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workf
 import type { WorkflowSpec } from "../src/domain/workflow-types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.4.6.FAC1 commit 4 — determinism + zero-regression + handover
 // pins (ARCH F1/F2; QA-3/QA-6; GUARD B1; planner2 §4.8). Tests only.
@@ -45,13 +46,13 @@ function facts(over: Partial<RoleSeatCandidateFacts>): RoleSeatCandidateFacts {
     runtime: "claude-code",
     pendingWorkCount: 0,
     coordinate: "dev-x@f",
-    rawSessionName: "dev-x@f",
+    rawSessionName: mintSessionName("dev-x@f"),
     ...over,
   };
 }
 
 function seat(coordinate: string, pendingWorkCount = 0): RoleSeatCandidateFacts {
-  return facts({ logicalId: mintLogicalId(coordinate), coordinate, rawSessionName: coordinate, pendingWorkCount });
+  return facts({ logicalId: mintLogicalId(coordinate), coordinate, rawSessionName: mintSessionName(coordinate), pendingWorkCount });
 }
 
 describe("FAC-1 C4: the named determinism unit vectors (QA-6 / ARCH F2)", () => {

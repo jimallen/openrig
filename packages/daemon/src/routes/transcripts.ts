@@ -9,6 +9,7 @@ import { startTmuxTranscriptCapture } from "../domain/transcript-capture.js";
 import { isTerminalAttachment } from "../domain/binding-pane.js";
 import type { RigId } from "../domain/rig-id.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 interface SessionRow {
   node_id: NodeId;
@@ -21,7 +22,7 @@ interface NodeRow {
 
 interface BindingRow {
   attachment_type: string | null;
-  tmux_session: string | null;
+  tmux_session: SessionName | null;
 }
 
 const CAPTURE_WARMUP_MS = 150;

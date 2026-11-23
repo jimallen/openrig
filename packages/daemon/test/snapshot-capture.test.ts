@@ -29,6 +29,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -72,8 +73,8 @@ describe("SnapshotCapture", () => {
 
   it("uses the current fresh effect consistently in reboot capture, live preview and snapshot matching", () => {
     const { rig, n1 } = seedRig();
-    const old = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
-    const successor = sessionRegistry.registerSession(n1.id, "r99-demo1-lead", "fresh");
+    const old = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
+    const successor = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"), "fresh");
     sessionRegistry.markDetached(old.id);
     sessionRegistry.markDetached(successor.id);
     sessionRegistry.updateResumeToken(successor.id, "claude_id", "native-successor", "hook");
@@ -94,11 +95,11 @@ describe("SnapshotCapture", () => {
 
   it.each(["matching", "older session", "changed token", "changed type", "superseded", "dangling", "conflicting"])("checks a stopped fresh occupant against its pre-down snapshot: %s", (state) => {
     const { rig, n1 } = seedRig();
-    const old = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
+    const old = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
     forceSessionStatus(sessionRegistry, old.id, "running");
     const oldSnapshot = capture.captureSnapshot(rig.id, "manual");
     forceSessionStatus(sessionRegistry, old.id, "exited");
-    const successor = sessionRegistry.registerSession(n1.id, "r99-demo1-lead", "fresh");
+    const successor = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"), "fresh");
     forceSessionStatus(sessionRegistry, successor.id, "running");
     sessionRegistry.updateResumeToken(successor.id, "claude_id", "native-successor", "hook");
     const event = { nodeId: n1.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(n1.id)!.generationUuid };
@@ -116,9 +117,9 @@ describe("SnapshotCapture", () => {
 
   it("does not let exited history make a legacy detached occupant ambiguous", () => {
     const { rig, n1 } = seedRig();
-    const old = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
+    const old = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
     forceSessionStatus(sessionRegistry, old.id, "exited");
-    const current = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
+    const current = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
     sessionRegistry.markDetached(current.id);
     const snapshot = capture.captureSnapshot(rig.id, "auto-rehydrate");
 
@@ -142,7 +143,7 @@ describe("SnapshotCapture", () => {
 
   it("includes sessions with resume metadata", () => {
     const { rig, n1 } = seedRig();
-    const session = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
+    const session = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
     db.prepare(
       "UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?"
     ).run("claude_name", "my-token", "resume_if_possible", session.id);
@@ -157,10 +158,10 @@ describe("SnapshotCapture", () => {
 
   it("persists a versioned intended roster and explicit three-state occupant truth", () => {
     const { rig, n1, n2 } = seedRig();
-    const resolved = sessionRegistry.registerSession(n1.id, "r99-demo1-lead");
+    const resolved = sessionRegistry.registerSession(n1.id, mintSessionName("r99-demo1-lead"));
     forceSessionStatus(sessionRegistry, resolved.id, "running");
-    const ambiguousA = sessionRegistry.registerSession(n2.id, "r99-worker-a");
-    const ambiguousB = sessionRegistry.registerSession(n2.id, "r99-worker-b");
+    const ambiguousA = sessionRegistry.registerSession(n2.id, mintSessionName("r99-worker-a"));
+    const ambiguousB = sessionRegistry.registerSession(n2.id, mintSessionName("r99-worker-b"));
     forceSessionStatus(sessionRegistry, ambiguousA.id, "running");
     forceSessionStatus(sessionRegistry, ambiguousB.id, "running");
 

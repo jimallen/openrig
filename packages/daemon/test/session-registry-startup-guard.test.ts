@@ -8,6 +8,7 @@ import type Database from "better-sqlite3";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("SessionRegistry.transitionStartup", () => {
   let db: Database.Database;
@@ -22,7 +23,7 @@ describe("SessionRegistry.transitionStartup", () => {
   afterEach(() => { vi.restoreAllMocks(); if (db.open) db.close(); });
 
   function row(startup: string): string {
-    const id = registry.registerSession(mintNodeId("node-1"), `s${++n}@r`).id;
+    const id = registry.registerSession(mintNodeId("node-1"), mintSessionName(`s${++n}@r`)).id;
     db.prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = NULL WHERE id = ?").run(startup, id);
     return id;
   }

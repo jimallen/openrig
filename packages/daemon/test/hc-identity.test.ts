@@ -5,6 +5,7 @@ import {
   HcIdentity, hcExactTerminalRef, hcTerminalRef, optionLabelKey, sessionEnvLabels, SESSION_ENV_LABEL_PREFIX, SESSION_ENV_PRESENT_PREFIX,
 } from "../src/adapters/hc-identity.js";
 import { FakeHc, notFound, terminal } from "./helpers/hc-fake-client.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const seat = (name: string, extra: Parameters<typeof terminal>[0] = {}) =>
   terminal({ ...extra, labels: { [SEAT_LABEL]: name, ...extra.labels } });
@@ -98,11 +99,11 @@ describe("HcIdentity listing", () => {
   });
   it("lists one window, index 0, named by the seat", async () => {
     const hc = new FakeHc(getting(seat("qa@rig")));
-    await expect(new HcIdentity(hc).listWindows("=qa@rig")).resolves.toEqual([{ index: 0, name: "qa@rig", panes: 1, active: true }]);
+    await expect(new HcIdentity(hc).listWindows(mintSessionName("=qa@rig"))).resolves.toEqual([{ index: 0, name: "qa@rig", panes: 1, active: true }]);
   });
   it("lists no window for a seat that is not there, or has finished", async () => {
-    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).listWindows("gone@rig")).resolves.toEqual([]);
-    await expect(new HcIdentity(new FakeHc(getting(seat("a@r", { state: "finished" })))).listWindows("a@r")).resolves.toEqual([]);
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).listWindows(mintSessionName("gone@rig"))).resolves.toEqual([]);
+    await expect(new HcIdentity(new FakeHc(getting(seat("a@r", { state: "finished" })))).listWindows(mintSessionName("a@r"))).resolves.toEqual([]);
   });
 });
 
@@ -227,47 +228,47 @@ describe("HcIdentity options held as labels", () => {
   });
   it("sets the label on the seat's terminal", async () => {
     const hc = new FakeHc({ "terminal.label": () => ({}) });
-    await expect(new HcIdentity(hc).setSessionOption("=qa@rig", "@rigged_node_id", "n-1")).resolves.toEqual({ ok: true });
+    await expect(new HcIdentity(hc).setSessionOption(mintSessionName("=qa@rig"), "@rigged_node_id", "n-1")).resolves.toEqual({ ok: true });
     expect(hc.calls).toEqual([{ method: "terminal.label", params: { terminal: hcTerminalName("qa@rig"), labels: { [OPT]: "n-1" } } }]);
   });
   it("clears an option by writing the empty value, which removes the label", async () => {
     const hc = new FakeHc({ "terminal.label": () => ({}) });
-    await new HcIdentity(hc).setSessionOption("qa@rig", "@rigged_node_id", "");
+    await new HcIdentity(hc).setSessionOption(mintSessionName("qa@rig"), "@rigged_node_id", "");
     expect(hc.calls[0]?.params.labels).toEqual({ [OPT]: "" });
   });
   it("refuses a built-in option without asking the core", async () => {
     const hc = new FakeHc({});
-    await expect(new HcIdentity(hc).setSessionOption("qa@rig", "mouse", "on")).resolves.toMatchObject({ ok: false, code: "unsupported_option" });
+    await expect(new HcIdentity(hc).setSessionOption(mintSessionName("qa@rig"), "mouse", "on")).resolves.toMatchObject({ ok: false, code: "unsupported_option" });
     expect(hc.calls).toEqual([]);
   });
   it("tells a missing seat from a core it could not reach or hear, and from a refusal", async () => {
-    const set = (err: Error) => new HcIdentity(new FakeHc({ "terminal.label": () => { throw err; } })).setSessionOption("qa@rig", "@x", "v");
+    const set = (err: Error) => new HcIdentity(new FakeHc({ "terminal.label": () => { throw err; } })).setSessionOption(mintSessionName("qa@rig"), "@x", "v");
     await expect(set(notFound())).resolves.toMatchObject({ ok: false, code: "session_not_found" });
     await expect(set(new HcUnavailableError("down"))).resolves.toMatchObject({ ok: false, code: "transport_unavailable" });
     await expect(set(new HcOutcomeUnknownError("lost", "terminal.label"))).resolves.toMatchObject({ ok: false, code: "write_outcome_unknown" });
     await expect(set(new HcError("hc says: secret-value-text", "invalid_params", -32602))).resolves.toEqual({ ok: false, code: "unknown", message: "hc refused @x on qa@rig: invalid_params" });
   });
   it("reads an empty label as unset: hc keeps no label with an empty value", async () => {
-    await expect(new HcIdentity(new FakeHc(getting(seat("qa@rig", { labels: { [OPT]: "" } })))).readSessionOption("qa@rig", "@rigged_node_id")).resolves.toEqual({ ok: true, value: null });
+    await expect(new HcIdentity(new FakeHc(getting(seat("qa@rig", { labels: { [OPT]: "" } })))).readSessionOption(mintSessionName("qa@rig"), "@rigged_node_id")).resolves.toEqual({ ok: true, value: null });
   });
   it("reads a set option, an unset one as ok with null, and a missing seat as not ok", async () => {
-    const read = (t: unknown) => new HcIdentity(new FakeHc({ "terminal.get": () => { if (t === null) throw notFound(); return t; } })).readSessionOption("qa@rig", "@rigged_node_id");
+    const read = (t: unknown) => new HcIdentity(new FakeHc({ "terminal.get": () => { if (t === null) throw notFound(); return t; } })).readSessionOption(mintSessionName("qa@rig"), "@rigged_node_id");
     await expect(read(seat("qa@rig", { labels: { [OPT]: "n-1" } }))).resolves.toEqual({ ok: true, value: "n-1" });
     await expect(read(seat("qa@rig"))).resolves.toEqual({ ok: true, value: null });
     await expect(read(null)).resolves.toMatchObject({ ok: false });
   });
   it("reads not ok, not unset, when the core cannot be reached", async () => {
     const unavailable = new HcIdentity(new FakeHc(getting(unreachable)));
-    await expect(unavailable.readSessionOption("qa@rig", "@x")).resolves.toMatchObject({ ok: false });
-    await expect(unavailable.getSessionOption("qa@rig", "@x")).resolves.toBeNull();
+    await expect(unavailable.readSessionOption(mintSessionName("qa@rig"), "@x")).resolves.toMatchObject({ ok: false });
+    await expect(unavailable.getSessionOption(mintSessionName("qa@rig"), "@x")).resolves.toBeNull();
   });
   it("reads a built-in option as not ok", async () => {
-    await expect(new HcIdentity(new FakeHc({})).readSessionOption("qa@rig", "mouse")).resolves.toMatchObject({ ok: false });
+    await expect(new HcIdentity(new FakeHc({})).readSessionOption(mintSessionName("qa@rig"), "mouse")).resolves.toMatchObject({ ok: false });
   });
   it("getSessionOption returns the value, or null when unset or the seat is missing", async () => {
-    await expect(new HcIdentity(new FakeHc(getting(seat("qa@rig", { labels: { [OPT]: "n-1" } })))).getSessionOption("qa@rig", "@rigged_node_id")).resolves.toBe("n-1");
-    await expect(new HcIdentity(new FakeHc(getting(seat("qa@rig")))).getSessionOption("qa@rig", "@rigged_node_id")).resolves.toBeNull();
-    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).getSessionOption("gone@r", "@rigged_node_id")).resolves.toBeNull();
+    await expect(new HcIdentity(new FakeHc(getting(seat("qa@rig", { labels: { [OPT]: "n-1" } })))).getSessionOption(mintSessionName("qa@rig"), "@rigged_node_id")).resolves.toBe("n-1");
+    await expect(new HcIdentity(new FakeHc(getting(seat("qa@rig")))).getSessionOption(mintSessionName("qa@rig"), "@rigged_node_id")).resolves.toBeNull();
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).getSessionOption(mintSessionName("gone@r"), "@rigged_node_id")).resolves.toBeNull();
   });
 });
 
@@ -310,17 +311,17 @@ describe("the session environment, held as labels", () => {
   });
   it("tells a name that is present from one that is absent, from either label, and does not read the value", async () => {
     const identity = new HcIdentity(new FakeHc(getting(seat("qa@rig", { labels: sessionEnvLabels(env) }))));
-    await expect(identity.hasSessionEnv("qa@rig", "OPENRIG_ACTIVITY_HOOK_TOKEN")).resolves.toBe(true);
-    await expect(identity.hasSessionEnv("qa@rig", "OPENRIG_NODE_ID")).resolves.toBe(true);
-    await expect(identity.hasSessionEnv("qa@rig", "RIGGED_URL")).resolves.toBe(false);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_ACTIVITY_HOOK_TOKEN")).resolves.toBe(true);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "OPENRIG_NODE_ID")).resolves.toBe(true);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "RIGGED_URL")).resolves.toBe(false);
   });
   it("reads a value label alone as present, with no presence mark", async () => {
     const identity = new HcIdentity(new FakeHc(getting(seat("qa@rig", { labels: { [`${SESSION_ENV_LABEL_PREFIX}CODEX_HOME`]: "/h/.codex", [`${SESSION_ENV_LABEL_PREFIX}BLANK`]: "  " } }))));
-    await expect(identity.hasSessionEnv("qa@rig", "CODEX_HOME")).resolves.toBe(true);
-    await expect(identity.hasSessionEnv("qa@rig", "BLANK")).resolves.toBe(false);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "CODEX_HOME")).resolves.toBe(true);
+    await expect(identity.hasSessionEnv(mintSessionName("qa@rig"), "BLANK")).resolves.toBe(false);
   });
   it("reads null when the session cannot be inspected", async () => {
-    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).hasSessionEnv("gone@r", "X")).resolves.toBeNull();
-    await expect(new HcIdentity(new FakeHc(getting(unreachable))).hasSessionEnv("qa@rig", "X")).resolves.toBeNull();
+    await expect(new HcIdentity(new FakeHc(getting(() => { throw notFound(); }))).hasSessionEnv(mintSessionName("gone@r"), "X")).resolves.toBeNull();
+    await expect(new HcIdentity(new FakeHc(getting(unreachable))).hasSessionEnv(mintSessionName("qa@rig"), "X")).resolves.toBeNull();
   });
 });

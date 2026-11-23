@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const tmuxOf = (hasSession: (name: string) => unknown) => ({ hasSession, probeSession: probeSessionFromHasSession } as unknown as Pick<TmuxAdapter, "probeSession" | "hostKind">);
 /** A seat host of the given kind answering one probe. */
@@ -122,9 +123,9 @@ describe("SessionRegistry.runtimeOfSessionName (OF-259)", () => {
     const rig = rigRepo.createRig("reuse");
     const agent = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code" });
     const shell = rigRepo.addNode(rig.id, mintLogicalId("b"), { role: "worker", runtime: "terminal" });
-    const running = registry.registerSession(agent.id, "same@reuse");
+    const running = registry.registerSession(agent.id, mintSessionName("same@reuse"));
     forceSessionStatus(registry, running.id, "running");
-    const finished = registry.registerSession(shell.id, "same@reuse");
+    const finished = registry.registerSession(shell.id, mintSessionName("same@reuse"));
     forceSessionStatus(registry, finished.id, "exited");
     db.prepare("UPDATE sessions SET created_at = '2030-01-01 00:00:00' WHERE id = ?").run(finished.id);
     db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00' WHERE id = ?").run(running.id);

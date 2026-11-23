@@ -14,6 +14,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function rigCount(db: Database.Database, name: string): number {
   return (db.prepare("SELECT COUNT(*) AS c FROM rigs WHERE name = ?").get(name) as { c: number }).c;
@@ -38,7 +39,7 @@ describe("running-name guard (S5b floor)", () => {
   function existingRig(name: string, sessionStatus: string) {
     const rig = setup.rigRepo.createRig(name);
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("crew.a"), { runtime: "claude-code", cwd: "/" });
-    const session = setup.sessionRegistry.registerSession(node.id, `crew-a@${name}`);
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(`crew-a@${name}`));
     forceSessionStatus(setup.sessionRegistry, session.id, sessionStatus);
     return { rig, node, session };
   }

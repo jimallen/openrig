@@ -287,6 +287,7 @@ export {
   piModelOverridesErrors,
   normalizePiModelOverrides,
 } from "../domain/runner-vocabulary.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /** Model declaration: Pi accepts `--model provider/id`. The provider segment
  *  (before the first "/") selects the env passthrough var, if any. */
@@ -352,7 +353,7 @@ export interface PiRunnerLaunchOpts {
   /** Absolute path to the compiled runner entry (daemon dist). */
   runnerEntryPath: string;
   /** The seat's canonical session name (identity + sidecar key). */
-  sessionName: string;
+  sessionName: SessionName;
   /** Seat state root (the <stateRoot> piSeatPaths derives from). */
   stateRoot: string;
   /** Managed working directory for the Pi session. */

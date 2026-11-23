@@ -17,6 +17,7 @@ import { stubOf } from "./helpers/tmux-stub.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const RULE = "─".repeat(40);
 const STATUS_ONE = "✻ Churned for 9s · done 4:22 PM · 1 shell still running";
@@ -209,7 +210,7 @@ describe("OF-34 ACTIVITY: a positive idle hook yields to a background job", () =
     ["a Codex background terminal row", CODEX_IDLE_TERMINALS, "2 background terminals"],
   ])("Stop-hook idle + %s -> running / background_job carrying the count", async (_n, pane, evidence) => {
     const h = harness(pane);
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     const a = await h.derive(hook("idle", "stop"));
     expect(a).toMatchObject({ state: "running", reason: "background_job", evidenceSource: "pane_heuristic", evidence });
     // sampledAt is when the pane was OBSERVED, not when the request was served and not wall clock
@@ -219,26 +220,26 @@ describe("OF-34 ACTIVITY: a positive idle hook yields to a background job", () =
 
   it("exec-cos: Stop-hook idle + the live /rc footer -> running / background_job", async () => {
     const h = harness(claudePane({ status: STATUS_ONE, footer: `⏵⏵ bypass permissions on · 1 shell${" ".repeat(165)}/rc` }));
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     expect(await h.derive(hook("idle", "stop"))).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
   });
 
   it("no background job: the idle hook stays idle (the unfixed behaviour is preserved)", async () => {
     const h = harness(NO_JOB);
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     expect(await h.derive(hook("idle", "stop"))).toMatchObject({ state: "idle", reason: "stop" });
   });
 
   it("running and needs_input hooks stay untouched", async () => {
     const h = harness(ONE_SHELL);
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     expect(await h.derive(hook("running", "pre_tool_use"))).toMatchObject({ state: "running", reason: "pre_tool_use" });
     expect(await h.derive(hook("needs_input", "permission_request"))).toMatchObject({ state: "needs_input", reason: "permission_request" });
   });
 
   it("needs_input wins: a question on the pane plus a running shell never reads background_job", async () => {
     const h = harness(QUESTION_AND_SHELL);
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     // positive idle hook while the pane asks a person something
     expect((await h.derive(hook("idle", "stop"))).state).not.toBe("running");
     // no hook at all: the structural reading itself
@@ -249,26 +250,26 @@ describe("OF-34 ACTIVITY: a positive idle hook yields to a background job", () =
 
   it("hook-less seat: structural idle + job -> running/background_job; without the job -> idle", async () => {
     const h = harness(ONE_SHELL);
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     expect(await h.derive(null)).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
     h.state.pane = NO_JOB;
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     expect(await h.derive(null)).toMatchObject({ state: "idle", reason: "idle_status_bar" });
   });
 
   it("expiry: once the shell finishes, the next structural tick returns the seat to idle", async () => {
     const h = harness(ONE_SHELL);
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     expect((await h.derive(hook("idle", "stop"))).reason).toBe("background_job");
     h.state.clock += 1000;
     h.state.pane = claudePane({ status: STATUS_ONE, footer: "⏵⏵ bypass permissions on (shift+tab to cycle)" }); // job gone
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     expect(await h.derive(hook("idle", "stop"))).toMatchObject({ state: "idle", reason: "stop" });
   });
 
   it("expiry: a stalled poller ages the job out instead of keeping the seat busy", async () => {
     const h = harness(ONE_SHELL);
-    await h.service.pollSeat("dev-impl@rig");
+    await h.service.pollSeat(mintSessionName("dev-impl@rig"));
     h.state.clock += 60_000; // no further ticks
     expect(await h.derive(hook("idle", "stop"))).toMatchObject({ state: "idle", reason: "stop" });
   });
@@ -284,7 +285,7 @@ function arbitratedHarness(initialPane: string) {
     defaultWindowSeconds: 3,
     now: () => new Date(state.clock),
   });
-  seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, {
+  seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   });
@@ -317,7 +318,7 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
   it("Stop-hook idle + 1 shell: BOTH projections say running/working", async () => {
     const h = arbitratedHarness(ONE_SHELL);
     h.report("idle-at-prompt");
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(hook("idle", "stop"));
     expect(e.agentActivity).toMatchObject({ state: "running", reason: "background_job" });
     expect(e.activityState).toMatchObject({ activity: "working", display: "working", decidedBy: "background-job" });
@@ -326,7 +327,7 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
   it("no job: both stay idle", async () => {
     const h = arbitratedHarness(NO_JOB);
     h.report("idle-at-prompt");
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(hook("idle", "stop"));
     expect(e.agentActivity.state).toBe("idle");
     expect(e.activityState).toMatchObject({ activity: "idle-at-prompt", display: "idle" });
@@ -336,7 +337,7 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
   it("a running arbitrated state is untouched", async () => {
     const h = arbitratedHarness(ONE_SHELL);
     h.report("working");
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(hook("running", "pre_tool_use"));
     expect(e.activityState).toMatchObject({ activity: "working", display: "working" });
     expect(e.activityState?.decidedBy).not.toBe("background-job");
@@ -345,7 +346,7 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
   it("needs_input wins: a positive needs-input count keeps display needs-input even with a shell chip", async () => {
     const h = arbitratedHarness(ONE_SHELL);
     h.report("idle-at-prompt", { count: 1, reason: "permission prompt" });
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(hook("needs_input", "permission_request"));
     expect(e.activityState).toMatchObject({ display: "needs-input", needsInput: { count: 1 } });
     expect(e.activityState?.decidedBy).not.toBe("background-job");
@@ -354,7 +355,7 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
   it("a question on the pane (structural attention) is not lifted in either projection", async () => {
     const h = arbitratedHarness(QUESTION_AND_SHELL);
     h.report("idle-at-prompt");
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(hook("idle", "stop"));
     expect(e.agentActivity.state).not.toBe("running");
     expect(e.activityState).toMatchObject({ activity: "idle-at-prompt", display: "idle" });
@@ -363,14 +364,14 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
   it("expiry: the chip leaving the pane returns activityState to idle on the next tick, and a stalled poller ages out", async () => {
     const h = arbitratedHarness(ONE_SHELL);
     h.report("idle-at-prompt");
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     expect((await h.enrich(hook("idle", "stop"))).activityState?.display).toBe("working");
     h.state.clock += 1000;
     h.state.pane = NO_JOB;
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     expect((await h.enrich(hook("idle", "stop"))).activityState?.display).toBe("idle");
     h.state.pane = ONE_SHELL;
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     h.state.clock += 60_000; // poller stalled (the arbitrated hook evidence also ages to unknown by now)
     expect((await h.enrich(hook("idle", "stop"))).activityState?.display).not.toBe("working");
   });
@@ -378,7 +379,7 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
   it("the line is drawn at the DISPLAY projection: SeatActivityService still arbitrates idle-at-prompt, so the idle-gate watchdog and execution view are unaffected", async () => {
     const h = arbitratedHarness(ONE_SHELL);
     h.report("idle-at-prompt");
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     await h.enrich(hook("idle", "stop"));
     expect(h.seatActivity.getSeatStateBySession(SESSION)).toMatchObject({ activity: "idle-at-prompt" });
   });
@@ -395,7 +396,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
 
   it("Stop-hook idle on the detail path lifts through backgroundJobActivity without structuralActivity", async () => {
     const h = harness(ONE_SHELL);
-    await h.service.pollSeat(SESSION);
+    await h.service.pollSeat(mintSessionName(SESSION));
     const out = (await attachAgentActivity(detailEntries, {
       tmuxAdapter: probeTmux(NO_JOB, { captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook("idle", "stop") }),
@@ -408,7 +409,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
 
   it("hook-less detail still reads the LIVE probe, not the cache (the cache is consulted for the lift only)", async () => {
     const h = harness(ONE_SHELL); // cache says: shell running, idle prompt
-    await h.service.pollSeat(SESSION);
+    await h.service.pollSeat(mintSessionName(SESSION));
     const counter = { captures: 0 };
     const livePane = ["Which region?", "❯ 1. us-east-1", "  2. eu-west-1", "Enter to select · ↑/↓ to navigate · Esc to cancel"].join("\n");
     const out = (await attachAgentActivity(detailEntries, {
@@ -424,7 +425,7 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
 
   it("hook-less detail whose live probe reads idle and whose cache shows a shell lifts too", async () => {
     const h = harness(ONE_SHELL);
-    await h.service.pollSeat(SESSION);
+    await h.service.pollSeat(mintSessionName(SESSION));
     const out = (await attachAgentActivity(detailEntries, {
       tmuxAdapter: probeTmux(ONE_SHELL, { captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),

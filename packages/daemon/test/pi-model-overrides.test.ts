@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyPiModelOverrides, realPiModelOverridesFs, type PiModelOverridesFs } from "../src/adapters/pi-model-overrides.js";
 import { main, parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import { buildPiRunnerCommand, piModelOverridesErrors, piSeatPaths, type PiRunnerLaunchOpts } from "../src/adapters/pi-runner-protocol.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const LUNA = { "openai-codex": { "gpt-6-luna": { contextWindow: 820000 } } };
 let dir: string;
@@ -340,7 +341,7 @@ describe("the validator (what `rig spec` accepts)", () => {
 });
 
 describe("the runner command and arguments", () => {
-  const opts: PiRunnerLaunchOpts = { runnerEntryPath: "/r.js", sessionName: "verify-qa@ez", stateRoot: "/s", cwd: "/w", trust: "approve", launchId: "l-1" };
+  const opts: PiRunnerLaunchOpts = { runnerEntryPath: "/r.js", sessionName: mintSessionName("verify-qa@ez"), stateRoot: "/s", cwd: "/w", trust: "approve", launchId: "l-1" };
   const argv = ["--session-name", "s", "--state-root", "/s", "--cwd", "/w", "--launch-id", "l", "--approve"];
 
   it("--model-overrides carries the canonical JSON; no flag without overrides; none for OMP", () => {

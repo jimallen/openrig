@@ -14,6 +14,7 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SESSION = "dev-impl@r";
 const RULE = "─".repeat(40);
@@ -25,7 +26,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   const reg = new SessionRegistry(db);
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-  const sess = reg.registerSession(node.id, SESSION);
+  const sess = reg.registerSession(node.id, mintSessionName(SESSION));
   forceSessionStatus(reg, sess.id, "running");
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   // The same persisted rows the production Stop hook writes; the route's own store reads them back.
@@ -42,7 +43,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   if (withHook) expect(writer.getLatestForNode({ sessionName: SESSION, nodeId: node.id })).toMatchObject({ state: "idle" });
   // Production wiring: SeatActivityService arbitrated from the same hook.
   const seatActivity = new SeatActivityService({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3 } as never);
-  seatActivity.declareRungInventory({ seatNodeId: node.id, sessionName: SESSION }, {
+  seatActivity.declareRungInventory({ seatNodeId: node.id, sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   } as never);
@@ -51,7 +52,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
     seq: 1, observedAt: new Date().toISOString(), activity: "idle-at-prompt",
   } as never);
   const structural = new SeatStructuralActivityService({ capturePaneContent: async () => paneText } as never);
-  await structural.pollSeat(SESSION);
+  await structural.pollSeat(mintSessionName(SESSION));
   const tmux = opts.livePane === undefined ? undefined : ({
     ...mockTmuxAdapter(),
     hasSession: async () => true,

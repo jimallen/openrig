@@ -45,6 +45,7 @@ import { resolveLegacyTopologyRigsRoot } from "./user-settings/settings-store.js
 import { BUILD_INFO, type BuildInfo } from "../build-info.js";
 import { validateMissionComposition } from "./lifecycle-manifest.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import type { SessionName } from "./session-name.js";
 
 export const INDETERMINATE = "INDETERMINATE" as const;
 export type Indeterminate = typeof INDETERMINATE;
@@ -1159,7 +1160,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     try {
       const roster = deps.db
         .prepare(`SELECT DISTINCT session_name FROM sessions`)
-        .all() as { session_name: string }[];
+        .all() as { session_name: SessionName }[];
       idleSeats = roster.filter((s) => {
         if (inProgressSeats.has(s.session_name)) return false;
         const a = deps.seatActivity!.getSeatStateBySession(s.session_name);

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import { runSyncSite } from "./sync-site-wrap.js";
+import type { SessionName } from "./session-name.js";
 
 export interface TmuxOptionDefaultsDeps {
   tmuxAdapter: TmuxAdapter;
@@ -67,7 +68,7 @@ export class TmuxOptionDefaultsApplier {
    * degraded, not dead (and a handover successor must not be handover-fatal
    * over a cosmetic option).
    */
-  async applyToFreshSession(sessionName: string): Promise<string[]> {
+  async applyToFreshSession(sessionName: SessionName): Promise<string[]> {
     // A seat on herdr-core has no tmux session or server to configure: `mouse`, `status` and `detach-on-destroy` are
     // tmux built-ins with no hc counterpart, so the hc adapter refuses them by design (hc-identity `unsupported_option`).
     // Applying them anyway made every hc launch report three "option not set" warnings for options that cannot exist.

@@ -13,13 +13,14 @@ import { whoamiRoutes } from "../src/routes/whoami.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // No provider process runs: the red control supplies the daemon's different vocabulary.
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); });
 const fsOps = { readFile: () => { throw Error("forbidden read"); }, writeFile: () => { throw Error("forbidden write"); },
   exists: () => false, mkdirp: () => { throw Error("forbidden mkdir"); }, copyFile: () => { throw Error("forbidden copy"); } };
-const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), attachmentType: "tmux", tmuxSession: "seat", tmuxWindow: null,
+const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxWindow: null,
   tmuxPane: "%1", updatedAt: "", cwd: "/seat/older-cli", permissionMode: "auto" };
 function transport() {
   const sendText = vi.fn(async (_target: string, _text: string) => ({ ok: false as const, message: "offline stop before submission" }));
@@ -37,8 +38,8 @@ describe("S03 F1 unresolved seat support refuses before effects", () => {
   it.each(["fresh", "resume", "fork", "legacy"])("does not use daemon cwd/PATH as seat support on %s", async path => {
     daemonHelp(); const t = transport();
     const result = path === "legacy"
-      ? await new ClaudeResumeAdapter(t.tmux).resume("seat", "claude_id", "original", binding.cwd, "floor", null, "auto")
-      : await new ClaudeCodeAdapter({ tmux: t.tmux, fsOps }).launchHarness(binding, { name: "seat",
+      ? await new ClaudeResumeAdapter(t.tmux).resume(mintSessionName("seat"), "claude_id", "original", binding.cwd, "floor", null, "auto")
+      : await new ClaudeCodeAdapter({ tmux: t.tmux, fsOps }).launchHarness(binding, { name: mintSessionName("seat"),
         ...(path === "resume" ? { resumeToken: "original" } : {}),
         ...(path === "fork" ? { forkSource: { kind: "native_id" as const, value: "original" } } : {}) });
     expect(result).toMatchObject({ ok: false });
@@ -56,11 +57,11 @@ describe("S03 F1 unresolved seat support refuses before effects", () => {
   });
   it.each([undefined, "floor", "full_bypass"] as const)("retains the ordinary/legacy launch path for %s", async launchPosture => {
     const t = transport();
-    await new ClaudeCodeAdapter({ tmux: t.tmux, fsOps }).launchHarness({ ...binding, permissionMode: undefined, launchPosture }, { name: "seat" });
+    await new ClaudeCodeAdapter({ tmux: t.tmux, fsOps }).launchHarness({ ...binding, permissionMode: undefined, launchPosture }, { name: mintSessionName("seat") });
     expect(t.sendText).toHaveBeenCalledOnce();
     expect(t.sendText.mock.calls[0]?.[1]).toContain(claudePostureFlag({}, launchPosture));
     const legacy = transport();
-    await new ClaudeResumeAdapter(legacy.tmux).resume("seat", "claude_id", "original", binding.cwd, launchPosture);
+    await new ClaudeResumeAdapter(legacy.tmux).resume(mintSessionName("seat"), "claude_id", "original", binding.cwd, launchPosture);
     expect(legacy.sendText).toHaveBeenCalledOnce(); expect(execFile).not.toHaveBeenCalled();
   });
 });

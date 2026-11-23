@@ -9,6 +9,7 @@ import { Hono } from "hono";
 import { createDaemon } from "../src/startup.js";
 import { createSlowOpRequestMiddleware } from "../src/domain/slow-op-recorder.js";
 import { waitBound, waitTimedOut, MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const expectedSites = new Map<string, string[]>([
   ["adapters/codex-resume.ts", ["codex.resume.profile_preflight"]],
@@ -564,7 +565,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       tmuxOptionPlatform: "linux",
     } as never);
     try {
-      await daemon.deps.tmuxOptionDefaults!.applyToFreshSession("instrumentation-control");
+      await daemon.deps.tmuxOptionDefaults!.applyToFreshSession(mintSessionName("instrumentation-control"));
       await recorder.flush();
       const records = await readRecords(logPath);
       expect(records.some((r) => r.site === "tmux_options.command_v" && r.phase === "end")).toBe(true);

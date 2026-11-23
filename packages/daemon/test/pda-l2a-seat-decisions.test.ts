@@ -31,6 +31,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -55,7 +56,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: adapter.runtime });
-    const session = sessionRegistry.registerSession(node.id, "r01-impl");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const tmux = {
       sendText: vi.fn(async () => ({ ok: true as const })), sendKeys: vi.fn(async () => ({ ok: true as const })),
@@ -65,7 +66,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
       db, sessionRegistry, eventBus, tmuxAdapter: tmux, sleep: async () => {},
       readinessSettings: { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) } as never,
     });
-    const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
+    const binding: NodeBinding = { id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
     const actions: StartupAction[] = [
       { type: "startup_proof", value: "authenticated", phase: "after_ready", appliesOn: ["fresh_start", "restore"], idempotent: true },
       { type: "send_text", value: "IDENTITY-CANARY", phase: "after_ready", appliesOn: ["fresh_start", "restore"], idempotent: true, builtin: "session_identity" },
@@ -233,7 +234,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     const rig = rigRepo.createRig("seat-rig");
     for (const [logical, runtime] of [["dev.research", "pda"], ["dev.impl", "codex"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { runtime, cwd: "/project" });
-      const session = sessionRegistry.registerSession(node.id, `${logical.replace(".", "-")}@seat-rig`);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(`${logical.replace(".", "-")}@seat-rig`));
       forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: `${logical.replace(".", "-")}@seat-rig`, tmuxPane: "%0" });
     }

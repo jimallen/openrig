@@ -33,6 +33,7 @@ import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const START = "\u001b[200~";
 const END = "\u001b[201~";
@@ -339,7 +340,7 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     ] as const) {
       fs.mkdirSync(paths(root, seat).seatRoot, { recursive: true });
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
-      const session = sessions.registerSession(node.id, seat);
+      const session = sessions.registerSession(node.id, mintSessionName(seat));
       forceSessionStatus(sessions, session.id, "running");
       sessions.updateBinding(node.id, { tmuxSession: seat });
     }

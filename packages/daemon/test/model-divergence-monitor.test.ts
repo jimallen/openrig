@@ -16,10 +16,11 @@ import { SPEC_VALIDATION_CAPABILITIES } from "../src/domain/rigspec-schema.js";
 import { ProcessCensus } from "../src/domain/process-census.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT: PinnedSeat = {
   nodeId: mintNodeId("n1"),
-  sessionName: "dev-impl@r",
+  sessionName: mintSessionName("dev-impl@r"),
   rigId: mintRigId("rig-1"),
   rigName: "r",
   runtime: "codex",
@@ -47,7 +48,7 @@ function makeMonitor(overrides?: Partial<ConstructorParameters<typeof ModelDiver
 describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-census, row 20260825035200)", () => {
   it("N unresolved seats trigger EXACTLY ONE process enumeration for the whole checkOnce pass, not one per seat", async () => {
     const seats: PinnedSeat[] = Array.from({ length: 5 }, (_, i) => ({
-      ...SEAT, nodeId: mintNodeId(`n${i}`), sessionName: `seat${i}@r`, generation: `g${i}`,
+      ...SEAT, nodeId: mintNodeId(`n${i}`), sessionName: mintSessionName(`seat${i}@r`), generation: `g${i}`,
     }));
     let scans = 0;
     let reads = 0;
@@ -83,7 +84,7 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
     let everySeatGotACycle = true;
     const census = new ProcessCensus({ list: async () => [] });
     const { monitor } = makeMonitor({
-      listPinnedSeats: () => [{ ...SEAT }, { ...SEAT, nodeId: mintNodeId("n2"), sessionName: "b@r", generation: "g2" }],
+      listPinnedSeats: () => [{ ...SEAT }, { ...SEAT, nodeId: mintNodeId("n2"), sessionName: mintSessionName("b@r"), generation: "g2" }],
       processCensus: census,
       readEffectiveModel: async (_seat, cycle) => {
         if (!cycle) everySeatGotACycle = false;
@@ -97,8 +98,8 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
 
 describe("ModelDivergenceMonitor — per-seat throw isolation (row 3f66664a, defense-in-depth)", () => {
   it("a seat whose check THROWS is reported as a detector error and does NOT suppress the remaining seats' checks", async () => {
-    const thrower: PinnedSeat = { ...SEAT, sessionName: "thrower@r", nodeId: mintNodeId("nT") };
-    const diverger: PinnedSeat = { ...SEAT, sessionName: "diverger@r", nodeId: mintNodeId("nD") };
+    const thrower: PinnedSeat = { ...SEAT, sessionName: mintSessionName("thrower@r"), nodeId: mintNodeId("nT") };
+    const diverger: PinnedSeat = { ...SEAT, sessionName: mintSessionName("diverger@r"), nodeId: mintNodeId("nD") };
     const warns: string[] = [];
     // The throwing seat is FIRST — before the fix its throw aborts the whole
     // pass, so the diverging seat AFTER it is never checked (silent truncation).
@@ -319,8 +320,8 @@ describe("f7dfca0c — alias-pin false positives end AT THE DETECTOR via the one
   });
 
   it("r2 BLOCKING-1 (monitor level): a prototype-key pin proclaims RAW and does NOT blind later seats in the pass", async () => {
-    const evil: PinnedSeat = { ...SEAT, nodeId: mintNodeId("n-evil"), sessionName: "evil@r", runtime: "claude", pinnedModel: "constructor" };
-    const later: PinnedSeat = { ...SEAT, nodeId: mintNodeId("n-later"), sessionName: "later@r", pinnedModel: "gpt-5.1-codex-mini" };
+    const evil: PinnedSeat = { ...SEAT, nodeId: mintNodeId("n-evil"), sessionName: mintSessionName("evil@r"), runtime: "claude", pinnedModel: "constructor" };
+    const later: PinnedSeat = { ...SEAT, nodeId: mintNodeId("n-later"), sessionName: mintSessionName("later@r"), pinnedModel: "gpt-5.1-codex-mini" };
     const { monitor, recorded } = makeMonitor({
       listPinnedSeats: () => [evil, later],
       readEffectiveModel: (seat: PinnedSeat) =>

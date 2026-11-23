@@ -17,6 +17,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 type Seat = "cos" | "arch" | "screen";
 
@@ -43,14 +44,14 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
    *  deliberate `rig seat launch --fresh` effect (its seat.fresh_launched event) exactly as the launch writes it. */
   function seedSeat(rigId: string, name: Seat, fresh: boolean) {
     const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(name), { runtime: "claude-code" });
-    const earlier = sessionRegistry.registerSession(node.id, `${name}@eztrack`);
+    const earlier = sessionRegistry.registerSession(node.id, mintSessionName(`${name}@eztrack`));
     sessionRegistry.updateResumeToken(earlier.id, "claude_name", `${name}-earlier-native`, "hook");
     forceSessionStatus(sessionRegistry, earlier.id, "running");
     if (fresh) {
       // As a real `rig seat launch --fresh` leaves it: the replaced row is superseded, not exited.
       sessionRegistry.markSuperseded(earlier.id);
     }
-    const live = fresh ? sessionRegistry.registerSession(node.id, `${name}@eztrack`, "fresh") : earlier;
+    const live = fresh ? sessionRegistry.registerSession(node.id, mintSessionName(`${name}@eztrack`), "fresh") : earlier;
     if (fresh) {
       forceSessionStatus(sessionRegistry, live.id, "running");
       sessionRegistry.updateResumeToken(live.id, "claude_name", `${name}-fresh-native`, "hook");
@@ -143,7 +144,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     const arch = seedSeat(rig.id, "arch", false);
     snapshotCapture.captureSnapshot(rig.id, "auto-periodic");
     sessionRegistry.markDetached(arch.live.id);
-    const later = sessionRegistry.registerSession(arch.node.id, "arch@eztrack");
+    const later = sessionRegistry.registerSession(arch.node.id, mintSessionName("arch@eztrack"));
     sessionRegistry.markIntentionallyStopped(later.id);
     expect(sessionRegistry.getSessionsForRig(rig.id).find((row) => row.id === cos.live.id)?.status).toBe("running");
     const down = await post("/api/down", { rigId: rig.id, force: true });
@@ -183,7 +184,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
       const rows = statuses.map((status) => {
-        const row = sessionRegistry.registerSession(node.id, "seat@" + rigName);
+        const row = sessionRegistry.registerSession(node.id, mintSessionName("seat@" + rigName));
         sessionRegistry.updateResumeToken(row.id, "claude_name", `native-${row.id}`, "hook");
         forceSessionStatus(sessionRegistry, row.id, status);
         return row;
@@ -217,7 +218,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
 
     it("keeps a deliberate fresh successor, not the occupant it replaced, when both rows are detached", () => {
       const { rig, node, rows } = seatWith("fresh-detached", ["detached"]);
-      const successor = sessionRegistry.registerSession(node.id, "seat@fresh-detached", "fresh");
+      const successor = sessionRegistry.registerSession(node.id, mintSessionName("seat@fresh-detached"), "fresh");
       sessionRegistry.markDetached(successor.id);
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
         nodeId: node.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
@@ -239,7 +240,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     function freshSuccessorThen(rigName: string, end: (id: string) => void) {
       const { rig, node, rows } = seatWith(rigName, ["detached"]);
       sessionRegistry.markSuperseded(rows[0]!.id);
-      const successor = sessionRegistry.registerSession(node.id, `seat@${rigName}`, "fresh");
+      const successor = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${rigName}`), "fresh");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
         nodeId: node.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
       }));
@@ -278,7 +279,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     // F2: the key is the stop mark (exited + intentionally_stopped), set by markIntentionallyStopped (rig seat stop, rig down).
     it("leaves a seat stopped after its row was left detached with no occupant", () => {
       const { rig, node } = seatWith("stopped-after-detached", ["detached"]);
-      const later = sessionRegistry.registerSession(node.id, "seat@stopped-after-detached");
+      const later = sessionRegistry.registerSession(node.id, mintSessionName("seat@stopped-after-detached"));
       sessionRegistry.markIntentionallyStopped(later.id);
       expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "absent" });
     });
@@ -292,14 +293,14 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const { rig, node } = seatWith("stop-before-detached", ["exited"]);
       const stopped = sessionRegistry.getSessionsForRig(rig.id)[0]!;
       sessionRegistry.markIntentionallyStopped(stopped.id);
-      const detached = sessionRegistry.registerSession(node.id, "seat@stop-before-detached");
+      const detached = sessionRegistry.registerSession(node.id, mintSessionName("seat@stop-before-detached"));
       sessionRegistry.markDetached(detached.id);
       expect(occupantIn(rig.id, "auto-pre-down", node.id)).toEqual({ kind: "resolved", sessionId: detached.id });
     });
 
     it("agrees across the three readers: capture, the match check and the live preview all see the stopped-after seat as having no occupant", () => {
       const { rig, node } = seatWith("three-readers", ["detached"]);
-      const later = sessionRegistry.registerSession(node.id, "seat@three-readers");
+      const later = sessionRegistry.registerSession(node.id, mintSessionName("seat@three-readers"));
       sessionRegistry.markIntentionallyStopped(later.id);
       const current = rigRepo.getRig(rig.id)!;
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
@@ -329,10 +330,10 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     function stoppedSuccessor(name: string) {
       const rig = rigRepo.createRig(name);
       const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
-      const older = sessionRegistry.registerSession(node.id, `seat@${name}`);
+      const older = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`));
       sessionRegistry.updateResumeToken(older.id, "claude_name", "older-native", "hook");
       sessionRegistry.markSuperseded(older.id);
-      const successor = sessionRegistry.registerSession(node.id, `seat@${name}`, "fresh");
+      const successor = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`), "fresh");
       sessionRegistry.updateResumeToken(successor.id, "claude_name", "fresh-native", "hook");
       db.prepare("INSERT INTO events (rig_id, type, payload) VALUES (?, 'seat.fresh_launched', ?)").run(rig.id, JSON.stringify({
         nodeId: node.id, sessionId: successor.id, newGeneration: sessionRegistry.currentOccupantTenure(node.id)!.generationUuid,
@@ -375,12 +376,12 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
       const rig = rigRepo.createRig(name);
       const seat = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
       const other = rigRepo.addNode(rig.id, mintLogicalId("other"), { runtime: "claude-code" });
-      const w = sessionRegistry.registerSession(seat.id, `seat@${name}`);
+      const w = sessionRegistry.registerSession(seat.id, mintSessionName(`seat@${name}`));
       sessionRegistry.updateResumeToken(w.id, "claude_name", "w-native", "hook");
       forceSessionStatus(sessionRegistry, w.id, "running");
       const snapshot = snapshotCapture.captureSnapshot(rig.id, "manual"); // names W, the older conversation
       forceSessionStatus(sessionRegistry, w.id, "exited");
-      const x = sessionRegistry.registerSession(seat.id, `seat@${name}`);
+      const x = sessionRegistry.registerSession(seat.id, mintSessionName(`seat@${name}`));
       sessionRegistry.updateResumeToken(x.id, "claude_name", "x-native", "hook");
       sessionRegistry.markDetached(x.id);
       return { rig, seat, other, w, x, snapshot };
@@ -388,21 +389,21 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
 
     it("a stop on ANOTHER seat does not hide this seat's detached row: a snapshot naming the older conversation is refused", () => {
       const { rig, other, snapshot } = olderConversationThenDetached("m-other-seat");
-      const stopped = sessionRegistry.registerSession(other.id, "other@m-other-seat");
+      const stopped = sessionRegistry.registerSession(other.id, mintSessionName("other@m-other-seat"));
       sessionRegistry.markIntentionallyStopped(stopped.id);
       expect(match(rig.id, snapshot)).toBe(false);
     });
 
     it("an unmarked exit newer than the detached row does not hide it: the snapshot naming the older conversation is refused", () => {
       const { rig, seat, snapshot } = olderConversationThenDetached("m-unmarked");
-      const crashed = sessionRegistry.registerSession(seat.id, "seat@m-unmarked");
+      const crashed = sessionRegistry.registerSession(seat.id, mintSessionName("seat@m-unmarked"));
       forceSessionStatus(sessionRegistry, crashed.id, "exited");
       expect(match(rig.id, snapshot)).toBe(false);
     });
 
     it("a deliberate stop of the same seat newer than the detached row does hide it (the seat is stopped, nothing to compare)", () => {
       const { rig, seat, snapshot } = olderConversationThenDetached("m-marked");
-      const stopped = sessionRegistry.registerSession(seat.id, "seat@m-marked");
+      const stopped = sessionRegistry.registerSession(seat.id, mintSessionName("seat@m-marked"));
       sessionRegistry.markIntentionallyStopped(stopped.id);
       expect(match(rig.id, snapshot)).toBe(true);
     });
@@ -413,8 +414,8 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   it("`rig restore-check` reads the stop marks: two detached rows behind a later deliberate stop are not an ambiguity", async () => {
     const rig = rigRepo.createRig("eztrack-of255-n8");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "terminal" });
-    for (const _ of [1, 2]) sessionRegistry.markDetached(sessionRegistry.registerSession(node.id, "seat@n8").id);
-    sessionRegistry.markIntentionallyStopped(sessionRegistry.registerSession(node.id, "seat@n8").id);
+    for (const _ of [1, 2]) sessionRegistry.markDetached(sessionRegistry.registerSession(node.id, mintSessionName("seat@n8")).id);
+    sessionRegistry.markIntentionallyStopped(sessionRegistry.registerSession(node.id, mintSessionName("seat@n8")).id);
     // One detached row remains a persisted session, so current-state recovery is eligible and the forecast runs.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'terminal')").run(node.id);
     const body = await (await app.request(`/api/restore-check?rig=${rig.name}&noQueue=true&noHooks=true`)).json() as { checks: Array<{ check: string; evidence?: string }> };

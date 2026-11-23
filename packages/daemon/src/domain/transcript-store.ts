@@ -5,6 +5,7 @@ import { StringDecoder } from "node:string_decoder";
 import { getCompatibleOpenRigPath } from "../openrig-compat.js";
 import { getLastCaptureAt, DEFAULT_TRANSCRIPT_STALE_AFTER_MS } from "./transcript-rotation.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
+import type { SessionName } from "./session-name.js";
 
 export interface TranscriptStoreOpts {
   /** The file effects (workspaces-o9o.69): src/adapters/node-transcript-files.ts in the daemon. */
@@ -291,7 +292,7 @@ export class TranscriptStore {
     }
   }
 
-  writeBoundaryMarker(rigName: string, sessionName: string, reason: string): boolean {
+  writeBoundaryMarker(rigName: string, sessionName: SessionName, reason: string): boolean {
     if (!this._enabled) return false;
     try {
       const filePath = this.getTranscriptPath(rigName, sessionName);

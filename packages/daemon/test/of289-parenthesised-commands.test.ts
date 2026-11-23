@@ -15,6 +15,7 @@ import Database from "better-sqlite3";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const HOSTILE = ["dev@rig", "my seat@rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
 
@@ -68,7 +69,7 @@ describe("OF-289 review: the hc unsettled notice, the crash-cart remediation and
     for (const id of ["r-1", "r-2"]) db.prepare("INSERT INTO rigs (id, name, archived_at) VALUES (?, 'w', ?)").run(id, archived ? "2026-11-01" : null);
     return db;
   };
-  const twoRigs = [{ id: "s1", node_id: mintNodeId("n1"), session_name: "dev@w", rig_id: "r-1" }, { id: "s2", node_id: mintNodeId("n2"), session_name: "dev@w", rig_id: "r-2" }];
+  const twoRigs = [{ id: "s1", node_id: mintNodeId("n1"), session_name: mintSessionName("dev@w"), rig_id: "r-1" }, { id: "s2", node_id: mintNodeId("n2"), session_name: mintSessionName("dev@w"), rig_id: "r-2" }];
 
   it("an ambiguous session among live rigs: stop, archive and archive --force are each set off", () => {
     const text = describeAmbiguousSessionName(rigsDb(false), "dev@w", twoRigs);

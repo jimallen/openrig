@@ -1,6 +1,7 @@
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 // OF-221: who is a rig's Chief of Staff? No such resolver existed; `defaultResolveOrchestrator` answers a different question (who orchestrates THIS seat).
 // Pure: a database in, an answer out. No adapter, infrastructure or queue import.
 //
@@ -71,7 +72,7 @@ export function rigChiefOfStaff(db: TopologyDb, rigId: RigId): RigChiefOfStaff {
     basis = "delegates_to_root";
   }
 
-  const session = db.prepare("SELECT session_name FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1").get(node.id) as { session_name: string } | undefined;
+  const session = db.prepare("SELECT session_name FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1").get(node.id) as { session_name: SessionName } | undefined;
   if (!session) return { ok: false, reason: `no_session: ${node.logical_id}` };
   return { ok: true, nodeId: node.id, logicalId: node.logical_id, session: session.session_name, basis };
 }

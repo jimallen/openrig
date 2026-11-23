@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
   schemaVersion: 1,
@@ -155,7 +156,7 @@ describe("Restore check routes", () => {
   it("reports eligible current-state recovery for an older-occupant snapshot without capture", async () => {
     const rig = rigRepo.createRig("changed-occupant");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "terminal" });
-    sessionRegistry.registerSession(node.id, "seat@changed-occupant");
+    sessionRegistry.registerSession(node.id, mintSessionName("seat@changed-occupant"));
     insertStartupContextRow(db, node.id, { runtime: "terminal" });
     snapshotRepo.createSnapshot(rig.id, "auto-pre-down", minimalSnapshotData(rig.id, rig.name) as never);
     const before = db.prepare("SELECT COUNT(*) AS n FROM snapshots").get();
@@ -190,7 +191,7 @@ describe("Restore check routes", () => {
   it("does not add snapshot selection to a running-ready composed status poll", async () => {
     const rig = rigRepo.createRig("ready-poll");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "terminal" });
-    const session = sessionRegistry.registerSession(node.id, "seat@ready-poll");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("seat@ready-poll"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, { runtime: "terminal" });
@@ -394,7 +395,7 @@ describe("Restore check routes", () => {
   it("GET /api/restore-check returns actionable recovery for a snapshot-backed stopped rig", async () => {
     const rig = rigRepo.createRig("recoverable-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@recoverable-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@recoverable-rig"));
     forceSessionStatus(sessionRegistry, session.id, "stopped");
     forceStartupStatus(sessionRegistry, session.id, "failed");
     // The seat's session captured its resume token: a resumable seat WITHOUT one is stopped by restore for a decision
@@ -428,7 +429,7 @@ describe("Restore check routes", () => {
   it("GET /api/restore-check blocks recovery when a stopped snapshot-backed rig is missing startup context", async () => {
     const rig = rigRepo.createRig("recoverable-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@recoverable-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@recoverable-rig"));
     forceSessionStatus(sessionRegistry, session.id, "stopped");
     forceStartupStatus(sessionRegistry, session.id, "failed");
     seedCurrentSnapshot(rig.id);
@@ -462,7 +463,7 @@ describe("Restore check routes", () => {
   it("GET /api/restore-check returns structured JSON for malformed startup-context rows", async () => {
     const rig = rigRepo.createRig("malformed-startup-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-startup-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@malformed-startup-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, {
@@ -492,7 +493,7 @@ describe("Restore check routes", () => {
   ])("GET /api/restore-check preserves malformed selection members as hook caveats: %j", async (member) => {
     const rig = rigRepo.createRig("malformed-selection-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-selection-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@malformed-selection-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, { projectionEntriesJson: JSON.stringify([member]) });
@@ -508,7 +509,7 @@ describe("Restore check routes", () => {
   it("GET /api/restore-check does not false-green malformed startup_actions_json", async () => {
     const rig = rigRepo.createRig("malformed-startup-actions-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-startup-actions-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@malformed-startup-actions-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
     insertStartupContextRow(db, node.id, {

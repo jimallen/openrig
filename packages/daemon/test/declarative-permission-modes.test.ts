@@ -26,6 +26,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -431,7 +432,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
     });
 
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
-    const session = registry.registerSession(node.id, "worker@start-rig");
+    const session = registry.registerSession(node.id, mintSessionName("worker@start-rig"));
 
     const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop" }));
     const adapter = {
@@ -809,7 +810,7 @@ description: Custom member policy
           declaringDir: dir,
           launchPosture: "floor",
         });
-        const session = registry.registerSession(node.id, "worker@restore-custom-rig");
+        const session = registry.registerSession(node.id, mintSessionName("worker@restore-custom-rig"));
 
         const ctx = {
           db,
@@ -906,7 +907,7 @@ description: Custom member policy
           declaringDir: dir,
           launchPosture: "full_bypass",
         });
-        const session = registry.registerSession(node.id, "worker@restore-custom-rig");
+        const session = registry.registerSession(node.id, mintSessionName("worker@restore-custom-rig"));
 
         const ctx = {
           db,
@@ -1006,7 +1007,7 @@ description: Custom rig policy
 
         // Member without its own policy inherits from rig
         const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
-        const session = registry.registerSession(node.id, "worker@restore-rig-policy");
+        const session = registry.registerSession(node.id, mintSessionName("worker@restore-rig-policy"));
 
         const ctx = {
           db,
@@ -1092,7 +1093,7 @@ description: Custom rig policy
     });
 
     const node = rigRepo.addNode(rig.id, mintLogicalId("incumbent-seat"), { runtime: "claude-code", cwd: "/test" });
-    const incumbentSession = registry.registerSession(node.id, "incumbent-seat@handover-rig");
+    const incumbentSession = registry.registerSession(node.id, mintSessionName("incumbent-seat@handover-rig"));
 
     const createSuccessor = vi.fn(async () => ({
       ok: false as const,
@@ -1157,8 +1158,8 @@ describe("SeatStatusService Provenance Reporting", () => {
     });
 
     const rigNode = rigRepo.addNode(rig.id, mintLogicalId("rig-seat"), { runtime: "claude-code" });
-    registry.registerSession(memberNode.id, "member-seat@provenance-rig");
-    registry.registerSession(rigNode.id, "rig-seat@provenance-rig");
+    registry.registerSession(memberNode.id, mintSessionName("member-seat@provenance-rig"));
+    registry.registerSession(rigNode.id, mintSessionName("rig-seat@provenance-rig"));
 
     const statusService = new SeatStatusService({ rigRepo });
 
@@ -1230,8 +1231,8 @@ describe("SeatStatusService Provenance Reporting", () => {
 
     const codexNode = rigRepo.addNode(rig.id, mintLogicalId("codex-seat"), { runtime: "codex" });
     const piNode = rigRepo.addNode(rig.id, mintLogicalId("pi-seat"), { runtime: "pi" });
-    registry.registerSession(codexNode.id, "codex-seat@fallback-rig");
-    registry.registerSession(piNode.id, "pi-seat@fallback-rig");
+    registry.registerSession(codexNode.id, mintSessionName("codex-seat@fallback-rig"));
+    registry.registerSession(piNode.id, mintSessionName("pi-seat@fallback-rig"));
 
     const statusService = new SeatStatusService({ rigRepo });
 

@@ -4,6 +4,7 @@ import {
   type BrokerStreamHost, type TerminalSubscriber,
 } from "../src/terminal/TerminalSessionBroker.js";
 import type { HcLiveView, TerminalModes, ViewEnd, ViewHandlers, ViewOpen, ViewSize } from "../src/adapters/hc-viewer.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // ---- doubles -----------------------------------------------------------------------------------------------------------
 
@@ -97,7 +98,7 @@ function hostWithHumanInput(): FakeHost {
 
 const brokers: TerminalSessionBroker[] = [];
 function broker(host: BrokerStreamHost, onEmpty?: (name: string) => void): TerminalSessionBroker {
-  const b = new TerminalSessionBroker("dev@rig", host, { onEmpty });
+  const b = new TerminalSessionBroker(mintSessionName("dev@rig"), host, { onEmpty });
   brokers.push(b);
   return b;
 }
@@ -377,16 +378,16 @@ describe("a stream host: lifecycle", () => {
     const registry = new TerminalBrokerRegistry(host);
     const a = makeSub();
     const c = makeSub();
-    const first = await registry.attach("dev@rig", a);
-    const second = await registry.attach("dev@rig", c);
-    const other = await registry.attach("other@rig", makeSub());
+    const first = await registry.attach(mintSessionName("dev@rig"), a);
+    const second = await registry.attach(mintSessionName("dev@rig"), c);
+    const other = await registry.attach(mintSessionName("other@rig"), makeSub());
     expect(second).toBe(first);
     expect(other).not.toBe(first);
     expect(registry.size).toBe(2);
     first.detach(a);
     first.detach(c);
     expect(registry.size).toBe(1);
-    const again = await registry.attach("dev@rig", makeSub());
+    const again = await registry.attach(mintSessionName("dev@rig"), makeSub());
     expect(again).not.toBe(first);
     expect(host.opened).toEqual(["dev@rig", "dev@rig", "other@rig", "dev@rig"]);
   });
@@ -396,7 +397,7 @@ describe("a stream host: lifecycle", () => {
     host.results.push({ ok: false, end: { reason: "absent" } });
     const registry = new TerminalBrokerRegistry(host);
     const sub = makeSub();
-    await registry.attach("dev@rig", sub);
+    await registry.attach(mintSessionName("dev@rig"), sub);
     expect(sub.closed[0]).toEqual({ code: 1008, reason: "session not found: dev@rig" });
     expect(registry.size).toBe(0);
   });

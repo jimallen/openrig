@@ -18,6 +18,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -137,12 +138,12 @@ describe("AgentSpec startup integration", () => {
     // 6. Create rig + node + session (simulating NodeLauncher)
     const rig = rigRepo.createRig("integration-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "r01-impl");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     // 7. Build startup input
     const binding: NodeBinding = {
-      id: "b1", nodeId: node.id, tmuxSession: "r01-impl",
+      id: "b1", nodeId: node.id, tmuxSession: mintSessionName("r01-impl"),
       tmuxWindow: null, tmuxPane: null,
       updatedAt: "", cwd: ".",
     };

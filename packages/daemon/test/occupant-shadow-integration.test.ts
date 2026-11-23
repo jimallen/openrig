@@ -14,6 +14,7 @@ import { StreamClassificationWorker, type WorkerOptions, type ClassificationDeci
 import type { Observation } from "../src/domain/capture-observer.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const config:ShadowConfig={destination:"/unused/private/shadow.jsonl",maxRecords:10,maxBytes:100_000,capacity:10,maxQueuedBytes:100_000,maxObservationBytes:10_000};
 function terminal(capture?:ShadowCapture) {
@@ -69,19 +70,19 @@ describe("disabled-by-default production observer ports",()=>{
     expect(rows).toHaveLength(0);await shadow.drain();
     expect(f.counts()).toMatchObject({captures:3,pastes:1});
     expect(rows).toHaveLength(2);
-    for(const row of rows)expect(row.binding).toEqual({sessionName:"seat@rig",nodeId:mintNodeId("node"),occupant:"old",pane:"%7"});
+    for(const row of rows)expect(row.binding).toEqual({sessionName:mintSessionName("seat@rig"),nodeId:mintNodeId("node"),occupant:"old",pane:"%7"});
     expect(rows.find(x=>x.seam==="send_verify")!.regexResult).toMatchObject({outcome:"delivered"});
   });
   it("separate inventory probe uses the same entry snapshot; cheap inventory takes no capture",async()=>{
     const rows:Observation[]=[];const shadow=new ShadowCapture(config,async()=>({append:async text=>{rows.push(JSON.parse(text));},close:async()=>{}}));
     const f=terminal(shadow);let release!:(x:boolean)=>void;
     f.tmux.probeSession=()=>new Promise(resolve=>{release=(x:boolean)=>resolve(x?{state:"present" as const}:{state:"absent" as const});});
-    const entry={nodeId:mintNodeId("node"),canonicalSessionName:"seat@rig",runtime:"codex",attachmentType:"tmux"} as NodeInventoryEntry;
+    const entry={nodeId:mintNodeId("node"),canonicalSessionName:mintSessionName("seat@rig"),runtime:"codex",attachmentType:"tmux"} as NodeInventoryEntry;
     const options={tmuxAdapter:f.tmux,...inventoryCaptureOptions(f.db,shadow)};
     await attachAgentActivity([entry],options);expect(f.counts().captures).toBe(0);
     const pending=attachAgentActivity([entry],{...options,captureFallback:true});
-    entry.canonicalSessionName="successor@rig";entry.nodeId=mintNodeId("new-node");f.mutate();release(true);await pending;await shadow.drain();
-    expect(f.counts().captures).toBe(1);expect(rows[0]!.binding).toEqual({sessionName:"seat@rig",nodeId:mintNodeId("node"),occupant:"old",pane:"%7"});
+    entry.canonicalSessionName=mintSessionName("successor@rig");entry.nodeId=mintNodeId("new-node");f.mutate();release(true);await pending;await shadow.drain();
+    expect(f.counts().captures).toBe(1);expect(rows[0]!.binding).toEqual({sessionName:mintSessionName("seat@rig"),nodeId:mintNodeId("node"),occupant:"old",pane:"%7"});
   });
   it.each(["slow","error","full","bytes"])("%s sink cannot delay or decide send; losses stay counted",async(kind)=>{
     let release!:()=>void, entered!:()=>void;

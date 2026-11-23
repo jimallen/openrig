@@ -23,6 +23,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-pda@my-rig";
 const PANE = ["[pda-runner] pda unreachable; retrying", "> "].join("\n");
@@ -37,7 +38,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
     const rigId = rigRepo.createRig("my-rig").id;
     const node = rigRepo.addNode(rigId, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });
     nodeId = node.id;
-    const s = sessionRegistry.registerSession(node.id, SEAT);
+    const s = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, s.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT });
   });

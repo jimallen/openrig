@@ -12,6 +12,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const ADOPTED = "dev-adopted@team";
 
@@ -32,10 +33,10 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
   async function seatWithOlderAdoptedRow(status: string, intent = 0) {
     h = createRestoreHarness();
     const seat = await h.launchRig();
-    const older = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), ADOPTED);
+    const older = h.sessionRegistry.registerSession(mintNodeId(seat.nodeId), mintSessionName(ADOPTED));
     h.db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = 'claimed', status = ?, intentionally_stopped = ? WHERE id = ?").run(status, intent, older.id);
     const repo = new SqliteDiscoveryRepository(h.db);
-    const record = repo.upsertDiscoveredSession({ tmuxSession: ADOPTED, tmuxPane: "%9", tmuxWindow: "0", runtimeHint: "claude-code", confidence: "high", cwd: "/project" });
+    const record = repo.upsertDiscoveredSession({ tmuxSession: mintSessionName(ADOPTED), tmuxPane: "%9", tmuxWindow: "0", runtimeHint: "claude-code", confidence: "high", cwd: "/project" });
     repo.markClaimed(record.id, seat.nodeId);
     return { seat, olderId: older.id, recordId: record.id };
   }

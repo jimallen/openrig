@@ -23,6 +23,7 @@ import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverri
 import type { LogicalId } from "./logical-id.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
 import { nodeId as mintNodeId, type NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * Free helper: returns the latest snapshot for a rig whose data carries non-null
@@ -729,8 +730,8 @@ export class RigRepository {
 
   /** OF-109: how the repository asks "which pda agent is this seat's live runner attached to?" (the runner's own sidecar;
    *  the adapter answers, the repository stays database-only). Set once at startup; absent in tests that do not need it. */
-  private pdaRunnerProbe: ((sessionName: string) => PdaBinding | "unknown" | null) | null = null;
-  setPdaRunnerProbe(probe: ((sessionName: string) => PdaBinding | "unknown" | null) | null): void {
+  private pdaRunnerProbe: ((sessionName: SessionName) => PdaBinding | "unknown" | null) | null = null;
+  setPdaRunnerProbe(probe: ((sessionName: SessionName) => PdaBinding | "unknown" | null) | null): void {
     this.pdaRunnerProbe = probe;
   }
 
@@ -744,7 +745,7 @@ export class RigRepository {
       "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, b.tmux_session AS tmux_session " +
       "FROM nodes n JOIN rigs r ON r.id = n.rig_id JOIN bindings b ON b.node_id = n.id " +
       "WHERE n.runtime = ? AND b.tmux_session IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all(PDA_RUNTIME) as Array<{ node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId; tmux_session: string }>;
+    ).all(PDA_RUNTIME) as Array<{ node_id: NodeId; rig_id: RigId; rig_name: string; logical_id: LogicalId; tmux_session: SessionName }>;
     const excludedRigs = new Set(opts?.excludeRigIds ?? []);
     const holders: PdaBindingHolder[] = [];
     for (const row of rows) {
@@ -1437,12 +1438,12 @@ interface BindingRow {
   id: string;
   node_id: NodeId;
   attachment_type: string | null;
-  tmux_session: string | null;
+  tmux_session: SessionName | null;
   tmux_window: string | null;
   tmux_pane: string | null;
   /** Absent on a database that stops before migration 121. */
   terminal_address?: string | null;
-  external_session_name: string | null;
+  external_session_name: SessionName | null;
   updated_at: string;
 }
 

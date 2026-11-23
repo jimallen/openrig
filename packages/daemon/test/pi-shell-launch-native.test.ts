@@ -13,6 +13,7 @@ import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
 import { buildPiRunnerCommand, piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const quote = (s: string) => "'" + s.replace(/'/g, "'\"'\"'") + "'";
 
@@ -73,7 +74,7 @@ setInterval(() => {}, 1000);
     fs.mkdirSync(path.dirname(parent), { recursive: true });
     fs.writeFileSync(parent, "fixture\n");
     const model = mode === "short-long-tmpdir" ? undefined : "provider/model-" + "m".repeat(longTmp ? 400 : 7000);
-    const expected = buildPiRunnerCommand({ runnerEntryPath: runner, sessionName: session,
+    const expected = buildPiRunnerCommand({ runnerEntryPath: runner, sessionName: mintSessionName(session),
       stateRoot, cwd, model, launchId: "attempt", trust: "no-approve",
       sessionFile: launchMode === "resume" ? parent : undefined,
       forkRef: launchMode === "fork" ? parent : undefined });
@@ -124,13 +125,13 @@ setInterval(() => {}, 1000);
       if (launchMode === "resume") {
         const adapter = new PiResumeAdapter(tmux, fsOps, { stateRoot, runnerEntryPath: runner },
           { seatLaunchEnvironment, maxWaitMs: 4000, pollMs: 25, newLaunchId: () => "attempt" });
-        const result = await adapter.resume(session, "pi_session_file", parent, cwd, model);
+        const result = await adapter.resume(mintSessionName(session), "pi_session_file", parent, cwd, model);
         expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
       } else {
         const adapter = new PiRuntimeAdapter({ tmux, fsOps, stateRoot, runnerEntryPath: runner, seatLaunchEnvironment,
           sleep: () => new Promise(resolve => setTimeout(resolve, 25)), newLaunchId: () => "attempt" });
         const result = await adapter.launchHarness({ tmuxSession: session, cwd, model, nodeId: "fixture-node", launchGeneration: "reserved-generation" } as never,
-          { name: session, ...(launchMode === "fork" ? { forkSource: { kind: "native_id" as const, value: parent } } : {}) });
+          { name: mintSessionName(session), ...(launchMode === "fork" ? { forkSource: { kind: "native_id" as const, value: parent } } : {}) });
         expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
       }
       const received = JSON.parse(fs.readFileSync(path.join(stateRoot, session, "received.json"), "utf8"));

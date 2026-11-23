@@ -15,6 +15,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("service teardown receipts", () => {
   let db: Database.Database;
@@ -27,7 +28,7 @@ describe("service teardown receipts", () => {
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("service-fixture");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
-    const session = sessionRegistry.registerSession(node.id, "worker@service-fixture");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@service-fixture"));
     forceSessionStatus(sessionRegistry, session.id, status);
     rigRepo.setServicesRecord(rig.id, { kind: "compose", rigRoot: "/fixture", composeFile: "compose.yml", specJson: JSON.stringify({ kind: "compose", downPolicy: "down" }), latestReceiptJson: "old-service-receipt" });
     const commands: string[] = [];

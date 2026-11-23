@@ -22,6 +22,7 @@ import { psCommand } from "../../cli/src/commands/ps.js";
 import { STATE_FILE } from "../../cli/src/daemon-lifecycle.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const BANNER = [
   " long output above",
@@ -224,14 +225,14 @@ describe("recordCodexLimitBanner", () => {
     const recorded = recordCodexLimitBanner({
       store,
       resolveGeneration: () => "gen-1",
-      sessionName: "rec-1@rig",
+      sessionName: mintSessionName("rec-1@rig"),
       banner: { resetText: "4:14 AM", evidence: "■ ..." },
       now: () => T0,
     });
     expect(recorded).toBe(true);
     expect(store.recordHookEvent).toHaveBeenCalledWith({
       runtime: "codex",
-      sessionName: "rec-1@rig",
+      sessionName: mintSessionName("rec-1@rig"),
       hookEvent: "at_limit",
       subtype: "4:14 AM",
       generation: "gen-1",
@@ -243,7 +244,7 @@ describe("recordCodexLimitBanner", () => {
     const recorded = recordCodexLimitBanner({
       store,
       resolveGeneration: () => "gen-1",
-      sessionName: "rec-2@rig",
+      sessionName: mintSessionName("rec-2@rig"),
       banner: { resetText: "4:14 AM", evidence: "■ ..." },
       now: () => T0,
     });
@@ -256,7 +257,7 @@ describe("recordCodexLimitBanner", () => {
     const recorded = recordCodexLimitBanner({
       store,
       resolveGeneration: () => "gen-1",
-      sessionName: "rec-3@rig",
+      sessionName: mintSessionName("rec-3@rig"),
       banner: { resetText: "4:14 AM", evidence: "■ ..." },
       now: () => T0,
     });
@@ -271,7 +272,7 @@ describe("recordCodexLimitBanner", () => {
     const recorded = recordCodexLimitBanner({
       store,
       resolveGeneration: () => "gen-1",
-      sessionName: "rec-4@rig",
+      sessionName: mintSessionName("rec-4@rig"),
       banner: { resetText: "5:00 AM", evidence: "■ ..." },
       now: () => T0,
     });
@@ -289,7 +290,7 @@ describe("recordCodexLimitBanner", () => {
     { generation: "previous-generation" },
   ])("does not clear newer, undated or other-occupant evidence: %j", (overrides) => {
     const store = fakeStore(hookRow({ eventAt: new Date(T0.getTime() - 1000).toISOString(), ...overrides }));
-    expect(recordCodexLimitBanner({ store, resolveGeneration: () => "gen-1", sessionName: "guard@rig", banner: null, now: () => T0 })).toBe(false);
+    expect(recordCodexLimitBanner({ store, resolveGeneration: () => "gen-1", sessionName: mintSessionName("guard@rig"), banner: null, now: () => T0 })).toBe(false);
     expect(store.recordHookEvent).not.toHaveBeenCalled();
   });
 
@@ -303,7 +304,7 @@ describe("recordCodexLimitBanner", () => {
     const deps = (s: string) => ({
       store,
       resolveGeneration: () => "gen-1",
-      sessionName: s,
+      sessionName: mintSessionName(s),
       banner,
       now: () => T0,
     });
@@ -324,7 +325,7 @@ describe("SeatStructuralActivityService — Codex limit banner emission", () => 
     svc.attachCodexLimitBanner((sessionName, banner) => {
       seen.push({ session: sessionName, reset: banner?.resetText ?? null });
     });
-    await svc.pollSeat("dev@rig", null, "codex");
+    await svc.pollSeat(mintSessionName("dev@rig"), null, "codex");
     expect(seen).toEqual([{ session: "dev@rig", reset: "4:14 AM" }]);
   });
 
@@ -336,8 +337,8 @@ describe("SeatStructuralActivityService — Codex limit banner emission", () => 
     svc.attachCodexLimitBanner((...args: unknown[]) => {
       seen.push(args);
     });
-    await svc.pollSeat("dev@rig", null, "claude-code");
-    await svc.pollSeat("other@rig", null, null);
+    await svc.pollSeat(mintSessionName("dev@rig"), null, "claude-code");
+    await svc.pollSeat(mintSessionName("other@rig"), null, null);
     expect(seen).toEqual([]);
   });
 
@@ -345,7 +346,7 @@ describe("SeatStructuralActivityService — Codex limit banner emission", () => 
     const svc = new SeatStructuralActivityService({
       capturePaneContent: async () => BANNER,
     } as never);
-    await expect(svc.pollSeat("dev@rig", null, "codex")).resolves.not.toBeNull();
+    await expect(svc.pollSeat(mintSessionName("dev@rig"), null, "codex")).resolves.not.toBeNull();
   });
 });
 
@@ -357,7 +358,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
-    const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-qa@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-qa@test-rig", attachmentType: "tmux" });
     return { sessionName: "dev-qa@test-rig" as string };
@@ -470,7 +471,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         if (name === "newer idle") structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
           recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, now: () => at });
         });
-        expect((await structuralActivity.pollSeat(sessionName, null, "codex"))?.state)
+        expect((await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex"))?.state)
           .toBe(name === "newer idle" ? "agent_idle" : "attention");
         clock = NOW;
         capturePaneContent.mockClear();
@@ -515,11 +516,11 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
         recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, now: () => at });
       });
-      await structuralActivity.pollSeat(sessionName, null, "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       capturePaneContent.mockResolvedValue(frame);
       for (let poll = 1; poll <= 2; poll++) {
         clock = new Date(NOW.getTime() + poll * 1000);
-        await structuralActivity.pollSeat(sessionName, null, "codex");
+        await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
         expect.soft(store.getLatestForNode({ sessionName })).toMatchObject({ rawEvent: "at_limit", reason: "usage_limit" });
         const out = await attachAgentActivity(entries(sessionName), {
           tmuxAdapter: { capturePaneContent } as never, activityStore: store, structuralActivity,
@@ -530,7 +531,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'agent.activity'").get()).toEqual({ n: 1 });
       capturePaneContent.mockResolvedValue("• Working (1s • esc to interrupt)\n› Ask Codex to do anything");
       clock = new Date(NOW.getTime() + 3000);
-      expect((await structuralActivity.pollSeat(sessionName, null, "codex"))?.state).toBe("agent_active");
+      expect((await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex"))?.state).toBe("agent_active");
       expect(store.getLatestForNode({ sessionName })).toMatchObject({ reason: "usage_limit_cleared" });
     } finally { db.close(); }
   });
@@ -552,12 +553,12 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       structuralActivity.attachCodexLimitBanner((sessionName, banner, at) => {
         recordCodexLimitBanner({ store, resolveGeneration: () => "current-generation", sessionName, banner, now: () => at });
       });
-      await structuralActivity.pollSeat(sessionName, null, "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect(store.getLatestForNode({ sessionName })).toMatchObject({ reason: "usage_limit" });
       capturePaneContent.mockResolvedValue(`${BANNER}\n${draft}`);
       for (let poll = 1; poll <= 2; poll++) {
         clock = new Date(NOW.getTime() + poll * 1000);
-        expect((await structuralActivity.pollSeat(sessionName, null, "codex"))?.state).toBe("agent_active");
+        expect((await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex"))?.state).toBe("agent_active");
         expect.soft(new AgentActivityStore(deps).getLatestForNode({ sessionName })).toMatchObject({ reason: limit ? "usage_limit" : "usage_limit_cleared" });
         const motion = new SeatActivityService({ tmux: { readPaneLastActivity: async () => clock.getTime() / 1000 }, defaultWindowSeconds: 3, now: () => clock });
         await motion.pollSeat(sessionName);
@@ -601,18 +602,18 @@ describe("codex-limit-banner — store mapping and seat status", () => {
         tmuxAdapter: { capturePaneContent } as never, structuralActivity, seatActivity,
         activityStore: new AgentActivityStore(deps), now: clock,
       }))[0]!.agentActivity;
-      await structuralActivity.pollSeat(sessionName, null, "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect(await read(await recentMotion(sessionName))).toMatchObject({ reason: "usage_limit" });
       clock = new Date(NOW.getTime() + 1000);
       capturePaneContent.mockRejectedValueOnce(new Error("capture failed")).mockResolvedValueOnce(null);
       for (let i = 0; i < 2; i++) {
-        await structuralActivity.pollSeat(sessionName, null, "codex");
+        await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
         expect(await read()).toMatchObject({ reason: "usage_limit" });
       }
-      await structuralActivity.pollSeat(sessionName, new Map([[sessionName, { text: "output\n❯ ", capturedAt: NOW }]]), "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), new Map([[sessionName, { text: "output\n❯ ", capturedAt: NOW }]]), "codex");
       expect(await read()).toMatchObject({ reason: "usage_limit" });
       capturePaneContent.mockResolvedValue("output\n❯ ");
-      await structuralActivity.pollSeat(sessionName, null, "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect.soft(await read()).toMatchObject({ state: "idle", reason: "idle_prompt" });
       expect.soft(new AgentActivityStore(deps).getLatestForNode({ sessionName })).toMatchObject({
         state: "unknown", reason: "usage_limit_cleared", eventAt: clock.toISOString(), generation: "current-generation",
@@ -620,7 +621,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       const eventCount = db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'agent.activity'").get();
       clock = new Date(NOW.getTime() + 2000);
       capturePaneContent.mockResolvedValue("new working output");
-      await structuralActivity.pollSeat(sessionName, null, "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       const motion = new SeatActivityService({ tmux: { readPaneLastActivity: async () => clock.getTime() / 1000 }, defaultWindowSeconds: 3, now: () => clock });
       await motion.pollSeat(sessionName);
       const recovered = await read(motion);
@@ -641,15 +642,15 @@ describe("codex-limit-banner — store mapping and seat status", () => {
       } finally { log.mockRestore(); }
       expect(db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'agent.activity'").get()).toEqual(eventCount);
       capturePaneContent.mockResolvedValue("Do you want to proceed?");
-      await structuralActivity.pollSeat(sessionName, null, "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect(await read(motion)).toMatchObject({ state: "needs_input", reason: "permission_prompt" });
       capturePaneContent.mockResolvedValue(BANNER);
-      await structuralActivity.pollSeat(sessionName, null, "codex");
+      await structuralActivity.pollSeat(mintSessionName(sessionName), null, "codex");
       expect(await read(motion)).toMatchObject({ reason: "usage_limit" });
       generation = "next-generation";
       clock = new Date(NOW.getTime() + 3000);
       store.recordHookEvent({ runtime: "codex", sessionName, hookEvent: "at_limit", generation });
-      await structuralActivity.pollSeat(sessionName, new Map([[sessionName, {
+      await structuralActivity.pollSeat(mintSessionName(sessionName), new Map([[sessionName, {
         text: "old occupant output", capturedAt: new Date(NOW.getTime() + 2500),
       }]]), "codex");
       expect(await read(motion)).toMatchObject({ reason: "usage_limit", generation });
@@ -716,7 +717,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     const deps = (s: string, banner: { resetText: string | null; evidence: string }) => ({
       store,
       resolveGeneration: () => "gen-1",
-      sessionName: s,
+      sessionName: mintSessionName(s),
       banner,
       now: () => T0,
     });
@@ -724,12 +725,12 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     // episode is over, so it reports again.
     expect(recordCodexLimitBanner(deps("rec-7@rig", bannerNoReset))).toBe(true);
     expect(recordCodexLimitBanner(deps("rec-7@rig", bannerNoReset))).toBe(false);
-    clearRecordedBanner("rec-7@rig");
+    clearRecordedBanner(mintSessionName("rec-7@rig"));
     expect(recordCodexLimitBanner(deps("rec-7@rig", bannerNoReset))).toBe(true);
     // Identical reset text: same sequence reports again after the clear.
     expect(recordCodexLimitBanner(deps("rec-8@rig", bannerSameReset))).toBe(true);
     expect(recordCodexLimitBanner(deps("rec-8@rig", bannerSameReset))).toBe(false);
-    clearRecordedBanner("rec-8@rig");
+    clearRecordedBanner(mintSessionName("rec-8@rig"));
     expect(recordCodexLimitBanner(deps("rec-8@rig", bannerSameReset))).toBe(true);
     expect(store.recordHookEvent).toHaveBeenCalledTimes(4);
   });

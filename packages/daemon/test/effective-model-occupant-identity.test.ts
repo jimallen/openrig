@@ -13,6 +13,7 @@ import { resolveIdentityVerifiedClaudeRecord, type ProcessRow } from "../src/dom
 import { readClaudeEffectiveModel } from "../src/domain/model-divergence/effective-model-readers.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("S13 effective-model identity — repository-shaped causal specimen", () => {
   let db: Database.Database | null = null;
@@ -37,7 +38,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     const identities = new SeatIdentityStore(db);
     const rig = rigs.createRig("v-openrig-build");
     const node = rigs.addNode(rig.id, mintLogicalId("orch.advisor"), { runtime: "claude-code", cwd: "/project" });
-    const session = sessions.registerSession(node.id, canonicalSession);
+    const session = sessions.registerSession(node.id, mintSessionName(canonicalSession));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateResumeToken(session.id, "claude_id", reserveId, "scrape");
     sessions.updateBinding(node.id, { tmuxSession: canonicalSession, tmuxPane: "%156" });
@@ -53,7 +54,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
       observedAt,
     });
     const reserve = discovery.upsertDiscoveredSession({
-      tmuxSession: reserveSession,
+      tmuxSession: mintSessionName(reserveSession),
       tmuxPane: "%6",
       pid: 40,
       activeCommand: "claude",
@@ -77,10 +78,10 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     ];
 
     const selected = await resolveIdentityVerifiedClaudeRecord({
-      sessionName: canonicalSession,
+      sessionName: mintSessionName(canonicalSession),
       generation: generation.generationUuid,
       occupantBootAt: generation.bootAt,
-      binding: { tmuxSession: canonicalSession, tmuxPane: "%156" },
+      binding: { tmuxSession: mintSessionName(canonicalSession), tmuxPane: "%156" },
       identity: identities.getForNode(node.id),
       sidecar: {
         session_id: canonicalId,

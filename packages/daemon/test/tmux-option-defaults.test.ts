@@ -11,6 +11,7 @@ import {
 } from "../src/domain/tmux-option-defaults.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient } from "../src/adapters/hc-client.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const OK: TmuxResult = { ok: true };
 
@@ -29,7 +30,7 @@ describe("TmuxOptionDefaultsApplier", () => {
     const { adapter, setSessionOption, setServerOption } = mockAdapter();
     // default reader (omitted) → statusBar false.
     const warnings = await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true })
-      .applyToFreshSession("r01-dev1@rig");
+      .applyToFreshSession(mintSessionName("r01-dev1@rig"));
 
     expect(warnings).toEqual([]);
     // mouse + status are SESSION-scope on the exact session name.
@@ -51,7 +52,7 @@ describe("TmuxOptionDefaultsApplier", () => {
       platform: "linux",
       hasCommand: () => false,
     });
-    await applier.applyToFreshSession("r01-dev1@rig");
+    await applier.applyToFreshSession(mintSessionName("r01-dev1@rig"));
     expect(setSessionOption).toHaveBeenCalledWith("r01-dev1@rig", "status", "on");
   });
 
@@ -63,7 +64,7 @@ describe("TmuxOptionDefaultsApplier", () => {
       platform: "darwin",
       hasCommand: () => false,
     });
-    await applier.applyToFreshSession("r01-dev1@rig");
+    await applier.applyToFreshSession(mintSessionName("r01-dev1@rig"));
     expect(setSessionOption).toHaveBeenCalledWith("r01-dev1@rig", "status", "off");
   });
 
@@ -71,8 +72,8 @@ describe("TmuxOptionDefaultsApplier", () => {
     const { adapter, setSessionOption, setServerOption } = mockAdapter();
     const applier = new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "darwin", hasCommand: () => true });
 
-    await applier.applyToFreshSession("sess-a");
-    await applier.applyToFreshSession("sess-b");
+    await applier.applyToFreshSession(mintSessionName("sess-a"));
+    await applier.applyToFreshSession(mintSessionName("sess-b"));
 
     // set-clipboard asserted exactly once across both launches (shared memo).
     const clipCalls = setServerOption.mock.calls.filter((c) => c[0] === "set-clipboard");
@@ -84,13 +85,13 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("darwin sets copy-command=pbcopy via SERVER scope", async () => {
     const { adapter, setServerOption } = mockAdapter();
-    await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "darwin" }).applyToFreshSession("s");
+    await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "darwin" }).applyToFreshSession(mintSessionName("s"));
     expect(setServerOption).toHaveBeenCalledWith("copy-command", "pbcopy");
   });
 
   it("linux without wl-copy/xclip skips copy-command (falls back to set-clipboard OSC 52)", async () => {
     const { adapter, setServerOption } = mockAdapter();
-    await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "linux", hasCommand: () => false }).applyToFreshSession("s");
+    await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "linux", hasCommand: () => false }).applyToFreshSession(mintSessionName("s"));
     const copyCalls = setServerOption.mock.calls.filter((c) => c[0] === "copy-command");
     expect(copyCalls).toHaveLength(0);
     // set-clipboard is still asserted.
@@ -105,7 +106,7 @@ describe("TmuxOptionDefaultsApplier", () => {
         o === "set-clipboard" ? { ok: false, code: "unknown", message: "no server" } : OK,
     });
     const applier = new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "linux", hasCommand: () => false });
-    const warnings = await applier.applyToFreshSession("sess-x");
+    const warnings = await applier.applyToFreshSession(mintSessionName("sess-x"));
     expect(warnings.some((w) => w.includes("mouse") && w.includes("boom"))).toBe(true);
     expect(warnings.some((w) => w.includes("set-clipboard") && w.includes("no server"))).toBe(true);
   });
@@ -117,7 +118,7 @@ describe("TmuxOptionDefaultsApplier on an hc seat host", () => {
     // the adapter before any call to the core (a launch reported three "option not set" warnings for every hc seat).
     const adapter = new HcAdapter(new HcClient("/nonexistent/w17-option-defaults.sock"));
     const warnings = await new TmuxOptionDefaultsApplier({ tmuxAdapter: adapter, platform: "linux", hasCommand: () => false })
-      .applyToFreshSession("dev-a@rig");
+      .applyToFreshSession(mintSessionName("dev-a@rig"));
     expect(warnings).toEqual([]);
   });
 });

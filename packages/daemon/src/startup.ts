@@ -29,7 +29,7 @@ import { migrate } from "./db/migrate.js";
 import { ALL_MIGRATIONS } from "./db/all-migrations.js";
 import { RigRepository } from "./domain/rig-repository.js";
 import { SessionRegistry } from "./domain/session-registry.js";
-import { isHumanSeatSessionRef, parseSessionName } from "./domain/session-name.js";
+import { isHumanSeatSessionRef, parseSessionName, type SessionName } from "./domain/session-name.js";
 import { resolveExternal } from "./domain/gateway/external-admission.js";
 import { loadHumanRegistry } from "./domain/gateway/human-registry.js";
 import { EventBus } from "./domain/event-bus.js";
@@ -269,7 +269,7 @@ interface DaemonOptions {
   /** Seat Messaging: gives a crash test the daemon's own inbox, so a new Claude process's registration is the real one. */
   onClaudeInboxReady?: (inbox: ClaudeNativeInbox) => void;
   /** Seat Messaging: gives a crash test the closure a Codex seat's restart runs, so the test runs that very closure. */
-  onCodexReconcileReady?: (reconcile: (sessionName: string, threadId: string | null) => void) => void;
+  onCodexReconcileReady?: (reconcile: (sessionName: SessionName, threadId: string | null) => void) => void;
   /** Seat Messaging S3: a test's shorter schedule. */
   messagePumpTiming?: Partial<import("./domain/seat-messaging/message-pump.js").MessagePumpTiming>;
   /** Tests of how long a Codex rollout may lag a long message's gate record before the text is taken as lost (OF-229). Default: the gate's own. */
@@ -803,7 +803,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatQuestionStore = new SqliteSeatQuestionStore(db);
   // Each consumer registers its own (S4), before the pump starts.
   const messageObligations = new MessageObligations();
-  const reconcileCodexSeat = (sessionName: string, threadId: string | null) => {
+  const reconcileCodexSeat = (sessionName: SessionName, threadId: string | null) => {
     const { cleared } = reconcileCodexSeatGate(new HookSeenStore(seatGateRoot(OPENRIG_HOME)), sessionName, threadId === null ? null : contextUsageStore.readCodexTranscriptPath(threadId));
     // Rows in `cleared` did not arrive: the pump resends them.
     if (messagePumpEnabled) for (const marker of cleared) seatMessages.reopenCleared(messageId(marker.id), marker.nonce);
@@ -2292,7 +2292,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // NodeInventoryEntry → the composer's minimal LiveSeatRow (single-host
     // inventory: the canonical session name IS the tmux session; no host field).
     const toLiveSeatRow = (e: {
-      canonicalSessionName: string | null;
+      canonicalSessionName: SessionName | null;
       attachmentType?: BindingAttachmentType | null;
       runtime?: string | null;
       rigName: string;
@@ -2604,7 +2604,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
                     AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
                   WHERE s.status = 'running' AND s.session_name IS NOT NULL AND r.name = ?`,
               )
-              .all(rigName) as Array<{ node_id: NodeId; session_name: string }>;
+              .all(rigName) as Array<{ node_id: NodeId; session_name: SessionName }>;
             const parkedDeps = {
               getSeatState: (seatNodeId: NodeId) => seatActivityService.getSeatState(seatNodeId),
               listOpenObligations: (destinationSession: string, limit: number) => ({
@@ -2818,9 +2818,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
                      ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS sessionName
               FROM nodes n JOIN rigs r ON r.id = n.rig_id
              WHERE n.model IS NOT NULL AND n.model <> ''
-          `).all() as Array<{ nodeId: NodeId; rigId: RigId; rigName: string; runtime: string | null; pinnedModel: string; sessionName: string | null }>;
+          `).all() as Array<{ nodeId: NodeId; rigId: RigId; rigName: string; runtime: string | null; pinnedModel: string; sessionName: SessionName | null }>;
           return rows
-            .filter((row): row is typeof row & { sessionName: string } => row.sessionName !== null)
+            .filter((row): row is typeof row & { sessionName: SessionName } => row.sessionName !== null)
             .map((row) => ({ ...row, generation: sessionRegistry.currentOccupantGenerationForSession(row.sessionName) }));
         },
         // D-a / OPR.0.5.9.13 — the CURRENT GENERATION's record through the canonical binding and
@@ -2875,7 +2875,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           SELECT s.session_name AS sessionName
             FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
            WHERE r.name = ? AND s.status = 'running' AND n.logical_id LIKE 'orch.%'
-        `).all(rigName) as Array<{ sessionName: string }>).map((row) => row.sessionName),
+        `).all(rigName) as Array<{ sessionName: SessionName }>).map((row) => row.sessionName),
         resolveOperatorSeat: () => {
           const value = deps.settingsStore?.resolveOne("workspace.operator_seat_name").value;
           return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;

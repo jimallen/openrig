@@ -26,6 +26,7 @@ import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const seat = "worker@fixture";
 const registry = { ok: true as const, entities: [{
@@ -88,7 +89,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const row = repo.getById(mintQitemId(episodeRows[0]!))!;
     const history: WatchdogHistoryEntry[] = [];
     const policy = makeParkedOwnerConsumerPolicy({
-      diagnoseRig: () => ({ seats: [{ sessionName: seat, parked: true,
+      diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName(seat), parked: true,
         activity: { value: "idle-at-prompt", needsInput: { count: 1, reason: "permission prompt" } },
         obligations: { items: episodeRows.map(qitemId => ({ qitemId: mintQitemId(qitemId), state: "in-progress", summary: "assigned work" })), held: [] },
       }] }),
@@ -492,7 +493,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   it("the actual transport refuses the permission prompt without any text or key input", async () => {
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("fixture"); const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-    const session = sessions.registerSession(node.id, seat); forceSessionStatus(sessions, session.id, "running");
+    const session = sessions.registerSession(node.id, mintSessionName(seat)); forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: seat });
     const sendText = vi.fn(), sendKeys = vi.fn();
     const tmuxAdapter = { hasSession: async () => true, probeSession: async () => ({ state: "present" }),

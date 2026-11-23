@@ -33,6 +33,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** The real hc adapter, except that once killSession has really ended a terminal it runs `afterKill` before returning. */
 class GapAdapter extends HcAdapter {
@@ -74,7 +75,7 @@ describe.skipIf(!findHc())("OF-235: no seat.lost while a real lifecycle operatio
       expect(await seeder.createSession(name, scratch.root)).toEqual({ ok: true });
       const [pane] = await seeder.listPanes(name);
       const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", podId: pod.id });
-      const session = sessionRegistry.registerSession(node.id, name);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
       forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane!.id });   // an hc seat's binding: the terminal's address, no tmux pane
       seats.push({ member, name, nodeId: node.id, sessionId: session.id });

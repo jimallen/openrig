@@ -18,6 +18,7 @@
 
 import { ProcessTableUnavailableError } from "./native-process-lineage.js";
 import { resumeTypeForRuntime, validateResumeToken, type ResumeType } from "./resume-token-validation.js";
+import type { SessionName } from "./session-name.js";
 
 export interface ResumeTokenCaptureDeps {
   contextUsageStore?: {
@@ -36,7 +37,7 @@ export interface ResumeTokenCaptureDeps {
   } | null;
   /** Reads the separately rooted OMP runner sidecar; never reads Pi seat state. */
   ompRunnerStateStore?: {
-    readSessionFile(sessionName: string): { ok: true; sessionFile: string } | { ok: false; reason: string };
+    readSessionFile(sessionName: SessionName): { ok: true; sessionFile: string } | { ok: false; reason: string };
   } | null;
 }
 
@@ -61,7 +62,7 @@ export type ResumeTokenDeriveResult =
 /** True only when the sample is known to predate the pane's current Claude process (claudeSidecarAge "earlier"). */
 export async function isClaudeSidecarFromEarlierProcess(
   sampledAt: unknown,
-  sessionName: string,
+  sessionName: SessionName,
   claudeProcessStartedAt: ResumeTokenCaptureDeps["claudeProcessStartedAt"],
 ): Promise<boolean> {
   return (await claudeSidecarAge(sampledAt, sessionName, claudeProcessStartedAt)) === "earlier";

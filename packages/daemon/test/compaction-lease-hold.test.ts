@@ -27,6 +27,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
@@ -58,7 +59,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     nodeId = node.id;
     sessionName = "worker@lease";
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     clock = Date.now();
@@ -124,7 +125,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     build();
     await monitor.pollOnce();
     await monitor.pollOnce();
-    expect(enforcer.hasPendingPostCompactStage(sessionName)).toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName))).toBe(true);
     deliver = true;
     // No usage sample from here on (the drain path), and the newest hook is the Stop from before /compact: only the pane's own reading counts as idle.
     expect(activity.recordHookEvent({ runtime: "claude-code", sessionName, hookEvent: "Stop", generation: "gen-1", occurredAt: new Date(clock - 30_000).toISOString() }).ok).toBe(true);
@@ -144,7 +145,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     expect(sends, "sends in one pass (one stage per pass)").toHaveLength(1);
     expect(sends[0]).toMatchObject({ heldAtStart: true, ok: false, waitForIdleMs: 10_000 });
     expect(heldNow(), "after the pass").toBe(false);
-    expect(enforcer.hasPendingPostCompactStage(sessionName), "the busy timeout does not advance the stage").toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName(sessionName)), "the busy timeout does not advance the stage").toBe(true);
   });
 
   it("the lease is held for as long as the idle wait lasts, measured at a 1 s wait (real time): at least the wait, one send, released after", async () => {

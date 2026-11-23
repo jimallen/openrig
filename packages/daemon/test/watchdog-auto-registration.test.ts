@@ -18,6 +18,7 @@ import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-po
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const AUTO_POLICY = "idle-gate-qitem";
 const AUTO_REGISTRAR = "daemon@kernel";
@@ -72,7 +73,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     });
     try {
       const { rig, node, sessionName } = seedCanonicalNode(db);
-      const result = await deps.nodeLauncher.launchNode(rig.id, node.logicalId, { sessionName });
+      const result = await deps.nodeLauncher.launchNode(rig.id, node.logicalId, { sessionName: mintSessionName(sessionName) });
       expect(result.ok).toBe(true);
       const session = deps.sessionRegistry.getSessionsForRig(rig.id).find((row) => row.sessionName === sessionName);
       expect(session?.status).toBe("running");
@@ -118,7 +119,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
         throw new Error("injected watchdog repository failure");
       });
 
-      const result = await deps.nodeLauncher.launchNode(rig.id, node.logicalId, { sessionName });
+      const result = await deps.nodeLauncher.launchNode(rig.id, node.logicalId, { sessionName: mintSessionName(sessionName) });
       expect(result.ok).toBe(true);
       expect(deps.sessionRegistry.getSessionsForRig(rig.id).find((row) => row.sessionName === sessionName)?.status)
         .toBe("running");
@@ -151,7 +152,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
       const ensure = auto ? vi.spyOn(auto, "ensure") : null;
       const coverage = auto ? vi.spyOn(auto, "assertCoverage") : null;
 
-      deps.sessionRegistry.registerSession(node.id, "r01-dev-qa");
+      deps.sessionRegistry.registerSession(node.id, mintSessionName("r01-dev-qa"));
       deps.sessionRegistry.registerClaimedSession(claimed.id, "external-seat-without-canonical-rig");
       deps.sessionRegistry.registerClaimedSession(node.id, "bad_seat_no_at_sign");
 
@@ -181,10 +182,10 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
     const { parseSessionName } = await import("../src/domain/session-name.js");
     const unit = new WatchdogAutoRegistration({} as never);
-    expect(unit.isEligibleSessionName("dev-qa@exclusion-rig")).toBe(true); // control: the same shape with plain characters
+    expect(unit.isEligibleSessionName(mintSessionName("dev-qa@exclusion-rig"))).toBe(true); // control: the same shape with plain characters
     for (const name of ["bad:seat@exclusion-rig", "bad seat@exclusion-rig", "bad;seat@exclusion-rig", "dev-qa@exclusion rig"]) {
       expect(parseSessionName(name).kind, name).toBe("canonical");
-      expect(unit.isEligibleSessionName(name), name).toBe(false);
+      expect(unit.isEligibleSessionName(mintSessionName(name)), name).toBe(false);
     }
   });
 
@@ -195,7 +196,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     });
     try {
       const { node, sessionName } = seedCanonicalNode(db, "state-rig");
-      deps.sessionRegistry.registerSession(node.id, sessionName);
+      deps.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       const [row] = autoRows(db, sessionName);
       expect(row).toBeDefined();
       db.prepare("UPDATE watchdog_jobs SET state = 'paused' WHERE job_id = ?").run(row!.jobId);
@@ -217,7 +218,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     });
     try {
       const { node, sessionName } = seedCanonicalNode(db, "conflict-rig");
-      deps.sessionRegistry.registerSession(node.id, sessionName);
+      deps.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       const first = autoRows(db, sessionName)[0]!;
       const second = deps.watchdogJobsRepo!.register({
         policy: AUTO_POLICY,
@@ -253,7 +254,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     try {
       const { rig, node } = seedCanonicalNode(db, "actual-rig");
       const mismatchedSeat = "dev-qa@different-rig";
-      const session = deps.sessionRegistry.registerSession(node.id, mismatchedSeat);
+      const session = deps.sessionRegistry.registerSession(node.id, mintSessionName(mismatchedSeat));
       expect(deps.sessionRegistry.getSessionsForRig(rig.id).some((row) => row.id === session.id)).toBe(true);
       const lines = warn.mock.calls.map((args) => args.map(String).join(" "));
       expect(lines.some((line) =>
@@ -279,7 +280,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
       db.pragma("foreign_keys = ON");
       expect(db.prepare("SELECT id FROM nodes WHERE id = ?").get(node.id)).toBeDefined();
 
-      const session = deps.sessionRegistry.registerSession(node.id, sessionName);
+      const session = deps.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       expect(db.prepare("SELECT id FROM sessions WHERE id = ?").get(session.id)).toBeDefined();
       const lines = warn.mock.calls.map((args) => args.map(String).join(" "));
       expect(lines.some((line) =>
@@ -329,7 +330,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const seed = createDb(dbPath);
     migrate(seed, ALL_MIGRATIONS);
     const { node, sessionName } = seedCanonicalNode(seed, "sweep-rig");
-    const seededSession = new SessionRegistry(seed).registerSession(node.id, sessionName);
+    const seededSession = new SessionRegistry(seed).registerSession(node.id, mintSessionName(sessionName));
     expect(seededSession.status).toBe("unknown");
     seed.close();
 
@@ -359,7 +360,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     });
     try {
       const { rig, node, sessionName } = seedCanonicalNode(db, "delivery-rig");
-      deps.sessionRegistry.registerSession(node.id, sessionName, "initial");
+      deps.sessionRegistry.registerSession(node.id, mintSessionName(sessionName), "initial");
       const firstGeneration = deps.sessionRegistry.currentOccupantTenure(node.id)?.generationUuid;
       const firstRows = autoRows(db, sessionName);
       expect.soft(firstRows, "first mint must auto-register the role-bound job").toHaveLength(1);
@@ -498,7 +499,7 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
         tmuxAdapter: mockTmuxAdapter(),
       });
 
-      const result = await launcher.launchNode(rig.id, node.logicalId, { sessionName });
+      const result = await launcher.launchNode(rig.id, node.logicalId, { sessionName: mintSessionName(sessionName) });
       expect(result.ok).toBe(true);
       expect(seen).toEqual([
         { stage: "ensure", status: "unknown" },
@@ -527,7 +528,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
     const db = createFullTestDb();
     const { rig, node, sessionName } = seedCanonicalNode(db, "gate-rig");
-    new SessionRegistry(db).registerSession(node.id, sessionName);
+    new SessionRegistry(db).registerSession(node.id, mintSessionName(sessionName));
     const jobsRepo = new WatchdogJobsRepository(db);
     const unit = new WatchdogAutoRegistration({
       db,
@@ -541,19 +542,19 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
   it("default off: a fresh canonical seat gets NO job, and coverage reads that as the ruled state (null, no throw)", async () => {
     const { db, node, sessionName, unit } = await build("off");
     try {
-      expect(unit.ensure(node.id, sessionName)).toBeNull();
+      expect(unit.ensure(node.id, mintSessionName(sessionName))).toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(0);
-      expect(unit.assertCoverage(node.id, sessionName)).toBeNull();
+      expect(unit.assertCoverage(node.id, mintSessionName(sessionName))).toBeNull();
     } finally { db.close(); }
   });
 
   it("a seat named in opt_in_sessions gets exactly its job while the mode is off", async () => {
     const { db, node, sessionName, unit } = await build("off", ` other@rig , ${"dev-qa@gate-rig"} `);
     try {
-      const job = unit.ensure(node.id, sessionName);
+      const job = unit.ensure(node.id, mintSessionName(sessionName));
       expect(job).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);
-      expect(unit.assertCoverage(node.id, sessionName)).not.toBeNull();
+      expect(unit.assertCoverage(node.id, mintSessionName(sessionName))).not.toBeNull();
     } finally { db.close(); }
   });
 
@@ -570,14 +571,14 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
       const db = createFullTestDb();
       const { node, sessionName } = seedCanonicalNode(db, "trim-rig");
-      new SessionRegistry(db).registerSession(node.id, sessionName);
+      new SessionRegistry(db).registerSession(node.id, mintSessionName(sessionName));
       const unit = new WatchdogAutoRegistration({
         db,
         jobsRepo: new WatchdogJobsRepository(db),
         settingsStore: realStore as never,
         warn: () => {},
       });
-      expect(unit.ensure(node.id, sessionName)).not.toBeNull();
+      expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);
       db.close();
     } finally {
@@ -590,7 +591,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
   it('auto_register "all" restores fleet-wide registration', async () => {
     const { db, node, sessionName, unit } = await build("all");
     try {
-      expect(unit.ensure(node.id, sessionName)).not.toBeNull();
+      expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);
     } finally { db.close(); }
   });
@@ -598,14 +599,14 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
   it("an EXISTING job survives the default flip and keeps being maintained (ensure still returns it, coverage still audits)", async () => {
     const { db, node, sessionName, jobsRepo, unit } = await build("all");
     try {
-      expect(unit.ensure(node.id, sessionName)).not.toBeNull();
+      expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       // The fleet later flips to the ruled default; the surviving job must not be dropped or ignored.
       const flipped = new (unit.constructor as new (deps: unknown) => typeof unit)({
         db, jobsRepo, settingsStore: settings("off") as never, warn: () => {},
       });
-      expect(flipped.ensure(node.id, sessionName)).not.toBeNull();
+      expect(flipped.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);
-      expect(flipped.assertCoverage(node.id, sessionName)).not.toBeNull();
+      expect(flipped.assertCoverage(node.id, mintSessionName(sessionName))).not.toBeNull();
     } finally { db.close(); }
   });
 });

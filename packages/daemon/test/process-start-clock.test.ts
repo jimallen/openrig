@@ -22,6 +22,7 @@ import {
 } from "../src/domain/process-start-clock.js";
 import { processStart } from "../src/adapters/native-inbox-os.js";
 import { LinuxProcStartClock, createProcessStartClock } from "../src/adapters/linux-proc-start-clock.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // What `ps` printed: it reads one whole second (here: more) before the true start, as it does on Sparky after its reboot.
 const PS_SAYS = "Tue Jul 15 09:30:10 2031";
@@ -169,7 +170,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     const identity = (await listNativeProcesses()).find((r) => r.pid === PID)!.startedAt!;
     // A sample taken at 09:30:10.5 predates the true start (09:30:11.4): an earlier process's.
     const sampledAt = new Date(PS_SECOND_MS + 500).toISOString();
-    expect(await isClaudeSidecarFromEarlierProcess(sampledAt, "s", async () => identity)).toBe(true);
+    expect(await isClaudeSidecarFromEarlierProcess(sampledAt, mintSessionName("s"), async () => identity)).toBe(true);
 
     scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "of220-effort-"));
     const transcript = path.join(scratch, "t.jsonl");

@@ -22,6 +22,7 @@ import type { QueueCreateInput } from "./queue-repository.js";
 import type { PublishedModelErrorLoop } from "./seat-model-error-loop.js";
 import type { NodeInventoryEntry } from "./types.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import type { SessionName } from "./session-name.js";
 
 export const MODEL_ERROR_LOOP_NOTICE_SOURCE = "daemon@kernel";
 export const MODEL_ERROR_LOOP_NOTICE_INTERVAL_MS = 30_000;
@@ -32,7 +33,7 @@ export interface ModelErrorLoopNoticeDeps {
   /** Every seat of every live rig (the node inventory). */
   inventory(): readonly NodeInventoryEntry[];
   /** The runner's flag for a seat: `observed` is false when its sidecar is no answer (not live, not ready), which is neither looping nor recovered. */
-  read(runtime: "pi" | "omp", sessionName: string): { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string };
+  read(runtime: "pi" | "omp", sessionName: SessionName): { observed: boolean; loop: PublishedModelErrorLoop | null; launchId?: string };
   now?: () => Date;
   log?: (line: string) => void;
   intervalMs?: number;

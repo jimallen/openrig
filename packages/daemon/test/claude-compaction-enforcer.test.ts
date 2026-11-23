@@ -18,6 +18,7 @@ import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-s
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 const fixtureHomes: string[] = [];
 afterEach(() => { for (const home of fixtureHomes.splice(0)) rmSync(home, { recursive: true, force: true }); });
 // These existing back-half/policy controls model a seat that completes preparation.
@@ -441,7 +442,7 @@ describe("ClaudeCompactionEnforcer", () => {
 
   it("drains a pending post-compact stage without a usage sample, one stage per call, in order", async () => {
     const { enforcer, send, queuedSends } = await queueStageWithGen("gen-uuid-1");
-    expect(enforcer.hasPendingPostCompactStage("claude-seat@rig")).toBe(true);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(true);
 
     expect(await drainTick(enforcer)).toEqual({ triggered: true });
     expect(send.mock.calls[queuedSends]?.[1]).toContain("OpenRig post-compaction turn boundary.");
@@ -454,7 +455,7 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(send.mock.calls[queuedSends + i]?.[2]).toMatchObject({ waitForIdleMs: expect.any(Number), readinessFromPaneOnly: true, freezeBody: true, lane: 1 });
     }
 
-    expect(enforcer.hasPendingPostCompactStage("claude-seat@rig")).toBe(false);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(false);
     expect(await drainTick(enforcer)).toEqual({ triggered: false, reason: "no_pending_stage" });
     expect(send.mock.calls.length).toBe(queuedSends + 3);
   });
@@ -476,7 +477,7 @@ describe("ClaudeCompactionEnforcer", () => {
         expect.stringContaining("restoring this Claude session after compaction"),
         expect.stringContaining("Now audit your compaction restore"),
       ]);
-      expect(enforcer.hasPendingPostCompactStage("claude-seat@rig")).toBe(false);
+      expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(false);
       for (let i = 0; i < 3; i++) await drainTick(enforcer);
       expect(send.mock.calls.length).toBe(queuedSends + 3);  // nothing re-sent on the later ticks
     });
@@ -486,7 +487,7 @@ describe("ClaudeCompactionEnforcer", () => {
       send.mockImplementation(async () => unconfirmed("waiting_on_person"));
       await drainTick(enforcer);  // turn boundary: unconfirmed, advanced
       expect(send.mock.calls.length).toBe(queuedSends + 1);
-      expect(enforcer.hasPendingPostCompactStage("claude-seat@rig")).toBe(true);  // the restore is next, not the boundary again
+      expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(true);  // the restore is next, not the boundary again
       send.mockImplementation(async () => ({ ok: true }));
       await drainTick(enforcer);
       expect(String(send.mock.calls[queuedSends + 1]?.[1])).toContain("restoring this Claude session after compaction");
@@ -522,7 +523,7 @@ describe("ClaudeCompactionEnforcer", () => {
     const { transport, send } = makeSessionTransport();
     const enforcer = new ClaudeCompactionEnforcer(settings, transport, { openrigHome: "/tmp/openrig-test-home" });
 
-    expect(enforcer.hasPendingPostCompactStage("claude-seat@rig")).toBe(false);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(false);
     expect(await drainTick(enforcer)).toEqual({ triggered: false, reason: "no_pending_stage" });
     expect(send).not.toHaveBeenCalled();
   });
@@ -542,7 +543,7 @@ describe("ClaudeCompactionEnforcer", () => {
     await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 95 });
 
     for (let i = 0; i < 3; i++) expect(await drainTick(enforcer)).toEqual({ triggered: true });
-    expect(enforcer.hasPendingPostCompactStage("claude-seat@rig")).toBe(false);
+    expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(false);
     expect(onPostRestoreComplete).not.toHaveBeenCalled();
   });
 
@@ -567,7 +568,7 @@ describe("ClaudeCompactionEnforcer", () => {
     retired.setLiveGen("gen-uuid-2");
     expect(await drainTick(retired.enforcer)).toEqual({ triggered: false, reason: "stale_generation" });
     expect(retired.send.mock.calls.length).toBe(retired.queuedSends);
-    expect(retired.enforcer.hasPendingPostCompactStage("claude-seat@rig")).toBe(false);
+    expect(retired.enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(false);
   });
 
   it("a sample-less drain ignores non-Claude runtimes", async () => {

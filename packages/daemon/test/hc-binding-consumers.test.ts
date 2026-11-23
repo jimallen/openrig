@@ -38,6 +38,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
@@ -68,7 +69,7 @@ function seedSeat(db: Database.Database, opts: {
   const existing = db.prepare("SELECT id FROM rigs WHERE name = ?").get(opts.rig ?? "rig") as { id: string } | undefined;
   const rigId = existing?.id ?? rigRepo.createRig(opts.rig ?? "rig").id;
   const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(opts.logicalId), { runtime: opts.runtime ?? "claude-code" });
-  const session = registry.registerSession(node.id, opts.sessionName);
+  const session = registry.registerSession(node.id, mintSessionName(opts.sessionName));
   forceSessionStatus(registry, session.id, "running");
   registry.updateBinding(node.id, {
     attachmentType: opts.attachmentType,
@@ -176,9 +177,9 @@ describe("viewers: an hc seat is tiled and attached by its hc terminal name", ()
 
   it("deriveViewMembers keeps an hc seat and still drops an external CLI and a nameless row", () => {
     const members = deriveViewMembers([
-      { canonicalSessionName: "a@r", attachmentType: "hc", logicalId: mintLogicalId("pod.a"), runtime: "codex" },
-      { canonicalSessionName: "b@r", attachmentType: "tmux", logicalId: mintLogicalId("pod.b") },
-      { canonicalSessionName: "c@r", attachmentType: "external_cli", logicalId: mintLogicalId("pod.c") },
+      { canonicalSessionName: mintSessionName("a@r"), attachmentType: "hc", logicalId: mintLogicalId("pod.a"), runtime: "codex" },
+      { canonicalSessionName: mintSessionName("b@r"), attachmentType: "tmux", logicalId: mintLogicalId("pod.b") },
+      { canonicalSessionName: mintSessionName("c@r"), attachmentType: "external_cli", logicalId: mintLogicalId("pod.c") },
       { canonicalSessionName: null, attachmentType: "hc" },
     ]);
     expect(members.map((m) => m.seat)).toEqual(["a@r", "b@r"]);

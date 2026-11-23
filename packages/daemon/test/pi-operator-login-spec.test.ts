@@ -30,6 +30,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -159,13 +160,13 @@ describe("both launch paths pass the host setting and the seat's declaration to 
     });
     return tmux;
   }
-  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null, updatedAt: "2026-11-08T10:00:00Z", cwd: "/work" };
+  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "2026-11-08T10:00:00Z", cwd: "/work" };
 
   it("a fresh launch reads the setting at launch and asks for this session's declaration", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = []; let reads = 0;
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {},
       operatorLoginDirFor: () => { reads++; return DIR; }, linkOperatorModelsFor: (s) => { asked.push(s); return true; } });
-    expect((await adapter.launchHarness(binding, { name: SESSION })).ok).toBe(true);
+    expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
     expect(asked).toEqual([SESSION]);
     expect(reads).toBe(1);
     expect(typed[0]).toContain(`--operator-login-dir '${DIR}' --link-operator-models`);
@@ -174,7 +175,7 @@ describe("both launch paths pass the host setting and the seat's declaration to 
   it("a fork launch carries them too", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {}, operatorLoginDirFor: () => DIR });
-    await adapter.launchHarness(binding, { name: SESSION, forkSource: { kind: "native_id", value: "abc" } });
+    await adapter.launchHarness(binding, { name: mintSessionName(SESSION), forkSource: { kind: "native_id", value: "abc" } });
     expect(typed[0]).toContain("--fork 'abc'");
     expect(typed[0]).toContain(`--operator-login-dir '${DIR}'`);
     expect(typed[0]).not.toContain("--link-operator-models");
@@ -184,7 +185,7 @@ describe("both launch paths pass the host setting and the seat's declaration to 
     const fs = memFs(); const typed: string[] = [];
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {},
       linkOperatorModelsFor: () => { throw new Error("nodes.pi_link_operator_models is not 1"); } });
-    await expect(adapter.launchHarness(binding, { name: SESSION })).rejects.toThrow(/not 1/);
+    await expect(adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).rejects.toThrow(/not 1/);
     expect(typed).toEqual([]);
   });
 
@@ -192,16 +193,16 @@ describe("both launch paths pass the host setting and the seat's declaration to 
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const resume = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" },
       { pollMs: 1, maxWaitMs: 5, sleep: async () => {}, operatorLoginDirFor: () => DIR, linkOperatorModelsFor: (s) => s === SESSION });
-    await resume.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    await resume.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(typed[0]).toContain(`--operator-login-dir '${DIR}' --link-operator-models`);
   });
 
   it("control: without lookups, neither flag on either path", async () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const launch = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {} });
-    await launch.launchHarness(binding, { name: SESSION });
+    await launch.launchHarness(binding, { name: mintSessionName(SESSION) });
     const resume = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" }, { pollMs: 1, maxWaitMs: 5, sleep: async () => {} });
-    await resume.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    await resume.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(typed).toHaveLength(2);
     for (const t of typed) expect(t).not.toMatch(/--operator-login-dir|--link-operator-models/);
   });

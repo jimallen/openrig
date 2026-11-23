@@ -11,6 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { rebindAndVerifyPaneIdentity } from "../src/domain/seat-attention-reconciler.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const processMocks = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<object>()), execFile: processMocks.execFile, spawn: processMocks.spawn }));
@@ -66,7 +67,7 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
   const repo = new RigRepository(db), registry = new SessionRegistry(db);
   const rig = repo.createRig("prod1091"), name = "worker@prod1091";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-  registry.registerSession(node.id, name);
+  registry.registerSession(node.id, mintSessionName(name));
   registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1091" });
   const tmux = {
     listSessions: vi.fn(async () => [{ name }] as never),

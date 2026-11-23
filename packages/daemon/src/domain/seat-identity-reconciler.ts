@@ -12,6 +12,7 @@ import type { SeatIdentityVerdict } from "./types.js";
 import { SeatIdentityStore, SelfHostIdentityStore } from "./seat-identity-store.js";
 import { RESERVED_HOST_IDS, validateHostRegistry } from "./hosts/hosts-registry-reader.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 import { programOfNative } from "./runtime.js";
 
 /** Default identity-reconcile cadence: 5s. Process identity changes rarely
@@ -101,7 +102,7 @@ export function classifyPaneRuntimeMatch(
 interface RunningSeatRow {
   node_id: NodeId;
   runtime: string | null;
-  session_name: string;
+  session_name: SessionName;
   tmux_pane: string | null;
   resume_token?: string | null;
   resume_provenance?: string | null;

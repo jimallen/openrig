@@ -1,6 +1,7 @@
 import { parseJsonlExchanges, type JsonlExchange } from "./session-jsonl.js";
 import type { PredecessorRecapResolver, PredecessorRecapResolution } from "./seat-handover-service.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * Production resolver for the seat-handover boot recap: resolve the DEPARTING seat's provider record
@@ -36,12 +37,12 @@ const TRUNCATION_MARKER = "… [truncated; full text in the predecessor record]"
 export interface PredecessorRecapResolverDeps {
   /** Claude: the name-keyed sidecar carries `transcript_path` + `session_id`; both ride the read so
    *  the caller can verify WHOSE record the name currently points at. */
-  readClaudeRecord: (sessionName: string) => { transcriptPath: string | null; sessionId: string | null };
+  readClaudeRecord: (sessionName: SessionName) => { transcriptPath: string | null; sessionId: string | null };
   /** Codex: normalized usage carries `rollout_path`; resolve it from the thread id (resume token). */
-  readCodexTranscriptPath: (args: { threadId: string | null; sessionName: string }) => string | null;
+  readCodexTranscriptPath: (args: { threadId: string | null; sessionName: SessionName }) => string | null;
   /** Look up the departing session's resume token by node + session name (codex thread id; for a
    *  claude row this is the predecessor's session uuid — the sidecar-ownership verifier). */
-  lookupResumeToken: (nodeId: NodeId, sessionName: string) => string | null;
+  lookupResumeToken: (nodeId: NodeId, sessionName: SessionName) => string | null;
   /** Injectable for tests; defaults to the real JSONL parser. */
   parseExchanges?: (path: string, n: number) => JsonlExchange[];
   /** Bounded recap size (default 6). */

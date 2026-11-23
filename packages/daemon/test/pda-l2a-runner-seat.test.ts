@@ -20,6 +20,7 @@ import fs from "node:fs";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 let rig: Rig | null = null;
 afterEach(async () => { await rig?.cleanup(); rig = null; });
@@ -52,7 +53,7 @@ function seatAdapter(r: Rig, commands: string[]) {
 }
 
 const bindingFor = (r: Rig): NodeBinding => ({
-  id: "b", nodeId: mintNodeId(r.args.nodeId), tmuxSession: r.args.sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(r.args.nodeId), tmuxSession: mintSessionName(r.args.sessionName), tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/w", pda: { agent: r.args.agent, baseUrl: r.args.baseUrl },
 });
 
@@ -61,7 +62,7 @@ describe("the pda adapter driving the real runner against the fake pda", () => {
     rig = await makeRig({ realStreams: true });
     const commands: string[] = [];
     const adapter = seatAdapter(rig, commands);
-    const launched = await adapter.launchHarness(bindingFor(rig), { name: rig.args.sessionName });
+    const launched = await adapter.launchHarness(bindingFor(rig), { name: mintSessionName(rig.args.sessionName) });
     expect(launched).toEqual({ ok: true, resumeToken: `${rig.args.baseUrl}/agents/research`, resumeType: "pda_agent" });
     expect(commands).toHaveLength(1);
     expect(rig.pane()).toContain("[pda-runner] READY agent=research");
@@ -81,7 +82,7 @@ describe("the pda adapter driving the real runner against the fake pda", () => {
   it("a missing agent: the runner stops itself (exit 3) and the launch is attention_required with the pane as evidence", async () => {
     rig = await makeRig({ realStreams: true, agent: "ghost", agents: ["research"] });
     const adapter = seatAdapter(rig, []);
-    const result = await adapter.launchHarness(bindingFor(rig), { name: rig.args.sessionName });
+    const result = await adapter.launchHarness(bindingFor(rig), { name: mintSessionName(rig.args.sessionName) });
     expect(result).toMatchObject({ ok: false, recovery: "attention_required", error: expect.stringContaining("code 3"), evidence: expect.stringContaining("pda_agent_missing") });
     expect(await adapter.checkReady({ ...bindingFor(rig) })).toMatchObject({ ready: false, code: "pda_agent_missing" });
     // OpenRig never creates an agent.

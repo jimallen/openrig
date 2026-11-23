@@ -26,6 +26,7 @@ import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0);
@@ -45,7 +46,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "omp" });
     const sessions = new SessionRegistry(db);
-    const session = sessions.registerSession(node.id, SEAT);
+    const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
     store = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(NOW) });

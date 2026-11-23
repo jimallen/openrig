@@ -13,6 +13,7 @@ import {
   validateCustodyRecord,
   validateGateModel,
 } from "../src/domain/continuity-stack-packets.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const seat = {
   sessionName: "advice-lead@rig",
@@ -72,9 +73,9 @@ describe("continuity fire-command stacks (S20 P4/P5)", () => {
     expect(packet).toMatch(/pre-formed questions/i);
     expect(packet).not.toMatch(/transcript only|only a transcript/i);
 
-    expect(readyCheck({ expectedModel: "claude-opus-4-1", liveModel: "wrong", sessionName: "advice-lead@rig" }).ok).toBe(false);
-    expect(readyCheck({ expectedModel: "claude-opus-4-1", liveModel: "claude-opus-4-1", sessionName: "advice-lead-v2@rig" }).ok).toBe(false);
-    expect(readyCheck({ expectedModel: "claude-opus-4-1", liveModel: "claude-opus-4-1", sessionName: "advice-successor-staged@rig" }).ok).toBe(false);
+    expect(readyCheck({ expectedModel: "claude-opus-4-1", liveModel: "wrong", sessionName: mintSessionName("advice-lead@rig") }).ok).toBe(false);
+    expect(readyCheck({ expectedModel: "claude-opus-4-1", liveModel: "claude-opus-4-1", sessionName: mintSessionName("advice-lead-v2@rig") }).ok).toBe(false);
+    expect(readyCheck({ expectedModel: "claude-opus-4-1", liveModel: "claude-opus-4-1", sessionName: mintSessionName("advice-successor-staged@rig") }).ok).toBe(false);
   });
 
   it("records usable post-restore width and flags the 93%-replay specimen honestly", () => {

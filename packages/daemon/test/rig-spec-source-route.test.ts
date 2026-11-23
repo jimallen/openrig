@@ -21,6 +21,7 @@ import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
 import { spawnSync } from "node:child_process";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -90,7 +91,7 @@ describe("OF-102 rig spec-source route", () => {
     // A seat with a saved startup context and a session: the rows the command must leave alone.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'claude-code')")
       .run(impl.id, JSON.stringify([{ path: "guidance/role.md", absolutePath: "/rel/a/agents/impl/guidance/role.md" }]));
-    new SessionRegistry(db).registerSession(impl.id, "dev-impl@team");
+    new SessionRegistry(db).registerSession(impl.id, mintSessionName("dev-impl@team"));
   });
   afterEach(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
 

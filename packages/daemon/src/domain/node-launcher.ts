@@ -7,7 +7,7 @@ import type { EventBus } from "./event-bus.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { TranscriptStore } from "./transcript-store.js";
 import type { PersistedEvent } from "./types.js";
-import { validateSessionName, deriveSessionName } from "./session-name.js";
+import { validateSessionName, deriveSessionName, type SessionName } from "./session-name.js";
 import {
   startTranscriptRotation,
   getTranscriptRotationOptionsFromEnv,
@@ -30,11 +30,11 @@ import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 
 export type LaunchResult =
-  | { ok: true; sessionName: string; session: Session; binding: Binding; warnings?: string[] }
+  | { ok: true; sessionName: SessionName; session: Session; binding: Binding; warnings?: string[] }
   | { ok: false; code: string; message: string };
 
 interface LaunchOpts {
-  sessionName?: string;
+  sessionName?: SessionName;
   cwd?: string;
   /**
    * Per-seat silence window override (seconds). Currently inert: the

@@ -14,6 +14,7 @@ import {
   piSeatPaths, buildPiRunnerCommand, buildPiChildArgs, buildPiChildEnv,
   providerFromModel, parsePiRunnerState, buildPendingRunnerState, PI_RUNNER_READY_MARKER,
 } from "../src/adapters/pi-runner-protocol.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const STATE_ROOT = "/openrig-home/state/pi";
 const RUNNER = "/daemon-dist/adapters/pi-runner.js";
@@ -95,7 +96,7 @@ describe("pi-runner-protocol", () => {
 
   it("builds the pane command with an EXPLICIT trust flag (BR-5) and no @file args", () => {
     const cmd = buildPiRunnerCommand({
-      runnerEntryPath: RUNNER, sessionName: SESSION, stateRoot: STATE_ROOT,
+      runnerEntryPath: RUNNER, sessionName: mintSessionName(SESSION), stateRoot: STATE_ROOT,
       cwd: "/work", trust: "no-approve", model: "zai/glm-5.2", launchId: "launch-1",
     });
     expect(cmd).toContain(`node '${RUNNER}'`);
@@ -109,7 +110,7 @@ describe("pi-runner-protocol", () => {
 
   it("passes --session for resume and --fork for fork, never both", () => {
     const resume = buildPiRunnerCommand({
-      runnerEntryPath: RUNNER, sessionName: SESSION, stateRoot: STATE_ROOT,
+      runnerEntryPath: RUNNER, sessionName: mintSessionName(SESSION), stateRoot: STATE_ROOT,
       cwd: "/work", trust: "approve", sessionFile: SESSION_FILE, launchId: "launch-1",
     });
     expect(resume).toContain(`--session '${SESSION_FILE}'`);
@@ -117,7 +118,7 @@ describe("pi-runner-protocol", () => {
     expect(resume).not.toContain("--resume"); // the picker is forbidden in managed paths
 
     const fork = buildPiRunnerCommand({
-      runnerEntryPath: RUNNER, sessionName: SESSION, stateRoot: STATE_ROOT,
+      runnerEntryPath: RUNNER, sessionName: mintSessionName(SESSION), stateRoot: STATE_ROOT,
       cwd: "/work", trust: "approve", forkRef: SESSION_FILE, launchId: "launch-1",
     });
     expect(fork).toContain(`--fork '${SESSION_FILE}'`);
@@ -281,7 +282,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
 
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result).toEqual({ ok: true, resumeToken: SESSION_FILE, resumeType: "pi_session_file", appliedLaunch: PI_FLOOR_EFFECT });
     // Seat isolation dirs were created.
     expect(fs.dirs.has(piSeatPaths(STATE_ROOT, SESSION).agentDir)).toBe(true);
@@ -299,7 +300,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
         return { ok: true as const };
       });
       const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => {}, ...deps });
-      expect((await adapter.launchHarness(binding, { name: SESSION })).ok).toBe(true);
+      expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
       enabled = commands.length >= 2; // switched on before the third launch, which reads it again
     }
     expect(commands.map((c) => c.includes("--usage-facts"))).toEqual([false, false, true]);
@@ -316,7 +317,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
         return { ok: true as const };
       });
       const adapter = new PiRuntimeAdapter({ tmux: mockTmux({ sendShellCommand }), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: RUNNER, sleep: async () => {}, ...deps });
-      expect((await adapter.launchHarness(binding, { name: SESSION })).ok).toBe(true);
+      expect((await adapter.launchHarness(binding, { name: mintSessionName(SESSION) })).ok).toBe(true);
     }
     expect(commands.map((c) => c.includes("--openrouter-charge"))).toEqual([false, false, false, true]);
   });
@@ -330,7 +331,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
       return { ok: true as const };
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }), "approve");
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result.ok).toBe(true);
     expect(cmd).toContain("--approve");
     expect(cmd).not.toContain("--no-approve");
@@ -339,7 +340,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
   it("refuses resumeToken + forkSource together", async () => {
     const adapter = adapterWith(memFs(), mockTmux());
     const result = await adapter.launchHarness(binding, {
-      name: SESSION, resumeToken: SESSION_FILE, forkSource: { kind: "native_id", value: "/x.jsonl" },
+      name: mintSessionName(SESSION), resumeToken: SESSION_FILE, forkSource: { kind: "native_id", value: "/x.jsonl" },
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/mutually exclusive/);
@@ -353,7 +354,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
       return { ok: true as const };
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
-    const result = await adapter.launchHarness(binding, { name: SESSION, resumeToken: SESSION_FILE });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION), resumeToken: SESSION_FILE });
     expect(result).toEqual({ ok: true, resumeToken: SESSION_FILE, resumeType: "pi_session_file", appliedLaunch: PI_FLOOR_EFFECT });
     expect(sendShellCommand).toHaveBeenCalledOnce();
   });
@@ -361,14 +362,14 @@ describe("PiRuntimeAdapter.launchHarness", () => {
   it("resume with a malformed token fails validation BEFORE touching the pane", async () => {
     const sendShellCommand = vi.fn(async () => ({ ok: true as const }));
     const adapter = adapterWith(memFs(), mockTmux({ sendShellCommand }));
-    const result = await adapter.launchHarness(binding, { name: SESSION, resumeToken: "relative/path.jsonl" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION), resumeToken: "relative/path.jsonl" });
     expect(result.ok).toBe(false);
     expect(sendShellCommand).not.toHaveBeenCalled();
   });
 
   it("resume with a missing session file returns retry_fresh (the awaiting-decision path)", async () => {
     const adapter = adapterWith(memFs(), mockTmux());
-    const result = await adapter.launchHarness(binding, { name: SESSION, resumeToken: SESSION_FILE });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION), resumeToken: SESSION_FILE });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.recovery).toBe("retry_fresh");
   });
@@ -384,7 +385,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
     const result = await adapter.launchHarness(binding, {
-      name: SESSION, forkSource: { kind: "native_id", value: parent },
+      name: mintSessionName(SESSION), forkSource: { kind: "native_id", value: parent },
     });
     expect(result).toEqual({ ok: true, resumeToken: child, resumeType: "pi_session_file", appliedLaunch: PI_FLOOR_EFFECT });
   });
@@ -398,7 +399,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
     const result = await adapter.launchHarness(binding, {
-      name: SESSION, forkSource: { kind: "native_id", value: parent },
+      name: mintSessionName(SESSION), forkSource: { kind: "native_id", value: parent },
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/parent session file/);
@@ -407,7 +408,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
   it("fork refuses non-native_id ref kinds in v1", async () => {
     const adapter = adapterWith(memFs(), mockTmux());
     const result = await adapter.launchHarness(binding, {
-      name: SESSION, forkSource: { kind: "artifact_path", value: "/x" },
+      name: mintSessionName(SESSION), forkSource: { kind: "artifact_path", value: "/x" },
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/native_id/);
@@ -423,7 +424,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     });
     const capturePaneContent = vi.fn(async () => "[pi-runner] ERROR pi exited: bad provider config");
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.recovery).toBe("attention_required");
@@ -444,7 +445,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     const capturePaneContent = vi.fn(async () =>
       `ANTHROPIC_API_KEY=${token}\n[pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; the launch is refused before Pi starts.\n$ `);
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
     expect(result.error).toBe("pi launch failed: the runner exited (code 1) — runner said: [pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; the launch is refused before Pi starts.");
     expect(result.evidence).toContain("ANTHROPIC_API_KEY=[REDACTED]");
@@ -456,7 +457,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
   it("quotes the pane in the transient tail, not the durable error, when the runner never reports ready (workspaces-o9o.3)", async () => {
     const capturePaneContent = vi.fn(async () => "[oh-my-zsh] Would you like to update? [Y/n] node /daemon-dist/adapters/pi-runner.js\n");
     const adapter = adapterWith(memFs(), mockTmux({ capturePaneContent }));
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
     expect(result.error).toBe("pi launch: timed out waiting for the runner to report ready — pane tail not stored");
     expect(result.paneTail).toBe("[oh-my-zsh] Would you like to update? [Y/n] node /daemon-dist/adapters/pi-runner.js");
@@ -475,7 +476,7 @@ describe("PiRuntimeAdapter.launchHarness", () => {
     });
     const capturePaneContent = vi.fn(async () => `git push ${gitlab}\n[pi-runner] ERROR launch: refused\n$ `);
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand, capturePaneContent }));
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     if (result.ok) throw new Error("expected a failure");
     expect(result.evidence).toBe("git push [REDACTED]\n[pi-runner] ERROR launch: refused\n$ ");
     expect(capturePaneContent).toHaveBeenCalledWith(SESSION, 40, { joinWrappedLines: true });
@@ -510,14 +511,14 @@ describe("PiRuntimeAdapter.checkReady / readSessionFile", () => {
   it("exposes the sidecar as the resume-token capture store (piRunnerStateStore shape)", () => {
     const fs = memFs({ [piSeatPaths(STATE_ROOT, SESSION).runnerStatePath]: readyState() });
     const adapter = adapterWith(fs, mockTmux());
-    expect(adapter.readSessionFile(SESSION)).toEqual({ ok: true, sessionFile: SESSION_FILE });
-    expect(adapter.readSessionFile("missing@rig")).toEqual({ ok: false, reason: "missing_sidecar" });
+    expect(adapter.readSessionFile(mintSessionName(SESSION))).toEqual({ ok: true, sessionFile: SESSION_FILE });
+    expect(adapter.readSessionFile(mintSessionName("missing@rig"))).toEqual({ ok: false, reason: "missing_sidecar" });
   });
 
   it("reports parse_error for a corrupt sidecar", () => {
     const fs = memFs({ [piSeatPaths(STATE_ROOT, SESSION).runnerStatePath]: "corrupt{" });
     const adapter = adapterWith(fs, mockTmux());
-    expect(adapter.readSessionFile(SESSION)).toEqual({ ok: false, reason: "parse_error" });
+    expect(adapter.readSessionFile(mintSessionName(SESSION))).toEqual({ ok: false, reason: "parse_error" });
   });
 });
 
@@ -539,7 +540,7 @@ describe("PiResumeAdapter", () => {
 
   it("missing session file -> retry_fresh (maps to awaiting-decision, never silent fresh)", async () => {
     const a = resumeAdapter(memFs(), mockTmux());
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.code).toBe("retry_fresh");
   });
@@ -553,7 +554,7 @@ describe("PiResumeAdapter", () => {
       return { ok: true as const };
     });
     const a = resumeAdapter(fs, mockTmux({ sendShellCommand }));
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result).toEqual({ ok: true, appliedLaunch: PI_FLOOR_EFFECT });
   });
 
@@ -564,7 +565,7 @@ describe("PiResumeAdapter", () => {
       return { ok: true as const };
     });
     const a = resumeAdapter(fs, mockTmux({ sendShellCommand }));
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/does not report the requested session file/);
   });
@@ -575,7 +576,7 @@ describe("PiResumeAdapter", () => {
     const sendShellCommand = vi.fn(async (): Promise<TmuxResult> =>
       ({ ok: false, code: "send_failed", message: "enter failed" }));
     const a = resumeAdapter(fs, mockTmux({ sendShellCommand, sendKeys }));
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result).toMatchObject({ ok: false, message: "enter failed" });
     expect(sendKeys).not.toHaveBeenCalled();
   });
@@ -603,7 +604,7 @@ describe("launch-attempt scoping — stale artifacts never count", () => {
       return { ok: true as const };
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result).toEqual({ ok: true, resumeToken: NEW_FILE, resumeType: "pi_session_file", appliedLaunch: PI_FLOOR_EFFECT });
   });
 
@@ -616,7 +617,7 @@ describe("launch-attempt scoping — stale artifacts never count", () => {
       return { ok: true as const };
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result.ok).toBe(true);
   });
 
@@ -629,7 +630,7 @@ describe("launch-attempt scoping — stale artifacts never count", () => {
       return { ok: true as const };
     });
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/timed out/);
   });
@@ -667,7 +668,7 @@ describe("PiResumeAdapter — stale-artifact scoping", () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl", [statePath]: readyState(SESSION_FILE, "stale-launch") });
     const sendShellCommand = vi.fn(async () => ({ ok: true as const })); // new runner never reports
     const a = resumeAdapter(fs, mockTmux({ sendShellCommand }));
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/timed out/);
     // And the stale record was overwritten with a pending one before typing.
@@ -678,7 +679,7 @@ describe("PiResumeAdapter — stale-artifact scoping", () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" });
     const capturePaneContent = vi.fn(async () => `${PI_RUNNER_READY_MARKER} session=${SESSION_FILE}`);
     const a = resumeAdapter(fs, mockTmux({ capturePaneContent }));
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result.ok).toBe(false);
   });
 
@@ -689,7 +690,7 @@ describe("PiResumeAdapter — stale-artifact scoping", () => {
       return { ok: true as const };
     });
     const a = resumeAdapter(fs, mockTmux({ sendShellCommand }));
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result).toEqual({ ok: true, appliedLaunch: PI_FLOOR_EFFECT });
   });
 
@@ -700,7 +701,7 @@ describe("PiResumeAdapter — stale-artifact scoping", () => {
       return { ok: true as const };
     });
     const a = resumeAdapter(fs, mockTmux({ sendShellCommand }));
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/does not report the requested session file/);
   });
@@ -735,7 +736,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
     const adapter = adapterWith(fs, mockTmux({ sendShellCommand }));
     const result = await adapter.launchHarness(
       { tmuxSession: SESSION, cwd: "/work" } as never,
-      { name: SESSION, resumeToken: SESSION_FILE },
+      { name: mintSessionName(SESSION), resumeToken: SESSION_FILE },
     );
     expect(result.ok).toBe(true);
     expect(sendShellCommand).toHaveBeenCalledOnce();
@@ -752,7 +753,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
     const a = new PiResumeAdapter(mockTmux({ sendShellCommand }), fs, { stateRoot: STATE_ROOT, runnerEntryPath: RUNNER }, {
       pollMs: 1, maxWaitMs: 5, sleep: async () => {},
     });
-    const result = await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    const result = await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(result).toEqual({ ok: true, appliedLaunch: PI_FLOOR_EFFECT });
     expect(sendShellCommand).toHaveBeenCalledOnce();
   });
@@ -772,7 +773,7 @@ describe("durable catch-up cursor survives launch-attempt resets", () => {
       const a = new PiResumeAdapter(mockTmux({ sendShellCommand }), fs, { stateRoot: STATE_ROOT, runnerEntryPath: RUNNER }, {
         pollMs: 1, maxWaitMs: 5, sleep: async () => {},
       });
-      await a.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+      await a.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
       return cmd;
     }
     try {

@@ -12,6 +12,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function mkTmux(content: string | null, counter?: { captures: number }) {
   return {
@@ -25,22 +26,22 @@ function mkTmux(content: string | null, counter?: { captures: number }) {
 describe("SeatStructuralActivityService — classification", () => {
   it("classifies a mid-work spinner pane (incl. a 'Drizzling' gerund) as agent_active + caches it", async () => {
     const svc = new SeatStructuralActivityService(mkTmux("some output\n⠋ Drizzling… (esc to interrupt)"));
-    expect((await svc.pollSeat("dev@rig"))?.state).toBe("agent_active"); // structural markers, NOT a verb allowlist
-    expect(svc.getStructuralActivity("dev@rig")?.state).toBe("agent_active");
-    expect(svc.getStructuralActivity("dev@rig")?.observedAt).toBeTruthy();
+    expect((await svc.pollSeat(mintSessionName("dev@rig")))?.state).toBe("agent_active"); // structural markers, NOT a verb allowlist
+    expect(svc.getStructuralActivity(mintSessionName("dev@rig"))?.state).toBe("agent_active");
+    expect(svc.getStructuralActivity(mintSessionName("dev@rig"))?.observedAt).toBeTruthy();
   });
 
   it("classifies an empty idle prompt as agent_idle", async () => {
     const svc = new SeatStructuralActivityService(mkTmux("output above\n❯ "));
-    expect((await svc.pollSeat("dev@rig"))?.state).toBe("agent_idle");
+    expect((await svc.pollSeat(mintSessionName("dev@rig")))?.state).toBe("agent_idle");
   });
 
   it("getStructuralActivity is capture-FREE (reads the cache, never re-captures)", async () => {
     const counter = { captures: 0 };
     const svc = new SeatStructuralActivityService(mkTmux("⠹ Working… esc to interrupt", counter));
-    await svc.pollSeat("dev@rig");
-    svc.getStructuralActivity("dev@rig");
-    svc.getStructuralActivity("dev@rig");
+    await svc.pollSeat(mintSessionName("dev@rig"));
+    svc.getStructuralActivity(mintSessionName("dev@rig"));
+    svc.getStructuralActivity(mintSessionName("dev@rig"));
     expect(counter.captures).toBe(1); // reads do not capture — no per-request storm
   });
 });
@@ -49,11 +50,11 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
   it("null capture after a positive verdict INVALIDATES the row (no false-live)", async () => {
     let content: string | null = "⠋ Working… esc to interrupt";
     const svc = new SeatStructuralActivityService({ capturePaneContent: async () => content } as never);
-    await svc.pollSeat("s@rig");
-    expect(svc.getStructuralActivity("s@rig")?.state).toBe("agent_active");
+    await svc.pollSeat(mintSessionName("s@rig"));
+    expect(svc.getStructuralActivity(mintSessionName("s@rig"))?.state).toBe("agent_active");
     content = null; // capture goes unavailable
-    await svc.pollSeat("s@rig");
-    expect(svc.getStructuralActivity("s@rig")).toBeNull(); // invalidated, not a stale positive
+    await svc.pollSeat(mintSessionName("s@rig"));
+    expect(svc.getStructuralActivity(mintSessionName("s@rig"))).toBeNull(); // invalidated, not a stale positive
   });
 
   it("THROWING capture after a positive verdict invalidates the row", async () => {
@@ -64,11 +65,11 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
         return "⠋ Working… esc to interrupt";
       },
     } as never);
-    await svc.pollSeat("s@rig");
-    expect(svc.getStructuralActivity("s@rig")?.state).toBe("agent_active");
+    await svc.pollSeat(mintSessionName("s@rig"));
+    expect(svc.getStructuralActivity(mintSessionName("s@rig"))?.state).toBe("agent_active");
     mode = "throw";
-    await svc.pollSeat("s@rig");
-    expect(svc.getStructuralActivity("s@rig")).toBeNull();
+    await svc.pollSeat(mintSessionName("s@rig"));
+    expect(svc.getStructuralActivity(mintSessionName("s@rig"))).toBeNull();
   });
 
   it("a read REFUSES + evicts an observation past the freshness window (poller made no progress)", async () => {
@@ -79,10 +80,10 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
       20,
       5000, // staleAfterMs
     );
-    await svc.pollSeat("s@rig");
-    expect(svc.getStructuralActivity("s@rig")?.state).toBe("agent_active"); // fresh
+    await svc.pollSeat(mintSessionName("s@rig"));
+    expect(svc.getStructuralActivity(mintSessionName("s@rig"))?.state).toBe("agent_active"); // fresh
     t += 5000; // advance past the window; no fresh capture happened
-    expect(svc.getStructuralActivity("s@rig")).toBeNull(); // refused + evicted
+    expect(svc.getStructuralActivity(mintSessionName("s@rig"))).toBeNull(); // refused + evicted
   });
 });
 
@@ -94,7 +95,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
     const rig = rigRepo.createRig("r");
     for (const m of ["a", "b"]) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${m}`), { runtime: "claude-code" });
-      const sess = reg.registerSession(node.id, `${m}@r`);
+      const sess = reg.registerSession(node.id, mintSessionName(`${m}@r`));
       forceSessionStatus(reg, sess.id, "running");
       reg.updateBinding(node.id, { tmuxSession: `${m}@r`, attachmentType: "tmux" });
     }

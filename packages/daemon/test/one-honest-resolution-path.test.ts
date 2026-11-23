@@ -17,6 +17,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.4.2 — one honest resolution path. The deterministic injected-exec
 // reproduction (diagnosis row 2b986f35) inverted into regression tests: the
@@ -96,7 +97,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
   function seedSeat() {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%5" });
     return { rig, node, session };
@@ -270,7 +271,7 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
   function seedRunningSession() {
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     return { rig, node, session };
   }

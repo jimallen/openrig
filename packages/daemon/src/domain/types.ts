@@ -3,6 +3,7 @@ import type { QitemId } from "./qitem-id.js";
 import type { LogicalId } from "./logical-id.js";
 import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 import type { PluginType, Vendor } from "./runtime.js";
 
 export interface Rig {
@@ -102,19 +103,19 @@ export interface Binding {
   id: string;
   nodeId: NodeId;
   attachmentType?: BindingAttachmentType;
-  tmuxSession: string | null;
+  tmuxSession: SessionName | null;
   tmuxWindow: string | null;
   tmuxPane: string | null;
   /** The address of the seat's hc terminal (`t7`) once it is bound under hc; NULL on a tmux row and on an hc row not yet launched. */
   terminalAddress?: string | null;
-  externalSessionName?: string | null;
+  externalSessionName?: SessionName | null;
   updatedAt: string;
 }
 
 export interface Session {
   id: string;
   nodeId: NodeId;
-  sessionName: string;
+  sessionName: SessionName;
   status: string;
   resumeType: string | null;
   resumeToken: string | null;
@@ -258,8 +259,8 @@ export type RigEvent =
   | { type: "bootstrap.partial"; runId: string; sourceRef: string; rigId?: RigId; completed: number; failed: number }
   | { type: "bootstrap.failed"; runId: string; sourceRef: string; error: string }
   // Discovery events (cross-rig, no rigId)
-  | { type: "session.discovered"; discoveredId: string; tmuxSession: string; tmuxPane: string; runtimeHint: string; confidence: string }
-  | { type: "session.vanished"; tmuxSession: string; tmuxPane: string }
+  | { type: "session.discovered"; discoveredId: string; tmuxSession: SessionName; tmuxPane: string; runtimeHint: string; confidence: string }
+  | { type: "session.vanished"; tmuxSession: SessionName; tmuxPane: string }
   | { type: "node.claimed"; rigId: RigId; nodeId: NodeId; logicalId: LogicalId; discoveredId: string }
   // OPR.0.3.4.3 — a live (hand-resumed) canonical session adopted back into its
   // persisted node WITHOUT launch/relaunch/input. Distinct from node.claimed so
@@ -302,7 +303,7 @@ export type RigEvent =
   // reach ready / partial_ready within the configurable degraded-timer
   // window (default 90s). Observability signal that healthz bound cleanly
   // but the kernel itself is stuck — operator triage with `rig ps --rig kernel`.
-  | { type: "kernel.agent.degraded"; agents: Array<{ sessionName: string; runtime: string; startupStatus: string }>; firstUnreadySince: string | null; detail: string | null }
+  | { type: "kernel.agent.degraded"; agents: Array<{ sessionName: SessionName; runtime: string; startupStatus: string }>; firstUnreadySince: string | null; detail: string | null }
   // Chat events
   | { type: "chat.message"; rigId: RigId; messageId: string; sender: string; kind: string; body: string; topic?: string }
   // Expansion events
@@ -764,7 +765,7 @@ export interface NodeInventoryEntry {
    * candidate filter reads exactly this. null = role-less.
    */
   role: string | null;
-  canonicalSessionName: string | null;
+  canonicalSessionName: SessionName | null;
   attachmentType?: BindingAttachmentType | null;
   nodeKind: "agent" | "infrastructure";
   runtime: string | null;
@@ -944,15 +945,15 @@ export interface NodeWorkspaceInfo {
 
 export interface NodeDetailPeer {
   logicalId: LogicalId;
-  canonicalSessionName: string | null;
+  canonicalSessionName: SessionName | null;
   attachmentType?: BindingAttachmentType | null;
   runtime: string | null;
 }
 
 export interface NodeDetailEdge {
   kind: string;
-  to?: { logicalId: LogicalId; sessionName: string | null };
-  from?: { logicalId: LogicalId; sessionName: string | null };
+  to?: { logicalId: LogicalId; sessionName: SessionName | null };
+  from?: { logicalId: LogicalId; sessionName: SessionName | null };
 }
 
 export interface NodeDetailTranscript {
@@ -1510,7 +1511,7 @@ export type InstantiateOutcome =
 
 export interface AttentionNode {
   logicalId: LogicalId;
-  sessionName: string;
+  sessionName: string; // "" for a member that never got a session: a sentinel, not a name
   evidence?: string;
   reason: string;
 }
@@ -1534,7 +1535,7 @@ export interface InstantiateResult {
     logicalId: LogicalId;
     status: "launched" | "failed" | "attention_required";
     error?: string;
-    sessionName?: string;
+    sessionName?: SessionName;
     evidence?: string;
     /** workspaces-o9o.3: a failed startup's pane tail (redacted), TRANSIENT: responses only, never `error`. */
     paneTail?: string;
@@ -1622,7 +1623,7 @@ export interface ExpansionNodeOutcome {
   // surfaces it. Distinct from `failed` (terminal).
   status: "launched" | "failed" | "attention_required";
   error?: string;
-  sessionName?: string;
+  sessionName?: SessionName;
 }
 
 export type ExpansionResult =

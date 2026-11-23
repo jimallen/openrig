@@ -24,6 +24,7 @@ import {
 } from "../src/adapters/pi-runner-protocol.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -104,7 +105,7 @@ describe("the pi child's environment", () => {
 });
 
 describe("the runner command and its arguments carry names, never values", () => {
-  const opts: PiRunnerLaunchOpts = { runnerEntryPath: "/r.js", sessionName: "verify-qa@ez", stateRoot: "/s", cwd: "/w", trust: "approve", launchId: "l-1" };
+  const opts: PiRunnerLaunchOpts = { runnerEntryPath: "/r.js", sessionName: mintSessionName("verify-qa@ez"), stateRoot: "/s", cwd: "/w", trust: "approve", launchId: "l-1" };
 
   it("--env-pass lists the valid names once each; no flag without names", () => {
     expect(buildPiRunnerCommand({ ...opts, envPassthrough: [...NAMES, "DOCKER_HOST", "OPENRIG_URL"] }))
@@ -210,14 +211,14 @@ describe("both launch paths pass the seat's names to the runner", () => {
     });
     return tmux;
   }
-  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
+  const binding: NodeBinding = { id: "b-1", nodeId: mintNodeId("n-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null,
     updatedAt: "2026-10-31T10:00:00Z", cwd: "/work" };
 
   it("a fresh launch asks for this session's names", async () => {
     const fs = memFs(); const typed: string[] = []; const asked: string[] = [];
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js",
       sleep: async () => {}, envPassthroughFor: (s) => { asked.push(s); return NAMES; } });
-    const result = await adapter.launchHarness(binding, { name: SESSION });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(result.ok).toBe(true);
     expect(asked).toEqual([SESSION]);
     expect(typed[0]).toContain("--env-pass 'DOCKER_HOST,SSH_AUTH_SOCK,TYPESAFE_API_KEY'");
@@ -227,14 +228,14 @@ describe("both launch paths pass the seat's names to the runner", () => {
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const adapter = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" },
       { pollMs: 1, maxWaitMs: 5, sleep: async () => {}, envPassthroughFor: (s) => (s === SESSION ? NAMES : []) });
-    await adapter.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    await adapter.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     expect(typed[0]).toContain("--env-pass 'DOCKER_HOST,SSH_AUTH_SOCK,TYPESAFE_API_KEY'");
   });
 
   it("control: without a lookup, no --env-pass", async () => {
     const fs = memFs(); const typed: string[] = [];
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {} });
-    await adapter.launchHarness(binding, { name: SESSION });
+    await adapter.launchHarness(binding, { name: mintSessionName(SESSION) });
     expect(typed[0]).not.toContain("--env-pass");
   });
 });

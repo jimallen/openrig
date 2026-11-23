@@ -12,6 +12,7 @@ import { pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-pr
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { adapterFreshStart, adapterStartupContent, isAttentionRequiredReadinessCode } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SESSION = "research@rig";
 const BASE = "http://127.0.0.1:8150";
@@ -75,7 +76,7 @@ function adapter(over: Partial<PdaRuntimeAdapterDeps> = {}, tmuxOver: Partial<Fa
 }
 
 const binding = (over: Partial<NodeBinding> = {}): NodeBinding => ({
-  id: "b1", nodeId: mintNodeId("node-1"), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("node-1"), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", pda: { agent: "research", baseUrl: BASE }, ...over,
 });
 
@@ -113,7 +114,7 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
     for (const usage of [false, true]) {
       const { adapter: a, tmux } = adapter({ usageFactsEnabled: () => usage });
       ready(tmux);
-      const result = await a.launchHarness(binding(), { name: SESSION });
+      const result = await a.launchHarness(binding(), { name: mintSessionName(SESSION) });
       expect(result).toEqual({ ok: true, resumeToken: `${BASE}/agents/research`, resumeType: "pda_agent" });
       expect(tmux.commands).toHaveLength(1);
       const command = tmux.commands[0]!;
@@ -130,12 +131,12 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
   it("restore: the resume token's binding wins over the spec's (D2), and a malformed token is refused without echo", async () => {
     const { adapter: a, tmux } = adapter();
     tmux.onCommand = () => writeSidecar(state({ agent: "other-agent", baseUrl: "http://127.0.0.1:9001" }));
-    const result = await a.launchHarness(binding(), { name: SESSION, resumeToken: "http://127.0.0.1:9001/agents/other-agent" });
+    const result = await a.launchHarness(binding(), { name: mintSessionName(SESSION), resumeToken: "http://127.0.0.1:9001/agents/other-agent" });
     expect(result).toEqual({ ok: true, resumeToken: "http://127.0.0.1:9001/agents/other-agent", resumeType: "pda_agent" });
     expect(tmux.commands[0]).toContain("--agent 'other-agent' --base-url 'http://127.0.0.1:9001'");
 
     const bad = adapter();
-    const refused = await bad.adapter.launchHarness(binding(), { name: SESSION, resumeToken: "http://localhost:8150/agents/SNEAKY" });
+    const refused = await bad.adapter.launchHarness(binding(), { name: mintSessionName(SESSION), resumeToken: "http://localhost:8150/agents/SNEAKY" });
     expect(refused.ok).toBe(false);
     expect(JSON.stringify(refused)).not.toContain("SNEAKY");
     expect(bad.tmux.commands).toEqual([]);
@@ -143,10 +144,10 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
 
   it("no binding (no spec block, a damaged column, a self-attached node) and a fork are refused before any keystroke", async () => {
     const { adapter: a, tmux } = adapter();
-    const none = await a.launchHarness(binding({ pda: undefined }), { name: SESSION });
+    const none = await a.launchHarness(binding({ pda: undefined }), { name: mintSessionName(SESSION) });
     expect(none).toMatchObject({ ok: false, error: expect.stringContaining("no readable pda binding") });
     expect(none).not.toHaveProperty("recovery");
-    const fork = await a.launchHarness(binding(), { name: SESSION, forkSource: { kind: "native_id", value: "x" } });
+    const fork = await a.launchHarness(binding(), { name: mintSessionName(SESSION), forkSource: { kind: "native_id", value: "x" } });
     expect(fork).toMatchObject({ ok: false, error: expect.stringContaining("cannot fork") });
     expect(tmux.commands).toEqual([]);
   });
@@ -157,12 +158,12 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
       reserveBinding: (b, nodeId) => { asked.push({ agent: b.agent, nodeId }); return { ok: false, conflicts: ['pda agent "research" at http://127.0.0.1:8150 is already driven by seat "dev.r" in rig "rig-b"; one pda agent is driven by one seat'] }; },
     });
     ready(tmux);
-    const result = await a.launchHarness(binding(), { name: SESSION });
+    const result = await a.launchHarness(binding(), { name: mintSessionName(SESSION) });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('already driven by seat "dev.r"') });
     expect(result).not.toHaveProperty("recovery"); // nothing started: a plain failure, never retry_fresh
     expect(tmux.commands).toEqual([]);
     // The binding checked is the one being launched (the token's on a restore), for this seat.
-    await a.launchHarness(binding(), { name: SESSION, resumeToken: "http://127.0.0.1:9001/agents/zeta" });
+    await a.launchHarness(binding(), { name: mintSessionName(SESSION), resumeToken: "http://127.0.0.1:9001/agents/zeta" });
     expect(asked).toEqual([{ agent: "research", nodeId: "node-1" }, { agent: "zeta", nodeId: "node-1" }]);
   });
 
@@ -170,7 +171,7 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
     fs.rmSync(tokenFile);
     fs.mkdirSync(tokenFile);
     const { adapter: a, tmux } = adapter();
-    const result = await a.launchHarness(binding(), { name: SESSION });
+    const result = await a.launchHarness(binding(), { name: mintSessionName(SESSION) });
     expect(result).toMatchObject({ ok: false, recovery: "attention_required", error: expect.stringContaining("is not a regular file") });
     expect(tmux.commands).toEqual([]);
   });
@@ -178,7 +179,7 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
   it("N4: the exit-3 refusal says how to retry once the agent exists (the runner has exited; nothing retries by itself)", async () => {
     const { adapter: a, tmux } = adapter();
     tmux.onCommand = () => writeSidecar(state({ ready: false, connected: false, exited: { code: 3, at: NOW.toISOString() }, error: { code: "pda_agent_missing", at: NOW.toISOString() } }));
-    const result = await a.launchHarness(binding(), { name: SESSION });
+    const result = await a.launchHarness(binding(), { name: mintSessionName(SESSION) });
     expect(result).toMatchObject({ ok: false, recovery: "attention_required" });
     expect((result as { error: string }).error).toContain("then run: rig up <rig> --existing");
   });
@@ -186,7 +187,7 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
   it("a missing token file needs a person: attention_required, nothing typed; the daemon only lstats it", async () => {
     fs.rmSync(tokenFile);
     const { adapter: a, tmux } = adapter();
-    const result = await a.launchHarness(binding(), { name: SESSION });
+    const result = await a.launchHarness(binding(), { name: mintSessionName(SESSION) });
     expect(result).toMatchObject({ ok: false, recovery: "attention_required", error: expect.stringContaining("does not exist") });
     expect(tmux.commands).toEqual([]);
   });
@@ -199,7 +200,7 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
     ] as const) {
       const { adapter: a, tmux } = adapter({}, { pane: "line\n[pda-runner] ERROR pda_agent_missing: ...\n[pda-runner] EXITED code=3" });
       tmux.onCommand = () => writeSidecar(state({ ready: false, connected: false, exited: { code, at: NOW.toISOString() }, ...(error ? { error: { code: error, at: NOW.toISOString() } } : {}) }));
-      const result = await a.launchHarness(binding(), { name: SESSION });
+      const result = await a.launchHarness(binding(), { name: mintSessionName(SESSION) });
       expect(result).toMatchObject({ ok: false, recovery: "attention_required", error: expect.stringContaining(words), evidence: expect.stringContaining("EXITED") });
       expect(JSON.stringify(result)).not.toContain("retry_fresh");
     }
@@ -208,11 +209,11 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
   it("pda refusing the token while the runner keeps retrying is attention_required; pda unreachable past the wait is a plain failure", async () => {
     const unauthorized = adapter();
     unauthorized.tmux.onCommand = () => writeSidecar(state({ ready: false, connected: false, error: { code: "pda_unauthorized", at: NOW.toISOString() } }));
-    expect(await unauthorized.adapter.launchHarness(binding(), { name: SESSION })).toMatchObject({ ok: false, recovery: "attention_required", error: expect.stringContaining("refused the token") });
+    expect(await unauthorized.adapter.launchHarness(binding(), { name: mintSessionName(SESSION) })).toMatchObject({ ok: false, recovery: "attention_required", error: expect.stringContaining("refused the token") });
 
     const unreachable = adapter();
     unreachable.tmux.onCommand = () => writeSidecar(state({ ready: false, connected: false, error: { code: "pda_unreachable", at: NOW.toISOString() } }));
-    const result = await unreachable.adapter.launchHarness(binding(), { name: SESSION });
+    const result = await unreachable.adapter.launchHarness(binding(), { name: mintSessionName(SESSION) });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining("pda is unreachable") });
     expect(result).not.toHaveProperty("recovery");
   });
@@ -220,18 +221,18 @@ describe("PdaRuntimeAdapter.launchHarness", () => {
   it("only THIS launch's sidecar counts: a ready sidecar of an earlier launch is not readiness; one for another binding is refused", async () => {
     const stale = adapter();
     stale.tmux.onCommand = () => writeSidecar(state({ launchId: "earlier" }));
-    expect(await stale.adapter.launchHarness(binding(), { name: SESSION })).toMatchObject({ ok: false, error: expect.stringContaining("never reported") });
+    expect(await stale.adapter.launchHarness(binding(), { name: mintSessionName(SESSION) })).toMatchObject({ ok: false, error: expect.stringContaining("never reported") });
 
     const other = adapter();
     other.tmux.onCommand = () => writeSidecar(state({ agent: "someone-else" }));
-    expect(await other.adapter.launchHarness(binding(), { name: SESSION })).toMatchObject({ ok: false, error: expect.stringContaining("another binding") });
+    expect(await other.adapter.launchHarness(binding(), { name: mintSessionName(SESSION) })).toMatchObject({ ok: false, error: expect.stringContaining("another binding") });
   });
 
   it("a held message does not stop the launch: the token is recorded, and checkReady then reports the hold as attention", async () => {
     const { adapter: a, tmux } = adapter();
     const held = state({ held: { requestId: "openrig/n/l/1", code: "pda_message_held", at: NOW.toISOString() } });
     tmux.onCommand = () => writeSidecar(held);
-    expect(await a.launchHarness(binding(), { name: SESSION })).toMatchObject({ ok: true, resumeType: "pda_agent" });
+    expect(await a.launchHarness(binding(), { name: mintSessionName(SESSION) })).toMatchObject({ ok: true, resumeType: "pda_agent" });
     const readiness = await a.checkReady(binding());
     expect(readiness).toMatchObject({ ready: false, code: "pda_message_held" });
     expect(isAttentionRequiredReadinessCode(readiness.code)).toBe(true);
@@ -362,11 +363,11 @@ describe("PdaResumeAdapter", () => {
     expect(resume.canResume("pda_agent", token)).toBe(true);
     expect(resume.canResume("pi_session_file", token)).toBe(false);
     expect(resume.canResume("pda_agent", null)).toBe(false);
-    expect(await resume.resume(mintNodeId("node-9"), SESSION, "pda_agent", token, "/w")).toEqual({ ok: true });
-    expect(await resume.resume(mintNodeId("node-9"), SESSION, "pda_agent", token, "/w")).toEqual({ ok: false, code: "attention_required", message: "pda launch: the runner stopped (code 3)", evidence: "EXITED" });
-    expect(await resume.resume(mintNodeId("node-9"), SESSION, "pda_agent", token, "/w")).toEqual({ ok: false, code: "resume_failed", message: "pda launch: timed out" });
+    expect(await resume.resume(mintNodeId("node-9"), mintSessionName(SESSION), "pda_agent", token, "/w")).toEqual({ ok: true });
+    expect(await resume.resume(mintNodeId("node-9"), mintSessionName(SESSION), "pda_agent", token, "/w")).toEqual({ ok: false, code: "attention_required", message: "pda launch: the runner stopped (code 3)", evidence: "EXITED" });
+    expect(await resume.resume(mintNodeId("node-9"), mintSessionName(SESSION), "pda_agent", token, "/w")).toEqual({ ok: false, code: "resume_failed", message: "pda launch: timed out" });
     expect(calls).toEqual([{ nodeId: "node-9", token }, { nodeId: "node-9", token }, { nodeId: "node-9", token }]);
-    expect(await resume.resume(mintNodeId("node-9"), SESSION, "claude_id", "abc", "/w")).toMatchObject({ ok: false, code: "no_resume" });
+    expect(await resume.resume(mintNodeId("node-9"), mintSessionName(SESSION), "claude_id", "abc", "/w")).toMatchObject({ ok: false, code: "no_resume" });
   });
 });
 

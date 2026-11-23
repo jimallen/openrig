@@ -1,6 +1,7 @@
 import type { HealthDetectorObservation, HealthObservationSource, HealthSourceCoverage } from "./health-detectors.js";
 import { formatHeldAge, HELD_NOTICE_AFTER_MS, type HeldMessages } from "./seat-messaging/held-messages.js";
 import type { SeatQuestionRepository } from "./seat-question-policy.js";
+import type { SessionName } from "./session-name.js";
 
 const WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -13,7 +14,7 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
   readonly name = "seat-questions";
   constructor(
     private readonly store: SeatQuestionRepository,
-    private readonly held: (sessionName: string, now: Date) => HeldMessages | null,
+    private readonly held: (sessionName: SessionName, now: Date) => HeldMessages | null,
     private readonly clock: () => Date = () => new Date(),
   ) {}
 
@@ -37,7 +38,7 @@ export class SeatQuestionHealthSource implements HealthObservationSource {
     // Three different things, said apart: an answer the seat reported landed (took), one sent that the seat has not reported (sent), and one the daemon
     // holds back because the event or the note to the human is not written yet (withheld: the hook is retrying, the question is open for the human).
     const taken = this.store.autoAnsweredSince(new Date(now.getTime() - WINDOW_MS).toISOString());
-    const names = (list: Array<{ sessionName: string }>) => list.map((t) => t.sessionName).join(", ");
+    const names = (list: Array<{ sessionName: SessionName }>) => list.map((t) => t.sessionName).join(", ");
     const confirmed = taken.filter((t) => t.state === "confirmed_auto");
     const sent = taken.filter((t) => t.state === "answered_auto" && t.logged && t.noted);
     const withheld = taken.filter((t) => t.state === "answered_auto" && !(t.logged && t.noted));

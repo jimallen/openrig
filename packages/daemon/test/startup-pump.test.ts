@@ -26,6 +26,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { type NodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -65,7 +66,7 @@ describe("startup text through the pump", () => {
     rigId = rig.id;
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     nodeId = node.id;
-    sessionId = sessions.registerSession(node.id, SEAT).id;
+    sessionId = sessions.registerSession(node.id, mintSessionName(SEAT)).id;
     forceSessionStatus(sessions, sessionId, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
@@ -121,7 +122,7 @@ describe("startup text through the pump", () => {
 
   const input = (overrides: Partial<StartupInput> = {}): StartupInput => ({
     rigId: mintRigId(rigId), nodeId: nodeId, sessionId, adapter: adapter(), isRestore: false, startupActions: [],
-    binding: { id: "b1", nodeId, tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" },
+    binding: { id: "b1", nodeId, tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" },
     plan: { runtime: "codex", cwd: "/project", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
     resolvedStartupFiles: [file("/one.txt"), file("/two.txt")],
     ...overrides,

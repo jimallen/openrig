@@ -1,3 +1,4 @@
+import type { SessionName } from "./session-name.js";
 export interface ContinuitySeatIdentity {
   sessionName: string;
   successorSessionName: string;
@@ -111,7 +112,7 @@ export function renderPostCutoverPacket(seat: ContinuitySeatIdentity): string {
 export function readyCheck(input: {
   expectedModel: string;
   liveModel: string;
-  sessionName: string;
+  sessionName: SessionName;
 }): { ok: boolean; reason: string | null } {
   if (input.liveModel !== input.expectedModel) {
     return { ok: false, reason: "model_divergence" };

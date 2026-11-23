@@ -19,6 +19,7 @@ import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME,
 import { runWakeLadderTick, makePromptStateReader, classifyPromptAfterRefusal, queueRecoveryOwnsWake } from "../src/domain/queue-wake-ladder.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -27,7 +28,7 @@ function fixture(runtime = "claude-code") {
   const db = createFullTestDb(); databases.push(db);
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), bus = new EventBus(db);
   const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, mintLogicalId("worker.a"), { role: "worker", runtime });
-  const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, name);
+  const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessionRegistry, session.id, "running"); sessionRegistry.updateBinding(node.id, { tmuxSession: name });
   const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
   const clock = { value: new Date() }, now = () => clock.value;
@@ -77,7 +78,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
   const history: Array<Record<string, unknown>> = [];
   const policy = makeParkedOwnerConsumerPolicy({
     // The parked diagnosis is not under test; the refusal and what follows it are.
-    diagnoseRig: () => ({ seats: [{ sessionName: f.name, parked: true,
+    diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName(f.name), parked: true,
       activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } },
       obligations: { items: [{ qitemId: row.qitemId, state: "in-progress", summary: row.summary }], held: [] } }] }),
     history: { listForJob: () => history as never, countForJob: () => history.length },

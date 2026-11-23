@@ -4,6 +4,7 @@ import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { createApp } from "../src/server.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("POST /api/down route", () => {
   // R1: missing rigId -> 400
@@ -44,7 +45,7 @@ describe("POST /api/down route", () => {
 
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("n1"));
-    const session = sessionRegistry.registerSession(node.id, "r01-dev1");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev1"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     const res = await app.request("/api/down", {
@@ -83,7 +84,7 @@ describe("POST /api/down route", () => {
 
     const rig = rigRepo.createRig("test-rig-2");
     const node = rigRepo.addNode(rig.id, mintLogicalId("n1"));
-    const session = sessionRegistry.registerSession(node.id, "r01-dev1");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev1"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     // Kill succeeds but deleteRig throws (internal failure during atomicDelete)
@@ -113,7 +114,7 @@ describe("POST /api/down route", () => {
 
     const rig = rigRepo.createRig("test-rig-3");
     const node = rigRepo.addNode(rig.id, mintLogicalId("n1"));
-    const session = sessionRegistry.registerSession(node.id, "r01-dev1");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev1"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     // Sabotage snapshot to produce an error
@@ -140,7 +141,7 @@ describe("POST /api/down route", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("auto-snap-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "r01-impl");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     const res = await app.request("/api/down", {
@@ -164,7 +165,7 @@ describe("POST /api/down route", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("handoff-test");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"));
-    const session = sessionRegistry.registerSession(node.id, "r01-impl");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     const res = await app.request("/api/down", {

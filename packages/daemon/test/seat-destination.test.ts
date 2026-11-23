@@ -15,6 +15,7 @@ import { deriveCanonicalSessionName, isHumanSeatSessionRef, parseSessionName } f
 import { findUnmatchedDestination, seatMemberOf, type LocalSeatDirectory } from "../src/domain/seat-destination.js";
 import { SqliteLocalSeatDirectory } from "../src/adapters/sqlite-local-seat-directory.js";
 import { unmatchedDestinationAdvisory } from "../src/routes/queue.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** The closure as it was in startup.ts, verbatim apart from its two inputs. */
 function oldTopologyDestinationAdvisory(db: Database.Database, rigRepo: RigRepository, sessionRef: string) {
@@ -154,7 +155,7 @@ describe("findUnmatchedDestination through a fake directory (no database)", () =
       unarchivedRigsNamed: (name) => { reads.push(`rigs:${name}`); return (rigs[name] ?? []).map((rig) => ({ id: rig.id })); },
       hasSessionNamed: (rigId, session) => { reads.push(`session:${rigId}`); return (all.find((rig) => rig.id === rigId)?.sessions ?? []).includes(session); },
       logicalIds: (rigId) => { reads.push(`ids:${rigId}`); return (all.find((rig) => rig.id === rigId)?.seats ?? []).map((seat) => seat.logicalId); },
-      seatNames: (rigId) => { reads.push(`names:${rigId}`); return (all.find((rig) => rig.id === rigId)?.seats ?? []).map((seat) => ({ logicalId: seat.logicalId, latestSessionName: seat.latest ?? null })); },
+      seatNames: (rigId) => { reads.push(`names:${rigId}`); return (all.find((rig) => rig.id === rigId)?.seats ?? []).map((seat) => ({ logicalId: seat.logicalId, latestSessionName: seat.latest ? mintSessionName(seat.latest) : null })); },
     };
   }
   const world = { r: [{ id: "r1", sessions: ["alias@r"], seats: [{ logicalId: "dev.one", latest: "dev-one@r" }, { logicalId: "solo" }] }] };

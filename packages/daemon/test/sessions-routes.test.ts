@@ -9,6 +9,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("Session routes", () => {
   let db: Database.Database;
@@ -25,7 +26,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"));
-    sessionRegistry.registerSession(node.id, "r01-dev1-impl");
+    sessionRegistry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
 
     const res = await app.request(`/api/rigs/${rig.id}/sessions`);
     expect(res.status).toBe(200);
@@ -55,7 +56,7 @@ describe("Session routes", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const sessionName = "r90-worker";
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
-    const session = sessionRegistry.registerSession(node.id, sessionName);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready");
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = ? WHERE id = ?")
@@ -255,7 +256,7 @@ describe("Session routes", () => {
       profile: "default",
     });
     // Seed a running session + usable snapshot so launchNodeSubset reaches the probe
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@probe-fail-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@probe-fail-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const snapRepo = new SqliteSnapshotRepository(db);
     snapRepo.createSnapshot(rig.id, "manual", {
@@ -452,7 +453,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
     expect(res.status).toBe(200);
@@ -498,7 +499,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
 
     // OPR.0.4.3 healthz-wedge: the per-node tmux pane-heuristic is now behind
@@ -528,7 +529,7 @@ describe("Session routes", () => {
     });
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
     agentActivityStore.recordHookEvent({
@@ -569,7 +570,7 @@ describe("Session routes", () => {
     });
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
     agentActivityStore.recordHookEvent({
@@ -602,7 +603,7 @@ describe("Session routes", () => {
     sessionRegistry.registerClaimedSession(node.id, "orch-lead@test-rig");
     sessionRegistry.updateBinding(node.id, {
       attachmentType: "external_cli",
-      externalSessionName: "orch-lead@test-rig",
+      externalSessionName: mintSessionName("orch-lead@test-rig"),
     });
 
     // OPR.0.4.3 healthz-wedge: probe classification is behind ?full=true now.
@@ -625,7 +626,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
 
     // No ?full → cheap default.
@@ -665,7 +666,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { activityHookToken: "test-token" });
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     const res = await app.request("/api/activity/hooks", {
@@ -704,7 +705,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@test-rig"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     expect(res.status).toBe(200);
@@ -730,8 +731,8 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
-    sessionRegistry.registerSession(n1.id, "dev-impl@test");
-    sessionRegistry.registerSession(n2.id, "dev-qa@test");
+    sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test"));
+    sessionRegistry.registerSession(n2.id, mintSessionName("dev-qa@test"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     expect(res.status).toBe(200);
@@ -747,8 +748,8 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
-    sessionRegistry.registerSession(n1.id, "dev-impl@test");
-    sessionRegistry.registerSession(n2.id, "dev-qa@test");
+    sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test"));
+    sessionRegistry.registerSession(n2.id, mintSessionName("dev-qa@test"));
     rigRepo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
@@ -773,7 +774,7 @@ describe("Session routes", () => {
     // Set resolved spec fields
     db.prepare("UPDATE nodes SET resolved_spec_name = ?, resolved_spec_version = ? WHERE id = ?")
       .run("impl-agent", "1.0.0", n1.id);
-    sessionRegistry.registerSession(n1.id, "dev-impl@test");
+    sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     const body = await res.json();
@@ -789,7 +790,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    sessionRegistry.registerSession(n1.id, "dev-impl@test");
+    sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     const body = await res.json();
@@ -813,7 +814,7 @@ describe("Session routes", () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("test-rig");
     const n1 = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    setup.sessionRegistry.registerSession(n1.id, "dev-impl@test-rig");
+    setup.sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test-rig"));
 
     // Build a minimal app with TranscriptStore wired
     const appWithTranscript = createApp({ ...setup, transcriptStore });

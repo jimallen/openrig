@@ -21,6 +21,7 @@ import { piRetainedFieldLookups } from "../src/adapters/pi-retained-field-lookup
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const STATE_ROOT = "/openrig-home/state/pi";
 const SESSION = "verify-ops@eztrack";
@@ -53,13 +54,13 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     });
     return tmux;
   }
-  const binding = (): NodeBinding => ({ id: "b-1", nodeId: mintNodeId(nodeId), tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null, updatedAt: "2026-10-31T10:00:00Z", cwd: "/work" });
+  const binding = (): NodeBinding => ({ id: "b-1", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "2026-10-31T10:00:00Z", cwd: "/work" });
   /** What a launch (stop + `rig launch`, fresh, `rig up --existing`, successor) types for this seat, with the daemon's lookups. */
   async function launchCommand(): Promise<string> {
     const fs = memFs(); const typed: string[] = [];
     const adapter = new PiRuntimeAdapter({ tmux: tmuxTyping(fs, typed), fsOps: fs, stateRoot: STATE_ROOT, runnerEntryPath: "/r.js", sleep: async () => {},
       ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
-    expect((await adapter.launchHarness(binding(), { name: SESSION })).ok).toBe(true);
+    expect((await adapter.launchHarness(binding(), { name: mintSessionName(SESSION) })).ok).toBe(true);
     return typed[0]!;
   }
   /** What a resume or restore types for this seat. */
@@ -67,7 +68,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     const fs = memFs({ [SESSION_FILE]: "jsonl" }); const typed: string[] = [];
     const adapter = new PiResumeAdapter(tmuxTyping(fs, typed), fs, { stateRoot: STATE_ROOT, runnerEntryPath: "/r.js" },
       { pollMs: 1, maxWaitMs: 5, sleep: async () => {}, ...piRetainedFieldLookups(db, rigRepo), operatorLoginDirFor: () => OPERATOR_DIR });
-    await adapter.resume(SESSION, "pi_session_file", SESSION_FILE, "/work");
+    await adapter.resume(mintSessionName(SESSION), "pi_session_file", SESSION_FILE, "/work");
     return typed[0]!;
   }
   const apply = async () => { const r = await service.applySpec({ seatRef: SESSION, yes: true, actor: "jim@host", reason: "test" }); expect(applyTmuxCalls).toEqual([]); return r; };
@@ -87,7 +88,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     mkdirSync(cwd);
     // The seat was created from a spec that did not yet carry the fields (the live case: before jims-team c84c5ba3).
     nodeId = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "pi", cwd, agentRef: "local:agents/ops", profile: "default" }).id;
-    new SessionRegistry(db).registerSession(mintNodeId(nodeId), SESSION);
+    new SessionRegistry(db).registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
     service = new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db),
       tmuxAdapter: new TmuxAdapter(async (cmd) => { applyTmuxCalls.push(cmd); throw new Error(`apply-spec touched tmux: ${cmd}`); }),
       mcpTrust: { io: trust.io, specRoots: () => [join(root, "spec")] } });

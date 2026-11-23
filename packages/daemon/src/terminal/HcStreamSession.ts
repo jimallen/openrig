@@ -3,6 +3,7 @@ import { fullScreenHistoryReadIsUnsafe, type HcLiveView, type ViewEnd, type View
 import type { TmuxResult } from "../adapters/tmux.js";
 import { stripPasteTerminators } from "../domain/packet-text.js";
 import type { TerminalInputMessage, TerminalSubscriber } from "./TerminalSessionBroker.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /**
  * One viewed terminal on herdr-core: the stream half of TerminalSessionBroker, in place of pipe-pane, the tail poll, the
@@ -68,9 +69,9 @@ export class HcStreamSession {
   private lastClose: { code: number; reason: string } | null = null;
 
   constructor(
-    readonly sessionName: string,
+    readonly sessionName: SessionName,
     private readonly host: BrokerStreamHost,
-    private readonly onEmpty?: (sessionName: string) => void,
+    private readonly onEmpty?: (sessionName: SessionName) => void,
   ) {}
 
   get subscriberCount(): number {

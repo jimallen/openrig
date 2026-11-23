@@ -13,6 +13,7 @@ import { claudePostureFlag } from "../src/adapters/yolo-mode.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function mockTmux(): TmuxAdapter {
   return mockShellCommand({
@@ -44,7 +45,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps {
 
 function makeBinding(cwd = "/project"): NodeBinding {
   return {
-    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd,
   };
 }
@@ -74,19 +75,19 @@ describe("launchHarness — per-agent --model reaches the claude launch (51-07 A
 
   it("FRESH launch emits --model when the binding declares one", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withModel(MODEL), { name: "seat" });
+    await adapterWith(tmux).launchHarness(withModel(MODEL), { name: mintSessionName("seat") });
     expect(lastCmd(tmux)).toContain(`--model '${MODEL}'`);
   });
 
   it("RESUME launch emits --model", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withModel(MODEL), { name: "seat", resumeToken: "tok-123" });
+    await adapterWith(tmux).launchHarness(withModel(MODEL), { name: mintSessionName("seat"), resumeToken: "tok-123" });
     expect(lastCmd(tmux)).toContain(`--model '${MODEL}'`);
   });
 
   it("FORK launch emits --model", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withModel(MODEL), { name: "seat", forkSource: { kind: "native_id", value: "parent-xyz" } });
+    await adapterWith(tmux).launchHarness(withModel(MODEL), { name: mintSessionName("seat"), forkSource: { kind: "native_id", value: "parent-xyz" } });
     expect(lastCmd(tmux)).toContain(`--model '${MODEL}'`);
   });
 
@@ -94,15 +95,15 @@ describe("launchHarness — per-agent --model reaches the claude launch (51-07 A
   // classic-renderer prefix by default (see the scrollback-restore describe below).
   it("absent model → the resume command is exact bytes (no --model, posture intact)", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withModel(undefined), { name: "seat", resumeToken: "tok-123" });
+    await adapterWith(tmux).launchHarness(withModel(undefined), { name: mintSessionName("seat"), resumeToken: "tok-123" });
     expect(lastCmd(tmux)).toBe(`OPENRIG_RESUME_LAUNCH='tok-123' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude ${POSTURE} ${GUARD_FLAG} --resume 'tok-123' --name=seat`);
   });
 
   // D1 pin — posture BYTE-UNCHANGED both directions: the ONLY delta with/without model is the
   // additive ` --model '<x>'`; posture and every other token are byte-identical.
   it("adds ONLY --model — posture and structure byte-unchanged (additive-only)", async () => {
-    const tmuxNo = mockTmux(); await adapterWith(tmuxNo).launchHarness(withModel(undefined), { name: "seat", resumeToken: "T" });
-    const tmuxYes = mockTmux(); await adapterWith(tmuxYes).launchHarness(withModel(MODEL), { name: "seat", resumeToken: "T" });
+    const tmuxNo = mockTmux(); await adapterWith(tmuxNo).launchHarness(withModel(undefined), { name: mintSessionName("seat"), resumeToken: "T" });
+    const tmuxYes = mockTmux(); await adapterWith(tmuxYes).launchHarness(withModel(MODEL), { name: mintSessionName("seat"), resumeToken: "T" });
     const noModel = lastCmd(tmuxNo), withMdl = lastCmd(tmuxYes);
     expect(noModel).toContain(POSTURE);
     expect(withMdl).toContain(POSTURE);
@@ -123,32 +124,32 @@ describe("launchHarness — per-agent --effort reaches the claude launch (#75)",
 
   it("FRESH launch emits --effort when the binding declares one", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withEffort(EFFORT), { name: "seat" });
+    await adapterWith(tmux).launchHarness(withEffort(EFFORT), { name: mintSessionName("seat") });
     expect(lastCmd(tmux)).toContain(`--effort '${EFFORT}'`);
   });
 
   it("RESUME launch emits --effort", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withEffort(EFFORT), { name: "seat", resumeToken: "tok-123" });
+    await adapterWith(tmux).launchHarness(withEffort(EFFORT), { name: mintSessionName("seat"), resumeToken: "tok-123" });
     expect(lastCmd(tmux)).toContain(`--effort '${EFFORT}'`);
   });
 
   it("FORK launch emits --effort", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withEffort(EFFORT), { name: "seat", forkSource: { kind: "native_id", value: "parent-xyz" } });
+    await adapterWith(tmux).launchHarness(withEffort(EFFORT), { name: mintSessionName("seat"), forkSource: { kind: "native_id", value: "parent-xyz" } });
     expect(lastCmd(tmux)).toContain(`--effort '${EFFORT}'`);
   });
 
   it("emits both --model and --effort when both declared", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(withEffort(EFFORT, "claude-haiku-4-5"), { name: "seat", resumeToken: "tok-123" });
+    await adapterWith(tmux).launchHarness(withEffort(EFFORT, "claude-haiku-4-5"), { name: mintSessionName("seat"), resumeToken: "tok-123" });
     expect(lastCmd(tmux)).toContain(`--model 'claude-haiku-4-5'`);
     expect(lastCmd(tmux)).toContain(`--effort '${EFFORT}'`);
   });
 
   it("absent effort → command byte-identical", async () => {
-    const tmuxNo = mockTmux(); await adapterWith(tmuxNo).launchHarness(withEffort(undefined), { name: "seat", resumeToken: "T" });
-    const tmuxYes = mockTmux(); await adapterWith(tmuxYes).launchHarness(withEffort(EFFORT), { name: "seat", resumeToken: "T" });
+    const tmuxNo = mockTmux(); await adapterWith(tmuxNo).launchHarness(withEffort(undefined), { name: mintSessionName("seat"), resumeToken: "T" });
+    const tmuxYes = mockTmux(); await adapterWith(tmuxYes).launchHarness(withEffort(EFFORT), { name: mintSessionName("seat"), resumeToken: "T" });
     const noEffort = lastCmd(tmuxNo), withEff = lastCmd(tmuxYes);
     expect(noEffort).toContain(POSTURE);
     expect(withEff).toContain(POSTURE);
@@ -175,26 +176,26 @@ describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback 
 
   it("FRESH launch prepends the classic-renderer prefix by default", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(makeBinding(), { name: "seat" });
+    await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName("seat") });
     expect(lastCmd(tmux).startsWith(PREFIX + "claude ")).toBe(true);
   });
 
   it("RESUME launch carries the prefix", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(makeBinding(), { name: "seat", resumeToken: "tok-123" });
+    await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName("seat"), resumeToken: "tok-123" });
     expect(lastCmd(tmux)).toBe(`OPENRIG_RESUME_LAUNCH='tok-123' ${PREFIX}claude ${POSTURE} ${GUARD_FLAG} --resume 'tok-123' --name=seat`);
   });
 
   it("FORK launch carries the prefix", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(makeBinding(), { name: "seat", forkSource: { kind: "native_id", value: "parent-xyz" } });
+    await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName("seat"), forkSource: { kind: "native_id", value: "parent-xyz" } });
     expect(lastCmd(tmux).startsWith(PREFIX + "claude ")).toBe(true);
   });
 
   it("override OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 omits the renderer prefix; the resume keeps its launch marker (#1077)", async () => {
     process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN = "0";
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(makeBinding(), { name: "seat", resumeToken: "tok-123" });
+    await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName("seat"), resumeToken: "tok-123" });
     expect(lastCmd(tmux)).toBe(`OPENRIG_RESUME_LAUNCH='tok-123' claude ${POSTURE} ${GUARD_FLAG} --resume 'tok-123' --name=seat`);
   });
 });
@@ -213,7 +214,7 @@ describe("launchHarness — the resume token is one shell argument", () => {
 
   it.each(["tok; echo injected", "$(echo injected)", "two words", "it's"])("keeps %j after --resume as one argument", async (token) => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(makeBinding(), { name: "seat", resumeToken: token });
+    await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName("seat"), resumeToken: token });
     const argv = argvOf(lastCmd(tmux));
     expect(argv.slice(argv.indexOf("--resume"))).toEqual(["--resume", token, "--name=seat"]);
   });
@@ -221,7 +222,7 @@ describe("launchHarness — the resume token is one shell argument", () => {
   it("gives a UUID token the same argv as the unquoted form", async () => {
     const token = "11111111-1111-4111-8111-111111111111";
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(makeBinding(), { name: "seat", resumeToken: token });
+    await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName("seat"), resumeToken: token });
     const cmd = lastCmd(tmux);
     expect(argvOf(cmd)).toEqual(argvOf(cmd.replace(`'${token}'`, token)));
     expect(argvOf(cmd).slice(-3)).toEqual(["--resume", token, "--name=seat"]);
@@ -231,7 +232,7 @@ describe("launchHarness — the resume token is one shell argument", () => {
   it.each(["-x", "--help", "--dangerously-skip-permissions", "-"])("a name %j is one --name= argument in fresh, resume and fork launches", async (name) => {
     for (const opts of [{}, { resumeToken: "tok-1" }, { forkSource: { kind: "native_id" as const, value: "parent-1" } }]) {
       const tmux = mockTmux();
-      await adapterWith(tmux).launchHarness(makeBinding(), { name, ...opts });
+      await adapterWith(tmux).launchHarness(makeBinding(), { name: mintSessionName(name), ...opts });
       const argv = argvOf(lastCmd(tmux));
       expect(argv.filter(a => a.startsWith("--name"))).toEqual([`--name=${name}`]);
       expect(argv).not.toContain(name); // never a word of its own
@@ -595,7 +596,7 @@ describe("Claude Code runtime adapter", () => {
       sessionIdFactory: () => "11111111-1111-4111-8111-111111111111",
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -613,7 +614,7 @@ describe("Claude Code runtime adapter", () => {
     const tmux = mockTmux();
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig", resumeToken: "abc-123" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -631,7 +632,7 @@ describe("Claude Code runtime adapter", () => {
     );
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig", resumeToken: "abc-123" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
 
     expect(result).toEqual({
       ok: false,
@@ -650,7 +651,7 @@ describe("Claude Code runtime adapter", () => {
     capture.mockResolvedValue("No conversation found with session ID: abc-123\nuser@example.test %");
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig", resumeToken: "abc-123" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
 
     expect(capture).toHaveBeenCalledTimes(17);
     expect(result).toEqual({
@@ -667,7 +668,7 @@ describe("Claude Code runtime adapter", () => {
     (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("Error: Claude exited\nuser@example.test %");
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig", resumeToken: "abc-123" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
 
     expect(result).toEqual({
       ok: false,
@@ -697,7 +698,7 @@ describe("Claude Code runtime adapter", () => {
       autoDriveProviderPrompts: true,
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig", resumeToken: "abc-123" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
 
     expect(result).toEqual({
       ok: true,
@@ -727,7 +728,7 @@ describe("Claude Code runtime adapter", () => {
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       resumeToken: "abc-123",
     });
 
@@ -765,7 +766,7 @@ describe("Claude Code runtime adapter", () => {
     };
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: fsWithDir, sessionIdFactory: () => assignedId });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
 
     expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining(`--session-id ${assignedId}`));
     expect(result).toMatchObject({ ok: true, resumeToken: assignedId, resumeType: "claude_id" });
@@ -776,7 +777,7 @@ describe("Claude Code runtime adapter", () => {
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs() });
     const binding = { ...makeBinding(), tmuxSession: null };
 
-    const result = await adapter.launchHarness(binding, { name: "test" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("test") });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("No tmux session");

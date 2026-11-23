@@ -21,6 +21,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/consumer-pump-daemon.ts");
@@ -81,7 +82,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     const rig = rigs.createRig(`consumer-rig-${n}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(handle);
-    forceSessionStatus(sessions, sessions.registerSession(node.id, seat).id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     const generation = sessions.currentOccupantGenerationForSession(seat);
     expect(generation, "the seat's fixture has a tenure, so the generation rules are not vacuous").not.toBeNull();
@@ -95,7 +96,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
       dir, db, seat, rigId: rig.id, nodeId: node.id, generation, on, seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
       rows: () => on((h) => h.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Array<Record<string, unknown>>),
       /** A new occupant of the seat: a later launch, as `rig seat launch --fresh` registers one. */
-      relaunch: () => on((h) => { const s = new SessionRegistry(h); forceSessionStatus(s, s.registerSession(node.id, seat).id, "running"); }),
+      relaunch: () => on((h) => { const s = new SessionRegistry(h); forceSessionStatus(s, s.registerSession(node.id, mintSessionName(seat)).id, "running"); }),
       job: (input: { targetGenerationUuid?: string | null } = {}) => on((h) => new WatchdogJobsRepository(h).register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: seat }, message: "stand by" }), targetSession: seat, intervalSeconds: 60, registeredBySession: "test@rig", ...input }).jobId),
     };
   }

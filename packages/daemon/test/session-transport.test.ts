@@ -28,6 +28,7 @@ import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {
@@ -552,7 +553,7 @@ describe("SessionTransport", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       role: "worker", runtime,
     });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
     return { rig, node, session };
@@ -563,7 +564,7 @@ describe("SessionTransport", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker-a"), {
       role: "worker", runtime: "claude-code",
     });
-    const session = sessionRegistry.registerSession(node.id, "r00-legacy-worker-a");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r00-legacy-worker-a"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "r00-legacy-worker-a" });
     return { rig, node, session };
@@ -578,7 +579,7 @@ describe("SessionTransport", () => {
     const session = sessionRegistry.registerClaimedSession(node.id, "orch1-lead@rigged-buildout");
     sessionRegistry.updateBinding(node.id, {
       attachmentType: "external_cli",
-      externalSessionName: "orch1-lead@rigged-buildout",
+      externalSessionName: mintSessionName("orch1-lead@rigged-buildout"),
     });
     return { rig, node, session };
   }
@@ -935,7 +936,7 @@ describe("SessionTransport", () => {
     const rig = rigRepo.createRig("verification");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const address = "worker@verification";
-    const session = sessionRegistry.registerSession(node.id, address);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(address));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: address });
     let message = kind === "raw" ? "Check the blue ledger, then report its total."
@@ -2138,7 +2139,7 @@ describe("SessionTransport", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), {
       role: "ui", runtime: "terminal",
     });
-    const session = sessionRegistry.registerSession(node.id, "infra-ui@term-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("infra-ui@term-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "infra-ui@term-rig" });
 
@@ -2217,7 +2218,7 @@ describe("SessionTransport", () => {
     function seatIn(rigName: string, archive: boolean) {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(node.id, NAME);
+      sessionRegistry.registerSession(node.id, mintSessionName(NAME));
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
       return { rig, node };
     }
@@ -2300,10 +2301,10 @@ describe("SessionTransport", () => {
     it("refuses as ambiguous, naming each candidate rig id and node id, when two live rigs share a rig name", async () => {
       const rigA = rigRepo.createRig("eztrack");
       const nodeA = rigRepo.addNode(rigA.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(nodeA.id, NAME);
+      sessionRegistry.registerSession(nodeA.id, mintSessionName(NAME));
       const rigB = rigRepo.createRig("eztrack");
       const nodeB = rigRepo.addNode(rigB.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(nodeB.id, NAME);
+      sessionRegistry.registerSession(nodeB.id, mintSessionName(NAME));
 
       const result = await createTransport().resolveSessions({ session: NAME });
 
@@ -2320,7 +2321,7 @@ describe("SessionTransport", () => {
       for (let i = 0; i < 2; i++) {
         const rig = rigRepo.createRig("eztrack");
         const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-        sessionRegistry.registerSession(node.id, NAME);
+        sessionRegistry.registerSession(node.id, mintSessionName(NAME));
       }
 
       const result = await createTransport().resolveSessions({ session: NAME });
@@ -2341,7 +2342,7 @@ describe("SessionTransport", () => {
       for (let i = 0; i < 2; i++) {
         const rig = rigRepo.createRig("eztrack");
         const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-        sessionRegistry.registerSession(node.id, NAME);
+        sessionRegistry.registerSession(node.id, mintSessionName(NAME));
         expect(rigRepo.archiveRig(rig.id)).toBe(true);
       }
 
@@ -2359,11 +2360,11 @@ describe("SessionTransport", () => {
     it("does not call a live rig and its archived same-named predecessor ambiguous", async () => {
       const old = rigRepo.createRig("eztrack");
       const oldNode = rigRepo.addNode(old.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(oldNode.id, NAME);
+      sessionRegistry.registerSession(oldNode.id, mintSessionName(NAME));
       expect(rigRepo.archiveRig(old.id)).toBe(true);
       const live = rigRepo.createRig("eztrack");
       const liveNode = rigRepo.addNode(live.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(liveNode.id, NAME);
+      sessionRegistry.registerSession(liveNode.id, mintSessionName(NAME));
 
       const result = await createTransport().resolveSessions({ session: NAME });
 
@@ -2375,9 +2376,9 @@ describe("SessionTransport", () => {
     it("labels the target with the newest node when two nodes of one rig share the session name", async () => {
       const rig = rigRepo.createRig("eztrack");
       const older = rigRepo.addNode(rig.id, mintLogicalId("exec.older"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(older.id, NAME);
+      sessionRegistry.registerSession(older.id, mintSessionName(NAME));
       const newer = rigRepo.addNode(rig.id, mintLogicalId("exec.newer"), { role: "orchestrator", runtime: "claude-code" });
-      sessionRegistry.registerSession(newer.id, NAME);
+      sessionRegistry.registerSession(newer.id, mintSessionName(NAME));
 
       const result = await createTransport().resolveSessions({ session: NAME });
 
@@ -2421,12 +2422,12 @@ describe("SessionTransport", () => {
     const rig = rigRepo.createRig("multi-rig");
     // dev pod
     const devNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const devSess = sessionRegistry.registerSession(devNode.id, "dev-impl@multi-rig");
+    const devSess = sessionRegistry.registerSession(devNode.id, mintSessionName("dev-impl@multi-rig"));
     forceSessionStatus(sessionRegistry, devSess.id, "running");
     sessionRegistry.updateBinding(devNode.id, { tmuxSession: "dev-impl@multi-rig" });
     // orch pod
     const orchNode = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { role: "orchestrator", runtime: "claude-code" });
-    const orchSess = sessionRegistry.registerSession(orchNode.id, "orch-lead@multi-rig");
+    const orchSess = sessionRegistry.registerSession(orchNode.id, mintSessionName("orch-lead@multi-rig"));
     forceSessionStatus(sessionRegistry, orchSess.id, "running");
     sessionRegistry.updateBinding(orchNode.id, { tmuxSession: "orch-lead@multi-rig" });
 
@@ -2500,7 +2501,7 @@ describe("SessionTransport", () => {
   describe("--rig by id (OF-156)", () => {
     function runningSeat(rigId: string, logicalId: string, sessionName: string) {
       const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId(logicalId), { role: "worker", runtime: "claude-code" });
-      const session = sessionRegistry.registerSession(node.id, sessionName);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     }
@@ -2782,7 +2783,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
     sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-    const session = sessionRegistry.registerSession(node.id, LEASE_SEAT);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(LEASE_SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: LEASE_SEAT });
 
@@ -2868,7 +2869,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
   });
 
   it("retains a wait send to a guarded external_cli seat, as main does", async () => {
-    sessionRegistry.updateBinding(target.nodeId, { attachmentType: "external_cli", externalSessionName: "ext-1" });
+    sessionRegistry.updateBinding(target.nodeId, { attachmentType: "external_cli", externalSessionName: mintSessionName("ext-1") });
     await guard.set(target.nodeId, true, "person", "protect a draft");
     const result = await transport.send(LEASE_SEAT, "hi", { waitForIdleMs: 1500 });
     expect(result).toMatchObject({ ok: true, outcome: "retained" });

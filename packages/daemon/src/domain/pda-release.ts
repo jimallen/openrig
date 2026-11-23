@@ -21,9 +21,10 @@ import { PDA_RUNTIME } from "./runner-vocabulary.js";
 import type { PdaSeatRunner, PdaSidecar } from "./runner-ports.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 export type PdaReleaseResult =
-  | { ok: true; sessionName: string; heldRequestId: string; heldCode: string; runnerAlive: boolean; message: string }
+  | { ok: true; sessionName: SessionName; heldRequestId: string; heldCode: string; runnerAlive: boolean; message: string }
   | { ok: false; status: 400 | 404 | 409 | 500 | 503; code: string; error: string };
 
 export interface PdaReleaseDeps {
@@ -33,7 +34,7 @@ export interface PdaReleaseDeps {
   /** The seat's runner files: where they are and what its sidecar says (src/adapters/runner-seat-files.ts). */
   runner: PdaSeatRunner;
   findSession(sessionName: string): { sessionId: string; nodeId: NodeId; rigId: RigId; runtime: string | null } | null;
-  emit?: (event: { type: "seat.pda_release_requested"; rigId: RigId; nodeId: NodeId; sessionName: string; heldRequestId: string; heldCode: string; reason: string; actor: string | null }) => void;
+  emit?: (event: { type: "seat.pda_release_requested"; rigId: RigId; nodeId: NodeId; sessionName: SessionName; heldRequestId: string; heldCode: string; reason: string; actor: string | null }) => void;
   now?: () => Date;
 }
 
@@ -53,7 +54,7 @@ export function requestPdaRelease(deps: PdaReleaseDeps, input: { sessionName: st
     return refuse(409, "not_a_pda_seat", `'${input.sessionName}' is not a pda seat (runtime ${ctx.runtime ?? "unknown"}); pda-release only releases a pda runner's held message.`);
   }
   if (!deps.stateRoot) return refuse(503, "pda_unavailable", "This daemon has no pda runtime registered.");
-  const row = deps.db.prepare("SELECT session_name FROM sessions WHERE id = ?").get(ctx.sessionId) as { session_name: string } | undefined;
+  const row = deps.db.prepare("SELECT session_name FROM sessions WHERE id = ?").get(ctx.sessionId) as { session_name: SessionName } | undefined;
   const name = row?.session_name ?? "";
   // The canonical name from the database, as one path segment (the runner applies the same rule to --session-name).
   if (!name || name === "." || name === ".." || /[\\/\u0000]/.test(name)) {

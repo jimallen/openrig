@@ -24,6 +24,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -50,7 +51,7 @@ describe("handover packets through the pump", () => {
     const rig = rigs.createRig("seat-rig");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     nodeId = node.id;
-    const session = sessions.registerSession(node.id, SEAT);
+    const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     forceStartupStatus(sessions, session.id, "ready", "2026-04-20T12:00:00Z");
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });

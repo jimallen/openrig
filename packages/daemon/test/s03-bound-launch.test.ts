@@ -12,6 +12,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { seatLifecycleService } from "../src/routes/seat.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // No provider, tmux or startup. Config-selection cases execute only a private
 // fake Claude through the generated shell command; other child calls are mocked.
@@ -67,7 +68,7 @@ function fixture() {
     sendText: vi.fn(async (_target: string, command: string) => { calls.push(command); return { ok: true as const }; }),
     sendKeys: vi.fn(async () => ({ ok: true as const })), getPaneCommand: async () => "claude", capturePaneContent: async () => "Claude Code\n>" } as unknown as TmuxAdapter;
   const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fresh-id" });
-  const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: "seat", tmuxPane: "%1",
+  const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), cwd, attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxPane: "%1",
     tmuxWindow: null, updatedAt: "", permissionMode: "auto", model: "model's choice" };
   const eventBus = { db, persistWithinTransaction: (event: unknown) => { db.prepare("INSERT INTO events VALUES (?)").run(JSON.stringify(event)); return event; }, notifySubscribers: vi.fn() };
   const deps: Record<string,unknown> = { rigRepo: { db }, sessionRegistry: { db }, eventBus, tmuxAdapter: tmux, runtimeAdapters: { "claude-code": adapter } };
@@ -246,8 +247,8 @@ describe("S03 bound launch across existing paths", () => {
     const resume = new ClaudeResumeAdapter(f.tmux, { claudeManagedLaunch: f.managed });
     vi.spyOn(resume as any, "verifyResume").mockResolvedValue({ ok: true });
     const token = "history's id; literal";
-    const result = kind === "legacy" ? await resume.resume("seat", "claude_id", token, f.cwd, "floor", f.binding.model, "auto", mintNodeId("node"))
-      : await f.adapter.launchHarness(f.binding, { name: "seat; literal", ...(kind === "resume" ? { resumeToken: token } : {}),
+    const result = kind === "legacy" ? await resume.resume(mintSessionName("seat"), "claude_id", token, f.cwd, "floor", f.binding.model, "auto", mintNodeId("node"))
+      : await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat; literal"), ...(kind === "resume" ? { resumeToken: token } : {}),
         ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } } : {}) });
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true, appliedLaunch: { reason: "emitted_launch_arguments" } });
     expect(f.calls).toHaveLength(1); const cmd = f.calls[0]!;
@@ -269,8 +270,8 @@ describe("S03 bound launch across existing paths", () => {
     vi.spyOn(resume as any, "verifyResume").mockResolvedValue({ ok: true });
     const token = "history-id";
     const result = kind === "legacy"
-      ? await resume.resume("seat", "claude_id", token, f.cwd, "floor", f.binding.model, "auto", mintNodeId("node"), undefined, undefined, undefined, undefined, remoteControl)
-      : await f.adapter.launchHarness({ ...f.binding, ...(remoteControl === undefined ? {} : { remoteControl }) }, { name: "seat; literal",
+      ? await resume.resume(mintSessionName("seat"), "claude_id", token, f.cwd, "floor", f.binding.model, "auto", mintNodeId("node"), undefined, undefined, undefined, undefined, remoteControl)
+      : await f.adapter.launchHarness({ ...f.binding, ...(remoteControl === undefined ? {} : { remoteControl }) }, { name: mintSessionName("seat; literal"),
         ...(kind === "resume" ? { resumeToken: token } : {}),
         ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } } : {}) });
     expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
@@ -298,12 +299,12 @@ describe("S03 bound launch across existing paths", () => {
     const f = fixture(); expect(await f.service.setPermissions(input)).toMatchObject({ ok: true });
     f.db.exec("INSERT INTO occupant_tenures VALUES ('node','generation-2',2)");
     vi.mocked(execFile).mockImplementation(((_f: string, _a: string[], _o: any, done: any) => done(null, '--permission-mode <mode> (choices: "acceptEdits")')) as any);
-    expect(await f.adapter.launchHarness(f.binding, { name: "seat" })).toMatchObject({ ok: false });
+    expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: false });
     expect(execFile).toHaveBeenCalledTimes(2); expect(f.calls).toEqual([]);
     expect(f.db.prepare("SELECT mode FROM node_permission_selections").get()).toEqual({ mode: "auto" });
   });
   it("binds the successor's reserved generation while guarding the uncommitted current tenure", async () => {
-    const f = fixture(); await f.adapter.launchHarness({ ...f.binding, launchGeneration: "reserved-next" }, { name: "seat" });
+    const f = fixture(); await f.adapter.launchHarness({ ...f.binding, launchGeneration: "reserved-next" }, { name: mintSessionName("seat") });
     expect(f.calls[0]).toContain("'OPENRIG_OCCUPANT_GENERATION=reserved-next'");
     expect(f.db.prepare("SELECT generation_uuid FROM occupant_tenures").get()).toEqual({ generation_uuid: "generation-1" });
   });
@@ -314,10 +315,10 @@ describe("S03 bound launch across existing paths", () => {
     const adapter = new ClaudeCodeAdapter({ tmux: f.tmux, claudeManagedLaunch: f.managed, fsOps: { ...fsOps,
       homedir: "/different/daemon/home", exists: p => p === path.join(configDir,"sessions"), readdir: () => ["token.json"],
       readFile: p => { reads.push(p); return JSON.stringify({ name: "original", sessionId: "stale-same-name-token" }); } }, sessionIdFactory: () => "fork-id" });
-    const opts = { name: "original", forkSource: { kind: "native_id" as const, value: "original-parent" } };
+    const opts = { name: mintSessionName("original"), forkSource: { kind: "native_id" as const, value: "original-parent" } };
     vi.mocked(execFile).mockImplementation(((_f: string, _a: string[], _o: any, done: any) => {
-      f.binding.tmuxSession = "other-seat"; f.binding.model = "other-model"; f.binding.permissionMode = "bypassPermissions";
-      opts.name = "changed"; opts.forkSource.value = "other-history"; done(null, help);
+      f.binding.tmuxSession = mintSessionName("other-seat"); f.binding.model = "other-model"; f.binding.permissionMode = "bypassPermissions";
+      opts.name = mintSessionName("changed"); opts.forkSource.value = "other-history"; done(null, help);
     }) as any);
     expect(await adapter.launchHarness(f.binding, opts)).toMatchObject({ ok: true, resumeToken: "fork-id" });
     expect(reads).toEqual([]);
@@ -328,13 +329,13 @@ describe("S03 bound launch across existing paths", () => {
   it.each([{}, { resumeToken: "tok-1" }, { forkSource: { kind: "native_id" as const, value: "parent-1" } }])("a name that starts with - is one --name= argument (%j)", async extra => {
     const f = fixture();
     vi.mocked(execFile).mockImplementation(((_f: string, _a: string[], _o: unknown, done: (e: null, out: string) => void) => { done(null, help); }) as never);
-    expect(await f.adapter.launchHarness(f.binding, { name: "-x", ...extra })).toMatchObject({ ok: true });
+    expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("-x"), ...extra })).toMatchObject({ ok: true });
     expect(f.calls[0]).toContain("'--name=-x'");
     expect(f.calls[0]).not.toMatch(/'--name' |'-x'/);
   });
   it.each(["pane", "generation"])("refuses a missing %s before help or input", async missing => {
     const f = fixture(); f.db.exec(missing === "pane" ? "UPDATE bindings SET tmux_pane=NULL" : "DELETE FROM occupant_tenures");
-    expect(await f.adapter.launchHarness(f.binding, { name: "seat" })).toMatchObject({ ok: false });
+    expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: false });
     expect(execFile).not.toHaveBeenCalled(); expect(f.calls).toEqual([]);
   });
   it.each(["payload-generation", "buffer-generation", "payload-binary", "buffer-environment"])("revalidates at actual TmuxAdapter %s await before paste or Enter", async condition => {
@@ -347,7 +348,7 @@ describe("S03 bound launch across existing paths", () => {
       tmpName: () => path.join(f.root, `script-${writes}`), bufferName: () => "private",
       writeFile: async () => { writes++; if (phase === "payload" && writes === 2) change(); }, unlink: async () => {} });
     const adapter = new ClaudeCodeAdapter({ tmux: t, fsOps, claudeManagedLaunch: f.managed });
-    expect(await adapter.launchHarness(f.binding, { name: "seat" })).toMatchObject({ ok: false });
+    expect(await adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: false });
     expect(commands.some(cmd => cmd.includes("paste-buffer") || cmd.includes("send-keys"))).toBe(false);
   });
   it("production startup supplies one helper to both adapters without calling startup", () => {
@@ -361,7 +362,7 @@ describe("S03 bound launch across existing paths", () => {
     const f = fixture(); const commands: string[] = [];
     const t = new TmuxAdapter(async cmd => { commands.push(cmd); if (cmd.includes("paste-buffer")) f.env.CLAUDE_CONFIG_DIR = "./changed"; return ""; }, {
       tmpName: () => path.join(f.root,"inert-script"), bufferName: () => "private", writeFile: async () => {}, unlink: async () => {} });
-    const result = await new ClaudeCodeAdapter({ tmux: t, fsOps, claudeManagedLaunch: f.managed }).launchHarness(f.binding, { name: "seat" });
+    const result = await new ClaudeCodeAdapter({ tmux: t, fsOps, claudeManagedLaunch: f.managed }).launchHarness(f.binding, { name: mintSessionName("seat") });
     expect(result).toMatchObject({ ok: false }); expect(commands.some(c => c.includes("paste-buffer"))).toBe(true);
     expect(commands.some(c => c.includes("send-keys") && c.includes("Enter"))).toBe(false);
   });

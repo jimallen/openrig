@@ -30,6 +30,7 @@ import { createRunnerInput } from "../src/adapters/runner-pane-io.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-pi@my-rig";
 const NOW = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock
@@ -166,7 +167,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi" });
     const sessions = new SessionRegistry(db);
-    const session = sessions.registerSession(node.id, SEAT);
+    const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
   });

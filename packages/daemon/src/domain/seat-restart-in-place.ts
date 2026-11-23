@@ -29,6 +29,7 @@ import type { RigId } from "./rig-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /**
  * OPR.0.7.0.5 — restart ONE Codex seat in place so it reads its Codex home's current account: the same
@@ -50,11 +51,11 @@ export type InPlaceRestartTmux = Pick<SeatTerminalSurface,
 
 /** The Codex runtime adapter's resume surface this operation reuses. */
 export interface InPlaceCodexLauncher {
-  buildResumeCommand(binding: NodeBinding, opts: { name: string; resumeToken: string; running?: RunningCodexLaunch }):
+  buildResumeCommand(binding: NodeBinding, opts: { name: SessionName; resumeToken: string; running?: RunningCodexLaunch }):
     Promise<{ ok: true; command: string; core: string } | { ok: false; error: string }>;
-  verifyResumeInPane(tmuxSession: string, resumeToken: string): Promise<HarnessLaunchResult>;
+  verifyResumeInPane(tmuxSession: SessionName, resumeToken: string): Promise<HarnessLaunchResult>;
   /** Types a built command into the pane's shell and verifies the resume, preparing nothing again. */
-  sendResumeCommand(tmuxSession: string, command: string, resumeToken: string): Promise<HarnessLaunchResult>;
+  sendResumeCommand(tmuxSession: SessionName, command: string, resumeToken: string): Promise<HarnessLaunchResult>;
 }
 
 /** What one process shows about itself, read without touching any credential: cwd, executable, and only
@@ -99,7 +100,7 @@ export interface InPlaceRestartDeps {
 export interface InPlaceRestartTarget {
   seat: { rigId: RigId; rigName: string; logicalId: LogicalId; nodeId: NodeId };
   sessionId: string;
-  sessionName: string;
+  sessionName: SessionName;
   /** Saved choices for the seat's next managed launch. The restart keeps EFFECTIVE settings, except effort,
    *  which the binding carries from the shared resolver (seat-effort.ts). */
   saved: { model: string | null; effort: string | null; codexConfigProfile: string | null;
@@ -134,7 +135,7 @@ export interface InPlaceRestartReport {
   outcome?: InPlaceRestartOutcome;
   message: string;
   seat: InPlaceRestartTarget["seat"];
-  sessionName: string;
+  sessionName: SessionName;
   pane: string;
   paneShape: PaneShape;
   conversationId: string;
@@ -175,7 +176,7 @@ export interface AccountEvidence {
 
 export interface PeerReport {
   logicalId: LogicalId;
-  sessionName: string | null;
+  sessionName: SessionName | null;
   home: "same" | "different" | "unknown";
   effect: string;
 }
@@ -701,7 +702,7 @@ export class CodexInPlaceRestart {
       message: `The stop did not complete as expected and the seat's state is not fully known: ${failure}` };
   }
 
-  private async observeAfterStop(sessionName: string, pane: string, pid: number, startedAt: string | null):
+  private async observeAfterStop(sessionName: SessionName, pane: string, pid: number, startedAt: string | null):
     Promise<{ pane: "present" | "gone" | "unknown"; process: "running" | "exited" | "unknown" }> {
     let paneState: "present" | "gone" | "unknown";
     try {
@@ -769,7 +770,7 @@ export class CodexInPlaceRestart {
       SELECT n.id, n.logical_id, b.tmux_session, ${registeredPaneSql(this.deps.db)} AS tmux_pane FROM nodes n
       LEFT JOIN bindings b ON b.node_id = n.id
       WHERE n.runtime = 'codex' AND n.id != ? ORDER BY n.logical_id`).all(nodeId) as
-      Array<{ id: NodeId; logical_id: LogicalId; tmux_session: string | null; tmux_pane: string | null }>;
+      Array<{ id: NodeId; logical_id: LogicalId; tmux_session: SessionName | null; tmux_pane: string | null }>;
     const reports: PeerReport[] = [];
     for (const row of rows) {
       let home: PeerReport["home"] = "unknown";

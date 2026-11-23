@@ -9,6 +9,7 @@ import type { CodexDaemonSupport, CodexDaemonSupportDetector } from "../src/doma
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Design section 15, wired (security review F3): under the hc host the Codex version floor and the --no-daemon requirement
 // refuse a launch on every Codex path; under tmux the same probes change nothing. Every process seam is fake.
@@ -36,7 +37,7 @@ function mockTmux(hostKind: "tmux" | "hc"): TmuxAdapter {
 }
 const mockFs = (): CodexAdapterFsOps => ({ readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] });
 const binding = (): NodeBinding => ({
-  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/project", model: "gpt-5.5",
 });
 const sent = (tmux: TmuxAdapter) => (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((call) => String(call[1]));
@@ -56,13 +57,13 @@ async function run(path: Path, hostKind: "tmux" | "hc", probes: Probes) {
   };
   if (path === "restart-in-place") {
     const result = await new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {}, ...wired })
-      .buildResumeCommand(binding(), { name: "dev-qa@test-rig", resumeToken: "sess 456", running: probes.running ?? runningWithFlag });
+      .buildResumeCommand(binding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess 456", running: probes.running ?? runningWithFlag });
     return { result, commands: result.ok ? [result.command] : [], detectVersion, detectDaemonSupport };
   }
   const result = path === "restore"
-    ? await new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, ...wired }).resume("r01-qa", "codex_id", "sess 456", "/project", null, undefined, "gpt-5.5")
+    ? await new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, ...wired }).resume(mintSessionName("r01-qa"), "codex_id", "sess 456", "/project", null, undefined, "gpt-5.5")
     : await new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {}, ...wired }).launchHarness(binding(), {
-      name: "dev-qa@test-rig",
+      name: mintSessionName("dev-qa@test-rig"),
       ...(path === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent" } } : path === "resume" ? { resumeToken: "sess 456" } : {}),
     });
   return { result, commands: sent(tmux), detectVersion, detectDaemonSupport };

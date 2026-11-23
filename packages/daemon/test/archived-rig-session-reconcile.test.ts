@@ -12,6 +12,7 @@ import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 type Answer = SessionProbe | Error;
 
@@ -53,7 +54,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     const ids: string[] = [];
     for (const seat of seats) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`n-${seat.name}`), { runtime: "codex" });
-      const session = sessions.registerSession(node.id, seat.name);
+      const session = sessions.registerSession(node.id, mintSessionName(seat.name));
       forceSessionStatus(sessions, session.id, seat.status);
       sessions.updateBinding(node.id, { tmuxSession: seat.name, tmuxPane: "%1", attachmentType: "tmux" });
       ids.push(session.id);

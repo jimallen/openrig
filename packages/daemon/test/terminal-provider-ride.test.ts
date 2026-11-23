@@ -43,6 +43,7 @@ import {
 import type { HostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedView } from "../src/domain/terminal/terminal-provider.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // --- host-registry fixtures ---
 const SSH_HOST: HostEntry = { id: "vm1", transport: "ssh", target: "vm1.local", user: "admin" };
@@ -182,9 +183,9 @@ describe("view-composer partition vectors", () => {
 
   it("carries live Claude and Codex runtimes into Herdr tile hints but leaves terminal seats unchanged", () => {
     const members = deriveViewMembers([
-      { canonicalSessionName: "claude@rig", attachmentType: "tmux", runtime: "claude-code" },
-      { canonicalSessionName: "codex@rig", attachmentType: "tmux", runtime: "codex" },
-      { canonicalSessionName: "operator@rig", attachmentType: "tmux", runtime: "terminal" },
+      { canonicalSessionName: mintSessionName("claude@rig"), attachmentType: "tmux", runtime: "claude-code" },
+      { canonicalSessionName: mintSessionName("codex@rig"), attachmentType: "tmux", runtime: "codex" },
+      { canonicalSessionName: mintSessionName("operator@rig"), attachmentType: "tmux", runtime: "terminal" },
     ]);
     const view = composeView("rig:rig", members, ctxWith([]));
     const grid = buildGridRoot(view.opened).root;
@@ -264,8 +265,8 @@ describe("terminal-views store — round-trip byte-stable + atomic write + A3", 
   it("derived views are computed live and NEVER written to disk (A3)", () => {
     const { store, file } = tmpStore();
     const rows: LiveSeatRow[] = [
-      { canonicalSessionName: "a@r", attachmentType: "tmux", logicalId: mintLogicalId("pod.a"), rigName: "r" },
-      { canonicalSessionName: "b@r", attachmentType: "external_cli", logicalId: mintLogicalId("pod.b"), rigName: "r" }, // dropped (non-tmux)
+      { canonicalSessionName: mintSessionName("a@r"), attachmentType: "tmux", logicalId: mintLogicalId("pod.a"), rigName: "r" },
+      { canonicalSessionName: mintSessionName("b@r"), attachmentType: "external_cli", logicalId: mintLogicalId("pod.b"), rigName: "r" }, // dropped (non-tmux)
       { canonicalSessionName: null, attachmentType: "tmux" }, // dropped (no seat)
     ];
     const derived = deriveViewMembers(rows, { labelSuffix: "s02", readOnly: true, host: "vm1" });

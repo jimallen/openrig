@@ -17,6 +17,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
@@ -43,7 +44,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
         expect(await seeder.createSession(name, scratch.root)).toEqual({ ok: true });
         const [pane] = await seeder.listPanes(name);
         const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", ...(member === "sibling" ? {} : { podId: pod.id }) });
-        const session = sessionRegistry.registerSession(node.id, name);
+        const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
         forceSessionStatus(sessionRegistry, session.id, "running");
         sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane!.id });
         seats.set(member, { node, session, name });

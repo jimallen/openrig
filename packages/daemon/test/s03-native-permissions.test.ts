@@ -31,6 +31,7 @@ import { GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -47,7 +48,7 @@ function fixture(runtime = "codex", file = ":memory:") {
   const rigRepo = new RigRepository(db); const rig = rigRepo.createRig("permissions");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime, cwd: "/inert/project" });
   const sibling = rigRepo.addNode(rig.id, mintLogicalId("dev.sibling"), { runtime, cwd: "/inert/project" });
-  const registry = new SessionRegistry(db); const session = registry.registerSession(node.id, "dev-owner@permissions");
+  const registry = new SessionRegistry(db); const session = registry.registerSession(node.id, mintSessionName("dev-owner@permissions"));
   forceSessionStatus(registry, session.id, "running");
   registry.updateResumeToken(session.id, "native-id", "retained-history", "hook");
   const eventBus = new EventBus(db);
@@ -60,7 +61,7 @@ function fixture(runtime = "codex", file = ":memory:") {
 }
 const input = (mode: string) => ({ seatRef: "dev-owner@permissions", mode, reason: "deliberate operator choice", actor: "operator@permissions" });
 const lineage = (db: Database.Database) => JSON.stringify(["nodes", "sessions", "occupant_tenures", "node_startup_context"].map(t => db.prepare(`SELECT * FROM ${t}`).all()));
-const binding = (nodeId = "node"): NodeBinding => ({ id: "binding", nodeId: mintNodeId(nodeId), attachmentType: "tmux", tmuxSession: "seat", tmuxWindow: null, tmuxPane: "%1", updatedAt: "", cwd: "/inert/project" });
+const binding = (nodeId = "node"): NodeBinding => ({ id: "binding", nodeId: mintNodeId(nodeId), attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxWindow: null, tmuxPane: "%1", updatedAt: "", cwd: "/inert/project" });
 
 describe("S03 future native permission selections (offline; no native effect claim)", () => {
   it("migration 088 preserves prior launch observations and histories and applies only once", () => {
@@ -68,7 +69,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     migrate(db, ALL_MIGRATIONS.filter(m => !m.name.startsWith("088_")));
     const repo = new RigRepository(db); const rig = repo.createRig("upgrade");
     const node = repo.addNode(rig.id, mintLogicalId("owner"), { runtime: "codex", cwd: "/inert" });
-    const registry = new SessionRegistry(db); registry.registerSession(node.id, "owner@upgrade");
+    const registry = new SessionRegistry(db); registry.registerSession(node.id, mintSessionName("owner@upgrade"));
     const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
     db.prepare("INSERT INTO applied_launch_observations(generation_uuid,runtime,axis,observation_state,value) VALUES (?, 'codex','sandbox','observed','workspace-write')").run(generation);
     const before = lineage(db); const prior = db.prepare("SELECT * FROM applied_launch_observations").get();
@@ -202,13 +203,13 @@ function refusedTransport() {
 describe("S03 selected arguments and unchanged defaults", () => {
   it.each(["fresh", "resume", "fork"])("Codex explicit full_bypass includes sandbox AND approval for %s", async path => {
     const t = refusedTransport(); const adapter = new CodexRuntimeAdapter({ tmux: t.tmux, fsOps });
-    await adapter.launchHarness({ ...binding(), launchPosture: "full_bypass" }, { name: "seat",
+    await adapter.launchHarness({ ...binding(), launchPosture: "full_bypass" }, { name: mintSessionName("seat"),
       ...(path === "resume" ? { resumeToken: "original" } : {}),
       ...(path === "fork" ? { forkSource: { kind: "native_id" as const, value: "original" } } : {}) });
     expect(t.send.mock.calls[0]?.[1]).toContain("codex -s danger-full-access -a never");
   });
   it("Codex legacy resume uses the same explicit selection", async () => {
-    const t = refusedTransport(); await new CodexResumeAdapter(t.tmux).resume("seat", "codex_id", "original", "/inert", null, "full_bypass");
+    const t = refusedTransport(); await new CodexResumeAdapter(t.tmux).resume(mintSessionName("seat"), "codex_id", "original", "/inert", null, "full_bypass");
     expect(t.send.mock.calls[0]?.[1]).toContain("codex -s danger-full-access -a never '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' resume");
   });
   it("does not widen unset, floor, named-profile or environment-only behavior", () => {
@@ -220,7 +221,7 @@ describe("S03 selected arguments and unchanged defaults", () => {
   it.each(["fresh", "resume", "fork"])("Claude supported auto wins over inherited bypass on %s", async path => {
     vi.stubEnv("OPENRIG_YOLO", "1"); const t = refusedTransport();
     const adapter = new ClaudeCodeAdapter({ tmux: t.tmux, fsOps, claudeManagedLaunch: fakeManaged(["acceptEdits", "auto"]) });
-    await adapter.launchHarness({ ...binding(), launchPosture: "full_bypass", permissionMode: "auto" }, { name: "seat",
+    await adapter.launchHarness({ ...binding(), launchPosture: "full_bypass", permissionMode: "auto" }, { name: mintSessionName("seat"),
       ...(path === "resume" ? { resumeToken: "original" } : {}),
       ...(path === "fork" ? { forkSource: { kind: "native_id" as const, value: "original" } } : {}) });
     const command = t.send.mock.calls[0]?.[1]; expect(command).toContain("--permission-mode auto");
@@ -229,13 +230,13 @@ describe("S03 selected arguments and unchanged defaults", () => {
   it.each([null, ["acceptEdits"]])("refuses unknown/unsupported Claude auto before any transport call (%j)", async modes => {
     const t = refusedTransport();
     const adapter = new ClaudeCodeAdapter({ tmux: t.tmux, fsOps, claudeManagedLaunch: fakeManaged(modes) });
-    expect(await adapter.launchHarness({ ...binding(), permissionMode: "auto" }, { name: "seat" })).toMatchObject({ ok: false });
+    expect(await adapter.launchHarness({ ...binding(), permissionMode: "auto" }, { name: mintSessionName("seat") })).toMatchObject({ ok: false });
     expect(t.send).not.toHaveBeenCalled();
-    expect(await new ClaudeResumeAdapter(t.tmux, { claudeManagedLaunch: fakeManaged(modes) }).resume("seat", "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"))).toMatchObject({ ok: false, code: "permission_selection_refused" });
+    expect(await new ClaudeResumeAdapter(t.tmux, { claudeManagedLaunch: fakeManaged(modes) }).resume(mintSessionName("seat"), "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"))).toMatchObject({ ok: false, code: "permission_selection_refused" });
     expect(t.send).not.toHaveBeenCalled();
   });
   it("Claude legacy resume carries the supported explicit mode", async () => {
-    const t = refusedTransport(); await new ClaudeResumeAdapter(t.tmux, { claudeManagedLaunch: fakeManaged(["auto"]) }).resume("seat", "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"));
+    const t = refusedTransport(); await new ClaudeResumeAdapter(t.tmux, { claudeManagedLaunch: fakeManaged(["auto"]) }).resume(mintSessionName("seat"), "claude_id", "original", "/inert", "full_bypass", null, "auto", mintNodeId("node"));
     expect(t.send.mock.calls[0]?.[1]).toContain(`--permission-mode auto ${GUARD_ARGV.join(" ")} --resume`); // OF-250
     expect(observeClaudePermission("--permission-mode auto")).toMatchObject({ value: "auto" });
   });

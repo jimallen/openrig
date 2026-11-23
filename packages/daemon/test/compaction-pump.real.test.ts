@@ -22,6 +22,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/compaction-pump-daemon.ts");
@@ -91,7 +92,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     const rigs = new RigRepository(handle);
     const node = rigs.addNode(rigs.createRig(`compact-rig-${id}`).id, mintLogicalId(`dev${id}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(handle);
-    forceSessionStatus(sessions, sessions.registerSession(node.id, seat).id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     // As `sendPreparedCompact` leaves it. An operator's manual sequence, so the default policy (disabled) drains it.
     new SqliteCompactionStageStore(handle).save({

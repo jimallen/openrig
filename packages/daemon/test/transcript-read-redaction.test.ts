@@ -21,6 +21,7 @@ import { HistoryQuery, type ExecDep } from "../src/domain/history-query.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /** A fake key the shared policy redacts (`sk-` and 16+ word characters), assembled so the source holds no such literal. */
 const SECRET = ["s", "k-"].join("") + "o9o47fixture" + "Q".repeat(12);
@@ -49,7 +50,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: join(root, "transcripts"), enabled: true });
     store.ensureTranscriptDir("my-rig");
@@ -161,14 +162,14 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     });
 
     it("seat search: hits are redacted", async () => {
-      const result = await hq().searchSeat("my-rig", seat, "where is OPENAI_KEY exported");
+      const result = await hq().searchSeat("my-rig", mintSessionName(seat), "where is OPENAI_KEY exported");
 
       expect(JSON.stringify(result)).not.toContain(SECRET);
       expect(result.hits.map((h) => h.text)).toEqual(["export OPENAI_KEY=[REDACTED] # set by the deploy step"]);
     });
 
     it("seat search: a keyword only the raw secret contains finds nothing", async () => {
-      const result = await hq().searchSeat("my-rig", seat, `who used ${PROBE}`);
+      const result = await hq().searchSeat("my-rig", mintSessionName(seat), `who used ${PROBE}`);
 
       expect(JSON.stringify(result)).not.toContain(PROBE);
       expect(result.hits).toEqual([]);

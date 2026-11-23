@@ -21,6 +21,7 @@ import { ProcessTableUnavailableError, type NativeProcessLister } from "../src/d
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const unreadable: NativeProcessLister = async () => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
 const readableWithoutClaude: NativeProcessLister = async () => [
@@ -36,7 +37,7 @@ describe("o9o.72 A: claude resume never says retry_fresh on an unreadable proces
       getPanePid: vi.fn(async () => 4242),
     });
     return new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, pollMs: 1, sleep: async () => {} })
-      .resume("worker@rig", "claude_id", "conv-1", "/tmp");
+      .resume(mintSessionName("worker@rig"), "claude_id", "conv-1", "/tmp");
   }
 
   it("a shell foreground with Claude's prompt on screen and an unreadable table retains the launch (attention_required)", async () => {
@@ -60,7 +61,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
     const rig = rigRepo.createRig("o9o72");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@o9o72";
-    const session = registry.registerSession(node.id, name);
+    const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     const app = new Hono();
@@ -126,7 +127,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
         sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
-      await refresher.refresh([{ sessionId: "s", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null }]);
+      await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null }]);
       expect(writeResumeToken.mock.calls.length > 0).toBe(writes);
       vi.restoreAllMocks();
     });
@@ -139,7 +140,7 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
         sessionRegistry: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), markResumeProbeResult },
         tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
       } as never);
-      await refresher.refresh([{ sessionId: "s", sessionName: "seat@rig", runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });
+      await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });
       expect(markResumeProbeResult.mock.calls.length > 0).toBe(stamps);
       vi.restoreAllMocks();
     });

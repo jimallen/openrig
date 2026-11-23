@@ -25,6 +25,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const fakeTmux = () => ({ probeSession: async () => ({ state: "absent" }) } as unknown as TmuxAdapter);
 
@@ -48,7 +49,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const cwd = opts.cwd ?? join(root, `ws-${rigName}`);
     mkdirSync(cwd, { recursive: true });
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: opts.runtime ?? "codex", cwd, agentRef: "local:agents/ops", profile: "default" });
-    new SessionRegistry(db).registerSession(node.id, `verify-ops@${rigName}`);
+    new SessionRegistry(db).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
     return { rig, node, ref: `verify-ops@${rigName}` };
   }
   const column = (nodeId: string) => (db.prepare("SELECT codex_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { codex_mcp_servers: string | null }).codex_mcp_servers;
@@ -230,9 +231,9 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("nf"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: async () => {}, resolveGitAddDirs: async () => [],
       verifyProfilePreflight: async (n) => ({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
-    const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: s.ref, tmuxWindow: null, tmuxPane: null,
+    const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
       updatedAt: "", cwd: s.node.cwd!, launchPosture: posture };
-    const result = await adapter.launchHarness(binding, { name: s.ref }) as { ok: boolean; error?: string };
+    const result = await adapter.launchHarness(binding, { name: mintSessionName(s.ref) }) as { ok: boolean; error?: string };
     return { ...result, commands };
   }
 
@@ -791,9 +792,9 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: async () => {}, resolveGitAddDirs: async () => [],
       verifyProfilePreflight: async (n) => ({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
     for (const s of [eztrack, openrig]) {
-      const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: s.ref, tmuxWindow: null, tmuxPane: null,
+      const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
         updatedAt: "", cwd: s.node.cwd!, launchPosture: "full_bypass", codexConfigProfile: "rig-yolo" };
-      await adapter.launchHarness(binding, { name: s.ref, resumeToken: "thread-1" });
+      await adapter.launchHarness(binding, { name: mintSessionName(s.ref), resumeToken: "thread-1" });
     }
     expect(commands).toHaveLength(2);
     expect(commands[0]).toContain(` -c 'mcp_servers.lsp={command=${JSON.stringify(mcpls)},args=["--workspace-trust","untrusted"],startup_timeout_sec=30,enabled_tools=["get_definition","get_hover"]}'`);

@@ -36,6 +36,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -67,7 +68,7 @@ afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 function seat(rigName: string, logicalId: string, sessionName: string, binding: { agent: string; baseUrl: string }) {
   const rig = repo.createRig(rigName);
   const node = repo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "pda", pda: binding });
-  const session = sessions.registerSession(node.id, sessionName);
+  const session = sessions.registerSession(node.id, mintSessionName(sessionName));
   forceSessionStatus(sessions, session.id, "running");
   return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
 }
@@ -120,7 +121,7 @@ function runnerAttaches(sessionName: string, agent: string, typedBy: { typed: st
 }
 
 const nodeBinding = (nodeId: string, sessionName: string, pdaBinding?: { agent: string; baseUrl: string }): NodeBinding => ({
-  id: "b", nodeId: mintNodeId(nodeId), tmuxSession: sessionName, tmuxWindow: null, tmuxPane: null,
+  id: "b", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName(sessionName), tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/work", ...(pdaBinding ? { pda: pdaBinding } : {}),
 });
 
@@ -160,7 +161,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     await operatorSets(SESSION_A, X_TOKEN);
     const before = snapshot();
     const p = pda();
-    const result = await p.adapter.launchHarness(nodeBinding(b.nodeId, SESSION_B, X), { name: SESSION_B });
+    const result = await p.adapter.launchHarness(nodeBinding(b.nodeId, SESSION_B, X), { name: mintSessionName(SESSION_B) });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('seat "dev.a" in rig "rig-a"') });
     expect((result as { error: string }).error).toContain('seat "dev.b" in rig "rig-b"');
     expect(result).not.toHaveProperty("recovery");
@@ -174,7 +175,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     await operatorSets(SESSION_A, X_TOKEN);
     const c = seat("rig-c", "dev.c", "dev-c@rig-c", { agent: "quiet", baseUrl: PORT });
     const p = pda();
-    const result = await p.adapter.launchHarness(nodeBinding(c.nodeId, "dev-c@rig-c", { agent: "quiet", baseUrl: PORT }), { name: "dev-c@rig-c", resumeToken: X_TOKEN });
+    const result = await p.adapter.launchHarness(nodeBinding(c.nodeId, "dev-c@rig-c", { agent: "quiet", baseUrl: PORT }), { name: mintSessionName("dev-c@rig-c"), resumeToken: X_TOKEN });
     expect(result).toMatchObject({ ok: false, error: expect.stringContaining('seat "dev.c" in rig "rig-c"') });
     expect((result as { error: string }).error).toContain('seat "dev.a" in rig "rig-a"');
     expect((result as { error: string }).error).toContain('seat "dev.b" in rig "rig-b"'); // B holds X by its column: both holders are named
@@ -193,7 +194,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     db.prepare("UPDATE sessions SET resume_type = 'pda_agent', resume_token = ?, resume_provenance = 'scrape' WHERE id = ?").run(X_TOKEN, b.sessionId);
     expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(b.sessionId)).toEqual({ resume_token: X_TOKEN });
     const before = snapshot();
-    const result = await resume.resume(b.nodeId, SESSION_B, "pda_agent", X_TOKEN, "/work");
+    const result = await resume.resume(b.nodeId, mintSessionName(SESSION_B), "pda_agent", X_TOKEN, "/work");
     expect(result).toMatchObject({ ok: false, code: "resume_failed", message: expect.stringContaining('seat "dev.a" in rig "rig-a"') });
     expect(p.typed).toEqual([]);
     expect(snapshot()).toBe(before);
@@ -204,7 +205,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     await operatorSets(SESSION_A, Z_TOKEN); // A's operator token is zeta; nobody else holds zeta
     const p = pda();
     runnerAttaches(SESSION_A, "zeta", p);
-    const result = await p.adapter.launchHarness(nodeBinding(a.nodeId, SESSION_A, Y), { name: SESSION_A, resumeToken: Z_TOKEN });
+    const result = await p.adapter.launchHarness(nodeBinding(a.nodeId, SESSION_A, Y), { name: mintSessionName(SESSION_A), resumeToken: Z_TOKEN });
     expect(result).toMatchObject({ ok: true, resumeType: "pda_agent", resumeToken: Z_TOKEN });
     expect(p.typed).toHaveLength(1);
   });
@@ -214,7 +215,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     const d = seat("rig-d", "dev.d", "dev-d@rig-d", { agent: "brand-new", baseUrl: PORT });
     const p = pda();
     runnerAttaches("dev-d@rig-d", "brand-new", p);
-    const result = await p.adapter.launchHarness(nodeBinding(d.nodeId, "dev-d@rig-d", { agent: "brand-new", baseUrl: PORT }), { name: "dev-d@rig-d" });
+    const result = await p.adapter.launchHarness(nodeBinding(d.nodeId, "dev-d@rig-d", { agent: "brand-new", baseUrl: PORT }), { name: mintSessionName("dev-d@rig-d") });
     expect(result).toMatchObject({ ok: true, resumeToken: `${PORT}/agents/brand-new` });
     expect(p.typed).toHaveLength(1);
   });
@@ -224,7 +225,7 @@ describe("OF-92: the re-check is against the agent the seat will actually drive"
     const c = seat("rig-c", "dev.c", "dev-c@rig-c", { agent: "quiet", baseUrl: PORT });
     const p = pda();
     runnerAttaches("dev-c@rig-c", "zeta", p);
-    const result = await p.adapter.launchHarness(nodeBinding(c.nodeId, "dev-c@rig-c", { agent: "quiet", baseUrl: PORT }), { name: "dev-c@rig-c", resumeToken: Z_TOKEN });
+    const result = await p.adapter.launchHarness(nodeBinding(c.nodeId, "dev-c@rig-c", { agent: "quiet", baseUrl: PORT }), { name: mintSessionName("dev-c@rig-c"), resumeToken: Z_TOKEN });
     expect(result).toMatchObject({ ok: true, resumeToken: Z_TOKEN }); // zeta, not "quiet"
   });
 
@@ -282,7 +283,7 @@ describe("OF-92: what does not count as driving the agent", () => {
     sessions.updateResumeToken(a.sessionId, "pda_agent", X_TOKEN, "operator");
     // A restarted: a newer session, now carrying zeta. The older row still says X.
     db.prepare("UPDATE sessions SET created_at = '2026-01-01 00:00:00' WHERE id = ?").run(a.sessionId);
-    const newer = sessions.registerSession(a.nodeId, SESSION_A);
+    const newer = sessions.registerSession(a.nodeId, mintSessionName(SESSION_A));
     db.prepare("UPDATE sessions SET created_at = '2026-06-01 00:00:00' WHERE id = ?").run(newer.id);
     sessions.updateResumeToken(newer.id, "pda_agent", Z_TOKEN, "scrape");
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toEqual([]);
@@ -293,7 +294,7 @@ describe("OF-92: what does not count as driving the agent", () => {
     const { a, b } = scenario();
     sessions.updateResumeToken(a.sessionId, "pda_agent", X_TOKEN, "operator");
     db.prepare("UPDATE sessions SET created_at = '2026-01-01 00:00:00' WHERE id = ?").run(a.sessionId);
-    const newer = sessions.registerSession(a.nodeId, SESSION_A);
+    const newer = sessions.registerSession(a.nodeId, mintSessionName(SESSION_A));
     db.prepare("UPDATE sessions SET created_at = '2026-06-01 00:00:00' WHERE id = ?").run(newer.id);
     expect(repo.findPdaLaunchConflicts(X, b.nodeId)).toHaveLength(1);
   });

@@ -16,6 +16,7 @@ import { TmuxAdapter, type SessionProbe, type TmuxPane } from "../src/adapters/t
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -78,7 +79,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
 
   it("a node with no binding row yet whose first observation fails is still filed as hc", async () => {
     const { rigId, nodeId } = seat();
-    registry.registerSession(mintNodeId(nodeId), SESSION); // the daemon's history maps the name to the node; no binding row exists
+    registry.registerSession(mintNodeId(nodeId), mintSessionName(SESSION)); // the daemon's history maps the name to the node; no binding row exists
     expect(registry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
     const out = await reconciler(new HcHostStandIn(() => new Error("core unreachable"))).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);

@@ -17,6 +17,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-handover-pump-daemon.ts");
@@ -81,7 +82,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const rig = rigs.createRig(`hand-rig-${n}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
     const sessions = new SessionRegistry(handle);
-    const session = sessions.registerSession(node.id, seat);
+    const session = sessions.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessions, session.id, "running");
     forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");
     const address = hcTerminalName(seat);

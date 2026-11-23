@@ -17,6 +17,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
@@ -51,7 +52,7 @@ describe("Claude current conversation at shutdown", () => {
     const rig = rigRepo.createRig("clear-test");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
     const name = "worker@clear-test";
-    const session = registry.registerSession(node.id, name);
+    const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     registry.updateResumeToken(session.id, "claude_id", oldId, provenance);
@@ -132,7 +133,7 @@ describe("Claude current conversation at shutdown", () => {
     rigRepo.archiveRig(f.rig.id);
     const live = rigRepo.createRig("clear-test");
     const liveNode = rigRepo.addNode(live.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
-    const liveSession = registry.registerSession(liveNode.id, f.name);
+    const liveSession = registry.registerSession(liveNode.id, mintSessionName(f.name));
     forceSessionStatus(registry, liveSession.id, "running");
     registry.updateBinding(liveNode.id, { tmuxSession: f.name, tmuxPane: "%2" });
     registry.updateResumeToken(liveSession.id, "claude_id", newId, "scrape");
@@ -176,7 +177,7 @@ describe("Claude current conversation at shutdown", () => {
 
   it("does not add process reads or change tokens on periodic fill-null refresh", async () => {
     const f = fixture();
-    await f.refresher.refresh([{ sessionId: f.session.id, sessionName: f.name, runtime: "claude-code", resumeType: "claude_id", resumeToken: oldId }], { fillNullOnly: true });
+    await f.refresher.refresh([{ sessionId: f.session.id, sessionName: mintSessionName(f.name), runtime: "claude-code", resumeType: "claude_id", resumeToken: oldId }], { fillNullOnly: true });
     expect(f.listClaudeProcesses).not.toHaveBeenCalled();
     expect(f.probe).not.toHaveBeenCalled();
     expect(registry.getSessionsForRig(f.rig.id)[0]?.resumeToken).toBe(oldId);
@@ -185,8 +186,8 @@ describe("Claude current conversation at shutdown", () => {
 
 describe("the resumability probe of a seat on its own Claude home", () => {
   it("looks for the conversation in the seat's home, and never types a home outside the plain-path set", () => {
-    expect(claudeProbeCommand(oldId, "worker@r", "/Users/jim/.claude-cel")).toMatch(/^CLAUDE_CONFIG_DIR=\/Users\/jim\/\.claude-cel claude --resume /);
-    expect(claudeProbeCommand(oldId, "worker@r", null)).toMatch(/^claude --resume /);
-    expect(claudeProbeCommand(oldId, "worker@r", "/home/a b")).toBe("untyped_home");
+    expect(claudeProbeCommand(oldId, mintSessionName("worker@r"), "/Users/jim/.claude-cel")).toMatch(/^CLAUDE_CONFIG_DIR=\/Users\/jim\/\.claude-cel claude --resume /);
+    expect(claudeProbeCommand(oldId, mintSessionName("worker@r"), null)).toMatch(/^claude --resume /);
+    expect(claudeProbeCommand(oldId, mintSessionName("worker@r"), "/home/a b")).toBe("untyped_home");
   });
 });

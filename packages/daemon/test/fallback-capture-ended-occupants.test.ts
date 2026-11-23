@@ -13,6 +13,7 @@ import { assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 type Row = "running" | "detached" | "exited" | "exited*" | "superseded";
 
@@ -27,12 +28,12 @@ describe("seats whose occupant of record has ended: every reader of the current 
     const { rigRepo, sessionRegistry } = setup;
     const rig = rigRepo.createRig(name);
     const live = rigRepo.addNode(rig.id, mintLogicalId("live"), { runtime: "claude-code" });
-    const liveRow = sessionRegistry.registerSession(live.id, `live@${name}`);
+    const liveRow = sessionRegistry.registerSession(live.id, mintSessionName(`live@${name}`));
     sessionRegistry.updateResumeToken(liveRow.id, "claude_name", "live-native", "hook");
     forceSessionStatus(sessionRegistry, liveRow.id, "running");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
     const made = rows.map((state, i) => {
-      const row = sessionRegistry.registerSession(node.id, `seat@${name}`);
+      const row = sessionRegistry.registerSession(node.id, mintSessionName(`seat@${name}`));
       sessionRegistry.updateResumeToken(row.id, "claude_name", `seat-native-${i}`, "hook");
       if (state === "exited*") sessionRegistry.markIntentionallyStopped(row.id);
       else if (state === "superseded") sessionRegistry.markSuperseded(row.id);

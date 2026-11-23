@@ -11,6 +11,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NativeProcessLister, NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { paneForegroundState } from "../src/domain/resume-settle.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const row = (pid: number, ppid: number, executableName: string, command: string): NativeProcessRow =>
@@ -66,9 +67,9 @@ function hcEndedTmux(c: Clock, o: { exitsAtMs: number; upCommand: string; upPane
 
 describe("OF-200: a resumed runtime whose terminal ends inside the settle window is gone (hc)", () => {
   const claude = (c: Clock, tmux: TmuxAdapter, listProcesses: NativeProcessLister = async () => [CLAUDE_PANE]) =>
-    new ClaudeResumeAdapter(tmux, { sleep: c.sleep, listProcesses }).resume("seat", "claude_id", "tok-1", "/repo");
+    new ClaudeResumeAdapter(tmux, { sleep: c.sleep, listProcesses }).resume(mintSessionName("seat"), "claude_id", "tok-1", "/repo");
   const codex = (c: Clock, tmux: TmuxAdapter) =>
-    new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => [CODEX_PANE] }).resume("seat", "codex_id", "tok-1", "/repo", undefined, undefined, "seat");
+    new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => [CODEX_PANE] }).resume(mintSessionName("seat"), "codex_id", "tok-1", "/repo", undefined, undefined, "seat");
 
   it("Claude prints 'No conversation found' and its terminal ends: retry_fresh with the native reason, not unreadable", async () => {
     const c = clock();
@@ -134,7 +135,7 @@ describe("OF-200: a resumed runtime whose terminal ends inside the settle window
 
 describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still there after the settle window", () => {
   const resume = (c: Clock, tmux: TmuxAdapter, listProcesses: NativeProcessLister, opts: { settleMs?: number } = {}) =>
-    new ClaudeResumeAdapter(tmux, { sleep: c.sleep, listProcesses, ...opts }).resume("seat", "claude_id", "tok-1", "/repo");
+    new ClaudeResumeAdapter(tmux, { sleep: c.sleep, listProcesses, ...opts }).resume(mintSessionName("seat"), "claude_id", "tok-1", "/repo");
 
   it("Claude up at the first read, then prints 'No conversation found' and leaves: retry_fresh with the native reason, never resumed", async () => {
     const c = clock();
@@ -253,7 +254,7 @@ describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still
 
 describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still there after the settle window", () => {
   const resume = (c: Clock, tmux: TmuxAdapter, listProcesses: NativeProcessLister) =>
-    new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses }).resume("seat", "codex_id", "tok-1", "/repo");
+    new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses }).resume(mintSessionName("seat"), "codex_id", "tok-1", "/repo");
 
   it("Codex up at the first read, then prints 'No saved session found' and leaves: retry_fresh, never resumed", async () => {
     const c = clock();
@@ -327,14 +328,14 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
   it("a `codex_last` resume (no token) that prints 'No saved session found' after the first read is retry_fresh too", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: CODEX_MISSING });
-    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => [CODEX_PANE] }).resume("seat", "codex_last", null, "/repo");
+    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => [CODEX_PANE] }).resume(mintSessionName("seat"), "codex_last", null, "/repo");
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Codex resume failed: no saved session found for the requested token" });
   });
 
   it("control: a `codex_last` resume whose Codex stays up is resumed after the window", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "node", afterPane: CODEX_TUI });
-    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => CODEX_TREE }).resume("seat", "codex_last", null, "/repo");
+    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => CODEX_TREE }).resume(mintSessionName("seat"), "codex_last", null, "/repo");
     expect(result).toMatchObject({ ok: true });
     expect(c.sleeps).toContain(2500);
   });

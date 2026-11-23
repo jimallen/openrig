@@ -8,6 +8,7 @@ import type { AgentActivity } from "../src/domain/types.js";
 import type { AdapterRungInventory } from "../src/domain/activity-taxonomy.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.19 A4 — ingest unification: hook events reach the ONE oracle through the
 // adapter seam; AgentActivityStore is reduced to the raw-event recorder. The store's
@@ -18,7 +19,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 const TOKEN = "test-token";
 const SEAT = mintNodeId("node-ing-1");
-const SESSION = "dev50-qa@v-openrig-build";
+const SESSION = mintSessionName("dev50-qa@v-openrig-build");
 
 const CLAUDE_INVENTORY: AdapterRungInventory = {
   adapterId: "claude-code-adapter",
@@ -57,7 +58,7 @@ function makeApp(clock: { now: number }) {
     defaultWindowSeconds: 3,
     now: () => new Date(clock.now),
   });
-  svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, CLAUDE_INVENTORY);
+  svc.declareRungInventory({ seatNodeId: SEAT, sessionName: mintSessionName(SESSION) }, CLAUDE_INVENTORY);
   let cannedState: AgentActivity["state"] = "idle";
   const fakeStore = {
     db,
@@ -157,7 +158,7 @@ describe("S19 A4 — the route feeds the ONE oracle (trace: one arbitration poin
   it("chrome outranks hooks-carried needs-input when both exist", async () => {
     const clock = { now: 2_000_000 };
     const { svc, post } = makeApp(clock);
-    svc.declareRungInventory({ seatNodeId: SEAT, sessionName: SESSION }, {
+    svc.declareRungInventory({ seatNodeId: SEAT, sessionName: mintSessionName(SESSION) }, {
       ...CLAUDE_INVENTORY,
       rungs: [...CLAUDE_INVENTORY.rungs, { rung: "needs-input-chrome", lifecycleCoverage: "full", initialTrust: "authoritative" }],
     });

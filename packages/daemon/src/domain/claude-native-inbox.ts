@@ -20,6 +20,7 @@ import { WAKE_INTENT_PREFIX, type OutboxEntry, type OutboxHandler } from "./outb
 import { nameEnvelope } from "./native-name-envelope.js";
 import type { NodeId } from "./node-id.js";
 import { trailingMarkers } from "./seat-gate-marker.js";
+import type { SessionName } from "./session-name.js";
 
 /** The marker line appended to a native message. `<id>` is the outbox row, `<nonce>` a per-row secret the sender never sees. */
 export const NATIVE_MARKER_RE = /\[openrig-msg ([A-Za-z0-9._:-]+):([a-f0-9]{16,64})\]/g;
@@ -38,7 +39,7 @@ export const ACCEPT_SETTING_ARGV_FRAGMENT = '"crossSessionInbound":"accept"';
 
 export interface NativeEndpointRow {
   node_id: NodeId;
-  session_name: string | null;
+  session_name: SessionName | null;
   generation: string | null;
   socket_path: string | null;
   transcript_path: string | null;
@@ -200,7 +201,7 @@ export class ClaudeNativeInbox {
   /** SessionStart: the relay reports the seat's socket, transcript and claude pid. The binary is found from the pid and
    *  probed here, at the launch of the process (criterion 2); the result is recorded with the version. A binary the
    *  relay reports is used only when the pid gives none (no current Claude Code puts it in a hook's environment). */
-  async registerEndpoint(input: { nodeId: NodeId; sessionName: string; generation: string | null; socketPath: string; transcriptPath: string | null; claudePid: number | null; execPath: string | null }): Promise<NativeEndpointRow | null> {
+  async registerEndpoint(input: { nodeId: NodeId; sessionName: SessionName; generation: string | null; socketPath: string; transcriptPath: string | null; claudePid: number | null; execPath: string | null }): Promise<NativeEndpointRow | null> {
     if (!this.hasTables()) return null;
     const prior = this.endpointFor(input.nodeId);
     const { execPath: probedPath, version: probedVersion, probe: probed, envelope: probedEnvelope } = await this.probeProcess(input);
@@ -341,7 +342,7 @@ export class ClaudeNativeInbox {
    *  That live process cannot have changed its version, so its earlier pass stands. It stands only when the same process is
    *  proven: same node, session, generation, pid and socket, and the pid's start time is not after the earlier
    *  registration (a recycled pid starts later). With no start time known, nothing is kept: the failure stands. */
-  private async provenSameProcess(input: { nodeId: NodeId; sessionName: string; generation: string | null; socketPath: string; claudePid: number | null }): Promise<NativeEndpointRow | null> {
+  private async provenSameProcess(input: { nodeId: NodeId; sessionName: SessionName; generation: string | null; socketPath: string; claudePid: number | null }): Promise<NativeEndpointRow | null> {
     if (!input.claudePid || !this.deps.processStartedAt) return null;
     const prior = this.endpointFor(input.nodeId);
     if (!prior || prior.probe_result !== "pass" || !prior.claude_version || !prior.exec_path) return null;
@@ -494,7 +495,7 @@ export class ClaudeNativeInbox {
   /** UserPromptSubmit with markers (R2, R4): each marker whose id and nonce match a native row in `sending`, addressed
    *  to the hooking seat, settles it delivered. `block` is true only when the prompt carries markers and EVERY one names
    *  a row already settled delivered by other means: then the copy is a late duplicate. */
-  ack(input: { nodeId: NodeId; sessionName: string; markers: Array<{ id: string; nonce: string }>; promptId?: string | null }): { acked: string[]; block: boolean } {
+  ack(input: { nodeId: NodeId; sessionName: SessionName; markers: Array<{ id: string; nonce: string }>; promptId?: string | null }): { acked: string[]; block: boolean } {
     const acked: string[] = [];
     let duplicates = 0;
     for (const m of input.markers) {

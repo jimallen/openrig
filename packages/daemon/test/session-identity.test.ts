@@ -7,6 +7,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { isCodex013xOrLater } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const require = createRequire(import.meta.url);
 
@@ -20,7 +21,7 @@ describe("resume provenance + precedence", () => {
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
-    sessionRegistry.registerSession(node.id, "dev-worker@test-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@test-rig"));
   });
 
   afterEach(() => db.close());
@@ -143,7 +144,7 @@ describe("clearResumeToken clears provenance", () => {
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
-    sessionRegistry.registerSession(node.id, "dev-worker@test-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@test-rig"));
   });
 
   afterEach(() => db.close());

@@ -25,10 +25,11 @@ import { createHash } from "node:crypto";
 import type { Policy, PolicyJob, PolicyEvaluation } from "./types.js";
 import type { WatchdogHistoryEntry } from "../watchdog-history-log.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
+import type { SessionName } from "../session-name.js";
 
 /** Structural view of the shipped SeatParkedDiagnosis (parked-query.ts). */
 export interface ParkedSeatDiagnosisView {
-  sessionName: string;
+  sessionName: SessionName;
   parked: boolean | "indeterminate";
   activity: { value: string; needsInput: { count: number; reason: string | null } };
   obligations: {
@@ -72,7 +73,7 @@ export interface ParkedOwnerConsumerDeps {
   };
   /** The seat's live occupant generation, null when unknown. A delivered wake makes a repeat wait only
    *  for the occupant it reached, so without this reader every repeat is sent as on main. */
-  occupantGeneration?: (sessionName: string) => string | null;
+  occupantGeneration?: (sessionName: SessionName) => string | null;
 }
 
 export const PARKED_OWNER_POLICY_NAME = "parked-owner-consumer";

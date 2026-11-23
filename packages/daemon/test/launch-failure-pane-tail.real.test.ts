@@ -20,6 +20,7 @@ import { paneTailQuote } from "../src/domain/launch-failure-report.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -69,7 +70,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     const sessionRegistry = new SessionRegistry(database);
     const rig = rigRepo.createRig("o9o3-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, SESSION);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(SESSION));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
     // The launch types its command the way a runtime adapter does; the prompt's `read` takes it as the answer.
@@ -87,7 +88,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     });
     const result = await orch.startNode({
       rigId: rig.id, nodeId: node.id, sessionId: session.id,
-      binding: { id: "b1", nodeId: node.id, tmuxSession: SESSION, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: root },
+      binding: { id: "b1", nodeId: node.id, tmuxSession: mintSessionName(SESSION), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: root },
       adapter, plan: { runtime: "claude-code", cwd: root, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] }, resolvedStartupFiles: [], startupActions: [], isRestore: false,
       readinessTimeoutMs: 1500,
     });

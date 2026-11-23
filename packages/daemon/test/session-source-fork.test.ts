@@ -23,6 +23,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // ============================================================================
 // Fixtures
@@ -273,7 +274,7 @@ function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
 
 function makeBinding(): NodeBinding {
   return {
-    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd: "/project",
   };
 }
@@ -284,7 +285,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockClaudeFs(), sessionIdFactory: () => "33333333-3333-4333-8333-333333333333" });
 
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-TOKEN-ABC" },
     });
 
@@ -307,7 +308,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockClaudeFs("STALE-SAME-NAME-ID"), sessionIdFactory: () => "33333333-3333-4333-8333-333333333333" });
 
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-TOKEN-ABC" },
     });
 
@@ -320,7 +321,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
 
     const hostileParent = "ABC-123'; touch /tmp/OPENRIG_PWNED; '";
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: hostileParent },
     });
 
@@ -342,7 +343,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
     const tmux = mockTmux();
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockClaudeFs() });
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "artifact_path", value: "/some/path" },
     });
     expect(result.ok).toBe(false);
@@ -355,7 +356,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
     const tmux = mockTmux();
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockClaudeFs() });
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       resumeToken: "abc",
       forkSource: { kind: "native_id", value: "xyz" },
     });
@@ -369,7 +370,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
     const tmux = mockTmux();
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockClaudeFs() });
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "  " },
     });
     expect(result.ok).toBe(false);
@@ -385,10 +386,10 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
       fsOps: mockClaudeFs(),
       sessionIdFactory: () => "fresh-uuid-aaa",
     });
-    const fresh = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig" });
+    const fresh = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
     expect(fresh.ok).toBe(true);
 
-    const resume = await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig", resumeToken: "resume-abc" });
+    const resume = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "resume-abc" });
     expect(resume.ok).toBe(true);
   });
 });
@@ -422,7 +423,7 @@ describe("ClaudeCodeAdapter.launchHarness resume-selection menu (OPR.0.3.4.5)", 
     });
 
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       resumeToken: "resume-tok",
     });
 
@@ -489,7 +490,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
   it("builds codex fork <parent> for forkSource.kind=native_id and captures the NEW thread id", async () => {
     const { tmux, adapter } = makeCodexAdapter("NEW-CODEX-THREAD-XYZ");
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-THREAD-ABC" },
     });
     expect(result.ok).toBe(true);
@@ -508,7 +509,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
   it("refuses forkSource.kind=artifact_path", async () => {
     const { adapter } = makeCodexAdapter();
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "artifact_path", value: "/x" },
     });
     expect(result.ok).toBe(false);
@@ -520,7 +521,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
   it("refuses both resumeToken and forkSource together", async () => {
     const { adapter } = makeCodexAdapter();
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       resumeToken: "r",
       forkSource: { kind: "native_id", value: "p" },
     });
@@ -533,7 +534,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
   it("refuses fork when capture fails (identity-honesty: no token == no honest seat)", async () => {
     const { adapter } = makeCodexAdapter(); // no thread id captured
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-X" },
     });
     expect(result.ok).toBe(false);
@@ -545,7 +546,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
   it("for a handover (pendingIdAllowed) a missed capture is pending metadata: ok with no token", async () => {
     const { adapter } = makeCodexAdapter(); // no thread id captured
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-X", pendingIdAllowed: true },
     });
     expect(result.ok).toBe(true);
@@ -595,7 +596,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
     });
 
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-THREAD-ABC" },
     });
 
@@ -655,7 +656,7 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
     });
 
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-impl@test-rig",
+      name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-DELAYED" },
     });
 
@@ -677,7 +678,7 @@ describe("TerminalAdapter.launchHarness fork refusal", () => {
   it("refuses forkSource (terminal has no native fork primitive)", async () => {
     const adapter = new TerminalAdapter();
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "term@rig",
+      name: mintSessionName("term@rig"),
       forkSource: { kind: "native_id", value: "x" },
     });
     expect(result.ok).toBe(false);
@@ -688,7 +689,7 @@ describe("TerminalAdapter.launchHarness fork refusal", () => {
 
   it("still succeeds for the no-fork path", async () => {
     const adapter = new TerminalAdapter();
-    const result = await adapter.launchHarness(makeBinding(), { name: "term@rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("term@rig") });
     expect(result.ok).toBe(true);
   });
 });
@@ -753,7 +754,7 @@ describe("StartupOrchestrator forkSource integration", () => {
   function seed(): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("fork-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "r01-impl");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
@@ -763,7 +764,7 @@ describe("StartupOrchestrator forkSource integration", () => {
       rigId: mintRigId(s.rigId),
       nodeId: mintNodeId(s.nodeId),
       sessionId: s.sessionId,
-      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
       adapter: makeStubAdapter("NEW-POST-FORK-TOKEN-aaa"),
       plan: emptyPlan(),
       resolvedStartupFiles: [],
@@ -1019,7 +1020,7 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
 
     const result = await adapter.launchHarness(
       { tmuxSession: PI_SESSION, cwd: "/work" } as NodeBinding,
-      { name: PI_SESSION, forkSource: { kind: "native_id", value: PI_PARENT } },
+      { name: mintSessionName(PI_SESSION), forkSource: { kind: "native_id", value: PI_PARENT } },
     );
 
     // Launch-command shape: the runner is typed into the pane with --fork.

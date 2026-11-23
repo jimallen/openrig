@@ -19,6 +19,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -49,9 +50,9 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   /** A seat whose OLDER row (created first) is live and whose newest row has the given status. */
   function seat(rig: { id: string }, logicalId: string, opts: { olderName?: string; newerName?: string; newerStatus?: string; olderOrigin?: "claimed" | "launched"; podId?: string } = {}) {
     const node = rigRepo.addNode(mintRigId(rig.id), mintLogicalId(logicalId), { runtime: "claude-code", cwd: "/" });
-    const older = sessionRegistry.registerSession(node.id, opts.olderName ?? OLD);
+    const older = sessionRegistry.registerSession(node.id, mintSessionName(opts.olderName ?? OLD));
     forceSessionStatus(sessionRegistry, older.id, "running");
-    const newer = sessionRegistry.registerSession(node.id, opts.newerName ?? NEW);
+    const newer = sessionRegistry.registerSession(node.id, mintSessionName(opts.newerName ?? NEW));
     forceSessionStatus(sessionRegistry, newer.id, opts.newerStatus ?? "exited");
     db.prepare("UPDATE sessions SET created_at = '2020-01-01 00:00:00', origin = ? WHERE id = ?").run(opts.olderOrigin ?? "launched", older.id);
     db.prepare("UPDATE sessions SET created_at = '2021-01-01 00:00:00' WHERE id = ?").run(newer.id);
@@ -121,7 +122,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     seat(rig, "dev.impl");
     const other = rigRepo.createRig("other");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("dev.other"));
-    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(otherNode.id, OLD).id, "running");
+    forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(otherNode.id, mintSessionName(OLD)).id, "running");
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
 
@@ -134,7 +135,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     seat(rig, "dev.impl");
     const other = rigRepo.createRig("other");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("human"));
-    const released = sessionRegistry.registerSession(otherNode.id, OLD);
+    const released = sessionRegistry.registerSession(otherNode.id, mintSessionName(OLD));
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
 
     const kept = await lifecycle.removeNode(rig.id, "dev.impl");
@@ -155,7 +156,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     seat(rig, "dev.impl", { newerStatus: "running" });
     const other = rigRepo.createRig("other");
     const otherNode = rigRepo.addNode(other.id, mintLogicalId("human"));
-    const released = sessionRegistry.registerSession(otherNode.id, NEW);
+    const released = sessionRegistry.registerSession(otherNode.id, mintSessionName(NEW));
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
@@ -177,7 +178,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   it("two older rows sharing one name are killed once", async () => {
     const rig = rigRepo.createRig("team");
     const { nodeId } = seat(rig, "dev.impl");
-    const third = sessionRegistry.registerSession(nodeId, OLD);
+    const third = sessionRegistry.registerSession(nodeId, mintSessionName(OLD));
     forceSessionStatus(sessionRegistry, third.id, "running");
     db.prepare("UPDATE sessions SET created_at = '2020-06-01 00:00:00' WHERE id = ?").run(third.id);
 
@@ -245,7 +246,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl", { olderOrigin: "claimed", olderName: NEW, newerStatus: "running" });
     const other = rigRepo.createRig("other");
-    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, NEW);
+    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, mintSessionName(NEW));
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
@@ -259,7 +260,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   it("N3: a launched older row sharing an adopted row's name does not kill the adopted session", async () => {
     const rig = rigRepo.createRig("team");
     const { nodeId } = seat(rig, "dev.impl", { olderOrigin: "claimed" });
-    const launchedTwin = sessionRegistry.registerSession(nodeId, OLD);
+    const launchedTwin = sessionRegistry.registerSession(nodeId, mintSessionName(OLD));
     forceSessionStatus(sessionRegistry, launchedTwin.id, "running");
     db.prepare("UPDATE sessions SET created_at = '2020-06-01 00:00:00', origin = 'launched' WHERE id = ?").run(launchedTwin.id);
 
@@ -278,7 +279,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const member = seat(rig, "dev.impl", { newerStatus: "running", olderOrigin: "claimed" });
     db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(member.nodeId);
     const other = rigRepo.createRig("other");
-    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, NEW);
+    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, mintSessionName(NEW));
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
     const work = await queueRepo.create({ sourceSession: "orch@team", destinationSession: NEW, body: "the holder's work" });
 

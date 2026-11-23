@@ -18,6 +18,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Deliver, labelled (Jim, decision 65): a message that reaches a different occupant than the one it was sent to carries
 // "[sent to the previous occupant of this seat]", whatever state it was in when the seat changed hands. Real proof at cbf6e1ca (Pi seat,
@@ -224,7 +225,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     it("a relaunch that resumes the conversation is the same agent: a new generation, no label (the launch path passes no native session id; see occupant-conversation.test.ts)", async () => {
       send("m1");
       await tick();
-      registry.registerSession(mintNodeId(nodeId), SEAT, "initial", null, false, true);
+      registry.registerSession(mintNodeId(nodeId), mintSessionName(SEAT), "initial", null, false, true);
       expect(registry.currentOccupantTenure(mintNodeId(nodeId))!.generationUuid).not.toBe(first);
       now += 2 * MIN;
       await tick();

@@ -22,6 +22,7 @@ import { parsePdaUsageFact } from "../adapters/pda-runner-protocol.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 // ── S19 A4 — the ingest half of the adapter seam: hook events reach the ONE oracle ──
 // (SeatActivityService) through this translation, so AgentActivityStore is reduced to a
@@ -34,7 +35,7 @@ import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
  *  exclusion); the turn's working/idle stays whatever other evidence says. */
 export function evidenceFromHookActivity(input: {
   seatNodeId: NodeId;
-  sessionName: string;
+  sessionName: SessionName;
   runtime: string | null;
   activity: AgentActivity;
   seq: number;
@@ -115,7 +116,7 @@ function usageListTooLong(c: Context, list: unknown[], what: string): Response |
 /** The shared front of the Pi usage routes: configuration, the local hook token, a JSON object body, and the
  *  managed Pi seat it names. Returns the response to send on any failure. */
 async function piUsageRequest(c: Context, what: string, needs: (db: SessionRegistry["db"]) => boolean):
-  Promise<{ error: Response } | { body: Record<string, unknown>; db: SessionRegistry["db"]; seat: { sessionName: string; nodeId: NodeId }; piSessionId: string }> {
+  Promise<{ error: Response } | { body: Record<string, unknown>; db: SessionRegistry["db"]; seat: { sessionName: SessionName; nodeId: NodeId }; piSessionId: string }> {
   const store = c.get("agentActivityStore" as never) as AgentActivityStore | undefined;
   const expectedToken = c.get("activityHookToken" as never) as string | undefined;
   const sessionRegistry = c.get("sessionRegistry" as never) as SessionRegistry | undefined;
@@ -596,14 +597,14 @@ activityRoutes.post("/hooks", async (c) => {
   const oracle = c.get("seatActivityService" as never) as
     | import("../domain/seat-activity-service.js").SeatActivityService
     | undefined;
-  const emitted = result.event as { nodeId?: NodeId; sessionName?: string; runtime?: string } | undefined;
+  const emitted = result.event as { nodeId?: NodeId; sessionName?: SessionName; runtime?: string } | undefined;
   // Recording a historical hook is valid, but its raw activity cannot staff the
   // current oracle. The store may resolve nodeId to a newer session even when
   // the emitter supplied an old sessionName, so check both identities before
   // declaring an inventory (which would reactivate a retired seat).
   const currentSession = oracle && emitted?.nodeId
     ? store.db.prepare("SELECT session_name, status FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1")
-      .get(emitted.nodeId) as { session_name: string; status: string } | undefined
+      .get(emitted.nodeId) as { session_name: SessionName; status: string } | undefined
     : undefined;
   const suppliedSessionName = stringOrNull(body.sessionName);
   if (oracle && emitted?.nodeId && emitted.sessionName
@@ -720,7 +721,7 @@ activityRoutes.get("/parked", (c) => {
     JOIN sessions s ON s.node_id = n.id
       AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
     WHERE s.status = 'running' AND s.session_name IS NOT NULL AND r.name = ?
-  `).all(scope.rig) as Array<{ node_id: NodeId; session_name: string }>;
+  `).all(scope.rig) as Array<{ node_id: NodeId; session_name: SessionName }>;
 
   if (seatParam) {
     const match = seats.find((s) => s.node_id === seatParam || s.session_name === seatParam);

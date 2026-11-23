@@ -12,6 +12,7 @@
 import type Database from "better-sqlite3";
 import { findLatestSessionNameMatch } from "../latest-session-name-match.js";
 import type { NodeId } from "../node-id.js";
+import type { SessionName } from "../session-name.js";
 import type { NativeRuntime } from "../runtime.js";
 
 
@@ -80,7 +81,7 @@ export function discoverResumeToken(db: Database.Database, sourceSession: string
   // external_session_name on the binding row holds the native conversation id.
   const bindingRow = db
     .prepare("SELECT external_session_name, attachment_type FROM bindings WHERE node_id = ?")
-    .get(sessionRow.node_id) as { external_session_name: string | null; attachment_type: string | null } | undefined;
+    .get(sessionRow.node_id) as { external_session_name: SessionName | null; attachment_type: string | null } | undefined;
   if (bindingRow?.attachment_type === "external_cli" && bindingRow.external_session_name) {
     return { ok: true, result: { runtime, nativeId: bindingRow.external_session_name, nodeCwd } };
   }
@@ -100,7 +101,7 @@ function discoverClaudeContextSessionId(
         WHERE node_id = ?
         LIMIT 1
       `)
-      .get(nodeId) as { session_id: string | null; session_name: string | null } | undefined;
+      .get(nodeId) as { session_id: string | null; session_name: SessionName | null } | undefined;
 
     if (!row) return null;
     if (row.session_name && row.session_name !== sourceSession) return null;

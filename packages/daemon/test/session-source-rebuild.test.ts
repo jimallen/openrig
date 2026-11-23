@@ -21,6 +21,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // ============================================================================
 // Fixtures
@@ -314,7 +315,7 @@ describe("StartupOrchestrator rebuild integration", () => {
   function seed(): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("rebuild-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "r01-writer");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("r01-writer"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
   }
@@ -324,7 +325,7 @@ describe("StartupOrchestrator rebuild integration", () => {
       rigId: mintRigId(s.rigId),
       nodeId: mintNodeId(s.nodeId),
       sessionId: s.sessionId,
-      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: "r01-writer", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
+      binding: { id: "b1", nodeId: mintNodeId(s.nodeId), tmuxSession: mintSessionName("r01-writer"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." },
       adapter: makeStubAdapter(),
       plan: emptyPlan(),
       resolvedStartupFiles: [],

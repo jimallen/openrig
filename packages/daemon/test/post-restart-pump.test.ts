@@ -16,6 +16,7 @@ import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -23,7 +24,7 @@ afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
 /** `accept` starts a pass of its own, and a seat with a pass running is skipped: let it end, so the next tick is a real one. */
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 const T0 = Date.parse("2026-10-30T18:00:00.000Z");
-const SEAT = "dev-a@rig1";
+const SEAT = mintSessionName("dev-a@rig1");
 const ID = postRestartDeliveryId(41, mintNodeId("node-a"));
 const restore = (createdAt?: string): { seq: number; rigId: ReturnType<typeof mintRigId>; result: RestoreResult; createdAt?: string } => ({
   seq: 41, rigId: mintRigId("rig-1"), createdAt,

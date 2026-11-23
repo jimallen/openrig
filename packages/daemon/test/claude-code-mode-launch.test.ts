@@ -15,6 +15,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // workspaces-o9o.123: a member that declares `code_mode: true` runs Claude Code's Code Mode. Measured on Claude Code 2.1.327
 // (o9o.122): a Code Mode session resumes or forks ONLY with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the environment; without it claude
@@ -23,7 +24,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 // keeps in `<config dir>/.claude.json` as two keys, `codeModeCaveatsAcceptedV1` and `codeModeAutoModeCaveatAcceptedV1`, both true (the
 // picker still shows with either alone: measured, launch only); a code_mode seat's launch writes whichever is missing.
 // The expected strings restate the recipe literally (variable name, value, placement) and do not import it.
-const SEAT = "build-impl@openrig";
+const SEAT = mintSessionName("build-impl@openrig");
 const FLOOR = `--permission-mode acceptEdits ${GUARD_FLAG}`;
 const RENDERER = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1";
 const CM = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1";
@@ -82,7 +83,7 @@ function memFs(initial: Record<string, string> = {}, links: Record<string, strin
 }
 
 const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
-  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null,
+  id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null,
   updatedAt: "", cwd: "/project", ...extra,
 });
 const cm = (extra: Partial<NodeBinding> = {}) => binding({ codeMode: true, ...extra } as Partial<NodeBinding>);
@@ -96,19 +97,19 @@ const sent = (tmux: MockTmux): string => {
 describe("launchHarness: code_mode sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 on every claude launch of the seat", () => {
   it("FRESH launch", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(cm(), { name: SEAT });
+    await adapterWith(tmux).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(sent(tmux)).toBe(`${RENDERER} ${CM} claude ${FLOOR} --session-id sess-1 --name=${SEAT}`);
   });
 
   it("RESUME launch (the symptom: without the variable a Code Mode session exits 1 and the pane is left at a shell)", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(cm(), { name: SEAT, resumeToken: "tok-1" });
+    await adapterWith(tmux).launchHarness(cm(), { name: mintSessionName(SEAT), resumeToken: "tok-1" });
     expect(sent(tmux)).toBe(`OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} ${CM} claude ${FLOOR} --resume 'tok-1' --name=${SEAT}`);
   });
 
   it("FORK launch (handover's fork path)", async () => {
     const tmux = mockTmux();
-    await adapterWith(tmux).launchHarness(cm(), { name: SEAT, forkSource: { kind: "native_id", value: "parent-1" } });
+    await adapterWith(tmux).launchHarness(cm(), { name: mintSessionName(SEAT), forkSource: { kind: "native_id", value: "parent-1" } });
     expect(sent(tmux)).toBe(`${RENDERER} ${CM} claude ${FLOOR} --resume 'parent-1' --fork-session --session-id sess-1 --name=${SEAT}`);
   });
 
@@ -120,7 +121,7 @@ describe("launchHarness: code_mode sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 on 
     const tmux = mockTmux();
     const managed = new FakeManagedLaunch(null, "/fixture/.claude.json");
     const seen = managed.envs;
-    await adapterWith(tmux, memFs().ops, managed).launchHarness(cm({ permissionMode: "bypassPermissions" }), { name: SEAT, ...opts });
+    await adapterWith(tmux, memFs().ops, managed).launchHarness(cm({ permissionMode: "bypassPermissions" }), { name: mintSessionName(SEAT), ...opts });
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" });
   });
@@ -135,8 +136,8 @@ describe("launchHarness: code_mode sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 on 
   });
 
   it("the ONLY delta from declaring it is the additive ` CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`", async () => {
-    const without = mockTmux(); await adapterWith(without).launchHarness(binding({ model: "opus", effort: "high" }), { name: SEAT, resumeToken: "T" });
-    const withCm = mockTmux(); await adapterWith(withCm).launchHarness(cm({ model: "opus", effort: "high" }), { name: SEAT, resumeToken: "T" });
+    const without = mockTmux(); await adapterWith(without).launchHarness(binding({ model: "opus", effort: "high" }), { name: mintSessionName(SEAT), resumeToken: "T" });
+    const withCm = mockTmux(); await adapterWith(withCm).launchHarness(cm({ model: "opus", effort: "high" }), { name: mintSessionName(SEAT), resumeToken: "T" });
     expect(sent(withCm).replace(` ${CM}`, "")).toBe(sent(without));
   });
 });
@@ -154,34 +155,34 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
 
   it("writes both answer keys into the seat's own Claude state, keeping every other field", async () => {
     const { files, ops } = memFs({ [STATE]: JSON.stringify({ hasCompletedOnboarding: true, keep: { a: 1 } }) });
-    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(JSON.parse(files.get(STATE)!)).toEqual({ hasCompletedOnboarding: true, keep: { a: 1 }, ...ACCEPTED });
     expect(launchWarnings(result)).toEqual([]);
   });
 
   it("a seat home with no state file yet gets one holding just the answer", async () => {
     const { files, ops } = memFs();
-    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(JSON.parse(files.get(STATE)!)).toEqual(ACCEPTED);
   });
 
   it.each(Object.keys(ACCEPTED))("a file holding only one of them, true, gets the other (%s present)", async (present) => {
     const { files, ops } = memFs({ [STATE]: JSON.stringify({ [present]: true }) });
-    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(JSON.parse(files.get(STATE)!)).toEqual(ACCEPTED);
   });
 
   it("on resume and fork too (a seat whose first Code Mode launch is a handover successor)", async () => {
     for (const opts of [{ resumeToken: "tok-1" }, { forkSource: { kind: "native_id" as const, value: "p" } }]) {
       const { files, ops } = memFs({ [STATE]: "{}" });
-      await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT, ...opts });
+      await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT), ...opts });
       expect(JSON.parse(files.get(STATE)!)).toEqual(ACCEPTED);
     }
   });
 
   it("a managed launch writes into the seat's home too", async () => {
     const { files, ops } = memFs({ [STATE]: "{}" });
-    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm({ permissionMode: "bypassPermissions" }), { name: SEAT });
+    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm({ permissionMode: "bypassPermissions" }), { name: mintSessionName(SEAT) });
     expect(JSON.parse(files.get(STATE)!)).toEqual(ACCEPTED);
   });
 
@@ -190,7 +191,7 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
     const { files, ops } = memFs({ [STATE]: before });
     const write = vi.spyOn(ops, "writeFile");
     const writeNoFollow = vi.spyOn(ops, "writeFileNoFollow");
-    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(files.get(STATE)).toBe(before);
     expect(write).not.toHaveBeenCalled();
     expect(writeNoFollow).not.toHaveBeenCalled();
@@ -198,14 +199,14 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
 
   it("a seat without code_mode never gets the key (control)", async () => {
     const { files, ops } = memFs({ [STATE]: "{}" });
-    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(binding(), { name: SEAT });
+    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(binding(), { name: mintSessionName(SEAT) });
     expect(files.get(STATE)).toBe("{}");
   });
 
   it("a malformed state file is left as it is, the launch goes ahead, and it says so", async () => {
     const { files, ops } = memFs({ [STATE]: "{not json" });
     const tmux = mockTmux();
-    const result = await adapterWith(tmux, ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    const result = await adapterWith(tmux, ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(files.get(STATE)).toBe("{not json");
     expect(result.ok).toBe(true);
     expect(sent(tmux)).toContain(CM);
@@ -220,7 +221,7 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
   ])("FINDING 1: a present %s answer is kept, the file is not written, and the launch warns naming the file and key", async (_label, state, key) => {
     const before = JSON.stringify({ ...state, other: 1 });
     const { files, ops } = memFs({ [STATE]: before });
-    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(files.get(STATE)).toBe(before);
     expect(result.ok).toBe(true);
     const warning = launchWarnings(result).join("\n");
@@ -232,7 +233,7 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
   it("FINDING 2: a symlinked .claude.json in the seat home is refused; its target is not written; the launch warns", async () => {
     const TARGET = "/elsewhere/shared.json";
     const { files, ops } = memFs({ [TARGET]: JSON.stringify({ shared: true }) }, { [STATE]: TARGET });
-    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(JSON.parse(files.get(TARGET)!)).toEqual({ shared: true });
     expect(result.ok).toBe(true);
     expect(launchWarnings(result).join("\n")).toMatch(new RegExp(`${STATE}.*link|link.*${STATE}`));
@@ -240,7 +241,7 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
 
   it("FINDING 2: a seat home that is itself a symbolic link is refused", async () => {
     const { files, ops } = memFs({}, { [SEAT_HOME]: "/elsewhere" });
-    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    const result = await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect([...files.keys()]).toEqual([]);
     expect(launchWarnings(result).join("\n")).toMatch(/link/);
   });
@@ -250,7 +251,7 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
       const { files, ops } = memFs({ [STATE]: "{}" });
       const bare: ClaudeAdapterFsOps = { ...ops };
       for (const key of missing) delete bare[key as "lstat" | "writeFileNoFollow"];
-      const result = await adapterWith(mockTmux(), bare, seatHomed()).launchHarness(cm(), { name: SEAT });
+      const result = await adapterWith(mockTmux(), bare, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
       expect(files.get(STATE)).toBe("{}");
       expect(launchWarnings(result)).toEqual([`code_mode: ${STATE} was not written: this file system cannot check for or refuse a symbolic link`]);
     });
@@ -258,7 +259,7 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
   it("FINDING 2: the write itself never follows a link (a link swapped in after the check is refused by the write)", async () => {
     const { files, ops } = memFs({ [STATE]: "{}" });
     const write = vi.spyOn(ops, "writeFile");
-    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: SEAT });
+    await adapterWith(mockTmux(), ops, seatHomed()).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(write).not.toHaveBeenCalled();
     expect(JSON.parse(files.get(STATE)!)).toEqual(ACCEPTED);
   });
@@ -267,7 +268,7 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
   it("FINDING 3: with no per-seat claude_config_dir, neither HOME/.claude.json nor the daemon-selected one is written; the launch warns", async () => {
     const { files, ops } = memFs({ [HOME_STATE]: "{}", [DAEMON_STATE]: "{}" });
     const noSeatHome = new FakeManagedLaunch(null, DAEMON_STATE);
-    const result = await adapterWith(mockTmux(), ops, noSeatHome).launchHarness(cm(), { name: SEAT });
+    const result = await adapterWith(mockTmux(), ops, noSeatHome).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(files.get(HOME_STATE)).toBe("{}");
     expect(files.get(DAEMON_STATE)).toBe("{}");
     expect(result.ok).toBe(true);
@@ -277,14 +278,14 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
   it("FINDING 3: the same with a managed launch (the daemon-selected home is not the seat's)", async () => {
     const { files, ops } = memFs({ [HOME_STATE]: "{}", [DAEMON_STATE]: "{}" });
     const noSeatHome = new FakeManagedLaunch(null, DAEMON_STATE);
-    await adapterWith(mockTmux(), ops, noSeatHome).launchHarness(cm({ permissionMode: "bypassPermissions" }), { name: SEAT });
+    await adapterWith(mockTmux(), ops, noSeatHome).launchHarness(cm({ permissionMode: "bypassPermissions" }), { name: mintSessionName(SEAT) });
     expect(files.get(HOME_STATE)).toBe("{}");
     expect(files.get(DAEMON_STATE)).toBe("{}");
   });
 
   it("FINDING 3: with no managed launch at all, HOME/.claude.json is not written", async () => {
     const { files, ops } = memFs({ [HOME_STATE]: "{}" });
-    await adapterWith(mockTmux(), ops).launchHarness(cm(), { name: SEAT });
+    await adapterWith(mockTmux(), ops).launchHarness(cm(), { name: mintSessionName(SEAT) });
     expect(files.get(HOME_STATE)).toBe("{}");
   });
 
@@ -311,21 +312,21 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
   //        nonInterruptive, kernelAuthority, teamPermissionDefault, remoteControl, askInModal, codeMode)
   it("restore sets the variable", async () => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(tmux.sendText.mock.calls[0]![1]).toBe(`OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} ${CM} claude ${FLOOR} --resume 'tok-1'`);
   });
 
   it("restore pre-answers the picker for a code_mode seat (a session started without Code Mode, resumed with it, shows the picker too)", async () => {
     const tmux = mockTmux();
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(tmux, { prepareCodeMode: (b) => { prepared.push(b); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
+    await new ClaudeResumeAdapter(tmux, { prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(prepared).toEqual([{ nodeId: "node-7", cwd: "/repo", permissionMode: undefined }]);
   });
 
   it("restore: a pre-answer that throws is logged and the restore still goes ahead", async () => {
     const tmux = mockTmux();
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const result = await new ClaudeResumeAdapter(tmux, { prepareCodeMode: () => { throw new Error("state unreadable"); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
+    const result = await new ClaudeResumeAdapter(tmux, { prepareCodeMode: () => { throw new Error("state unreadable"); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(error).toHaveBeenCalledWith(expect.stringContaining("state unreadable"));
     error.mockRestore();
     expect(tmux.sendText.mock.calls[0]![1]).toContain(CM);
@@ -334,20 +335,20 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
 
   it("restore: the pre-answer's warnings reach the restore result (a kept answer is visible, not only logged)", async () => {
     const result = await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: () => ["code_mode: kept codeModeCaveatsAcceptedV1=false in /seat-home/.claude.json"] })
-      .resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
+      .resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(result.ok).toBe(true);
     expect(result.ok ? result.warnings ?? [] : []).toContain("code_mode: kept codeModeCaveatsAcceptedV1=false in /seat-home/.claude.json");
   });
 
   it.each([[undefined], [false]])("codeMode=%s -> restore never pre-answers (control)", async (flag) => {
     const prepared: unknown[] = [];
-    await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: (b) => { prepared.push(b); } }).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, flag);
+    await new ClaudeResumeAdapter(mockTmux(), { prepareCodeMode: (b) => { prepared.push(b); } }).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, mintNodeId("node-7"), undefined, undefined, undefined, undefined, undefined, undefined, flag);
     expect(prepared).toEqual([]);
   });
 
   it.each([[undefined], [false]])("codeMode=%s -> restore command byte-identical to today", async (flag) => {
     const tmux = mockTmux();
-    await new ClaudeResumeAdapter(tmux).resume(SEAT, "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flag);
+    await new ClaudeResumeAdapter(tmux).resume(mintSessionName(SEAT), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, flag);
     expect(tmux.sendText.mock.calls[0]![1]).toBe(`OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} claude ${FLOOR} --resume 'tok-1'`);
   });
 });
@@ -355,13 +356,13 @@ describe("ClaudeResumeAdapter.resume (the restore path): code_mode is applied on
 describe("the resumability probe types the variable for a code_mode seat", () => {
   // Without it, the probe's throwaway `claude --resume` of a Code Mode session exits 1 and the seat reads as not resumable.
   it("code_mode seat", () => {
-    expect(claudeProbeCommand("tok-1", SEAT, null, true)).toBe(`${CM} claude --resume 'tok-1' --name='${SEAT}'`);
-    expect(claudeProbeCommand("tok-1", SEAT, "/seat/home", true)).toBe(`CLAUDE_CONFIG_DIR=/seat/home ${CM} claude --resume 'tok-1' --name='${SEAT}'`);
+    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), null, true)).toBe(`${CM} claude --resume 'tok-1' --name='${SEAT}'`);
+    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), "/seat/home", true)).toBe(`CLAUDE_CONFIG_DIR=/seat/home ${CM} claude --resume 'tok-1' --name='${SEAT}'`);
   });
 
   it("other seats: unchanged", () => {
-    expect(claudeProbeCommand("tok-1", SEAT, null)).toBe(`claude --resume 'tok-1' --name='${SEAT}'`);
-    expect(claudeProbeCommand("tok-1", SEAT, null, false)).toBe(`claude --resume 'tok-1' --name='${SEAT}'`);
+    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), null)).toBe(`claude --resume 'tok-1' --name='${SEAT}'`);
+    expect(claudeProbeCommand("tok-1", mintSessionName(SEAT), null, false)).toBe(`claude --resume 'tok-1' --name='${SEAT}'`);
   });
 });
 
@@ -372,8 +373,8 @@ describe("finding 4: a session records the mode its conversation was launched in
     const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
     const onNode = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", codeMode: true });
-    const on = sessions.registerSession(onNode.id, "dev-on@r");
-    const off = sessions.registerSession(rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" }).id, "dev-off@r");
+    const on = sessions.registerSession(onNode.id, mintSessionName("dev-on@r"));
+    const off = sessions.registerSession(rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" }).id, mintSessionName("dev-off@r"));
     expect(sessionCodeMode(db, on.id)).toBe(true);
     expect(sessionCodeMode(db, off.id)).toBe(false);
     rigRepo.setNodeCodeMode(onNode.id, false);
@@ -389,10 +390,10 @@ describe("finding 4: a session records the mode its conversation was launched in
     const rigRepo = new RigRepository(db);
     const sessions = new SessionRegistry(db);
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cm"), { runtime: "claude-code", codeMode: true });
-    const first = sessions.registerSession(node.id, "dev-cm@r");
+    const first = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(first.id);
     rigRepo.setNodeCodeMode(node.id, false);
-    const restoring = sessions.registerSession(node.id, "dev-cm@r");
+    const restoring = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(restoring.id); // the restore row already carries the id
     expect(sessionCodeMode(db, restoring.id)).toBe(false); // recorded from the withdrawn seat at registration
     expect(conversationCodeMode(db, "conv-1", restoring.id)).toBe(true); // ...but the conversation it continues is Code Mode
@@ -414,7 +415,7 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
     const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code", cwd: "/repo", ...(launchedInCodeMode ? { codeMode: true } : {}) });
-    const s1 = sessions.registerSession(node.id, "dev-cm@r");
+    const s1 = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'conv-1' WHERE id = ?").run(s1.id);
     rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode);
     const entry = getNodeInventory(db, rig.id).find((e) => e.logicalId === "dev.cm")!;
@@ -433,7 +434,7 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
 });
 
 describe("the refresher hands the probe the session's code_mode only when its conversation runs in Code Mode", () => {
-  const session = { sessionId: "sess-1", sessionName: "dev-impl@r", runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: "/repo" };
+  const session = { sessionId: "sess-1", sessionName: mintSessionName("dev-impl@r"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: "/repo" };
   it.each([[true], [false]])("declared=%s", async (declared) => {
     const db = createFullTestDb();
     const probe = vi.fn(async (_n: string, _t: string, _c?: string | null, _h?: string | null, _m?: boolean) => "resumable" as const);

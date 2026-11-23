@@ -20,7 +20,7 @@ import type { StructuralObservation } from "./seat-structural-activity-service.j
 import type { BackgroundJobs } from "./session-transport.js";
 import { findLatestUsableSnapshot, findLatestUsableSnapshotsForAllRigs, readSavedPackageRefs, readSavedSessionSource } from "./rig-repository.js";
 import { resolveNodeWorkspace } from "./workspace/workspace-resolver.js";
-import { deriveCanonicalSessionName } from "./session-name.js";
+import { deriveCanonicalSessionName, type SessionName } from "./session-name.js";
 import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexResumeCore } from "./native-resume-probe.js";
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
 import type { LogicalId } from "./logical-id.js";
@@ -55,7 +55,7 @@ interface InventoryRow {
   handover_at: string | null;
   // Newest session fields (may be null if no session)
   session_id: string | null;
-  session_name: string | null;
+  session_name: SessionName | null;
   session_created_at: string | null;
   session_status: string | null;
   intentionally_stopped: number | null;
@@ -94,12 +94,12 @@ interface BindingRow {
   id: string;
   node_id: NodeId;
   attachment_type: string | null;
-  tmux_session: string | null;
+  tmux_session: SessionName | null;
   tmux_window: string | null;
   tmux_pane: string | null;
   /** Absent on a database that stops before migration 121. */
   terminal_address?: string | null;
-  external_session_name: string | null;
+  external_session_name: SessionName | null;
   updated_at: string;
 }
 
@@ -135,7 +135,7 @@ function computeRecoveryGuidance(input: {
   runtime: string | null;
   resumeToken: string | null;
   cwd: string | null;
-  sessionName: string | null;
+  sessionName: SessionName | null;
   codexConfigProfile?: string | null;
   /** workspaces-o9o.123: the latest conversation runs in Code Mode, so every claude line it shows sets the variable. */
   codeMode?: boolean;
@@ -1210,7 +1210,7 @@ export function attachTerminalActivityAndWork(
      *  background job in this DISPLAY projection. SeatActivityService itself is not changed: the
      *  idle-gate watchdog, execution view and rig-tier ps read its arbitrated state as a decision
      *  input and must keep seeing idle-at-prompt for a seat with a shell running. */
-    structuralActivity?: { getStructuralActivity(sessionName: string): StructuralObservation | null };
+    structuralActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null };
   },
 ): NodeInventoryEntry[] {
   const seatActivity = deps.seatActivity ?? null;
@@ -1332,7 +1332,7 @@ export function countAssignedWorkForEntry(
  *  `{pod}-{member}@{rig}` for an inventory entry — the binding layer's
  *  ONE string rule (tiebreak key AND recorded destination) reuses
  *  exactly this dual-key derivation, never a parallel one. */
-export function deriveCanonicalFromEntry(entry: NodeInventoryEntry): string | null {
+export function deriveCanonicalFromEntry(entry: NodeInventoryEntry): SessionName | null {
   if (!entry.rigName || !entry.logicalId) return null;
   const dotIdx = entry.logicalId.indexOf(".");
   if (dotIdx <= 0 || dotIdx === entry.logicalId.length - 1) return null;
@@ -1378,7 +1378,7 @@ export async function attachAgentActivity(
     /** 5b82324b — the cached STRUCTURAL pane observation (SeatStructuralActivityService). READ-only
      *  and capture-FREE: lifts structural motion into the ACTIVITY signal on the DEFAULT path so a
      *  live hook-less/stale-hook seat stops rendering as `unknown`. Absent = the pre-5b behavior. */
-    structuralActivity?: { getStructuralActivity(sessionName: string): StructuralObservation | null };
+    structuralActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null };
     /** ACTIVITY D1+D2 — the cached MOTION observation (SeatActivityService, tmux
      *  `#{window_activity}` at 1Hz). READ-only and capture-FREE, same as `structuralActivity`.
      *
@@ -1387,11 +1387,11 @@ export async function attachAgentActivity(
      *  `{state: "running", source: "terminal_activity"}` on `terminalActive === true` since slice
      *  15). ACTIVITY was the one consumer that never read it, which is why the web UI could show a
      *  seat working while `rig ps` called the same seat `unknown`. Absent = the pre-fix behavior. */
-    seatActivity?: { getSeatActivity(sessionName: string): SeatActivity | null };
+    seatActivity?: { getSeatActivity(sessionName: SessionName): SeatActivity | null };
     /** OF-34 — the structural cache read ONLY for the background-job lift, for callers (node detail)
      *  that must keep their live-probe verdict ladder and so do not pass `structuralActivity`.
      *  Falls back to `structuralActivity` when absent. */
-    backgroundJobActivity?: { getStructuralActivity(sessionName: string): StructuralObservation | null };
+    backgroundJobActivity?: { getStructuralActivity(sessionName: SessionName): StructuralObservation | null };
     now?: Date;
     /** OF-267 (B): a Pi seat's herdr-core terminal status, read only for a seat whose hooks left an open turn. */
     seatTerminalStatus?: SeatTerminalStatusReader;

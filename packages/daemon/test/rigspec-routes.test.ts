@@ -18,6 +18,7 @@ import { RigRepository as RigRepoClass } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const VALID_YAML = `
 schema_version: 1
@@ -643,7 +644,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       profile: "none",
       cwd: "/workspace/app",
     });
-    sessionRegistry.registerSession(node.id, "dev-impl@host-rig");
+    sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@host-rig"));
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-impl@host-rig" });
 
     const topology = () => ({

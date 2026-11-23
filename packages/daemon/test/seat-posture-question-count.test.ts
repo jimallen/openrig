@@ -20,6 +20,7 @@ import { activityBackedPorts, questionKeyOf } from "../src/domain/seat-question-
 import { activityRoutes } from "../src/routes/activity.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -40,7 +41,7 @@ function seat() {
   const sessions = new SessionRegistry(db);
   const rig = repo.createRig("questions");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
-  forceSessionStatus(sessions, sessions.registerSession(node.id, SEAT).id, "running");
+  forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
   const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
   const ports = activityBackedPorts(store);
   /** What the real relay posts for a Claude hook payload, its clock reading `ms`. */
@@ -59,7 +60,7 @@ function seat() {
     hook({ hook_event_name: event, tool_name: "AskUserQuestion", ...(id ? { tool_use_id: id } : {}), ...input(q) }, ms);
   /** The PermissionRequest the question-wait hold records when the relay's has not arrived yet (seat-question-policy serve). */
   const holdRecords = (ms: number, q: string | null) =>
-    ports.recordAsking({ nodeId: node.id, sessionName: SEAT, runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null);
+    ports.recordAsking({ nodeId: node.id, sessionName: mintSessionName(SEAT), runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null);
   const posture = async (ms: number) => (await attachAgentActivity(
     [{ canonicalSessionName: SEAT, runtime: "claude-code", attachmentType: "hc", logicalId: "impl", sessionStatus: "running" }] as never,
     { tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms) },

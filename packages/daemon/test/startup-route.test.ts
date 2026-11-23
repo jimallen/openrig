@@ -7,6 +7,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -17,7 +18,7 @@ describe("startup consent and effect boundary", () => {
   function seat() {
     const rig = setup.rigRepo.createRig("selected");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "configured-model" });
-    const session = setup.sessionRegistry.registerSession(node.id, "operator-agent@selected");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("operator-agent@selected"));
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
     return { rig, node, session };

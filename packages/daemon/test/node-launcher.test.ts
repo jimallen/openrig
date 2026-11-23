@@ -27,6 +27,7 @@ import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -370,7 +371,7 @@ describe("NodeLauncher", () => {
       .mockResolvedValue({ ok: true });
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
-    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"), { sessionName: "r99-custom1-worker" });
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"), { sessionName: mintSessionName("r99-custom1-worker") });
 
     expect(createSpy.mock.calls[0]![0]).toBe("r99-custom1-worker");
   });
@@ -558,7 +559,7 @@ describe("NodeLauncher", () => {
 
   it("returns the newly created session when older sessions already exist for the node", async () => {
     const { rig, node } = seedRigWithNode();
-    const older = sessionRegistry.registerSession(node.id, "r01-dev1-impl");
+    const older = sessionRegistry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
     forceSessionStatus(sessionRegistry, older.id, "exited");
 
     const launcher = createLauncher();
@@ -601,7 +602,7 @@ describe("NodeLauncher", () => {
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev.impl"), {
-      sessionName: "dev-impl@auth-feats",
+      sessionName: mintSessionName("dev-impl@auth-feats"),
     });
 
     expect(result.ok).toBe(true);

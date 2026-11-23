@@ -19,6 +19,7 @@ import type { RestoreResult } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SWITCH_ENV = "OPENRIG_RECOVERY_POST_RESTART_PROMPT";
 const cleanup: Array<() => void> = [];
@@ -37,7 +38,7 @@ function seed(db: import("better-sqlite3").Database, rigName: string) {
   const registry = new SessionRegistry(db);
   const rig = rigRepo.createRig(rigName);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
-  const session = registry.registerSession(node.id, `dev-impl@${rigName}`);
+  const session = registry.registerSession(node.id, mintSessionName(`dev-impl@${rigName}`));
   forceSessionStatus(registry, session.id, "running");
   db.prepare("UPDATE sessions SET created_at = '2026-10-30 17:58:12' WHERE id = ?").run(session.id);
   return { rig, node };

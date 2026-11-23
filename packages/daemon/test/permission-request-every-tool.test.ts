@@ -19,6 +19,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { AgentActivity } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 const MANIFEST = resolve(HERE, "../assets/plugins/openrig-core/hooks/claude.json");
@@ -114,7 +115,7 @@ describe("the store gives a plain prompt's Notification the tool its PermissionR
     const rig = new RigRepository(db).createRig("r");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const reg = new SessionRegistry(db);
-    forceSessionStatus(reg, reg.registerSession(node.id, "dev-impl@r").id, "running");
+    forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => NOW });
     const hook = (hookEvent: string, subtype?: string, at = "2026-11-17T10:00:00.000Z") =>
       store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent, ...(subtype ? { subtype } : {}), occurredAt: at });

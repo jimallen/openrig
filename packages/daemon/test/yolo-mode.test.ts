@@ -9,6 +9,7 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.4.8.2 seam 3 — OpenRig YOLO mode (opt-in, default OFF; launch-flag surface only, zero
 // config writes). RED-first: on f81018fb yoloEnabled/the bypass flags don't exist yet.
@@ -48,12 +49,12 @@ function mockFs(): ClaudeAdapterFsOps {
   } as ClaudeAdapterFsOps;
 }
 function makeBinding(cwd = "/project"): NodeBinding {
-  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
+  return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd };
 }
 async function claudeLaunchCmd(): Promise<string> {
   const tmux = mockTmux();
   const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sessionIdFactory: () => "11111111-1111-4111-8111-111111111111" });
-  await adapter.launchHarness(makeBinding(), { name: "dev-impl@test-rig" });
+  await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
   return (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
 }
 
@@ -100,14 +101,14 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
   it("Claude RESTORE (ClaudeResumeAdapter) carries the posture flag: OFF floor / ON bypass", async () => {
     delete process.env.OPENRIG_YOLO;
     const tmuxOff = mockTmux();
-    await new ClaudeResumeAdapter(tmuxOff).resume("r01-impl", "claude_name", "my-session", "/repo");
+    await new ClaudeResumeAdapter(tmuxOff).resume(mintSessionName("r01-impl"), "claude_name", "my-session", "/repo");
     const off = (tmuxOff.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
     expect(off).toContain("--permission-mode acceptEdits");
     expect(off).toContain("--resume 'my-session'");
 
     process.env.OPENRIG_YOLO = "1";
     const tmuxOn = mockTmux();
-    await new ClaudeResumeAdapter(tmuxOn).resume("r01-impl", "claude_name", "my-session", "/repo");
+    await new ClaudeResumeAdapter(tmuxOn).resume(mintSessionName("r01-impl"), "claude_name", "my-session", "/repo");
     const on = (tmuxOn.sendText as ReturnType<typeof vi.fn>).mock.calls[0]?.[1] as string;
     expect(on).toContain("--dangerously-skip-permissions");
     expect(on).not.toContain("--permission-mode acceptEdits");
@@ -122,7 +123,7 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
       copyFile: () => {},
       listFiles: () => [],
     } as unknown as ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"];
-    const forkOpts = { name: "dev-impl@test-rig", forkSource: { kind: "native_id" as const, value: "parent-123" } };
+    const forkOpts = { name: mintSessionName("dev-impl@test-rig"), forkSource: { kind: "native_id" as const, value: "parent-123" } };
 
     delete process.env.OPENRIG_YOLO;
     const tmuxOff = mockTmux();

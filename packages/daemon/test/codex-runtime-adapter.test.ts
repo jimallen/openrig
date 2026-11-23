@@ -14,6 +14,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { seedCodexThreads } from "./helpers/codex-state.js";
 import { execFileSync } from "node:child_process";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Verbatim 250-byte Codex 0.160.0 menu capture, SHA-256
 // 45c70fc01c7d33f4652c9d42523f631734c62aac76f449ff0f2c15e99680ac9b.
@@ -59,7 +60,7 @@ function mockFs(files?: Record<string, string>): CodexAdapterFsOps {
 
 function makeBinding(cwd = "/project"): NodeBinding {
   return {
-    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-qa", tmuxWindow: null, tmuxPane: null,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
     updatedAt: "", cwd,
   };
 }
@@ -174,7 +175,7 @@ describe("Codex runtime adapter", () => {
       fs.writeFileSync(nodePath.join(stale, "codex"), "#!/bin/sh\nprintf stale", { mode: 0o755 });
       const tmux = mockTmux();
       const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), launchPath: selected + ":/usr/bin:/bin", sleep: async () => {} });
-      await adapter.launchHarness(makeBinding(), { name: "operator@example-rig" });
+      await adapter.launchHarness(makeBinding(), { name: mintSessionName("operator@example-rig") });
       const command = vi.mocked(tmux.sendText).mock.calls[0]![1];
       const output = execFileSync("/bin/sh", ["-c", command], { env: { ...process.env, PATH: stale + ":/usr/bin:/bin" }, encoding: "utf8" });
       expect(output).toBe("selected");
@@ -476,7 +477,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -493,7 +494,7 @@ describe("Codex runtime adapter", () => {
     });
     const binding = { ...makeBinding(), model: "gpt-5.5" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -514,7 +515,7 @@ describe("Codex runtime adapter", () => {
     });
     const binding = { ...makeBinding(), codexConfigProfile: "fleet" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -531,7 +532,7 @@ describe("Codex runtime adapter", () => {
     });
     const binding = { ...makeBinding(), model: "gpt-5.1-codex-mini" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -551,7 +552,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -571,7 +572,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -589,7 +590,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "devqa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("devqa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -633,7 +634,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result).toEqual({
       ok: true,
@@ -670,7 +671,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     // The shell launch gets Enter; no menu key or subsequent Enter is sent.
@@ -724,7 +725,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result).toEqual({
       ok: true,
@@ -752,7 +753,7 @@ describe("Codex runtime adapter", () => {
   it("does not type a blanket trust choice into fresh hook review", async () => {
     const tmux = mockTmux({ capturePaneContent: vi.fn(async () => "Hooks need review\n1. Review hooks\n2. Trust all and continue\n3. Continue without trusting"), getPanePid: vi.fn(async () => 900) });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {}, listProcesses: () => [] });
-    await adapter.launchHarness(makeBinding(), { name: "impl" });
+    await adapter.launchHarness(makeBinding(), { name: mintSessionName("impl") });
     expect(tmux.sendText).toHaveBeenCalledTimes(1);
     expect(tmux.sendKeys).toHaveBeenCalledTimes(1);
   });
@@ -772,7 +773,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result).toEqual({
       ok: true,
@@ -798,7 +799,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result).toEqual({
       ok: true,
@@ -834,7 +835,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result).toEqual({
       ok: true,
@@ -870,7 +871,7 @@ describe("Codex runtime adapter", () => {
       sleep: async () => {},
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result).toEqual({
       ok: true,
@@ -884,7 +885,7 @@ describe("Codex runtime adapter", () => {
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -896,7 +897,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     const binding = { ...makeBinding(), model: "gpt-5.4-cheap" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -916,7 +917,7 @@ describe("Codex runtime adapter", () => {
     // The command is built + sent BEFORE the post-fork thread-id capture; assert the sent command
     // even though thread capture is not mocked (fork ultimately returns not-captured).
     await adapter.launchHarness(binding, {
-      name: "dev-qa@test-rig",
+      name: mintSessionName("dev-qa@test-rig"),
       forkSource: { kind: "native_id", value: "parent-thread-id" },
     });
 
@@ -929,7 +930,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     const binding = { ...makeBinding(), effort: "high" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -941,7 +942,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     const binding = { ...makeBinding(), effort: "high" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -959,7 +960,7 @@ describe("Codex runtime adapter", () => {
     const binding = { ...makeBinding(), effort: "high" };
 
     await adapter.launchHarness(binding, {
-      name: "dev-qa@test-rig",
+      name: mintSessionName("dev-qa@test-rig"),
       forkSource: { kind: "native_id", value: "parent-thread-id" },
     });
 
@@ -972,7 +973,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     const binding = { ...makeBinding(), model: "gpt-5.4-cheap", effort: "high" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -991,7 +992,7 @@ describe("Codex runtime adapter", () => {
     });
     const binding = { ...makeBinding(), codexConfigProfile: "fleet" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -1020,7 +1021,7 @@ describe("Codex runtime adapter", () => {
     });
     const binding = { ...makeBinding(), codexConfigProfile: "fleet" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result).toEqual({
       ok: false,
@@ -1059,7 +1060,7 @@ describe("Codex runtime adapter", () => {
       listProcesses: () => [{ pid: 901, ppid: 1, pgid: 901, tpgid: 901, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000", command: "codex" }],
     });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result).toEqual({ ok: true, resumeToken: "sess-456", resumeType: "codex_id", appliedLaunch: CODEX_FLOOR_EFFECT });
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -1083,7 +1084,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     const binding = { ...makeBinding(), model: "gpt-5.5" };
 
-    const result = await adapter.launchHarness(binding, { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
     const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
@@ -1102,7 +1103,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result).toEqual({
       ok: false,
@@ -1128,7 +1129,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1152,7 +1153,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.recovery).toBe("attention_required");
@@ -1177,7 +1178,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(false); // fails against the pre-fix ok:true-on-gate behavior
     if (!result.ok) {
@@ -1199,7 +1200,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1220,7 +1221,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1238,7 +1239,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -1265,7 +1266,7 @@ describe("Codex runtime adapter", () => {
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
     const result = await adapter.launchHarness(makeBinding(), {
-      name: "dev-worker@test-rig",
+      name: mintSessionName("dev-worker@test-rig"),
       resumeToken: "019ecd3b-test-thread",
     });
 
@@ -1287,7 +1288,7 @@ describe("Codex runtime adapter", () => {
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
-    const result = await adapter.launchHarness(makeBinding(), { name: "dev-qa@test-rig", resumeToken: "sess-456" });
+    const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(false);
     if (!result.ok) {

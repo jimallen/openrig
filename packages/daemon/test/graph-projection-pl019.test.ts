@@ -9,6 +9,7 @@ import type { Pod, RigWithRelations, Session, AgentActivity } from "../src/domai
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string }[],
@@ -45,7 +46,7 @@ function makeRunningSession(nodeId: string): Session {
   return {
     id: `sess-${nodeId}-2026-05-04`,
     nodeId: mintNodeId(nodeId),
-    sessionName: `r01-${nodeId}`,
+    sessionName: mintSessionName(`r01-${nodeId}`),
     status: "running",
     lastSeenAt: null,
     createdAt: "2026-05-04",
@@ -71,7 +72,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       {
         logicalId: "alpha",
         startupStatus: "ready",
-        canonicalSessionName: "r01-alpha",
+        canonicalSessionName: mintSessionName("r01-alpha"),
         restoreOutcome: "n-a",
         agentActivity: RUNNING_ACTIVITY,
       },
@@ -91,7 +92,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       {
         logicalId: "alpha",
         startupStatus: "ready",
-        canonicalSessionName: "r01-alpha",
+        canonicalSessionName: mintSessionName("r01-alpha"),
         restoreOutcome: "n-a",
         contextTotalInputTokens: 120_000,
         contextTotalOutputTokens: 14_000,
@@ -109,7 +110,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       [makeRunningSession("n1")]
     );
     const overlay: InventoryOverlay[] = [
-      { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: "r01-alpha", restoreOutcome: "n-a" },
+      { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: mintSessionName("r01-alpha"), restoreOutcome: "n-a" },
     ];
     const result = projectRigToGraph(input, overlay);
     expect(result.nodes[0]!.data.agentActivity).toBeNull();
@@ -125,7 +126,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       {
         logicalId: "alpha",
         startupStatus: "ready",
-        canonicalSessionName: "r01-alpha",
+        canonicalSessionName: mintSessionName("r01-alpha"),
         restoreOutcome: "n-a",
         agentActivity: RUNNING_ACTIVITY,
         currentQitems: [
@@ -151,7 +152,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       {
         logicalId: "alpha",
         startupStatus: "ready",
-        canonicalSessionName: "r01-alpha",
+        canonicalSessionName: mintSessionName("r01-alpha"),
         restoreOutcome: "n-a",
         terminalActive: true,
         hasAssignedWork: true,
@@ -178,7 +179,7 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       [makeRunningSession("n1")]
     );
     const overlay: InventoryOverlay[] = [
-      { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: "r01-alpha", restoreOutcome: "n-a" },
+      { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: mintSessionName("r01-alpha"), restoreOutcome: "n-a" },
     ];
     const result = projectRigToGraph(input, overlay);
     expect(result.nodes[0]!.data.currentQitems).toEqual([]);
@@ -224,9 +225,9 @@ describe("PL-019 projectRigToGraph: agentActivity + currentQitems", () => {
       [makeRunningSession("n1"), makeRunningSession("n2"), makeRunningSession("n3")]
     );
     const overlay: InventoryOverlay[] = [
-      { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: "r01-alpha", restoreOutcome: "n-a", agentActivity: RUNNING_ACTIVITY },
-      { logicalId: "beta", startupStatus: "ready", canonicalSessionName: "r01-beta", restoreOutcome: "n-a", agentActivity: { ...RUNNING_ACTIVITY, state: "needs_input", reason: "approval_pending" } },
-      { logicalId: "gamma", startupStatus: "ready", canonicalSessionName: "r01-gamma", restoreOutcome: "n-a", agentActivity: { ...RUNNING_ACTIVITY, state: "idle", reason: "idle_prompt" } },
+      { logicalId: "alpha", startupStatus: "ready", canonicalSessionName: mintSessionName("r01-alpha"), restoreOutcome: "n-a", agentActivity: RUNNING_ACTIVITY },
+      { logicalId: "beta", startupStatus: "ready", canonicalSessionName: mintSessionName("r01-beta"), restoreOutcome: "n-a", agentActivity: { ...RUNNING_ACTIVITY, state: "needs_input", reason: "approval_pending" } },
+      { logicalId: "gamma", startupStatus: "ready", canonicalSessionName: mintSessionName("r01-gamma"), restoreOutcome: "n-a", agentActivity: { ...RUNNING_ACTIVITY, state: "idle", reason: "idle_prompt" } },
     ];
     const result = projectRigToGraph(input, overlay);
     const states = result.nodes

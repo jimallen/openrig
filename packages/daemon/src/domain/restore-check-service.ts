@@ -19,6 +19,7 @@ import type { Snapshot, RigServicesRecord, SeatIdentityVerdict, NodeStartupSnaps
 import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 // --- Types ---
 
@@ -225,7 +226,7 @@ export interface NodeInventoryEntry {
   logicalId: LogicalId;
   podId: string | null;
   podNamespace?: string | null;
-  canonicalSessionName: string | null;
+  canonicalSessionName: SessionName | null;
   nodeKind: "agent" | "infrastructure";
   runtime: string | null;
   sessionStatus: string | null;
@@ -297,7 +298,7 @@ export interface RestoreCheckDeps {
   /** OF-40 review: restore's own classification of the rig's DB-running session rows against tmux
    *  (restore-running-sessions.ts classifyRunningSessions, over every running row, with a liveness probe). Without it
    *  (no tmux) whether restore would run is UNKNOWN for a rig with a running row, and the gate prediction says so. */
-  classifyRunningSessions?: (rigId: RigId, probe: (sessionName: string) => Promise<SeatLiveness>) => Promise<NamedRunningClassification>;
+  classifyRunningSessions?: (rigId: RigId, probe: (sessionName: SessionName) => Promise<SeatLiveness>) => Promise<NamedRunningClassification>;
 }
 
 interface RigRollupInput {

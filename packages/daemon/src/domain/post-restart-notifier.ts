@@ -27,12 +27,13 @@ import type { ObligedMessage } from "./seat-messaging/pump-ports.js";
 import type { RestoreNodeResult, RestoreResult } from "./types.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 export const POST_RESTART_SENDER = "restore@system";
 
 /** A seat's running session: its name, and when that session started (ISO, UTC). */
 export interface PostRestartSession {
-  name: string;
+  name: SessionName;
   startedAt: string;
 }
 
@@ -54,7 +55,7 @@ export interface PostRestartDeps {
   sessionOf: (nodeId: NodeId) => PostRestartSession | null;
   /** The rig's name, for the prompt. */
   rigNameOf: (rigId: RigId) => string | null;
-  send: (sessionName: string, text: string, opts: { deliveryId: string; actorSession: string; auditPointer: string; waitForIdleMs: number; keepRowOpenOnRefusal: boolean; freezeBody: boolean; occupantGeneration?: string | null }) => Promise<PostRestartSendResult>;
+  send: (sessionName: SessionName, text: string, opts: { deliveryId: string; actorSession: string; auditPointer: string; waitForIdleMs: number; keepRowOpenOnRefusal: boolean; freezeBody: boolean; occupantGeneration?: string | null }) => Promise<PostRestartSendResult>;
   outbox: {
     getById: (outboxId: string) => OutboxEntry | null;
     record: (input: OutboxRecordInput) => OutboxEntry;
@@ -80,7 +81,7 @@ export interface PostRestartDeps {
 }
 
 export type PostRestartOutcome =
-  | { nodeId: NodeId; sessionName: string | null; outcome: "accepted" | "delivered" | "native_written" | "retained" | "already_sent" | "no_session" | "undelivered" | "replaced" | "unconfirmed"; attempts: number; detail?: string };
+  | { nodeId: NodeId; sessionName: SessionName | null; outcome: "accepted" | "delivered" | "native_written" | "retained" | "already_sent" | "no_session" | "undelivered" | "replaced" | "unconfirmed"; attempts: number; detail?: string };
 
 /** Who gets the prompt (see the header). */
 export function needsPostRestartPrompt(node: RestoreNodeResult): boolean {
@@ -183,7 +184,7 @@ export class PostRestartNotifier {
       await this.sleep(this.firstDelayMs);
       let attempts = 0;
       let last: PostRestartSendResult | null = null;
-      let sessionName: string | null = null;
+      let sessionName: SessionName | null = null;
       let text = "";
       let lastLogged: string | null = null;
       while (this.now().getTime() - started < this.windowMs) {

@@ -4,6 +4,7 @@ import type { RigGraphInput } from "../src/domain/graph-projection.js";
 import type { Pod, RigWithRelations, Session } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function makeRig(
   nodes: { id: string; logicalId: string; role?: string; runtime?: string; bindingTmux?: string }[],
@@ -49,7 +50,7 @@ function makeSession(nodeId: string, status: string, createdAt: string): Session
   return {
     id: `sess-${nodeId}-${createdAt}`,
     nodeId: mintNodeId(nodeId),
-    sessionName: `r01-${nodeId}`,
+    sessionName: mintSessionName(`r01-${nodeId}`),
     status,
     lastSeenAt: null,
     createdAt,
@@ -202,7 +203,7 @@ describe("projectRigToGraph", () => {
     );
 
     const overlay = [
-      { logicalId: "worker", startupStatus: "ready" as const, sessionStatus: "exited", canonicalSessionName: "worker@test-rig", restoreOutcome: "n-a" },
+      { logicalId: "worker", startupStatus: "ready" as const, sessionStatus: "exited", canonicalSessionName: mintSessionName("worker@test-rig"), restoreOutcome: "n-a" },
     ];
 
     const result = projectRigToGraph(input, overlay);
@@ -217,7 +218,7 @@ describe("projectRigToGraph", () => {
       [makeSession("n1", "running", "2026-03-23T02:00:00")]
     );
     const overlay = [
-      { logicalId: "worker", startupStatus: "ready" as const, sessionStatus: "detached", canonicalSessionName: "worker@test-rig", restoreOutcome: "n-a" },
+      { logicalId: "worker", startupStatus: "ready" as const, sessionStatus: "detached", canonicalSessionName: mintSessionName("worker@test-rig"), restoreOutcome: "n-a" },
     ];
     const result = projectRigToGraph(input, overlay);
     expect(result.nodes[0]!.data.status).toBe("detached");
@@ -233,7 +234,7 @@ describe("projectRigToGraph", () => {
     );
 
     const overlay = [
-      { logicalId: "dev.impl", startupStatus: "ready" as const, canonicalSessionName: "dev-impl@test-rig", restoreOutcome: "resumed" },
+      { logicalId: "dev.impl", startupStatus: "ready" as const, canonicalSessionName: mintSessionName("dev-impl@test-rig"), restoreOutcome: "resumed" },
     ];
 
     const result = projectRigToGraph(input, overlay);
@@ -351,7 +352,7 @@ describe("projectRigToGraph", () => {
     );
 
     // Overlay provides the canonical name (from binding tmuxSession)
-    const overlay = [{ logicalId: "impl", startupStatus: "ready" as const, canonicalSessionName: "impl@rig-overlay", restoreOutcome: "n-a" }];
+    const overlay = [{ logicalId: "impl", startupStatus: "ready" as const, canonicalSessionName: mintSessionName("impl@rig-overlay"), restoreOutcome: "n-a" }];
     const result = projectRigToGraph(input, overlay);
 
     expect(result.nodes[0]!.data.canonicalSessionName).toBe("impl@rig-overlay");
@@ -364,7 +365,7 @@ describe("projectRigToGraph", () => {
       [
         makeSession("n1", "running", "2026-04-01T00:00:00Z"),
         // Higher ULID-like ID (later date → higher string sort)
-        { id: "sess-n1-2026-04-02", nodeId: mintNodeId("n1"), sessionName: "r01-impl-latest", status: "running", lastSeenAt: null, createdAt: "2026-04-02" },
+        { id: "sess-n1-2026-04-02", nodeId: mintNodeId("n1"), sessionName: mintSessionName("r01-impl-latest"), status: "running", lastSeenAt: null, createdAt: "2026-04-02" },
       ],
     );
 

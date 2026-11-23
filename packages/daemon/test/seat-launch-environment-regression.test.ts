@@ -9,6 +9,7 @@ import { shellQuote } from "../src/adapters/shell-quote.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -94,7 +95,7 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
   vi.spyOn(adapter as any, "verifyResumeLaunch").mockResolvedValue({ ok: true });
   vi.spyOn(adapter as any, "captureFreshThreadId").mockResolvedValue("new-thread");
   const binding: any = { id: "b", nodeId: "node", tmuxSession: "seat@rig", tmuxPane: "%1", cwd: f.cwd };
-  const result = await adapter.launchHarness(binding, { name: "seat", ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id", value: "parent" } } : {}) });
+  const result = await adapter.launchHarness(binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id", value: "parent" } } : {}) });
   expect(result.ok).toBe(true);
   const command = (f.tmux.sendShellCommand.mock.calls.at(-1) as unknown as string[])[1]!;
   // The user's PATH carries a DECOY `node` ahead of any real one. On a host whose real Node lives in /usr/bin (distro

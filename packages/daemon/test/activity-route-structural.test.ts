@@ -9,6 +9,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("5b — default node-route ACTIVITY consumes the structural cache (public-path)", () => {
   it("hook-less seat + cached structural agent_active → ACTIVITY running on the DEFAULT route, NO per-request capture", async () => {
@@ -17,7 +18,7 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
     const reg = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const sess = reg.registerSession(node.id, "dev-impl@r");
+    const sess = reg.registerSession(node.id, mintSessionName("dev-impl@r"));
     forceSessionStatus(reg, sess.id, "running");
     reg.updateBinding(node.id, { tmuxSession: "dev-impl@r", attachmentType: "tmux" });
 
@@ -26,9 +27,9 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
     const structural = new SeatStructuralActivityService({
       capturePaneContent: async () => { captures++; return "⠋ Working… esc to interrupt"; },
     } as never);
-    await structural.pollSeat("dev-impl@r"); // ONE capture on the background path
+    await structural.pollSeat(mintSessionName("dev-impl@r")); // ONE capture on the background path
     const backgroundCaptures = captures; // 1
-    expect(structural.getStructuralActivity("dev-impl@r")?.state).toBe("agent_active");
+    expect(structural.getStructuralActivity(mintSessionName("dev-impl@r"))?.state).toBe("agent_active");
 
     // No runtime hook recorded ⇒ the seat is hook-less; the store returns null and the fold consults
     // the injected structural cache.

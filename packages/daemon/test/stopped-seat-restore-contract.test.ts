@@ -5,6 +5,7 @@ import { createDefaultRestoreRig } from "../src/domain/crash-cart-conductor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -35,7 +36,7 @@ function fixture(opts: { status?: string; noRow?: boolean; token?: string | null
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
   if (!opts.noRow) {
-    const row = sessionRegistry.registerSession(node.id, "dev-worker@stopped-review");
+    const row = sessionRegistry.registerSession(node.id, mintSessionName("dev-worker@stopped-review"));
     forceSessionStatus(sessionRegistry, row.id, opts.status ?? "exited");
     forceStartupStatus(sessionRegistry, row.id, "ready");
     if (opts.token !== null) sessionRegistry.updateResumeToken(row.id, "claude_id", opts.token ?? "00000000-0000-4000-8000-000000000005", "hook");
@@ -55,7 +56,7 @@ describe("stopped-seat restore contract", () => {
     const h = fixture();
     if (otherSeatRunning) {
       const other = h.rigRepo.addNode(h.rig.id, mintLogicalId("dev.other"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
-      const session = h.sessionRegistry.registerSession(other.id, "dev-other@stopped-review");
+      const session = h.sessionRegistry.registerSession(other.id, mintSessionName("dev-other@stopped-review"));
       forceSessionStatus(h.sessionRegistry, session.id, "running");
       h.live.add("dev-other@stopped-review");
     }
@@ -174,7 +175,7 @@ describe("stopped-seat history and guidance", () => {
     ["older relaunch_fresh row, newer resume token", "resume_if_possible", "relaunch_fresh", "awaiting-decision"],
   ] as const)("%s", async (_label, newerPolicy, olderPolicy, expected) => {
     const h = fixture({ policy: olderPolicy === "resume_if_possible" ? undefined : olderPolicy });
-    const later = h.sessionRegistry.registerSession(h.node.id, "dev-worker@stopped-review");
+    const later = h.sessionRegistry.registerSession(h.node.id, mintSessionName("dev-worker@stopped-review"));
     forceSessionStatus(h.sessionRegistry, later.id, "exited");
     h.sessionRegistry.updateResumeToken(later.id, "claude_id", "00000000-0000-4000-8000-000000000006", "hook");
     if (newerPolicy !== "resume_if_possible") h.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(newerPolicy, later.id);

@@ -22,6 +22,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev.impl";
 
@@ -50,7 +51,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
   function namesake(sessionName: string, archived: boolean, rigName = "other") {
     const other = h.rigRepo.createRig(rigName);
     const node = h.rigRepo.addNode(other.id, mintLogicalId("dev.other"), { runtime: "claude-code", cwd: "/" });
-    const row = h.sessionRegistry.registerSession(node.id, sessionName);
+    const row = h.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(h.sessionRegistry, row.id, "running");
     if (archived) h.db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run(new Date().toISOString(), other.id);
   }
@@ -97,7 +98,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // Recovery must read the same classification, so it never advises `rig up --existing`, which restore refuses.
     { name: "Q3 older running row LIVE under a newer exited row: restore refuses, recovery advises no restore command", pre: (s) => {
       dropToken(s.nodeId);
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "exited");
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", reasonHas: "rig_not_stopped", reasonLacks: "restore-input blockers", noRestoreCommand: true, seatRemediationOffersRestore: false, adviceHas: liveAdvice,
       // OF-144: this older row was launched, so no adopted-session sentence is added.
@@ -107,7 +108,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     { name: "Q3a older running row LIVE and ADOPTED under a newer exited row: the advice is the ordinary one and names no rig unclaim", pre: (s) => {
       dropToken(s.nodeId);
       h.db.prepare("UPDATE sessions SET origin = 'claimed' WHERE node_id = ? AND session_name = ?").run(s.nodeId, s.sessionName);
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "exited");
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", noRestoreCommand: true,
       adviceHas: liveAdvice,
@@ -116,7 +117,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // row carries; killing the session would end that other seat. The advice names the owner and gives no kill command.
     { name: "N1 older running row's live name is held by another rig's seat: advice names the owner, no kill command", pre: (s) => {
       dropToken(s.nodeId);
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "exited");
       namesake(s.sessionName, false);
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", noRestoreCommand: true,
@@ -127,12 +128,12 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // "without touching that session" would be false; the advice says only what the rows end.
     { name: "N3 older running row's live name is held by a seat of the SAME rig: no 'without touching' promise", pre: (s) => {
       dropToken(s.nodeId);
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "exited");
       const peer = h.rigRepo.addNode(mintRigId(s.rigId), mintLogicalId("dev.peer"), { runtime: "claude-code", cwd: "/" });
       h.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(peer.id);
-      forceSessionStatus(h.sessionRegistry, h.sessionRegistry.registerSession(peer.id, s.sessionName).id, "running");
-      forceSessionStatus(h.sessionRegistry, h.sessionRegistry.registerSession(peer.id, "dev-peer-newer@team").id, "exited");
+      forceSessionStatus(h.sessionRegistry, h.sessionRegistry.registerSession(peer.id, mintSessionName(s.sessionName)).id, "running");
+      forceSessionStatus(h.sessionRegistry, h.sessionRegistry.registerSession(peer.id, mintSessionName("dev-peer-newer@team")).id, "exited");
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", noRestoreCommand: true,
       adviceHas: (s) => [`${s.sessionName} is held by dev.peer@team, a seat of this rig: do not kill it from here, it would end that seat; rig down team ends this rig's running rows for it, which is what lets restore run; it may leave the tmux session itself running (a name another seat still claims is not killed), so check it afterwards ('rig capture -- ${s.sessionName}') and end it yourself if it is no longer wanted. Probing stops`],
       adviceLacks: (s) => ["tmux kill-session", "without touching that session", `rig down team ends ${s.sessionName}`, "(and stops the rest of the rig), as does rig seat stop", "another rig's seat", "that seat included", "stops the rest of the rig"] },
@@ -142,7 +143,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       name: `N${4 + i} older running row's live name is held by a DIFFERENT rig named "${otherName}": still another rig's seat`,
       pre: (s: Seat) => {
         dropToken(s.nodeId);
-        const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+        const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
         forceSessionStatus(h.sessionRegistry, newer.id, "exited");
         namesake(s.sessionName, false, otherName);
       },
@@ -154,7 +155,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // N2 control: the namesake sits in an ARCHIVED rig (teardown ignores those owners too), so rig down is still the advice.
     { name: "N2 control: the same name in an ARCHIVED rig does not hold it, rig down is still the advice", pre: (s) => {
       dropToken(s.nodeId);
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "exited");
       namesake(s.sessionName, true);
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", noRestoreCommand: true,
@@ -164,11 +165,11 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // must name the holder and give no kill command, exactly as for a running namesake (N1).
     { name: "N7 older running row's live name is held by another rig's RELEASED (detached claimed) session: advice names the holder, no kill command", pre: (s) => {
       dropToken(s.nodeId);
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "exited");
       const other = h.rigRepo.createRig("other");
       const node = h.rigRepo.addNode(other.id, mintLogicalId("dev.other"), { runtime: "claude-code", cwd: "/" });
-      const released = h.sessionRegistry.registerSession(node.id, s.sessionName);
+      const released = h.sessionRegistry.registerSession(node.id, mintSessionName(s.sessionName));
       h.db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", noRestoreCommand: true,
       adviceHas: (s) => [`${s.sessionName} is held by dev.other@other, another rig's seat: do not kill it from here, it would end that seat; rig down team ends only this rig's older running row for it, without touching that session, which is what lets restore run. Probing stops`],
@@ -176,19 +177,19 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     // T6 (OF-47): two rows running on one seat, the older one live, the newest dead. The seat's newest row reads dead
     // (so a per-seat reading advises a restore), but restore probes every running row and refuses on the live one.
     { name: "T6 two running rows on one seat, older LIVE, newest dead: restore refuses, recovery advises no restore command", pre: (s) => {
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "running");
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", reasonHas: "rig_not_stopped", noRestoreCommand: true, seatRemediationOffersRestore: false, adviceHas: liveAdvice, adviceLacks: liveAdviceLacks },
     // T6c (OF-47): as T6 but the newest row also reads running/ready, so the seat's own check calls it a stale DB state
     // (running/ready, tmux absent) and its remediation must not offer the restore that restore refuses.
     { name: "T6c two running rows on one seat, older LIVE, newest running/ready but dead: restore refuses, seat remediation offers no restore", pre: (s) => {
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "running");
       h.db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(newer.id);
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", noRestoreCommand: true, seatRemediationOffersRestore: false, adviceHas: liveAdvice, adviceLacks: liveAdviceLacks },
     // T6b (OF-47): as T6 but the older running row's tmux answer is unreadable: restore fails closed, so recovery is unknown.
     { name: "T6b two running rows on one seat, older row's tmux probe THROWS, newest dead: restore refuses, recovery unknown", pre: (s) => {
-      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), "dev-impl-newer@team");
+      const newer = h.sessionRegistry.registerSession(mintNodeId(s.nodeId), mintSessionName("dev-impl-newer@team"));
       forceSessionStatus(h.sessionRegistry, newer.id, "running");
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "throw" }), restore: "refused", predictsGate: false, recovery: "unknown", noRestoreCommand: true, seatRemediationOffersRestore: false, adviceHas: (s) => [`could not be read for ${s.sessionName},`], adviceLacks: () => ["could not be answered", "tmux kill-session"] },
     // N3: an unreadable DB-running seat means restore refuses (fail closed).

@@ -9,12 +9,13 @@ import {
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.19 A7 — the parked query, RED-first and both-sided (AM-3). At base no
 // surface answers "are we parked?" — these pins define the derived diagnosis with
 // per-input confidence, named obligation scope, and the limit guard.
 
-const SEAT = { seatNodeId: mintNodeId("node-1"), sessionName: "dev50-qa@v-openrig-build" };
+const SEAT = { seatNodeId: mintNodeId("node-1"), sessionName: mintSessionName("dev50-qa@v-openrig-build") };
 
 function oracleState(overrides: Partial<ArbitratedSeatState>): ArbitratedSeatState {
   return {
@@ -177,8 +178,8 @@ describe("S19 A7 — AM-3: both-sided confidence, named scope, limit guard", () 
 describe("S19 A7 — rig-level: 'are we parked?'", () => {
   it("a rig is parked when ANY seat is parked; the parked seats are named", () => {
     const seats = [
-      { seatNodeId: mintNodeId("node-1"), sessionName: "a@rig" },
-      { seatNodeId: mintNodeId("node-2"), sessionName: "b@rig" },
+      { seatNodeId: mintNodeId("node-1"), sessionName: mintSessionName("a@rig") },
+      { seatNodeId: mintNodeId("node-2"), sessionName: mintSessionName("b@rig") },
     ];
     const states: Record<string, ArbitratedSeatState> = {
       "node-1": oracleState({ seatNodeId: mintNodeId("node-1"), activity: "working" }),
@@ -195,8 +196,8 @@ describe("S19 A7 — rig-level: 'are we parked?'", () => {
 
   it("all seats working or clean → NOT parked; any indeterminate seat makes the RIG verdict indeterminate (never a false all-clear)", () => {
     const seats = [
-      { seatNodeId: mintNodeId("node-1"), sessionName: "a@rig" },
-      { seatNodeId: mintNodeId("node-2"), sessionName: "b@rig" },
+      { seatNodeId: mintNodeId("node-1"), sessionName: mintSessionName("a@rig") },
+      { seatNodeId: mintNodeId("node-2"), sessionName: mintSessionName("b@rig") },
     ];
     const states: Record<string, ArbitratedSeatState | null> = {
       "node-1": oracleState({ seatNodeId: mintNodeId("node-1"), activity: "working" }),

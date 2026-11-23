@@ -11,6 +11,7 @@ import { hasTerminalAddress } from "./binding-pane.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 export interface WhoamiResult {
   resolvedBy: "node_id" | "session_name";
@@ -130,7 +131,7 @@ interface NodeRow {
 interface SessionRow {
   id: string;
   node_id: NodeId;
-  session_name: string;
+  session_name: SessionName;
   status: string;
 }
 
@@ -148,8 +149,8 @@ interface PodRow {
 
 interface BindingRow {
   attachment_type: string | null;
-  tmux_session: string | null;
-  external_session_name: string | null;
+  tmux_session: SessionName | null;
+  external_session_name: SessionName | null;
 }
 
 interface WhoamiDeps {
@@ -461,7 +462,7 @@ export class WhoamiService {
           AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
         LEFT JOIN bindings b ON b.node_id = n.id
         WHERE n.id = ?
-      `).get(nodeId) as { session_id: string | null; session_name: string | null; session_created_at: string | null; binding_tmux_pane: string | null; binding_attachment_type: string | null; binding_terminal_address: string | null; handover_at: string | null } | undefined;
+      `).get(nodeId) as { session_id: string | null; session_name: SessionName | null; session_created_at: string | null; binding_tmux_pane: string | null; binding_attachment_type: string | null; binding_terminal_address: string | null; handover_at: string | null } | undefined;
       if (current && current.session_name !== null
         && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, { ...current, session_name: current.session_name }))) return false;
     }
@@ -475,14 +476,14 @@ export class WhoamiService {
     // Prefer binding's current transport/session anchor
     const binding = this.db
       .prepare("SELECT tmux_session, external_session_name FROM bindings WHERE node_id = ?")
-      .get(nodeId) as { tmux_session: string | null; external_session_name: string | null } | undefined;
+      .get(nodeId) as { tmux_session: SessionName | null; external_session_name: SessionName | null } | undefined;
     if (binding?.tmux_session) return binding.tmux_session;
     if (binding?.external_session_name) return binding.external_session_name;
 
     // Fall back to newest session by ULID
     const sess = this.db
       .prepare("SELECT session_name FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1")
-      .get(nodeId) as { session_name: string } | undefined;
+      .get(nodeId) as { session_name: SessionName } | undefined;
 
     return sess?.session_name ?? null;
   }

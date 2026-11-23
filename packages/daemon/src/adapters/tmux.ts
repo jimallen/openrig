@@ -16,6 +16,7 @@ import type { LaunchLineObservation } from "../domain/launch-line-observation.js
 import { partitionLaunchEnv, renderSecretEnvScript } from "./tmux-launch-env-channel.js";
 import type { SeatLaunchHints } from "./hc-remote-control-env.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 /** Per-call exec options. `timeoutMs` (a positive bound) kills the child when it passes; used by reads that must not outlive their caller. */
 export type TmuxExecOptions = ShellExecOptions;
@@ -1341,7 +1342,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   /** Start pipe-pane to capture terminal output to a file. */
-  async startPipePane(sessionName: string, outputPath: string): Promise<TmuxResult> {
+  async startPipePane(sessionName: SessionName, outputPath: string): Promise<TmuxResult> {
     // Shell-quote the path for safe injection into the pipe-pane command.
     // The entire pipe command is passed as a single argument to tmux,
     // which executes it via sh -c. We use shellQuote on the path.
@@ -1359,7 +1360,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   /** Stop pipe-pane on a session. */
-  async stopPipePane(sessionName: string): Promise<TmuxResult> {
+  async stopPipePane(sessionName: SessionName): Promise<TmuxResult> {
     const target = exactTarget(sessionName, "pane");
     try {
       await this.run(["tmux", "pipe-pane", "-t", target],
@@ -1593,7 +1594,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
    *  into null). Measured on tmux 3.4 (adopted-marker-real-tmux.test.ts): `show-option -v` answers an unset user option
    *  with "invalid option: <key>" and a missing session with "no such session"; `show-option -q` and `display-message`
    *  both answer a missing session with exit 0 and no output, so neither can tell it from an unset option. */
-  async readSessionOption(sessionName: string, key: string): Promise<{ ok: true; value: string | null } | { ok: false; error: string }> {
+  async readSessionOption(sessionName: SessionName, key: string): Promise<{ ok: true; value: string | null } | { ok: false; error: string }> {
     const exact = exactTarget(sessionName, "pane");
     try {
       const output = await this.run(["tmux", "show-option", "-v", "-t", exact, key],
@@ -1607,7 +1608,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
     }
   }
 
-  async getSessionOption(sessionName: string, key: string): Promise<string | null> {
+  async getSessionOption(sessionName: SessionName, key: string): Promise<string | null> {
     // set/show-option take a target-pane even when the option is session-scoped.
     const exact = exactTarget(sessionName, "pane");
     try {

@@ -24,6 +24,7 @@ import type { NativeProcessRow } from "../../daemon/src/domain/native-process-li
 import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 import { forceSessionStatus } from "../../daemon/test/helpers/force-session-status.js";
 import { forceStartupStatus } from "../../daemon/test/helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../../daemon/src/domain/session-name.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -37,7 +38,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, name);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "attention_required");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });

@@ -28,6 +28,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -97,7 +98,7 @@ describe("contained Claude restore activity resources", () => {
     return { runtime: "claude-code", cwd, entries, startup: { files: [], actions: [] }, conflicts: [], diagnostics: [], noOps: [] };
   }
   function binding(): NodeBinding {
-    return { id: "b", nodeId: mintNodeId("n"), tmuxSession: "seat@restore", tmuxWindow: null, tmuxPane: null,
+    return { id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("seat@restore"), tmuxWindow: null, tmuxPane: null,
       updatedAt: "", cwd };
   }
   function settings() { return JSON.parse(fs.readFileSync(settingsPath, "utf8")); }
@@ -109,7 +110,7 @@ describe("contained Claude restore activity resources", () => {
     const rig = rigs.createRig("restore");
     if (pod) db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "P");
     const node = rigs.addNode(rig.id, mintLogicalId(pod ? "p.seat" : "seat"), { runtime, cwd, ...(pod ? { podId: "pod" } : {}) });
-    const session = registry.registerSession(node.id, "seat@restore");
+    const session = registry.registerSession(node.id, mintSessionName("seat@restore"));
     forceSessionStatus(registry, session.id, "running");
     registry.updateResumeToken(session.id, runtime === "codex" ? "codex_id" : runtime === "pi" ? "pi_session_file" : "claude_id", token);
     const entries = [

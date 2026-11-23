@@ -5,6 +5,7 @@ import { StringDecoder } from "node:string_decoder";
 import type { TmuxResult, TmuxCursorPosition } from "../adapters/tmux.js";
 import { stripPasteTerminators } from "../domain/packet-text.js";
 import { HcStreamSession, isStreamHost, type BrokerStreamHost } from "./HcStreamSession.js";
+import type { SessionName } from "../domain/session-name.js";
 
 export type { BrokerStreamHost } from "./HcStreamSession.js";
 
@@ -94,7 +95,7 @@ export interface BrokerOptions {
   /** Bounded size of the recent-output history ring in bytes. Default 64KB. */
   maxHistoryBytes?: number;
   /** Called when the broker has no remaining subscribers (or open failed). */
-  onEmpty?: (sessionName: string) => void;
+  onEmpty?: (sessionName: SessionName) => void;
 }
 
 /** Client-driven input. There is deliberately NO resize message (FR-7). */
@@ -163,7 +164,7 @@ export function isSafeHistoryReplay(data: string): boolean {
  * The tmux half goes when tmux does.
  */
 export class TerminalSessionBroker {
-  readonly sessionName: string;
+  readonly sessionName: SessionName;
   /** Set when the host is herdr-core: every public method below then delegates to it and the tmux fields stay idle. */
   private readonly stream: HcStreamSession | null;
   private readonly tmux: BrokerTmux;
@@ -172,7 +173,7 @@ export class TerminalSessionBroker {
   private readonly cols: number;
   private readonly rows: number;
   private readonly maxHistoryBytes: number;
-  private readonly onEmpty?: (sessionName: string) => void;
+  private readonly onEmpty?: (sessionName: SessionName) => void;
 
   private readonly subscribers = new Set<TerminalSubscriber>();
   // OPR.0.4.0.39: per-subscriber scroll-back offset (lines above the live bottom).
@@ -206,7 +207,7 @@ export class TerminalSessionBroker {
   // teardown path so a late/racing attach never goes silently live.
   private lastClose: { code: number; reason: string } | null = null;
 
-  constructor(sessionName: string, host: BrokerTmux | BrokerStreamHost, opts: BrokerOptions = {}) {
+  constructor(sessionName: SessionName, host: BrokerTmux | BrokerStreamHost, opts: BrokerOptions = {}) {
     this.sessionName = sessionName;
     this.stream = isStreamHost(host) ? new HcStreamSession(sessionName, host, opts.onEmpty) : null;
     this.tmux = host as BrokerTmux;  // read only when `stream` is null
@@ -642,12 +643,12 @@ export class TerminalBrokerRegistry {
     return this.brokers.size;
   }
 
-  get(sessionName: string): TerminalSessionBroker | undefined {
+  get(sessionName: SessionName): TerminalSessionBroker | undefined {
     return this.brokers.get(sessionName);
   }
 
   /** Get-or-create the broker for a session, attach the subscriber, return the broker. */
-  async attach(sessionName: string, sub: TerminalSubscriber): Promise<TerminalSessionBroker> {
+  async attach(sessionName: SessionName, sub: TerminalSubscriber): Promise<TerminalSessionBroker> {
     let broker = this.brokers.get(sessionName);
     if (!broker) {
       broker = new TerminalSessionBroker(sessionName, this.tmux, {

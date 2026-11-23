@@ -16,6 +16,7 @@ import { createHash } from "node:crypto";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 
 const VALID_SPEC = `
@@ -1223,7 +1224,7 @@ describe("Bundle API routes", () => {
     // A rig row alone is stopped; the import guard derives running from sessions.
     const rig = setup.rigRepo.createRig("test-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev"), { runtime: "claude-code" });
-    const session = setup.sessionRegistry.registerSession(node.id, "dev@test-rig");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev@test-rig"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
 
     const installRes = await app.request("/api/bundles/install", {

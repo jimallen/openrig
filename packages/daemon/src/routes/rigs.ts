@@ -52,6 +52,7 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 export const rigsRoutes = new Hono();
 
@@ -480,7 +481,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
     getRepo(c).db,
     inventoryWithActivity
       .map((n) => n.canonicalSessionName)
-      .filter((s): s is string => Boolean(s))
+      .filter((s): s is SessionName => Boolean(s))
   );
 
   const pods = getRepo(c).db

@@ -2,6 +2,7 @@
 
 import { describe, it, expect } from "vitest";
 import { PreviewRateLimiter } from "../src/domain/preview/preview-rate-limiter.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("PreviewRateLimiter (PL-018)", () => {
   it("returns null on first lookup for an unseen key", () => {
@@ -41,7 +42,7 @@ describe("PreviewRateLimiter (PL-018)", () => {
     let now = 1000;
     const r = new PreviewRateLimiter<string>(1000, () => now);
     r.set("k", "v");
-    r.clear("k");
+    r.clear(mintSessionName("k"));
     expect(r.get("k")).toBeNull();
   });
 

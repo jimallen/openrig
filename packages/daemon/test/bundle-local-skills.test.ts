@@ -25,6 +25,7 @@ import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const skill = (id: string) => `---\nname: ${id}\ndescription: A portable test skill\n---\n\nRead references/example.md and run scripts/helper.sh.\n`;
 const rigYaml = `version: "0.2"
@@ -150,7 +151,7 @@ describe("bundle-local skills", () => {
       if (!result.ok) throw new Error(result.errors.join("; "));
       expect(result.config.selectedResources.skills.map(s => s.effectiveId)).toEqual(["portable"]);
       const session = `${adapter.runtime}@portable`;
-      const target = adapter.runtime === "pi" ? path.dirname(pi.skillTargetPath(session, "portable")!)
+      const target = adapter.runtime === "pi" ? path.dirname(pi.skillTargetPath(mintSessionName(session), "portable")!)
         : path.join(cwd, adapter.runtime === "codex" ? ".agents" : ".claude", "skills/portable");
       const makePlan = () => planProjection({ config: result.config, collisions: resolved.collisions, fsOps,
         resolveTargetPath: () => path.join(target, "SKILL.md") });
@@ -209,7 +210,7 @@ describe("bundle-local skills", () => {
         fs.mkdirSync(cwd);
         if (kind !== "no-catalog") fs.writeFileSync(path.join(cwd, "project.yaml"), "install:\n  skills: [project-only]\n");
         const session = `${adapter.runtime}@portable`;
-        const targetPath = (id: string) => adapter.runtime === "pi" ? pi.skillTargetPath(session, id)!
+        const targetPath = (id: string) => adapter.runtime === "pi" ? pi.skillTargetPath(mintSessionName(session), id)!
           : path.join(cwd, adapter.runtime === "codex" ? ".agents" : ".claude", "skills", id, "SKILL.md");
         // Exercise an already-owned catalog projection, not just an empty workspace.
         if (kind !== "no-catalog" && adapter.runtime !== "pi") {
@@ -326,7 +327,7 @@ describe("bundle-local skills", () => {
       expect(result.config.selectedResources.skills.map(s => s.effectiveId)).toEqual(["clean"]);
       expect(result.config.skillWarnings).toEqual([expect.stringMatching(/^selected_skill_skipped: 'edited' \(selected by (topology|system)\) /)]);
       const session = `${adapter.runtime}@portable`;
-      const targetOf = (id: string) => adapter.runtime === "pi" ? pi.skillTargetPath(session, id)!
+      const targetOf = (id: string) => adapter.runtime === "pi" ? pi.skillTargetPath(mintSessionName(session), id)!
         : path.join(cwd, adapter.runtime === "codex" ? ".agents" : ".claude", "skills", id, "SKILL.md");
       const planned = planProjection({ config: result.config, collisions: resolved.collisions, fsOps, resolveTargetPath: (_category, id) => targetOf(id) });
       expect(planned.ok).toBe(true);
@@ -420,7 +421,7 @@ describe("bundle-local skills", () => {
     const pi = new PiRuntimeAdapter({ tmux: {} as TmuxAdapter, fsOps, stateRoot: path.join(root, "pi"), runnerEntryPath: "unused" });
     write("work/.claude/skills/portable/SKILL.md", skill("portable"));
     expect(pi.skillTargetPath(null, "portable")).toBeNull();
-    expect(pi.skillTargetPath("worker@portable", "portable"))
+    expect(pi.skillTargetPath(mintSessionName("worker@portable"), "portable"))
       .toBe(path.join(piSeatPaths(path.join(root, "pi"), "worker@portable").agentDir, "skills/portable/SKILL.md"));
   });
 

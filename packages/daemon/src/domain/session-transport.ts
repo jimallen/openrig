@@ -57,6 +57,7 @@ import { setOff, shellWord } from "./active-occupant.js";
 import type { LogicalId } from "./logical-id.js";
 import type { NodeId } from "./node-id.js";
 import { RigId } from "./rig-id.js";
+import type { SessionName } from "./session-name.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
 // DISPLAY, but "safe to send NOW" needs a tight window: a stale "idle" read must not authorize a send
@@ -1307,12 +1308,12 @@ function hcRefusal(sessionName: string, outcome: HcDeliveryOutcome, evidence: Pi
   return { ...base, sent: false, reason, outcome: "failed", error: outcome.message };
 }
 
-interface SessionRow { node_id: NodeId; session_name: string; }
+interface SessionRow { node_id: NodeId; session_name: SessionName; }
 interface NodeRow { rig_id: RigId; logical_id: LogicalId; }
 interface SessionMetaRow { runtime: string | null; attachment_type: string | null; node_id: NodeId | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null;
   resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
 interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: LogicalId; }
-interface AbsenceProbeTarget { session_id: string; node_id: NodeId; session_name: string; tmux_pane: string | null; }
+interface AbsenceProbeTarget { session_id: string; node_id: NodeId; session_name: SessionName; tmux_pane: string | null; }
 
 export class SessionTransport {
   readonly db: Database.Database;
@@ -1658,14 +1659,14 @@ export class SessionTransport {
     return targets;
   }
 
-  deliveryTarget(sessionName: string) { return this.tmuxAdapter.deliveryGuard?.maybeTarget(sessionName) ?? null; }
+  deliveryTarget(sessionName: SessionName) { return this.tmuxAdapter.deliveryGuard?.maybeTarget(sessionName) ?? null; }
 
   get deliveryGuard() { return this.tmuxAdapter.deliveryGuard; }
 
   /** Absent: the pump is off. A consumer that must follow a message past `send` (S4) reads it here, as it reads the guard. */
   get messageHandOff(): MessageHandOff | undefined { return this.tmuxAdapter.messageHandOff; }
 
-  retentionTarget(sessionName: string) {
+  retentionTarget(sessionName: SessionName) {
     const guard = this.tmuxAdapter.deliveryGuard;
     const target = guard?.maybeTarget(sessionName);
     if (!guard || !target) return null;

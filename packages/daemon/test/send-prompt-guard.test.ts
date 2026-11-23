@@ -17,6 +17,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // The open ship-authorizing AskUserQuestion from the 2026-06-20 incident (highlighted default first).
 const SHIP_PROMPT = [
@@ -88,7 +89,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const rig = rigRepo.createRig("my-rig");
     rigId = rig.id;
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
   });
@@ -97,7 +98,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // hook (hook-primary) + the capture-pane fallback).
   function seedCodexSeat(name = "dev-qa@my-rig") {
     const node = rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
-    const session = sessionRegistry.registerSession(node.id, name);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name });
     return name;

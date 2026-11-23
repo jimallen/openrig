@@ -17,9 +17,10 @@ import { judgeChargeProvenance, parsePiModelsJson, piCredentialEvidence, piCrede
 import { OpenRouterChargeLookup, openRouterGenerationFetcher, OPENROUTER_CHARGE_MAX_ATTEMPTS, type GenerationReply } from "../src/adapters/pi-openrouter-charge.js";
 import { openRouterChargeTarget, parseOpenRouterGeneration } from "../src/domain/openrouter-charge.js";
 import { PiUsageEntriesStore, validPiProviderCharge } from "../src/domain/pi-usage-entries-store.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const TOKEN = "hook-token";
-const SESSION = "devpi-a@rig";
+const SESSION = mintSessionName("devpi-a@rig");
 const SESSION_FILE = "/state/pi/devpi-a@rig/sessions/2026_0197.jsonl";
 const at = (s: number) => new Date(Date.UTC(2026, 9, 13, 21, 0, s)).toISOString();
 const usage = (cost: number) => ({ input: 100, output: 20, cacheRead: 0, cacheWrite: 0, totalTokens: 120,

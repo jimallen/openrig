@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
@@ -29,7 +30,7 @@ describe("OF-162: SessionRegistry resume proof", () => {
     db = createFullTestDb(); reg = new SessionRegistry(db);
     const rig = new RigRepository(db).createRig("r");
     const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    sessionId = reg.registerSession(node.id, "dev-impl@r").id;
+    sessionId = reg.registerSession(node.id, mintSessionName("dev-impl@r")).id;
     forceSessionStatus(reg, sessionId, "running");
   });
   afterEach(() => db.close());
@@ -75,7 +76,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
     const node = repo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
-    const s = reg.registerSession(node.id, "r01-impl"); forceSessionStatus(reg, s.id, "running");
+    const s = reg.registerSession(node.id, mintSessionName("r01-impl")); forceSessionStatus(reg, s.id, "running");
     seed = { rigId: rig.id, nodeId: node.id, sessionId: s.id };
   });
   afterEach(() => db.close());
@@ -101,7 +102,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
     const settings: Pick<SettingsStore, "resolveOne"> = { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) };
     const orch = new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry: reg, eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
       readinessSettings: settings, sleep: async () => {} });
-    const binding: NodeBinding = { id: "b1", nodeId: mintNodeId(seed.nodeId), tmuxSession: "r01-impl", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
+    const binding: NodeBinding = { id: "b1", nodeId: mintNodeId(seed.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "." };
     const input: StartupInput = { ...seed, binding, adapter, isRestore: opts.resume === true,
       ...(opts.resume ? { resumeToken: CLAUDE_ID, resumeType: "claude_id", allowFreshFallback: false } : {}),
       plan: { runtime: "claude-code", cwd: ".", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
@@ -144,7 +145,7 @@ describe("OF-162: a submitted prompt proves the conversation over the hook route
     const rig = repo.createRig("r");
     nodeId = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;
     generation = reg.reserveOccupantGeneration(mintNodeId(nodeId))!;
-    sessionId = reg.registerSession(mintNodeId(nodeId), "dev-impl@r", "initial", generation).id; forceSessionStatus(reg, sessionId, "running");
+    sessionId = reg.registerSession(mintNodeId(nodeId), mintSessionName("dev-impl@r"), "initial", generation).id; forceSessionStatus(reg, sessionId, "running");
     reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");
     reg.markResumeUnproven(sessionId);
     const { app } = createTestApp(db, { activityHookToken: "tok" });

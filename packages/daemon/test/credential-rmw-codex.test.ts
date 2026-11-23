@@ -15,6 +15,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const sha = (s: string | Buffer) => createHash("sha256").update(s).digest("hex");
 
@@ -46,7 +47,7 @@ const daemonFs: CodexAdapterFsOps = {
 const tmux = () => ({ sendText: vi.fn(async () => ({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
 const adapter = () => new CodexRuntimeAdapter({ tmux: tmux(), fsOps: daemonFs, activityRelayPath: relay, codexHome, configWritePolicy: unrestrictedCodexConfigWrites });
 const trust = (a: CodexRuntimeAdapter, cwd: string) => a.ensureManagedBootstrap({ cwd });
-const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: "r01-dev", tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
+const binding = (cwd: string): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd });
 const ORIGINAL = 'model = "gpt-test"\n\n[features]\nhooks = true\n';
 
 describe("Codex config.toml read-modify-writes are judged first (workspaces-o9o.182)", () => {
@@ -121,7 +122,7 @@ describe("the Codex seat home: hook-trust mirror, identity scans and the profile
     openrigHome = path.join(tmp, ".openrig");
     logs = [];
   });
-  const launch = () => ensureCodexSeatHome("dev-impl@r", { openrigHome, sharedCodexHome: codexHome, log: (m: string) => logs.push(m), credentialFiles: TMP_CREDENTIAL_FILES });
+  const launch = () => ensureCodexSeatHome(mintSessionName("dev-impl@r"), { openrigHome, sharedCodexHome: codexHome, log: (m: string) => logs.push(m), credentialFiles: TMP_CREDENTIAL_FILES });
 
   // The mirror's earlier temp name was predictable (the shared config, the pid, 8 hex of the seat key), and a plain writeFile followed
   // a link planted there. (A shared config the rule refuses never reaches the mirror: o9o.160's seat-link judge refuses the launch

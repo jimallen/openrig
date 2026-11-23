@@ -1,3 +1,4 @@
+import type { SessionName } from "./session-name.js";
 import { type Vendor, vendorForWake } from "./runtime.js";
 /**
  * L3b — resolve a seat[@generation] to a resume token for a wake, on the stores
@@ -10,7 +11,7 @@ import { type Vendor, vendorForWake } from "./runtime.js";
 
 export interface WakeSessionRow {
   id: number;
-  sessionName: string;
+  sessionName: SessionName;
   resumeToken: string | null;
   runtime: string | null;
   createdAt: string;

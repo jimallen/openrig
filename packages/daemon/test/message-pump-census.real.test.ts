@@ -25,6 +25,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-census-daemon.ts");
@@ -143,7 +144,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const rigs = new RigRepository(handle);
     const node = rigs.addNode(rigs.createRig(`cr${id}`).id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
     const sessions = new SessionRegistry(handle);
-    forceSessionStatus(sessions, sessions.registerSession(node.id, name).id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     handle.close();
     const gateDir = join(seatGateRoot(HOME), seatGateFolder(name));

@@ -9,6 +9,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-worker@norow";
 const GEN = "33333333-3333-4333-8333-333333333333";
@@ -54,7 +55,7 @@ describe("workspaces-dgrz: a resume-id write that changes no row reports false",
       it("control: the same call on the seat's real row is true and writes the id", () => {
         const f = fixture();
         try {
-          const row = f.reg.registerSession(f.node.id, SEAT, "initial", GEN);
+          const row = f.reg.registerSession(f.node.id, mintSessionName(SEAT), "initial", GEN);
           expect(f.reg.recordHookResumeIdentity(input(row.id, f.node.id, GEN))).toBe(true);
           expect((f.db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(row.id) as { resume_token: string | null })
             .resume_token).toBe(token);
@@ -67,7 +68,7 @@ describe("workspaces-dgrz: a resume-id write that changes no row reports false",
     const f = fixture();
     try {
       expect(f.reg.updateResumeToken(NO_ROW, "claude_id", "tok-1", "hook")).toBe(false);
-      const row = f.reg.registerSession(f.node.id, SEAT, "initial", GEN);
+      const row = f.reg.registerSession(f.node.id, mintSessionName(SEAT), "initial", GEN);
       expect(f.reg.updateResumeToken(row.id, "claude_id", "tok-1", "hook")).toBe(true);
       expect(f.reg.updateResumeToken(row.id, "claude_id", "tok-1", "hook"), "an unchanged token re-verified").toBe(true);
     } finally { f.db.close(); }

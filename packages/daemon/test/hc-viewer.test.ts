@@ -11,6 +11,7 @@ import {
   CoreSizeSource, HcViewer, HcViewerUnsupportedError, ModeTracker, cursorOfPaint, fullScreenHistoryReadIsUnsafe,
   type SizeHandlers, type SizeSource, type SizeWatch, type ViewEnd, type ViewHandlers, type ViewSize,
 } from "../src/adapters/hc-viewer.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const TERMINAL: HcTerminal = { address: "t1", name: "n", labels: {}, argv: [], cwd: "/", state: "live", created_ms: 0, screen: "exact", cols: 200, rows: 120 };
 /** The seats these tests name. The core answers `terminal.get` for a seat's hc name with a terminal carrying the seat label. */
@@ -718,7 +719,7 @@ describe("the tmux adapter's viewer methods", () => {
 
   it("startPipePane is refused by decision, naming the viewer, and holds nothing", async () => {
     const { opener, viewer } = rig();
-    const result = await viewer.startPipePane("dev@rig", "/tmp/out.log");
+    const result = await viewer.startPipePane(mintSessionName("dev@rig"), "/tmp/out.log");
     expect(result).toMatchObject({ ok: false, code: "unsupported" });
     expect(result.ok === false && result.message).toMatch(/terminal\.attach/);
     expect(opener.asked).toEqual([]);
@@ -726,7 +727,7 @@ describe("the tmux adapter's viewer methods", () => {
 
   it("stopPipePane succeeds: no pipe was ever started", async () => {
     const { opener, viewer } = rig();
-    expect(await viewer.stopPipePane("dev@rig")).toEqual({ ok: true });
+    expect(await viewer.stopPipePane(mintSessionName("dev@rig"))).toEqual({ ok: true });
     expect(opener.asked).toEqual([]);
   });
 

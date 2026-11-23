@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { parseSessionName, validateSessionName } from "./session-name.js";
+import { parseSessionName, validateSessionName, type SessionName } from "./session-name.js";
 import type { SettingsStore } from "./user-settings/settings-store.js";
 import {
   type WatchdogJob,
@@ -37,7 +37,7 @@ interface RawTopologyRow {
 
 interface LatestSessionRow {
   node_id: NodeId;
-  session_name: string;
+  session_name: SessionName;
   status: string;
 }
 
@@ -69,7 +69,7 @@ export class WatchdogAutoRegistration {
   }
 
   /** Named exclusions: flat legacy and noncanonical/external seats cannot own qitems. */
-  isEligibleSessionName(sessionName: string): boolean {
+  isEligibleSessionName(sessionName: SessionName): boolean {
     return validateSessionName(sessionName) && parseSessionName(sessionName).kind === "canonical";
   }
 
@@ -79,7 +79,7 @@ export class WatchdogAutoRegistration {
    * must stop being deliverable. Terminal history lets a later canonical
    * occupant create a fresh active job; an operator-stopped row stays stopped.
    */
-  reconcileHandover(nodeId: NodeId, sessionName: string): WatchdogJob | null {
+  reconcileHandover(nodeId: NodeId, sessionName: SessionName): WatchdogJob | null {
     const row = this.deps.db.prepare(
       `SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name
          FROM nodes n LEFT JOIN rigs r ON r.id = n.rig_id
@@ -109,7 +109,7 @@ export class WatchdogAutoRegistration {
    * ALREADY HAS a job keeps being maintained regardless: existing registered jobs survive the
    * default flip, and their alias refresh must not silently stop.
    */
-  private autoRegisterAllowed(sessionName: string): boolean {
+  private autoRegisterAllowed(sessionName: SessionName): boolean {
     // Trimmed at the enforcement seam: the validator accepts whitespace-padded enum values
     // (it validates the trimmed raw), so the gate must compare the same normalization — an
     // accepted " all " silently behaving as "off" is a config that lies.
@@ -119,7 +119,7 @@ export class WatchdogAutoRegistration {
     return optIn.split(",").map((s) => s.trim()).filter(Boolean).includes(sessionName);
   }
 
-  ensure(nodeId: NodeId, sessionName: string): WatchdogJob | null {
+  ensure(nodeId: NodeId, sessionName: SessionName): WatchdogJob | null {
     const topology = this.resolveTopology(nodeId, sessionName);
     if (!topology) return null;
     if (!this.autoRegisterAllowed(sessionName)) {
@@ -147,7 +147,7 @@ export class WatchdogAutoRegistration {
     );
   }
 
-  assertCoverage(nodeId: NodeId, sessionName: string): WatchdogJob | null {
+  assertCoverage(nodeId: NodeId, sessionName: SessionName): WatchdogJob | null {
     const topology = this.resolveTopology(nodeId, sessionName);
     if (!topology) return null;
     const job = this.deps.jobsRepo.findAutoRegistration(
@@ -202,7 +202,7 @@ export class WatchdogAutoRegistration {
     }
   }
 
-  private resolveTopology(nodeId: NodeId, sessionName: string): TopologyRow | null {
+  private resolveTopology(nodeId: NodeId, sessionName: SessionName): TopologyRow | null {
     if (!validateSessionName(sessionName)) return null;
     const parsed = parseSessionName(sessionName);
     if (parsed.kind !== "canonical") return null;
@@ -224,7 +224,7 @@ export class WatchdogAutoRegistration {
   private canonicalAliases(nodeId: NodeId, rigName: string, currentSession: string): string[] {
     const rows = this.deps.db.prepare(
       `SELECT session_name FROM sessions WHERE node_id = ? ORDER BY created_at ASC, id ASC`,
-    ).all(nodeId) as Array<{ session_name: string }>;
+    ).all(nodeId) as Array<{ session_name: SessionName }>;
     return [...new Set([...rows.map((row) => row.session_name), currentSession])].filter((candidate) => {
       if (!validateSessionName(candidate)) return false;
       const parsed = parseSessionName(candidate);
@@ -239,7 +239,7 @@ export class WatchdogAutoRegistration {
     };
   }
 
-  private generatedSpec(sessionName: string, scan: number, activeWake: number): string {
+  private generatedSpec(sessionName: SessionName, scan: number, activeWake: number): string {
     return `policy: ${POLICY}\n` +
       `generated_by: openrig-daemon\n` +
       `target:\n  session: ${sessionName}\n` +

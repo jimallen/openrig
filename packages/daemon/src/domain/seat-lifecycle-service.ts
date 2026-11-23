@@ -15,7 +15,7 @@ import { shellQuote } from "./shell-quote.js";
 import { findOtherSessionOwner } from "./session-owner.js";
 import type { NodeInventoryEntry, PersistedEvent } from "./types.js";
 import { deriveCanonicalFromEntry, getNodeInventory } from "./node-inventory.js";
-import { deriveSessionName, parseSessionName } from "./session-name.js";
+import { deriveSessionName, parseSessionName, type SessionName } from "./session-name.js";
 import type { NodeLauncher } from "./node-launcher.js";
 import { writeStartupContext, type StartupOrchestrator } from "./startup-orchestrator.js";
 import { freshSeatLaunchCommand, setOff } from "./active-occupant.js";
@@ -101,7 +101,7 @@ export interface SeatLifecycleDeps {
   relaunchChecks?: RelaunchCheckPort;
   /** workspaces-o9o.8: where `rig seat lease` registers a seat's leases. Absent: the verb is unavailable. */
   seatLeases?: SeatLeaseRegistry;
-  transcripts?: { readSidecar(sessionName: string): { ok: true; data: { transcript_path?: string | null; session_id?: string | null } } | { ok: false }; readCodexTranscriptPath(threadId: string): string | null };
+  transcripts?: { readSidecar(sessionName: SessionName): { ok: true; data: { transcript_path?: string | null; session_id?: string | null } } | { ok: false }; readCodexTranscriptPath(threadId: string): string | null };
 }
 
 class ApplySpecNotSaved extends Error {}
@@ -275,13 +275,13 @@ export type SetEffortResult =
  *  `staleCleanup` is true when nothing this stop did ended the session (it was already gone, or another node owns the
  *  name): the row was marked exited as cleanup and NO stop intent was recorded for it. A row that shares the latest
  *  session's name is ended by that session's kill, so it is `killed:false, staleCleanup:false`. */
-export interface OlderSessionEnded { sessionId: string; sessionName: string; killed: boolean; staleCleanup: boolean }
+export interface OlderSessionEnded { sessionId: string; sessionName: SessionName; killed: boolean; staleCleanup: boolean }
 
 type OlderPlan = Array<{ row: LatestSessionRow; kill: boolean; covered: boolean }>;
 
 export type StopSeatResult =
   | {
-      ok: true; seat: SeatDescriptor; sessionName: string; sessionId: string;
+      ok: true; seat: SeatDescriptor; sessionName: SessionName; sessionId: string;
       /** False when the latest session was already absent from tmux and stop only ended older live rows. */
       latestSessionStopped: boolean;
       olderSessionsEnded: OlderSessionEnded[];
@@ -297,7 +297,7 @@ export type LaunchFreshResult =
       ok: true;
       seat: SeatDescriptor;
       status: "ready";
-      sessionName: string;
+      sessionName: SessionName;
       sessionId: string;
       generation: string;
       model: string | null;
@@ -314,7 +314,7 @@ export type LaunchFreshResult =
     }
   | (SeatRefusal & {
       status?: "attention_required" | "failed";
-      sessionName?: string;
+      sessionName?: SessionName;
       sessionId?: string;
       generation?: string;
       warnings?: string[];
@@ -355,7 +355,7 @@ export interface LaunchHandOver {
 
 interface LatestSessionRow {
   id: string;
-  session_name: string;
+  session_name: SessionName;
   status: string;
   origin: string;
 }
@@ -1368,7 +1368,7 @@ export class SeatLifecycleService {
    * mismatched sessions. Return its session row or a refusal, including unknown pane
    * observations, without stopping, repairing, or starting a tmux server.
    */
-  private async validateFreshCollision(resolved: ResolvedSeat, canonicalSessionName: string, stop: boolean): Promise<LatestSessionRow | SeatRefusal> {
+  private async validateFreshCollision(resolved: ResolvedSeat, canonicalSessionName: SessionName, stop: boolean): Promise<LatestSessionRow | SeatRefusal> {
     const currentSession = this.latestSession(resolved.nodeId);
     const currentBinding = this.sessionRegistry.getBindingForNode(resolved.nodeId);
     const currentManaged = currentSession !== null
@@ -1415,7 +1415,7 @@ export class SeatLifecycleService {
    * before any stop. Null means no historical blocker was observed; the caller must
    * still validate the canonical occupant and recheck absence before launching.
    */
-  private async validateFreshHistory(nodeId: NodeId, canonicalSessionName: string, seatRef: string): Promise<SeatRefusal | null> {
+  private async validateFreshHistory(nodeId: NodeId, canonicalSessionName: SessionName, seatRef: string): Promise<SeatRefusal | null> {
     const rows = this.nonTerminalSessions(nodeId);
     if (rows.some(row => row.origin === "claimed")) {
       return {
@@ -2012,7 +2012,7 @@ export class SeatLifecycleService {
   }
 
   /** workspaces-o9o.8: the leases and agent children of the seat whose live occupant is about to be stopped. */
-  private async relaunchChecks(port: RelaunchCheckPort, sessionName: string, runtime: string | null, despite: readonly RelaunchCheckName[], livePane: boolean,
+  private async relaunchChecks(port: RelaunchCheckPort, sessionName: SessionName, runtime: string | null, despite: readonly RelaunchCheckName[], livePane: boolean,
     settings: RelaunchCheckSettings): Promise<RelaunchChecks> {
     const lease = judgeLeases(() => port.leases(sessionName), despite);
     if (!livePane) return { lease, children: { verdict: "not_applicable", cause: "the seat has no live pane, so no agent is running" }, settings: settings.source };
@@ -2320,7 +2320,7 @@ export class SeatLifecycleService {
    *   unexpected probe throw  → the same indeterminate refusal (fail closed).
    */
   private async probeLiveness(
-    sessionName: string,
+    sessionName: SessionName,
     refusalConsequence: string,
   ): Promise<{ state: "present" | "absent" } | SeatRefusal> {
     let probe: SessionPresence;

@@ -14,6 +14,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -43,7 +44,7 @@ describe("PeriodicSnapshotScheduler", () => {
   function seedRunningRig(name: string): string {
     const rig = rigRepo.createRig(name);
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
-    const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(`worker@${name}`));
     forceSessionStatus(sessionRegistry, session.id, "running");
     return rig.id;
   }
@@ -122,9 +123,9 @@ describe("PeriodicSnapshotScheduler", () => {
   it("skips rig with older running + newer exited session (latest-session semantics)", async () => {
     const rig = rigRepo.createRig("r-latest");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
-    const oldSess = sessionRegistry.registerSession(node.id, "worker@r-latest");
+    const oldSess = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-latest"));
     forceSessionStatus(sessionRegistry, oldSess.id, "running");
-    const newSess = sessionRegistry.registerSession(node.id, "worker@r-latest");
+    const newSess = sessionRegistry.registerSession(node.id, mintSessionName("worker@r-latest"));
     forceSessionStatus(sessionRegistry, newSess.id, "exited");
 
     await scheduler.tick();

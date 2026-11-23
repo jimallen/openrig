@@ -6,6 +6,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   let db: Database.Database;
@@ -18,7 +19,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
     (setup.tmuxAdapter as unknown as { probeSession: () => Promise<{ state: "present" }> }).probeSession = async () => ({ state: "present" });
     const rig = setup.rigRepo.createRig("r");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime, cwd: "/work" });
-    const session = setup.sessionRegistry.registerSession(node.id, "dev-codex@r");
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-codex@r"));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@r", tmuxPane: "%1" });
     const post = async (route: string, body: Record<string, unknown> = {}) => {

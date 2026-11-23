@@ -14,6 +14,7 @@ import type {
 import { EVIDENCE_RUNG_RANK, runtimeRungInventory } from "./activity-taxonomy.js";
 import type { SeatTerminalSurface } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
+import type { SessionName } from "./session-name.js";
 
 /** Default polling cadence: 1Hz. The default silence window is 3s, so
  *  1Hz polling gives at-most ~1s freshness lag on the cached observation. */
@@ -234,10 +235,10 @@ export class SeatActivityService {
         LEFT JOIN bindings b ON b.node_id = n.id
         WHERE s.status = 'running'
           AND s.session_name IS NOT NULL
-      `).all() as Array<{ session_name: string; node_id: NodeId; runtime: string | null; attachment_type: string }>;
+      `).all() as Array<{ session_name: SessionName; node_id: NodeId; runtime: string | null; attachment_type: string }>;
       // A seat in an hc terminal is sampled like one in a tmux pane: the adapter answers for both.
       const tmuxRows = rows.filter((r) => r.attachment_type === "tmux" || r.attachment_type === "hc");
-      const liveTmux = new Set(tmuxRows.map((r) => r.session_name));
+      const liveTmux = new Set<string>(tmuxRows.map((r) => r.session_name));
       for (const pane of this.latestByPaneId.keys()) {
         if (!liveTmux.has(pane)) this.latestByPaneId.delete(pane);
       }
@@ -245,7 +246,7 @@ export class SeatActivityService {
       // Retire bindings as well as terminal observations: hook-only seats may
       // have oracle evidence without ever producing a sampler observation.
       // Running non-tmux seats retain their hook evidence; only sampling is tmux-only.
-      const live = new Set(rows.map((r) => r.session_name));
+      const live = new Set<string>(rows.map((r) => r.session_name));
       const observed = new Set([...this.latestByPaneId.keys(), ...this.sessionToSeat.keys()]);
       for (const pane of observed) {
         if (!live.has(pane)) this.forgetSeat(pane);
@@ -325,7 +326,7 @@ export class SeatActivityService {
    *  The binding ties the durable seat nodeId to its current pane/session name so the
    *  internal sampler can feed the window-sampling rung for this seat. */
   declareRungInventory(
-    binding: { seatNodeId: NodeId; sessionName: string },
+    binding: { seatNodeId: NodeId; sessionName: SessionName },
     inventory: AdapterRungInventory,
   ): void {
     const prior = this.ladder.get(binding.seatNodeId);
@@ -394,7 +395,7 @@ export class SeatActivityService {
   /** Whether this seat currently has a DECLARED rung inventory (a swap clears it —
    *  the successor must re-declare before its rungs regain any trust). When supplied,
    *  sessionName also verifies the inventory belongs to that current session. */
-  hasRungInventory(seatNodeId: NodeId, sessionName?: string): boolean {
+  hasRungInventory(seatNodeId: NodeId, sessionName?: SessionName): boolean {
     const seat = this.ladder.get(seatNodeId);
     return seat?.inventory != null && (sessionName === undefined || seat.sessionName === sessionName);
   }

@@ -14,6 +14,7 @@ import {
 } from "../src/domain/restore-check-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const RELAY_PATH = "/custom-instance/state/claude-activity-hooks/activity-relay.cjs";
 
@@ -1269,7 +1270,7 @@ describe("RestoreCheckService", () => {
   it("stopped snapshot-backed rig produces actionable recovery command", () => {
     const service = new RestoreCheckService(mockDeps({
       getNodeInventory: () => [claudeNode({
-        canonicalSessionName: "dev-impl@test-rig",
+        canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
         tmuxAttachCommand: null,
@@ -1309,7 +1310,7 @@ describe("RestoreCheckService", () => {
     const service = new RestoreCheckService(mockDeps({
       listRigs: () => rigs,
       getNodeInventory: (rigId: string) => rigId !== "rig-1" ? [] : [claudeNode({
-        canonicalSessionName: "dev-impl@test-rig",
+        canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
         tmuxAttachCommand: null,
@@ -1336,7 +1337,7 @@ describe("RestoreCheckService", () => {
         findUnarchivedRigsByName: (name) => name === "test-rig" ? [rig("rig-1", "test-rig")] : [],
       },
       getNodeInventory: (rigId: string) => rigId !== "rig-1" ? [] : [claudeNode({
-        canonicalSessionName: "dev-impl@test-rig",
+        canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
         tmuxAttachCommand: null,
@@ -1640,7 +1641,7 @@ describe("RestoreCheckService", () => {
     const service = new RestoreCheckService(mockDeps({
       hasSnapshot: () => false,
       getNodeInventory: () => [claudeNode({
-        canonicalSessionName: "dev-impl@test-rig",
+        canonicalSessionName: mintSessionName("dev-impl@test-rig"),
         sessionStatus: "stopped",
         startupStatus: "failed",
         tmuxAttachCommand: null,

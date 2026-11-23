@@ -13,6 +13,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import type { StartupStatus } from "../src/domain/startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 let db: Database.Database;
 let app: Hono;
@@ -33,7 +34,7 @@ function rigOf(name: string, seats: Array<{ status: string | null; startup?: Sta
   seats.forEach(({ status, startup }, i) => {
     const node = repo.addNode(rig.id, mintLogicalId(`dev.w${i}`), { runtime: "codex" });
     if (status === null) return;
-    const session = sessions.registerSession(node.id, `dev-w${i}@${name}`);
+    const session = sessions.registerSession(node.id, mintSessionName(`dev-w${i}@${name}`));
     forceSessionStatus(sessions, session.id, status);
     if (startup) forceStartupStatus(sessions, session.id, startup);
   });
@@ -85,7 +86,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
   it("a running row whose terminal is confirmed missing reads detached in the inventory, so not live", async () => {
     const rig = repo.createRig("missing-terminal");
     const node = repo.addNode(rig.id, mintLogicalId("dev.w0"), { runtime: "codex" });
-    const session = sessions.registerSession(node.id, "dev-w0@missing-terminal");
+    const session = sessions.registerSession(node.id, mintSessionName("dev-w0@missing-terminal"));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
     new SeatIdentityStore(db).upsert({
@@ -99,7 +100,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
   it("control: an infrastructure seat (a terminal) is no agent, live or not", async () => {
     const rig = repo.createRig("terminal-only");
     const node = repo.addNode(rig.id, mintLogicalId("infra.shell"), { runtime: "terminal" });
-    forceSessionStatus(sessions, sessions.registerSession(node.id, "infra-shell@terminal-only").id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("infra-shell@terminal-only")).id, "running");
     expect((await presence()).get("terminal-only")).toBe(false);
   });
 });

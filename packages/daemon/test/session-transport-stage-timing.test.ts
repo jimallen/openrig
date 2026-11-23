@@ -8,6 +8,7 @@ import { createDaemon } from "../src/startup.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
 // request it makes is unexpected, and is recorded and refused here.
@@ -94,7 +95,7 @@ describe("SessionTransport stage timing", () => {
     sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("timing-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const session = sessionRegistry.registerSession(node.id, "dev-impl@timing-rig");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@timing-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@timing-rig" });
   });
@@ -164,7 +165,7 @@ describe("SessionTransport stage timing", () => {
         role: "worker",
         runtime: "claude-code",
       });
-      const session = daemon.deps.sessionRegistry.registerSession(node.id, "dev-impl@composed-timing-rig");
+      const session = daemon.deps.sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@composed-timing-rig"));
       forceSessionStatus(daemon.deps.sessionRegistry, session.id, "running");
       daemon.deps.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@composed-timing-rig", tmuxPane: pane });
 

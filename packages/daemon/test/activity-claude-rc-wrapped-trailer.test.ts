@@ -21,6 +21,7 @@ import { SeatStructuralActivityService } from "../src/domain/seat-structural-act
 import { classifyPaneActivity, detectBackgroundJobs } from "../src/domain/session-transport.js";
 import type { AgentActivity } from "../src/domain/types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const COS_TAIL = fixture("of35-exec-cos-pane-tail.txt");
@@ -251,7 +252,7 @@ function harness(pane: string) {
     now: () => new Date(state.clock),
   } as never);
   // The inventory production auto-declares for a claude-code seat (hooks authoritative, sampling floor).
-  seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: SESSION }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
+  seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
   const structural = new SeatStructuralActivityService({ capturePaneContent: async () => state.pane }, () => new Date(state.clock));
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
@@ -283,21 +284,21 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
   it("agentActivity (rig ps --json, herdr pump): running / background_job, not unknown", async () => {
     const h = harness(COS_TAIL);
     await h.reportIdleHookThenAge();
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
     expect(e.agentActivity).toMatchObject({ state: "running", reason: "background_job", evidenceSource: "pane_heuristic", evidence: "1 shell" });
   });
 
   it("hook-less exec.cos reads the same", async () => {
     const h = harness(COS_TAIL);
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     expect((await h.enrich(null)).agentActivity).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
   });
 
   it("activityState (rig ps text, TUI, rig down) agrees with agentActivity", async () => {
     const h = harness(COS_TAIL);
     await h.reportIdleHookThenAge();
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
     expect(e.agentActivity.state).toBe("running");
     expect(e.activityState).toMatchObject({ display: "working" });
@@ -306,7 +307,7 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
   it("once the shell is gone the same layout reads idle on both surfaces (the lift expires with the chip)", async () => {
     const h = harness(COS_NO_JOB);
     await h.reportIdleHookThenAge();
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
     expect(e.agentActivity).toMatchObject({ state: "idle", reason: "idle_status_bar" });
     expect(e.activityState?.display).toBe("idle");
@@ -315,7 +316,7 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
   it("exec.em (fresh idle hook, no `/rc`, no chip) is still idle on both surfaces", async () => {
     const h = harness(EM_TAIL);
     h.state.clock = T0;
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     const fresh: AgentActivity = { ...STALE_IDLE_HOOK, state: "idle", reason: "idle_prompt", stale: false, eventAt: new Date(T0 - 60_000).toISOString() };
     const e = await h.enrich(fresh);
     expect(e.agentActivity).toMatchObject({ state: "idle" });
@@ -343,13 +344,13 @@ describe("OF-35 decision: unknown + a job chip stays unknown (the FP-b/FP-c shap
 
   it("hook-less seat: agentActivity stays unknown, not running", async () => {
     const h = harness(STALE_FOOTER_WITH_SPLASH);
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     expect((await h.enrich(null)).agentActivity.state).toBe("unknown");
   });
 
   it("seat with a stale hook: agentActivity stays unknown, not running", async () => {
     const h = harness(STALE_FOOTER_WITH_SPLASH);
-    await h.structural.pollSeat(SESSION);
+    await h.structural.pollSeat(mintSessionName(SESSION));
     expect((await h.enrich(STALE_IDLE_HOOK)).agentActivity.state).toBe("unknown");
   });
 });

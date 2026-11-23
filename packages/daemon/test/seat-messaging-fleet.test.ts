@@ -19,6 +19,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
@@ -30,7 +31,7 @@ describe("the fleet, as the pump reads it", () => {
     const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
     const name = `${logical}@${rigName}`;
     const registry = new SessionRegistry(db);
-    const session = registry.registerSession(node.id, name);
+    const session = registry.registerSession(node.id, mintSessionName(name));
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     return { rigId: rig.id, nodeId: node.id, name, session };
   };

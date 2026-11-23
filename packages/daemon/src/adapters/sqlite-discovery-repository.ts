@@ -2,13 +2,14 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { DiscoveredSession, DiscoveryStatus, RuntimeHint, Confidence } from "../domain/discovery-types.js";
 import type { DiscoveryRepository, UpsertData } from "../domain/discovery-repository.js";
+import type { SessionName } from "../domain/session-name.js";
 import type { NodeId } from "../domain/node-id.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the DiscoveryRepository port (domain/discovery-repository.ts), the discovered_sessions table.
 
 interface DiscoveredSessionRow {
   id: string;
-  tmux_session: string;
+  tmux_session: SessionName;
   tmux_window: string | null;
   tmux_pane: string | null;
   pid: number | null;

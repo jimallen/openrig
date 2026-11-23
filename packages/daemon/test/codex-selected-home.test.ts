@@ -15,6 +15,7 @@ import { codexDaemonSupportProbe } from "../src/domain/codex-daemon-support.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { stubOf } from "./helpers/tmux-stub.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); for (const r of roots.splice(0)) fs.rmSync(r, { recursive: true, force: true }); });
@@ -42,14 +43,14 @@ it.each(["fresh", "resume", "fork", "legacy"])("explicit home wins over pane rc 
   if (kind === "legacy") {
     const adapter = new CodexResumeAdapter(f.tmux, { seatLaunchEnvironment: launch, launchPath: f.env.PATH });
     vi.spyOn(adapter as any, 'verifyResume').mockResolvedValue({ ok: true });
-    expect((await adapter.resume('seat@rig', 'codex_id', 'old', f.cwd)).ok).toBe(true);
+    expect((await adapter.resume(mintSessionName('seat@rig'), 'codex_id', 'old', f.cwd)).ok).toBe(true);
   } else {
     const adapter = new CodexRuntimeAdapter({ tmux: f.tmux, fsOps: f.fsOps, codexHome: f.selected, launchPath: f.env.PATH, seatLaunchEnvironment: launch, resolveGitAddDirs: async () => [] });
     vi.spyOn(adapter as any, 'dismissSkippableCodexUpdatePrompt').mockResolvedValue(undefined);
     vi.spyOn(adapter as any, 'captureFreshThreadId').mockResolvedValue('fresh');
     vi.spyOn(adapter as any, 'verifyResumeLaunch').mockResolvedValue({ ok: true });
     expect((await adapter.launchHarness({ nodeId: 'node', tmuxSession: 'seat@rig', cwd: f.cwd } as any,
-      { name: 'seat', ...(kind === 'resume' ? { resumeToken: 'old' } : kind === 'fork' ? { forkSource: { kind: 'native_id' as const, value: 'parent' } } : {}) })).ok).toBe(true);
+      { name: mintSessionName('seat'), ...(kind === 'resume' ? { resumeToken: 'old' } : kind === 'fork' ? { forkSource: { kind: 'native_id' as const, value: 'parent' } } : {}) })).ok).toBe(true);
   }
   expect(JSON.parse((await f.run(vi.mocked(f.tmux.sendShellCommand).mock.calls.at(-1)![1])).stdout).home).toBe(f.selected);
 });
@@ -71,11 +72,11 @@ it.each(['managed', 'legacy', 'capability'])("%s probe uses the explicit home an
   } else if (kind === 'legacy') {
     const a = new CodexResumeAdapter(f.tmux, { codexHome: f.selected, launchPath: f.env.PATH });
     vi.spyOn(a as any, 'verifyResume').mockResolvedValue({ ok: true });
-    expect((await a.resume('seat@rig', 'codex_id', 'old', f.cwd, 'fixture')).ok).toBe(true);
+    expect((await a.resume(mintSessionName('seat@rig'), 'codex_id', 'old', f.cwd, 'fixture')).ok).toBe(true);
   } else {
     const a = new CodexRuntimeAdapter({ tmux: f.tmux, fsOps: f.fsOps, codexHome: f.selected, launchPath: f.env.PATH, resolveGitAddDirs: async () => [] });
     vi.spyOn(a as any, 'dismissSkippableCodexUpdatePrompt').mockResolvedValue(undefined); vi.spyOn(a as any, 'captureFreshThreadId').mockResolvedValue('fresh');
-    expect((await a.launchHarness({ nodeId: 'node', tmuxSession: 'seat@rig', cwd: f.cwd, codexConfigProfile: 'fixture' } as any, { name: 'seat' })).ok).toBe(true);
+    expect((await a.launchHarness({ nodeId: 'node', tmuxSession: 'seat@rig', cwd: f.cwd, codexConfigProfile: 'fixture' } as any, { name: mintSessionName('seat') })).ok).toBe(true);
   }
   const rows = fs.readFileSync(record, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   expect(rows.length).toBeGreaterThan(0); for (const r of rows) { expect(r.home).toBe(f.selected); expect(r.cwd).toBe(f.cwd); }

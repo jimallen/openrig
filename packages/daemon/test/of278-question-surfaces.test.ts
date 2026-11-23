@@ -18,6 +18,7 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -30,7 +31,7 @@ describe("the activity store names a question dialog", () => {
     db = createFullTestDb();
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
-    sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, sessionName); forceSessionStatus(sessions, s.id, "running");
+    sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, s.id, "running");
     now = T0; store = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(now) });
   });
   afterEach(() => db.close());
@@ -147,7 +148,7 @@ describe("SeatQuestionHealthSource", () => {
   beforeEach(() => { db = createFullTestDb(); store = new SeatQuestionStore(db); });
   afterEach(() => db.close());
   const ask = (id: string, seat: string, state: "waiting" | "held", askedAtMs: number, note: string | null = null) =>
-    store.insert({ id, rigId: mintRigId("r"), nodeId: mintNodeId(`n-${seat}`), sessionName: seat, generation: null, state, toolInput: {}, askedAt: iso(askedAtMs), dueAt: state === "waiting" ? iso(askedAtMs + 15 * 60_000) : null, note });
+    store.insert({ id, rigId: mintRigId("r"), nodeId: mintNodeId(`n-${seat}`), sessionName: mintSessionName(seat), generation: null, state, toolInput: {}, askedAt: iso(askedAtMs), dueAt: state === "waiting" ? iso(askedAtMs + 15 * 60_000) : null, note });
   const source = (nowMs: number, held: (s: string) => ReturnType<typeof describeHeld> = () => null) => new SeatQuestionHealthSource(store, (s) => held(s), () => new Date(nowMs));
 
   it("names a held question, why it is held, that only the human can answer, and the messages behind it", () => {
@@ -192,7 +193,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
     const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
-    forceSessionStatus(sessions, sessions.registerSession(node.id, "exec-cos@eztrack").id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("exec-cos@eztrack")).id, "running");
     const messages = new MessageStore(db);
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
     store.recordHookEvent({ sessionName: "exec-cos@eztrack", runtime: "claude-code", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: iso(T0) });

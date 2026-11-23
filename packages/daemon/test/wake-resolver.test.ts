@@ -1,11 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { resolveWakeTarget, type WakeSessionRow } from "../src/domain/wake-resolver.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // rows are newest-first (id DESC), as the sessions query returns them.
 function rows(...rs: Partial<WakeSessionRow>[]): WakeSessionRow[] {
   return rs.map((r, i) => ({
     id: r.id ?? 100 - i,
-    sessionName: r.sessionName ?? "dev-planner@my-rig",
+    sessionName: r.sessionName ?? mintSessionName("dev-planner@my-rig"),
     // respect an explicitly-provided null (do not coalesce it to a default token)
     resumeToken: "resumeToken" in r ? (r.resumeToken ?? null) : `tok-${100 - i}`,
     runtime: r.runtime ?? "claude",

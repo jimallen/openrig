@@ -20,6 +20,7 @@ import { waitUntil } from "./helpers/hc-private-core.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OPR.0.5.5.5 — end-to-end money proof for the two NEW executable handover
 // sources against a PRIVATE hc core (helpers/hc-scratch.ts: own HOME, HC_SESSION and
@@ -88,7 +89,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
       const rig = rigRepo.createRig("fork-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
-      const session = sessionRegistry.registerSession(node.id, SEAT);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
@@ -150,7 +151,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
       const rig = rigRepo.createRig("rebuild-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
-      const session = sessionRegistry.registerSession(node.id, SEAT);
+      const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
       forceSessionStatus(sessionRegistry, session.id, "running");
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
@@ -210,7 +211,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db);
     const rig = rigRepo.createRig(seat.split("@")[1]!);
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
-    const session = sessionRegistry.registerSession(node.id, seat);
+    const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessionRegistry, session.id, "running");
     forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: address });
@@ -218,7 +219,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     if (opts.forkFrom) {
       // A fork source on another seat: the parent (that seat's conversation) differs from this seat's retiree.
       const other = rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/tmp" });
-      const otherSession = sessionRegistry.registerSession(other.id, opts.forkFrom.seat);
+      const otherSession = sessionRegistry.registerSession(other.id, mintSessionName(opts.forkFrom.seat));
       forceSessionStatus(sessionRegistry, otherSession.id, "running");
       sessionRegistry.updateResumeToken(otherSession.id, "codex_id", opts.forkFrom.token, "scrape");
     }
@@ -275,7 +276,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         listProcesses: () => [{ pid: 999_001, ppid: shellPid, command: "codex fork parent-thread-0001" }],
         readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => {},
       });
-      const refresh = () => refresher.refresh([{ sessionId: current!.id, sessionName: SEAT, runtime: "codex", resumeType: null, resumeToken: null }], { fillNullOnly: true });
+      const refresh = () => refresher.refresh([{ sessionId: current!.id, sessionName: mintSessionName(SEAT), runtime: "codex", resumeType: null, resumeToken: null }], { fillNullOnly: true });
       nativeAnswer = undefined;
       await refresh();
       expect(w.rows()[1], "never resolved: stays pending").toMatchObject({ resume_token: null });

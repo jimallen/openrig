@@ -28,6 +28,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { type NodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-10T08:07:12.000Z");
@@ -58,7 +59,7 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("exec-cos"), { role: "worker", runtime: "claude-code" });
     nodeId = node.id;
     const sessions = new SessionRegistry(db);
-    forceSessionStatus(sessions, sessions.registerSession(node.id, SEAT).id, "running");
+    forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const gateDir = join(seatGateRoot(home), seatGateFolder(SEAT));
     mkdirSync(gateDir, { recursive: true });

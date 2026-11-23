@@ -21,6 +21,7 @@ import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const dbs: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.unstubAllEnvs(); });
@@ -30,7 +31,7 @@ function fixture(runtime: string, name = "kernel") {
   const rigRepo = new RigRepository(db), rig = rigRepo.createRig(name);
   const node = rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime, cwd: "/inert/kernel" });
   const store = new NativePermissionStore(db), registry = new SessionRegistry(db);
-  const session = registry.registerSession(node.id, "operator.agent@kernel");
+  const session = registry.registerSession(node.id, mintSessionName("operator.agent@kernel"));
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/kernel", tmuxSession: session.sessionName,
     launchPosture: "floor" } as NodeBinding;
   return { db, rigRepo, rig, node, store, registry, session, binding };
@@ -77,7 +78,7 @@ describe("kernel operational launch default", () => {
         const f = fixture(member.runtime, spec.name), t = transport();
         const b = f.store.apply(f.binding, member.runtime);
         const adapter = member.runtime === "claude-code" ? new ClaudeCodeAdapter(t) : new CodexRuntimeAdapter(t);
-        await adapter.launchHarness(b, { name: "seat", ...(mode === "resume" ? { resumeToken: "original" } : {}),
+        await adapter.launchHarness(b, { name: mintSessionName("seat"), ...(mode === "resume" ? { resumeToken: "original" } : {}),
           ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "original" } } : {}) });
         assertGrant(t.send.mock.calls[0]![1], member.runtime);
         expect(b.kernelAuthority).toBe(true);
@@ -91,7 +92,7 @@ describe("kernel operational launch default", () => {
     const b = f.store.apply({ ...f.binding, kernelAuthority: true }, runtime);
     expect(b.kernelAuthority).toBe(false); expect(b.launchPosture).toBe("floor");
     const adapter = runtime === "codex" ? new CodexRuntimeAdapter(t) : new ClaudeCodeAdapter(t);
-    await adapter.launchHarness(b, { name: "seat" }); const cmd = t.send.mock.calls[0]![1];
+    await adapter.launchHarness(b, { name: mintSessionName("seat") }); const cmd = t.send.mock.calls[0]![1];
     if (runtime === "claude-code") {
       expect(cmd).toContain("claude-team-permissions.cjs");
       expect(cmd).not.toContain("Bash(tmux:*)");

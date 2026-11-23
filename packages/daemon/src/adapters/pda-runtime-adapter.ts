@@ -43,6 +43,7 @@ import {
 } from "./pda-runner-protocol.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
 
 // The alive rule and its window live in the protocol (the runner applies them to its own lock too); re-exported here
 // because the adapter's readers and tests have always imported them from this module.
@@ -154,7 +155,7 @@ export class PdaRuntimeAdapter implements RuntimeAdapter {
     };
   }
 
-  async launchHarness(binding: NodeBinding, opts: { name: string; resumeToken?: string; forkSource?: ForkSource }): Promise<HarnessLaunchResult> {
+  async launchHarness(binding: NodeBinding, opts: { name: SessionName; resumeToken?: string; forkSource?: ForkSource }): Promise<HarnessLaunchResult> {
     const sessionName = binding.tmuxSession;
     if (!sessionName) return { ok: false, error: "No tmux session bound; cannot launch the pda-runner" };
     if (opts.forkSource) {
@@ -201,12 +202,12 @@ export class PdaRuntimeAdapter implements RuntimeAdapter {
    *  pdaRunnerLockLive). Fail closed: a lock that cannot be read counts as a runner still there, since the claim this
    *  guards is the only thing between a second seat and the agent. Absent or unparseable lock = gone (the runner writes
    *  it first thing; after the launch wait, no lock means no runner was ever started). */
-  private runnerStillThere(sessionName: string): boolean {
+  private runnerStillThere(sessionName: SessionName): boolean {
     try { return this.liveRunnerLock(sessionName) !== null; } catch { return true; }
   }
 
   /** The seat's `runner.lock` when its runner is still there, else null. Throws when the files cannot be read. */
-  private liveRunnerLock(sessionName: string): PdaRunnerLock | null {
+  private liveRunnerLock(sessionName: SessionName): PdaRunnerLock | null {
     const lockPath = pdaSeatPaths(this.deps.stateRoot, sessionName).runnerLockPath;
     if (!this.deps.fsOps.exists(lockPath)) return null;
     const lock = parsePdaRunnerLock(this.deps.fsOps.readFile(lockPath));
@@ -219,7 +220,7 @@ export class PdaRuntimeAdapter implements RuntimeAdapter {
    *  The database can name another agent (an operator may set a resume token after the runner launched elsewhere), so the
    *  holder checks ask this too. Never throws. A lock that exists but cannot be read answers "unknown" (fail closed, as the
    *  claim's probe does): the seat may be driving any agent. */
-  runnerAttachedTo(sessionName: string): PdaBinding | "unknown" | null {
+  runnerAttachedTo(sessionName: SessionName): PdaBinding | "unknown" | null {
     try {
       const lock = this.liveRunnerLock(sessionName);
       const state = lock ? this.readState(sessionName) : null;
@@ -228,7 +229,7 @@ export class PdaRuntimeAdapter implements RuntimeAdapter {
     } catch { return "unknown"; }
   }
 
-  private async launchOnto(sessionName: string, target: PdaBinding, progress: LaunchProgress): Promise<HarnessLaunchResult> {
+  private async launchOnto(sessionName: SessionName, target: PdaBinding, progress: LaunchProgress): Promise<HarnessLaunchResult> {
     const tokenFile = this.deps.tokenFile();
     const token = this.deps.fsOps.lstat(tokenFile);
     if (!token || !token.isFile) {
@@ -346,7 +347,7 @@ export class PdaRuntimeAdapter implements RuntimeAdapter {
   /** The previous runner's lock if it is still live after the bounded wait, else null (no lock, a stale one, or it cleared).
    *  Stale = its pid is dead (a SIGKILL skips the release), or its sidecar for that launch has not ticked inside
    *  the alive window (a reused pid). Never throws. */
-  private async awaitPreviousRunner(sessionName: string): Promise<{ pid: number } | null> {
+  private async awaitPreviousRunner(sessionName: SessionName): Promise<{ pid: number } | null> {
     const pollMs = Math.max(this.deps.pollMs ?? 250, 1);
     const attempts = Math.floor((this.deps.oldRunnerWaitMs ?? PDA_OLD_RUNNER_WAIT_MS) / pollMs) + 1;
     let live: { pid: number } | null = null;
@@ -363,7 +364,7 @@ export class PdaRuntimeAdapter implements RuntimeAdapter {
   }
 
   /** Poll THIS launch's sidecar (stale ones from an earlier runner are ignored by launch id). */
-  private async waitForLaunch(sessionName: string, launchId: string, target: PdaBinding, progress: LaunchProgress): Promise<{ ok: true } | { ok: false; failure: HarnessLaunchResult }> {
+  private async waitForLaunch(sessionName: SessionName, launchId: string, target: PdaBinding, progress: LaunchProgress): Promise<{ ok: true } | { ok: false; failure: HarnessLaunchResult }> {
     const pollMs = this.deps.pollMs ?? 250;
     const attempts = Math.max(1, Math.floor((this.deps.launchWaitMs ?? PDA_LAUNCH_WAIT_MS) / Math.max(pollMs, 1)) + 1);
     let last: PdaRunnerState | null = null;
@@ -401,7 +402,7 @@ export class PdaRuntimeAdapter implements RuntimeAdapter {
     return { ok: false, failure: { ok: false, error: `pda launch: timed out waiting for the runner to attach (${why}); the runner keeps retrying in the pane` } };
   }
 
-  private async paneTail(sessionName: string): Promise<string> {
+  private async paneTail(sessionName: SessionName): Promise<string> {
     try {
       return await joinedPaneEvidence(this.deps.tmux, sessionName);
     } catch {

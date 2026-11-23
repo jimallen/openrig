@@ -9,6 +9,7 @@ import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   let db: Database.Database;
@@ -28,7 +29,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
     const rig = setup.rigRepo.findRigsByName("seat-rig")[0] ?? setup.rigRepo.createRig("seat-rig");
     const sessionName = `${logicalId.replace(".", "-")}@seat-rig`;
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", model });
-    const session = setup.sessionRegistry.registerSession(node.id, sessionName);
+    const session = setup.sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     forceSessionStatus(setup.sessionRegistry, session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
     return { rig, node, session, sessionName };
@@ -189,7 +190,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
       ok: true,
       seat: { ref: "dev-impl@seat-rig", rigId: mintRigId("rig-1"), rigName: "seat-rig", logicalId: mintLogicalId("dev.impl"), podId: null, podNamespace: null, runtime: "codex" },
       status: "ready",
-      sessionName: "dev-impl@seat-rig",
+      sessionName: mintSessionName("dev-impl@seat-rig"),
       sessionId: "sess-fresh",
       generation: "gen-fresh",
       model: "gpt-5.6-codex",

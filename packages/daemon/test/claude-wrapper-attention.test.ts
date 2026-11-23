@@ -16,6 +16,7 @@ import { resolveIdentityVerifiedClaudeRecord } from "../src/domain/model-diverge
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
@@ -31,7 +32,7 @@ function fixture(token: string | null = null) {
   const activity = new AgentActivityStore({ db, eventBus: bus }), store = new SeatIdentityStore(db);
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
-  const session = registry.registerSession(node.id, name);
+  const session = registry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(registry, session.id, "running");
   forceStartupStatus(registry, session.id, "attention_required");
   db.prepare("UPDATE sessions SET resume_token = ? WHERE id = ?").run(token, session.id);
@@ -281,8 +282,8 @@ describe("Claude wrapper manual attention recovery", () => {
     const identity = f.store.getForNode(f.node.id)!;
     expect(identity.evidence.observedPid).toBe(100);
     const selection = await resolveIdentityVerifiedClaudeRecord({
-      sessionName: f.name, generation: "generation-current", occupantBootAt: "2000-01-01 00:00:00",
-      binding: { tmuxSession: f.name, tmuxPane: f.pane }, identity,
+      sessionName: mintSessionName(f.name), generation: "generation-current", occupantBootAt: "2000-01-01 00:00:00",
+      binding: { tmuxSession: mintSessionName(f.name), tmuxPane: f.pane }, identity,
       sidecar: { session_id: id, session_name: f.name, transcript_path: `/fixture/${id}.jsonl` },
     }, { getPanePid: async () => 100, listProcesses: async () => rows }, () => true);
     expect(selection).toMatchObject({ ok: true, id });

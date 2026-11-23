@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 
 const ulid = monotonicFactory();
 import type { Session, Binding, BindingAttachmentType } from "./types.js";
-import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH } from "./session-name.js";
+import { validateSessionName, validateClaimedSessionName, MAX_CLAIMED_SESSION_NAME_LENGTH, type SessionName } from "./session-name.js";
 import { formatWatchdogRegistrationError } from "./watchdog-auto-registration.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "./startup-status.js";
 import { canTransition, isSessionStatus, sqlStatusList, type SessionStatus, LIVE_SESSION_STATUSES } from "./session-status.js";
@@ -79,7 +79,7 @@ interface BindingFields {
   tmuxWindow?: string;
   tmuxPane?: string;
   terminalAddress?: string;
-  externalSessionName?: string;
+  externalSessionName?: SessionName;
 }
 
 /** OF-162: the probe status of a resume id the runtime has not yet proved it persisted. Claude writes a transcript only
@@ -182,7 +182,7 @@ export const RESUME_PROVENANCE_RANK: Record<string, number> = {
 export interface LatestLiveSession {
   nodeId: NodeId;
   sessionId: string;
-  sessionName: string;
+  sessionName: SessionName;
   status: string;
   runtime: string | null;
   resumeType: string | null;
@@ -195,7 +195,7 @@ export interface LatestLiveSession {
 /** workspaces-fcw: a node's newest session row as seat handover reads it (latestSessionOf). */
 export interface LatestNodeSession {
   id: string;
-  session_name: string;
+  session_name: SessionName;
   status: string;
   /** `claimed` for a session OpenRig adopted rather than launched (OF-164). */
   origin?: string | null;
@@ -306,7 +306,7 @@ export class SessionRegistry {
 
   registerSession(
     nodeId: NodeId,
-    sessionName: string,
+    sessionName: SessionName,
     kind: OccupantKind = "initial",
     reservedGeneration?: string | null,
     freshStart = false,
@@ -991,7 +991,7 @@ export class SessionRegistry {
         "JOIN nodes n ON n.id = o.node_id JOIN rigs r ON r.id = n.rig_id " +
         "WHERE o.resume_type = ? AND trim(o.resume_token) = ? AND r.archived_at IS NULL " +
         "AND o.node_id != (SELECT s.node_id FROM sessions s WHERE s.id = ?) ORDER BY o.session_name",
-    ).all(type, token.trim(), sessionId) as Array<{ session_name: string }>;
+    ).all(type, token.trim(), sessionId) as Array<{ session_name: SessionName }>;
     return rows.map((row) => row.session_name);
   }
 
@@ -1187,7 +1187,7 @@ export class SessionRegistry {
       WHERE n.rig_id = ?
         AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
         AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: SessionName; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
 
     return rows.map((r) => ({
       nodeId: r.node_id,
@@ -1216,7 +1216,7 @@ export class SessionRegistry {
         AND s.id <> (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.created_at DESC, s2.id DESC LIMIT 1)
         AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
       ORDER BY s.created_at, s.id
-    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: SessionName; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
 
     return rows.map((r) => ({
       nodeId: r.node_id,
@@ -1248,7 +1248,7 @@ export class SessionRegistry {
             AND (later.created_at > s.created_at OR (later.created_at = s.created_at AND later.id > s.id))
         )
       ORDER BY s.created_at, s.id
-    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: string; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_id: string; session_name: SessionName; status: string; runtime: string | null; cwd: string | null; resume_type: string | null; resume_token: string | null; origin: string | null }>;
     return rows.map((r) => ({
       nodeId: r.node_id,
       sessionId: r.session_id,
@@ -1267,7 +1267,7 @@ export class SessionRegistry {
     const rows = this.db.prepare(`
       SELECT s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
       WHERE n.rig_id = ? AND s.origin = 'claimed' AND s.status IN (${sqlStatusList(LIVE_SESSION_STATUSES)})
-    `).all(rigId) as Array<{ node_id: NodeId; session_name: string }>;
+    `).all(rigId) as Array<{ node_id: NodeId; session_name: SessionName }>;
     const byNode = new Map<string, Set<string>>();
     for (const row of rows) {
       let names = byNode.get(row.node_id);
@@ -1390,7 +1390,7 @@ export class SessionRegistry {
 interface SessionRow {
   id: string;
   node_id: NodeId;
-  session_name: string;
+  session_name: SessionName;
   status: string;
   resume_type: string | null;
   resume_token: string | null;
@@ -1411,11 +1411,11 @@ interface BindingRow {
   id: string;
   node_id: NodeId;
   attachment_type: string | null;
-  tmux_session: string | null;
+  tmux_session: SessionName | null;
   tmux_window: string | null;
   tmux_pane: string | null;
   /** Absent on a database that stops before migration 121. */
   terminal_address?: string | null;
-  external_session_name: string | null;
+  external_session_name: SessionName | null;
   updated_at: string;
 }

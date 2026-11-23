@@ -12,6 +12,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   function setup() {
@@ -30,7 +31,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const rig = ctx.rigRepo.createRig("test-rig");
     const pod = ctx.podRepo.createPod(rig.id, "dev", "Dev", { summary: "dev pod", continuityPolicyJson: JSON.stringify({ enabled: true }) });
     const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", resolvedSpecName: "impl-spec", resolvedSpecVersion: "1.0.0", resolvedSpecHash: "sha256:abc" });
-    const session = ctx.sessionRegistry.registerSession(node.id, "r01-impl");
+    const session = ctx.sessionRegistry.registerSession(node.id, mintSessionName("r01-impl"));
     forceSessionStatus(ctx.sessionRegistry, session.id, "running");
     forceStartupStatus(ctx.sessionRegistry, session.id, "ready", new Date().toISOString());
     return { rig, pod, node, session };
@@ -331,7 +332,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const { rig, node } = seedRigWithPod(ctx);
 
     // Create a second (newer) session with different restorePolicy
-    const session2 = ctx.sessionRegistry.registerSession(node.id, "r02-impl");
+    const session2 = ctx.sessionRegistry.registerSession(node.id, mintSessionName("r02-impl"));
     forceSessionStatus(ctx.sessionRegistry, session2.id, "running");
     ctx.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE id = ?").run(session2.id);
 

@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { classifyPaneActivity, detectBackgroundJobs, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
 import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/codex-limit-banner.js";
 import { type PaneCapture, type SeatTerminalSurface, snapshotLacks } from "./seat-terminal.js";
+import type { SessionName } from "./session-name.js";
 
 /** A cached STRUCTURAL pane observation: the classifyPaneActivity verdict plus WHEN the pane was read
  *  as motion. observedAt is a LIVENESS timestamp (last time we saw the pane), NOT a hook-arrival age —
@@ -53,7 +54,7 @@ export class SeatStructuralActivityService {
   private timer: ReturnType<typeof setInterval> | null = null;
   private sweeping = false; // single-flight guard: one whole-fleet sweep at a time (MUST-FIX 2)
   private bannerEmitter:
-    | ((sessionName: string, banner: CodexLimitBanner | null, observedAt: Date) => void)
+    | ((sessionName: SessionName, banner: CodexLimitBanner | null, observedAt: Date) => void)
     | null = null;
 
   constructor(
@@ -69,7 +70,7 @@ export class SeatStructuralActivityService {
    * store is untouched: startup attaches it once the store exists.
    */
   attachCodexLimitBanner(
-    emitter: (sessionName: string, banner: CodexLimitBanner | null, observedAt: Date) => void,
+    emitter: (sessionName: SessionName, banner: CodexLimitBanner | null, observedAt: Date) => void,
   ): void {
     this.bannerEmitter = emitter;
   }
@@ -77,7 +78,7 @@ export class SeatStructuralActivityService {
   /** The cached structural observation — ONLY while current (capture-FREE read). Returns null AND evicts
    *  once the observation is older than the freshness window, so a stalled/failed poller never leaves a
    *  stale positive verdict authoritative over an honest stale hook (MUST-FIX 1). */
-  getStructuralActivity(sessionName: string): StructuralObservation | null {
+  getStructuralActivity(sessionName: SessionName): StructuralObservation | null {
     const obs = this.latestBySession.get(sessionName);
     if (!obs) return null;
     if (this.now().getTime() - Date.parse(obs.observedAt) >= this.staleAfterMs) {
@@ -92,7 +93,7 @@ export class SeatStructuralActivityService {
    *  returns null (MUST-FIX 1). `prefetched` (#308) is the sweep's batched capture: a session it holds (null = gone or
    *  empty) is used as is; one it lacks is captured here, per seat. */
   async pollSeat(
-    sessionName: string, prefetched?: Map<string, PaneCapture> | null, runtime?: string | null,
+    sessionName: SessionName, prefetched?: Map<string, PaneCapture> | null, runtime?: string | null,
     issued?: { at: Date; target: string | undefined },
   ): Promise<StructuralObservation | null> {
     let content: string | null;
@@ -156,8 +157,8 @@ export class SeatStructuralActivityService {
         WHERE s.status = 'running'
           AND s.session_name IS NOT NULL
           AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-      `).all() as Array<{ session_name: string; runtime: string | null }>;
-      const live = new Set(rows.map((r) => r.session_name));
+      `).all() as Array<{ session_name: SessionName; runtime: string | null }>;
+      const live = new Set<string>(rows.map((r) => r.session_name));
       const runtimeBySession = new Map(rows.map((r) => [r.session_name, r.runtime] as const));
       for (const s of Array.from(this.latestBySession.keys())) {
         if (!live.has(s)) this.latestBySession.delete(s); // release memory + never serve a stale read

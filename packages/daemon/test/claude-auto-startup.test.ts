@@ -11,6 +11,7 @@ import type { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const token = "00000000-0000-4000-8000-000000000006";
 const autoScreen = "Restored conversation\n─────────\n❯\u00a0\n─────────\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\n";
@@ -29,7 +30,7 @@ describe("auto-mode startup content requires the launched Claude identity", () =
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db);
     const rig = rigRepo.createRig("auto-startup"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
-    const name = "test-c@auto-startup", session = sessionRegistry.registerSession(node.id, name);
+    const name = "test-c@auto-startup", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     const calls: { kind: string; text?: string; keys?: string[] }[] = [];
     let processReads = 0;
@@ -60,13 +61,13 @@ describe("auto-mode startup content requires the launched Claude identity", () =
       claudeManagedLaunch: { prepare: async () => ({ command: (args: readonly string[]) => `claude ${args.join(" ")}`, assertCurrent: () => {}, configDir: "/fixture", ...(isNative ? { executable: mode === "selected-changed" ? "/fixture/custom/2.1.286" : ["selected-wrong-named", "selected-title"].includes(mode) ? "/fixture/custom/2.1.285" : mode === "selected-wrong-conventional" ? "/opt/a/claude" : executable } : {}) }) } as unknown as ClaudeManagedLaunch,
       fsOps: { exists: () => false, readFile: () => payload, writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} },
     });
-    const binding: NodeBinding = { id: "binding", nodeId: node.id, tmuxSession: name, tmuxPane: "%1", tmuxWindow: null,
+    const binding: NodeBinding = { id: "binding", nodeId: node.id, tmuxSession: mintSessionName(name), tmuxPane: "%1", tmuxWindow: null,
       updatedAt: "", cwd: "/fixture", permissionMode: "auto" };
     const result = await new StartupOrchestrator({ guardedRead: nodeGuardedReadOps, db, sessionRegistry, eventBus, tmuxAdapter: tmux, listProcesses }).startNode({
       rigId: rig.id, nodeId: node.id, sessionId: session.id, binding, adapter,
       plan: { runtime: "claude-code", cwd: "/fixture", entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [] } as never,
       resolvedStartupFiles: [{ path: "startup.txt", absolutePath: "/fixture/startup.txt", ownerRoot: "/fixture", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] }],
-      startupActions: [], isRestore: false, sessionName: name, readinessTimeoutMs: 1,
+      startupActions: [], isRestore: false, sessionName: mintSessionName(name), readinessTimeoutMs: 1,
       ...(resumes ? { resumeToken: token, resumeType: "claude_id", allowFreshFallback: true } : {}),
     });
     // Launch authorization is distinct from permission to paste/submit startup content.
@@ -80,7 +81,7 @@ describe("auto-mode startup content requires the launched Claude identity", () =
     if (mode === "plain-shell") expect(listProcesses).not.toHaveBeenCalled();
     if (good) {
       // The shared proof must stay tied to the exact launch binding/generation.
-      for (const changed of [{ id: "replacement" }, { tmuxSession: "replacement@rig" },
+      for (const changed of [{ id: "replacement" }, { tmuxSession: mintSessionName("replacement@rig") },
         { tmuxPane: "%2" }, { launchGeneration: "replacement" }]) {
         expect((await adapter.checkReady({ ...binding, ...changed })).ready).toBe(false);
       }

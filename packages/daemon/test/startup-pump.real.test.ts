@@ -16,6 +16,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/startup-pump-daemon.ts");
@@ -78,7 +79,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     const rig = rigs.createRig(`start-rig-${n}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
     const sessions = new SessionRegistry(handle);
-    const session = sessions.registerSession(node.id, seat);
+    const session = sessions.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessions, session.id, "running");
     const shell = await core.client.call<{ id: string }>("terminal.run", { argv: ["/bin/sh"], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: shell.id });

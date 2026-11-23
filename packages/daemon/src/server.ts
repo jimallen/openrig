@@ -150,6 +150,7 @@ import { createRouteTimingMiddleware } from "./domain/route-timing-recorder.js";
 import { installNativeNonceRedaction } from "./middleware/native-nonce-redaction.js";
 import { browserBoundary, type BrowserBoundaryOptions } from "./middleware/browser-boundary.js";
 import type { RigId } from "./domain/rig-id.js";
+import type { SessionName } from "./domain/session-name.js";
 
 export interface AppDeps {
   proofSourceWatch?: import("./domain/proof/source-watch.js").ProofSourceWatch;
@@ -295,7 +296,7 @@ export interface AppDeps {
   previewRateLimiter?: import("./domain/preview/preview-rate-limiter.js").PreviewRateLimiter<{
     content: string;
     lines: number;
-    sessionName: string;
+    sessionName: SessionName;
     capturedAt: string;
   }>;
   /** UI Enhancement Pack v0 — file allowlist + browser routes (item 3). */

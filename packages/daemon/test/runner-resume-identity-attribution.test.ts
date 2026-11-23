@@ -20,6 +20,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const SEAT = "dev-worker@runner-attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
@@ -67,10 +68,10 @@ function handedOver(runtime: "pi" | "omp", retireeFile: string, forked: boolean)
   const rig = new RigRepository(db).createRig("runner-attr");
   const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db);
-  const retiree = reg.registerSession(node.id, SEAT, "initial", RETIREE_GEN);
+  const retiree = reg.registerSession(node.id, mintSessionName(SEAT), "initial", RETIREE_GEN);
   reg.updateResumeToken(retiree.id, resumeType, retireeFile, "hook");
   forceSessionStatus(reg, retiree.id, "superseded");
-  const successor = reg.registerSession(node.id, SEAT, "handover", SUCCESSOR_GEN);
+  const successor = reg.registerSession(node.id, mintSessionName(SEAT), "handover", SUCCESSOR_GEN);
   forceSessionStatus(reg, successor.id, "running");
   if (forked) db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(node.id);
   const sidecar = { file: null as string | null };
@@ -122,7 +123,7 @@ for (const runtime of ["pi", "omp"] as const) {
       // The fork's occupant recorded its own file; then the seat was restored: that row ended and a new occupant resumes the file.
       f.reg.updateResumeToken(f.successorId, f.resumeType, files.own, "hook");
       forceSessionStatus(f.reg, f.successorId, "exited");
-      const restored = f.reg.registerSession(f.nodeId, SEAT, "initial", RESTORED_GEN);
+      const restored = f.reg.registerSession(f.nodeId, mintSessionName(SEAT), "initial", RESTORED_GEN);
       forceSessionStatus(f.reg, restored.id, "running");
       // workspaces-mo3k: the restore's launch is not a fork, so it clears the fork's 'forked' before the harness starts; the
       // runner's first post can land before that launch records 'resumed', so it meets the cleared column.

@@ -26,10 +26,11 @@ import { markableIdPart } from "../seat-messaging/ports.js";
 import { CANONICAL_MODEL_PINS } from "../spec-validation-advisory.js";
 import type { RigId } from "../rig-id.js";
 import type { NodeId } from "../node-id.js";
+import type { SessionName } from "../session-name.js";
 
 export interface PinnedSeat {
   nodeId: NodeId;
-  sessionName: string;
+  sessionName: SessionName;
   rigId: RigId;
   rigName: string;
   runtime: string | null;
@@ -47,7 +48,7 @@ export interface ChannelOutcome {
 
 export interface ModelDivergenceProclamation {
   nodeId: NodeId;
-  sessionName: string;
+  sessionName: SessionName;
   rigId: RigId;
   rigName: string;
   runtime: string | null;

@@ -19,6 +19,7 @@ import {
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const LSTART = "Tue Oct 13 05:49:17 2026";
 // ps prints lstart in local time; the reader parses it the same way.
@@ -216,7 +217,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
   function codexSeat(opts: { authored?: string; running?: boolean } = {}) {
     const rig = rigRepo.createRig("eff");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: "/w", ...(opts.authored ? { effort: opts.authored } : {}) });
-    const session = sessionRegistry.registerSession(node.id, "dev-codex@eff");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-codex@eff"));
     forceSessionStatus(sessionRegistry, session.id, opts.running === false ? "exited" : "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@eff", tmuxPane: "%1" });
     sessionRegistry.updateResumeToken(session.id, "codex_id", "019a-thread", "scrape");
@@ -286,7 +287,7 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
   it("joins a Claude process to its sidecar session by argv, or by a recorded resume rotation", async () => {
     const rig = rigRepo.createRig("effc");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code", cwd: "/w", effort: "high" });
-    const session = sessionRegistry.registerSession(node.id, "dev-claude@effc");
+    const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-claude@effc"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-claude@effc", tmuxPane: "%1" });
     transcript = file("claude.jsonl", [{ type: "assistant", timestamp: at(5), effort: "high" }]);

@@ -1,3 +1,4 @@
+import type { SessionName } from "../session-name.js";
 // Preview Terminal v0 (PL-018) — per-session rate limiter for /preview.
 //
 // Live preview polling could hammer tmux if every operator + every
@@ -45,7 +46,7 @@ export class PreviewRateLimiter<T> {
   }
 
   /** Clear cache entry for a session (e.g., on session teardown). */
-  clear(sessionName: string): void {
+  clear(sessionName: SessionName): void {
     this.cache.delete(sessionName);
   }
 }

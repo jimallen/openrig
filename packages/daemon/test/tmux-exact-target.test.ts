@@ -7,6 +7,7 @@
 // sibling. The fake tmux below resolves targets the same way, in both exec modes.
 import { describe, it, expect } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 interface Session {
   screen: string; env: Record<string, string>; pipedTo?: string;
@@ -143,7 +144,7 @@ describe("exact session targets for capture, session environment and pipe-pane",
     it(`${mode}: remaining: session option reads do not come from the sibling`, async () => {
       const sessions = onlySibling(); sessions[SIBLING]!.options = { "@probe": "sibling" };
       const { a } = adapter(sessions);
-      expect(await a.getSessionOption(GONE, "@probe")).toBeNull();
+      expect(await a.getSessionOption(mintSessionName(GONE), "@probe")).toBeNull();
     });
 
     for (const target of [GONE, "%1", "@1", "$1", `=${GONE}:0.0`]) {
@@ -156,7 +157,7 @@ describe("exact session targets for capture, session environment and pipe-pane",
         expect(await a.getPaneCursorPosition(target)).toEqual({ x: 2, y: 3, width: 80, height: 24 });
         expect(await a.readPaneLastActivity(target)).toBe(1790000100);
         expect(await a.setSessionOption(target, "@probe", "own")).toEqual({ ok: true });
-        expect(await a.getSessionOption(target, "@probe")).toBe("own");
+        expect(await a.getSessionOption(mintSessionName(target), "@probe")).toBe("own");
         expect(await a.setRemainOnExit(target, true)).toEqual({ ok: true });
         expect(await a.respawnPane(target, "cat")).toEqual({ ok: true });
         expect(await a.switchClient("client", target)).toEqual({ ok: true });
@@ -229,9 +230,9 @@ describe("exact session targets for capture, session environment and pipe-pane",
     it(`${mode}: pipe-pane on an ended session fails and leaves the sibling unpiped; stop does not touch the sibling`, async () => {
       const sessions = onlySibling();
       const { a } = adapter(sessions);
-      expect(await a.startPipePane(GONE, "/tmp/transcript.log")).toMatchObject({ ok: false, code: "session_not_found" });
+      expect(await a.startPipePane(mintSessionName(GONE), "/tmp/transcript.log")).toMatchObject({ ok: false, code: "session_not_found" });
       sessions[SIBLING]!.pipedTo = "cat >> '/tmp/sibling.log'";
-      expect(await a.stopPipePane(GONE)).toMatchObject({ ok: false });
+      expect(await a.stopPipePane(mintSessionName(GONE))).toMatchObject({ ok: false });
       expect(sessions[SIBLING]!.pipedTo).toBe("cat >> '/tmp/sibling.log'");
     });
 
@@ -241,7 +242,7 @@ describe("exact session targets for capture, session environment and pipe-pane",
       expect(await a.capturePaneContent(GONE)).toBe("OWN-SCREEN\n");
       expect(await a.capturePaneScreen(GONE)).toBe("OWN-SCREEN\n");
       expect(await a.hasSessionEnv(GONE, "OPENRIG_PROBE")).toBe(false);
-      expect(await a.startPipePane(GONE, "/tmp/own.log")).toEqual({ ok: true });
+      expect(await a.startPipePane(mintSessionName(GONE), "/tmp/own.log")).toEqual({ ok: true });
       expect(sessions[GONE]!.pipedTo).toBe("cat >> '/tmp/own.log'");
       expect(sessions[SIBLING]!.pipedTo).toBeUndefined();
       expect(await a.capturePaneContent("%0")).toBe("SIBLING-SCREEN\n");

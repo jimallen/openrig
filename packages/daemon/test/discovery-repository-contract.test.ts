@@ -8,9 +8,10 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { DiscoveryRepository, UpsertData } from "../src/domain/discovery-repository.js";
 import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const scan = (over: Partial<UpsertData> = {}): UpsertData => ({
-  tmuxSession: "found-a", tmuxPane: "%1", runtimeHint: "codex", confidence: "high", cwd: "/work/a", ...over,
+  tmuxSession: mintSessionName("found-a"), tmuxPane: "%1", runtimeHint: "codex", confidence: "high", cwd: "/work/a", ...over,
 });
 
 describe("DiscoveryRepository contract (real SQLite)", () => {
@@ -37,7 +38,7 @@ describe("DiscoveryRepository contract (real SQLite)", () => {
       tmuxSession: "found-a", tmuxPane: "%1", tmuxWindow: "w1", pid: 42, cwd: "/work/a", activeCommand: "codex", runtimeHint: "codex", confidence: "high",
       evidenceJson: "{\"e\":1}", configJson: "{\"c\":2}", status: "active", claimedNodeId: null,
     });
-    const bare = repo.upsertDiscoveredSession({ tmuxSession: "found-b", tmuxPane: "%2", runtimeHint: "unknown", confidence: "low" });
+    const bare = repo.upsertDiscoveredSession({ tmuxSession: mintSessionName("found-b"), tmuxPane: "%2", runtimeHint: "unknown", confidence: "low" });
     expect(bare).toMatchObject({ tmuxWindow: null, pid: null, cwd: null, activeCommand: null, evidenceJson: null, configJson: null });
   });
 
@@ -104,8 +105,8 @@ describe("DiscoveryRepository contract (real SQLite)", () => {
 
   it("releaseClaimByNodeAndSession releases only that tmux session of the node (OF-144)", () => {
     const n1 = seedNode("n1");
-    const a = repo.upsertDiscoveredSession(scan({ tmuxSession: "older", tmuxPane: "%1" }));
-    const b = repo.upsertDiscoveredSession(scan({ tmuxSession: "current", tmuxPane: "%2" }));
+    const a = repo.upsertDiscoveredSession(scan({ tmuxSession: mintSessionName("older"), tmuxPane: "%1" }));
+    const b = repo.upsertDiscoveredSession(scan({ tmuxSession: mintSessionName("current"), tmuxPane: "%2" }));
     repo.markClaimed(a.id, n1);
     repo.markClaimed(b.id, n1);
     repo.releaseClaimByNodeAndSession(n1, "older");

@@ -12,6 +12,7 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 // OF-75. The daemon types lines into panes and terminals, and records the resume tokens and session
 // names those lines are built from. Production consequences pinned here:
@@ -105,7 +106,7 @@ describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: sessionId } }) },
     });
     return { sessionRegistry, run: () => refresher.refresh([
-      { sessionId: "sess-c", sessionName: "seat@rig", runtime: "claude-code", resumeType: null, resumeToken: null },
+      { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]) };
   }
 
@@ -135,7 +136,7 @@ describe("the codex thread id read from a live process is stored only when well-
       sleep: async () => {},
     });
     return { sessionRegistry, run: () => refresher.refresh([
-      { sessionId: "sess-x", sessionName: "seat@rig", runtime: "codex", resumeType: null, resumeToken: null },
+      { sessionId: "sess-x", sessionName: mintSessionName("seat@rig"), runtime: "codex", resumeType: null, resumeToken: null },
     ]) };
   }
 
@@ -230,7 +231,7 @@ describe("the claude launch line quotes the seat name (OF-108)", () => {
     const fsOps = { readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] } as unknown as ClaudeAdapterFsOps;
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });
     const binding = { id: "b1", nodeId: "n1", tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" } as never;
-    await adapter.launchHarness(binding, { name, ...extra });
+    await adapter.launchHarness(binding, { name: mintSessionName(name), ...extra });
     const calls = sendText.mock.calls;
     return calls[calls.length - 1]![1];
   }

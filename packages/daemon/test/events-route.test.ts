@@ -10,6 +10,7 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 /**
  * Read SSE lines from a streaming response until we have enough or timeout.
@@ -162,7 +163,7 @@ describe("SSE events route", () => {
   // workspaces-2ml: the activity relay is retired; its delivery row lives on here, on the stream the TUI listens to.
   it("an activity change the oracle emits reaches /api/events as a change notice (identity and seq, no display state)", async () => {
     const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(0), eventBus });
-    svc.declareRungInventory({ seatNodeId: mintNodeId("node-2ml"), sessionName: "dev-qa@r2ml" }, {
+    svc.declareRungInventory({ seatNodeId: mintNodeId("node-2ml"), sessionName: mintSessionName("dev-qa@r2ml") }, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
     });
@@ -179,7 +180,7 @@ describe("SSE events route", () => {
   it("a rung-health change the oracle emits (a hook rung degraded by contradiction) reaches /api/events with its seat, rung, trust change and reason", async () => {
     const clock = { now: 1_000_000 };
     const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date(clock.now), eventBus });
-    const seat = { seatNodeId: mintNodeId("node-2ml-rung"), sessionName: "dev-qa@r2ml" };
+    const seat = { seatNodeId: mintNodeId("node-2ml-rung"), sessionName: mintSessionName("dev-qa@r2ml") };
     svc.declareRungInventory(seat, {
       adapterId: "claude-code-adapter", runtime: "claude-code",
       rungs: [
