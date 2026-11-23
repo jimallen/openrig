@@ -24,9 +24,10 @@ function codesOf(source: string): number[] {
 
 const PRELUDE = `import type { RigRepository } from ${JSON.stringify(REPO)};
 import type { Node } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/types.js"))};
+import type { RigId } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/rig-id.js"))};
 declare const repo: RigRepository;
 declare const node: Node;
-declare const rigId: string;
+declare const rigId: RigId;
 declare const otherKindOfId: string;
 `;
 const WITH_BRAND = `import type { LogicalId } from ${JSON.stringify(LOGICAL_ID)};\n` + PRELUDE;
