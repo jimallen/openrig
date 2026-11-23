@@ -94,6 +94,18 @@ describe("RigTeardownOrchestrator", () => {
     });
   }
 
+  it("refuses a rigRecords that writes on another connection, and accepts its own", () => {
+    const other = createDb();
+    try {
+      migrate(other, ALL_MIGRATIONS);
+      const foreign = new SqliteRigRecords(other, new RigRepository(other));
+      const own = new SqliteRigRecords(db, rigRepo);
+      const build = (rigRecords: SqliteRigRecords) => () => new RigTeardownOrchestrator({ db, rigRepo, rigRecords, sessionRegistry, tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus });
+      expect(build(foreign)).toThrow("RigTeardownOrchestrator: rigRecords must share the same db handle");
+      expect(build(own)).not.toThrow();
+    } finally { other.close(); }
+  });
+
   // T1: Kills tmux sessions
   it.each([true, false])("reports service project retention with live sessions=%s", async (live) => {
     const rigId = live ? seedRig().rigId : rigRepo.createRig("archived").id;
@@ -802,12 +814,8 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId } = seedRig();
     const td = buildTeardown();
 
-    // Sabotage event persistence
-    const origPersist = eventBus.persistWithinTransaction.bind(eventBus);
-    eventBus.persistWithinTransaction = (event) => {
-      if (event.type === "rig.deleted") throw new Error("event persist failed");
-      return origPersist(event);
-    };
+    // Sabotage event persistence: the rig.deleted row cannot be stored (the RigRecords adapter writes it on this connection)
+    db.exec("CREATE TRIGGER refuse_rig_deleted_event BEFORE INSERT ON events WHEN NEW.type = 'rig.deleted' BEGIN SELECT RAISE(ABORT, 'event persist failed'); END");
 
     // Teardown + delete should fail on the event
     const result = await td.teardown(mintRigId(rigId), { delete: true });
@@ -818,7 +826,7 @@ describe("RigTeardownOrchestrator", () => {
     expect(rigRepo.getRig(mintRigId(rigId))).toBeTruthy();
     expect(result.errors.some((e) => e.includes("event persist failed") || e.includes("deletion"))).toBe(true);
 
-    eventBus.persistWithinTransaction = origPersist;
+    db.exec("DROP TRIGGER refuse_rig_deleted_event");
   });
 
   // OF-54 — rig down acted only on each seat's NEWEST row; an older still-live row survived and restore kept

@@ -6,6 +6,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
+import { SessionRegistry } from "../src/domain/session-registry.js";
+import { QueueRepository } from "../src/domain/queue-repository.js";
+import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
+import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -102,6 +107,61 @@ describe("RigRecords over SQLite: the change and its event are one commit", () =
     breakEvents(db);
     expect(() => records.setSpecSource(rig.id, "/specs/one.yaml", AUDIT)).toThrow();
     expect(rigRepo.getRigSpecSource(rig.id)).toBeNull();
+  });
+});
+
+describe("RigRecords over SQLite: deleteRig", () => {
+  it("stores rig.deleted FIRST, then removes the rig, and returns the stored event", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("j-rig");
+    const event = records.deleteRig(rig.id);
+    expect(event).toMatchObject({ type: "rig.deleted", rigId: rig.id });
+    expect(rigRepo.getRig(rig.id)).toBeNull();
+    const stored = db.prepare("SELECT seq, type FROM events WHERE type = 'rig.deleted'").all() as Array<{ seq: number; type: string }>;
+    expect(stored.map((row) => row.seq)).toEqual([event.seq]);
+  });
+
+  it("an event that cannot be written leaves the rig in place", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("k-rig");
+    breakEvents(db);
+    expect(() => records.deleteRig(rig.id)).toThrow();
+    expect(rigRepo.getRig(rig.id)).not.toBeNull();
+  });
+
+  it("a delete that fails after the event was stored takes the event back with it", () => {
+    const { db, rigRepo, records } = fresh();
+    const rig = rigRepo.createRig("l-rig");
+    db.exec("CREATE TRIGGER refuse_rig_delete BEFORE DELETE ON rigs BEGIN SELECT RAISE(ABORT, 'refused'); END");
+    expect(() => records.deleteRig(rig.id)).toThrow(/refused/);
+    expect(rigRepo.getRig(rig.id)).not.toBeNull();
+    expect(eventsOf(db, "rig.deleted")).toEqual([]);
+  });
+});
+
+describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
+  it("refuses a rigRecords that writes on another connection, and accepts its own", () => {
+    const one = fresh();
+    const other = fresh();
+    const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
+    const build = (rigRecords: SqliteRigRecords) => () => new RigLifecycleService({
+      host: fixedHostEnvironment(), db: one.db, rigRepo: one.rigRepo, rigRecords, sessionRegistry: new SessionRegistry(one.db), eventBus: bus,
+      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus),
+    });
+    expect(build(other.records)).toThrow("RigLifecycleService: rigRecords must share the same db handle");
+    expect(build(one.records)).not.toThrow();
+  });
+});
+
+describe("the delete path where the port is not wired, and the services' own guards", () => {
+  it("DELETE /api/rigs/:id answers 503 and deletes nothing", async () => {
+    const db = createFullTestDb();
+    opened.push(db);
+    const setup = createTestApp(db, { appDeps: { rigRecords: undefined } });
+    const rig = setup.rigRepo.createRig("m-rig");
+    const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
+    expect(res.status).toBe(503);
+    expect(setup.rigRepo.getRig(rig.id)).not.toBeNull();
   });
 });
 
