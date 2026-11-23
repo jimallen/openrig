@@ -10,6 +10,7 @@ import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -38,7 +39,7 @@ describe("PeriodicSnapshotScheduler", () => {
 
   function seedRunningRig(name: string): string {
     const rig = rigRepo.createRig(name);
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
     sessionRegistry.updateStatus(session.id, "running");
     return rig.id;
@@ -62,7 +63,7 @@ describe("PeriodicSnapshotScheduler", () => {
 
   it("tick skips stopped rigs (no running sessions)", async () => {
     const rig = rigRepo.createRig("r-stopped");
-    rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     await scheduler.tick();
     const snaps = snapshotRepo.listSnapshots(rig.id, { kind: "auto-periodic" });
     expect(snaps).toHaveLength(0);
@@ -117,7 +118,7 @@ describe("PeriodicSnapshotScheduler", () => {
 
   it("skips rig with older running + newer exited session (latest-session semantics)", async () => {
     const rig = rigRepo.createRig("r-latest");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const oldSess = sessionRegistry.registerSession(node.id, "worker@r-latest");
     sessionRegistry.updateStatus(oldSess.id, "running");
     const newSess = sessionRegistry.registerSession(node.id, "worker@r-latest");
@@ -266,7 +267,7 @@ describe("PsProjectionService periodic snapshot status", () => {
     const capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: sessionReg, eventBus, snapshotRepo, checkpointStore });
     const svc = new PsProjectionService({ db });
     const rig = rigRepo.createRig("count-rig");
-    rigRepo.addNode(rig.id, "w", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("w"), { role: "worker" });
     capture.captureSnapshot(rig.id, "auto-periodic");
     capture.captureSnapshot(rig.id, "auto-periodic");
     capture.captureSnapshot(rig.id, "manual");

@@ -12,20 +12,21 @@ import { heldMessageIdsFor, openMessageIdsFor } from "./seat-messaging/message-s
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { QitemId } from "./qitem-id.js";
+import { LogicalId } from "./logical-id.js";
 
 type ClaimedSessionRow = {
   session_id: string;
   session_name: string;
   node_id: string;
   rig_id: string;
-  logical_id: string;
+  logical_id: LogicalId;
   tmux_session: string | null;
 };
 
 type NodeLifecycleRow = {
   node_id: string;
   rig_id: string;
-  logical_id: string;
+  logical_id: LogicalId;
   pod_id: string | null;
   tmux_session: string | null;
   latest_session_id: string | null;
@@ -36,7 +37,7 @@ type NodeLifecycleRow = {
 
 type RigReleaseRow = {
   node_id: string;
-  logical_id: string;
+  logical_id: LogicalId;
   session_id: string | null;
   session_name: string | null;
   session_origin: string | null;
@@ -53,7 +54,7 @@ export type UnclaimSessionResult =
       ok: true;
       rigId: string;
       nodeId: string;
-      logicalId: string;
+      logicalId: LogicalId;
       sessionId: string;
       sessionName: string;
       /** OF-144 review F1: what was left as it was, and why (an older row whose tmux name a live row of the seat also carries). */
@@ -70,7 +71,7 @@ export type RemoveNodeResult =
       ok: true;
       rigId: string;
       nodeId: string;
-      logicalId: string;
+      logicalId: LogicalId;
       sessionsKilled: number;
       /** OF-66: older adopted (claimed) sessions the removal left running. */
       warnings?: string[];
@@ -101,13 +102,13 @@ export type ReleaseRigResult =
       deleted: boolean;
       released: Array<{
         nodeId: string;
-        logicalId: string;
+        logicalId: LogicalId;
         sessionId: string;
         sessionName: string;
       }>;
       failed: Array<{
         nodeId: string;
-        logicalId: string;
+        logicalId: LogicalId;
         sessionId: string | null;
         sessionName: string | null;
         error: string;
@@ -123,7 +124,7 @@ export type ReleaseRigResult =
       ok: false;
       code: "rig_not_found" | "contains_launched_nodes";
       error: string;
-      launchedLogicalIds?: string[];
+      launchedLogicalIds?: LogicalId[];
     };
 
 export type ShrinkPodResult =
@@ -133,7 +134,7 @@ export type ShrinkPodResult =
       rigId: string;
       podId: string;
       namespace: string;
-      removedLogicalIds: string[];
+      removedLogicalIds: LogicalId[];
       sessionsKilled: number;
       fallbackDestination?: string;
       reroutedQitemIds: string[];
@@ -144,7 +145,7 @@ export type ShrinkPodResult =
       heldMessageIds: string[];
       nodes: Array<{
         nodeId: string;
-        logicalId: string;
+        logicalId: LogicalId;
         status: "removed" | "failed";
         sessionsKilled: number;
         error?: string;
@@ -343,13 +344,13 @@ export class RigLifecycleService {
 
     const released: Array<{
       nodeId: string;
-      logicalId: string;
+      logicalId: LogicalId;
       sessionId: string;
       sessionName: string;
     }> = [];
     const failed: Array<{
       nodeId: string;
-      logicalId: string;
+      logicalId: LogicalId;
       sessionId: string | null;
       sessionName: string | null;
       error: string;
@@ -619,7 +620,7 @@ export class RigLifecycleService {
       FROM nodes n
       WHERE n.rig_id = ? AND n.pod_id = ?
       ORDER BY n.logical_id
-    `).all(rigId, pod.id) as Array<{ id: string; logical_id: string; latest_session_name: string | null; latest_session_id: string | null }>;
+    `).all(rigId, pod.id) as Array<{ id: string; logical_id: LogicalId; latest_session_name: string | null; latest_session_id: string | null }>;
 
     const guard = this.tmuxAdapter?.deliveryGuard;
     const ids = nodes.map(node => node.id);
@@ -666,12 +667,12 @@ export class RigLifecycleService {
     }
 
     let sessionsKilled = 0;
-    const removedLogicalIds: string[] = [];
+    const removedLogicalIds: LogicalId[] = [];
     const pendingMessageIds: string[] = [];
     const heldMessageIds: string[] = [];
     const nodeOutcomes: Array<{
       nodeId: string;
-      logicalId: string;
+      logicalId: LogicalId;
       status: "removed" | "failed";
       sessionsKilled: number;
       sessionKeptFor?: string;
@@ -815,7 +816,7 @@ export class RigLifecycleService {
       FROM sessions s
       JOIN nodes n ON n.id = s.node_id
       WHERE s.id = ?
-    `).get(latest.id) as { node_id: string; logical_id: string; status: string } | undefined : undefined;
+    `).get(latest.id) as { node_id: string; logical_id: LogicalId; status: string } | undefined : undefined;
 
     if (!row || row.status !== "running") {
       return {

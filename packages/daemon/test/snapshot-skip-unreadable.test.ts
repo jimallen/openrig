@@ -19,6 +19,7 @@ import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
 import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
@@ -79,7 +80,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
   function seed(name: string) {
     const rig = setup.rigRepo.createRig(name);
     const nodes = ["dev.impl", "dev.qa"].map((logicalId) => {
-      const node = setup.rigRepo.addNode(rig.id, logicalId, { runtime: "claude-code" });
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code" });
       const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}@${name}`);
       setup.sessionRegistry.updateStatus(session.id, "stopped");
       setup.sessionRegistry.updateStartupStatus(session.id, "failed");
@@ -113,7 +114,7 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
   it("the startup route's capture after an explicit fresh start: the snapshot is captured with no copy for that seat", async () => {
     vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "ok", claudeCode: "ok" });
     const rig = setup.rigRepo.createRig("selected");
-    const node = setup.rigRepo.addNode(rig.id, "operator.agent", { runtime: "codex", model: "m" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "m" });
     const session = setup.sessionRegistry.registerSession(node.id, "operator-agent@selected");
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
@@ -170,7 +171,7 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
     vi.mocked(defaultProbeRuntimes).mockResolvedValue({ codex: "ok", claudeCode: "ok" });
     const rig = setup.rigRepo.createRig("resume-rig");
     const [seat, other] = ["dev.impl", "dev.qa"].map((logicalId) => {
-      const node = setup.rigRepo.addNode(rig.id, logicalId, { runtime: "codex" });
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}@resume-rig`);
       setup.sessionRegistry.updateStatus(session.id, "stopped");
       setup.sessionRegistry.updateStartupStatus(session.id, "failed");

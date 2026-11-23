@@ -7,6 +7,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-worker@norow";
 const GEN = "33333333-3333-4333-8333-333333333333";
@@ -20,7 +21,7 @@ const RUNTIMES = [
 function fixture() {
   const db: Database.Database = createFullTestDb();
   const repo = new RigRepository(db);
-  const node = repo.addNode(repo.createRig("norow").id, "dev.worker", { runtime: "claude-code" });
+  const node = repo.addNode(repo.createRig("norow").id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
   const reg = new SessionRegistry(db);
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n;
   return { db, node, reg, count };

@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { seedClaimedSession } from "./helpers/claimed-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("Rig lifecycle routes", () => {
   let db: Database.Database;
@@ -36,8 +37,8 @@ describe("Rig lifecycle routes", () => {
       confidence: "high",
     });
 
-    setup.rigRepo.addNode(rig.id, "external.a", { runtime: "codex" });
-    setup.rigRepo.addNode(rig.id, "external.b", { runtime: "codex" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("external.a"), { runtime: "codex" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("external.b"), { runtime: "codex" });
 
     const boundA = seedClaimedSession(setup, {
       discoveredId: discoveredA.id,
@@ -74,7 +75,7 @@ describe("Rig lifecycle routes", () => {
 
   it("POST /api/rigs/:rigId/release refuses rigs containing launched nodes", async () => {
     const rig = setup.rigRepo.createRig("release-mixed-rig");
-    const launchedNode = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    const launchedNode = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     setup.sessionRegistry.registerSession(launchedNode.id, "dev-impl@release-mixed-rig");
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/release`, {
@@ -418,7 +419,7 @@ describe("Rig lifecycle routes", () => {
       confidence: "high",
     });
 
-    setup.rigRepo.addNode(rig.id, "external.helper", { runtime: "codex" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("external.helper"), { runtime: "codex" });
     const claimed = seedClaimedSession(setup, {
       discoveredId: discovered.id,
       rigId: rig.id,

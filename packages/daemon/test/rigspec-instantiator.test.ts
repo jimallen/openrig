@@ -22,6 +22,7 @@ import type { LegacyRigSpec as RigSpec, PersistedEvent } from "../src/domain/typ
 import { createFullTestDb } from "./helpers/test-app.js";
 import { expectCode } from "./helpers/expect-code.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -131,8 +132,8 @@ describe("RigInstantiator", () => {
     if (result.ok) {
       const order = result.result.nodes.map((n) => n.logicalId);
       expect(order[0]).toBe("orchestrator");
-      expect(order.indexOf("orchestrator")).toBeLessThan(order.indexOf("worker-a"));
-      expect(order.indexOf("orchestrator")).toBeLessThan(order.indexOf("worker-b"));
+      expect(order.indexOf(mintLogicalId("orchestrator"))).toBeLessThan(order.indexOf(mintLogicalId("worker-a")));
+      expect(order.indexOf(mintLogicalId("orchestrator"))).toBeLessThan(order.indexOf(mintLogicalId("worker-b")));
     }
   });
 
@@ -149,7 +150,7 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const order = result.result.nodes.map((n) => n.logicalId);
-      expect(order.indexOf("parent")).toBeLessThan(order.indexOf("child"));
+      expect(order.indexOf(mintLogicalId("parent"))).toBeLessThan(order.indexOf(mintLogicalId("child")));
     }
   });
 
@@ -159,7 +160,7 @@ describe("RigInstantiator", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       const order = result.result.nodes.map((n) => n.logicalId);
-      expect(order.indexOf("worker-a")).toBeLessThan(order.indexOf("worker-b"));
+      expect(order.indexOf(mintLogicalId("worker-a"))).toBeLessThan(order.indexOf(mintLogicalId("worker-b")));
     }
   });
 
@@ -182,7 +183,7 @@ describe("RigInstantiator", () => {
     if (result.ok) {
       const order = result.result.nodes.map((n) => n.logicalId);
       // worker-a before worker-b by alphabetical, can_observe does NOT reverse
-      expect(order.indexOf("worker-a")).toBeLessThan(order.indexOf("worker-b"));
+      expect(order.indexOf(mintLogicalId("worker-a"))).toBeLessThan(order.indexOf(mintLogicalId("worker-b")));
     }
   });
 
@@ -426,7 +427,7 @@ describe("RigInstantiator", () => {
 
     // Sabotage sessions table after launch so restorePolicy UPDATE fails
     const origLaunchNode = inst["nodeLauncher"].launchNode.bind(inst["nodeLauncher"]);
-    vi.spyOn(inst["nodeLauncher"], "launchNode").mockImplementation(async (...args: [string, string, unknown?]) => {
+    vi.spyOn(inst["nodeLauncher"], "launchNode").mockImplementation(async (...args: [string, ReturnType<typeof mintLogicalId>, unknown?]) => {
       const result = await origLaunchNode(...args);
       // Sabotage after successful launch
       if (result.ok) {

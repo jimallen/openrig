@@ -19,6 +19,7 @@ import { postRestartDeliveryId } from "../src/domain/post-restart-notifier.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-pump.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/consumer-pump-daemon.ts");
@@ -77,7 +78,7 @@ describe.skipIf(!HC)("S4b and S4c through a real daemon, on a private core", () 
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(handle);
     const rig = rigs.createRig(`consumer-rig-${n}`);
-    const node = rigs.addNode(rig.id, `dev${n}`, { role: "worker", runtime: "claude-code" });
+    const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(handle);
     sessions.updateStatus(sessions.registerSession(node.id, seat).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });

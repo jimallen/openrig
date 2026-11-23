@@ -20,6 +20,7 @@ import { makePromptStateReader } from "../src/domain/queue-wake-ladder.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RunnerSendReadinessSource } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-pda@my-rig";
 const PANE = ["[pda-runner] pda unreachable; retrying", "> "].join("\n");
@@ -32,7 +33,7 @@ describe("OF-89: a held report is display evidence, not send or wake authority",
     db = createFullTestDb(); rigRepo = new RigRepository(db); sessionRegistry = new SessionRegistry(db);
     eventBus = new EventBus(db); store = new AgentActivityStore({ db, eventBus, now: () => NOW });
     const rigId = rigRepo.createRig("my-rig").id;
-    const node = rigRepo.addNode(rigId, "dev.pda", { role: "worker", runtime: "pda" });
+    const node = rigRepo.addNode(rigId, mintLogicalId("dev.pda"), { role: "worker", runtime: "pda" });
     nodeId = node.id;
     const s = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(s.id, "running");

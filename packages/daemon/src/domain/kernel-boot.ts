@@ -27,6 +27,7 @@ import type { EventBus } from "./event-bus.js";
 import type { SessionRegistry } from "./session-registry.js";
 import { KernelBootTracker } from "./kernel-boot-tracker.js";
 import { RigSpecCodec } from "./rigspec-codec.js";
+import { qualifyLogicalId } from "./logical-id.js";
 
 export type RuntimeAuthStatus = "ok" | "unavailable";
 
@@ -156,7 +157,7 @@ export function expectedKernelSeats(specPath: string): string[] | null {
       if (typeof pod?.id !== "string" || !Array.isArray(pod.members)) return null;
       for (const member of pod.members as Array<{ id?: unknown } | null>) {
         if (typeof member?.id !== "string") return null;
-        seats.push(`${pod.id}.${member.id}`);
+        seats.push(qualifyLogicalId(pod.id, member.id));
       }
     }
     return seats.length > 0 ? seats : null;

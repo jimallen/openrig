@@ -27,6 +27,7 @@ import { WhoamiService } from "../src/domain/whoami-service.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 let db: Database.Database;
 let rigRepo: RigRepository;
@@ -59,7 +60,7 @@ beforeEach(() => makeFixture(true));
 describe("whoami workspace block (PL-007)", () => {
   it("returns workspace block when rig has workspace declared", () => {
     const rig = rigRepo.createRig("alpha-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: "/Users/op/hub/main/sub" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/Users/op/hub/main/sub" });
     rigRepo.setRigWorkspace(rig.id, {
       workspaceRoot: "/Users/op/hub",
       repos: [
@@ -79,7 +80,7 @@ describe("whoami workspace block (PL-007)", () => {
 
   it("honors caller-supplied target repo override for CLI-scoped whoami", () => {
     const rig = rigRepo.createRig("alpha-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: "/Users/op/hub/main/sub" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/Users/op/hub/main/sub" });
     rigRepo.setRigWorkspace(rig.id, {
       workspaceRoot: "/Users/op/hub",
       repos: [
@@ -95,7 +96,7 @@ describe("whoami workspace block (PL-007)", () => {
 
   it("returns workspace=null when rig has no workspace declared", () => {
     const rig = rigRepo.createRig("plain-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: "/x" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/x" });
 
     const result = whoami.resolve({ nodeId: node.id });
     expect(result?.workspace).toBeNull();
@@ -104,7 +105,7 @@ describe("whoami workspace block (PL-007)", () => {
   it("back-compat: legacy fixture without migration 038 surfaces workspace=null (no throws)", () => {
     makeFixture(false);
     const rig = rigRepo.createRig("legacy-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: "/x" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/x" });
     // setRigWorkspace is a no-op when column absent
     rigRepo.setRigWorkspace(rig.id, {
       workspaceRoot: "/Users/op/hub",

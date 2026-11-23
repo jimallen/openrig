@@ -22,6 +22,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { RigNotFoundError } from "../src/domain/errors.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { LegacyRigSpec } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -55,7 +56,7 @@ describe("RigSpecExporter", () => {
 
   function seedRig() {
     const rig = rigRepo.createRig("r99");
-    const n1 = rigRepo.addNode(rig.id, "orchestrator", {
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("orchestrator"), {
       role: "orchestrator",
       runtime: "claude-code",
       model: "opus",
@@ -64,7 +65,7 @@ describe("RigSpecExporter", () => {
       workspace: "review",
       packageRefs: ["github:example/pkg@v1"],
     });
-    const n2 = rigRepo.addNode(rig.id, "worker", {
+    const n2 = rigRepo.addNode(rig.id, mintLogicalId("worker"), {
       role: "worker",
       runtime: "codex",
       cwd: "/repo",
@@ -160,7 +161,7 @@ describe("RigSpecExporter", () => {
 
   it("export restorePolicy falls back to node.restore_policy when no session", () => {
     const rig = rigRepo.createRig("r98");
-    rigRepo.addNode(rig.id, "worker", {
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), {
       runtime: "codex",
       restorePolicy: "relaunch_fresh",
     });
@@ -218,7 +219,7 @@ describe("RigSpecExporter", () => {
 
   it("export edge with unmapped sourceId -> throws", () => {
     const rig = rigRepo.createRig("r96");
-    const n1 = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     // Temporarily disable FK to insert corrupted edge
     db.pragma("foreign_keys = OFF");
     db.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, ?, ?, ?)")
@@ -230,7 +231,7 @@ describe("RigSpecExporter", () => {
 
   it("export edge with unmapped targetId -> throws", () => {
     const rig = rigRepo.createRig("r95");
-    const n1 = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     db.pragma("foreign_keys = OFF");
     db.prepare("INSERT INTO edges (id, rig_id, source_id, target_id, kind) VALUES (?, ?, ?, ?, ?)")
       .run("bad-edge", rig.id, n1.id, "nonexistent-target", "delegates_to");
@@ -280,9 +281,9 @@ describe("RigSpecExporter (pod-aware)", () => {
     const rig = rigRepo.createRig("pod-test");
     const devPod = podRepo.createPod(rig.id, "dev", "Dev", { summary: "dev pod" });
     const archPod = podRepo.createPod(rig.id, "arch", "Arch", { summary: "arch pod" });
-    const n1 = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: devPod.id, agentRef: "local:agents/impl", profile: "tdd", cwd: "." });
-    const n2 = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex", podId: devPod.id, agentRef: "local:agents/qa", profile: "default", cwd: "." });
-    const n3 = rigRepo.addNode(rig.id, "arch.reviewer", { runtime: "claude-code", podId: archPod.id, agentRef: "local:agents/reviewer", profile: "default", cwd: "." });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: devPod.id, agentRef: "local:agents/impl", profile: "tdd", cwd: "." });
+    const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", podId: devPod.id, agentRef: "local:agents/qa", profile: "default", cwd: "." });
+    const n3 = rigRepo.addNode(rig.id, mintLogicalId("arch.reviewer"), { runtime: "claude-code", podId: archPod.id, agentRef: "local:agents/reviewer", profile: "default", cwd: "." });
     rigRepo.addEdge(rig.id, n1.id, n2.id, "can_observe");
     rigRepo.addEdge(rig.id, n1.id, n3.id, "escalates_to");
     return { rig, devPod, archPod, n1, n2, n3 };

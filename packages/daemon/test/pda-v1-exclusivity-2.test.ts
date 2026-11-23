@@ -33,6 +33,7 @@ import {
   buildPdaRunnerArgv, parsePdaRunnerLock, pdaRunnerLockLive, pdaSeatPaths, PDA_SIDECAR_ALIVE_WINDOW_MS, type PdaRunnerState,
 } from "../src/adapters/pda-runner-protocol.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -72,7 +73,7 @@ afterEach(async () => {
 
 function seat(rigName: string, logicalId: string, sessionName: string, binding: { agent: string; baseUrl: string }) {
   const rig = repo.createRig(rigName);
-  const node = repo.addNode(rig.id, logicalId, { runtime: "pda", pda: binding });
+  const node = repo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "pda", pda: binding });
   const session = sessions.registerSession(node.id, sessionName);
   sessions.updateStatus(session.id, "running");
   sessions.updateBinding(node.id, { tmuxSession: sessionName });
@@ -260,7 +261,7 @@ describe("OF-112: a failed launch whose runner may still be retrying keeps its c
   });
 
   it("the three claim phases say three different true things (OF-96 review F2)", () => {
-    const holder = { nodeId: "n", rigId: "r", rigName: "rig-a", logicalId: "dev.a", viaLaunch: true as const };
+    const holder = { nodeId: "n", rigId: "r", rigName: "rig-a", logicalId: mintLogicalId("dev.a"), viaLaunch: true as const };
     const inFlight = describePdaHolder(X, { ...holder, launchPhase: "in_flight" });
     const returned = describePdaHolder(X, { ...holder, launchPhase: "returned" });
     const retrying = describePdaHolder(X, { ...holder, launchPhase: "runner_may_live" });

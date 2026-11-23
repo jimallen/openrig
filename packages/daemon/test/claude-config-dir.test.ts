@@ -25,6 +25,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { partitionLaunchEnv } from "../src/adapters/tmux-launch-env-channel.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** A test double that implements only what the code under test calls. */
 function partial<T>(implemented: Partial<T>): T { return implemented as T; }
@@ -125,14 +126,14 @@ describe("persistence and the fresh launch env", () => {
 
   it("stores the home on the node, reads it back, and clears it to absent", () => {
     const rig = rigRepo.createRig("r");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", claudeConfigDir: "/h/cel" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", claudeConfigDir: "/h/cel" });
     const nodeOf = (id: string) => rigRepo.getRig(rig.id)!.nodes.find(n => n.id === id)!;
     expect(node.claudeConfigDir).toBe("/h/cel");
     expect(nodeOf(node.id).claudeConfigDir).toBe("/h/cel");
     expect(rigRepo.getNodeClaudeConfigDir(node.id)).toBe("/h/cel");
     expect(rigRepo.setNodeClaudeConfigDir(node.id, null)).toBe(true);
     expect(nodeOf(node.id)).not.toHaveProperty("claudeConfigDir");
-    expect(rigRepo.addNode(rig.id, "dev.peer", { runtime: "claude-code" })).not.toHaveProperty("claudeConfigDir");
+    expect(rigRepo.addNode(rig.id, mintLogicalId("dev.peer"), { runtime: "claude-code" })).not.toHaveProperty("claudeConfigDir");
   });
 
   function launcher(captured: Array<{ name: string; env?: Record<string, string> }>) {
@@ -148,12 +149,12 @@ describe("persistence and the fresh launch env", () => {
   it("a seat with a home launches with CLAUDE_CONFIG_DIR set to it; a seat without one gets none", async () => {
     const home = scratch("ccd-home-");
     const rig = rigRepo.createRig("r");
-    rigRepo.addNode(rig.id, "dev.cel", { runtime: "claude-code", claudeConfigDir: home });
-    rigRepo.addNode(rig.id, "dev.plain", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", claudeConfigDir: home });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code" });
     const captured: Array<{ name: string; env?: Record<string, string> }> = [];
     const nl = launcher(captured);
-    const cel = await nl.launchNode(rig.id, "dev.cel");
-    const plain = await nl.launchNode(rig.id, "dev.plain");
+    const cel = await nl.launchNode(rig.id, mintLogicalId("dev.cel"));
+    const plain = await nl.launchNode(rig.id, mintLogicalId("dev.plain"));
     if (!cel.ok || !plain.ok) throw new Error("launch failed");
     expect(captured.find(c => c.name === cel.sessionName)?.env?.["CLAUDE_CONFIG_DIR"]).toBe(home);
     expect(captured.find(c => c.name === plain.sessionName)?.env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
@@ -189,9 +190,9 @@ describe("persistence and the fresh launch env", () => {
     ])("warns at launch, and still launches, when the home has %s and the seat has no model", async (_label, settings) => {
       const dir = home(settings);
       const rig = rigRepo.createRig("r");
-      rigRepo.addNode(rig.id, "dev.cel", { runtime: "claude-code", claudeConfigDir: dir });
+      rigRepo.addNode(rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", claudeConfigDir: dir });
       const captured: Array<{ name: string; env?: Record<string, string> }> = [];
-      const result = await readingLauncher(captured).launchNode(rig.id, "dev.cel");
+      const result = await readingLauncher(captured).launchNode(rig.id, mintLogicalId("dev.cel"));
       if (!result.ok) throw new Error(result.message);
       expect(captured).toHaveLength(1);
       expect(noModel(result.warnings)).toEqual([
@@ -225,22 +226,22 @@ describe("persistence and the fresh launch env", () => {
 
     it("warns for the stub stand-in too, as set-claude-home accepts it", async () => {
       const rig = rigRepo.createRig("r");
-      rigRepo.addNode(rig.id, "dev.stub", { runtime: "stub", claudeConfigDir: home() });
-      const result = await readingLauncher([]).launchNode(rig.id, "dev.stub");
+      rigRepo.addNode(rig.id, mintLogicalId("dev.stub"), { runtime: "stub", claudeConfigDir: home() });
+      const result = await readingLauncher([]).launchNode(rig.id, mintLogicalId("dev.stub"));
       if (!result.ok) throw new Error(result.message);
       expect(noModel(result.warnings)).toHaveLength(1);
     });
 
     it("says nothing when the seat has a model, the home sets one, the seat has no home of its own, or the seat is not Claude (terminal)", async () => {
       const rig = rigRepo.createRig("r");
-      const pinned = rigRepo.addNode(rig.id, "dev.pinned", { runtime: "claude-code", claudeConfigDir: home() });
+      const pinned = rigRepo.addNode(rig.id, mintLogicalId("dev.pinned"), { runtime: "claude-code", claudeConfigDir: home() });
       rigRepo.setNodeModel(pinned.id, "opus");
-      rigRepo.addNode(rig.id, "dev.homeset", { runtime: "claude-code", claudeConfigDir: home(JSON.stringify({ model: "sonnet" })) });
-      rigRepo.addNode(rig.id, "dev.plain", { runtime: "claude-code" });
-      rigRepo.addNode(rig.id, "dev.term", { runtime: "terminal", claudeConfigDir: home() });
+      rigRepo.addNode(rig.id, mintLogicalId("dev.homeset"), { runtime: "claude-code", claudeConfigDir: home(JSON.stringify({ model: "sonnet" })) });
+      rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code" });
+      rigRepo.addNode(rig.id, mintLogicalId("dev.term"), { runtime: "terminal", claudeConfigDir: home() });
       const nl = readingLauncher([]);
       for (const logicalId of ["dev.pinned", "dev.homeset", "dev.plain", "dev.term"]) {
-        const result = await nl.launchNode(rig.id, logicalId);
+        const result = await nl.launchNode(rig.id, mintLogicalId(logicalId));
         if (!result.ok) throw new Error(`${logicalId}: ${result.message}`);
         expect(noModel(result.warnings), logicalId).toEqual([]);
       }
@@ -249,9 +250,9 @@ describe("persistence and the fresh launch env", () => {
 
   it("refuses the launch, before any session exists, when the seat's home is gone", async () => {
     const rig = rigRepo.createRig("r");
-    rigRepo.addNode(rig.id, "dev.cel", { runtime: "claude-code", claudeConfigDir: path.join(scratch("ccd-gone-"), "missing") });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", claudeConfigDir: path.join(scratch("ccd-gone-"), "missing") });
     const captured: Array<{ name: string; env?: Record<string, string> }> = [];
-    const result = await launcher(captured).launchNode(rig.id, "dev.cel");
+    const result = await launcher(captured).launchNode(rig.id, mintLogicalId("dev.cel"));
     expect(result).toMatchObject({ ok: false, code: "claude_config_dir_missing" });
     expect(captured).toHaveLength(0);
   });
@@ -289,7 +290,7 @@ console.log(JSON.stringify({ CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ??
     const db = createFullTestDb(); cleanup.push(() => db.close());
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("r");
-    const node = rigRepo.addNode(rig.id, "dev.cel", { runtime: "claude-code", cwd, ...(opts.seatHome !== "none" ? { claudeConfigDir: seatHome } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd, ...(opts.seatHome !== "none" ? { claudeConfigDir: seatHome } : {}) });
     const managed = new ClaudeManagedLaunch(db, env, {}, () => []);
     const fsOps: ClaudeAdapterFsOps = {
       homedir: home, exists: fs.existsSync, mkdirp: p => { fs.mkdirSync(p, { recursive: true }); },
@@ -358,7 +359,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
 
   function seat(logicalId: string, runtime = "claude-code") {
     const rig = rigRepo.findRigsByName("ch-rig")[0] ?? rigRepo.createRig("ch-rig");
-    const node = rigRepo.addNode(rig.id, logicalId, { runtime, cwd: "/project" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime, cwd: "/project" });
     const session = new SessionRegistry(db).registerSession(node.id, `${logicalId.replace(".", "-")}@ch-rig`);
     new SessionRegistry(db).updateStatus(session.id, "running");
     return { rig, node, sessionName: `${logicalId.replace(".", "-")}@ch-rig` };
@@ -502,7 +503,7 @@ describe("a native fork across Claude homes is refused up front", () => {
     fs.mkdirSync(cel);
     const db = createFullTestDb(); cleanup.push(() => db.close());
     const rigRepo = new RigRepository(db);
-    const node = rigRepo.addNode(rigRepo.createRig("r").id, "dev.cel", { runtime: "claude-code", cwd: root, claudeConfigDir: cel });
+    const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd: root, claudeConfigDir: cel });
     const typed: string[] = [];
     const tmux = partial<TmuxAdapter>({ sendShellCommand: async (_s: string, cmd: string) => { typed.push(cmd); return { ok: true as const }; } });
     const fsOps: ClaudeAdapterFsOps = { homedir: home, exists: fs.existsSync, mkdirp: () => {}, readFile: p => fs.readFileSync(p, "utf8"), writeFile: () => {}, copyFile: () => {}, readdir: p => fs.readdirSync(p) };

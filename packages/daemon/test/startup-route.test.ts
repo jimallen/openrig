@@ -5,6 +5,7 @@ import { defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existsSync, readFileSync } from "node:fs";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
@@ -14,7 +15,7 @@ describe("startup consent and effect boundary", () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); db.close(); });
   function seat() {
     const rig = setup.rigRepo.createRig("selected");
-    const node = setup.rigRepo.addNode(rig.id, "operator.agent", { runtime: "codex", model: "configured-model" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "configured-model" });
     const session = setup.sessionRegistry.registerSession(node.id, "operator-agent@selected");
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));

@@ -25,6 +25,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { vi } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -72,7 +73,7 @@ describe("transcript routes", () => {
 
   function seedRigWithTranscript(content: string) {
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
     sessionRegistry.updateStatus(session.id, "running");
 
@@ -149,7 +150,7 @@ describe("transcript routes", () => {
   it("GET /tail with known session but no transcript file returns 404 with guidance", async () => {
     // Create rig + session but NO transcript file
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -169,7 +170,7 @@ describe("transcript routes", () => {
     } = await import("../src/domain/transcript-rotation.js");
     clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
 
@@ -204,7 +205,7 @@ describe("transcript routes", () => {
     } = await import("../src/domain/transcript-rotation.js");
     clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
 
@@ -232,7 +233,7 @@ describe("transcript routes", () => {
     clearAllTranscriptRotationsForTest();
     const rig = rigRepo.createRig("my-rig");
     for (const [logical, session, attachmentType] of [["dev-hc", "dev-hc@my-rig", "hc"], ["dev-ex", "dev-ex@my-rig", "external_cli"]] as const) {
-      const node = rigRepo.addNode(rig.id, logical, { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, session);
       sessionRegistry.updateBinding(node.id, { attachmentType, tmuxSession: session });
     }
@@ -302,11 +303,11 @@ describe("transcript routes", () => {
   it("GET /tail with ambiguous session name across rigs returns 409", async () => {
     // Create two rigs with same name and same session name
     const rig1 = rigRepo.createRig("my-rig");
-    const node1 = rigRepo.addNode(rig1.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+    const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node1.id, "dev-impl@my-rig");
 
     const rig2 = rigRepo.createRig("other-rig");
-    const node2 = rigRepo.addNode(rig2.id, "dev-impl2", { role: "worker", runtime: "claude-code" });
+    const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev-impl2"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node2.id, "dev-impl@my-rig");
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -321,7 +322,7 @@ describe("transcript routes", () => {
   it("GET /tail with one session name in two live rigs of the SAME name returns 409 naming rig and node ids", async () => {
     const seats = [0, 1].map(() => {
       const rig = rigRepo.createRig("my-rig");
-      const node = rigRepo.addNode(rig.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
       return { rig, node };
     });
@@ -440,7 +441,7 @@ describe("transcript routes", () => {
   it("GET /full with known session but no transcript file returns 404 with guidance (missing case)", async () => {
     // Create rig + session but NO transcript file.
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -455,11 +456,11 @@ describe("transcript routes", () => {
   it("GET /full with ambiguous session name across rigs returns 409 (precedent match with tail/grep)", async () => {
     // Two rigs, same session name → ambiguity 409 (mirrors tail/grep behavior).
     const rig1 = rigRepo.createRig("my-rig");
-    const node1 = rigRepo.addNode(rig1.id, "dev-impl", { role: "worker", runtime: "claude-code" });
+    const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node1.id, "dev-impl@my-rig");
 
     const rig2 = rigRepo.createRig("other-rig");
-    const node2 = rigRepo.addNode(rig2.id, "dev-impl2", { role: "worker", runtime: "claude-code" });
+    const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev-impl2"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node2.id, "dev-impl@my-rig");
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
@@ -495,7 +496,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
 
   function seatIn(rigName: string, archive: boolean, transcript?: string) {
     const rig = rigRepo.createRig(rigName);
-    const node = rigRepo.addNode(rig.id, "exec-cos", { role: "orchestrator", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "orchestrator", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, NAME);
     sessionRegistry.updateStatus(session.id, "running");
     if (transcript !== undefined) {
@@ -567,7 +568,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
   it.each(["node", "rig"] as const)("ignores a session whose %s row is gone beside an archived rig", async (gone) => {
     seatIn("eztrack-old", true, "archived words\n");
     const ghostRig = rigRepo.createRig("ghost");
-    const ghostNode = rigRepo.addNode(ghostRig.id, "exec-ghost", { role: "orchestrator", runtime: "claude-code" });
+    const ghostNode = rigRepo.addNode(ghostRig.id, mintLogicalId("exec-ghost"), { role: "orchestrator", runtime: "claude-code" });
     db.pragma("foreign_keys = OFF");
     db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES (?, ?, ?)").run("ZZZZZZZZZZZZZZZZZZZZZZZZZZ", ghostNode.id, NAME);
     if (gone === "node") db.prepare("DELETE FROM nodes WHERE id = ?").run(ghostNode.id);
@@ -588,8 +589,8 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     ["the earlier-created node holds the newest session row", false],
   ] as const)("resolves the node of the newest session row when %s", async (_label, laterIsNewest) => {
     const rig = rigRepo.createRig("eztrack");
-    const first = rigRepo.addNode(rig.id, "exec-cos-a", { role: "orchestrator", runtime: "claude-code" });
-    const second = rigRepo.addNode(rig.id, "exec-cos-b", { role: "orchestrator", runtime: "codex" });
+    const first = rigRepo.addNode(rig.id, mintLogicalId("exec-cos-a"), { role: "orchestrator", runtime: "claude-code" });
+    const second = rigRepo.addNode(rig.id, mintLogicalId("exec-cos-b"), { role: "orchestrator", runtime: "codex" });
     const [older, newer] = laterIsNewest ? [first, second] : [second, first];
     const insert = db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, 'running')");
     insert.run("00000000000000000000000001", older.id, NAME);

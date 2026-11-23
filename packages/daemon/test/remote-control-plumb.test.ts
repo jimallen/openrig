@@ -12,6 +12,7 @@ import { parse as parseYaml } from "yaml";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Claude Code Remote Control as a member field: `remote_control: true`.
 //
@@ -122,8 +123,8 @@ describe("remote_control: persistence on the node (rig repository)", () => {
 
   it("addNode persists a declared flag; nodes that never declared it carry no key at all", () => {
     const rig = rigRepo.createRig("r");
-    const on = rigRepo.addNode(rig.id, "dev.on", { runtime: "claude-code", remoteControl: true });
-    const off = rigRepo.addNode(rig.id, "dev.off", { runtime: "claude-code" });
+    const on = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", remoteControl: true });
+    const off = rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" });
     expect(db.prepare("SELECT logical_id, remote_control FROM nodes ORDER BY logical_id").all())
       .toEqual([{ logical_id: "dev.off", remote_control: null }, { logical_id: "dev.on", remote_control: 1 }]);
     const nodes = rigRepo.getRig(rig.id)!.nodes;
@@ -134,7 +135,7 @@ describe("remote_control: persistence on the node (rig repository)", () => {
 
   it("setNodeRemoteControl declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
-    const node = rigRepo.addNode(rig.id, "dev.x", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
     expect(rigRepo.setNodeRemoteControl(node.id, true)).toBe(true);
     expect(rigRepo.getRig(rig.id)!.nodes[0]!.remoteControl).toBe(true);
     expect(rigRepo.setNodeRemoteControl(node.id, false)).toBe(true);
@@ -144,8 +145,8 @@ describe("remote_control: persistence on the node (rig repository)", () => {
   it("the pod-aware exporter writes the declaration back into the exported member (export -> import keeps it)", () => {
     const rig = rigRepo.createRig("r");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
-    rigRepo.addNode(rig.id, "dev.cos", { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", remoteControl: true });
-    rigRepo.addNode(rig.id, "dev.plain", { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.cos"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", remoteControl: true });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
     const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
     const members = spec.pods.flatMap((p) => p.members);
     expect(members.find((m) => m.id === "cos")!.remoteControl).toBe(true);
@@ -283,7 +284,7 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
     const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { remote_control: true } : {})]));
     const pod = edited.pods[0]!;
-    const launched = await setup.podInstantiator.launchBinding({ rigId, rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: "dev.cos", nodeId });
+    const launched = await setup.podInstantiator.launchBinding({ rigId, rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : null);
     const binding = launchedWith("dev.cos");

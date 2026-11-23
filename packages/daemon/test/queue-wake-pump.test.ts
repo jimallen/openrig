@@ -24,6 +24,7 @@ import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev@hr";
 const PLAIN = "plain@hr";
@@ -55,7 +56,7 @@ describe("a wake on a seat the pump serves", () => {
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("hr");
     for (const [logical, session] of [["dev", SEAT], ["plain", PLAIN], ["lead", LEAD]] as const) {
-      const node = rigRepo.addNode(rig.id, logical, { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, session).id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: session, tmuxPane: "%1" });
     }

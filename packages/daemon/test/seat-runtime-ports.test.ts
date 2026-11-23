@@ -17,6 +17,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("the seats the pump serves", () => {
   let db: Database.Database;
@@ -26,7 +27,7 @@ describe("the seats the pump serves", () => {
   const seat = (runtime: string) => {
     const rigs = new RigRepository(db);
     const rig = rigs.createRig(`r${++n}`);
-    const node = rigs.addNode(rig.id, "dev", { role: "worker", runtime });
+    const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime });
     const name = `dev@r${n}`;
     new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     return { name, rigId: rig.id };
@@ -119,11 +120,11 @@ describe("the seats the pump serves", () => {
     const old = seat("pda");
     db.prepare("UPDATE rigs SET archived_at = 'x' WHERE id = ?").run(old.rigId);
     const rigs = new RigRepository(db);
-    const node = rigs.addNode(rigs.createRig("fresh").id, "dev", { role: "worker", runtime: "codex" });
+    const node = rigs.addNode(rigs.createRig("fresh").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
     new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
     declareHook(old.name);
     expect(ports.gateFor(old.name)?.version).toBe(3);
-    const other = rigs.addNode(rigs.createRig("twin").id, "dev", { role: "worker", runtime: "codex" });
+    const other = rigs.addNode(rigs.createRig("twin").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
     new SessionRegistry(db).updateBinding(other.id, { attachmentType: "hc", tmuxSession: old.name });
     expect(ports.gateFor(old.name)).toBeNull();
   });

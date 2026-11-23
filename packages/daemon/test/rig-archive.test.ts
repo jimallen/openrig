@@ -20,6 +20,7 @@ import { PsProjectionService } from "../src/domain/ps-projection.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function mockTmux(): TmuxAdapter {
   return {
@@ -78,8 +79,8 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
   /** Build a rig with two nodes + one edge so retention is observable. */
   function seedRigWithTopology(name: string): string {
     const rig = rigRepo.createRig(name);
-    const a = rigRepo.addNode(rig.id, "orchestrator", { role: "orchestrator", runtime: "claude-code" });
-    const b = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "codex" });
+    const a = rigRepo.addNode(rig.id, mintLogicalId("orchestrator"), { role: "orchestrator", runtime: "claude-code" });
+    const b = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "codex" });
     rigRepo.addEdge(rig.id, a.id, b.id, "delegates_to");
     return rig.id;
   }

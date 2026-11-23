@@ -11,6 +11,7 @@ import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { snapshotMatchesCurrentOccupants, assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 type Row = "running" | "detached" | "exited" | "superseded";
 type Shape = "none" | "dangling" | "damaged" | "contradict";
@@ -29,12 +30,12 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
     const { rigRepo, sessionRegistry } = setup;
     const rig = rigRepo.createRig(name);
     for (const sibling of ["cos", "arch"]) {
-      const node = rigRepo.addNode(rig.id, sibling, { runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(sibling), { runtime: "claude-code" });
       const row = sessionRegistry.registerSession(node.id, `${sibling}@${name}`);
       sessionRegistry.updateResumeToken(row.id, "claude_name", `${sibling}-native`, "hook");
       sessionRegistry.updateStatus(row.id, "running");
     }
-    const node = rigRepo.addNode(rig.id, "seat", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
     const made = rows.map((state, i) => {
       const row = sessionRegistry.registerSession(node.id, `seat@${name}`);
       sessionRegistry.updateResumeToken(row.id, "claude_name", `seat-native-${i}`, "hook");

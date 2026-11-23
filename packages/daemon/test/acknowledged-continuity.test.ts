@@ -11,13 +11,14 @@ import { SeatIdentityStore } from '../src/domain/seat-identity-store.js';
 import { getNodeInventory, getNodeInventoryForRigs } from '../src/domain/node-inventory.js';
 import { sessionAdminRoutes } from '../src/routes/sessions.js';
 import { SeatStatusService } from '../src/domain/seat-status-service.js';
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
   const repo = new RigRepository(db), registry = new SessionRegistry(db), bus = new EventBus(db);
   const rig = repo.createRig('attention-specimen');
-  const node = repo.addNode(rig.id, 'worker', {role:'worker',runtime:'claude-code'});
+  const node = repo.addNode(rig.id, mintLogicalId('worker'), {role:'worker',runtime:'claude-code'});
   const name = 'worker@attention-specimen';
   const session = registry.registerSession(node.id, name);
   registry.updateStatus(session.id,'running');
@@ -90,8 +91,8 @@ describe('bounded truthful-attention specimen projection',()=>{
 describe('restore proof binding in the inventory batch', () => {
   const proof = {tmux:true, fgProcess:'claude', resumeTokenUsed:true, paneState:'usable'};
   function receipt(f: ReturnType<typeof fixture>, rigId = f.rig.id, nodeId = f.node.id) {
-    const start = f.bus.emit({type:'restore.started',rigId,snapshotId:'s1',intendedRoster:[{nodeId,logicalId:'worker'}]});
-    f.bus.emit({type:'restore.completed',rigId,snapshotId:'s1',result:{snapshotId:'s1',preRestoreSnapshotId:null,rigResult:'partially_restored',nodes:[{nodeId,logicalId:'worker',status:'attention_required'}],warnings:[]}});
+    const start = f.bus.emit({type:'restore.started',rigId,snapshotId:'s1',intendedRoster:[{nodeId,logicalId:mintLogicalId('worker')}]});
+    f.bus.emit({type:'restore.completed',rigId,snapshotId:'s1',result:{snapshotId:'s1',preRestoreSnapshotId:null,rigResult:'partially_restored',nodes:[{nodeId,logicalId:mintLogicalId('worker'),status:'attention_required'}],warnings:[]}});
     return start.seq;
   }
   function reconcile(f: ReturnType<typeof fixture>, attemptId: number, overrides: Record<string, unknown> = {}) {
@@ -148,7 +149,7 @@ describe('restore proof binding in the inventory batch', () => {
   it('keeps newer failures and newer reconciliations ordered per node', () => {
     const f=fixture('subset');
     reconcile(f,receipt(f));
-    f.bus.emit({type:'restore.subset_completed',rigId:f.rig.id,snapshotId:'s2',result:{snapshotId:'s2',preRestoreSnapshotId:null,rigResult:'failed',nodes:[{nodeId:f.node.id,logicalId:'worker',status:'failed'}],warnings:[]}});
+    f.bus.emit({type:'restore.subset_completed',rigId:f.rig.id,snapshotId:'s2',result:{snapshotId:'s2',preRestoreSnapshotId:null,rigResult:'failed',nodes:[{nodeId:f.node.id,logicalId:mintLogicalId('worker'),status:'failed'}],warnings:[]}});
     expect(both(f)).toMatchObject({restoreOutcome:'failed',continuityOutcome:'failed',lifecycleState:'attention_required'});
     reconcile(f,0,{from:'failed',evidence:{source:'clear_attention_evidence',kind:'fresh_activity',state:'idle'}});
     expect(both(f)).toMatchObject({restoreOutcome:'operator_recovered',continuityOutcome:null,lifecycleState:'running'});
@@ -159,7 +160,7 @@ describe('restore proof binding in the inventory batch', () => {
     reconcile(f,id);
     expect(both(f).continuityOutcome).toBeNull();
     f.bus.emit({type:'restore.started',rigId:f.rig.id,snapshotId:'s2'});
-    f.bus.emit({type:'restore.completed',rigId:f.rig.id,snapshotId:'s2',result:{snapshotId:'s2',preRestoreSnapshotId:null,rigResult:'failed',nodes:[{nodeId:f.node.id,logicalId:'worker',status:'failed'}],warnings:[]}});
+    f.bus.emit({type:'restore.completed',rigId:f.rig.id,snapshotId:'s2',result:{snapshotId:'s2',preRestoreSnapshotId:null,rigResult:'failed',nodes:[{nodeId:f.node.id,logicalId:mintLogicalId('worker'),status:'failed'}],warnings:[]}});
     reconcile(f,id);
     expect(both(f).continuityOutcome).toBeNull();
   });

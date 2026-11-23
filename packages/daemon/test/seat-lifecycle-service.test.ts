@@ -15,6 +15,7 @@ import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { getNodeInventory } from "../src/domain/node-inventory.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 interface FakeTmux {
   adapter: TmuxAdapter;
@@ -111,7 +112,7 @@ describe("SeatLifecycleService", () => {
   function seatFixture(rigName: string, logicalId: string, opts?: { model?: string; origin?: "claimed" }) {
     const existing = rigRepo.findRigsByName(rigName)[0] ?? rigRepo.createRig(rigName);
     const sessionName = `${logicalId.replace(".", "-")}@${rigName}`;
-    const node = rigRepo.addNode(existing.id, logicalId, {
+    const node = rigRepo.addNode(existing.id, mintLogicalId(logicalId), {
       runtime: "claude-code",
       cwd: "/project",
       model: opts?.model ?? "fable",
@@ -415,7 +416,7 @@ describe("SeatLifecycleService", () => {
     expect(tmux.killed).toEqual([]);
 
     const rig = rigRepo.findRigsByName("s5-rig")[0]!;
-    rigRepo.addNode(rig.id, "dev.bare", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.bare"), { runtime: "claude-code" });
     const bare = await service.stopSeat({ seatRef: "dev.bare", reason: "x" });
     expect(bare.ok).toBe(false);
     if (bare.ok) throw new Error("expected refusal");
@@ -434,7 +435,7 @@ describe("SeatLifecycleService", () => {
     });
 
     // The gap-3 defect at base: the binding survives death, so launch refuses forever.
-    const blocked = await launcher.launchNode(a.rig.id, "dev.impl");
+    const blocked = await launcher.launchNode(a.rig.id, mintLogicalId("dev.impl"));
     expect(blocked.ok).toBe(false);
     if (blocked.ok) throw new Error("expected already_bound");
     expect(blocked.code).toBe("already_bound");
@@ -459,7 +460,7 @@ describe("SeatLifecycleService", () => {
     expect(eventsOfType(db, "session.cleaned")).toHaveLength(1);
 
     // The post-condition that defines the verb: launch no longer refuses already_bound.
-    const relaunch = await launcher.launchNode(a.rig.id, "dev.impl");
+    const relaunch = await launcher.launchNode(a.rig.id, mintLogicalId("dev.impl"));
     expect(relaunch.code === "already_bound").toBe(false);
   });
 
@@ -555,7 +556,7 @@ describe("SeatLifecycleService", () => {
     const newer = sessionRegistry.registerSession(older.node.id, newerName);
     sessionRegistry.updateStatus(newer.id, "running");
     tmux.setAlive(newerName, false);
-    const otherNode = rigRepo.addNode(rigRepo.createRig("s5-other").id, "dev.other", { runtime: "claude-code", cwd: "/project" });
+    const otherNode = rigRepo.addNode(rigRepo.createRig("s5-other").id, mintLogicalId("dev.other"), { runtime: "claude-code", cwd: "/project" });
     const otherSession = sessionRegistry.registerSession(otherNode.id, older.sessionName);
     sessionRegistry.updateStatus(otherSession.id, "running");
 
@@ -779,7 +780,7 @@ describe("SeatLifecycleService", () => {
 
     it("never kills a tmux session another node owns: the older row is ended, the session left alone", async () => {
       const { older } = olderLiveSeat({ status: "exited", alive: false });
-      const otherNode = rigRepo.addNode(rigRepo.createRig("s5-other").id, "dev.other", { runtime: "claude-code", cwd: "/project" });
+      const otherNode = rigRepo.addNode(rigRepo.createRig("s5-other").id, mintLogicalId("dev.other"), { runtime: "claude-code", cwd: "/project" });
       const otherSession = sessionRegistry.registerSession(otherNode.id, older.sessionName);
       sessionRegistry.updateStatus(otherSession.id, "running");
 
@@ -796,7 +797,7 @@ describe("SeatLifecycleService", () => {
 
     it("never kills a session a person released with rig unclaim (detached, claimed): the older row is ended, the session left alone (OF-68 F9)", async () => {
       const { older } = olderLiveSeat({ status: "exited", alive: false });
-      const otherNode = rigRepo.addNode(rigRepo.createRig("s5-other").id, "human", { runtime: "claude-code", cwd: "/project" });
+      const otherNode = rigRepo.addNode(rigRepo.createRig("s5-other").id, mintLogicalId("human"), { runtime: "claude-code", cwd: "/project" });
       const released = sessionRegistry.registerSession(otherNode.id, older.sessionName);
       db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
 

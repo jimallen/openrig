@@ -17,6 +17,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { isSessionNameRunning, resolveRunningSeat } from "../src/domain/latest-session-name-match.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -41,7 +42,7 @@ describe("hasTerminalTransport is live-first through the composed rig+seat leg (
   // Both rigs are named "alpha": the live rig is a recreation of the archived one.
   function seedNode(opts: { archived: boolean; withSession: boolean; tmux: boolean }): string {
     const rig = rigRepo.createRig("alpha");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     if (opts.withSession) registry.registerSession(node.id, NAME);
     if (opts.tmux) registry.updateBinding(node.id, { tmuxSession: NAME });
     else registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: "ext" });
@@ -74,7 +75,7 @@ describe("hasTerminalTransport is live-first through the composed rig+seat leg (
 
   it("a seat whose session name does not compose from its rig and logical id is decided by its session row alone", () => {
     const rig = rigRepo.createRig("gamma");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     registry.registerSession(node.id, "custom-name@gamma"); // composes to seat "custom-name", not "dev-impl"
     registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: "ext" });
     expect(terminalTransport(db, "custom-name@gamma")).toBe(false);
@@ -102,10 +103,10 @@ describe("AgentActivityStore.resolveSession answers one node's pair (OF-19.2)", 
     const rigRepo = new RigRepository(db);
     registry = new SessionRegistry(db);
     // Live first, archived second: the archived node's session carries the newest id.
-    const liveNode = rigRepo.addNode(rigRepo.createRig("alpha").id, "dev.impl", { role: "worker", runtime: "codex" });
+    const liveNode = rigRepo.addNode(rigRepo.createRig("alpha").id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     live = { nodeId: liveNode.id, sessionId: registry.registerSession(liveNode.id, NAME).id };
     const oldRig = rigRepo.createRig("alpha-old");
-    const oldNode = rigRepo.addNode(oldRig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const oldNode = rigRepo.addNode(oldRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     archived = { nodeId: oldNode.id, sessionId: registry.registerSession(oldNode.id, NAME).id };
     expect(rigRepo.archiveRig(oldRig.id)).toBe(true);
     expect(archived.sessionId > live.sessionId).toBe(true);
@@ -149,7 +150,7 @@ describe("the oversight seat probe and the classifier-lease liveness share one m
 
   function seat(rigName: string, name: string, status: string, archive = false): string {
     const rig = rigRepo.createRig(rigName);
-    const node = rigRepo.addNode(rig.id, "watch.lead", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("watch.lead"), { role: "worker", runtime: "codex" });
     const session = registry.registerSession(node.id, name);
     db.prepare("UPDATE sessions SET status = ? WHERE id = ?").run(status, session.id);
     if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);

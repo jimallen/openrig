@@ -1,3 +1,4 @@
+import type { LogicalId } from "./logical-id.js";
 // OF-221: who is a rig's Chief of Staff? No such resolver existed; `defaultResolveOrchestrator` answers a different question (who orchestrates THIS seat).
 // Pure: a database in, an answer out. No adapter, infrastructure or queue import.
 //
@@ -28,10 +29,10 @@ export function agentRefSegment(ref: string): string {
 }
 
 export type RigChiefOfStaff =
-  | { ok: true; nodeId: string; logicalId: string; session: string; basis: "declared_role" | "agent_ref" | "delegates_to_root" }
+  | { ok: true; nodeId: string; logicalId: LogicalId; session: string; basis: "declared_role" | "agent_ref" | "delegates_to_root" }
   | { ok: false; reason: string };
 
-interface NodeRef { id: string; logical_id: string }
+interface NodeRef { id: string; logical_id: LogicalId }
 
 export function rigChiefOfStaff(db: TopologyDb, rigId: string): RigChiefOfStaff {
   const rig = db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null } | undefined;

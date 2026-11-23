@@ -6,6 +6,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { seatRoutes } from "../src/routes/seat.js";
 import { nodesRoutes } from "../src/routes/sessions.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const databases: ReturnType<typeof createDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -15,7 +16,7 @@ function fixture() {
   const repo = new RigRepository(db);
   const rig = repo.createRig("owned-path-identity");
   for (const name of ["dev.%", "dev.%20", "dev. ", "dev.%2F", "dev./", "dev.é", "dev.normal"]) {
-    repo.addNode(rig.id, name, { runtime: "terminal" });
+    repo.addNode(rig.id, mintLogicalId(name), { runtime: "terminal" });
   }
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("rigRepo" as never, repo); await next(); });

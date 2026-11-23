@@ -15,6 +15,7 @@ import {
 import { SeatIdentityStore } from "./seat-identity-store.js";
 import { paneBindingFields } from "./binding-pane.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
+import type { LogicalId } from "./logical-id.js";
 
 /**
  * OPR.0.3.4.3 — outcome of the no-launch reconcile (adopt a hand-resumed
@@ -27,7 +28,7 @@ export interface ReconcileSessionResult {
   rigId: string;
   rigName: string;
   nodeId: string;
-  logicalId: string;
+  logicalId: LogicalId;
   sessionName: string;
   sessionId: string;
   /** Topology metadata the reconcile could not prove on the live pane (e.g.
@@ -50,7 +51,7 @@ export interface ReconcileSessionOptions {
   /** Optional explicit disambiguation; when given they are authoritative and
    *  cross-checked against the session-name mapping. */
   rigId?: string;
-  logicalId?: string;
+  logicalId?: LogicalId;
 }
 
 interface SessionReconcilerDeps {
@@ -150,7 +151,7 @@ export class SessionReconciler {
 
   /** Best-effort: set OpenRig-owned tmux metadata on an adopted session. */
   private async setRiggedMetadata(tmuxSession: string, meta: {
-    nodeId: string; sessionName: string; rigId: string; rigName: string; logicalId: string;
+    nodeId: string; sessionName: string; rigId: string; rigName: string; logicalId: LogicalId;
   }): Promise<void> {
     if (!this.tmuxAdapter) return;
     const entries: [string, string][] = [
@@ -269,7 +270,7 @@ export class SessionReconciler {
     // 1. Resolve the persisted node for this canonical session name. The
     // session-name mapping is the daemon's own history (bindings + session
     // rows); explicit --rig/--node are authoritative and cross-checked.
-    let nodeRow: { id: string; rig_id: string; logical_id: string; runtime: string | null; cwd: string | null } | undefined;
+    let nodeRow: { id: string; rig_id: string; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
     if (opts.rigId && opts.logicalId) {
       const rig = this.rigRepo.getRig(opts.rigId);
       if (!rig) {
@@ -316,7 +317,7 @@ export class SessionReconciler {
       }
       const row = this.db
         .prepare("SELECT id, rig_id, logical_id, runtime, cwd FROM nodes WHERE id = ?")
-        .get(mappedNodeId) as { id: string; rig_id: string; logical_id: string; runtime: string | null; cwd: string | null } | undefined;
+        .get(mappedNodeId) as { id: string; rig_id: string; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
       if (!row) {
         return { ok: false, code: "node_not_found", message: `Persisted node for session "${sessionName}" no longer exists.` };
       }
@@ -460,7 +461,7 @@ export class SessionReconciler {
    *  derive `{pod}-{member}@{rigName}`; legacy flat nodes use the legacy
    *  derivation. Used to fence the explicit --rig/--node reconcile branch when
    *  the daemon has no history mapping for the supplied name. */
-  private async expectedManagedSessionName(logicalId: string, podId: string | null, rigName: string): Promise<string> {
+  private async expectedManagedSessionName(logicalId: LogicalId, podId: string | null, rigName: string): Promise<string> {
     const { deriveCanonicalSessionName, deriveSessionName } = await import("./session-name.js");
     if (podId) {
       const parts = logicalId.split(".");

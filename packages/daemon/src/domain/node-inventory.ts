@@ -23,6 +23,7 @@ import { resolveNodeWorkspace } from "./workspace/workspace-resolver.js";
 import { deriveCanonicalSessionName } from "./session-name.js";
 import { buildNativeResumeCommand, buildClaudeResumePickerCommand, buildCodexResumeCore } from "./native-resume-probe.js";
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
+import type { LogicalId } from "./logical-id.js";
 
 // -- Row types for SQL results --
 
@@ -30,7 +31,7 @@ interface InventoryRow {
   node_id: string;
   rig_id: string;
   rig_name: string;
-  logical_id: string;
+  logical_id: LogicalId;
   pod_id: string | null;
   pod_namespace: string | null;
   role: string | null;
@@ -913,7 +914,7 @@ function readSavedStartupColumns(row: StartupContextRow):
 export function getNodeDetail(
   db: Database.Database,
   rigId: string,
-  logicalId: string,
+  logicalId: LogicalId,
   opts?: {
     adapters?: Record<string, RuntimeAdapter>;
     /** Pre-resolved installed resources from adapter.listInstalled() — route layer provides this. */
@@ -1041,7 +1042,7 @@ export function getNodeDetail(
     "JOIN nodes src ON src.id = e.source_id " +
     "JOIN nodes tgt ON tgt.id = e.target_id " +
     "WHERE e.rig_id = ? AND (e.source_id = ? OR e.target_id = ?)"
-  ).all(rigId, nodeId, nodeId) as Array<{ kind: string; source_id: string; target_id: string; src_logical: string; tgt_logical: string }>;
+  ).all(rigId, nodeId, nodeId) as Array<{ kind: string; source_id: string; target_id: string; src_logical: LogicalId; tgt_logical: LogicalId }>;
 
   const nodeSessionMap = new Map(allEntries.map((e) => [e.logicalId, e.canonicalSessionName]));
   const outgoing: NodeDetailEdge[] = [];
@@ -1109,7 +1110,7 @@ export function getNodeInventoryWithContext(
   // Find node IDs for batch read
   const nodeRows = db.prepare(
     "SELECT id, logical_id FROM nodes WHERE rig_id = ?"
-  ).all(rigId) as Array<{ id: string; logical_id: string }>;
+  ).all(rigId) as Array<{ id: string; logical_id: LogicalId }>;
   const nodeIdByLogicalId = new Map(nodeRows.map((r) => [r.logical_id, r.id]));
 
   const contextEntries = entries.map((e) => ({
@@ -1147,7 +1148,7 @@ export function getNodeInventoryWithContext(
 export function getNodeDetailWithContext(
   db: Database.Database,
   rigId: string,
-  logicalId: string,
+  logicalId: LogicalId,
   contextUsageStore: ContextUsageStore,
   opts?: Parameters<typeof getNodeDetail>[3],
 ): NodeDetailEntry | null {

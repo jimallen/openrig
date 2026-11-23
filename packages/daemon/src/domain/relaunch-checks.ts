@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import type { NativeProcessRow } from "./native-process-lineage.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
+import type { LogicalId } from "./logical-id.js";
 
 /**
  * Relaunch checks (workspaces-o9o.8), in the seat lifecycle context. Invariant, owned by a fresh launch that stops a live occupant:
@@ -345,7 +346,7 @@ export function checkWarnings(checks: RelaunchChecks): string[] {
 }
 
 /** The name a seat's leases are kept under: the one `rig seat lease` registers (its canonical session name for a `pod.member` id). */
-export function seatLeaseName(rigName: string, logicalId: string): string {
+export function seatLeaseName(rigName: string, logicalId: LogicalId): string {
   const dot = logicalId.indexOf(".");
   return dot > 0 && dot < logicalId.length - 1
     ? deriveCanonicalSessionName(logicalId.slice(0, dot), logicalId.slice(dot + 1), rigName)
@@ -357,7 +358,7 @@ export function seatLeaseName(rigName: string, logicalId: string): string {
  * by its plan, so the two agree. `refusal`: the seat is not started, and this says why and how to start it anyway. `warning`: the leases
  * could not be read, so the seat is started and the restore says so. null: nothing is held.
  */
-export function freshSeatLeaseRefusal(leasesOf: (seat: string) => SeatLeaseObservation[], rigName: string, logicalId: string):
+export function freshSeatLeaseRefusal(leasesOf: (seat: string) => SeatLeaseObservation[], rigName: string, logicalId: LogicalId):
   { refusal: string } | { warning: string } | null {
   const seat = seatLeaseName(rigName, logicalId);
   const lease = judgeLeases(() => leasesOf(seat), []);

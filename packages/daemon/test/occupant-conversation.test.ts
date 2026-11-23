@@ -18,6 +18,7 @@ import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repositor
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // "Deliver, labelled" is about the CONVERSATION: a message is labelled when the agent that reads it is not the one it was sent to. A generation
 // is minted at every launch (a restart still supersedes lifecycle text), but a launch that resumes the saved conversation continues it: the
@@ -75,7 +76,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
 
   describe("SessionRegistry, as the launch paths call it (no native session id)", () => {
     let nodeId: string;
-    beforeEach(() => { nodeId = rigRepo.addNode(rigRepo.createRig("r01").id, "dev.impl", { role: "worker", runtime: "claude-code" }).id; });
+    beforeEach(() => { nodeId = rigRepo.addNode(rigRepo.createRig("r01").id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" }).id; });
 
     it("a launch is a new conversation by default, and each launch is a new generation", () => {
       registry.registerSession(nodeId, SEAT);
@@ -132,7 +133,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     /** A relaunch: the seat's binding is released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {
       registry.clearBinding(nodeId);
-      const result = await launcher().launchNode(rigId, "dev.impl", { ...opts, sessionName: SEAT });
+      const result = await launcher().launchNode(rigId, mintLogicalId("dev.impl"), { ...opts, sessionName: SEAT });
       expect(result.ok).toBe(true);
     };
     const send = (id: string) => store.accept({ id: messageId(id), seat: SEAT, sender: "lead@r01", body: `body of ${id}` });
@@ -140,8 +141,8 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     beforeEach(async () => {
       const rig = rigRepo.createRig("r01");
       rigId = rig.id;
-      nodeId = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime }).id;
-      expect((await launcher().launchNode(rigId, "dev.impl", { sessionName: SEAT })).ok).toBe(true);
+      nodeId = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime }).id;
+      expect((await launcher().launchNode(rigId, mintLogicalId("dev.impl"), { sessionName: SEAT })).ok).toBe(true);
       store = new MessageStore(db);
       hop = new StubHop();
       now = 7_000_000;

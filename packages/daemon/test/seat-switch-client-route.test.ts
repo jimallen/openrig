@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /**
  * OPR.0.4.3.26 — POST /api/seat/switch-client/:seatRef. VIEW-ONLY view retarget:
@@ -21,7 +22,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
   function seedLiveSeat() {
     const rig = setup.rigRepo.createRig("seat-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     setup.sessionRegistry.updateStatus(session.id, "running");
     return { rig, node, session };

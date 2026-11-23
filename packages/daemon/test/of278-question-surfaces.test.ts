@@ -14,6 +14,7 @@ import { describeHeld, describeQueuedForSend, formatHeldAge, HELD_NOTICE_AFTER_M
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OF-278. A question to the human is named for what it is (question_dialog, not permission_prompt) wherever the seat's state is read,
 // and the messages waiting behind it are counted. All clocks are far from the wall clock.
@@ -25,7 +26,7 @@ describe("the activity store names a question dialog", () => {
   beforeEach(() => {
     db = createFullTestDb();
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
-    const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" }); nodeId = node.id;
+    const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, sessionName); sessions.updateStatus(s.id, "running");
     now = T0; store = new AgentActivityStore({ db, eventBus: new EventBus(db), now: () => new Date(now) });
   });
@@ -187,7 +188,7 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   function build(withHeld: boolean) {
     const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
-    const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, "cos", { role: "worker", runtime: "claude-code" });
+    const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
     sessions.updateStatus(sessions.registerSession(node.id, "exec-cos@eztrack").id, "running");
     const messages = new MessageStore(db);
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });

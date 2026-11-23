@@ -14,6 +14,7 @@ import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import {
   RestoreCheckService,
 } from "../src/domain/restore-check-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const VALID_HOST_INFRA_DECLARATION = JSON.stringify({
   schemaVersion: 1,
@@ -150,7 +151,7 @@ describe("Restore check routes", () => {
 
   it("reports eligible current-state recovery for an older-occupant snapshot without capture", async () => {
     const rig = rigRepo.createRig("changed-occupant");
-    const node = rigRepo.addNode(rig.id, "seat", { runtime: "terminal" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "terminal" });
     sessionRegistry.registerSession(node.id, "seat@changed-occupant");
     insertStartupContextRow(db, node.id, { runtime: "terminal" });
     snapshotRepo.createSnapshot(rig.id, "auto-pre-down", minimalSnapshotData(rig.id, rig.name) as never);
@@ -185,7 +186,7 @@ describe("Restore check routes", () => {
 
   it("does not add snapshot selection to a running-ready composed status poll", async () => {
     const rig = rigRepo.createRig("ready-poll");
-    const node = rigRepo.addNode(rig.id, "seat", { runtime: "terminal" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, "seat@ready-poll");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready");
@@ -219,7 +220,7 @@ describe("Restore check routes", () => {
     vi.stubEnv("OPENRIG_SHARED_DOCS_ROOT", layout === "configured" ? `  ${sharedDocs}  ` : "");
     try {
       const rig = rigRepo.createRig("test-rig");
-      rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+      rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const rigRoot = path.join(sharedDocs, "rigs", "test-rig");
       fs.mkdirSync(rigRoot, { recursive: true });
       fs.writeFileSync(path.join(rigRoot, "rig.yaml"), "name: test-rig\n");
@@ -319,7 +320,7 @@ describe("Restore check routes", () => {
 
   it("GET /api/restore-check?noQueue=true skips queue checks", async () => {
     const rig = rigRepo.createRig("test-rig");
-    rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
 
     const res = await app.request("/api/restore-check?noQueue=true");
     const body = await res.json();
@@ -330,7 +331,7 @@ describe("Restore check routes", () => {
 
   it("GET /api/restore-check?noHooks=true skips hook checks", async () => {
     const rig = rigRepo.createRig("test-rig");
-    rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
 
     const res = await app.request("/api/restore-check?noHooks=true");
     const body = await res.json();
@@ -359,7 +360,7 @@ describe("Restore check routes", () => {
       event, [{ hooks: [{ type: "command", command: `node '${relayPath}'` }] }],
     ])) }));
     const rig = rigRepo.createRig("hooked-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: projectDir });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: projectDir });
     insertStartupContextRow(db, node.id, {
       projectionEntriesJson: JSON.stringify([{
         category: "runtime_resource", effectiveId: "shared:claude_activity_hooks",
@@ -389,7 +390,7 @@ describe("Restore check routes", () => {
 
   it("GET /api/restore-check returns actionable recovery for a snapshot-backed stopped rig", async () => {
     const rig = rigRepo.createRig("recoverable-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@recoverable-rig");
     sessionRegistry.updateStatus(session.id, "stopped");
     sessionRegistry.updateStartupStatus(session.id, "failed");
@@ -423,7 +424,7 @@ describe("Restore check routes", () => {
 
   it("GET /api/restore-check blocks recovery when a stopped snapshot-backed rig is missing startup context", async () => {
     const rig = rigRepo.createRig("recoverable-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@recoverable-rig");
     sessionRegistry.updateStatus(session.id, "stopped");
     sessionRegistry.updateStartupStatus(session.id, "failed");
@@ -457,7 +458,7 @@ describe("Restore check routes", () => {
 
   it("GET /api/restore-check returns structured JSON for malformed startup-context rows", async () => {
     const rig = rigRepo.createRig("malformed-startup-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-startup-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready");
@@ -487,7 +488,7 @@ describe("Restore check routes", () => {
     [{ category: "runtime_resource", resourceType: "claude_activity_hooks" }],
   ])("GET /api/restore-check preserves malformed selection members as hook caveats: %j", async (member) => {
     const rig = rigRepo.createRig("malformed-selection-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-selection-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready");
@@ -503,7 +504,7 @@ describe("Restore check routes", () => {
 
   it("GET /api/restore-check does not false-green malformed startup_actions_json", async () => {
     const rig = rigRepo.createRig("malformed-startup-actions-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@malformed-startup-actions-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready");
@@ -545,7 +546,7 @@ describe("Restore check routes", () => {
     // Create a rig with a node and no persisted startup context, producing a
     // non-null repairPacket without treating an uninspected hook selection as ready.
     const rig = rigRepo.createRig("broken-rig");
-    rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
 
     const res = await app.request("/api/restore-check?rig=broken-rig");
     expect(res.status).toBe(200);

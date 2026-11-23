@@ -23,6 +23,7 @@ import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
@@ -61,7 +62,7 @@ describe("compaction through the pump", () => {
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("demo");
-    const node = rigRepo.addNode(rig.id, "writer", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, SEAT).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: { id, recordedAt: new Date(clock).toISOString(), nonce: null } } : { kind: "not_seen" }) };

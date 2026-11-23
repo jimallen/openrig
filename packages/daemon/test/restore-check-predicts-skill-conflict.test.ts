@@ -37,6 +37,7 @@ import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relatio
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const RIG = `version: "0.2"
@@ -256,7 +257,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     return { seat, snapshotId };
   }
   const checkOf = (listed: string[]) => createRestoreCheckService(rigRepo, new SnapshotRepository(db), tmux, { runtimeAdapters: { "claude-code": adapter }, specReader: inst })
-    .checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed.length ? { freshLogicalIds: listed } : {}) });
+    .checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed.length ? { freshLogicalIds: listed.map((id) => mintLogicalId(id)) } : {}) });
 
   /** The refusal restore reports for the seat: the text between "Fresh start refused: " and "No session was started." */
   const refusalOf = (error: string | undefined) => /^Fresh start refused: (.*) No session was started\.$/s.exec(error ?? "")?.[1];
@@ -289,8 +290,8 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const snapshot = new SnapshotRepository(db).getSnapshot(snapshotId)!;
     const before = onDisk();
 
-    const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, ["dev.impl"], "spec");
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), ["dev.impl"], Date.now(), readFreshOccupantRelations(db, rig.rig.id), refusals);
+    const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
+    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), [mintLogicalId("dev.impl")], Date.now(), readFreshOccupantRelations(db, rig.rig.id), refusals);
     expect(onDisk()).toEqual(before);
 
     const outcome = await restoreFrom(snapshotId, true);
@@ -325,8 +326,8 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const snapshot = new SnapshotRepository(db).getSnapshot(snapshotId)!;
 
     const pre = (await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions"))!;
-    const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, ["dev.impl"], "spec");
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), ["dev.impl"], Date.now(), readFreshOccupantRelations(db, rig.rig.id), refusals);
+    const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
+    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(db, rig, snapshot), [mintLogicalId("dev.impl")], Date.now(), readFreshOccupantRelations(db, rig.rig.id), refusals);
     const outcome = await restoreFrom(snapshotId, true);
     const node = outcome.ok ? outcome.result.nodes.find((n) => n.logicalId === "dev.impl") : undefined;
 

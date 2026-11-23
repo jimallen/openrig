@@ -10,6 +10,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SRC = new URL("../src/domain/", import.meta.url).pathname;
 /** SQL that names the sessions table as a source or a target: bare, schema-qualified (main., temp.), or quoted as SQLite takes an
@@ -22,8 +23,8 @@ function seat() {
   const db: Database.Database = createFullTestDb();
   const repo = new RigRepository(db);
   const rig = repo.createRig("port");
-  const node = repo.addNode(rig.id, "dev.worker", { runtime: "claude-code" });
-  const other = repo.addNode(rig.id, "dev.other", { runtime: "claude-code" });
+  const node = repo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
+  const other = repo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "claude-code" });
   const reg = new SessionRegistry(db);
   const row = (id: string) => db.prepare("SELECT id, status, last_seen_at, intentionally_stopped FROM sessions WHERE id = ?").get(id) as Row;
   const stale = (id: string) => db.prepare("UPDATE sessions SET last_seen_at = '2000-01-01 00:00:00' WHERE id = ?").run(id);

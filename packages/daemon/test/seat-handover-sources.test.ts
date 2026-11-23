@@ -16,6 +16,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OPR.0.5.5.5 (05-handover-sources-real) — fork/rebuild handover sources EXECUTE
 // the plan they print. The v0 B3 refusal (`source_not_supported`) is replaced by
@@ -123,7 +124,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   function seedSeat(opts?: { resumeToken?: string | null }) {
     const rig = rigRepo.createRig("seat-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
@@ -452,7 +453,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   it("a fresh successor's launch token another live seat holds: not stored, the handover records 'partial' and says why", async () => {
     const { node } = seedSeat();
     const otherRig = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(otherRig.id, "dev.other", { runtime: "codex", cwd: "/elsewhere" });
+    const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/elsewhere" });
     const holder = sessionRegistry.registerSession(otherNode.id, "dev-other@other-rig");
     sessionRegistry.updateStatus(holder.id, "running");
     expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", LAUNCH_TOK, "hook")).toBe(true);
@@ -496,7 +497,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   it("a seat-pane discovery row claimed by another node still refuses the handover (#237 holds)", async () => {
     const { rig, node, sessionId } = seedSeat();
-    const other = rigRepo.addNode(rig.id, "dev.other", { runtime: "codex", cwd: "/project" });
+    const other = rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/project" });
     const row = discoveryRepo.upsertDiscoveredSession({ tmuxSession: "dev-impl@seat-rig", tmuxPane: "%9", runtimeHint: "codex", confidence: "high" });
     discoveryRepo.markClaimed(row.id, other.id);
 

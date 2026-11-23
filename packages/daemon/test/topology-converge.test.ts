@@ -12,6 +12,7 @@ import {
   type LiveMember,
   type TopologyOp,
 } from "../src/domain/topology-converge.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OPR.0.3.3.24 Chunk 2b — the converge spine (AC-6 scaffold).
 // Covers the complete-shaped Op classification (differ) and the converge
@@ -26,7 +27,7 @@ describe("topology-converge", () => {
     };
   }
   function live(logicalId: string, runtime = "terminal"): LiveMember {
-    return { logicalId, runtime };
+    return { logicalId: mintLogicalId(logicalId), runtime };
   }
 
   describe("diffTopology classification", () => {
@@ -143,10 +144,10 @@ describe("topology-converge", () => {
     it("reports every unsupported op-kind as detected-not-supported (never silently skipped)", async () => {
       const rig = await seedRigWithPod();
       const unsupported: TopologyOp[] = [
-        { kind: "remove_member", logicalId: "infra.server" },
-        { kind: "move_member", logicalId: "infra.server", toPod: "dev" },
-        { kind: "fork_member", logicalId: "infra.server", toMember: "server-fork" },
-        { kind: "change_runtime", logicalId: "infra.server", runtime: "codex" },
+        { kind: "remove_member", logicalId: mintLogicalId("infra.server") },
+        { kind: "move_member", logicalId: mintLogicalId("infra.server"), toPod: "dev" },
+        { kind: "fork_member", logicalId: mintLogicalId("infra.server"), toMember: "server-fork" },
+        { kind: "change_runtime", logicalId: mintLogicalId("infra.server"), runtime: "codex" },
       ];
 
       for (const op of unsupported) {

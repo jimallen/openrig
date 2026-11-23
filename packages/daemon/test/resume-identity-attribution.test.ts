@@ -12,6 +12,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const RUNTIMES = [
   { runtime: "claude-code", resumeType: "claude_id", parent: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001", own: "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002" },
@@ -28,7 +29,7 @@ type Row = { id: string; status: string; resume_token: string | null };
 function handedOver(runtime: string, resumeType: string, retireeId: string, forked: boolean) {
   const db: Database.Database = createFullTestDb();
   const rig = new RigRepository(db).createRig("attr");
-  const node = new RigRepository(db).addNode(rig.id, "dev.worker", { runtime });
+  const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db);
   const retiree = reg.registerSession(node.id, SEAT, "initial", RETIREE_GEN);
   reg.updateResumeToken(retiree.id, resumeType, retireeId, "hook");
@@ -128,7 +129,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const db: Database.Database = createFullTestDb();
         try {
           const repo = new RigRepository(db);
-          const node = repo.addNode(repo.createRig("attr").id, "dev.worker", { runtime });
+          const node = repo.addNode(repo.createRig("attr").id, mintLogicalId("dev.worker"), { runtime });
           db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01FIRSTROW', ?, ?, 'running')").run(node.id, SEAT);
           db.exec("DROP TABLE occupant_tenures");
           const { app } = createTestApp(db, { activityHookToken: "tok" });
@@ -146,7 +147,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const db: Database.Database = createFullTestDb();
         try {
           const repo = new RigRepository(db);
-          const node = repo.addNode(repo.createRig("attr").id, "dev.worker", { runtime });
+          const node = repo.addNode(repo.createRig("attr").id, mintLogicalId("dev.worker"), { runtime });
           db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01ROW1OLD', ?, ?, 'exited')").run(node.id, SEAT);
           db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01ROW2NEW', ?, ?, 'running')").run(node.id, SEAT);
           const { app } = createTestApp(db, { activityHookToken: "tok" });
@@ -220,7 +221,7 @@ describe("workspaces-sl1: the resume-id write is decided once, for every runtime
         const db: Database.Database = createFullTestDb();
         try {
           const repo = new RigRepository(db);
-          const node = repo.addNode(repo.createRig("attr").id, "dev.worker", { runtime });
+          const node = repo.addNode(repo.createRig("attr").id, mintLogicalId("dev.worker"), { runtime });
           const reg = new SessionRegistry(db);
           const row = db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('01FIRSTROW', ?, ?, 'running') RETURNING id").get(node.id, SEAT) as { id: string };
           const { app } = createTestApp(db, { activityHookToken: "tok" });

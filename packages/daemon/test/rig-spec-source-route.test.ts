@@ -19,6 +19,7 @@ import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.
 import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
 import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
 import { spawnSync } from "node:child_process";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -83,8 +84,8 @@ describe("OF-102 rig spec-source route", () => {
     // real-location rules are the real ones. `realJudge` (below) is the production judge, used where a row needs it.
     app = mount({ bearerToken: OPERATOR_TOKEN, io: PERMISSIVE_IO });
     rigId = rigRepo.createRig("team").id;
-    const impl = rigRepo.addNode(rigId, "dev.impl", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-    rigRepo.addNode(rigId, "dev.qa", { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
+    const impl = rigRepo.addNode(rigId, mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+    rigRepo.addNode(rigId, mintLogicalId("dev.qa"), { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
     // A seat with a saved startup context and a session: the rows the command must leave alone.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'claude-code')")
       .run(impl.id, JSON.stringify([{ path: "guidance/role.md", absolutePath: "/rel/a/agents/impl/guidance/role.md" }]));
@@ -281,7 +282,7 @@ edges:
 `;
     const kernelRig = () => {
       const id = rigRepo.createRig("kernel").id;
-      for (const logicalId of ["advisor.lead", "operator.human", "operator.agent", "queue.worker", "improve.steward"]) rigRepo.addNode(id, logicalId, { runtime: "claude-code" });
+      for (const logicalId of ["advisor.lead", "operator.human", "operator.agent", "queue.worker", "improve.steward"]) rigRepo.addNode(id, mintLogicalId(logicalId), { runtime: "claude-code" });
       return id;
     };
 
@@ -448,7 +449,7 @@ edges:
         for (const folder of ["myproj", "jims-team"]) {
           // one rig per folder, each in its own transaction-free fresh row; both are the project rig "myproj"
           const id = rigRepo.createRig("myproj").id;
-          rigRepo.addNode(id, "dev.impl", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default", cwd: proj });
+          rigRepo.addNode(id, mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default", cwd: proj });
           const typed = write(`${folder}/rig.yaml`, spec, sharedDocsRigs);
           const res = await set({ path: typed, operator: "jim@ops" }, id);
           expect(res.status, `${folder}: ${JSON.stringify(await res.clone().json())}`).toBe(200);
@@ -561,7 +562,7 @@ edges:
     const projectSpec = (extra = "project_rig: true\n") => `version: "0.2"\nname: jims-team\n${extra}pods:\n  - id: dev\n    label: dev\n    members:\n      - id: impl\n        agent_ref: "local:agents/impl"\n        profile: default\n        runtime: claude-code\n        cwd: .\n    edges: []\nedges: []\n`;
     const projectRig = (name: string, cwd: string) => {
       const id = rigRepo.createRig(name).id;
-      rigRepo.addNode(id, "dev.impl", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default", cwd });
+      rigRepo.addNode(id, mintLogicalId("dev.impl"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default", cwd });
       return id;
     };
 
@@ -643,8 +644,8 @@ edges:
     });
 
     it("a spec that does not declare every live seat: each missing seat is reported", async () => {
-      rigRepo.addNode(rigId, "ops.extra", { runtime: "claude-code" });
-      rigRepo.addNode(rigId, "ops.more", { runtime: "claude-code" });
+      rigRepo.addNode(rigId, mintLogicalId("ops.extra"), { runtime: "claude-code" });
+      rigRepo.addNode(rigId, mintLogicalId("ops.more"), { runtime: "claude-code" });
       const body = await refused(await set({ path: write("y/rig.yaml", SPEC("team", { dev: ["impl"] })), operator: "jim@ops" }), 409, "spec_mismatch");
       expect(body.mismatches).toEqual([
         "seat dev.qa is not declared in the spec's pods",
@@ -689,8 +690,8 @@ edges:
     };
 
     it("a surge seat passes set, with no warning when it matches its base member", async () => {
-      rigRepo.addNode(rigId, "dev.impl2", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-      rigRepo.addNode(rigId, "dev.qa10", { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.qa10"), { runtime: "claude-code", agentRef: "local:agents/qa", profile: "default" });
       const a = write("a/rig.yaml", GOOD);
       const res = await set({ path: a, operator: "jim@ops" });
       expect(res.status).toBe(200);
@@ -699,15 +700,15 @@ edges:
     });
 
     it("a non-surge extra seat is still refused, beside an accepted surge seat", async () => {
-      rigRepo.addNode(rigId, "dev.impl2", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-      rigRepo.addNode(rigId, "dev.foo", { runtime: "claude-code" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.foo"), { runtime: "claude-code" });
       expect(await refusedSeats(await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" })))
         .toEqual(["seat dev.foo is not declared in the spec's pods"]);
     });
 
     it("impl1 and impl02 are not surge seats", async () => {
-      rigRepo.addNode(rigId, "dev.impl1", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
-      rigRepo.addNode(rigId, "dev.impl02", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.impl1"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.impl02"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
       expect((await refusedSeats(await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" }))).sort()).toEqual([
         "seat dev.impl02 is not declared in the spec's pods",
         "seat dev.impl1 is not declared in the spec's pods",
@@ -715,20 +716,20 @@ edges:
     });
 
     it("a surge seat's base member must be in its own pod", async () => {
-      rigRepo.addNode(rigId, "ops.impl2", { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
+      rigRepo.addNode(rigId, mintLogicalId("ops.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl", profile: "default" });
       expect(await refusedSeats(await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" })))
         .toEqual(["seat ops.impl2 is not declared in the spec's pods"]);
     });
 
     it("a spec member literally named impl2 takes precedence: the seat is compared with it, not with impl", async () => {
-      rigRepo.addNode(rigId, "dev.impl2", { runtime: "claude-code", agentRef: "local:agents/impl2", profile: "default" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "claude-code", agentRef: "local:agents/impl2", profile: "default" });
       const body = await (await set({ path: write("a/rig.yaml", SPEC("team", { dev: ["impl", "impl2", "qa"] })), operator: "jim@ops" })).json() as { ok: boolean; warnings: string[] };
       expect(body.ok).toBe(true);
       expect(body.warnings).toEqual([]);
     });
 
     it("the drift check compares a surge seat with its base member", async () => {
-      rigRepo.addNode(rigId, "dev.impl2", { runtime: "codex", agentRef: "path:/rel/agents/impl", profile: "other" });
+      rigRepo.addNode(rigId, mintLogicalId("dev.impl2"), { runtime: "codex", agentRef: "path:/rel/agents/impl", profile: "other" });
       const body = await (await set({ path: write("a/rig.yaml", GOOD), operator: "jim@ops" })).json() as { ok: boolean; warnings: string[] };
       expect(body.ok).toBe(true);
       expect(body.warnings).toHaveLength(1);

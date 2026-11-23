@@ -25,6 +25,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function tmuxWithPane(getPaneCommand: () => Promise<string | null>) {
   const sendText = vi.fn(async () => ({ ok: true as const }));
@@ -56,7 +57,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   function seat(runtime: string, name: string) {
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, name.split("@")[0]!.replace("-", "."), { role: "worker", runtime });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(name.split("@")[0]!.replace("-", ".")), { role: "worker", runtime });
     const session = sessionRegistry.registerSession(node.id, name);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name });

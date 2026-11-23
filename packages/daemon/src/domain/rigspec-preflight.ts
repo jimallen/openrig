@@ -48,7 +48,7 @@ export class RigSpecPreflight {
 
     // Derived session-name validity
     for (const node of spec.nodes) {
-      const sessionName = deriveSessionName(spec.name, node.id);
+      const sessionName = deriveSessionName(spec.name, mintLogicalId(node.id));
       if (!validateSessionName(sessionName)) {
         errors.push(`Derived session name '${sessionName}' is invalid for node '${node.id}'`);
       }
@@ -71,7 +71,7 @@ export class RigSpecPreflight {
 
     // tmux session name collision
     for (const node of spec.nodes) {
-      const sessionName = deriveSessionName(spec.name, node.id);
+      const sessionName = deriveSessionName(spec.name, mintLogicalId(node.id));
       if (validateSessionName(sessionName)) {
         // An answer is needed here: "no such session" lets the launch go ahead. A host that does not answer (OF-177) is not that.
         let presence: SessionPresence;
@@ -146,6 +146,7 @@ import {
   resolvePermissionPolicyRefValue,
   type ResolvedPolicyAttachment,
 } from "./permission-policy/policy-ref.js";
+import { logicalId as mintLogicalId, qualifyLogicalId } from "./logical-id.js";
 
 // Slice 51-01 (OPR.0.5.1.1): `stub` is a first-class runtime (the deterministic node-script fake harness
 // through the real orchestrator) — admitted at the modern-pod preflight gate alongside the real runtimes.
@@ -243,7 +244,7 @@ export function permissionPolicyDiscoveryWarnings(
   const warnings: string[] = [];
   for (const pod of rigSpec.pods) {
     for (const member of pod.members) {
-      const logicalId = `${pod.id}.${member.id}`;
+      const logicalId = qualifyLogicalId(pod.id, member.id);
       const ref = resolvePermissionPolicyRefValue(member.permissionPolicy, rigSpec.permissionPolicy);
       const attachment = ref
         ? resolvePermissionPolicyAttachment(ref, preflightCtx.rigRoot, {

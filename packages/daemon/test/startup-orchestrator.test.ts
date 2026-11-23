@@ -20,6 +20,7 @@ import { assessNativeResumeProbe } from "../src/domain/native-resume-probe.js";
 import type { NativeProcessLister, NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { LAUNCH_LINE_PENDING } from "../src/domain/launch-failure-report.js";
 import type { LaunchLineObservation } from "../src/domain/launch-line-observation.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // The pane is pid 100. A launcher shell (101) runs Claude (102) WITHOUT exec, so the pane's foreground name is a shell.
 const T0 = "Wed Oct 28 08:00:00 2026";
@@ -135,7 +136,7 @@ describe("StartupOrchestrator", () => {
 
   function seedSession(): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };
@@ -234,7 +235,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const held = "6f1c2b9e-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
     const otherRig = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(otherRig.id, "impl", { runtime: "claude-code" });
+    const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const holder = sessionRegistry.registerSession(otherNode.id, "r02-impl");
     sessionRegistry.updateStatus(holder.id, "running");
     expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", held, "hook")).toBe(true);

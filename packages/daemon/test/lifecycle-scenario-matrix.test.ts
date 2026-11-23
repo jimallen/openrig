@@ -36,6 +36,7 @@ import { TmuxAdapter, type ExecFn } from "../src/adapters/tmux.js";
 import type { ResumeResult } from "../src/adapters/claude-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -58,7 +59,7 @@ function seedDbWithStaleSessions(
   const sessionRegistry = new SessionRegistry(db);
   for (const r of rigs) {
     const rig = rigRepo.createRig(r.rigName);
-    const node = rigRepo.addNode(rig.id, r.logicalId);
+    const node = rigRepo.addNode(rig.id, mintLogicalId(r.logicalId));
     const session = sessionRegistry.registerSession(node.id, r.sessionName);
     // Seed the old schema directly; createDaemon must apply newer migrations.
     db.prepare("UPDATE sessions SET status = 'running', last_seen_at = datetime('now') WHERE id = ?").run(session.id);
@@ -307,7 +308,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
 
       // Seed rig + node + snapshot with a resumable session.
       const rig = rigRepo.createRig("r88");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code", cwd: "/tmp" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
       // Patch the persisted snapshot to embed a resume_token so the orchestrator
       // exercises the legacy resume path with non-pod-aware nodes.
@@ -416,7 +417,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           codexResume: runtime === "codex" ? new CodexResumeAdapter(resumeTmux, fast) : mockCodexResumeReturning({ ok: true }),
         });
         const rig = rigRepo.createRig("r86");
-        const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime, cwd: "/tmp" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime, cwd: "/tmp" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
         const data = JSON.parse(JSON.stringify(snapshotRepo.getSnapshot(snap.id)!.data));
         data.sessions = [{ id: "sess-1", nodeId: node.id, sessionName: "r86-worker", status: "running",
@@ -550,7 +551,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         });
 
         const rig = rigRepo.createRig("r97");
-        const node = rigRepo.addNode(rig.id, "codex-worker", { role: "worker", runtime: "codex", cwd: "/tmp" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("codex-worker"), { role: "worker", runtime: "codex", cwd: "/tmp" });
         const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
         const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
         const data = JSON.parse(JSON.stringify(fullSnap.data));
@@ -616,7 +617,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         // pattern (pods row + node.podId + node_startup_context + snapshot).
         db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)")
           .run("pod-codex-attention", rig.id, "Codex");
-        const node = rigRepo.addNode(rig.id, "dev.qa", {
+        const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), {
           role: "worker", runtime: "codex", podId: "pod-codex-attention",
         });
         const session = sessionRegistry.registerSession(node.id, "dev-qa@r96");
@@ -742,9 +743,9 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
 
       const rig = rigRepo.createRig("r77");
-      const claudeOk = rigRepo.addNode(rig.id, "claude-ok", { role: "worker", runtime: "claude-code", cwd: "/tmp" });
-      const claudeAtt = rigRepo.addNode(rig.id, "claude-att", { role: "worker", runtime: "claude-code", cwd: "/tmp" });
-      const codexFail = rigRepo.addNode(rig.id, "codex-fail", { role: "worker", runtime: "codex", cwd: "/tmp" });
+      const claudeOk = rigRepo.addNode(rig.id, mintLogicalId("claude-ok"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
+      const claudeAtt = rigRepo.addNode(rig.id, mintLogicalId("claude-att"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
+      const codexFail = rigRepo.addNode(rig.id, mintLogicalId("codex-fail"), { role: "worker", runtime: "codex", cwd: "/tmp" });
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
       const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
       const data = JSON.parse(JSON.stringify(fullSnap.data));
@@ -823,8 +824,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
 
       const rig = rigRepo.createRig("r66");
-      const a = rigRepo.addNode(rig.id, "a", { role: "worker", runtime: "claude-code", cwd: "/tmp" });
-      const b = rigRepo.addNode(rig.id, "b", { role: "worker", runtime: "claude-code", cwd: "/tmp" });
+      const a = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
+      const b = rigRepo.addNode(rig.id, mintLogicalId("b"), { role: "worker", runtime: "claude-code", cwd: "/tmp" });
       const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
       const fullSnap = snapshotRepo.getSnapshot(snap.id)!;
       const data = JSON.parse(JSON.stringify(fullSnap.data));
@@ -905,7 +906,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
 
       const rig = rigRepo.createRig(`r${Math.floor(Math.random() * 90) + 10}`);
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: opts.runtime });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: opts.runtime });
       sessionRegistry.updateBinding(node.id, { tmuxSession: `${rig.name}-worker` });
       const sess = sessionRegistry.registerSession(node.id, `${rig.name}-worker`);
       if (opts.withResumeToken ?? true) {
@@ -924,7 +925,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           snapshotId: "snap-recon",
           preRestoreSnapshotId: null,
           rigResult: "partially_restored",
-          nodes: [{ nodeId: node.id, logicalId: "worker", status: opts.restoreOutcome }],
+          nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: opts.restoreOutcome }],
           warnings: [],
         },
       });
@@ -1087,7 +1088,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
 
       const rig = rigRepo.createRig("r55");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       sessionRegistry.updateBinding(node.id, { tmuxSession: "r55-worker" });
       eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-x" });
       eventBus.emit({
@@ -1098,7 +1099,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
           snapshotId: "snap-x",
           preRestoreSnapshotId: null,
           rigResult: "fully_restored",
-          nodes: [{ nodeId: node.id, logicalId: "worker", status: "resumed" }],
+          nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "resumed" }],
           warnings: [],
         },
       });
@@ -1130,7 +1131,7 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       });
 
       const rig = rigRepo.createRig("r44");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
 
       const result = await orchestrator.reconcileNodeRuntimeTruth(rig.id, node.id);
       expect(result.ok).toBe(false);

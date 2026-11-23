@@ -20,6 +20,7 @@ import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 type Outcome = "ok" | "awaiting-decision" | "failed" | "restore-ended";
 
@@ -277,7 +278,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
     const { listedRefusalRemedy } = await import("../src/domain/fresh-seat-restore-decision.js");
     const remedy = listedRefusalRemedy(
       { db: h.db, rigRepo: h.rigRepo, runtimeAdapters: { "claude-code": h.adapter } },
-      { rigId: seat.rigId, logicalId: SEAT, snapshot, freshLogicalIds: [SEAT], startupFrom: "spec", exists },
+      { rigId: seat.rigId, logicalId: mintLogicalId(SEAT), snapshot, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "spec", exists },
     );
 
     expect(remedy).toContain(`leave ${SEAT} out of --fresh`);

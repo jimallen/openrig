@@ -17,6 +17,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NEW_ENV = ["OPENAI_API_KEY"];
 const wins = (w: number) => ({ "openai-codex": { "gpt-6-luna": { contextWindow: w } } });
@@ -47,7 +48,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     if (retained.spec !== false) rigRepo.setRigSpecSource(rig.id, specPath);
     const cwd = join(root, `ws-${rigName}`);
     mkdirSync(cwd, { recursive: true });
-    const node = rigRepo.addNode(rig.id, "verify.ops", { runtime: retained.runtime ?? "pi", cwd, agentRef: "local:agents/ops", profile: "default",
+    const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: retained.runtime ?? "pi", cwd, agentRef: "local:agents/ops", profile: "default",
       ...(retained.env ? { envPassthrough: retained.env } : {}), ...(retained.models ? { modelOverrides: retained.models } : {}), ...(retained.link ? { piLinkOperatorModels: true } : {}) });
     new SessionRegistry(db).registerSession(node.id, `verify-ops@${rigName}`);
     return { rig, node, ref: `verify-ops@${rigName}` };
@@ -371,7 +372,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       rigRepo.setRigSpecSource(rig.id, specPath);
       const cwd = join(root, `ws-${rigName}`);
       mkdirSync(cwd, { recursive: true });
-      const node = rigRepo.addNode(rig.id, "verify.ops", { runtime: "claude-code", cwd, agentRef: "local:agents/ops", profile: "default",
+      const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "claude-code", cwd, agentRef: "local:agents/ops", profile: "default",
         // workspaces-o9o.123 round 2: a code_mode seat needs its own claude_config_dir — set one when the test turns code_mode on.
         ...(retained.home ? { claudeConfigDir: retained.home } : {}),
         ...(retained.rc ? { remoteControl: true } : {}), ...(retained.ask ? { askInModal: true } : {}), ...(retained.cm ? { codeMode: true } : {}) });
@@ -612,7 +613,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       rigRepo.setRigSpecSource(rig.id, specPath);
       const cwd = join(root, `ws-${rigName}-${logicalId}`);
       mkdirSync(cwd, { recursive: true });
-      const node = rigRepo.addNode(rig.id, logicalId, { runtime: opts.runtime ?? "claude-code", cwd, agentRef: opts.agentRef ?? OLD_REF, profile: opts.profile ?? "default",
+      const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: opts.runtime ?? "claude-code", cwd, agentRef: opts.agentRef ?? OLD_REF, profile: opts.profile ?? "default",
         ...(opts.rc ? { remoteControl: true } : {}) });
       const ref = `${logicalId.replace(".", "-")}@${rigName}`;
       new SessionRegistry(db).registerSession(node.id, ref);

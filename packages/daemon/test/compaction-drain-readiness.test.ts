@@ -19,6 +19,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SessionTransport, classifyPaneActivity } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // A synthetic busy pane: proves the mechanism (an active pane blocks the drain), not Claude's screen.
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
@@ -92,7 +93,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("drain");
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     sessionName = "worker@drain";
     const session = sessionRegistry.registerSession(node.id, sessionName);
     sessionRegistry.updateStatus(session.id, "running");

@@ -10,6 +10,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 type Row = "running" | "detached" | "exited" | "exited*" | "superseded";
 
@@ -23,11 +24,11 @@ describe("seats whose occupant of record has ended: every reader of the current 
   function seed(name: string, rows: Row[], fresh: number | null) {
     const { rigRepo, sessionRegistry } = setup;
     const rig = rigRepo.createRig(name);
-    const live = rigRepo.addNode(rig.id, "live", { runtime: "claude-code" });
+    const live = rigRepo.addNode(rig.id, mintLogicalId("live"), { runtime: "claude-code" });
     const liveRow = sessionRegistry.registerSession(live.id, `live@${name}`);
     sessionRegistry.updateResumeToken(liveRow.id, "claude_name", "live-native", "hook");
     sessionRegistry.updateStatus(liveRow.id, "running");
-    const node = rigRepo.addNode(rig.id, "seat", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "claude-code" });
     const made = rows.map((state, i) => {
       const row = sessionRegistry.registerSession(node.id, `seat@${name}`);
       sessionRegistry.updateResumeToken(row.id, "claude_name", `seat-native-${i}`, "hook");

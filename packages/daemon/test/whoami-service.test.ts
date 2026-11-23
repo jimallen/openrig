@@ -22,6 +22,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -47,8 +48,8 @@ describe("WhoamiService", () => {
   function seedRig() {
     const rig = rigRepo.createRig("my-rig");
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run("pod-dev", rig.id, "dev", "Development");
-    const nodeA = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code", label: "Implementer", podId: "pod-dev" });
-    const nodeB = rigRepo.addNode(rig.id, "dev.qa", { role: "reviewer", runtime: "codex", label: "QA", podId: "pod-dev" });
+    const nodeA = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", label: "Implementer", podId: "pod-dev" });
+    const nodeB = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "reviewer", runtime: "codex", label: "QA", podId: "pod-dev" });
     rigRepo.addEdge(rig.id, nodeA.id, nodeB.id, "delegates_to");
 
     const sessA = sessionRegistry.registerSession(nodeA.id, "dev-impl@my-rig");
@@ -113,7 +114,7 @@ describe("WhoamiService", () => {
   it("peers[] is the same-rig roster excluding self, independent of directional edges (the contract)", () => {
     const { rig, nodeA } = seedRig();
     // A third node with NO edge to/from the queried node: still a peer.
-    rigRepo.addNode(rig.id, "dev.unedged", { role: "worker", runtime: "terminal", podId: "pod-dev" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.unedged"), { role: "worker", runtime: "terminal", podId: "pod-dev" });
 
     const result = svc.resolve({ nodeId: nodeA.id });
 
@@ -134,7 +135,7 @@ describe("WhoamiService", () => {
     // peer whose binding still names an exited session all carry a session NAME. Handing that name to
     // `rig send` / `rig capture` as a ready example points the agent at a seat that cannot answer.
     function seedPeer(logicalId: string, rigId: string, rows: Array<{ name: string; status: string }>, bindTmux?: string) {
-      const node = rigRepo.addNode(rigId, logicalId, { role: "worker", runtime: "claude-code", podId: "pod-dev" });
+      const node = rigRepo.addNode(rigId, mintLogicalId(logicalId), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
       for (const row of rows) {
         const sess = sessionRegistry.registerSession(node.id, row.name);
         sessionRegistry.updateStatus(sess.id, row.status);
@@ -198,7 +199,7 @@ describe("WhoamiService", () => {
 
     it("a peer with no session at all is not reachable", () => {
       const { rig, self } = seedSelfWithRig();
-      rigRepo.addNode(rig.id, "dev.unlaunched", { role: "worker", runtime: "claude-code", podId: "pod-dev" });
+      rigRepo.addNode(rig.id, mintLogicalId("dev.unlaunched"), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
 
       const result = svc.resolve({ nodeId: self.id })!;
 
@@ -209,7 +210,7 @@ describe("WhoamiService", () => {
 
     it("a bound peer with no session row is not judged unreachable (no evidence it is down)", () => {
       const { rig, self } = seedSelfWithRig();
-      const node = rigRepo.addNode(rig.id, "dev.adopted", { role: "worker", runtime: "claude-code", podId: "pod-dev" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.adopted"), { role: "worker", runtime: "claude-code", podId: "pod-dev" });
       sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-adopted@my-rig" });
 
       const result = svc.resolve({ nodeId: self.id })!;
@@ -433,11 +434,11 @@ describe("WhoamiService", () => {
   it("session name matching multiple rigs returns ambiguous error", () => {
     // Create two rigs with same session name
     const rig1 = rigRepo.createRig("rig-a");
-    const node1 = rigRepo.addNode(rig1.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node1.id, "dev-impl@shared");
 
     const rig2 = rigRepo.createRig("rig-b");
-    const node2 = rigRepo.addNode(rig2.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node2.id, "dev-impl@shared");
 
     expect(() => svc.resolve({ sessionName: "dev-impl@shared" })).toThrow(/ambiguous/i);
@@ -448,7 +449,7 @@ describe("WhoamiService", () => {
 
     function seatIn(rigName: string, archive: boolean) {
       const rig = rigRepo.createRig(rigName);
-      const node = rigRepo.addNode(rig.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, NAME);
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
       return { rig, node };
@@ -503,7 +504,7 @@ describe("WhoamiService", () => {
     it.each(["node", "rig"] as const)("ignores a session whose %s row is gone beside an archived rig", (gone) => {
       const archived = seatIn("eztrack-old", true);
       const ghostRig = rigRepo.createRig("ghost");
-      const ghostNode = rigRepo.addNode(ghostRig.id, "exec.ghost", { role: "orchestrator", runtime: "claude-code" });
+      const ghostNode = rigRepo.addNode(ghostRig.id, mintLogicalId("exec.ghost"), { role: "orchestrator", runtime: "claude-code" });
       db.pragma("foreign_keys = OFF");
       db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES (?, ?, ?)").run("ZZZZZZZZZZZZZZZZZZZZZZZZZZ", ghostNode.id, NAME);
       if (gone === "node") db.prepare("DELETE FROM nodes WHERE id = ?").run(ghostNode.id);
@@ -522,8 +523,8 @@ describe("WhoamiService", () => {
       ["the earlier-created node holds the newest session row", false],
     ] as const)("resolves the node of the newest session row when %s", (_label, laterIsNewest) => {
       const rig = rigRepo.createRig("eztrack");
-      const first = rigRepo.addNode(rig.id, "exec.cos-a", { role: "orchestrator", runtime: "claude-code" });
-      const second = rigRepo.addNode(rig.id, "exec.cos-b", { role: "orchestrator", runtime: "claude-code" });
+      const first = rigRepo.addNode(rig.id, mintLogicalId("exec.cos-a"), { role: "orchestrator", runtime: "claude-code" });
+      const second = rigRepo.addNode(rig.id, mintLogicalId("exec.cos-b"), { role: "orchestrator", runtime: "claude-code" });
       const [older, newer] = laterIsNewest ? [first, second] : [second, first];
       const insert = db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES (?, ?, ?)");
       insert.run("00000000000000000000000001", older.id, NAME);
@@ -537,7 +538,7 @@ describe("WhoamiService", () => {
 
   it("resolve surfaces external_cli attachment type and external session name", () => {
     const rig = rigRepo.createRig("rigged-buildout");
-    const node = rigRepo.addNode(rig.id, "orch1.lead", { role: "orchestrator", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch1.lead"), { role: "orchestrator", runtime: "claude-code" });
     sessionRegistry.registerClaimedSession(node.id, "orch1-lead@rigged-buildout");
     sessionRegistry.updateBinding(node.id, {
       attachmentType: "external_cli",
@@ -553,7 +554,7 @@ describe("WhoamiService", () => {
 
   it("resolve returns null session and no transcript affordances for an unbound node", () => {
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       role: "worker",
       runtime: "claude-code",
     });
@@ -624,7 +625,7 @@ describe("WhoamiService", () => {
 
   it("PL-012: terminal runtime surfaces null runtimeContext (no conversation)", () => {
     const rig = rigRepo.createRig("term-rig");
-    const node = rigRepo.addNode(rig.id, "tools.shell", { role: "worker", runtime: "terminal", label: "Shell" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("tools.shell"), { role: "worker", runtime: "terminal", label: "Shell" });
     const result = svc.resolve({ nodeId: node.id });
     expect(result).not.toBeNull();
     expect(result!.runtimeContext).toBeNull();
@@ -632,7 +633,7 @@ describe("WhoamiService", () => {
 
   it("PL-012: unknown runtime surfaces null runtimeContext (honest degradation)", () => {
     const rig = rigRepo.createRig("future-rig");
-    const node = rigRepo.addNode(rig.id, "future.experimental", { role: "worker", runtime: "future-runtime-xyz", label: "Future" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("future.experimental"), { role: "worker", runtime: "future-runtime-xyz", label: "Future" });
     const result = svc.resolve({ nodeId: node.id });
     expect(result).not.toBeNull();
     expect(result!.runtimeContext).toBeNull();

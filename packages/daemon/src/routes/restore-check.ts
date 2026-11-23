@@ -22,6 +22,7 @@ import { classifySessionLiveness, SESSION_LIVENESS_DEADLINE_MS } from "../domain
 import type { RigRepository } from "../domain/rig-repository.js";
 import { isUnreadableSnapshot, type SnapshotRepository } from "../domain/snapshot-repository.js";
 import { assessCurrentStateRehydrateEligibility, snapshotMatchesCurrentOccupants } from "../domain/rehydrate-eligibility.js";
+import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 
 function getDeps(c: { get(key: never): unknown }): {
   rigRepo: RigRepository;
@@ -38,7 +39,7 @@ export const restoreCheckRoutes = new Hono();
 function getNodeIdMap(db: Database.Database, rigId: string): Map<string, string> {
   const rows = db.prepare(
     "SELECT id, logical_id FROM nodes WHERE rig_id = ?"
-  ).all(rigId) as Array<{ id: string; logical_id: string }>;
+  ).all(rigId) as Array<{ id: string; logical_id: LogicalId }>;
   return new Map(rows.map((row) => [row.logical_id, row.id]));
 }
 
@@ -307,7 +308,7 @@ restoreCheckRoutes.get("/", async (c) => {
   const includeReady = c.req.query("ready") === "1";
 
   // OF-32 follow-up: `fresh=a,b` predicts `rig up --existing --fresh a b`; `startupFrom` is its `--startup-from`.
-  const freshLogicalIds = (c.req.query("fresh") ?? "").split(",").map((id) => id.trim()).filter((id) => id.length > 0);
+  const freshLogicalIds = (c.req.query("fresh") ?? "").split(",").map((id) => id.trim()).filter((id) => id.length > 0).map((id) => mintLogicalId(id));
   // A restore targets one rig (`rig up <rig> --fresh <seats>`); a seat name is looked up in the rigs being checked, so
   // without a rig filter another rig's seat of the same name would be predicted (and turn red) too.
   if (freshLogicalIds.length > 0 && !rigFilter) {

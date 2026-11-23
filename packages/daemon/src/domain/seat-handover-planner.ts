@@ -1,5 +1,6 @@
 import type { RigRepository } from "./rig-repository.js";
 import { SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
+import type { LogicalId } from "./logical-id.js";
 
 export type SeatHandoverSourceMode = "fresh" | "rebuild" | "fork" | "discovered";
 
@@ -32,7 +33,7 @@ export interface SeatHandoverPlan {
     ref: string;
     rigId: string;
     rigName: string;
-    logicalId: string;
+    logicalId: LogicalId;
     podId: string | null;
     podNamespace: string | null;
     runtime: string | null;

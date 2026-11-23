@@ -27,6 +27,7 @@ import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const dbs: Database.Database[] = [];
@@ -100,17 +101,17 @@ describe("the node keeps the declaration; a launch reads it back", () => {
   it("migration 127 adds the nullable column; stored as 1; a seat without it reads false", () => {
     const { db, r, rig } = repo();
     expect((db.prepare("SELECT name, type, \"notnull\" AS nn FROM pragma_table_info('nodes') WHERE name = 'pi_link_operator_models'").get() as { type: string; nn: number })).toMatchObject({ type: "INTEGER", nn: 0 });
-    const node = r.addNode(rig.id, "build.arch", { runtime: "pi", piLinkOperatorModels: true });
+    const node = r.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", piLinkOperatorModels: true });
     expect(r.getNodeLinkOperatorModels(node.id)).toBe(true);
     expect((db.prepare("SELECT pi_link_operator_models AS v FROM nodes WHERE id = ?").get(node.id) as { v: number }).v).toBe(1);
-    const bare = r.addNode(rig.id, "build.other", { runtime: "pi" });
+    const bare = r.addNode(rig.id, mintLogicalId("build.other"), { runtime: "pi" });
     expect(r.getNodeLinkOperatorModels(bare.id)).toBe(false);
     expect((db.prepare("SELECT pi_link_operator_models AS v FROM nodes WHERE id = ?").get(bare.id) as { v: number | null }).v).toBeNull();
     expect(r.getNodeLinkOperatorModels("no-such-node")).toBe(false);
   });
   it("fails LOUD on a damaged stored value (anything but 1 or NULL), so that launch refuses", () => {
     const { db, r, rig } = repo();
-    const node = r.addNode(rig.id, "build.arch", { runtime: "pi" });
+    const node = r.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi" });
     for (const bad of [0, 2, -1]) {
       db.prepare("UPDATE nodes SET pi_link_operator_models = ? WHERE id = ?").run(bad, node.id);
       expect(() => r.getNodeLinkOperatorModels(node.id)).toThrow(/pi_link_operator_models .* is not 1/);
@@ -123,14 +124,14 @@ describe("the node keeps the declaration; a launch reads it back", () => {
     migrate(db, ALL_MIGRATIONS.filter((m) => !m.name.startsWith("127_")));
     dbs.push(db);
     const r = new RigRepository(db);
-    expect(() => r.addNode(r.createRig("r").id, "build.arch", { runtime: "pi", piLinkOperatorModels: true })).toThrow(/migration 127 has not run/);
+    expect(() => r.addNode(r.createRig("r").id, mintLogicalId("build.arch"), { runtime: "pi", piLinkOperatorModels: true })).toThrow(/migration 127 has not run/);
     expect(r.getNodeLinkOperatorModels("x")).toBe(false);
   });
   it("the exporter writes it back on the member (export -> import keeps it) and only on the seat that has it", () => {
     const { db, r, rig } = repo();
     const pod = new PodRepository(db).createPod(rig.id, "build", "Build", {});
-    r.addNode(rig.id, "build.arch", { runtime: "pi", podId: pod.id, agentRef: "local:agents/a", profile: "default", cwd: "/w", piLinkOperatorModels: true });
-    r.addNode(rig.id, "build.sec", { runtime: "pi", podId: pod.id, agentRef: "local:agents/s", profile: "default", cwd: "/w" });
+    r.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/a", profile: "default", cwd: "/w", piLinkOperatorModels: true });
+    r.addNode(rig.id, mintLogicalId("build.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/s", profile: "default", cwd: "/w" });
     const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id);
     expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "arch", piLinkOperatorModels: true })]) }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*piLinkOperatorModels/);

@@ -6,6 +6,7 @@ import {
   validateSessionNameChars,
   validateSessionComponents,
 } from "../src/domain/session-name.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("session-name", () => {
   it.each([
@@ -26,12 +27,12 @@ describe("session-name", () => {
 
   // Existing legacy tests
   it("preserves managed rig stems that already match rNN-", () => {
-    expect(deriveSessionName("r01", "orchestrator")).toBe("r01-orchestrator");
+    expect(deriveSessionName("r01", mintLogicalId("orchestrator"))).toBe("r01-orchestrator");
     expect(validateSessionName("r01-orchestrator")).toBe(true);
   });
 
   it("normalizes ordinary rig names into a managed r00- stem", () => {
-    const derived = deriveSessionName("qa-dogfood-rig", "dev");
+    const derived = deriveSessionName("qa-dogfood-rig", mintLogicalId("dev"));
     expect(derived).toBe("r00-qa-dogfood-rig-dev");
     expect(validateSessionName(derived)).toBe(true);
   });
@@ -47,8 +48,8 @@ describe("session-name", () => {
 
   // Test 2: deriveSessionName legacy path preserved
   it("deriveSessionName legacy path still works for flat rigs", () => {
-    expect(deriveSessionName("qa-rig", "worker")).toBe("r00-qa-rig-worker");
-    expect(deriveSessionName("r01", "dev")).toBe("r01-dev");
+    expect(deriveSessionName("qa-rig", mintLogicalId("worker"))).toBe("r00-qa-rig-worker");
+    expect(deriveSessionName("r01", mintLogicalId("dev"))).toBe("r01-dev");
   });
 
   // Test 3: validateSessionName accepts both legacy and canonical formats

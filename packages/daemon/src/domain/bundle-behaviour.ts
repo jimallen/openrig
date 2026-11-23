@@ -6,6 +6,7 @@ import { parsePolicySpec, validatePolicySpec } from "./permission-policy/policy-
 import { resolveConcreteHint } from "./runtime-adapter.js";
 import type { AgentSpec, StartupBlock } from "./types.js";
 import { normalizePreconditionsBlock } from "./bundle-types.js";
+import { qualifyLogicalId } from "./logical-id.js";
 
 type ObjectValue = Record<string, unknown>;
 type SourceRef = { path: string; field?: string };
@@ -163,7 +164,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
       for (const memberValue of list(pod.members)) {
         const member = object(memberValue);
         if (!text(pod.id) || !text(member.id) || !text(member.agent_ref)) return unavailable("A member is missing its pod, id or agent reference.");
-        const seat = `${pod.id}.${member.id}`;
+        const seat = qualifyLogicalId(String(pod.id), String(member.id));
         const sourceRefs = [{ path: rigPath, field: `pods.${pod.id}.members.${member.id}` }];
         const agentRef = String(member.agent_ref);
         const agent = loadAgent(agentRef, rigRoot);

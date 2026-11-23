@@ -26,6 +26,7 @@ import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -42,7 +43,7 @@ function seat(runtime: string) {
   const repo = new RigRepository(db);
   const sessions = new SessionRegistry(db);
   const rig = repo.createRig("eztrack");
-  const node = repo.addNode(rig.id, "sec", { role: "worker", runtime });
+  const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
   sessions.updateStatus(sessions.registerSession(node.id, SEAT).id, "running");
   const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
   const fire = (hookEvent: string, subtype: string | null, ms: number, toolCallId?: string) =>
@@ -281,7 +282,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     try {
       const rigRepo = new RigRepository(db);
       const rig = rigRepo.createRig("eztrack");
-      const node = rigRepo.addNode(rig.id, "verify.sec", { runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "claude-code" });
       const reg = new SessionRegistry(db);
       reg.updateStatus(reg.registerSession(node.id, SEAT).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
@@ -312,7 +313,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("eztrack");
-    const node = rigRepo.addNode(rig.id, "sec", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, SEAT).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
     const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };

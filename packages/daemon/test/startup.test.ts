@@ -22,6 +22,7 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { DEFAULT_SYSTEM_WORLD_MANIFEST } from "../src/domain/system-world.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** A tmux exec fake that answers new-session with a pane id and keeps what every `source-file` script said at the
  *  moment tmux was told to read it (the daemon removes the file afterwards). Credentials reach a launched seat
@@ -54,7 +55,7 @@ function seedDbWithStaleSessions(dbPath: string, rigs: { rigName: string; logica
 
   for (const r of rigs) {
     const rig = rigRepo.createRig(r.rigName);
-    const node = rigRepo.addNode(rig.id, r.logicalId);
+    const node = rigRepo.addNode(rig.id, mintLogicalId(r.logicalId));
     const session = sessionRegistry.registerSession(node.id, r.sessionName);
     // Seed the old schema directly; createDaemon must apply newer migrations.
     db.prepare("UPDATE sessions SET status = 'running', last_seen_at = datetime('now') WHERE id = ?").run(session.id);
@@ -71,7 +72,7 @@ function seedArchivedZombie(dbPath: string) {
   const sessionRegistry = new SessionRegistry(db);
   for (const [rigName, sessionName] of [["cel-track", "exec-cos@cel-track"], ["live-rig", "dev@live-rig"]] as const) {
     const rig = rigRepo.createRig(rigName);
-    const node = rigRepo.addNode(rig.id, "seat");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"));
     const session = sessionRegistry.registerSession(node.id, sessionName);
     db.prepare("UPDATE sessions SET status = 'running', last_seen_at = datetime('now') WHERE id = ?").run(session.id);
     if (rigName === "cel-track") rigRepo.archiveRig(rig.id);
@@ -333,15 +334,15 @@ describe("createDaemon startup composition", () => {
     const { app, db, deps } = daemon;
     try {
       const source = deps.rigRepo.createRig("membership-source");
-      deps.rigRepo.addNode(source.id, "sender.ba", { runtime: null as never });
+      deps.rigRepo.addNode(source.id, mintLogicalId("sender.ba"), { runtime: null as never });
       const target = deps.rigRepo.createRig("membership-target");
-      deps.rigRepo.addNode(target.id, "product.ba", { runtime: null as never });
-      const stopped = deps.rigRepo.addNode(target.id, "product.stopped", { runtime: null as never });
+      deps.rigRepo.addNode(target.id, mintLogicalId("product.ba"), { runtime: null as never });
+      const stopped = deps.rigRepo.addNode(target.id, mintLogicalId("product.stopped"), { runtime: null as never });
       const session = deps.sessionRegistry.registerSession(stopped.id, "product-stopped@membership-target");
       deps.sessionRegistry.updateStatus(session.id, "exited");
-      deps.rigRepo.addNode(target.id, "product.member.dot", { runtime: null as never });
-      deps.rigRepo.addNode(target.id, "flat", { runtime: null as never });
-      const adopted = deps.rigRepo.addNode(target.id, "product.adopted", { runtime: null as never });
+      deps.rigRepo.addNode(target.id, mintLogicalId("product.member.dot"), { runtime: null as never });
+      deps.rigRepo.addNode(target.id, mintLogicalId("flat"), { runtime: null as never });
+      const adopted = deps.rigRepo.addNode(target.id, mintLogicalId("product.adopted"), { runtime: null as never });
       deps.sessionRegistry.registerSession(adopted.id, "adopted-alias@membership-target");
       const sender = "sender-ba@membership-source";
       const post = (url: string, body: Record<string, unknown>) => app.request(url, {
@@ -394,7 +395,7 @@ describe("createDaemon startup composition", () => {
       expect(dottedResult.advisories[0].availableDestinations).toContain("product-ba@membership-target");
       expect(dottedResult.advisories[0].message).toContain("matches no session address");
       expect(deps.queueRepo!.getById(dottedResult.qitemId)?.destinationSession).toBe(dotted);
-      const dottedAlias = deps.rigRepo.addNode(target.id, "pod.adopted-dot", { runtime: null as never });
+      const dottedAlias = deps.rigRepo.addNode(target.id, mintLogicalId("pod.adopted-dot"), { runtime: null as never });
       deps.sessionRegistry.registerSession(dottedAlias.id, "adopted.dot@membership-target");
       const aliasResponse = await create("adopted.dot@membership-target");
       expect(aliasResponse.status).toBe(201);
@@ -457,9 +458,9 @@ describe("createDaemon startup composition", () => {
     try {
       const { db, deps } = await createDaemon({ tmuxExec });
       const rig = deps.rigRepo.createRig("path-env-rig");
-      deps.rigRepo.addNode(rig.id, "worker", { runtime: "codex" });
+      deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "codex" });
 
-      const result = await deps.nodeLauncher.launchNode(rig.id, "worker");
+      const result = await deps.nodeLauncher.launchNode(rig.id, mintLogicalId("worker"));
 
       expect(result.ok).toBe(true);
       const newSessionCmd = tmuxExec.mock.calls
@@ -505,8 +506,8 @@ describe("createDaemon startup composition", () => {
       });
 
       const rig = result.deps.rigRepo.createRig("gap7-default");
-      result.deps.rigRepo.addNode(rig.id, "worker", { runtime: "codex" });
-      expect((await result.deps.nodeLauncher.launchNode(rig.id, "worker")).ok).toBe(true);
+      result.deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "codex" });
+      expect((await result.deps.nodeLauncher.launchNode(rig.id, mintLogicalId("worker"))).ok).toBe(true);
       const command = tmuxExec.mock.calls.map((call) => call[0]).find((line) => line.includes("tmux new-session"));
       expect(command).toContain(`-e 'HOME=${daemonHome}'`);
       // Codex seats override the projected shared CODEX_HOME with a per-seat
@@ -666,8 +667,8 @@ describe("createDaemon startup composition", () => {
     try {
       const { db, deps } = await createDaemon({ tmuxExec });
       const rig = deps.rigRepo.createRig("url-derive-rig");
-      deps.rigRepo.addNode(rig.id, "worker", { runtime: "codex" });
-      const result = await deps.nodeLauncher.launchNode(rig.id, "worker");
+      deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "codex" });
+      const result = await deps.nodeLauncher.launchNode(rig.id, mintLogicalId("worker"));
       expect(result.ok).toBe(true);
       const newSessionCmd = tmuxExec.mock.calls
         .map((call) => call[0])
@@ -691,9 +692,9 @@ describe("createDaemon startup composition", () => {
     try {
       const { db, deps } = await createDaemon({ tmuxExec });
       const rig = deps.rigRepo.createRig("provider-auth-env-rig");
-      deps.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+      deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
-      const result = await deps.nodeLauncher.launchNode(rig.id, "worker");
+      const result = await deps.nodeLauncher.launchNode(rig.id, mintLogicalId("worker"));
 
       expect(result.ok).toBe(true);
       const newSessionCmd = tmuxExec.mock.calls
@@ -722,8 +723,8 @@ describe("createDaemon startup composition", () => {
       const { db, deps } = await createDaemon({ tmuxExec });
       try {
         const rig = deps.rigRepo.createRig("bedrock-forwarding-rig");
-        deps.rigRepo.addNode(rig.id, "worker", { runtime: "codex" });
-        expect((await deps.nodeLauncher.launchNode(rig.id, "worker")).ok).toBe(true);
+        deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "codex" });
+        expect((await deps.nodeLauncher.launchNode(rig.id, mintLogicalId("worker"))).ok).toBe(true);
         // Everything tmux was told: the new-session line plus what the credential file said.
         return [tmuxExec.mock.calls.map((call) => call[0]).find((cmd) => cmd.includes("tmux new-session")) ?? "", credentials()].join("\n");
       } finally {
@@ -752,8 +753,8 @@ describe("createDaemon startup composition", () => {
     try {
       const { db, deps } = await createDaemon({ tmuxExec });
       const rig = deps.rigRepo.createRig("of46-hook-token-rig");
-      deps.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
-      expect((await deps.nodeLauncher.launchNode(rig.id, "worker")).ok).toBe(true);
+      deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
+      expect((await deps.nodeLauncher.launchNode(rig.id, mintLogicalId("worker"))).ok).toBe(true);
       const everyTmuxCommand = tmuxExec.mock.calls.map((call) => call[0]);
       expect(everyTmuxCommand.some((cmd) => cmd.includes("tmux new-session"))).toBe(true);
       expect(everyTmuxCommand.filter((cmd) => cmd.includes(token))).toEqual([]);

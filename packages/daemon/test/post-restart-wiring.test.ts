@@ -14,6 +14,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { wirePostRestartPrompt, sqliteUtcToIso } from "../src/domain/post-restart-wiring.js";
 import { postRestartDeliveryId, type PostRestartSendResult } from "../src/domain/post-restart-notifier.js";
 import type { RestoreResult } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -29,7 +30,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const registry = new SessionRegistry(db);
   const outbox = new OutboxHandler(db);
   const rig = rigRepo.createRig("wired-rig");
-  const node = rigRepo.addNode(rig.id, "dev.impl");
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
   const session = registry.registerSession(node.id, "dev-impl@wired-rig");
   registry.updateStatus(session.id, "running");
   const clock = { t: Date.now() };
@@ -47,7 +48,7 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   });
   const restored = (): RestoreResult => ({
     snapshotId: "snap-1", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [],
-    nodes: [{ nodeId: node.id, logicalId: "dev.impl", status: "resumed" }],
+    nodes: [{ nodeId: node.id, logicalId: mintLogicalId("dev.impl"), status: "resumed" }],
   });
   const emitRestore = () => eventBus.emit({ type: "restore.completed", rigId: rig.id, snapshotId: "snap-1", result: restored() });
   const restoredResult = restored;

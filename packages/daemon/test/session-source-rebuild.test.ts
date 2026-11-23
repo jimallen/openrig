@@ -17,6 +17,7 @@ import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "../src/do
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { RigSpec, SessionSourceRebuildSpec } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // ============================================================================
 // Fixtures
@@ -309,7 +310,7 @@ describe("StartupOrchestrator rebuild integration", () => {
 
   function seed(): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("rebuild-rig");
-    const node = rigRepo.addNode(rig.id, "writer", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-writer");
     sessionRegistry.updateStatus(session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };

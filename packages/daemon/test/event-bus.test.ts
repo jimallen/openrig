@@ -7,6 +7,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { RigEvent, PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   const db = createFullTestDb();
@@ -32,7 +33,7 @@ describe("EventBus", () => {
 
   it("emit persists event to DB with monotonic seq", () => {
     const e1 = bus.emit({ type: "rig.created", rigId: "rig-1" });
-    const e2 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: "worker" });
+    const e2 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("worker") });
 
     expect(typeof e1.seq).toBe("number");
     expect(typeof e2.seq).toBe("number");
@@ -115,7 +116,7 @@ describe("EventBus", () => {
     const received: PersistedEvent[] = [];
     bus.subscribe((event) => received.push(event));
 
-    bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: "worker" });
+    bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("worker") });
 
     const event = received[0]!;
     if (event.type === "node.added") {
@@ -144,8 +145,8 @@ describe("EventBus", () => {
 
   it("replaySince returns events after given seq in order", () => {
     const e1 = bus.emit({ type: "rig.created", rigId: "rig-1" });
-    const e2 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: "a" });
-    const e3 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n2", logicalId: "b" });
+    const e2 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("a") });
+    const e3 = bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n2", logicalId: mintLogicalId("b") });
 
     const replay = bus.replaySince(e1.seq, "rig-1");
     expect(replay).toHaveLength(2);
@@ -162,7 +163,7 @@ describe("EventBus", () => {
 
     bus.emit({ type: "rig.created", rigId: "rig-1" });
     bus.emit({ type: "rig.created", rigId: "rig-2" });
-    bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: "worker" });
+    bus.emit({ type: "node.added", rigId: "rig-1", nodeId: "n1", logicalId: mintLogicalId("worker") });
 
     const replay = bus.replaySince(0, "rig-1");
     expect(replay).toHaveLength(2); // rig.created + node.added for rig-1 only

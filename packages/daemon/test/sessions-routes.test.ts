@@ -5,6 +5,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("Session routes", () => {
   let db: Database.Database;
@@ -20,7 +21,7 @@ describe("Session routes", () => {
   it("GET /api/rigs/:rigId/sessions -> session list", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
-    const node = rigRepo.addNode(rig.id, "dev1-impl");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"));
     sessionRegistry.registerSession(node.id, "r01-dev1-impl");
 
     const res = await app.request(`/api/rigs/${rig.id}/sessions`);
@@ -48,7 +49,7 @@ describe("Session routes", () => {
       ],
     });
     const rig = rigRepo.createRig("r90");
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const sessionName = "r90-worker";
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     const session = sessionRegistry.registerSession(node.id, sessionName);
@@ -60,7 +61,7 @@ describe("Session routes", () => {
       type: "restore.started",
       rigId: rig.id,
       snapshotId: "snap-1",
-      intendedRoster: [{ nodeId: node.id, logicalId: "worker" }],
+      intendedRoster: [{ nodeId: node.id, logicalId: mintLogicalId("worker") }],
     });
     eventBus.emit({
       type: "restore.completed",
@@ -70,7 +71,7 @@ describe("Session routes", () => {
         snapshotId: "snap-1",
         preRestoreSnapshotId: null,
         rigResult: "partially_restored",
-        nodes: [{ nodeId: node.id, logicalId: "worker", status: "attention_required" }],
+        nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "attention_required" }],
         warnings: [],
       },
     });
@@ -119,7 +120,7 @@ describe("Session routes", () => {
   it("POST .../launch -> 201 + sessionName + session + binding, binding.tmuxSession === sessionName", async () => {
     const { app, rigRepo } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
-    rigRepo.addNode(rig.id, "dev1-impl", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker" });
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, {
       method: "POST",
@@ -137,7 +138,7 @@ describe("Session routes", () => {
   it("POST .../launch already-bound -> 409", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
-    const node = rigRepo.addNode(rig.id, "dev1-impl");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"));
     sessionRegistry.updateBinding(node.id, { tmuxSession: "r01-dev1-impl" });
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, {
@@ -151,7 +152,7 @@ describe("Session routes", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
     const gone = "/nonexistent-u12-seat-folder/impl";
-    rigRepo.addNode(rig.id, "dev1-impl", { cwd: gone });
+    rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { cwd: gone });
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, { method: "POST" });
 
@@ -163,7 +164,7 @@ describe("Session routes", () => {
   it("POST .../launch on a seat whose own Claude home is gone -> 409 claude_config_dir_missing, nothing launched", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
-    rigRepo.addNode(rig.id, "dev1-impl", { runtime: "claude-code", claudeConfigDir: "/nonexistent-claude-home/cel" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { runtime: "claude-code", claudeConfigDir: "/nonexistent-claude-home/cel" });
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, { method: "POST" });
 
@@ -186,7 +187,7 @@ describe("Session routes", () => {
     const { app, rigRepo } = createTestApp(db);
     // Ordinary rig names are normalized into the managed r00- namespace.
     const rig = rigRepo.createRig("badname");
-    rigRepo.addNode(rig.id, "worker");
+    rigRepo.addNode(rig.id, mintLogicalId("worker"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/worker/launch`, {
       method: "POST",
@@ -203,7 +204,7 @@ describe("Session routes", () => {
     const podRepo = new PodRepository(db);
     const rig = rigRepo.createRig("pod-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       podId: pod.id,
       agentRef: "local:agents/impl",
@@ -244,7 +245,7 @@ describe("Session routes", () => {
     const podRepo = new PodRepository(db);
     const rig = rigRepo.createRig("probe-fail-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       podId: pod.id,
       agentRef: "local:agents/impl",
@@ -280,8 +281,8 @@ describe("Session routes", () => {
     const podRepo = new PodRepository(db);
     const rig = rigRepo.createRig("subset-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
-    rigRepo.addNode(rig.id, "dev.driver", { runtime: "claude-code", podId: pod.id });
-    rigRepo.addNode(rig.id, "dev.guard", { runtime: "codex", podId: pod.id });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "codex", podId: pod.id });
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/launch-subset`, {
       method: "POST",
@@ -301,8 +302,8 @@ describe("Session routes", () => {
     const podRepo = new PodRepository(db);
     const rig = rigRepo.createRig("multi-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
-    const n1 = rigRepo.addNode(rig.id, "dev.driver", { runtime: "claude-code", podId: pod.id });
-    const n2 = rigRepo.addNode(rig.id, "dev.guard", { runtime: "codex", podId: pod.id });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
+    const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "codex", podId: pod.id });
     // Seed a usable snapshot
     const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
     const snapRepo = new SnapshotRepository(db);
@@ -353,8 +354,8 @@ describe("Session routes", () => {
     const podRepo = new PodRepository(db);
     const rig = rigRepo.createRig("plan-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
-    const driver = rigRepo.addNode(rig.id, "dev.driver", { runtime: "claude-code", podId: pod.id });
-    const guard = rigRepo.addNode(rig.id, "dev.guard", { runtime: "codex", podId: pod.id });
+    const driver = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
+    const guard = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "codex", podId: pod.id });
     const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
     new SnapshotRepository(db).createSnapshot(rig.id, "manual", {
       rig: { id: rig.id, name: "plan-rig" },
@@ -394,7 +395,7 @@ describe("Session routes", () => {
     const podRepo = new PodRepository(db);
     const rig = rigRepo.createRig("fr7-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
-    const n1 = rigRepo.addNode(rig.id, "dev.driver", { runtime: "claude-code", podId: pod.id });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
     const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
     const snapRepo = new SnapshotRepository(db);
     snapRepo.createSnapshot(rig.id, "manual", {
@@ -440,7 +441,7 @@ describe("Session routes", () => {
   it.each(["focus", "open-cmux"])("POST .../%s -> 404: cmux was removed, the route is gone", async (action) => {
     const { app, rigRepo } = createTestApp(db);
     const rig = rigRepo.createRig("r01");
-    rigRepo.addNode(rig.id, "dev1-impl");
+    rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/${action}`, { method: "POST" });
     expect(res.status).toBe(404);
@@ -450,7 +451,7 @@ describe("Session routes", () => {
   it("GET /api/rigs/:rigId/nodes -> node inventory array", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
@@ -474,7 +475,7 @@ describe("Session routes", () => {
     }));
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { permissionDriftObserver: { diagnose } });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     sessionRegistry.registerClaimedSession(node.id, "dev-impl@test-rig");
 
     const list = await app.request(`/api/rigs/${rig.id}/nodes?full=true`);
@@ -496,7 +497,7 @@ describe("Session routes", () => {
     } as unknown as TmuxAdapter;
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
 
@@ -526,7 +527,7 @@ describe("Session routes", () => {
       activityHookToken: "test-token",
     });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
@@ -567,7 +568,7 @@ describe("Session routes", () => {
       activityFreshnessMs: 1,
     });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
@@ -597,7 +598,7 @@ describe("Session routes", () => {
   it("GET /api/rigs/:rigId/nodes marks external CLI activity unsupported instead of idle", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
     sessionRegistry.registerClaimedSession(node.id, "orch-lead@test-rig");
     sessionRegistry.updateBinding(node.id, {
       attachmentType: "external_cli",
@@ -623,7 +624,7 @@ describe("Session routes", () => {
     } as unknown as TmuxAdapter;
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@test-rig", attachmentType: "tmux" });
 
@@ -663,7 +664,7 @@ describe("Session routes", () => {
   it("POST /api/activity/hooks ingests authenticated runtime hook events", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { activityHookToken: "test-token" });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
 
@@ -702,7 +703,7 @@ describe("Session routes", () => {
   it("GET /api/rigs/:rigId/nodes/:logicalId -> node detail", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
@@ -727,8 +728,8 @@ describe("Session routes", () => {
   it("node detail returns peers for other nodes in same rig", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
-    const n1 = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
-    const n2 = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     sessionRegistry.registerSession(n1.id, "dev-impl@test");
     sessionRegistry.registerSession(n2.id, "dev-qa@test");
 
@@ -744,8 +745,8 @@ describe("Session routes", () => {
   it("node detail returns outgoing and incoming edges", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
-    const n1 = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
-    const n2 = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     sessionRegistry.registerSession(n1.id, "dev-impl@test");
     sessionRegistry.registerSession(n2.id, "dev-qa@test");
     rigRepo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
@@ -768,7 +769,7 @@ describe("Session routes", () => {
   it("node detail returns compact spec summary", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
-    const n1 = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", profile: "default" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", profile: "default" });
     // Set resolved spec fields
     db.prepare("UPDATE nodes SET resolved_spec_name = ?, resolved_spec_version = ? WHERE id = ?")
       .run("impl-agent", "1.0.0", n1.id);
@@ -787,7 +788,7 @@ describe("Session routes", () => {
   it("node detail returns transcript info (defaults to disabled without TranscriptStore)", async () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("test-rig");
-    const n1 = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(n1.id, "dev-impl@test");
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
@@ -811,7 +812,7 @@ describe("Session routes", () => {
     const { createApp } = await import("../src/server.js");
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("test-rig");
-    const n1 = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const n1 = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     setup.sessionRegistry.registerSession(n1.id, "dev-impl@test-rig");
 
     // Build a minimal app with TranscriptStore wired
@@ -836,7 +837,7 @@ describe("Session routes", () => {
     const { createApp } = await import("../src/server.js");
     const appWithMonitor = createApp({ ...setup, contextMonitor: { pollOnce: pollOnceSpy } });
     const rig = setup.rigRepo.createRig("refresh-rig");
-    setup.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     await appWithMonitor.request(`/api/rigs/${rig.id}/nodes?refresh=true`);
 
@@ -851,7 +852,7 @@ describe("Session routes", () => {
     const { createApp } = await import("../src/server.js");
     const appWithMonitor = createApp({ ...setup, contextMonitor: { pollOnce: pollOnceSpy } });
     const rig = setup.rigRepo.createRig("no-refresh-rig");
-    setup.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     await appWithMonitor.request(`/api/rigs/${rig.id}/nodes`);
 
@@ -866,7 +867,7 @@ describe("Session routes", () => {
     const { createApp } = await import("../src/server.js");
     const appWithMonitor = createApp({ ...setup, contextMonitor: { pollOnce: pollOnceSpy } });
     const rig = setup.rigRepo.createRig("fail-refresh-rig");
-    setup.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     const res = await appWithMonitor.request(`/api/rigs/${rig.id}/nodes?refresh=true`);
 
@@ -883,7 +884,7 @@ describe("Session routes", () => {
     const { createApp } = await import("../src/server.js");
     const appNoMonitor = createApp({ ...setup }); // no contextMonitor
     const rig = setup.rigRepo.createRig("no-monitor-rig");
-    setup.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     const res = await appNoMonitor.request(`/api/rigs/${rig.id}/nodes?refresh=true`);
 

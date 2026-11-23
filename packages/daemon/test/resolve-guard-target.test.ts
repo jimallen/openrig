@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /**
  * Regression harness for the 0.6.x launch-time failure observed in production:
@@ -29,7 +30,7 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
 
   function seedRigWithBoundCos(name: string, opts: { sessionStatus: string; pane: string; archive?: boolean }) {
     const rig = rigRepo.createRig(name);
-    const node = rigRepo.addNode(rig.id, "exec.cos", { role: "coordinator", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "coordinator", runtime: "claude-code" });
     db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_pane) VALUES (?, ?, ?, ?)")
       .run(`b-${node.id}`, node.id, "exec-cos@jims-team", opts.pane);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES (?, ?, ?, ?)")
@@ -40,7 +41,7 @@ describe("resolveGuardTarget — stale-generation disambiguation", () => {
 
   function seedUnboundCos(name: string) {
     const rig = rigRepo.createRig(name);
-    rigRepo.addNode(rig.id, "exec.cos", { role: "coordinator", runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "coordinator", runtime: "claude-code" });
     return rig;
   }
 

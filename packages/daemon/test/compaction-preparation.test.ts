@@ -13,6 +13,7 @@ import {ContextMonitor} from '../src/domain/context-monitor.js';
 import {createFullTestDb} from './helpers/test-app.js';
 import {RigRepository} from '../src/domain/rig-repository.js';
 import {SessionRegistry} from '../src/domain/session-registry.js';
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -282,7 +283,7 @@ for(const expiry of ['missing map','idle after completed map'])it(`route reports
 function seatDb(cwd?:string){
  const db=createFullTestDb();
  const rig=new RigRepository(db).createRig('demo');
- const node=new RigRepository(db).addNode(rig.id,'writer',{role:'worker',runtime:'claude-code',cwd});
+ const node=new RigRepository(db).addNode(rig.id,mintLogicalId('writer'),{role:'worker',runtime:'claude-code',cwd});
  new SessionRegistry(db).registerSession(node.id,seat);
  return db;
 }

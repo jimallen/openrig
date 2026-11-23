@@ -17,6 +17,7 @@ import { renderScreen } from "../src/render.js";
 import { createViewState } from "../src/state.js";
 import { stripAnsi } from "../src/theme.js";
 import type { ViewState } from "../src/types.js";
+import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 
 const SESSION = "dev-odd@k3qe-rig";
 const dbs: Database.Database[] = [];
@@ -27,7 +28,7 @@ async function produced(paneCommand: string) {
   const { app, rigRepo, sessionRegistry } = createTestApp(db);
   const rig = rigRepo.createRig("k3qe-rig");
   const pod = new PodRepository(db).createPod(rig.id, "dev", "dev");
-  const node = rigRepo.addNode(rig.id, "dev.odd", { runtime: "claude-code", podId: pod.id });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.odd"), { runtime: "claude-code", podId: pod.id });
   const session = sessionRegistry.registerSession(node.id, SESSION);
   sessionRegistry.updateStatus(session.id, "running");
   db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);

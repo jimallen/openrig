@@ -19,6 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** The real client to the private core, except that the core cannot be reached for a kill while `failKill` is set. */
 class KillFailingClient extends HcClient {
@@ -47,7 +48,7 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
       const rig = rigRepo.createRig("kill-fixture");
-      const node = rigRepo.addNode(rig.id, "worker");
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
       const session = sessionRegistry.registerSession(node.id, sessionName);
       sessionRegistry.updateStatus(session.id, "running");
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus,

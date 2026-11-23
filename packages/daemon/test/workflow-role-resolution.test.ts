@@ -24,6 +24,7 @@ import { WorkflowProjectorError } from "../src/domain/workflow-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OPR.0.4.6.FAC1 commit 3 — the capability resolver (AC-2 core; BR-1/2/
 // 3/5; ARCH Q1/Q2/Q3/Q5; GUARD B1-B4). Two layers here:
@@ -39,7 +40,7 @@ import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workf
 
 function facts(over: Partial<RoleSeatCandidateFacts>): RoleSeatCandidateFacts {
   return {
-    logicalId: "dev.x",
+    logicalId: mintLogicalId("dev.x"),
     role: "driver",
     nodeKind: "agent",
     lifecycleState: "running",
@@ -56,29 +57,29 @@ describe("FAC-1 C3: selectRoleSeat (pure policy behavior)", () => {
     const result = selectRoleSeat({
       role: "driver",
       candidates: [
-        facts({ logicalId: "dev.dead", coordinate: "dev-dead@f", rawSessionName: "dev-dead@f", lifecycleState: "detached" }),
-        facts({ logicalId: "dev.wrongrt", coordinate: "dev-wrongrt@f", rawSessionName: "dev-wrongrt@f", runtime: "codex" }),
-        facts({ logicalId: "dev.roleless", coordinate: "dev-roleless@f", rawSessionName: "dev-roleless@f", role: null }),
-        facts({ logicalId: "dev.adopted", coordinate: "dev-adopted@f", rawSessionName: "my-raw-tmux" }),
-        facts({ logicalId: "dev.good", coordinate: "dev-good@f", rawSessionName: "dev-good@f" }),
+        facts({ logicalId: mintLogicalId("dev.dead"), coordinate: "dev-dead@f", rawSessionName: "dev-dead@f", lifecycleState: "detached" }),
+        facts({ logicalId: mintLogicalId("dev.wrongrt"), coordinate: "dev-wrongrt@f", rawSessionName: "dev-wrongrt@f", runtime: "codex" }),
+        facts({ logicalId: mintLogicalId("dev.roleless"), coordinate: "dev-roleless@f", rawSessionName: "dev-roleless@f", role: null }),
+        facts({ logicalId: mintLogicalId("dev.adopted"), coordinate: "dev-adopted@f", rawSessionName: "my-raw-tmux" }),
+        facts({ logicalId: mintLogicalId("dev.good"), coordinate: "dev-good@f", rawSessionName: "dev-good@f" }),
       ],
       harness: "claude-code",
     });
     expect(result.seat).toBe("dev-good@f");
     const byId = new Map(result.disqualified.map((d) => [d.logicalId, d.disqualifier]));
-    expect(byId.get("dev.dead")).toBe("not_live(lifecycleState=detached)");
-    expect(byId.get("dev.wrongrt")).toBe("runtime_mismatch(codex≠claude-code)");
-    expect(byId.get("dev.roleless")).toBe("role_not_declared");
-    expect(byId.get("dev.adopted")).toBe("adopted_seat_not_role_resolvable_v1");
+    expect(byId.get(mintLogicalId("dev.dead"))).toBe("not_live(lifecycleState=detached)");
+    expect(byId.get(mintLogicalId("dev.wrongrt"))).toBe("runtime_mismatch(codex≠claude-code)");
+    expect(byId.get(mintLogicalId("dev.roleless"))).toBe("role_not_declared");
+    expect(byId.get(mintLogicalId("dev.adopted"))).toBe("adopted_seat_not_role_resolvable_v1");
   });
 
   it("unpinned steps accept any agent runtime; least pending backlog wins; coordinate codepoint breaks ties", () => {
     const result = selectRoleSeat({
       role: "driver",
       candidates: [
-        facts({ logicalId: "a", coordinate: "dev-b@f", rawSessionName: "dev-b@f", pendingWorkCount: 2, runtime: "codex" }),
-        facts({ logicalId: "b", coordinate: "dev-c@f", rawSessionName: "dev-c@f", pendingWorkCount: 0 }),
-        facts({ logicalId: "c", coordinate: "dev-a@f", rawSessionName: "dev-a@f", pendingWorkCount: 0 }),
+        facts({ logicalId: mintLogicalId("a"), coordinate: "dev-b@f", rawSessionName: "dev-b@f", pendingWorkCount: 2, runtime: "codex" }),
+        facts({ logicalId: mintLogicalId("b"), coordinate: "dev-c@f", rawSessionName: "dev-c@f", pendingWorkCount: 0 }),
+        facts({ logicalId: mintLogicalId("c"), coordinate: "dev-a@f", rawSessionName: "dev-a@f", pendingWorkCount: 0 }),
       ],
     });
     expect(result.seat).toBe("dev-a@f"); // 0-load tie → codepoint ascending
@@ -196,7 +197,7 @@ describe("FAC-1 C3: the six owner-resolution call sites on a bound rig", () => {
   ): string {
     const podRec =
       podRepo.getPodByNamespace(rigId, pod) ?? podRepo.createPod(rigId, pod, pod);
-    const node = rigRepo.addNode(rigId, `${pod}.${member}`, {
+    const node = rigRepo.addNode(rigId, mintLogicalId(`${pod}.${member}`), {
       role: opts.role,
       runtime: opts.runtime ?? "claude-code",
       cwd: "/tmp",

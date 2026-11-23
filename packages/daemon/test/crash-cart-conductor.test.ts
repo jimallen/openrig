@@ -15,6 +15,7 @@ import {
   type PerRigOutcome,
   type ConductorRigResult,
 } from "../src/domain/crash-cart-conductor.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // kernel FIRST, then the rest — the founder's order the conductor must honor.
 // workspaces-vvpq: each rig's name differs from its id, as a real rig's does (its id is a ULID), so a row that carries the id where
@@ -231,8 +232,8 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
         result: {
           rigResult: "partially_restored",
           nodes: [
-            { logicalId: "dev.guard", status: "attention_required", attentionEvidence: "pick a conversation" },
-            { logicalId: "dev.driver", status: "resumed" },
+            { logicalId: mintLogicalId("dev.guard"), status: "attention_required", attentionEvidence: "pick a conversation" },
+            { logicalId: mintLogicalId("dev.driver"), status: "resumed" },
           ],
         },
       }),
@@ -268,11 +269,11 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
       },
       {
         probeLiveSessions: async () => [
-          { sessionName: "dev-planner@r", logicalId: "dev.planner" },
-          { sessionName: "dev-driver@r", logicalId: "dev.driver" },
+          { sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") },
+          { sessionName: "dev-driver@r", logicalId: mintLogicalId("dev.driver") },
         ],
         reconcileSession: async () => ({ ok: true }),
-        listRigSeats: () => ["dev.planner", "dev.driver"],
+        listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.driver")],
         launchNodeSubset: async () => { throw new Error("no remaining seats — must not be called"); },
       },
     );
@@ -285,15 +286,15 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("some seats adopted + the engineered non-resumable seat lands on triage with its EXACT --fresh line → partially_restored", async () => {
     const subsetCalls: string[][] = [];
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: "dev.planner" }],
+      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: true }),
-      listRigSeats: () => ["dev.planner", "dev.qa"],
+      listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
       launchNodeSubset: async (_rigId, ids) => {
         subsetCalls.push(ids);
         return {
           ok: true,
           launched: [{
-            logicalId: "dev.qa",
+            logicalId: mintLogicalId("dev.qa"),
             status: "awaiting-decision",
             error: "Original session not resumable. Use --fresh dev.qa to fresh-prime, or skip.",
           }],
@@ -311,9 +312,9 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("mis-probe (probe LIVE, panes died before adopt): every adoption fails → not_attempted with reason+remediation; the subset launcher is NEVER reached", async () => {
     let subsetCalled = false;
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: "dev.planner" }],
+      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: false, code: "session_not_found", message: "No live tmux session" }),
-      listRigSeats: () => ["dev.planner", "dev.qa"],
+      listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
       launchNodeSubset: async () => { subsetCalled = true; return { ok: true, launched: [] }; },
     });
     const r = await restoreRig("rig-1");
@@ -350,9 +351,9 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
 
   it("subset launcher refusal (e.g. no usable snapshot) + failed targets fold LOUD: rows for every unverified seat, outcome partially_restored", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: "dev.planner" }],
+      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: true }),
-      listRigSeats: () => ["dev.planner", "dev.qa", "dev.guard"],
+      listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa"), mintLogicalId("dev.guard")],
       launchNodeSubset: async () => ({ ok: false, code: "no_usable_snapshot", message: "No usable snapshot for rig rig-1" }),
     });
     const r = await restoreRig("rig-1");
@@ -365,18 +366,18 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("r1 LOW: an adopt-FAILED seat the launcher proves alreadyRunning is RUNNING — the stale failed node is dropped, triage never names a running seat", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
       probeLiveSessions: async () => [
-        { sessionName: "dev-planner@r", logicalId: "dev.planner" },
-        { sessionName: "dev-qa@r", logicalId: "dev.qa" },
+        { sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") },
+        { sessionName: "dev-qa@r", logicalId: mintLogicalId("dev.qa") },
       ],
       // dev.qa's adopt errors transiently — but its pane IS live, which the shipped
       // launcher then proves (alreadyRunning). The seat is running; triage must not
       // carry the stale adopt-failure as its "exact need".
       reconcileSession: async (name) =>
         name === "dev-qa@r" ? { ok: false, code: "reconcile_error", message: "transient" } : { ok: true },
-      listRigSeats: () => ["dev.planner", "dev.qa"],
+      listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
       launchNodeSubset: async (_rigId, ids) => {
         expect(ids).toEqual(["dev.qa"]); // the adopt-failed seat reaches verification
-        return { ok: true, launched: [], alreadyRunning: [{ logicalId: "dev.qa" }] };
+        return { ok: true, launched: [], alreadyRunning: [{ logicalId: mintLogicalId("dev.qa") }] };
       },
     });
     const r = await restoreRig("rig-1");
@@ -386,14 +387,14 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
 
   it("held + failed subset targets become triage rows (never silent); outcome stays in the CLOSED union", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: "dev.planner" }],
+      probeLiveSessions: async () => [{ sessionName: "dev-planner@r", logicalId: mintLogicalId("dev.planner") }],
       reconcileSession: async () => ({ ok: true }),
-      listRigSeats: () => ["dev.planner", "dev.qa", "dev.guard"],
+      listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa"), mintLogicalId("dev.guard")],
       launchNodeSubset: async () => ({
         ok: true,
         launched: [],
-        held: [{ logicalId: "dev.qa", reason: "operator hold" }],
-        failedTargets: [{ logicalId: "dev.guard", reason: "tmux probe failed (fail-closed)" }],
+        held: [{ logicalId: mintLogicalId("dev.qa"), reason: "operator hold" }],
+        failedTargets: [{ logicalId: mintLogicalId("dev.guard"), reason: "tmux probe failed (fail-closed)" }],
       }),
     });
     const r = await restoreRig("rig-1");
@@ -471,10 +472,10 @@ describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pur
 describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
   it("maps attention_required / awaiting-decision / failed nodes to triage rows; running nodes are excluded", () => {
     const rows = attentionRowsFromNodes("kernel", [
-      { logicalId: "dev.driver", status: "resumed" }, // running — no triage
-      { logicalId: "dev.guard", status: "attention_required", attentionEvidence: "select a conversation to resume" },
-      { logicalId: "dev.qa", status: "awaiting-decision" },
-      { logicalId: "orch.lead", status: "failed", error: "spawn ENOENT" },
+      { logicalId: mintLogicalId("dev.driver"), status: "resumed" }, // running — no triage
+      { logicalId: mintLogicalId("dev.guard"), status: "attention_required", attentionEvidence: "select a conversation to resume" },
+      { logicalId: mintLogicalId("dev.qa"), status: "awaiting-decision" },
+      { logicalId: mintLogicalId("orch.lead"), status: "failed", error: "spawn ENOENT" },
     ]);
     expect(rows.map((r) => r.seat)).toEqual(["dev.guard", "dev.qa", "orch.lead"]);
     expect(rows.find((r) => r.seat === "dev.guard")!.need).toContain("select a conversation");
@@ -485,7 +486,7 @@ describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
 
   it("BLOCKER 3: awaiting-decision PRESERVES the exact node error/remediation (the --fresh command), not a generic sentence", () => {
     const exact = "session for dev.qa not resumable (resume_token expired); run: rig restore snap-7 --fresh dev.qa — or skip this seat";
-    const rows = attentionRowsFromNodes("myrig", [{ logicalId: "dev.qa", status: "awaiting-decision", error: exact }]);
+    const rows = attentionRowsFromNodes("myrig", [{ logicalId: mintLogicalId("dev.qa"), status: "awaiting-decision", error: exact }]);
     expect(rows).toHaveLength(1);
     expect(rows[0]!.need).toBe(exact); // the EXACT evidence reaches the operator (the door's acceptance sentence)
     expect(rows[0]!.need).toContain("--fresh dev.qa");
@@ -493,17 +494,17 @@ describe("attentionRowsFromNodes (R5 — triage: seat + exact need)", () => {
 
   it("attention_required with no evidence carries the node's own error, such as an exited agent, not a live-prompt label", () => {
     const exited = "Session alive, agent not running for 'dev.driver': tmux session 'dev-driver@r' holds an idle shell";
-    const rows = attentionRowsFromNodes("r", [{ logicalId: "dev.driver", status: "attention_required", error: exited }]);
+    const rows = attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("dev.driver"), status: "attention_required", error: exited }]);
     expect(rows[0]!.need).toBe(exited);
-    expect(attentionRowsFromNodes("r", [{ logicalId: "dev.y", status: "attention_required" }])[0]!.need).toContain("live runtime prompt");
+    expect(attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("dev.y"), status: "attention_required" }])[0]!.need).toContain("live runtime prompt");
   });
 
   it("awaiting-decision with NO node error falls back to the generic sentence (never blank)", () => {
-    const rows = attentionRowsFromNodes("r", [{ logicalId: "dev.x", status: "awaiting-decision" }]);
+    const rows = attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("dev.x"), status: "awaiting-decision" }]);
     expect(rows[0]!.need).toContain("choose fresh-prime or skip");
   });
 
   it("no attention-needing nodes → empty (never fabricated)", () => {
-    expect(attentionRowsFromNodes("r", [{ logicalId: "a", status: "resumed" }, { logicalId: "b", status: "fresh-primed" }])).toEqual([]);
+    expect(attentionRowsFromNodes("r", [{ logicalId: mintLogicalId("a"), status: "resumed" }, { logicalId: mintLogicalId("b"), status: "fresh-primed" }])).toEqual([]);
   });
 });

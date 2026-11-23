@@ -14,6 +14,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/startup-pump-daemon.ts");
@@ -74,7 +75,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(handle);
     const rig = rigs.createRig(`start-rig-${n}`);
-    const node = rigs.addNode(rig.id, `dev${n}`, { role: "worker", runtime: "stub", cwd: dir });
+    const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
     const sessions = new SessionRegistry(handle);
     const session = sessions.registerSession(node.id, seat);
     sessions.updateStatus(session.id, "running");

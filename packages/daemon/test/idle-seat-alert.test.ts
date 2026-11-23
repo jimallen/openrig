@@ -21,6 +21,7 @@ import {
   type LiveSeatState,
 } from "../src/domain/idle-seat-alert.js";
 import type { AgentActivity } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 type Runtime = "claude-code" | "pi";
 const T0 = Date.parse("2026-11-22T10:00:00.000Z");
@@ -163,10 +164,10 @@ describe("the configuration", () => {
   });
 
   it("watches a seat whose logical id starts with a prefix: builders and reviewers alike", () => {
-    expect(seatIsWatched("build.impl2", ["build.impl", "build.ux"])).toBe(true);
-    expect(seatIsWatched("verify.qa", ["build.impl", "verify."])).toBe(true);
-    expect(seatIsWatched("exec.cos", ["build.impl", "verify."])).toBe(false);
-    expect(seatIsWatched("build.impl", [])).toBe(false);
+    expect(seatIsWatched(mintLogicalId("build.impl2"), ["build.impl", "build.ux"])).toBe(true);
+    expect(seatIsWatched(mintLogicalId("verify.qa"), ["build.impl", "verify."])).toBe(true);
+    expect(seatIsWatched(mintLogicalId("exec.cos"), ["build.impl", "verify."])).toBe(false);
+    expect(seatIsWatched(mintLogicalId("build.impl"), [])).toBe(false);
   });
 
   it("is off until minutes and seats are both set", () => {
@@ -179,7 +180,7 @@ describe("the configuration", () => {
 });
 
 const seatOf = (runtime: Runtime, logicalId = runtime === "pi" ? "verify.qa" : "build.impl4", running = true): IdleSeat => ({
-  sessionName: `${logicalId.replace(".", "-")}@openrig`, logicalId, runtime, running,
+  sessionName: `${logicalId.replace(".", "-")}@openrig`, logicalId: mintLogicalId(logicalId), runtime, running,
 });
 
 function facts(over: Partial<IdleSeatFacts> & { runtime?: Runtime } = {}): IdleSeatFacts {

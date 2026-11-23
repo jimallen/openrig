@@ -15,6 +15,7 @@ import { compactNodeProjection } from "../../cli/src/commands/ps.js";
 import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding, ProjectionResult, ReadinessResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -37,7 +38,7 @@ describe("ContextMonitor readiness ownership", () => {
 
   function seed(runtime = "claude-code", name = "dev-agent@fixture") {
     const rig = repo.createRig(name);
-    const node = repo.addNode(rig.id, "agent", { runtime });
+    const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime });
     const session = registry.registerSession(node.id, name);
     registry.updateStatus(session.id, "running");
     registry.updateStartupStatus(session.id, "failed");

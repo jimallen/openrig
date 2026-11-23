@@ -19,6 +19,7 @@ import { observeClaudePaneStartedAt } from "../src/domain/native-process-lineage
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { ProcessTableUnavailableError, type NativeProcessLister } from "../src/domain/native-process-lineage.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const unreadable: NativeProcessLister = async () => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
 const readableWithoutClaude: NativeProcessLister = async () => [
@@ -56,7 +57,7 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db);
     const rig = rigRepo.createRig("o9o72");
-    const node = rigRepo.addNode(rig.id, "test.c", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@o9o72";
     const session = registry.registerSession(node.id, name);
     registry.updateStatus(session.id, "running");

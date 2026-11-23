@@ -18,6 +18,7 @@ import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
 import { pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-research@my-rig";
 // The review's frame F1: a reply ending in a question, which the pane classifier reads as a permission prompt.
@@ -33,7 +34,7 @@ beforeEach(() => {
   fs.mkdirSync(pdaSeatPaths(stateRoot, SEAT).seatRoot, { recursive: true });
   const rigRepo = new RigRepository(db);
   const rig = rigRepo.createRig("my-rig");
-  const node = rigRepo.addNode(rig.id, "dev.research", { role: "worker", runtime: "pda" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.research"), { role: "worker", runtime: "pda" });
   const sessions = new SessionRegistry(db);
   const session = sessions.registerSession(node.id, SEAT);
   sessions.updateStatus(session.id, "running");

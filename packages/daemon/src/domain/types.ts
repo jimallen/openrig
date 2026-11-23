@@ -1,5 +1,6 @@
 import type { StartupSubmissionDiagnostic } from "./startup-submission-evidence.js";
 import type { QitemId } from "./qitem-id.js";
+import type { LogicalId } from "./logical-id.js";
 
 export interface Rig {
   id: string;
@@ -30,7 +31,7 @@ export interface ContinuityState {
 export interface Node {
   id: string;
   rigId: string;
-  logicalId: string;
+  logicalId: LogicalId;
   role: string | null;
   runtime: string | null;
   model: string | null;
@@ -156,7 +157,7 @@ export type RigEvent =
       channels: Array<{ channel: string; target: string | null; status: string; detail?: string }>;
     }
   | { type: "rig.deleted"; rigId: string }
-  | { type: "node.added"; rigId: string; nodeId: string; logicalId: string }
+  | { type: "node.added"; rigId: string; nodeId: string; logicalId: LogicalId }
   | { type: "node.removed"; rigId: string; nodeId: string }
   /** OF-208: a seat's iOS simulator was erased (`simctl erase`; the udid stays). `reason` is why; `capBytes` is set for over_size_cap. */
   | { type: "simulator.erased"; rigId: string; nodeId: string; seat: string; udid: string; name: string; sizeBytes: number | null; reason: "seat_removed" | "rig_deleted" | "over_size_cap"; capBytes?: number }
@@ -166,16 +167,16 @@ export type RigEvent =
   | { type: "session.detached"; rigId: string; nodeId: string; sessionName: string }
   // S5 (OPR.0.5.4.7) — seat-lifecycle audit trail: the three supported seat verbs each persist
   // their mutation with actor + reason in the same transaction as the mutation itself.
-  | { type: "node.model_changed"; rigId: string; nodeId: string; logicalId: string; from: string | null; to: string; reason: string; operator: string | null }
-  | { type: "node.effort_changed"; rigId: string; nodeId: string; logicalId: string; from: string | null; to: string | null; reason: string; operator: string | null }
+  | { type: "node.model_changed"; rigId: string; nodeId: string; logicalId: LogicalId; from: string | null; to: string; reason: string; operator: string | null }
+  | { type: "node.effort_changed"; rigId: string; nodeId: string; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
   // A seat's own Claude config home set or cleared (rig seat set-claude-home); paths only (null = the daemon's own).
-  | { type: "node.claude_home_changed"; rigId: string; nodeId: string; logicalId: string; from: string | null; to: string | null; reason: string; operator: string | null }
+  | { type: "node.claude_home_changed"; rigId: string; nodeId: string; logicalId: LogicalId; from: string | null; to: string | null; reason: string; operator: string | null }
   // Per-seat Codex MCP servers (rig seat set-mcp): one server switched on or off for one seat instance.
-  | { type: "node.mcp_server_changed"; rigId: string; nodeId: string; logicalId: string; server: string; from: "on" | "off"; to: "on" | "off"; reason: string; actor: string; declaredIn: string | null; declarationSha256: string | null; commandSha256: string | null; warning: string | null; specSource: "recorded" | "operator" | null; specSha256: string | null }
+  | { type: "node.mcp_server_changed"; rigId: string; nodeId: string; logicalId: LogicalId; server: string; from: "on" | "off"; to: "on" | "off"; reason: string; actor: string; declaredIn: string | null; declarationSha256: string | null; commandSha256: string | null; warning: string | null; specSource: "recorded" | "operator" | null; specSha256: string | null }
   // OF-283 (rig seat apply-spec): a seat's retained spec fields rewritten from the spec, on an explicit apply (a Pi seat's three, a
   // Claude Code seat's remote_control, ask_in_modal and code_mode). Names only: never an environment value. `fields` are the ones that changed;
   // envAdded and envRemoved are empty for a Claude Code seat.
-  | { type: "node.spec_fields_applied"; rigId: string; nodeId: string; logicalId: string; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "remote_control" | "ask_in_modal" | "code_mode">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
+  | { type: "node.spec_fields_applied"; rigId: string; nodeId: string; logicalId: LogicalId; fields: Array<"env_passthrough" | "model_overrides" | "pi.link_operator_models" | "remote_control" | "ask_in_modal" | "code_mode">; envAdded: string[]; envRemoved: string[]; actor: string; reason: string | null; declaredIn: string; specSource: "recorded" | "operator"; specSha256: string;
       // agent_ref / profile realigned to the spec member, old -> new (present only when one changed). A ref is a path, never a secret.
       identity?: Array<{ field: "agent_ref" | "profile"; from: string | null; to: string | null }>;
       // A surge seat (<member><N>): the spec member it was read from. Its own per-seat fields are not rewritten.
@@ -183,24 +184,24 @@ export type RigEvent =
   | { type: "node.permissions_changed"; rigId: string; nodeId: string; from: unknown; to: unknown; actor: string; reason: string; source: "seat_selection"; effect: "future_launches_only" }
   | { type: "session.stopped"; rigId: string; nodeId: string; sessionName: string; reason: string; operator: string | null }
   | { type: "session.cleaned"; rigId: string; nodeId: string; sessionName: string | null; reason: string; operator: string | null; actions: { sessionsExited: string[]; bindingCleared: boolean } }
-  | { type: "node.launched"; rigId: string; nodeId: string; logicalId: string; sessionName: string }
+  | { type: "node.launched"; rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string }
   | { type: "topology.roster_recorded"; rigId: string; intendedNodeIds: string[]; source: "materialized_topology" }
   // OPR.0.7.0.5 — in-place restart (same conversation, same pane). Started is persisted before any signal, so
   // a request that waited behind it, or a restart that never recorded a result, is refused rather than repeated.
-  | { type: "seat.restart_in_place_started"; rigId: string; nodeId: string; logicalId: string; sessionName: string; pane: string; paneShape: "shell_backed" | "direct_native" | "script_backed"; oldPid: number; oldStartedAt: string | null; codexHome: string; reason: string; operator: string | null }
-  | { type: "seat.restart_in_place_finished"; rigId: string; nodeId: string; logicalId: string; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string }
-  | { type: "seat.fresh_launched"; rigId: string; nodeId: string; logicalId: string; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
+  | { type: "seat.restart_in_place_started"; rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string; pane: string; paneShape: "shell_backed" | "direct_native" | "script_backed"; oldPid: number; oldStartedAt: string | null; codexHome: string; reason: string; operator: string | null }
+  | { type: "seat.restart_in_place_finished"; rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string; outcome: "restarted_account_unverified" | "not_started" | "incomplete" | "native_unknown"; newPid: number | null; newStartedAt: string | null; codexHome: string; paneHeld: boolean; accountLinesAtRestart: Record<string, number> | null; finishedAt: string }
+  | { type: "seat.fresh_launched"; rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string; nativeSessionId: string | null; nativeSessionIdReason?: string; model: string | null; effort?: string | null; startupPolicyHash: string; startupSource?: "spec" | "stored" | "snapshot"; specSource?: string; snapshotId?: string; reason: string; operator: string | null; /** workspaces-o9o.8: held relaunch checks the operator launched anyway. */ despite?: Array<"lease" | "children">; status: "ready" | "attention_required" }
   /** workspaces-o9o.30: a fresh launch compared a seat's recorded skill selection with its spec's. A replay of saved
    *  startup files (which never reconciles skills) records every drift it finds, with the `fix`; a launch that finds the
    *  skills in line (a spec launch reconciled them, or a replay found no drift) records empty lists, only while a drift
    *  is shown, which clears it. `rig seat status` reports the newest. */
-  | { type: "seat.skills_drift_observed"; rigId: string; nodeId: string; logicalId: string; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string }
-  | { type: "seat.fresh_launch_failed"; rigId: string; nodeId: string; logicalId: string; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string | null; model: string | null; effort?: string | null; startupPolicyHash: string; reason: string; operator: string | null; errors: string[] }
+  | { type: "seat.skills_drift_observed"; rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string; specSource: string; startupSource: "spec" | "stored" | "snapshot"; snapshotId?: string; extra: string[]; missing: string[]; fix?: string }
+  | { type: "seat.fresh_launch_failed"; rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string; sessionId: string; supersededSessionIds: string[]; retiringGeneration: string | null; newGeneration: string | null; model: string | null; effort?: string | null; startupPolicyHash: string; reason: string; operator: string | null; errors: string[] }
   | { type: "snapshot.created"; rigId: string; snapshotId: string; kind: string }
-  | { type: "restore.started"; rigId: string; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection; intendedRoster?: Array<{ nodeId: string; logicalId: string }>; excludedNodes?: RestoreExcludedNode[] }
+  | { type: "restore.started"; rigId: string; snapshotId: string; snapshotSelection?: RestoreSnapshotSelection; intendedRoster?: Array<{ nodeId: string; logicalId: LogicalId }>; excludedNodes?: RestoreExcludedNode[] }
   | { type: "restore.completed"; rigId: string; snapshotId: string; result: RestoreResult }
   | { type: "restore.subset_completed"; rigId: string; snapshotId: string; result: RestoreResult }
-  | { type: "node.held"; rigId: string; nodeId: string; logicalId: string; reason: string }
+  | { type: "node.held"; rigId: string; nodeId: string; logicalId: LogicalId; reason: string }
   // L3: appended (never replaces) when reconcileNodeRuntimeTruth upgrades a
   // failed/attention_required restoreOutcome to operator_recovered after
   // visible-runtime-evidence preconditions hold. The original failure event
@@ -256,12 +257,12 @@ export type RigEvent =
   // Discovery events (cross-rig, no rigId)
   | { type: "session.discovered"; discoveredId: string; tmuxSession: string; tmuxPane: string; runtimeHint: string; confidence: string }
   | { type: "session.vanished"; tmuxSession: string; tmuxPane: string }
-  | { type: "node.claimed"; rigId: string; nodeId: string; logicalId: string; discoveredId: string }
+  | { type: "node.claimed"; rigId: string; nodeId: string; logicalId: LogicalId; discoveredId: string }
   // OPR.0.3.4.3 — a live (hand-resumed) canonical session adopted back into its
   // persisted node WITHOUT launch/relaunch/input. Distinct from node.claimed so
   // the operator is never misled about which op happened.
-  | { type: "node.reconciled"; rigId: string; nodeId: string; logicalId: string; sessionName: string }
-  | { type: "seat.handover_completed"; rigId: string; nodeId: string; logicalId: string; previousOccupant: string; currentOccupant: string; source: string; reason: string; operator: string | null;
+  | { type: "node.reconciled"; rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string }
+  | { type: "seat.handover_completed"; rigId: string; nodeId: string; logicalId: LogicalId; previousOccupant: string; currentOccupant: string; source: string; reason: string; operator: string | null;
       /** OPR.0.5.5.5 (fix B2) — the executed source outcome, persisted so the DURABLE
        *  record (not just the command response) carries what primed the successor:
        *  fork provenance, or rebuild's exact primed set / gaps / empty-chain reason. */
@@ -302,7 +303,7 @@ export type RigEvent =
   // Chat events
   | { type: "chat.message"; rigId: string; messageId: string; sender: string; kind: string; body: string; topic?: string }
   // Expansion events
-  | { type: "rig.expanded"; rigId: string; podId: string; podNamespace: string; nodes: Array<{ logicalId: string; status: string }>; status: string }
+  | { type: "rig.expanded"; rigId: string; podId: string; podNamespace: string; nodes: Array<{ logicalId: LogicalId; status: string }>; status: string }
   // Coordination primitive (PL-004 Phase A) — stream / queue / inbox.
   // Host-scoped; rigId is left null because items reference seats by string
   // (`<member>@<rig>`) and can cross rigs.
@@ -465,7 +466,7 @@ export interface RestoreSnapshotSelection extends RestoreSnapshotSummary {
 
 export interface RestoreExcludedNode {
   nodeId: string;
-  logicalId: string;
+  logicalId: LogicalId;
   reason: "historical_not_in_intended_roster";
 }
 
@@ -504,7 +505,7 @@ export interface RestoreResult {
   warnings: string[];
   blockers?: RestoreValidationBlocker[];
   snapshotSelection?: RestoreSnapshotSelection;
-  intendedRoster?: Array<{ nodeId: string; logicalId: string }>;
+  intendedRoster?: Array<{ nodeId: string; logicalId: LogicalId }>;
   excludedNodes?: RestoreExcludedNode[];
 }
 
@@ -514,7 +515,7 @@ export interface RestoreValidationBlocker {
   code: string;
   severity: "critical";
   nodeId?: string;
-  logicalId?: string;
+  logicalId?: LogicalId;
   target?: string;
   path?: string;
   message: string;
@@ -537,7 +538,7 @@ export type RestoreStartupSource =
 
 export interface RestoreNodeResult {
   nodeId: string;
-  logicalId: string;
+  logicalId: LogicalId;
   // L3: `attention_required` is set when the post-launch probe detects a
   // Claude resume-selection prompt. `operator_recovered` is the terminal
   // outcome after `restore.outcome_reconciled`; never produced directly by
@@ -751,7 +752,7 @@ export interface NodeInventoryEntry {
   nodeId: string;
   rigId: string;
   rigName: string;
-  logicalId: string;
+  logicalId: LogicalId;
   podId: string | null;
   podNamespace?: string | null;
   /**
@@ -939,7 +940,7 @@ export interface NodeWorkspaceInfo {
 }
 
 export interface NodeDetailPeer {
-  logicalId: string;
+  logicalId: LogicalId;
   canonicalSessionName: string | null;
   attachmentType?: BindingAttachmentType | null;
   runtime: string | null;
@@ -947,8 +948,8 @@ export interface NodeDetailPeer {
 
 export interface NodeDetailEdge {
   kind: string;
-  to?: { logicalId: string; sessionName: string | null };
-  from?: { logicalId: string; sessionName: string | null };
+  to?: { logicalId: LogicalId; sessionName: string | null };
+  from?: { logicalId: LogicalId; sessionName: string | null };
 }
 
 export interface NodeDetailTranscript {
@@ -1472,7 +1473,7 @@ export type InstantiateOutcome =
   | { ok: false; code: "preflight_failed"; errors: string[]; warnings: string[] }
   // workspaces-o9o.3: `paneTails` holds the failed seats' pane tails, TRANSIENT: bootstrap persists `message`
   // (bootstrap.failed), so the tails never go into it; they reach the caller in the import_rig stage detail.
-  | { ok: false; code: "instantiate_error"; message: string; paneTails?: { logicalId: string; paneTail: string }[] }
+  | { ok: false; code: "instantiate_error"; message: string; paneTails?: { logicalId: LogicalId; paneTail: string }[] }
   | { ok: false; code: "cycle_error"; message: string }
   | { ok: false; code: "service_boot_failed"; message: string }
   | { ok: false; code: "compose_project_conflict"; message: string }
@@ -1501,11 +1502,11 @@ export type InstantiateOutcome =
       warnings?: string[];
       /** workspaces-o9o.89: the seats' launch pane tails (redacted), TRANSIENT as in instantiate_error: callers show them
        *  and never store them; never inside `message` or `attentionNodes`. */
-      paneTails?: { logicalId: string; paneTail: string }[];
+      paneTails?: { logicalId: LogicalId; paneTail: string }[];
     };
 
 export interface AttentionNode {
-  logicalId: string;
+  logicalId: LogicalId;
   sessionName: string;
   evidence?: string;
   reason: string;
@@ -1527,7 +1528,7 @@ export interface InstantiateResult {
   // response needs sessionName for the tmux-attach hint). Optional
   // because legacy callers don't supply them on terminal-only paths.
   nodes: {
-    logicalId: string;
+    logicalId: LogicalId;
     status: "launched" | "failed" | "attention_required";
     error?: string;
     sessionName?: string;
@@ -1610,7 +1611,7 @@ export interface ExpansionRequest {
 }
 
 export interface ExpansionNodeOutcome {
-  logicalId: string;
+  logicalId: LogicalId;
   nodeId: string;
   // OPR.0.3.2.CT — `attention_required` is a recoverable parked state
   // (e.g., workspace-trust prompt awaiting operator action). The

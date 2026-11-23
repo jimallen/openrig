@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, readPreviewContinuity } from "../src/domain/restore-plan-preview.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("restore-check and --plan say restore refuses a damaged saved row", () => {
   let h: RestoreHarness;
@@ -110,7 +111,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
   it("a multi-seat rig: the plan refuses the whole rig and names the seat, while the undamaged seat keeps its own forecast", async () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
-    const second = h.rigRepo.addNode(seat.rigId, "dev.second", { runtime: "claude-code" });
+    const second = h.rigRepo.addNode(seat.rigId, mintLogicalId("dev.second"), { runtime: "claude-code" });
     const snapshotId = await h.down(seat.rigId);
     h.db.prepare("UPDATE nodes SET package_refs = ? WHERE id = ?").run("{not json", seat.nodeId);
     for (const from of [snapshotId, null]) {

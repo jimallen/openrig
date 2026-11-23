@@ -11,6 +11,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { parseSqliteUtcMs } from "../src/domain/sqlite-time.js";
 import { resolveIdentityVerifiedClaudeRecord, type ProcessRow } from "../src/domain/model-divergence/current-generation-record.js";
 import { readClaudeEffectiveModel } from "../src/domain/model-divergence/effective-model-readers.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("S13 effective-model identity — repository-shaped causal specimen", () => {
   let db: Database.Database | null = null;
@@ -34,7 +35,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     const discovery = new DiscoveryRepository(db);
     const identities = new SeatIdentityStore(db);
     const rig = rigs.createRig("v-openrig-build");
-    const node = rigs.addNode(rig.id, "orch.advisor", { runtime: "claude-code", cwd: "/project" });
+    const node = rigs.addNode(rig.id, mintLogicalId("orch.advisor"), { runtime: "claude-code", cwd: "/project" });
     const session = sessions.registerSession(node.id, canonicalSession);
     sessions.updateStatus(session.id, "running");
     sessions.updateResumeToken(session.id, "claude_id", reserveId, "scrape");

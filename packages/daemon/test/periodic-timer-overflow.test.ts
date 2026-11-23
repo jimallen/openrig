@@ -13,6 +13,7 @@ import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 it("does not snapshot a monthly schedule immediately through native timer overflow", async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "monthly-snapshot-"));
@@ -27,7 +28,7 @@ it("does not snapshot a monthly schedule immediately through native timer overfl
     const interval = store.resolveOne("snapshots.periodic.interval_seconds");
     expect(interval).toMatchObject({ value: 2592000, source: "file" });
     const rig = rigRepo.createRig("monthly");
-    const node = rigRepo.addNode(rig.id, "worker");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
     const session = sessionRegistry.registerSession(node.id, "worker@monthly");
     sessionRegistry.updateStatus(session.id, "running");
     scheduler.start((interval.value as number) * 1000, 10);
@@ -49,7 +50,7 @@ it("honors complete timer chunks, remainders, restart and ordinary cadence", asy
   vi.useFakeTimers();
   try {
     const rig = rigRepo.createRig("chunked");
-    const node = rigRepo.addNode(rig.id, "worker");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
     const session = sessionRegistry.registerSession(node.id, "worker@chunked");
     sessionRegistry.updateStatus(session.id, "running");
     const maxDelay = 2 ** 31 - 1;

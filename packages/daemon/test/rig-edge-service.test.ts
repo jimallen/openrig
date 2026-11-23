@@ -19,6 +19,7 @@ import { defaultResolveOrchestrator } from "../src/domain/queue-owner.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const WORK_DIR = existingRigRoot("work");
 
@@ -38,7 +39,7 @@ describe("rig edge add / list", () => {
     service = new RigEdgeService({ db, rigRepo, eventBus });
     const rig = rigRepo.createRig("kernel");
     rigId = rig.id;
-    for (const logicalId of seats) rigRepo.addNode(rig.id, logicalId, { role: "worker", runtime: "codex", cwd: WORK_DIR });
+    for (const logicalId of seats) rigRepo.addNode(rig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex", cwd: WORK_DIR });
   });
   afterEach(() => db.close());
 
@@ -163,8 +164,8 @@ describe("rig edge add / list", () => {
 
     it("restore order and the snapshot: the added edge is in the snapshot and makes its source launch first", async () => {
       const second = rigRepo.createRig("order");
-      const alpha = rigRepo.addNode(second.id, "alpha", { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
-      const beta = rigRepo.addNode(second.id, "beta", { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
+      const alpha = rigRepo.addNode(second.id, mintLogicalId("alpha"), { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
+      const beta = rigRepo.addNode(second.id, mintLogicalId("beta"), { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
       const sessionRegistry = new SessionRegistry(db);
       const snapshotRepo = new SnapshotRepository(db);
       const checkpointStore = new CheckpointStore(db);

@@ -1,3 +1,4 @@
+import type { LogicalId } from "./logical-id.js";
 // Session naming: canonical pod-aware format + legacy flat-node format.
 // Canonical: {pod}-{member}@{rig} — human-authored, system-validated.
 // Legacy: r{NN}-{suffix} — for flat rigs without pods.
@@ -24,7 +25,7 @@ export function deriveCanonicalSessionName(
  */
 export function deriveSessionName(
   rigName: string,
-  logicalId: string
+  logicalId: LogicalId
 ): string {
   const stem = MANAGED_STEM_PATTERN.test(rigName) ? rigName : `r00-${rigName}`;
   // tmux replaces dots with underscores in session names — normalize to match

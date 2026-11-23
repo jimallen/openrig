@@ -7,6 +7,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { chmodSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const root = existingRigRoot("first-start");
 const skillIds = ["development-team", "systematic-debugging", "test-driven-development", "verification-before-completion"];
@@ -88,7 +89,7 @@ describe("explicit first-start retry after projection failure", () => {
     f.rigRepo.setNodeEffortChoice(f.node.id, "low");
     const pod = { id: "dev", label: "Dev", members: [{ id: "pi", agentRef: "local:agent", profile: "default", runtime: "pi", model: "provider/model", cwd: root, effort: "medium" }], edges: [] };
     const rigSpec = { version: "0.2", name: "first-start", pods: [pod], edges: [] };
-    const result = await f.podInstantiator.launchBinding({ rigId: f.rig.id, rigSpec: rigSpec as never, rigRoot: root, pod: pod as never, member: pod.members[0] as never, qualifiedId: "dev.pi", nodeId: f.node.id });
+    const result = await f.podInstantiator.launchBinding({ rigId: f.rig.id, rigSpec: rigSpec as never, rigRoot: root, pod: pod as never, member: pod.members[0] as never, qualifiedId: mintLogicalId("dev.pi"), nodeId: f.node.id });
     expect(result.status, JSON.stringify(result)).toBe("launched");
     expect(vi.mocked(f.adapter.launchHarness).mock.calls.at(-1)![0]).toMatchObject({ effort: "low" });
   });

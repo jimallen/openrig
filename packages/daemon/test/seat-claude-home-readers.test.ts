@@ -7,6 +7,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { seatClaudeHomeReaders } from "../src/adapters/seat-claude-home-readers.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const DAEMON = "/h/.claude";
 
@@ -21,7 +22,7 @@ function fixture() {
 describe("a session records the Claude home it was launched with", () => {
   it("a launch records the seat's home then; a later set-claude-home changes the seat, not the running session", () => {
     const f = fixture();
-    const node = f.rigRepo.addNode(f.rig.id, "dev.cel", { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/cel" });
+    const node = f.rigRepo.addNode(f.rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/cel" });
     const first = f.registry.registerSession(node.id, "dev-cel@r");
     expect(f.readers.launchedHomeOfSession(first.id)).toBe("/h/cel");
     f.rigRepo.setNodeClaudeConfigDir(node.id, null);
@@ -35,7 +36,7 @@ describe("a session records the Claude home it was launched with", () => {
 
   it("a handover successor OpenRig launched records the home; a session the person started and OpenRig claimed records none", () => {
     const f = fixture();
-    const node = f.rigRepo.addNode(f.rig.id, "dev.cel", { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/cel" });
+    const node = f.rigRepo.addNode(f.rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/cel" });
     expect(f.readers.launchedHomeOfSession(f.registry.registerClaimedSession(node.id, "dev-cel@r", "handover", null, "launched").id)).toBe("/h/cel");
     expect(f.readers.launchedHomeOfSession(f.registry.registerClaimedSession(node.id, "dev-cel@r", "adopt", null, "claimed").id)).toBeNull();
     f.db.close();
@@ -43,7 +44,7 @@ describe("a session records the Claude home it was launched with", () => {
 
   it("a session launched on the daemon's own home reads as that home (no recorded home is the daemon's, never another seat's)", () => {
     const f = fixture();
-    const plain = f.rigRepo.addNode(f.rig.id, "dev.plain", { runtime: "claude-code", cwd: "/w" });
+    const plain = f.rigRepo.addNode(f.rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", cwd: "/w" });
     const session = f.registry.registerSession(plain.id, "dev-plain@r");
     expect(f.readers.launchedHomeOfSession(session.id)).toBeNull();
     expect(f.readers.homeOfSession(session.id)).toBe(DAEMON);
@@ -53,11 +54,11 @@ describe("a session records the Claude home it was launched with", () => {
 
   it("names the daemon's home for a seat with no session, and every launched or chosen home's projects/ once", () => {
     const f = fixture();
-    const a = f.rigRepo.addNode(f.rig.id, "dev.a", { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/a" });
+    const a = f.rigRepo.addNode(f.rig.id, mintLogicalId("dev.a"), { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/a" });
     f.registry.registerSession(a.id, "dev-a@r");
     f.rigRepo.setNodeClaudeConfigDir(a.id, "/h/b");
-    f.rigRepo.addNode(f.rig.id, "dev.c", { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/a" });
-    expect(f.readers.homeOfRunningNode(f.rigRepo.addNode(f.rig.id, "dev.n", { runtime: "claude-code", cwd: "/w" }).id)).toBe(DAEMON);
+    f.rigRepo.addNode(f.rig.id, mintLogicalId("dev.c"), { runtime: "claude-code", cwd: "/w", claudeConfigDir: "/h/a" });
+    expect(f.readers.homeOfRunningNode(f.rigRepo.addNode(f.rig.id, mintLogicalId("dev.n"), { runtime: "claude-code", cwd: "/w" }).id)).toBe(DAEMON);
     expect(f.readers.homeOfRunningNode(undefined)).toBe(DAEMON);
     expect(f.readers.seatProjectsRoots()).toEqual([path.join("/h/a", "projects"), path.join("/h/b", "projects")]);
     f.db.close();

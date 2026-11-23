@@ -21,6 +21,7 @@ import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import type { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
 import type { PodRigInstantiator, AddMemberOutcome } from "../src/domain/rigspec-instantiator.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 
 const NATIVE_SECRET = "NATIVE-RESUME-ID-MUST-STAY-DAEMON-LOCAL";
@@ -57,7 +58,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   /** Seed a claude-code source seat with a native resume id. */
   function seedClaudeSource(sessionName: string, resumeToken: string | null): void {
     const rig = rigRepo.createRig("src-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       cwd: "/Users/op/code/openrig",
       agentRef: "local:agents/impl",
@@ -74,7 +75,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   function seedTerminalSource(sessionName: string): void {
     const rig = rigRepo.createRig("term-rig");
-    const node = rigRepo.addNode(rig.id, "ops.term", { runtime: "terminal", cwd: "/tmp" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("ops.term"), { runtime: "terminal", cwd: "/tmp" });
     db.prepare(
       `INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'live', ?)`,
     ).run(ulid(), node.id, sessionName, new Date().toISOString());

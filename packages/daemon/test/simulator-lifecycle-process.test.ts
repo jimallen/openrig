@@ -15,6 +15,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { killIfRunning, spawnDaemonEntrypoint } from "./helpers/daemon-entrypoint.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const HEAVY_LOAD_CEILING_MS = 300_000;
 const tempDirs: string[] = [];
@@ -47,7 +48,7 @@ describe("OF-208 a scenario-daemon-style spawn never calls simctl", () => {
       try {
         const repo = new RigRepository(db);
         const rig = repo.createRig("eztrack");
-        repo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
+        repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
         rigId = rig.id;
       } finally {
         db.close();

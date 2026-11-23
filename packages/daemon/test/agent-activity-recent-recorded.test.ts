@@ -10,6 +10,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ACTIVITY_SCAN_ROWS, AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NOW = new Date("2026-11-22T18:00:00.000Z");
 const GEN = "gen-live";
@@ -33,7 +34,7 @@ describe("AgentActivityStore.recentRecorded", () => {
 
   function seat(logicalId: string, runtime: "claude-code" | "pi") {
     const rig = rigs.findRigsByName("rig")[0] ?? rigs.createRig("rig");
-    const node = rigs.addNode(rig.id, logicalId, { runtime });
+    const node = rigs.addNode(rig.id, mintLogicalId(logicalId), { runtime });
     const sessionName = `${logicalId.replace(".", "-")}@rig`;
     const session = sessions.registerSession(node.id, sessionName);
     sessions.updateStatus(session.id, "running");

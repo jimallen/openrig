@@ -7,6 +7,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("5b — default node-route ACTIVITY consumes the structural cache (public-path)", () => {
   it("hook-less seat + cached structural agent_active → ACTIVITY running on the DEFAULT route, NO per-request capture", async () => {
@@ -14,7 +15,7 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
     const rigRepo = new RigRepository(db);
     const reg = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const sess = reg.registerSession(node.id, "dev-impl@r");
     reg.updateStatus(sess.id, "running");
     reg.updateBinding(node.id, { tmuxSession: "dev-impl@r", attachmentType: "tmux" });

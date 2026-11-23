@@ -42,6 +42,7 @@ import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-e
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -310,9 +311,9 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
 
   const result = (snapshotId: string, status: "failed" | "attention_required" | "resumed") => ({
     snapshotId, preRestoreSnapshotId: null, rigResult: "partially_restored" as const, warnings: [] as string[],
-    nodes: [{ nodeId: "n1", logicalId: "lead", status: "resumed" as const }, { nodeId: "n2", logicalId: "worker", status }],
+    nodes: [{ nodeId: "n1", logicalId: mintLogicalId("lead"), status: "resumed" as const }, { nodeId: "n2", logicalId: mintLogicalId("worker"), status }],
   });
-  const roster = [{ nodeId: "n1", logicalId: "lead" }, { nodeId: "n2", logicalId: "worker" }];
+  const roster = [{ nodeId: "n1", logicalId: mintLogicalId("lead") }, { nodeId: "n2", logicalId: mintLogicalId("worker") }];
   function attempt(snapshotId: string): number {
     const started = events.emit({ type: "restore.started", rigId: "rig-1", snapshotId, intendedRoster: roster });
     events.emit({ type: "restore.completed", rigId: "rig-1", snapshotId, result: result(snapshotId, "attention_required") });

@@ -14,6 +14,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // The open ship-authorizing AskUserQuestion from the 2026-06-20 incident (highlighted default first).
 const SHIP_PROMPT = [
@@ -84,7 +85,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     const rig = rigRepo.createRig("my-rig");
     rigId = rig.id;
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
@@ -93,7 +94,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // Seed a Codex seat (Codex emits no needs_input Notification — its guard is the PermissionRequest
   // hook (hook-primary) + the capture-pane fallback).
   function seedCodexSeat(name = "dev-qa@my-rig") {
-    const node = rigRepo.addNode(rigId, "dev.qa", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rigId, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, name);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: name });

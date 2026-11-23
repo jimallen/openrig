@@ -1,3 +1,4 @@
+import type { LogicalId } from "./logical-id.js";
 // OF-45 / OF-62: the damaged columns of a seat's saved node row, as the node carries them
 // (`sessionSourceUnreadable` / `packageRefsUnreadable`, set by rig-repository.ts when a column is not what was written).
 //
@@ -15,6 +16,6 @@ export function savedRowDamage(node: NodeRowDamageFields): string[] {
 }
 
 /** How restore's pre-restore capture words one damaged seat (snapshot-capture.ts), minus the lead-in. */
-export function savedRowDamageMessage(logicalId: string, damage: readonly string[]): string {
+export function savedRowDamageMessage(logicalId: LogicalId, damage: readonly string[]): string {
   return `${logicalId}'s saved row is damaged (${damage.join("; ")})`;
 }

@@ -18,6 +18,7 @@ import * as lineage from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { defaultResolveHomeDirByPid } from "../src/domain/codex-thread-id.js";
 import { defaultListProcesses as codexDefaultListProcesses } from "../src/adapters/codex-runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NOW = () => new Date("2026-11-17T01:00:00Z");
 let scratch: string | undefined;
@@ -91,7 +92,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
     const db = createFullTestDb(); dbs.push(db);
     const repo = new RigRepository(db), registry = new SessionRegistry(db);
     const rig = repo.createRig("o9o67"), name = "worker@o9o67";
-    const node = repo.addNode(rig.id, "worker", { role: "worker", runtime });
+    const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime });
     registry.registerSession(node.id, name);
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%67" });
     const tmux = { listSessions: vi.fn(async () => [{ name }] as never), listPanes: vi.fn(async () => [{ id: "%67" }] as never),

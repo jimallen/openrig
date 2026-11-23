@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 import { pickLatestByOrdering } from "./agent-activity-store.js";
 import type { AgentActivity } from "./types.js";
 import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
+import type { LogicalId } from "./logical-id.js";
 
 /** The sweep's cadence: fixed (CoS ruling 2026-11-22), so the unit adds two settings keys, not three. */
 export const IDLE_SEAT_SWEEP_INTERVAL_MS = 60_000;
@@ -29,7 +30,7 @@ export interface IdleSeatAlertConfig {
 /** A seat the adapter found: its canonical session, its logical id, its runtime, and whether it is running and ready. */
 export interface IdleSeat {
   readonly sessionName: string;
-  readonly logicalId: string;
+  readonly logicalId: LogicalId;
   readonly runtime: string | null;
   readonly running: boolean;
 }
@@ -39,7 +40,7 @@ export interface IdleSeatAlert {
   /** Derived from (seat, idleSince): the same spell always yields the same id. */
   readonly alertId: QitemId;
   readonly seat: string;
-  readonly logicalId: string;
+  readonly logicalId: LogicalId;
   readonly idleSince: string;
   readonly idleMinutes: number;
   readonly orchestrator: string;
@@ -67,7 +68,7 @@ export function idleAlertConfigured(config: IdleSeatAlertConfig): boolean {
 }
 
 /** A seat is watched when its logical id starts with a prefix ("build.impl" watches build.impl, build.impl2, ...). */
-export function seatIsWatched(logicalId: string, prefixes: readonly string[]): boolean {
+export function seatIsWatched(logicalId: LogicalId, prefixes: readonly string[]): boolean {
   return prefixes.some((prefix) => prefix.length > 0 && logicalId.startsWith(prefix));
 }
 

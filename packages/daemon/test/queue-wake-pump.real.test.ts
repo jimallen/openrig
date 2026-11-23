@@ -18,6 +18,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/wake-pump-daemon.ts");
@@ -75,7 +76,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     const rig = rigs.createRig("wake-rig");
     const sessions = new SessionRegistry(setup);
     for (const [logical, session] of [["dev", seat], ["relay", "relay@wake-rig"], ["sender", "sender@wake-rig"]] as const) {
-      const node = rigs.addNode(rig.id, logical, { role: "worker", runtime: "claude-code" });
+      const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       sessions.updateStatus(sessions.registerSession(node.id, session).id, "running");
       sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: session });
     }

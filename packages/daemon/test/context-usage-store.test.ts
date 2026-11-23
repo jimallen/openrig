@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { ContextUsageStore, FRESHNESS_THRESHOLD_MS } from "../src/domain/context-usage-store.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 
 describe("ContextUsageStore", () => {
@@ -26,7 +27,7 @@ describe("ContextUsageStore", () => {
 
   function seedNode(logicalId = "dev.impl") {
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, logicalId, { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code" });
     return { rig, node };
   }
 

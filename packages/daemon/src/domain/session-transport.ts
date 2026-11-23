@@ -54,6 +54,7 @@ import type { SlowOperationInstrumentation } from "./slow-op-recorder.js";
 import { hashSentText, type CaptureObserverSink, type CaptureSlot, type ObservationInput, type ObservedBinding } from "./capture-observer.js";
 import { registeredPaneSql } from "./binding-pane.js";
 import { setOff, shellWord } from "./active-occupant.js";
+import type { LogicalId } from "./logical-id.js";
 
 // OPR.0.4.1.10 — send-readiness freshness. The runtime-hook store keeps a 5min freshness for activity
 // DISPLAY, but "safe to send NOW" needs a tight window: a stale "idle" read must not authorize a send
@@ -887,7 +888,7 @@ export type TargetSpec =
   | { global: true };
 
 export type ResolveResult =
-  | { ok: true; sessions: Array<{ sessionName: string; rigName: string; nodeLogicalId: string }> }
+  | { ok: true; sessions: Array<{ sessionName: string; rigName: string; nodeLogicalId: LogicalId }> }
   | { ok: false; code: "not_found" | "ambiguous"; error: string };
 
 /** The existing submit-only identity check, also used to inspect startup's own paste.
@@ -1305,10 +1306,10 @@ function hcRefusal(sessionName: string, outcome: HcDeliveryOutcome, evidence: Pi
 }
 
 interface SessionRow { node_id: string; session_name: string; }
-interface NodeRow { rig_id: string; logical_id: string; }
+interface NodeRow { rig_id: string; logical_id: LogicalId; }
 interface SessionMetaRow { runtime: string | null; attachment_type: string | null; node_id: string | null; binding_session: string | null; pane: string | null; occupant: string | null; resume_token: string | null;
   resume_provenance: string | null; resume_rotated_from: string | null; resume_rotated_process: string | null; resume_launch_process: string | null; }
-interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: string; }
+interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: LogicalId; }
 interface AbsenceProbeTarget { session_id: string; node_id: string; session_name: string; tmux_pane: string | null; }
 
 export class SessionTransport {

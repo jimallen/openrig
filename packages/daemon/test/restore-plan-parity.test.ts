@@ -17,6 +17,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("rig up --plan and restore agree on the pre-launch gates", () => {
   let h: RestoreHarness;
@@ -77,7 +78,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   function planFor(snapshotId: string, rigId: string, listed: boolean) {
     const rig = h.rigRepo.getRig(rigId)!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), listed ? [SEAT] : undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig));
+    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), listed ? [mintLogicalId(SEAT)] : undefined, Date.now(), {}, new Map(), readPreviewContinuity(h.db, rig));
     return plan.nodes.filter((n) => n.logicalId === SEAT);
   }
 

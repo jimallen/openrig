@@ -4,12 +4,13 @@
 import { describe, expect, it } from "vitest";
 import { decideSeatLaunchOutcome } from "../src/domain/restore-seat-gates.js";
 import type { SnapshotData } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function data(session: Record<string, unknown>): SnapshotData {
   return { sessions: [{ id: "s1", nodeId: "n1", status: "running", ...session }], activeSessionIdByNode: { n1: "s1" }, nodes: [], checkpoints: {} } as unknown as SnapshotData;
 }
 const input = (d: SnapshotData, freshRequested: boolean) =>
-  ({ data: d, snapshotNodeId: "n1", logicalId: "dev.impl", live: { runtime: "claude-code" }, freshRequested, rigName: "team", continuityStatus: null });
+  ({ data: d, snapshotNodeId: "n1", logicalId: mintLogicalId("dev.impl"), live: { runtime: "claude-code" }, freshRequested, rigName: "team", continuityStatus: null });
 const RESUMABLE = { restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "tok" };
 
 describe("decideSeatLaunchOutcome", () => {

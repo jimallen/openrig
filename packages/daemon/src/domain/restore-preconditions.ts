@@ -3,6 +3,7 @@ import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { decideSeatLaunchOutcome, type SeatGateInputs } from "./restore-seat-gates.js";
 import { resolveActiveSnapshotSession } from "./active-occupant.js";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
+import { LogicalId } from "./logical-id.js";
 
 /** OF-32/OF-36: what a seat this restore starts fresh replays, when that is not simply the snapshot's copy
  *  (fresh-seat-restore-decision.ts `startupToValidateForSeat`). */
@@ -23,18 +24,18 @@ export function validatePreRestore(
   opts: {
     fsOps?: { exists(path: string): boolean };
     servicesRecord?: RigServicesRecord | null;
-    freshLogicalIds?: string[];
+    freshLogicalIds?: LogicalId[];
     /** OF-32: for a seat this restore starts fresh, what it will replay when that is not the snapshot's copy.
      *  `"resolved_at_launch"`: a seat listed with `--fresh`, whose source is decided and checked per seat before its
      *  launch, so nothing is checked here. A context: the seat's own saved context, which it replays instead of an
      *  older snapshot copy, checked here exactly as the snapshot's copy was. `undefined` (or the option omitted): the
      *  snapshot's copy, as before OF-32 stage 3. */
-    freshSeatStartup?: (node: { id: string; logicalId: string }) => FreshSeatStartupOverride;
+    freshSeatStartup?: (node: { id: string; logicalId: LogicalId }) => FreshSeatStartupOverride;
     /** OF-57: what the seat gates (restore-seat-gates.ts) read that is not in the snapshot: the live seat found by
      *  logical id (null: removed), its continuity status and the rig's name. Absent: the gates that can be decided
      *  from the snapshot alone (occupant ambiguity, an earlier occupant's token, a resumable seat with no token) are
      *  applied, and the live ones (removed seat, runtime mismatch, `restoring`) are not. */
-    seatGateInputs?: (node: { id: string; logicalId: string }) => SeatGateInputs;
+    seatGateInputs?: (node: { id: string; logicalId: LogicalId }) => SeatGateInputs;
   },
 ): { blockers: RestoreValidationBlocker[]; warnings: string[] } {
   const blockers: RestoreValidationBlocker[] = [];
@@ -214,7 +215,7 @@ export function validatePreRestore(
  *  the replay) and missing optional files and projection entries (warnings). Shared by pre-restore validation (the
  *  snapshot's copy) and, OF-32, by restore's per-seat check of the source a fresh seat was actually given. */
 export function startupInputFindings(
-  node: { id: string; logicalId: string },
+  node: { id: string; logicalId: LogicalId },
   startupCtx: NodeStartupSnapshot,
   exists: (path: string) => boolean,
   consumesReplay: boolean,

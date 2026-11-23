@@ -24,6 +24,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -58,7 +59,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
       launchPosture: "auto",
     });
 
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", permissionPolicy: "builtin:locked" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", permissionPolicy: "builtin:locked" });
     rigRepo.setNodePolicyProvenance(node.id, {
       origin: "builtin",
       resolvedTarget: "policies/builtin/locked.policy.md",
@@ -105,7 +106,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", permissionPolicy: "builtin:auto" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", permissionPolicy: "builtin:auto" });
     rigRepo.setNodePolicyProvenance(node.id, {
       origin: "builtin",
       resolvedTarget: "policies/builtin/auto.policy.md",
@@ -135,7 +136,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
     });
 
     // Member declares builtin:locked
-    const lockedNode = rigRepo.addNode(rig.id, "locked-worker", { runtime: "claude-code", permissionPolicy: "builtin:locked" });
+    const lockedNode = rigRepo.addNode(rig.id, mintLogicalId("locked-worker"), { runtime: "claude-code", permissionPolicy: "builtin:locked" });
     rigRepo.setNodePolicyProvenance(lockedNode.id, {
       origin: "builtin",
       resolvedTarget: "policies/builtin/locked.policy.md",
@@ -144,7 +145,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
     });
 
     // Member declares none
-    const noneNode = rigRepo.addNode(rig.id, "none-worker", { runtime: "claude-code", permissionPolicy: "none" });
+    const noneNode = rigRepo.addNode(rig.id, mintLogicalId("none-worker"), { runtime: "claude-code", permissionPolicy: "none" });
     rigRepo.setNodePolicyProvenance(noneNode.id, {
       origin: "deliberate_none",
       resolvedTarget: null,
@@ -153,7 +154,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
     });
 
     // Member declares builtin:yolo
-    const yoloNode = rigRepo.addNode(rig.id, "yolo-worker", { runtime: "claude-code", permissionPolicy: "builtin:yolo" });
+    const yoloNode = rigRepo.addNode(rig.id, mintLogicalId("yolo-worker"), { runtime: "claude-code", permissionPolicy: "builtin:yolo" });
     rigRepo.setNodePolicyProvenance(yoloNode.id, {
       origin: "builtin",
       resolvedTarget: "policies/builtin/yolo.policy.md",
@@ -197,7 +198,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
       launchPosture: "auto",
     });
 
-    const node = rigRepo.addNode(rig.id, "unspecified-worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("unspecified-worker"), { runtime: "claude-code" });
 
     const store = new NativePermissionStore(db);
     expect(store.resolve(node.id, "claude-code")).toEqual({
@@ -220,9 +221,9 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
       launchPosture: "auto",
     });
 
-    const claudeNode = rigRepo.addNode(rig.id, "claude-lead", { runtime: "claude-code" });
-    const codexNode = rigRepo.addNode(rig.id, "codex-dev", { runtime: "codex" });
-    const codexExplicitAuto = rigRepo.addNode(rig.id, "codex-auto", { runtime: "codex", permissionPolicy: "builtin:auto" });
+    const claudeNode = rigRepo.addNode(rig.id, mintLogicalId("claude-lead"), { runtime: "claude-code" });
+    const codexNode = rigRepo.addNode(rig.id, mintLogicalId("codex-dev"), { runtime: "codex" });
+    const codexExplicitAuto = rigRepo.addNode(rig.id, mintLogicalId("codex-auto"), { runtime: "codex", permissionPolicy: "builtin:auto" });
 
     const store = new NativePermissionStore(db);
 
@@ -263,8 +264,8 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
       launchPosture: "auto",
     });
 
-    const piNode = rigRepo.addNode(rig.id, "pi-dev", { runtime: "pi" });
-    const piExplicitAuto = rigRepo.addNode(rig.id, "pi-auto", { runtime: "pi", permissionPolicy: "builtin:auto" });
+    const piNode = rigRepo.addNode(rig.id, mintLogicalId("pi-dev"), { runtime: "pi" });
+    const piExplicitAuto = rigRepo.addNode(rig.id, mintLogicalId("pi-auto"), { runtime: "pi", permissionPolicy: "builtin:auto" });
 
     const store = new NativePermissionStore(db);
 
@@ -287,8 +288,8 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("default-rig");
-    const claudeNode = rigRepo.addNode(rig.id, "claude-seat", { runtime: "claude-code" });
-    const codexNode = rigRepo.addNode(rig.id, "codex-seat", { runtime: "codex" });
+    const claudeNode = rigRepo.addNode(rig.id, mintLogicalId("claude-seat"), { runtime: "claude-code" });
+    const codexNode = rigRepo.addNode(rig.id, mintLogicalId("codex-seat"), { runtime: "codex" });
 
     const store = new NativePermissionStore(db);
 
@@ -309,7 +310,7 @@ describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => 
     const db = createTestDb();
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("custom-rig");
-    const node = rigRepo.addNode(rig.id, "custom-seat", { runtime: "claude-code", permissionPolicy: "policies/my-auto.policy.md" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("custom-seat"), { runtime: "claude-code", permissionPolicy: "policies/my-auto.policy.md" });
     rigRepo.setNodePolicyProvenance(node.id, {
       origin: "custom",
       resolvedTarget: "/workspace/policies/my-auto.policy.md",
@@ -402,8 +403,8 @@ edges: []
     const rig = rigRepo.createRig("export-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     const pod = podRepo.createPod(rig.id, "default", "Default Team");
-    const node1 = rigRepo.addNode(rig.id, "agent1", { runtime: "claude-code", permissionPolicy: "builtin:locked", podId: pod.id });
-    const node2 = rigRepo.addNode(rig.id, "agent2", { runtime: "claude-code", podId: pod.id });
+    const node1 = rigRepo.addNode(rig.id, mintLogicalId("agent1"), { runtime: "claude-code", permissionPolicy: "builtin:locked", podId: pod.id });
+    const node2 = rigRepo.addNode(rig.id, mintLogicalId("agent2"), { runtime: "claude-code", podId: pod.id });
 
     const exporter = new RigSpecExporter({ rigRepo, podRepo, sessionRegistry });
     const exported = exporter.exportRig(rig.id) as RigSpec;
@@ -428,7 +429,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       launchPosture: "auto",
     });
 
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, "worker@start-rig");
 
     const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop" }));
@@ -482,7 +483,7 @@ describe("Restore & Handover Continuity", () => {
       launchPosture: "auto",
     });
 
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
     const ctx = {
@@ -545,7 +546,7 @@ description: Custom member policy
 ---
 `);
 
-        const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", permissionPolicy: "member.policy.md" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", permissionPolicy: "member.policy.md" });
         rigRepo.setNodePolicyProvenance(node.id, {
           origin: "custom",
           resolvedTarget: policyPath,
@@ -629,7 +630,7 @@ description: Custom member policy
 ---
 `);
 
-        const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", permissionPolicy: "member.policy.md" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", permissionPolicy: "member.policy.md" });
         rigRepo.setNodePolicyProvenance(node.id, {
           origin: "custom",
           resolvedTarget: policyPath,
@@ -722,7 +723,7 @@ description: Custom rig policy
         });
 
         // Member without its own policy inherits from rig
-        const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
         const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
         const ctx = {
@@ -800,7 +801,7 @@ description: Custom member policy
 ---
 `);
 
-        const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", permissionPolicy: "member.policy.md" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", permissionPolicy: "member.policy.md" });
         rigRepo.setNodePolicyProvenance(node.id, {
           origin: "custom",
           resolvedTarget: policyPath,
@@ -897,7 +898,7 @@ description: Custom member policy
 ---
 `);
 
-        const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", permissionPolicy: "member.policy.md" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", permissionPolicy: "member.policy.md" });
         rigRepo.setNodePolicyProvenance(node.id, {
           origin: "custom",
           resolvedTarget: policyPath,
@@ -1003,7 +1004,7 @@ description: Custom rig policy
         });
 
         // Member without its own policy inherits from rig
-        const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
         const session = registry.registerSession(node.id, "worker@restore-rig-policy");
 
         const ctx = {
@@ -1089,7 +1090,7 @@ description: Custom rig policy
       launchPosture: "auto",
     });
 
-    const node = rigRepo.addNode(rig.id, "incumbent-seat", { runtime: "claude-code", cwd: "/test" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("incumbent-seat"), { runtime: "claude-code", cwd: "/test" });
     const incumbentSession = registry.registerSession(node.id, "incumbent-seat@handover-rig");
 
     const createSuccessor = vi.fn(async () => ({
@@ -1146,7 +1147,7 @@ describe("SeatStatusService Provenance Reporting", () => {
       launchPosture: "auto",
     });
 
-    const memberNode = rigRepo.addNode(rig.id, "member-seat", { runtime: "claude-code", permissionPolicy: "builtin:locked" });
+    const memberNode = rigRepo.addNode(rig.id, mintLogicalId("member-seat"), { runtime: "claude-code", permissionPolicy: "builtin:locked" });
     rigRepo.setNodePolicyProvenance(memberNode.id, {
       origin: "builtin",
       resolvedTarget: "policies/builtin/locked.policy.md",
@@ -1154,7 +1155,7 @@ describe("SeatStatusService Provenance Reporting", () => {
       launchPosture: "floor",
     });
 
-    const rigNode = rigRepo.addNode(rig.id, "rig-seat", { runtime: "claude-code" });
+    const rigNode = rigRepo.addNode(rig.id, mintLogicalId("rig-seat"), { runtime: "claude-code" });
     registry.registerSession(memberNode.id, "member-seat@provenance-rig");
     registry.registerSession(rigNode.id, "rig-seat@provenance-rig");
 
@@ -1226,8 +1227,8 @@ describe("SeatStatusService Provenance Reporting", () => {
       launchPosture: "auto",
     });
 
-    const codexNode = rigRepo.addNode(rig.id, "codex-seat", { runtime: "codex" });
-    const piNode = rigRepo.addNode(rig.id, "pi-seat", { runtime: "pi" });
+    const codexNode = rigRepo.addNode(rig.id, mintLogicalId("codex-seat"), { runtime: "codex" });
+    const piNode = rigRepo.addNode(rig.id, mintLogicalId("pi-seat"), { runtime: "pi" });
     registry.registerSession(codexNode.id, "codex-seat@fallback-rig");
     registry.registerSession(piNode.id, "pi-seat@fallback-rig");
 

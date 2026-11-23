@@ -25,6 +25,7 @@ import {
   type FleetRollup,
   type ConductorRigResult,
 } from "../domain/crash-cart-conductor.js";
+import type { LogicalId } from "../domain/logical-id.js";
 
 export const crashCartRoutes = new Hono();
 
@@ -74,7 +75,7 @@ function buildAdoptDeps(deps: ReturnType<typeof getDeps>): AdoptRigDeps | undefi
       const rig = rigRepo.getRig(rigId);
       if (!rig) return [];
       const logicalByNodeId = new Map(rig.nodes.map((n) => [n.id, n.logicalId]));
-      const live: Array<{ sessionName: string; logicalId: string }> = [];
+      const live: Array<{ sessionName: string; logicalId: LogicalId }> = [];
       for (const session of sessionRegistry.getSessionsForRig(rigId)) {
         if (session.status !== "running") continue;
         const logicalId = logicalByNodeId.get(session.nodeId);

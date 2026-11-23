@@ -1,3 +1,4 @@
+import type { LogicalId } from "./logical-id.js";
 // Surge seats: a second (third, ...) copy of a spec member, added to a running rig with `rig add` beside the member it
 // copies, and named `<member><N>` in the member's own pod (N a whole number from 2, no leading zero: impl2, qa10; never
 // impl1, impl02). The spec declares the member once, so the shared spec still describes a rig that carries surge seats.
@@ -15,7 +16,7 @@ const SURGE_SUFFIX = /^(?:[2-9]|[1-9][0-9]+)$/;
  */
 export function specMemberForSeat<P extends { id: string; members: readonly { id: string }[] }>(
   pods: readonly P[],
-  logicalId: string,
+  logicalId: LogicalId,
 ): { pod: P; member: P["members"][number]; surge: boolean } | null {
   const dot = logicalId.indexOf(".");
   if (dot <= 0) return null;

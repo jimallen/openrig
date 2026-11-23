@@ -25,6 +25,7 @@ import { adaptQueueTransitionEvidence, boundHealthEvidence, deriveHealthSourceFr
 import { rigModeRoutes } from "../src/routes/rig-mode.js";
 import { healthRoutes } from "../src/routes/health.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => cleanup.splice(0).reverse().forEach(f => f()));
@@ -316,7 +317,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
   }
   mkdirSync(join(home, "elsewhere"));
   const seat = (rigName: string, cwd: string) => {
-    const rig = rigs.createRig(rigName), node = rigs.addNode(rig.id, "dev.impl", { cwd });
+    const rig = rigs.createRig(rigName), node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { cwd });
     sessions.registerSession(node.id, "dev-impl@" + rigName);
     return "dev-impl@" + rigName;
   };

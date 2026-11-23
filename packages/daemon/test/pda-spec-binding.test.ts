@@ -22,6 +22,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { retainedPdaBindingAgrees } from "../src/domain/rigspec-instantiator.js";
 import type { RigSpec } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const member = (id: string, over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id, agent_ref: "local:agents/pda-seat", profile: "default", runtime: "pda", cwd: "/work", pda: { agent: "research" }, ...over,
@@ -181,8 +182,8 @@ describe("repository: nodes.pda_binding", () => {
 
   it("stores the binding as {agent, base_url} JSON and reads it back; a seat with none has a NULL column and no key", () => {
     const rig = repo.createRig("r");
-    const bound = repo.addNode(rig.id, "dev.research", { runtime: "pda", pda: { agent: "research", baseUrl: "http://127.0.0.1:9001" } });
-    const plain = repo.addNode(rig.id, "dev.plain", { runtime: "codex" });
+    const bound = repo.addNode(rig.id, mintLogicalId("dev.research"), { runtime: "pda", pda: { agent: "research", baseUrl: "http://127.0.0.1:9001" } });
+    const plain = repo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "codex" });
     expect(column("dev.research")).toBe('{"agent":"research","base_url":"http://127.0.0.1:9001"}');
     expect(column("dev.plain")).toBeNull();
     const nodes = repo.getRig(rig.id)!.nodes;
@@ -210,7 +211,7 @@ describe("repository: nodes.pda_binding", () => {
     expect(read.value).toBeUndefined();
     expect(read.unreadable).toMatch(/^pda_binding /);
     const rig = repo.createRig("r");
-    const node = repo.addNode(rig.id, "dev.x", { runtime: "pda" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "pda" });
     db.prepare("UPDATE nodes SET pda_binding = ? WHERE id = ?").run(text, node.id);
     const read2 = repo.getRig(rig.id)!.nodes[0]!;
     expect(read2.pda).toBeUndefined();
@@ -226,8 +227,8 @@ describe("repository: nodes.pda_binding", () => {
     it("storing a binding is refused loudly (a seat bound to nothing must never be created), and the holder lookup finds nothing", () => {
       db.exec("ALTER TABLE nodes DROP COLUMN pda_binding");
       const rig = repo.createRig("r");
-      expect(() => repo.addNode(rig.id, "dev.x", { runtime: "pda", pda: { agent: "research", baseUrl: "http://127.0.0.1:8150" } })).toThrow(/migration 115/);
-      expect(repo.addNode(rig.id, "dev.y", { runtime: "codex" }).logicalId).toBe("dev.y"); // a non-pda seat is unaffected
+      expect(() => repo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "pda", pda: { agent: "research", baseUrl: "http://127.0.0.1:8150" } })).toThrow(/migration 115/);
+      expect(repo.addNode(rig.id, mintLogicalId("dev.y"), { runtime: "codex" }).logicalId).toBe("dev.y"); // a non-pda seat is unaffected
       expect(repo.findPdaBindingHolders({ agent: "research", baseUrl: "http://127.0.0.1:8150" })).toEqual([]);
     });
   });
@@ -237,21 +238,21 @@ describe("repository: nodes.pda_binding", () => {
     it("finds the seat that drives the agent, in any rig, and names it", () => {
       const a = repo.createRig("rig-a");
       const b = repo.createRig("rig-b");
-      const held = repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
-      repo.addNode(b.id, "dev.codex", { runtime: "codex" });
+      const held = repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
+      repo.addNode(b.id, mintLogicalId("dev.codex"), { runtime: "codex" });
       expect(repo.findPdaBindingHolders(research)).toEqual([{ nodeId: held.id, rigId: a.id, rigName: "rig-a", logicalId: "dev.research" }]);
     });
 
     it("matches the pair: another port, or another name, is not a holder", () => {
       const a = repo.createRig("rig-a");
-      repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
+      repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
       expect(repo.findPdaBindingHolders({ agent: "research", baseUrl: "http://127.0.0.1:8151" })).toEqual([]);
       expect(repo.findPdaBindingHolders({ agent: "other", baseUrl: "http://127.0.0.1:8150" })).toEqual([]);
     });
 
     it("an archived rig holds nothing; unarchiving makes it a holder again", () => {
       const a = repo.createRig("rig-a");
-      repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
+      repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
       expect(repo.archiveRig(a.id)).toBe(true);
       expect(repo.findPdaBindingHolders(research)).toEqual([]);
       expect(repo.unarchiveRig(a.id)).toBe(true);
@@ -261,8 +262,8 @@ describe("repository: nodes.pda_binding", () => {
     it("excludeRigIds and excludeNodeId drop exactly their own seat", () => {
       const a = repo.createRig("rig-a");
       const b = repo.createRig("rig-b");
-      const inA = repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
-      const inB = repo.addNode(b.id, "dev.other", { runtime: "pda", pda: research });
+      const inA = repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
+      const inB = repo.addNode(b.id, mintLogicalId("dev.other"), { runtime: "pda", pda: research });
       expect(repo.findPdaBindingHolders(research, { excludeRigIds: [a.id] }).map((h) => h.nodeId)).toEqual([inB.id]);
       expect(repo.findPdaBindingHolders(research, { excludeNodeId: inB.id }).map((h) => h.nodeId)).toEqual([inA.id]);
       expect(repo.findPdaBindingHolders(research, { excludeRigIds: [a.id, b.id] })).toEqual([]);
@@ -272,7 +273,7 @@ describe("repository: nodes.pda_binding", () => {
     // version skipped it, and a second rig took the agent a first rig's damaged seat still drove.)
     it("a damaged row in a live rig is a possible holder of EVERY agent, named with its reason", () => {
       const a = repo.createRig("rig-a");
-      const node = repo.addNode(a.id, "dev.research", { runtime: "pda" });
+      const node = repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda" });
       db.prepare("UPDATE nodes SET pda_binding = ? WHERE id = ?").run('{"agent":"research"}', node.id);
       for (const asked of [research, { agent: "unrelated", baseUrl: "http://127.0.0.1:9999" }]) {
         const holders = repo.findPdaBindingHolders(asked);
@@ -283,7 +284,7 @@ describe("repository: nodes.pda_binding", () => {
 
     it("a damaged row in an ARCHIVED rig, or one excluded by rig or node, holds nothing", () => {
       const a = repo.createRig("rig-a");
-      const node = repo.addNode(a.id, "dev.research", { runtime: "pda" });
+      const node = repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda" });
       db.prepare("UPDATE nodes SET pda_binding = ? WHERE id = ?").run("{bad", node.id);
       expect(repo.findPdaBindingHolders(research, { excludeNodeId: node.id })).toEqual([]);
       expect(repo.findPdaBindingHolders(research, { excludeRigIds: [a.id] })).toEqual([]);
@@ -296,7 +297,7 @@ describe("repository: nodes.pda_binding", () => {
     // a future writer) with the keys in the other order is the same binding.
     it("matches on the parsed binding, not the stored text (keys in the other order, extra whitespace)", () => {
       const a = repo.createRig("rig-a");
-      const node = repo.addNode(a.id, "dev.research", { runtime: "pda" });
+      const node = repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda" });
       db.prepare("UPDATE nodes SET pda_binding = ? WHERE id = ?").run('{ "base_url": "http://127.0.0.1:8150",  "agent": "research" }', node.id);
       expect(repo.findPdaBindingHolders(research).map((h) => h.nodeId)).toEqual([node.id]);
       expect(repo.findPdaBindingHolders(research)[0]!.unreadable).toBeUndefined();
@@ -307,10 +308,10 @@ describe("repository: nodes.pda_binding", () => {
     const research = { agent: "research", baseUrl: "http://127.0.0.1:8150" };
     it("is a conflict when another live seat holds one of the rig's agents, naming the seat and the holder; the rig stays archived", () => {
       const a = repo.createRig("rig-a");
-      repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
+      repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
       repo.archiveRig(a.id);
       const b = repo.createRig("rig-b");
-      const holder = repo.addNode(b.id, "dev.copy", { runtime: "pda", pda: research });
+      const holder = repo.addNode(b.id, mintLogicalId("dev.copy"), { runtime: "pda", pda: research });
       const conflicts = repo.findPdaBindingConflictsForRig(a.id);
       expect(conflicts).toEqual([{ binding: research, seat: "dev.research", holder: { nodeId: holder.id, rigId: b.id, rigName: "rig-b", logicalId: "dev.copy" } }]);
       const refused = repo.unarchiveRigUnlessPdaConflict(a.id);
@@ -319,25 +320,25 @@ describe("repository: nodes.pda_binding", () => {
     });
     it("unarchives when nothing else holds the agent (another port, another name, or no pda seat at all)", () => {
       const a = repo.createRig("rig-a");
-      repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
-      repo.addNode(a.id, "dev.plain", { runtime: "codex" });
+      repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
+      repo.addNode(a.id, mintLogicalId("dev.plain"), { runtime: "codex" });
       repo.archiveRig(a.id);
       const b = repo.createRig("rig-b");
-      repo.addNode(b.id, "dev.x", { runtime: "pda", pda: { agent: "research", baseUrl: "http://127.0.0.1:8151" } });
-      repo.addNode(b.id, "dev.y", { runtime: "pda", pda: { agent: "other", baseUrl: "http://127.0.0.1:8150" } });
+      repo.addNode(b.id, mintLogicalId("dev.x"), { runtime: "pda", pda: { agent: "research", baseUrl: "http://127.0.0.1:8151" } });
+      repo.addNode(b.id, mintLogicalId("dev.y"), { runtime: "pda", pda: { agent: "other", baseUrl: "http://127.0.0.1:8150" } });
       expect(repo.findPdaBindingConflictsForRig(a.id)).toEqual([]);
       expect(repo.unarchiveRigUnlessPdaConflict(a.id)).toEqual({ ok: true, changed: true });
       expect(repo.unarchiveRigUnlessPdaConflict(a.id)).toEqual({ ok: true, changed: false }); // already live
     });
     it("a damaged seat in ANOTHER live rig blocks it; the rig's OWN damaged seat names no agent and does not", () => {
       const a = repo.createRig("rig-a");
-      const own = repo.addNode(a.id, "dev.own", { runtime: "pda" });
+      const own = repo.addNode(a.id, mintLogicalId("dev.own"), { runtime: "pda" });
       db.prepare("UPDATE nodes SET pda_binding = '{bad' WHERE id = ?").run(own.id);
-      repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
+      repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
       repo.archiveRig(a.id);
       expect(repo.findPdaBindingConflictsForRig(a.id)).toEqual([]);
       const b = repo.createRig("rig-b");
-      const other = repo.addNode(b.id, "dev.broken", { runtime: "pda" });
+      const other = repo.addNode(b.id, mintLogicalId("dev.broken"), { runtime: "pda" });
       db.prepare("UPDATE nodes SET pda_binding = '{bad' WHERE id = ?").run(other.id);
       const conflicts = repo.findPdaBindingConflictsForRig(a.id);
       expect(conflicts).toHaveLength(1);
@@ -345,10 +346,10 @@ describe("repository: nodes.pda_binding", () => {
     });
     it("the bare unarchiveRig primitive stays unconditional (the check lives in unarchiveRigUnlessPdaConflict)", () => {
       const a = repo.createRig("rig-a");
-      repo.addNode(a.id, "dev.research", { runtime: "pda", pda: research });
+      repo.addNode(a.id, mintLogicalId("dev.research"), { runtime: "pda", pda: research });
       repo.archiveRig(a.id);
       const b = repo.createRig("rig-b");
-      repo.addNode(b.id, "dev.copy", { runtime: "pda", pda: research });
+      repo.addNode(b.id, mintLogicalId("dev.copy"), { runtime: "pda", pda: research });
       expect(repo.unarchiveRig(a.id)).toBe(true);
     });
   });
@@ -360,8 +361,8 @@ describe("exporter: the binding is read from the column and written back", () =>
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
-    repo.addNode(rig.id, "dev.research", { runtime: "pda", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w", pda: { agent: "research", baseUrl: "http://127.0.0.1:9001" } });
-    repo.addNode(rig.id, "dev.plain", { runtime: "codex", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w" });
+    repo.addNode(rig.id, mintLogicalId("dev.research"), { runtime: "pda", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w", pda: { agent: "research", baseUrl: "http://127.0.0.1:9001" } });
+    repo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "codex", podId: pod.id, agentRef: "local:agents/pda-seat", profile: "default", cwd: "/w" });
     const exported = new RigSpecExporter({ rigRepo: repo, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
     const members = exported.pods.flatMap((p) => p.members);
     expect(members.find((m) => m.id === "research")!.pda).toEqual({ agent: "research", baseUrl: "http://127.0.0.1:9001" });

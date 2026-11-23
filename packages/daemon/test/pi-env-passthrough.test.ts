@@ -22,6 +22,7 @@ import { parseRunnerArgs } from "../src/adapters/pi-runner.js";
 import {
   buildPiChildEnv, buildPiRunnerCommand, piEnvPassthroughRefusal, piSeatPaths, PI_ENV_PASSTHROUGH_MAX, type PiRunnerLaunchOpts,
 } from "../src/adapters/pi-runner-protocol.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -163,16 +164,16 @@ describe("the node keeps the names; a launch reads them back", () => {
 
   it("stored as a JSON list of names and read back", () => {
     const { r, rig } = repo();
-    const node = r.addNode(rig.id, "verify.qa", { runtime: "pi", envPassthrough: NAMES });
+    const node = r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", envPassthrough: NAMES });
     expect(r.getNodeEnvPassthrough(node.id)).toEqual(NAMES);
-    expect(r.getNodeEnvPassthrough(r.addNode(rig.id, "verify.sec", { runtime: "pi" }).id)).toEqual([]);
+    expect(r.getNodeEnvPassthrough(r.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" }).id)).toEqual([]);
   });
 
   it("the exporter writes the names back on the member (export -> import keeps them)", () => {
     const { db, r, rig } = repo();
     const pod = new PodRepository(db).createPod(rig.id, "verify", "Verify", {});
-    r.addNode(rig.id, "verify.qa", { runtime: "pi", podId: pod.id, agentRef: "local:agents/qa", profile: "default", cwd: "/w", envPassthrough: NAMES });
-    r.addNode(rig.id, "verify.sec", { runtime: "pi", podId: pod.id, agentRef: "local:agents/sec", profile: "default", cwd: "/w" });
+    r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/qa", profile: "default", cwd: "/w", envPassthrough: NAMES });
+    r.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/sec", profile: "default", cwd: "/w" });
     const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id);
     expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "qa", envPassthrough: NAMES })]) }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*envPassthrough/);
@@ -180,7 +181,7 @@ describe("the node keeps the names; a launch reads them back", () => {
 
   it("fails closed: unreadable, not a list, or a refused name reads as none of it", () => {
     const { db, r, rig } = repo();
-    const node = r.addNode(rig.id, "verify.qa", { runtime: "pi" });
+    const node = r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi" });
     const set = (v: string) => db.prepare("UPDATE nodes SET env_passthrough = ? WHERE id = ?").run(v, node.id);
     set("not json"); expect(r.getNodeEnvPassthrough(node.id)).toEqual([]);
     set('{"DOCKER_HOST":1}'); expect(r.getNodeEnvPassthrough(node.id)).toEqual([]);

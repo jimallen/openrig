@@ -10,6 +10,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Private core and in-memory registry: no agent runtime, credentials or live daemon.
 describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verification through bash on an hc seat", () => {
@@ -37,7 +38,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verific
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const rig = rigRepo.createRig("term-rig");
-      const node = rigRepo.addNode(rig.id, "infra.ui", { role: "ui", runtime: "terminal" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), { role: "ui", runtime: "terminal" });
       const session = sessionRegistry.registerSession(node.id, sessionName);
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, attachmentType: "hc" });

@@ -49,6 +49,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { stubOf } from "./helpers/tmux-stub.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -198,7 +199,7 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig("r99");
     const nodeMap: Record<string, string> = {};
     for (const n of nodes) {
-      const node = rigRepo.addNode(rig.id, n.logicalId, { role: n.role, runtime: n.runtime, cwd: n.cwd });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(n.logicalId), { role: n.role, runtime: n.runtime, cwd: n.cwd });
       nodeMap[n.logicalId] = node.id;
     }
 
@@ -261,7 +262,7 @@ describe("RestoreOrchestrator", () => {
       data.topologyRoster = { version: 1, source: "operator_explicit", intendedNodeIds: intendedIds };
     });
 
-    const result = await createOrchestrator().restore(fixed.id, { freshLogicalIds: ["lead", "worker"] });
+    const result = await createOrchestrator().restore(fixed.id, { freshLogicalIds: [mintLogicalId("lead"), mintLogicalId("worker")] });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -377,7 +378,7 @@ describe("RestoreOrchestrator", () => {
         const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions);
         expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
       }
-      const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: freshLogicalIds ? [...freshLogicalIds] : undefined });
+      const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: freshLogicalIds ? freshLogicalIds.map((id) => mintLogicalId(id)) : undefined });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).toBe(status);
@@ -396,7 +397,7 @@ describe("RestoreOrchestrator", () => {
       const snap = absentSeat(history);
       const node = snap.data.nodes[0]!;
       const before = new Set((db.prepare("SELECT id FROM sessions WHERE node_id = ?").all(node.id) as Array<{ id: string }>).map((r) => r.id));
-      const result = await createOrchestrator({ tmux: mockTmux() }).restore(snap.id, { freshLogicalIds: fresh ? [...fresh] : undefined });
+      const result = await createOrchestrator({ tmux: mockTmux() }).restore(snap.id, { freshLogicalIds: fresh ? fresh.map((id) => mintLogicalId(id)) : undefined });
       expect(result.ok).toBe(true);
       const created = (db.prepare("SELECT id, fresh_start FROM sessions WHERE node_id = ?").all(node.id) as Array<{ id: string; fresh_start: number }>).filter((r) => !before.has(r.id));
       expect(created).toHaveLength(1);
@@ -404,13 +405,13 @@ describe("RestoreOrchestrator", () => {
     });
 
     it("OF-196: every seat named in --fresh and started fresh-primed rolls up fully_restored; a seat nobody named stays partial", async () => {
-      const named = await createOrchestrator({ tmux: mockTmux() }).restore(absentSeat().id, { freshLogicalIds: ["worker"] });
+      const named = await createOrchestrator({ tmux: mockTmux() }).restore(absentSeat().id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(named.ok).toBe(true);
       if (!named.ok) return;
       expect(named.result.nodes[0]).toMatchObject({ status: "fresh-primed", requestedFresh: true });
       expect(named.result.rigResult).toBe("fully_restored");
       // Same seat, but --fresh names a different seat: the blank-slate start was not asked for.
-      const unnamed = await createOrchestrator({ tmux: mockTmux() }).restore(absentSeat({ restorePolicy: "relaunch_fresh" }).id, { freshLogicalIds: ["someone-else"] });
+      const unnamed = await createOrchestrator({ tmux: mockTmux() }).restore(absentSeat({ restorePolicy: "relaunch_fresh" }).id, { freshLogicalIds: [mintLogicalId("someone-else")] });
       expect(unnamed.ok).toBe(true);
       if (!unnamed.ok) return;
       expect(unnamed.result.nodes[0]!.status).toBe("fresh-primed");
@@ -420,7 +421,7 @@ describe("RestoreOrchestrator", () => {
 
     it("--fresh still starts it fresh", async () => {
       const tmux = mockTmux();
-      const result = await createOrchestrator({ tmux }).restore(absentSeat().id, { freshLogicalIds: ["worker"] });
+      const result = await createOrchestrator({ tmux }).restore(absentSeat().id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).not.toBe("awaiting-decision");
@@ -458,12 +459,12 @@ describe("RestoreOrchestrator", () => {
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(liveRuntime, node.id);
     const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
     const tmux = mockTmux();
-    const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: fresh ? ["worker"] : undefined });
+    const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: fresh ? [mintLogicalId("worker")] : undefined });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(tmux.createSession).not.toHaveBeenCalled();
     expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
-    const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions, fresh ? ["worker"] : undefined);
+    const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
     expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
     expect(forecast.nodes[0]!.reason).toBe(result.result.nodes[0]!.error);
     expect(result.result.nodes[0]!.error).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
@@ -477,7 +478,7 @@ describe("RestoreOrchestrator", () => {
   ] as const)("keeps saved-node postlaunch behavior with live=%s and context=%s", async (live, context, resumeType, status, rigResult) => {
     const rig = rigRepo.createRig("saved-runtime");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("saved-runtime-pod", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.owner", { runtime: "claude-code", podId: "saved-runtime-pod" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime: "claude-code", podId: "saved-runtime-pod" });
     const session = sessionRegistry.registerSession(node.id, "dev-owner@saved-runtime");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, resumeType, "00000000-0000-4000-8000-000000000086");
@@ -521,11 +522,11 @@ describe("RestoreOrchestrator", () => {
       if (legacy) { delete data.activeOccupantsByNode; delete data.activeSessionIdByNode; }
     });
     rigRepo.deleteNode(saved.id);
-    const current = rigRepo.addNode(snap.rigId, "worker", { role: "worker", runtime: "codex" });
+    const current = rigRepo.addNode(snap.rigId, mintLogicalId("worker"), { role: "worker", runtime: "codex" });
     expect(current.id).not.toBe(saved.id);
-    const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions, fresh ? ["worker"] : undefined);
+    const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
     const tmux = mockTmux();
-    const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: fresh ? ["worker"] : undefined });
+    const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: fresh ? [mintLogicalId("worker")] : undefined });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
@@ -618,7 +619,7 @@ describe("RestoreOrchestrator", () => {
 
     for (const [index, testCase] of cases.entries()) {
       const rig = rigRepo.createRig(`resume-invalidation-${index}`);
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: testCase.runtime, cwd: WORK_DIR });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: testCase.runtime, cwd: WORK_DIR });
       const sessionName = `r${String(index + 1).padStart(2, "0")}-resume`;
       sessionRegistry.registerSession(node.id, sessionName);
       const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
@@ -667,7 +668,7 @@ describe("RestoreOrchestrator", () => {
     const result: ResumeResult = { ok: true, warnings: [`${which}-seat: settle read could not be read`] };
     const orch = createOrchestrator(which === "claude" ? { claude: mockClaudeResume(result) } : { codex: mockCodexResume(result) });
     const rig = rigRepo.createRig(`legacy-warnings-${which}`);
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: which === "claude" ? "claude-code" : "codex", cwd: WORK_DIR });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: which === "claude" ? "claude-code" : "codex", cwd: WORK_DIR });
     const warnings: string[] = [];
     const attemptResume: (...args: unknown[]) => Promise<unknown> = Reflect.get(orch, "attemptResume").bind(orch);
     const outcome = await attemptResume(node.id, `${which}-seat`, which === "claude" ? "claude_id" : "codex_id", "tok", "/work", null, null, "floor", undefined, warnings);
@@ -684,7 +685,7 @@ describe("RestoreOrchestrator", () => {
     });
 
     const rig = rigRepo.createRig("effort-forward-test");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: WORK_DIR });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: WORK_DIR });
 
     // Claude forwards effort
     await orch["attemptResume"](
@@ -746,8 +747,8 @@ describe("RestoreOrchestrator", () => {
       codex: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => true), resume: codexResume }),
     });
     const rig = rigRepo.createRig("mcp-restore-test");
-    const on = rigRepo.addNode(rig.id, "verify.ops", { runtime: "codex", cwd: WORK_DIR });
-    const off = rigRepo.addNode(rig.id, "verify.qa", { runtime: "codex", cwd: WORK_DIR });
+    const on = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "codex", cwd: WORK_DIR });
+    const off = rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "codex", cwd: WORK_DIR });
     const declaration = { command: "/opt/mcpls", args: ["--x"], enabled_tools: ["get_hover"] };
     db.prepare("UPDATE nodes SET codex_mcp_servers = ? WHERE id = ?")
       .run(JSON.stringify({ lsp: { declaration, specDir: "/spec", declaredIn: "/spec/rig.yaml", switchedOnAt: "t", commandPath: "/opt/mcpls", commandSha256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", argFiles: [] } }), on.id);
@@ -773,7 +774,7 @@ describe("RestoreOrchestrator", () => {
 
   it("running rig with live tmux sessions -> { ok: false, code: 'rig_not_stopped' }", async () => {
     const rig = rigRepo.createRig("r99");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r99-worker");
     sessionRegistry.updateStatus(session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -795,7 +796,7 @@ describe("RestoreOrchestrator", () => {
     const BASH = { pid: 1234, ppid: 1, command: "-bash" };
     function seedSeat(runtime: string): string {
       const rig = rigRepo.createRig("shellrig");
-      const node = rigRepo.addNode(rig.id, "w", { role: "worker", runtime });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("w"), { role: "worker", runtime });
       const session = sessionRegistry.registerSession(node.id, "dev-w@shellrig");
       sessionRegistry.updateStatus(session.id, "running");
       return snapshotCapture.captureSnapshot(rig.id, "manual").id;
@@ -891,7 +892,7 @@ describe("RestoreOrchestrator", () => {
   // here on purpose: this pin must not import the constant it pins.
   it("a hung tmux probe on a DB-running seat is cut off at 2000 ms and refuses restore (fail closed), not hangs", async () => {
     const rig = rigRepo.createRig("wedged");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-worker@wedged");
     sessionRegistry.updateStatus(session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -917,7 +918,7 @@ describe("RestoreOrchestrator", () => {
   function seedRunningSeats(rigName: string, count: number): string {
     const rig = rigRepo.createRig(rigName);
     for (let i = 0; i < count; i++) {
-      const node = rigRepo.addNode(rig.id, `w${i}`, { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(`w${i}`), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, `dev-w${i}@${rigName}`);
       sessionRegistry.updateStatus(session.id, "running");
     }
@@ -1038,8 +1039,8 @@ describe("RestoreOrchestrator", () => {
     // has no matching sessions. Restore should reconcile stale state and
     // proceed, not refuse with 'rig_not_stopped'.
     const rig = rigRepo.createRig("crash-rig");
-    const node1 = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
-    const node2 = rigRepo.addNode(rig.id, "dev.qa", { role: "worker", runtime: "codex" });
+    const node1 = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
+    const node2 = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const sess1 = sessionRegistry.registerSession(node1.id, "dev-impl@crash-rig");
     const sess2 = sessionRegistry.registerSession(node2.id, "dev-qa@crash-rig");
     sessionRegistry.updateStatus(sess1.id, "running");
@@ -1063,7 +1064,7 @@ describe("RestoreOrchestrator", () => {
 
   it("still blocks restore when tmux sessions are genuinely alive (inverse invariant)", async () => {
     const rig = rigRepo.createRig("live-rig");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@live-rig");
     sessionRegistry.updateStatus(sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -1079,7 +1080,7 @@ describe("RestoreOrchestrator", () => {
 
   it("pre_restore snapshot preserves original running session status (captured before mutation)", async () => {
     const rig = rigRepo.createRig("snap-order-rig");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@snap-order-rig");
     sessionRegistry.updateStatus(sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -1104,7 +1105,7 @@ describe("RestoreOrchestrator", () => {
 
   it("blocks when older running session is live even if newer same-node session is detached", async () => {
     const rig = rigRepo.createRig("multi-sess-rig");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     // Older session: running + tmux alive
     const oldSess = sessionRegistry.registerSession(node.id, "worker@multi-sess-rig");
     sessionRegistry.updateStatus(oldSess.id, "running");
@@ -1125,7 +1126,7 @@ describe("RestoreOrchestrator", () => {
 
   it("blocks and does not mutate when tmux check throws (fail-closed unknown)", async () => {
     const rig = rigRepo.createRig("unknown-rig");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@unknown-rig");
     sessionRegistry.updateStatus(sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -1153,7 +1154,7 @@ describe("RestoreOrchestrator", () => {
     // Proves the actual adapter error-classification contract propagates through
     // classifyRunningSessions to produce rig_not_stopped on unexpected errors.
     const rig = rigRepo.createRig("e2e-probe-rig");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "worker@e2e-probe-rig");
     sessionRegistry.updateStatus(sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -1254,7 +1255,7 @@ describe("RestoreOrchestrator", () => {
     if (result.ok) {
       const order = result.result.nodes.map((n) => n.logicalId);
       // parent (target of spawned_by) must come before child (source)
-      expect(order.indexOf("parent")).toBeLessThan(order.indexOf("child"));
+      expect(order.indexOf(mintLogicalId("parent"))).toBeLessThan(order.indexOf(mintLogicalId("child")));
     }
   });
 
@@ -1383,7 +1384,7 @@ describe("RestoreOrchestrator", () => {
 
     const orch = createOrchestrator({ tmux });
     // A1 premise: the captured running occupant is deliberately replaced by fresh-listed operation B.
-    const result = await orch.restore(snap.id, { freshLogicalIds: ["worker"] });
+    const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
 
     // The restore itself may error due to events table sabotage.
     // But if it returns ok, the failed node should have prior state restored.
@@ -1517,7 +1518,7 @@ describe("RestoreOrchestrator", () => {
       return managedClaudeRows("saved-claude");
     });
     const orch = createOrchestrator({ tmux, listProcesses });
-    const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, "worker", { snapshotId: snap.id });
+    const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, mintLogicalId("worker"), { snapshotId: snap.id });
     expect(result.ok).toBe(true);
     if (!result.ok) throw new Error("fixture restore did not return a result");
     const nodes = "result" in result ? result.result?.nodes : result.launched;
@@ -1589,7 +1590,7 @@ describe("RestoreOrchestrator", () => {
       return rows;
     };
     const orch = createOrchestrator({ tmux, listProcesses });
-    const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, "worker", { snapshotId: snap.id });
+    const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, mintLogicalId("worker"), { snapshotId: snap.id });
     expect(result.ok).toBe(true);
     const nodes = "result" in result ? result.result?.nodes : ("launched" in result ? result.launched : undefined);
     if (mode === "conflicting-hook") {
@@ -1963,7 +1964,7 @@ describe("RestoreOrchestrator", () => {
     });
     const orch = createOrchestrator();
     // A1 premise: the captured running occupant is deliberately replaced by fresh-listed operation B.
-    const result = await orch.restore(snap.id, { freshLogicalIds: ["worker"] });
+    const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -1998,7 +1999,7 @@ describe("RestoreOrchestrator", () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rigged-test-"));
       const snap = seedDamaged(tmpDir, "{not json");
       expect(Object.values(snap.data.checkpoints)[0]).toMatchObject({ keyArtifacts: [], keyArtifactsUnreadable: true });
-      const result = await createOrchestrator().restore(snap.id, { freshLogicalIds: ["worker"] });
+      const result = await createOrchestrator().restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(result.ok).toBe(true);
       const content = fs.readFileSync(path.join(tmpDir, ".rigged-checkpoint.md"), "utf-8");
       expect(content).toContain("Was working on feature X");
@@ -2017,7 +2018,7 @@ describe("RestoreOrchestrator", () => {
     it.each([["NULL", null], ["JSON null", "null"], ["[]", "[]"]] as const)("control: key_artifacts %s is 'none recorded': no Key Artifacts section, no warning, no 'Unreadable'", async (_name, stored) => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rigged-test-"));
       const snap = seedDamaged(tmpDir, stored);
-      const result = await createOrchestrator().restore(snap.id, { freshLogicalIds: ["worker"] });
+      const result = await createOrchestrator().restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(result.ok).toBe(true);
       const content = fs.readFileSync(path.join(tmpDir, ".rigged-checkpoint.md"), "utf-8");
       expect(content).not.toContain("Key Artifacts");
@@ -2029,7 +2030,7 @@ describe("RestoreOrchestrator", () => {
     it("control: a readable list prints its artifacts", async () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rigged-test-"));
       const snap = seedDamaged(tmpDir, JSON.stringify(["src/feature.ts"]));
-      await createOrchestrator().restore(snap.id, { freshLogicalIds: ["worker"] });
+      await createOrchestrator().restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
       const content = fs.readFileSync(path.join(tmpDir, ".rigged-checkpoint.md"), "utf-8");
       expect(content).toContain("## Key Artifacts\n- src/feature.ts");
       expect(content).not.toContain("Unreadable");
@@ -2051,7 +2052,7 @@ describe("RestoreOrchestrator", () => {
       sessions: db.prepare("SELECT * FROM sessions ORDER BY id").all(),
       events: db.prepare("SELECT * FROM events ORDER BY seq").all(),
     };
-    const result = await createOrchestrator().restore(snap.id, { freshLogicalIds: ["worker", "other"] });
+    const result = await createOrchestrator().restore(snap.id, { freshLogicalIds: [mintLogicalId("worker"), mintLogicalId("other")] });
     expect(result).toEqual({
       ok: false,
       code: "saved_row_damaged",
@@ -2062,7 +2063,7 @@ describe("RestoreOrchestrator", () => {
     expect(db.prepare("SELECT * FROM events ORDER BY seq").all()).toEqual(before.events);
     // Control: the same rig with the row repaired restores.
     db.prepare("UPDATE nodes SET package_refs = '[]' WHERE rig_id = ? AND logical_id = 'worker'").run(snap.rigId);
-    expect((await createOrchestrator().restore(snap.id, { freshLogicalIds: ["worker", "other"] })).ok).toBe(true);
+    expect((await createOrchestrator().restore(snap.id, { freshLogicalIds: [mintLogicalId("worker"), mintLogicalId("other")] })).ok).toBe(true);
   });
 
   it("checkpoint + null cwd -> status 'failed'", async () => {
@@ -2093,7 +2094,7 @@ describe("RestoreOrchestrator", () => {
     });
     const orch = createOrchestrator();
     // A1 premise: the captured running occupant is deliberately replaced by fresh-listed operation B.
-    const result = await orch.restore(snap.id, { freshLogicalIds: ["worker"] });
+    const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
 
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.result.nodes[0]!.status).toBe("fresh-primed");
@@ -2110,7 +2111,7 @@ describe("RestoreOrchestrator", () => {
     });
     const orch = createOrchestrator({ tmux });
     // A1 premise: each default-seed node's captured running occupant is deliberately replaced by fresh-listed operation B.
-    const result = await orch.restore(snap.id, { freshLogicalIds: ["orchestrator", "worker-a", "worker-b"] });
+    const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("orchestrator"), mintLogicalId("worker-a"), mintLogicalId("worker-b")] });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
@@ -2263,11 +2264,11 @@ describe("RestoreOrchestrator", () => {
   it("different rigs can restore concurrently", async () => {
     // Seed two separate rigs with snapshots
     const rig1 = rigRepo.createRig("r98");
-    rigRepo.addNode(rig1.id, "worker", { role: "worker", runtime: "claude-code" });
+    rigRepo.addNode(rig1.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const snap1 = snapshotCapture.captureSnapshot(rig1.id, "manual");
 
     const rig2 = rigRepo.createRig("r97");
-    rigRepo.addNode(rig2.id, "worker", { role: "worker", runtime: "claude-code" });
+    rigRepo.addNode(rig2.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const snap2 = snapshotCapture.captureSnapshot(rig2.id, "manual");
 
     const tmux = mockTmux();
@@ -2296,7 +2297,7 @@ describe("RestoreOrchestrator", () => {
     const token = "00000000-0000-7000-8000-000000000001";
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-resume", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.owner", { runtime: "codex", podId: "pod-resume" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime: "codex", podId: "pod-resume" });
     const session = sessionRegistry.registerSession(node.id, "dev-owner@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "codex_id", token);
@@ -2390,7 +2391,7 @@ describe("RestoreOrchestrator", () => {
       const token = "00000000-0000-4000-8000-000000000086";
       const rig = rigRepo.createRig("headerless");
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-headerless", rig.id, "Dev");
-      const node = rigRepo.addNode(rig.id, "dev.owner", { runtime: "claude-code", podId: "pod-headerless", cwd: WORK_DIR });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime: "claude-code", podId: "pod-headerless", cwd: WORK_DIR });
       rigRepo.setRigPermissionPolicy(rig.id, "builtin:yolo");
       rigRepo.setRigPolicyProvenance(rig.id, { origin: "builtin", resolvedTarget: null, declaringDir: null, launchPosture: "full_bypass" });
       const old = sessionRegistry.registerSession(node.id, "dev-owner@headerless");
@@ -2445,7 +2446,7 @@ describe("RestoreOrchestrator", () => {
             joinIdentity = db.prepare(identitySql).get(current.id);
             if (mode.endsWith("-exited")) sessionRegistry.updateStatus(current.id, "exited");
             if (mode.endsWith("-foreign")) {
-              const foreign = rigRepo.addNode(rig.id, "dev.foreign", { runtime: "claude-code" });
+              const foreign = rigRepo.addNode(rig.id, mintLogicalId("dev.foreign"), { runtime: "claude-code" });
               db.prepare("UPDATE sessions SET node_id = ?, session_name = ? WHERE id = ?").run(foreign.id, "dev-foreign@headerless", current.id);
             }
             if (mode.endsWith("-replacement")) {
@@ -2541,7 +2542,7 @@ describe("RestoreOrchestrator", () => {
     // Create a pod-aware rig
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-1", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "pod-1" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-1" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     // Set resume token
@@ -2604,7 +2605,7 @@ describe("RestoreOrchestrator", () => {
   ] as const)("pod-aware restore sends the decided effort to the adapter: %s", async (_label, authored, choiceAtSnapshot, choiceAfter, resumable, expected, warns) => {
     const rig = rigRepo.createRig("effort-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("effort-pod", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "effort-pod", ...(authored ? { effort: authored } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "effort-pod", ...(authored ? { effort: authored } : {}) });
     if (choiceAtSnapshot) db.prepare("UPDATE nodes SET effort_choice = ? WHERE id = ?").run(choiceAtSnapshot, node.id);
     const session = sessionRegistry.registerSession(node.id, "dev-impl@effort-rig");
     sessionRegistry.updateStatus(session.id, "running");
@@ -2626,7 +2627,7 @@ describe("RestoreOrchestrator", () => {
       launchHarness: launchSpy,
     };
     const orch = createOrchestrator({ claude: mockClaudeResume(), ...(resumable ? { listProcesses: nativeLineage("claude-code", "resume-token-123") } : {}) });
-    const result = await orch.restore(snap.id, { adapters: { "claude-code": adapter }, ...(resumable ? {} : { freshLogicalIds: ["dev.impl"] }) });
+    const result = await orch.restore(snap.id, { adapters: { "claude-code": adapter }, ...(resumable ? {} : { freshLogicalIds: [mintLogicalId("dev.impl")] }) });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -2648,7 +2649,7 @@ describe("RestoreOrchestrator", () => {
     ["codex", "codex_id", 7, "medium", undefined, "medium"],
   ] as const)("legacy (no pod) %s resume (%s, effort is argument %i) sends the decided effort to the resume adapter", async (runtime, resumeType, effortIndex, authored, choiceAfter, expected) => {
     const rig = rigRepo.createRig("legacy-effort-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime, effort: authored });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, effort: authored });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@legacy-effort-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, resumeType, "resume-token-123");
@@ -2676,7 +2677,7 @@ describe("RestoreOrchestrator", () => {
   // satisfies them; only a seat grown back under a new node id tells the two lookups apart.
   it("a seat grown back under a new node id: restore reads the live seat's effort choice by logical id, not by the snapshot's node id", async () => {
     const rig = rigRepo.createRig("regrown-effort-rig");
-    const oldNode = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", effort: "medium" });
+    const oldNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", effort: "medium" });
     const session = sessionRegistry.registerSession(oldNode.id, "dev-impl@regrown-effort-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-123");
@@ -2685,7 +2686,7 @@ describe("RestoreOrchestrator", () => {
     // The seat is removed and grown back: same logical id, new node id, and the operator then chose xhigh for it.
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(oldNode.id);
     db.prepare("DELETE FROM nodes WHERE id = ?").run(oldNode.id);
-    const newNode = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", effort: "medium" });
+    const newNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", effort: "medium" });
     expect(newNode.id).not.toBe(oldNode.id);
     db.prepare("UPDATE nodes SET effort_choice = ? WHERE id = ?").run("xhigh", newNode.id);
     // The regrown seat carries its own launch posture; the vanished node's is gone with it.
@@ -2723,8 +2724,8 @@ describe("RestoreOrchestrator", () => {
   // failed with that reason, before any session is started or any row written, and the rig's other seats still restore.
   it("a seat removed and not grown back is reported failed without aborting the restore, and the other seats still restore", async () => {
     const rig = rigRepo.createRig("removed-seat-rig");
-    const gone = rigRepo.addNode(rig.id, "dev.gone", { runtime: "claude-code" });
-    const kept = rigRepo.addNode(rig.id, "dev.kept", { runtime: "claude-code" });
+    const gone = rigRepo.addNode(rig.id, mintLogicalId("dev.gone"), { runtime: "claude-code" });
+    const kept = rigRepo.addNode(rig.id, mintLogicalId("dev.kept"), { runtime: "claude-code" });
     const goneSession = sessionRegistry.registerSession(gone.id, "dev-gone@removed-seat-rig");
     const keptSession = sessionRegistry.registerSession(kept.id, "dev-kept@removed-seat-rig");
     for (const s of [goneSession, keptSession]) {
@@ -2766,7 +2767,7 @@ describe("RestoreOrchestrator", () => {
     if (opts?.podId) db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run(opts.podId, rig.id, "Dev");
     const nodeOpts = { runtime, ...(opts?.podId ? { podId: opts.podId } : {}), ...(opts?.cwd ? { cwd: opts.cwd } : {}),
       ...(opts?.model ? { model: opts.model } : {}), ...(opts?.codexConfigProfile ? { codexConfigProfile: opts.codexConfigProfile } : {}) };
-    const oldNode = rigRepo.addNode(rig.id, "dev.impl", nodeOpts);
+    const oldNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), nodeOpts);
     if (opts?.remoteControl) rigRepo.setNodeRemoteControl(oldNode.id, true);
     const sessionName = `dev-impl@${rigName}`;
     const session = sessionRegistry.registerSession(oldNode.id, sessionName);
@@ -2788,7 +2789,7 @@ describe("RestoreOrchestrator", () => {
     const { podId: snapshotPod, model: snapshotModel, cwd: snapshotCwd, ...nodeOptsNoPod } = nodeOpts as typeof nodeOpts & { podId?: string; model?: string; cwd?: string };
     const liveModel = opts?.live && "model" in opts.live ? opts.live.model : snapshotModel;
     const livePod = opts?.live && "podId" in opts.live ? (opts.live.podId ?? undefined) : (opts?.livePodId ?? snapshotPod);
-    const newNode = rigRepo.addNode(rig.id, "dev.impl", {
+    const newNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       ...nodeOptsNoPod, ...(livePod ? { podId: livePod } : {}),
       ...(opts?.live && "cwd" in opts.live ? (opts.live.cwd ? { cwd: opts.live.cwd } : {}) : (snapshotCwd ? { cwd: snapshotCwd } : {})), ...(liveModel ? { model: liveModel } : {}),
       ...(opts?.live?.codexConfigProfile ? { codexConfigProfile: opts.live.codexConfigProfile } : {}),
@@ -2894,7 +2895,7 @@ describe("RestoreOrchestrator", () => {
       const { rig, snap, newNode } = snapshotThenRegrow("of247-subset-rig");
       const heldAtKill: boolean[] = [];
       const { guard, tmux } = guardedTmux(heldAtKill, () => newNode.id);
-      const result = await createOrchestrator({ tmux, claude: failedResume() }).launchNodeSubset(rig.id, ["dev.impl"], { snapshotId: snap.id });
+      const result = await createOrchestrator({ tmux, claude: failedResume() }).launchNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
       expect(result.ok ? result.launched : result).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "awaiting-decision" })]);
       expect(heldAtKill, "kills of the blank session, and whether the lease held the seat at each").toEqual([true]);
       expect(guard.lifecycleHeld(newNode.id)).toBe(false);
@@ -2906,14 +2907,14 @@ describe("RestoreOrchestrator", () => {
     // Entrypoint: routes/sessions.ts (subset launch) -> RestoreOrchestrator.launchNodeSubset, constructed by startup.ts with the delivery guard on the tmux adapter.
     it("a subset launch also holds the NON-target seats it detaches, for as long as it probes and marks them, and releases them after", async () => {
       const { rig, snap, newNode } = snapshotThenRegrow("of257-subset-nontarget-rig");
-      const other = rigRepo.addNode(rig.id, "dev.other", { runtime: "claude-code" });
+      const other = rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "claude-code" });
       const otherSession = "dev-other@of257-subset-nontarget-rig";
       sessionRegistry.updateStatus(sessionRegistry.registerSession(other.id, otherSession).id, "running");
       const { guard, tmux } = guardedTmux([], () => newNode.id);
       const heldAtProbe: boolean[] = [];
       const probe = tmux.probeSession;
       tmux.probeSession = async (name: string) => { if (name === otherSession) heldAtProbe.push(guard.lifecycleHeld(other.id)); return probe.call(tmux, name); };
-      const result = await createOrchestrator({ tmux, claude: mockClaudeResume() }).launchNodeSubset(rig.id, ["dev.impl"], { snapshotId: snap.id });
+      const result = await createOrchestrator({ tmux, claude: mockClaudeResume() }).launchNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
       expect(result.ok ? (result.held ?? []).map((h) => h.logicalId) : result, "positive control: the non-target was probed and held").toEqual(["dev.other"]);
       expect(heldAtProbe, "probes of the non-target's session, and whether the lease held it at each").toEqual([true]);
       expect(guard.lifecycleHeld(other.id)).toBe(false);
@@ -2944,7 +2945,7 @@ describe("RestoreOrchestrator", () => {
     describe("(b) a restore waiting on the services boot", () => {
       it("holds the lease on the rig's seat, while the seat is no running row and so nothing is excused or reported", async () => {
         const rig = rigRepo.createRig("of247-compose-rig");
-        const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
         const sessionName = "dev-impl@of247-compose-rig";
         const session = sessionRegistry.registerSession(node.id, sessionName);
         sessionRegistry.updateStatus(session.id, "running");
@@ -3296,7 +3297,7 @@ describe("RestoreOrchestrator", () => {
       const { snap, stoppedId } = twoSeats();
       change(stoppedId);
 
-      const result = await createOrchestrator().restore(snap.id, { fsOps: { exists: () => false }, freshLogicalIds: ["other"] });
+      const result = await createOrchestrator().restore(snap.id, { fsOps: { exists: () => false }, freshLogicalIds: [mintLogicalId("other")] });
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
@@ -3311,7 +3312,7 @@ describe("RestoreOrchestrator", () => {
       db.prepare("UPDATE nodes SET pod_id = ? WHERE id = ?").run("skip-pod", stoppedId);
       db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run("skip-pod", stoppedId, "restoring");
 
-      const result = await createOrchestrator().restore(snap.id, { fsOps: { exists: () => false }, freshLogicalIds: ["other"] });
+      const result = await createOrchestrator().restore(snap.id, { fsOps: { exists: () => false }, freshLogicalIds: [mintLogicalId("other")] });
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
@@ -3342,7 +3343,7 @@ describe("RestoreOrchestrator", () => {
     const launchOverride = vi.spyOn(NativePermissionStore.prototype, "launchOverride");
     try {
       const rig = rigRepo.createRig(`resume-label-${adapterName}`);
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: adapterName, cwd: "/work" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: adapterName, cwd: "/work" });
       const resume = vi.fn(async () => ({ ok: true as const }));
       // Both adapters are present and each claims only its own token type, so the label must follow the token.
       const pi = stubOf<PiResumeAdapter>({ canResume: vi.fn((type: string | null) => type === "pi_session_file"), resume });
@@ -3436,7 +3437,7 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: async () => true, deliveryGuard: stubOf<SeatDeliveryGuard>({ ownsLifecycle, lifecycle: async <T>(_ids: string[], fn: () => Promise<T>) => fn(), rebindLifecycle: vi.fn() }) });
     const claude = mockClaudeResume();
 
-    const result = await createOrchestrator({ tmux, claude }).launchSingleNode(rig.id, "dev.impl", { snapshotId: snap.id });
+    const result = await createOrchestrator({ tmux, claude }).launchSingleNode(rig.id, mintLogicalId("dev.impl"), { snapshotId: snap.id });
 
     expect(result).toMatchObject({ ok: true });
     if (!result.ok) return;
@@ -3458,7 +3459,7 @@ describe("RestoreOrchestrator", () => {
     const unsub = eventBus.subscribe((e) => { if (e.type === "node.held") held.push(e.logicalId); });
 
     const result = await createOrchestrator({ claude: mockClaudeResume(), listProcesses: nativeLineage("claude-code", "resume-token-123") })
-      .launchNodeSubset(rig.id, ["dev.impl"], { snapshotId: snap.id });
+      .launchNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
     unsub();
 
     expect(result).toMatchObject({ ok: true });
@@ -3472,7 +3473,7 @@ describe("RestoreOrchestrator", () => {
   it("the subset plan names a regrown target by its live node id, as execution does", async () => {
     const { rig, snap, oldNode, newNode } = snapshotThenRegrow("regrown-plan-rig");
 
-    const plan = createOrchestrator().planNodeSubset(rig.id, ["dev.impl"], { snapshotId: snap.id });
+    const plan = createOrchestrator().planNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
 
     expect(plan).toMatchObject({ ok: true, planOnly: true });
     if (!plan.ok) return;
@@ -3635,7 +3636,7 @@ describe("RestoreOrchestrator", () => {
     const { rig, snap, oldNode, newNode } = snapshotThenRegrow("removed-plan-rig");
     removeRegrownSeat(newNode.id);
 
-    const plan = createOrchestrator().planNodeSubset(rig.id, ["dev.impl"], { snapshotId: snap.id });
+    const plan = createOrchestrator().planNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
 
     expect(plan).toMatchObject({ ok: true, planOnly: true });
     if (!plan.ok) return;
@@ -3665,7 +3666,7 @@ describe("RestoreOrchestrator", () => {
     ["an undeclared seat keeps the short call shape (no fifth slot)", false, ["high", false, false, true]],
   ] as const)("legacy claude resume: %s", async (_label, remoteControl, tail) => {
     const rig = rigRepo.createRig("legacy-rc-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", effort: "high", ...(remoteControl ? { remoteControl: true } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", effort: "high", ...(remoteControl ? { remoteControl: true } : {}) });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@legacy-rc-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-123");
@@ -3687,7 +3688,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware chooser attention preserves the attempted native token for no-input reconciliation", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-chooser", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "pod-chooser" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-chooser" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "chooser-token-123");
@@ -3760,7 +3761,7 @@ describe("RestoreOrchestrator", () => {
     const { StubRuntimeAdapter } = await import("../src/adapters/stub-runtime-adapter.js") as { StubRuntimeAdapter: new (deps: unknown) => RuntimeAdapter }; // RED now: module absent
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-1", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "stub", podId: "pod-1" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "stub", podId: "pod-1" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "stub_id", "resume-token-123");
@@ -3780,7 +3781,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware resume failure -> status 'failed' with startup error", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-fail", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "pod-fail" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-fail" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "bad-token");
@@ -3814,7 +3815,7 @@ describe("RestoreOrchestrator", () => {
   it("legacy restore uses old helpers, not launchHarness", async () => {
     // Create a legacy rig (no podId)
     const rig = rigRepo.createRig("r01");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_name", "test-name");
@@ -3844,7 +3845,7 @@ describe("RestoreOrchestrator", () => {
 
   it("legacy Claude restore with missing token fails even when startup context is available", async () => {
     const rig = rigRepo.createRig("r01");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
     db.prepare("UPDATE sessions SET resume_type = ? WHERE id = ?").run("claude_id", session.id);
@@ -3876,7 +3877,7 @@ describe("RestoreOrchestrator", () => {
 
   it("legacy Claude restore with missing token fails honestly when no startup context is available", async () => {
     const rig = rigRepo.createRig("r01");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
     db.prepare("UPDATE sessions SET resume_type = ? WHERE id = ?").run("claude_id", session.id);
@@ -3897,7 +3898,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware Claude restore with resume type but missing token fails instead of launching fresh", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-2", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "claude-code", podId: "pod-2" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code", podId: "pod-2" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     // Set resumeType but NO resumeToken
@@ -3931,7 +3932,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware Claude restore returns awaiting-decision when resume launch proves the saved session is gone", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-claude-retry", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "pod-claude-retry" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-claude-retry" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_id", "stale-claude-token");
@@ -3978,7 +3979,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware Codex restore with resume type but missing token fails instead of launching fresh", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-missing", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex", podId: "pod-codex-missing" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", podId: "pod-codex-missing" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     db.prepare("UPDATE sessions SET resume_type = ? WHERE id = ?").run("codex_id", session.id);
@@ -4011,7 +4012,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware Codex restore returns awaiting-decision when resume launch proves the saved session is gone", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-retry", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", podId: "pod-codex-retry" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", podId: "pod-codex-retry" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "codex_id", "stale-codex-token");
@@ -4048,7 +4049,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware Codex restore does not treat retry_fresh as resumed even if a later token could match", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-same-token", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", podId: "pod-codex-same-token" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", podId: "pod-codex-same-token" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "codex_id", "stable-codex-token");
@@ -4088,7 +4089,7 @@ describe("RestoreOrchestrator", () => {
     try {
       const rig = rigRepo.createRig("test-rig");
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-rebuilt", rig.id, "Dev");
-      const node = rigRepo.addNode(rig.id, "dev.ops", { runtime: "codex", podId: "pod-codex-rebuilt", cwd: tmpDir });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.ops"), { runtime: "codex", podId: "pod-codex-rebuilt", cwd: tmpDir });
       const session = sessionRegistry.registerSession(node.id, "dev-ops@test-rig");
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateResumeToken(session.id, "codex_id", "stale-codex-token");
@@ -4131,7 +4132,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware restore with a prior session but no captured token lands awaiting-decision, not silent fresh-prime (FR-7 Gap 1)", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-3", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.design", { runtime: "claude-code", podId: "pod-3" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-3" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
@@ -4166,7 +4167,7 @@ describe("RestoreOrchestrator", () => {
   it("FR-7 Gap 2b: a pod-aware resume seat whose runtime adapter is unavailable fail-closes to awaiting-decision (not fresh-primed)", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-2b", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.design", { runtime: "claude-code", podId: "pod-2b" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-2b" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     // A real captured token → resume IS requested (resume_if_possible + token).
@@ -4192,7 +4193,7 @@ describe("RestoreOrchestrator", () => {
   it("FR-7: explicit --fresh past a no-token seat still fresh-primes (opt-in is the only fresh-prime)", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-fresh", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.design", { runtime: "claude-code", podId: "pod-fresh" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-fresh" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
@@ -4208,7 +4209,7 @@ describe("RestoreOrchestrator", () => {
       launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "fresh-token", resumeType: "claude_id" })),
     };
     const orch = createOrchestrator();
-    const result = await orch.restore(snap.id, { adapters: { "claude-code": mockAdapter }, freshLogicalIds: ["dev.design"] });
+    const result = await orch.restore(snap.id, { adapters: { "claude-code": mockAdapter }, freshLogicalIds: [mintLogicalId("dev.design")] });
     expect(result.ok).toBe(true);
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
@@ -4220,7 +4221,7 @@ describe("RestoreOrchestrator", () => {
   it("reports attention_required when a fresh pod-aware launch has no startup context", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-no-startup-context", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.design", { runtime: "claude-code", podId: "pod-no-startup-context" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.design"), { runtime: "claude-code", podId: "pod-no-startup-context" });
     const session = sessionRegistry.registerSession(node.id, "dev-design@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "test");
@@ -4265,7 +4266,7 @@ describe("RestoreOrchestrator", () => {
   it("pod-aware Codex restore without resume metadata surfaces attention_required when fresh startup hits an update gate", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-codex-update", rig.id, "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex", podId: "pod-codex-update" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", podId: "pod-codex-update" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     // FR-7: a DELIBERATE fresh launch (relaunch_fresh) so the fresh-startup update-gate
@@ -4316,7 +4317,7 @@ describe("RestoreOrchestrator", () => {
   it("fallback fresh launch during restore replays fresh_start startup actions", async () => {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-4", rig.id, "Infra");
-    const node = rigRepo.addNode(rig.id, "infra.ui", { runtime: "builtin:terminal", podId: "pod-4", cwd: "." });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), { runtime: "builtin:terminal", podId: "pod-4", cwd: "." });
     const session = sessionRegistry.registerSession(node.id, "infra-ui@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     // FR-7: a DELIBERATE fresh launch (relaunch_fresh) so the fresh_start startup-action
@@ -4390,7 +4391,7 @@ describe("RestoreOrchestrator", () => {
     });
 
     // A1 premise: each default-seed node's captured running occupant is deliberately replaced by fresh-listed operation B.
-    const result = await orch.restore(snap.id, { freshLogicalIds: ["orchestrator", "worker-a", "worker-b"] });
+    const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("orchestrator"), mintLogicalId("worker-a"), mintLogicalId("worker-b")] });
     expect(result.ok).toBe(true);
     if (result.ok) {
       // Boundary markers were actually written to transcript files
@@ -4424,7 +4425,7 @@ describe("RestoreOrchestrator", () => {
     });
 
     // A1 premise: each default-seed node's captured running occupant is deliberately replaced by fresh-listed operation B.
-    const result = await orch.restore(snap.id, { freshLogicalIds: ["orchestrator", "worker-a", "worker-b"] });
+    const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("orchestrator"), mintLogicalId("worker-a"), mintLogicalId("worker-b")] });
     expect(result.ok).toBe(true);
 
     // Every createSession call should have received env vars
@@ -4459,7 +4460,7 @@ describe("RestoreOrchestrator", () => {
       });
 
       // A1 premise: DELIBERATE fresh (fresh-listed).
-      const result = await orch.restore(snap.id, { freshLogicalIds: ["worker"] });
+      const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(result.ok).toBe(true);
       expect(createSessionSpy).toHaveBeenCalledWith(expect.any(String), tmpDir, expect.any(Object));
     } finally {
@@ -4604,7 +4605,7 @@ describe("RestoreOrchestrator", () => {
 
     const orchestrator = createOrchestrator();
     // OF-196 (Jim, 2026-10-31): a seat the operator named in --fresh was started as asked, so it is not partial.
-    const result = await orchestrator.restore(snapshot.id, { freshLogicalIds: ["agent-a"] });
+    const result = await orchestrator.restore(snapshot.id, { freshLogicalIds: [mintLogicalId("agent-a")] });
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -4640,7 +4641,7 @@ describe("RestoreOrchestrator", () => {
     const result = await createOrchestrator().restore(snapshot.id, {
       fsOps: { exists: (p) => p !== missingPath },
       // A1 premise: a replay-CONSUMING deliberate fresh — validation must block.
-      freshLogicalIds: ["agent-a"],
+      freshLogicalIds: [mintLogicalId("agent-a")],
     });
 
     expect(result.ok).toBe(false);
@@ -4770,7 +4771,7 @@ describe("RestoreOrchestrator", () => {
     const result = await createOrchestrator().restore(snapshot.id, {
       fsOps: { exists: (p) => p !== missingPath },
       // A1 premise: replay-CONSUMING deliberate fresh — the genuinely-fatal blocker must stand.
-      freshLogicalIds: ["agent-a"],
+      freshLogicalIds: [mintLogicalId("agent-a")],
     });
 
     // Still blocked (required startup file is genuinely fatal).
@@ -4814,9 +4815,9 @@ describe("RestoreOrchestrator", () => {
     const adapter = { runtime: "claude-code" } as import("../src/domain/runtime-adapter.js").RuntimeAdapter;
     try {
       const orch = createOrchestrator();
-      const options = { adapters: { "claude-code": adapter }, freshLogicalIds: ["agent-a"] };
+      const options = { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("agent-a")] };
       const result = mode === "full" ? await orch.restore(snapshot.id, options)
-        : await orch.launchNodeSubset(snapshot.rigId, ["agent-a"], { adapters: options.adapters, snapshotId: snapshot.id });
+        : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("agent-a")], { adapters: options.adapters, snapshotId: snapshot.id });
       expect(start).toHaveBeenCalled();
       if (!result.ok) throw new Error(`restore failed: ${result.code}`);
       const responseNodes = "result" in result ? result.result.nodes : result.launched ?? [];
@@ -4840,9 +4841,9 @@ describe("RestoreOrchestrator", () => {
     const adapter = { runtime: "claude-code" } as import("../src/domain/runtime-adapter.js").RuntimeAdapter;
     try {
       const orch = createOrchestrator();
-      const options = { adapters: { "claude-code": adapter }, freshLogicalIds: ["agent-a"] };
+      const options = { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("agent-a")] };
       const result = mode === "full" ? await orch.restore(snapshot.id, options)
-        : await orch.launchNodeSubset(snapshot.rigId, ["agent-a"], { adapters: options.adapters, snapshotId: snapshot.id });
+        : await orch.launchNodeSubset(snapshot.rigId, [mintLogicalId("agent-a")], { adapters: options.adapters, snapshotId: snapshot.id });
       expect(start).toHaveBeenCalled();
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
       const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as Array<{ payload: string }>;
@@ -4888,7 +4889,7 @@ describe("RestoreOrchestrator", () => {
       adapters: { "claude-code": adapter },
       fsOps: { exists: (p) => p !== missingPath },
       // A1 premise: replay-CONSUMING deliberate fresh — the optional-file warning path.
-      freshLogicalIds: ["agent-a"],
+      freshLogicalIds: [mintLogicalId("agent-a")],
     });
 
     expect(result.ok).toBe(true);
@@ -4903,7 +4904,7 @@ describe("RestoreOrchestrator", () => {
 
   it("D1/D4: validation block does not emit restore events or mutate stale sessions", async () => {
     const rig = rigRepo.createRig("validation-block");
-    const node = rigRepo.addNode(rig.id, "agent-a", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("agent-a"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "agent-a@validation-block");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_name", "resume-token");
@@ -4926,7 +4927,7 @@ describe("RestoreOrchestrator", () => {
       fsOps: { exists: (p) => !p.includes("openrig-missing-required-startup") },
       // A1 premise: fresh-listed so the node CONSUMES replay — its resumable
       // session would otherwise (correctly) skip replay-only validation.
-      freshLogicalIds: ["agent-a"],
+      freshLogicalIds: [mintLogicalId("agent-a")],
     });
 
     expect(result.ok).toBe(false);
@@ -5029,7 +5030,7 @@ describe("RestoreOrchestrator", () => {
       const logicalId = opts.logicalId ?? "worker";
       const runtime = opts.runtime ?? "claude-code";
       const rig = rigRepo.createRig(rigName);
-      const node = rigRepo.addNode(rig.id, logicalId, { role: "worker", runtime });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { role: "worker", runtime });
 
       // Bind a tmux session name so the reconciler can probe.
       const sessionName = `test-${logicalId}@${rigName}`;
@@ -5055,7 +5056,7 @@ describe("RestoreOrchestrator", () => {
           preRestoreSnapshotId: null,
           rigResult: "partially_restored",
           nodes: [
-            { nodeId: node.id, logicalId, status: opts.restoreOutcome },
+            { nodeId: node.id, logicalId: mintLogicalId(logicalId), status: opts.restoreOutcome },
           ],
           warnings: [],
         },
@@ -5398,7 +5399,7 @@ describe("RestoreOrchestrator", () => {
     it("does not upgrade an outcome that is not failed/attention_required", async () => {
       // Seed a successfully-resumed outcome. Reconciler should refuse.
       const rig = rigRepo.createRig("r80");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       sessionRegistry.updateBinding(node.id, { tmuxSession: "r80-worker" });
       eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-x" });
       eventBus.emit({
@@ -5409,7 +5410,7 @@ describe("RestoreOrchestrator", () => {
           snapshotId: "snap-x",
           preRestoreSnapshotId: null,
           rigResult: "fully_restored",
-          nodes: [{ nodeId: node.id, logicalId: "worker", status: "resumed" }],
+          nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "resumed" }],
           warnings: [],
         },
       });
@@ -5423,7 +5424,7 @@ describe("RestoreOrchestrator", () => {
 
     it("rejects when no restore.started has ever been recorded for the rig", async () => {
       const rig = rigRepo.createRig("r81");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       const orch = createOrchestrator();
 
       const result = await orch.reconcileNodeRuntimeTruth(rig.id, node.id);
@@ -5686,7 +5687,7 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmux();
       const orch = createOrchestrator2(tmux, mockClaudeResume());
 
-      const result = await orch.restore(snap.id, { freshLogicalIds: ["worker"] });
+      const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -5705,7 +5706,7 @@ describe("RestoreOrchestrator", () => {
       const claude = mockClaudeResume({ ok: true as const });
       const orch = createOrchestrator2(tmux, claude);
 
-      const result = await orch.restore(snap.id, { freshLogicalIds: ["worker"] });
+      const result = await orch.restore(snap.id, { freshLogicalIds: [mintLogicalId("worker")] });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).toBe("fresh-primed");
@@ -5723,11 +5724,11 @@ describe("RestoreOrchestrator", () => {
   describe("OPR.0.3.4.6 honest-restore-status rollup guard", () => {
     it("attention_required + awaiting-decision + mixed -> partially_restored, never failed", () => {
       const nodes = [
-        { nodeId: "n1", logicalId: "a", status: "resumed" as const },
-        { nodeId: "n2", logicalId: "b", status: "fresh-primed" as const },
-        { nodeId: "n3", logicalId: "c", status: "awaiting-decision" as const },
-        { nodeId: "n4", logicalId: "d", status: "attention_required" as const },
-        { nodeId: "n5", logicalId: "e", status: "failed" as const },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "resumed" as const },
+        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "fresh-primed" as const },
+        { nodeId: "n3", logicalId: mintLogicalId("c"), status: "awaiting-decision" as const },
+        { nodeId: "n4", logicalId: mintLogicalId("d"), status: "attention_required" as const },
+        { nodeId: "n5", logicalId: mintLogicalId("e"), status: "failed" as const },
       ];
       const result = rollupRestoreRigResult(nodes);
       expect(result).toBe("partially_restored");
@@ -5736,7 +5737,7 @@ describe("RestoreOrchestrator", () => {
 
     it("attention_required alone -> partially_restored (NEVER collapsed to failed)", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "attention_required" },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "attention_required" },
       ]);
       expect(result).toBe("partially_restored");
       expect(result).not.toBe("failed");
@@ -5744,7 +5745,7 @@ describe("RestoreOrchestrator", () => {
 
     it("awaiting-decision alone -> partially_restored (NEVER collapsed to failed)", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "awaiting-decision" },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "awaiting-decision" },
       ]);
       expect(result).toBe("partially_restored");
       expect(result).not.toBe("failed");
@@ -5752,34 +5753,34 @@ describe("RestoreOrchestrator", () => {
 
     it("OF-196: requested fresh-primed seats are clean; an unrequested one, or a requested one with guidance gaps, is partial", () => {
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "fresh-primed", requestedFresh: true },
-        { nodeId: "n2", logicalId: "b", status: "fresh-primed", requestedFresh: true },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
+        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "fresh-primed", requestedFresh: true },
       ])).toBe("fully_restored");
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "fresh-primed", requestedFresh: true },
-        { nodeId: "n2", logicalId: "b", status: "fresh-primed" },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
+        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "fresh-primed" },
       ])).toBe("partially_restored");
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "fresh-primed", requestedFresh: true, guidanceGaps: ["g"] },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true, guidanceGaps: ["g"] },
       ])).toBe("partially_restored");
       expect(rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "fresh-primed", requestedFresh: true },
-        { nodeId: "n2", logicalId: "b", status: "awaiting-decision" },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "fresh-primed", requestedFresh: true },
+        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "awaiting-decision" },
       ])).toBe("partially_restored");
     });
 
     it("all-failed -> failed (reserved for genuine all-failure only)", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "failed" },
-        { nodeId: "n2", logicalId: "b", status: "failed" },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "failed" },
+        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "failed" },
       ]);
       expect(result).toBe("failed");
     });
 
     it("all-resumed -> fully_restored", () => {
       const result = rollupRestoreRigResult([
-        { nodeId: "n1", logicalId: "a", status: "resumed" },
-        { nodeId: "n2", logicalId: "b", status: "resumed" },
+        { nodeId: "n1", logicalId: mintLogicalId("a"), status: "resumed" },
+        { nodeId: "n2", logicalId: mintLogicalId("b"), status: "resumed" },
       ]);
       expect(result).toBe("fully_restored");
     });
@@ -5820,7 +5821,7 @@ describe("RestoreOrchestrator", () => {
     it("(03) startup-replay gate: a resumed seat receives NO identity/onboarding injection (gate is on concluded-fresh)", async () => {
       const rig = rigRepo.createRig("test-rig");
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-guard03", rig.id, "Dev");
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "pod-guard03" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-guard03" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-guard03");
@@ -5893,7 +5894,7 @@ describe("RestoreOrchestrator", () => {
         db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)")
           .run(`pod-${rig.id}`, rig.id, opts.logicalId.split(".")[0], "P");
       }
-      const node = rigRepo.addNode(rig.id, opts.logicalId, {
+      const node = rigRepo.addNode(rig.id, mintLogicalId(opts.logicalId), {
         role: "worker", runtime: "claude-code", cwd: "/tmp",
         ...(opts.podAware ? { podId: `pod-${rig.id}` } : {}),
       });
@@ -6001,7 +6002,7 @@ describe("RestoreOrchestrator", () => {
         if (e.type === "restore.subset_completed") subsetEvents.push(e);
       });
 
-      const result = await orch.launchNodeSubset(rigId, ["worker-a"]);
+      const result = await orch.launchNodeSubset(rigId, [mintLogicalId("worker-a")]);
       unsub();
 
       expect(result.ok).toBe(true);
@@ -6046,7 +6047,7 @@ describe("RestoreOrchestrator", () => {
     function seedPodAware(resume: boolean) {
       const rig = rigRepo.createRig("test-rig");
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-261", rig.id, "Dev");
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "pod-261" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-261" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
       sessionRegistry.updateStatus(session.id, "running");
       if (resume) sessionRegistry.updateResumeToken(session.id, "claude_id", "resume-token-261");
@@ -6070,7 +6071,7 @@ describe("RestoreOrchestrator", () => {
     it("fresh replay: old install removed -> no blocker, built-ins delivered from the running install, custom file unchanged", async () => {
       const { snap, deliverStartup, adapter } = seedPodAware(false);
       const result = await createOrchestrator().restore(snap.id, {
-        adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: ["dev.impl"],
+        adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
       const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as Array<{ path: string; absolutePath: string; ownerRoot: string; required: boolean; appliesOn: string[]; deliveryHint: string }>);
@@ -6086,7 +6087,7 @@ describe("RestoreOrchestrator", () => {
     it("re-anchors even while the old install still exists (current shipped guidance is selected)", async () => {
       const { snap, deliverStartup, adapter } = seedPodAware(false);
       const result = await createOrchestrator().restore(snap.id, {
-        adapters: { "claude-code": adapter }, fsOps: { exists: () => true }, freshLogicalIds: ["dev.impl"],
+        adapters: { "claude-code": adapter }, fsOps: { exists: () => true }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
       const delivered = deliverStartup.mock.calls.flatMap((c) => c[0] as Array<{ absolutePath: string }>);
@@ -6100,7 +6101,7 @@ describe("RestoreOrchestrator", () => {
       const { snap, adapter } = seedPodAware(false);
       const runningCulture = `${RUNNING_ASSETS}/guidance/CULTURE-default.md`;
       const result = await createOrchestrator().restore(snap.id, {
-        adapters: { "claude-code": adapter }, fsOps: { exists: (p) => notOld(p) && p !== runningCulture }, freshLogicalIds: ["dev.impl"],
+        adapters: { "claude-code": adapter }, fsOps: { exists: (p) => notOld(p) && p !== runningCulture }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -6121,7 +6122,7 @@ describe("RestoreOrchestrator", () => {
       ];
       const fixed = saveBoth(snap, (context) => { context.projectionEntries = entries; });
       const result = await createOrchestrator().restore(fixed.id, {
-        adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: ["dev.impl"],
+        adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
       const projected = adapter.project.mock.calls.flatMap((c) => ((c[0] as { entries: Array<{ effectiveId: string; absolutePath: string }> }).entries));
@@ -6143,7 +6144,7 @@ describe("RestoreOrchestrator", () => {
       const shippedCulture = { path: "culture/CULTURE.md", absolutePath: `${OLD_SPECS}/rigs/launch/kernel/culture/CULTURE.md`, ownerRoot: `${OLD_SPECS}/rigs/launch/kernel`, deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start", "restore"] };
       const fixed = saveBoth(snap, (context) => { context.resolvedStartupFiles = [shippedCulture, customSameBasename]; });
       const result = await createOrchestrator().restore(fixed.id, {
-        adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: ["dev.impl"],
+        adapters: { "claude-code": adapter }, fsOps: { exists: notOld }, freshLogicalIds: [mintLogicalId("dev.impl")],
       });
       expect(result.ok).toBe(true);
       const delivered = deliverStartup.mock.calls.flatMap((c) => (c[0] as Array<{ absolutePath: string }>).map((f) => f.absolutePath));
@@ -6161,7 +6162,7 @@ describe("RestoreOrchestrator", () => {
       };
       const fixed = saveBoth(snap, (context) => { context.resolvedStartupFiles = [culture]; });
       const result = await createOrchestrator().restore(fixed.id, {
-        adapters: { "claude-code": adapter }, freshLogicalIds: ["dev.impl"],
+        adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("dev.impl")],
         fsOps: { exists: (p) => p.startsWith(RUNNING_SPECS) ? fs.existsSync(p) : notOld(p) },
       });
       expect(result.ok).toBe(true);
@@ -6307,7 +6308,7 @@ describe("RestoreOrchestrator", () => {
       const orch = createOrchestrator();
       throwingLauncherFor(orch, "seat-a", "launcher exploded on A");
 
-      const result = await orch.launchNodeSubset(snap.rigId, ["seat-a", "seat-b"], { snapshotId: snap.id });
+      const result = await orch.launchNodeSubset(snap.rigId, [mintLogicalId("seat-a"), mintLogicalId("seat-b")], { snapshotId: snap.id });
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
@@ -6579,7 +6580,7 @@ describe("RestoreOrchestrator", () => {
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
         claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
       });
-      await orch.restore(snap.id, opts.fresh ? { freshLogicalIds: ["worker"] } : undefined);
+      await orch.restore(snap.id, opts.fresh ? { freshLogicalIds: [mintLogicalId("worker")] } : undefined);
       return launchSpy.mock.calls.map((call) => call[2]);
     };
 

@@ -21,6 +21,7 @@ import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { clearAllTranscriptRotationsForTest } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("transcript capture boot recovery", () => {
   let db: Database.Database;
@@ -53,7 +54,7 @@ describe("transcript capture boot recovery", () => {
     const rigRepo = new RigRepository(db);
     const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("restart-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessions.registerSession(node.id, "dev-impl@restart-rig");
     sessions.updateStatus(session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: "dev-impl@restart-rig" });

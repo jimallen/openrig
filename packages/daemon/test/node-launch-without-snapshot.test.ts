@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -44,7 +45,7 @@ function fixture(opts: { workerToken?: boolean } = {}) {
   const rig = rigRepo.createRig(RIG);
   db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "Review");
   const seat = (logicalId: string, status: string) => {
-    const node = rigRepo.addNode(rig.id, logicalId, { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
     const name = `${logicalId.replace(".", "-")}@${RIG}`;
     const row = sessionRegistry.registerSession(node.id, name);
@@ -126,7 +127,7 @@ describe("run ▸ for a seat stopped with rig seat stop, in a rig never taken do
 
   it("a seat that never ran is refused for having no history, even beside seats that have one, and nothing is captured", async () => {
     const h = fixture();
-    const fresh = h.rigRepo.addNode(h.rig.id, "dev.fresh", { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
+    const fresh = h.rigRepo.addNode(h.rig.id, mintLogicalId("dev.fresh"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
     h.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(fresh.id);
     const res = await h.app.request(`/api/rigs/${h.rig.id}/nodes/${encodeURIComponent("dev.fresh")}/launch`, {
       method: "POST", headers: { "content-type": "application/json" }, body: "{}",

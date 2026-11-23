@@ -197,7 +197,7 @@ export interface SeatRefusal {
     | "invalid_claude_config_dir" | "claude_home_unsupported_runtime" | "claude_home_unavailable" | "claude_config_dir_missing";
   message: string;
   guidance?: string;
-  matches?: Array<{ rig_name: string; logical_id: string; current_occupant: string | null }>;
+  matches?: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }>;
 }
 
 /** OF-38: how a refused fresh re-read names the stored escape: the `--startup-from stored` flag (the caller can pass it) or the CLI command that does (it cannot). */
@@ -208,7 +208,7 @@ export type VerifyRestartInPlaceResult = InPlaceVerifyResult | SeatRefusal;
 export interface SeatDescriptor {
   rigId: string;
   rigName: string;
-  logicalId: string;
+  logicalId: LogicalId;
   nodeId: string;
 }
 
@@ -368,6 +368,7 @@ interface LatestSessionRow {
 import type { FreshStartupSource } from "./seat-startup-source.js";
 import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { registeredPaneOf } from "./binding-pane.js";
+import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 import { type PaneObservation, type SeatDelivery, type SessionControl, type SessionLifecycle, type SessionPresence } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, PaneObservation, SessionLifecycle, SessionControl (domain/seat-terminal.ts). */
@@ -735,7 +736,7 @@ export class SeatLifecycleService {
     if (!read.ok) return { ok: false, code: APPLY_SPEC_REFUSAL_CODE[read.kind], message: read.message };
     const { member, pod, specPath, specSha256 } = read;
     if (!member || !pod) return { ok: false, code: "apply_spec_seat_undeclared", message: `The spec ${specPath} does not declare seat ${seat.logicalId}, so it says nothing about its retained fields.` };
-    const surgeOf = read.surge ? `${pod.id}.${member.id}` : undefined;
+    const surgeOf = read.surge ? qualifyLogicalId(pod.id, member.id) : undefined;
     if (member.runtime !== node.runtime) {
       return { ok: false, code: "apply_spec_runtime_mismatch", message: `The spec ${specPath} declares ${surgeOf ? `${surgeOf} (the member surge seat ${seat.logicalId} copies)` : seat.logicalId} with runtime ${member.runtime}; this seat's node runs ${node.runtime}. Nothing was changed.` };
     }
@@ -763,7 +764,7 @@ export class SeatLifecycleService {
       write = () => this.rigRepo.setNodeClaudeRetainedFields(seat.nodeId, spec);
     } else {
       const rawMember = rawMemberOf(read.raw, pod.id, member.id);
-      const problems = validatePiRetainedMemberFields(rawMember ?? {}, `${pod.id}.${member.id}`);
+      const problems = validatePiRetainedMemberFields(rawMember ?? {}, qualifyLogicalId(pod.id, member.id));
       if (problems.length > 0) return { ok: false, code: "apply_spec_fields_refused", message: `The spec ${specPath} states these fields in a way the spec load refuses, so nothing was changed: ${problems.join("; ")}` };
 
       // What the node retains, as a launch reads it. A stored value a launch would refuse (a damaged row) is reported as
@@ -1293,7 +1294,7 @@ export class SeatLifecycleService {
    * this resolution under its lifecycle lock rather than trusting an earlier plan.
    */
   /** OF-69: the refusal for a seat whose recorded folder cannot be a launch directory; null when it can, or when none is recorded. */
-  private seatCwdRefusal(logicalId: string, cwd: string | null | undefined) {
+  private seatCwdRefusal(logicalId: LogicalId, cwd: string | null | undefined) {
     const fault = cwd ? getSeatCwdFault(cwd) : null;
     if (!cwd || !fault) return null;
     return {
@@ -1305,7 +1306,7 @@ export class SeatLifecycleService {
   }
 
   /** The refusal for a seat whose own Claude home is gone; judged, like the folder, before anything is stopped. */
-  private claudeHomeRefusal(logicalId: string, dir: string | null | undefined) {
+  private claudeHomeRefusal(logicalId: LogicalId, dir: string | null | undefined) {
     const refusal = claudeConfigDirLaunchRefusal(dir);
     if (!refusal) return null;
     return {

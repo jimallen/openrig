@@ -37,6 +37,7 @@ import { hasPendingFreshStartup, readFreshStartupPending } from "../src/domain/s
 import { captureSkippingUnreadable } from "../src/domain/snapshot-capture.js";
 import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -54,7 +55,7 @@ afterEach(() => db.close());
 
 function seedRigWithSnapshots() {
   const rig = setup.rigRepo.createRig("r");
-  setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
+  setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
   const mk = (kind: string) => setup.snapshotCapture.captureSnapshot(rig.id, kind);
   const first = mk("manual");
   const damaged = mk("auto-pre-down");
@@ -172,8 +173,8 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
   describe("readFreshOccupantRelations: a damaged seat.fresh_launched row makes THAT seat's relation unavailable (null), not a throw and not skipped", () => {
     function seedSeats() {
       const rig = setup.rigRepo.createRig("r");
-      const damagedSeat = setup.rigRepo.addNode(rig.id, "dev.damaged", { runtime: "terminal" });
-      const goodSeat = setup.rigRepo.addNode(rig.id, "dev.good", { runtime: "terminal" });
+      const damagedSeat = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.damaged"), { runtime: "terminal" });
+      const goodSeat = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.good"), { runtime: "terminal" });
       const tenure = db.prepare("INSERT INTO occupant_tenures (id, node_id, generation_uuid, generation_ordinal, kind) VALUES (?, ?, ?, 1, 'launch')");
       tenure.run("t-damaged", damagedSeat.id, "gen-damaged");
       tenure.run("t-good", goodSeat.id, "gen-good");
@@ -208,7 +209,7 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
       const f = seedSeats();
       f.insert(f.goodSeat.id, f.launched(f.goodSeat, "gen-good", "sess-good"));
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, NULL, 'seat.fresh_launched', ?)").run(f.rig.id, NOT_JSON);
-      const ghost = setup.rigRepo.addNode(f.rig.id, "dev.ghost", { runtime: "terminal" });
+      const ghost = setup.rigRepo.addNode(f.rig.id, mintLogicalId("dev.ghost"), { runtime: "terminal" });
       f.insert(ghost.id, NOT_JSON);
       expect(readFreshOccupantRelations(db, f.rig.id)).toEqual({ [f.goodSeat.id]: "sess-good" });
     });
@@ -216,7 +217,7 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
 
   it("hasPendingFreshStartup (canContinueFresh) reads a damaged newest startup row as 'not pending': uncertain delivery is never replayed", () => {
     const rig = setup.rigRepo.createRig("r");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     const insert = (type: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)").run(rig.id, node.id, type, payload);
     insert("node.startup_failed", JSON.stringify({ type: "node.startup_failed", sessionId: "s1", freshContextPending: true }));
     expect(hasPendingFreshStartup(db, node.id, "s1"), "control: the readable row is pending").toBe(true);
@@ -228,7 +229,7 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
 
   it("readFreshStartupPending: pending / not_pending / unreadable are three different answers", () => {
     const rig = setup.rigRepo.createRig("r");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     const insert = (type: string, payload: string) => db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)").run(rig.id, node.id, type, payload);
     expect(readFreshStartupPending(db, node.id, "s1"), "no startup event at all").toBe("not_pending");
     insert("node.startup_failed", JSON.stringify({ type: "node.startup_failed", sessionId: "s1", freshContextPending: true }));
@@ -244,7 +245,7 @@ describe("OF-51 events: a damaged event payload never ends a replay, and never r
 describe("OF-51 stores read for display or audit: a damaged JSON column reads as absent, the row and its neighbours are still served", () => {
   it("checkpoints: key_artifacts reads empty WITH a flag, never as a quiet empty list; an automatic capture warns and keeps the flag", () => {
     const rig = setup.rigRepo.createRig("r");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     setup.checkpointStore.createCheckpoint(node.id, { summary: "one", keyArtifacts: ["a.md"] });
     const damaged = setup.checkpointStore.createCheckpoint(node.id, { summary: "two", keyArtifacts: ["b.md"] });
     db.prepare("UPDATE checkpoints SET key_artifacts = ? WHERE id = ?").run(NOT_JSON, damaged.id);

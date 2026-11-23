@@ -16,6 +16,7 @@ import { WatchdogPolicyEngine } from "../src/domain/watchdog-policy-engine.js";
 import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-impl@seat-rig";
 const OTHER = "dev-qa@seat-rig";
@@ -38,7 +39,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("seat-rig");
     for (const [logicalId, session] of [["dev.impl", SEAT], ["dev.qa", OTHER]] as const) {
-      const node = rigRepo.addNode(rig.id, logicalId, { runtime: "codex" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "codex" });
       sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, session).id, "running");
       if (session === SEAT) seatNodeId = node.id; else otherNodeId = node.id;
     }

@@ -18,6 +18,7 @@ import { readNodeStartupSnapshot } from "./snapshot-capture.js";
 import { startupContextShapeProblem, untrustedSpecSourceRemedy } from "./seat-startup-source.js";
 import type { NodeStartupSnapshot } from "./types.js";
 import { namedRows } from "./named-rows.js";
+import type { LogicalId } from "./logical-id.js";
 
 export type OwnStartupForRestore =
   /** The seat has no saved context. */
@@ -68,7 +69,7 @@ export interface UsableSnapshotCopy {
  * then insertion). Reads only the node list and the startup-context map of each snapshot, newest first, and stops at
  * the first usable copy; a snapshot whose data is not JSON is skipped and NAMED (`skippedUnreadable`) when a usable copy is found past it.
  */
-export function newestUsableSnapshotCopy(db: Database.Database, rigId: string, logicalId: string, runtime: string | null): UsableSnapshotCopy | null {
+export function newestUsableSnapshotCopy(db: Database.Database, rigId: string, logicalId: LogicalId, runtime: string | null): UsableSnapshotCopy | null {
   const rows = db.prepare(
     `SELECT id, kind, created_at,
             NOT json_valid(data) AS damaged,
@@ -116,7 +117,7 @@ export type SeatStartupForRestore =
  */
 export function seatStartupForRestore(
   db: Database.Database,
-  seat: { rigId: string; nodeId: string; logicalId: string; runtime: string | null },
+  seat: { rigId: string; nodeId: string; logicalId: LogicalId; runtime: string | null },
   selectedCopy: NodeStartupSnapshot | null | undefined,
 ): SeatStartupForRestore {
   const own = readOwnStartupForRestore(db, seat.nodeId, seat.runtime);
@@ -147,7 +148,7 @@ export function unreadableSnapshotsNote(from: UsableSnapshotCopy | null): string
 }
 
 /** The sentence restore refuses with when no snapshot holds a usable copy. */
-export function noUsableCopyMessage(logicalId: string, why: string): string {
+export function noUsableCopyMessage(logicalId: LogicalId, why: string): string {
   return `${logicalId}: no snapshot of this rig holds a readable copy of its startup files, and ${why}.`;
 }
 
@@ -161,7 +162,7 @@ export function noUsableCopyMessage(logicalId: string, why: string): string {
  * rig records a spec source. Otherwise the seat's source was already the stored row because the rig records no spec
  * or its spec does not declare the seat.
  */
-export function noUsableCopyRemedy(how: { scope: "restore" | "seat"; rigName: string; logicalId: string; specRecorded: boolean; ownRow: boolean;
+export function noUsableCopyRemedy(how: { scope: "restore" | "seat"; rigName: string; logicalId: LogicalId; specRecorded: boolean; ownRow: boolean;
   /** OF-107: the recorded spec is refused as untrusted, so "start it from the recorded spec" is not offered (the rig's id, for the fix). */
   specUntrusted?: { rigId: string } }): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;

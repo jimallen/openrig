@@ -20,6 +20,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { psCommand } from "../../cli/src/commands/ps.js";
 import { STATE_FILE } from "../../cli/src/daemon-lifecycle.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const BANNER = [
   " long output above",
@@ -354,7 +355,7 @@ describe("codex-limit-banner — store mapping and seat status", () => {
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-qa@test-rig", attachmentType: "tmux" });

@@ -24,6 +24,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import type { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // #1077 through a real down/up: teardown, NodeLauncher, RestoreOrchestrator, the Claude adapter and
 // the HTTP hook and clear-attention routes, with native observations as fixtures. Claude's
@@ -67,7 +68,7 @@ describe("managed Claude full down/up", () => {
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
       const rig = rigRepo.createRig("restore-test");
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restore-pod", rig.id, "Test");
-      const node = rigRepo.addNode(rig.id, "test.c", { runtime: "claude-code", podId: legacy ? undefined : "restore-pod" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code", podId: legacy ? undefined : "restore-pod" });
       new NativePermissionStore(db).write(node.id, { runtime: "claude-code", mode: "auto" }, "fixture", "retained Fleet posture");
       // A legacy (non-pod) node gets the legacy canonical name from NodeLauncher.
       const name = legacy ? "r00-restore-test-test_c" : "test-c@restore-test";

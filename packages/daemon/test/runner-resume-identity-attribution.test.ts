@@ -18,6 +18,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { OmpRuntimeAdapter } from "../src/adapters/omp-runtime-adapter.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-worker@runner-attr";
 const RETIREE_GEN = "11111111-1111-4111-8111-111111111111";
@@ -63,7 +64,7 @@ function handedOver(runtime: "pi" | "omp", retireeFile: string, forked: boolean)
   cleanups.push(() => db.close());
   const resumeType = runtime === "pi" ? "pi_session_file" : "omp_session_file";
   const rig = new RigRepository(db).createRig("runner-attr");
-  const node = new RigRepository(db).addNode(rig.id, "dev.worker", { runtime });
+  const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
   const reg = new SessionRegistry(db);
   const retiree = reg.registerSession(node.id, SEAT, "initial", RETIREE_GEN);
   reg.updateResumeToken(retiree.id, resumeType, retireeFile, "hook");

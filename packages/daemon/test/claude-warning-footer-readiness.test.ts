@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // The terminal structure and warning text are retained from Claude 2.1.220 captures.
 // Conversation/paths are omitted. The weekly-limit full screen was captured BEFORE
@@ -259,7 +260,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
     const repo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const rig = repo.createRig("footer-test");
-    const node = repo.addNode(rig.id, "worker.a", { runtime: "claude-code", role: "worker" });
+    const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
     const name = "worker-a@footer-test";
     const session = registry.registerSession(node.id, name);
     registry.updateStatus(session.id, "running");

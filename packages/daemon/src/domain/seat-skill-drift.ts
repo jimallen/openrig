@@ -8,6 +8,7 @@
 // seat's selection. Pure: the caller reads both sides (a read-only spec re-read) and records what this returns.
 import { freshSeatLaunchCommand } from "./active-occupant.js";
 import type { RigEvent } from "./types.js";
+import type { LogicalId } from "./logical-id.js";
 
 /** The skills a seat's recorded selection and its spec's current selection disagree on. Both lists are sorted. */
 export interface SeatSkillDrift {
@@ -41,7 +42,7 @@ export function compareSeatSkillSelection(selection: { recorded: readonly string
 
 /** The fix: a fresh launch from the spec (the default source), which reconciles skills. The seat is live after the
  *  replay that found the drift, so the command carries `--stop`. */
-export function seatSkillDriftFix(logicalId: string, rigHandle: string): string {
+export function seatSkillDriftFix(logicalId: LogicalId, rigHandle: string): string {
   return freshSeatLaunchCommand(logicalId, rigHandle, undefined, { stop: true });
 }
 
@@ -116,7 +117,7 @@ export function readSeatSkillDrift(events: SkillsDriftEventReader, nodeId: strin
  * nothing was compared.
  */
 export function skillsDriftEventAfterLaunch(
-  seat: { rigId: string; nodeId: string; logicalId: string; sessionName: string },
+  seat: { rigId: string; nodeId: string; logicalId: LogicalId; sessionName: string },
   after: SkillsAfterLaunch,
   shownDrift: boolean,
 ): SkillsDriftEvent | null {

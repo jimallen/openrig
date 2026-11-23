@@ -31,6 +31,7 @@ import { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NAME = "dev-impl@alpha";
 
@@ -47,7 +48,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     registry = new SessionRegistry(db);
 
     const liveRig = rigRepo.createRig("alpha");
-    const liveNode = rigRepo.addNode(liveRig.id, "dev.impl", { role: "worker", runtime: "codex", cwd: "/live/cwd" });
+    const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/live/cwd" });
     const liveSession = registry.registerSession(liveNode.id, NAME);
     // created_at is set explicitly (archived strictly newer): sessions created within one second share a
     // created_at, which would let a created_at-ordered revert pass by insertion-order accident.
@@ -55,7 +56,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
     live = { nodeId: liveNode.id, sessionId: liveSession.id, rigId: liveRig.id };
 
     const oldRig = rigRepo.createRig("alpha-old");
-    const oldNode = rigRepo.addNode(oldRig.id, "dev.impl", { role: "worker", runtime: "claude-code", cwd: "/archived/cwd" });
+    const oldNode = rigRepo.addNode(oldRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd: "/archived/cwd" });
     const oldSession = registry.registerSession(oldNode.id, NAME);
     db.prepare("UPDATE sessions SET resume_token = 'ARCHIVED-TOKEN', status = 'running', created_at = '2026-06-01 00:00:00' WHERE id = ?").run(oldSession.id);
     expect(rigRepo.archiveRig(oldRig.id)).toBe(true);
@@ -195,7 +196,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
   it("with two live rigs holding the name, the NEWEST live row answers (not the oldest, not an archived one)", () => {
     const newerRig = rigRepo.createRig("alpha-2");
-    const newerNode = rigRepo.addNode(newerRig.id, "dev.impl", { role: "worker", runtime: "codex", cwd: "/newer/cwd" });
+    const newerNode = rigRepo.addNode(newerRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/newer/cwd" });
     registry.registerSession(newerNode.id, NAME);
     expect(resolveSessionNodeId(db, NAME)).toBe(newerNode.id);
     expect(nodeRuntimeOf(db, NAME)).toBe("codex");
@@ -215,7 +216,7 @@ describe("claim-service binding lookup is live-first (OF-2)", () => {
     const registry = new SessionRegistry(db);
     const make = (rigName: string, archive: boolean) => {
       const rig = rigRepo.createRig(rigName);
-      const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "codex" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       registry.registerSession(node.id, BOUND);
       registry.updateBinding(node.id, { tmuxSession: BOUND });
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
@@ -248,7 +249,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
     const registry = new SessionRegistry(db);
     const make = (rigName: string, archive: boolean, pane: string) => {
       const rig = rigRepo.createRig(rigName);
-      const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "codex" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       const session = registry.registerSession(node.id, BOUND);
       db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
       registry.updateBinding(node.id, { tmuxSession: BOUND, tmuxPane: pane });
@@ -276,7 +277,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const bind = (rigName: string) => {
-      const node = rigRepo.addNode(rigRepo.createRig(rigName).id, "dev.impl", { role: "worker", runtime: "codex" });
+      const node = rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       registry.registerSession(node.id, BOUND);
       registry.updateBinding(node.id, { tmuxSession: BOUND });
       return node.id;

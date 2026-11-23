@@ -35,6 +35,7 @@ import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-la
 import { messageId, type GateLookup, type GateRecord, type LastHop, type MessageId, type LastHopResult, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import type { HeldMessages, SenderReturn } from "../src/domain/seat-messaging/pump-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const T0 = 7_000_000;
 const MIN = 60_000;
@@ -102,7 +103,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   };
   /** The successor: `rig add` of the same logical id, bound to the same session name, a new occupant. */
   const addSuccessor = () => {
-    const node = rigs.addNode(liveRigId, "verify.ops", { runtime: "pi" });
+    const node = rigs.addNode(liveRigId, mintLogicalId("verify.ops"), { runtime: "pi" });
     const successorGeneration = registry.mintOccupantTenure(node.id, "initial", "native-B").generationUuid;
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     return successorGeneration;
@@ -116,15 +117,15 @@ describe("a seat removed from a live rig (OF-209)", () => {
     // The ten archived "eztrack" rigs of the live database, as two: each held a verify.ops node whose binding was never written.
     for (let i = 0; i < 2; i++) {
       const old = rigs.createRig("eztrack");
-      rigs.addNode(old.id, "verify.ops", { runtime: "codex" });
+      rigs.addNode(old.id, mintLogicalId("verify.ops"), { runtime: "codex" });
       // A seat only the archived rigs ever had: one of them even removed it, so the event log names it, under THEIR rig id.
-      const ghost = rigs.addNode(old.id, "dev.ghost", { runtime: "codex" });
+      const ghost = rigs.addNode(old.id, mintLogicalId("dev.ghost"), { runtime: "codex" });
       registry.registerSession(ghost.id, "dev-ghost@eztrack");
       recordHistory(old.id, ghost.id, "dev.ghost", "dev-ghost@eztrack");
       db.prepare("UPDATE rigs SET archived_at = '2026-10-09 07:35:58' WHERE id = ?").run(old.id);
     }
     liveRigId = rigs.createRig("eztrack").id;
-    const node = rigs.addNode(liveRigId, "verify.ops", { runtime: "codex" });
+    const node = rigs.addNode(liveRigId, mintLogicalId("verify.ops"), { runtime: "codex" });
     nodeId = node.id;
     registry.registerSession(nodeId, SEAT);
     registry.updateBinding(nodeId, { attachmentType: "hc", tmuxSession: SEAT });
@@ -162,14 +163,14 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(new DbSeatDirectory(db).fate("typo-seat@eztrack")).toEqual({ kind: "gone", reason: "no seat typo-seat@eztrack in rig eztrack" });
     });
     it("is vacant when the seat's removal is recorded only by its logical id (a node.added event, no session name)", () => {
-      const node = rigs.addNode(liveRigId, "dev.byid", { runtime: "codex" });
+      const node = rigs.addNode(liveRigId, mintLogicalId("dev.byid"), { runtime: "codex" });
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.added', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.added", rigId: liveRigId, nodeId: node.id, logicalId: "dev.byid" }));
       db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.removed', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.removed", rigId: liveRigId, nodeId: node.id }));
       rigs.deleteNode(node.id);
       expect(new DbSeatDirectory(db).fate("dev-byid@eztrack").kind).toBe("vacant");
     });
     it("is vacant when the seat's session name is not what its logical id composes to (recorded by the session name alone)", () => {
-      const node = rigs.addNode(liveRigId, "dev.aliased", { runtime: "codex" });
+      const node = rigs.addNode(liveRigId, mintLogicalId("dev.aliased"), { runtime: "codex" });
       recordHistory(liveRigId, node.id, "dev.aliased", "other-name@eztrack");
       rigs.deleteNode(node.id);
       expect(new DbSeatDirectory(db).fate("other-name@eztrack").kind).toBe("vacant");
@@ -265,10 +266,10 @@ describe("a seat removed from a live rig (OF-209)", () => {
       expect(row(db, "m1")).toMatchObject({ message_state: "accepted", message_closed_reason: null });
     });
     it("finds them by the seat's logical address when the node has no session row, and by its session name when that differs", async () => {
-      const bare = rigs.addNode(liveRigId, "dev.bare", { runtime: "codex" });
+      const bare = rigs.addNode(liveRigId, mintLogicalId("dev.bare"), { runtime: "codex" });
       store.accept({ id: messageId("b1"), seat: "dev-bare@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(liveRigId, bare.id)).toMatchObject({ ok: true, pendingMessageIds: ["b1"] });
-      const named = rigs.addNode(liveRigId, "dev.named", { runtime: "codex" });
+      const named = rigs.addNode(liveRigId, mintLogicalId("dev.named"), { runtime: "codex" });
       registry.registerSession(named.id, "dev-alias@eztrack");
       store.accept({ id: messageId("n1"), seat: "dev-alias@eztrack", sender: "exec-cos@eztrack", body: "x" });
       expect(await lifecycle.removeNode(liveRigId, named.id)).toMatchObject({ ok: true, pendingMessageIds: ["n1"] });
@@ -300,7 +301,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
     const shrinkFixture = () => {
       const pod = new PodRepository(db).createPod(liveRigId, "crew", "Crew");
       for (const member of ["a", "b"]) {
-        const node = rigs.addNode(liveRigId, `dev.${member}`, { runtime: "codex", podId: pod.id });
+        const node = rigs.addNode(liveRigId, mintLogicalId(`dev.${member}`), { runtime: "codex", podId: pod.id });
         // What the launch left in the event log (the removal itself is written by shrinkPod, through removeNode).
         db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.launched', ?)").run(liveRigId, node.id, JSON.stringify({ type: "node.launched", rigId: liveRigId, nodeId: node.id, logicalId: `dev.${member}`, sessionName: `dev-${member}@eztrack` }));
       }
@@ -347,7 +348,7 @@ describe("a seat removed from a live rig (OF-209)", () => {
   describe("rig release --delete", () => {
     const releaseFixture = (name: string) => {
       const rig = rigs.createRig(name);
-      const node = rigs.addNode(rig.id, "dev.a", { runtime: "codex" });
+      const node = rigs.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "codex" });
       const session = registry.registerSession(node.id, `dev-a@${name}`);
       db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(session.id);
       return { rig, node };
@@ -363,8 +364,8 @@ describe("a seat removed from a live rig (OF-209)", () => {
     });
     it("finds them by the seat's logical address when the node has no session row, and by its session name when that differs", async () => {
       const { rig } = releaseFixture("rel2");
-      rigs.addNode(rig.id, "dev.bare", { runtime: "codex" });
-      const named = rigs.addNode(rig.id, "dev.named", { runtime: "codex" });
+      rigs.addNode(rig.id, mintLogicalId("dev.bare"), { runtime: "codex" });
+      const named = rigs.addNode(rig.id, mintLogicalId("dev.named"), { runtime: "codex" });
       const s = registry.registerSession(named.id, "alias-n@rel2");
       db.prepare("UPDATE sessions SET origin = 'claimed' WHERE id = ?").run(s.id);
       store.accept({ id: messageId("b1"), seat: "dev-bare@rel2", sender: "exec-cos@eztrack", body: "b1" });

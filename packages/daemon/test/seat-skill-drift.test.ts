@@ -33,6 +33,7 @@ import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const RIG = (runtime: string) => `version: "0.2"
@@ -319,7 +320,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     const before = tree(workdir);
 
     const outcome = await restore.restore(down.snapshotId!, {
-      adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: ["dev.impl"], startupFrom: "stored",
+      adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")], startupFrom: "stored",
     });
 
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
@@ -390,7 +391,7 @@ describe.each([["claude-code", ".claude"], ["codex", ".agents"]] as const)("work
     const down = await new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, tmuxAdapter: tmux, snapshotCapture, eventBus: new EventBus(db) }).teardown(seat.rigId);
 
     const outcome = await restore.restore(down.snapshotId!, {
-      adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: ["dev.impl"],
+      adapters: { [runtime]: adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl")],
     });
 
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
@@ -566,7 +567,7 @@ edges: []
     fs.symlinkSync(path.join(root, "releases", "bbbbbbb"), current);
 
     const outcome = await restore.restore(down.snapshotId!, {
-      adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: ["dev.impl", "dev.qa"], startupFrom: "stored",
+      adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) }, freshLogicalIds: [mintLogicalId("dev.impl"), mintLogicalId("dev.qa")], startupFrom: "stored",
     });
 
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);

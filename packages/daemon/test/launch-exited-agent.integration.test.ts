@@ -13,6 +13,7 @@ import { prepareHermeticEnv } from "./helpers/hermetic-env.js";
 import { spawnScenarioDaemon, runRig } from "./helpers/scenario-daemon.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Real daemon, CLI, SQLite and a private hc core (the daemon finds it through HC_SOCKET). The scripted process exits
 // normally on /exit; this checks terminal preservation, not provider authentication.
@@ -44,7 +45,7 @@ it.runIf(process.platform === "linux" && !!findHc())("launch does not call an ex
     db.pragma("busy_timeout = 5000");
     const rigs = new RigRepository(db), sessions = new SessionRegistry(db);
     const rig = rigs.createRig("launch-exit");
-    const node = rigs.addNode(rig.id, "dev.build", { role: "build", runtime: "claude-code" });
+    const node = rigs.addNode(rig.id, mintLogicalId("dev.build"), { role: "build", runtime: "claude-code" });
     await scratch.client().call("terminal.run", {
       argv: ["/bin/bash", "--noprofile", "--norc"], name: hcTerminalName(name), labels: { [SEAT_LABEL]: name },
       cwd: scaffold.root, no_parent: true, no_notify: true, outlive_parent: true,

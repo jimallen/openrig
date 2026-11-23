@@ -25,6 +25,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import type { PodRigInstantiator } from "../src/domain/pod-rigspec-instantiator.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function rigWith(member: Partial<RigSpecPodMember> & { id: string }): RigSpec {
   return {
@@ -158,7 +159,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
 
   it("FORK-FRAGMENT: a source seat's model, role, restore_policy, and label ride the fork (the model pin is the 0.4.6.PI1 class)", async () => {
     const rig = rigRepo.createRig("src-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       cwd: "/work",
       agentRef: "local:agents/impl",

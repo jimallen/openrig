@@ -15,6 +15,7 @@ import {
   commandBinarySha256, mcpArgFilePins, mcpServerPlacementProblem, normalizeMcpServers, serializeMcpServer, specFileTrustProblem, validateMcpServersBlock,
   type McpArgFilePin, type PathJudgeIo, type SeatMcpSelection, type SeatMcpServer,
 } from "./codex-mcp-servers.js";
+import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 
 /**
  * One seat instance's switched-on Codex MCP servers (`nodes.codex_mcp_servers`, JSON).
@@ -148,7 +149,7 @@ export function readTrustedSeatSpec(input: {
   specSource: string | null;
   operatorSpecFile?: string;
   rigName: string;
-  node: { logicalId: string; cwd: string | null };
+  node: { logicalId: LogicalId; cwd: string | null };
   /** What the caller reads the spec for, named in the refusal messages ("MCP servers"). */
   purpose: string;
   /** Read a surge seat (`<pod>.<member><N>`) as declared by its base member (specMemberForSeat). Off: exact ids only. */
@@ -230,7 +231,7 @@ export function readTrustedSeatSpec(input: {
       ...(declared ? { pod: declared.pod, member: declared.member, surge: declared.surge } : {}) };
   }
   const pod = spec.pods.find((p) => p.members.some((m) => `${p.id}.${m.id}` === node.logicalId));
-  const member = pod?.members.find((m) => `${pod.id}.${m.id}` === node.logicalId);
+  const member = pod?.members.find((m) => qualifyLogicalId(pod.id, m.id) === node.logicalId);
   return { ok: true, specPath, specSha256, operator, raw: raw as Record<string, unknown>, spec, ...(pod ? { pod } : {}), ...(member ? { member } : {}) };
 }
 
@@ -254,7 +255,7 @@ export function readDeclaredMcpServer(input: {
   operatorSpecFile?: string;
   rigName: string;
   server: string;
-  node: { logicalId: string; runtime: string | null; agentRef: string | null; profile: string | null; cwd: string | null };
+  node: { logicalId: LogicalId; runtime: string | null; agentRef: string | null; profile: string | null; cwd: string | null };
   now: () => string;
   /** Roots an operator-named spec must lie under (released copies, spec library); the recorded spec directory
    *  is added here. Empty: no --spec file is accepted. */

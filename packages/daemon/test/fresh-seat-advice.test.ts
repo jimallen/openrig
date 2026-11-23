@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { freshSeatLaunchCommand } from "../src/domain/active-occupant.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -33,7 +34,7 @@ function fixture(opts: { token?: string | null; policy?: string; nodePolicy?: st
   const { rigRepo, sessionRegistry, snapshotCapture } = setup;
   const rig = rigRepo.createRig("advice-rig");
   db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "Dev");
-  const node = rigRepo.addNode(rig.id, "dev.worker", { runtime: "claude-code", podId: "pod", cwd: "/tmp", ...(opts.nodePolicy ? { restorePolicy: opts.nodePolicy } : {}) });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", podId: "pod", cwd: "/tmp", ...(opts.nodePolicy ? { restorePolicy: opts.nodePolicy } : {}) });
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
   const row = sessionRegistry.registerSession(node.id, "dev-worker@advice-rig");
   // `occupied`: the seat's session was running when the snapshot was taken, so restore resolves it as the occupant.
@@ -43,7 +44,7 @@ function fixture(opts: { token?: string | null; policy?: string; nodePolicy?: st
   if (opts.policy) db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(opts.policy, row.id);
   let peer: { id: string } | null = null;
   if (opts.withSibling !== false) {
-    peer = rigRepo.addNode(rig.id, "dev.newcomer", { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
+    peer = rigRepo.addNode(rig.id, mintLogicalId("dev.newcomer"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(peer.id);
   }
   const snapshot = snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -66,11 +67,11 @@ async function executeAdvised(h: ReturnType<typeof fixture>, command: string) {
 
 describe("every fresh-start suggestion is a command that works in the state it is printed in", () => {
   it("shared builder: quotes the seat ref and names the per-seat door, never `rig up`", () => {
-    expect(freshSeatLaunchCommand("operator.human", "kernel")).toBe(`rig seat launch 'operator.human@kernel' --fresh --reason "<why>"`);
-    expect(freshSeatLaunchCommand("a'b", "r")).toBe(`rig seat launch 'a'"'"'b@r' --fresh --reason "<why>"`);
+    expect(freshSeatLaunchCommand(mintLogicalId("operator.human"), "kernel")).toBe(`rig seat launch 'operator.human@kernel' --fresh --reason "<why>"`);
+    expect(freshSeatLaunchCommand(mintLogicalId("a'b"), "r")).toBe(`rig seat launch 'a'"'"'b@r' --fresh --reason "<why>"`);
     // OF-32 stage 3: a restore run with `--startup-from stored` names the same escape (the CLI twin has this row).
-    expect(freshSeatLaunchCommand("operator.human", "kernel", "stored")).toBe(`rig seat launch 'operator.human@kernel' --fresh --startup-from stored --reason "<why>"`);
-    expect(freshSeatLaunchCommand("operator.human", "kernel", "spec")).toBe(`rig seat launch 'operator.human@kernel' --fresh --reason "<why>"`);
+    expect(freshSeatLaunchCommand(mintLogicalId("operator.human"), "kernel", "stored")).toBe(`rig seat launch 'operator.human@kernel' --fresh --startup-from stored --reason "<why>"`);
+    expect(freshSeatLaunchCommand(mintLogicalId("operator.human"), "kernel", "spec")).toBe(`rig seat launch 'operator.human@kernel' --fresh --reason "<why>"`);
   });
 
   it("restore stops a seat with no token while its sibling is live: the advice launches that seat; the old `rig up --fresh` advice is refused", async () => {

@@ -18,6 +18,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 /** What SessionReconciler takes: the slots the mocks below fill. */
 type ReconcilerDeps = ConstructorParameters<typeof SessionReconciler>[0];
 
@@ -91,10 +92,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("reconcileSession captures a Claude resume token from the sidecar session_id (provenance=adoption)", async () => {
     readSidecar.mockReturnValue({ ok: true, data: { session_id: "claude-uuid-1234" } });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
+    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") });
     expect(result.ok).toBe(true);
 
     const row = tokenRow(node.id);
@@ -113,10 +114,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("reconcileSession captures a Codex resume token from the thread-id capturer (provenance=adoption)", async () => {
     captureCodexThreadId.mockResolvedValue("codex-thread-abcd");
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-qa@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "dev-qa@test-rig", rigId: rig.id, logicalId: "dev.qa" });
+    const result = await buildService().reconcileSession({ sessionName: "dev-qa@test-rig", rigId: rig.id, logicalId: mintLogicalId("dev.qa") });
     expect(result.ok).toBe(true);
 
     const row = tokenRow(node.id);
@@ -128,7 +129,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
 
   it("reconcileSession captures only an OMP seat's own runner session file", async () => {
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.omp", { runtime: "omp", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.omp"), { runtime: "omp", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-omp@test-rig" });
     const sessionFile = "/openrig/state/omp/dev-omp@test-rig/sessions/live.jsonl";
     const ompRead = vi.fn((name: string) => {
@@ -142,7 +143,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
       piRunnerStateStore: { readSessionFile: piRead },
     });
 
-    expect((await service.reconcileSession({ sessionName: "dev-omp@test-rig", rigId: rig.id, logicalId: "dev.omp" })).ok).toBe(true);
+    expect((await service.reconcileSession({ sessionName: "dev-omp@test-rig", rigId: rig.id, logicalId: mintLogicalId("dev.omp") })).ok).toBe(true);
     expect(tokenRow(node.id)).toMatchObject({ resume_type: "omp_session_file", resume_token: sessionFile, resume_provenance: "adoption" });
     expect(ompRead).toHaveBeenCalledOnce();
     expect(piRead).not.toHaveBeenCalled();
@@ -151,10 +152,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("reconcileSession honest-skips when the Claude sidecar is missing (no token persisted, skip event with reason)", async () => {
     readSidecar.mockReturnValue({ ok: false, reason: "missing_sidecar" });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
+    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") });
     expect(result.ok).toBe(true);
 
     expect(tokenRow(node.id).resume_token).toBeNull();
@@ -173,9 +174,9 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     async function reconcileClaude(sidecar: SidecarResult) {
       readSidecar.mockReturnValue(sidecar);
       const rig = rigRepo.createRig("test-rig");
-      const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
       sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
-      expect((await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" })).ok).toBe(true);
+      expect((await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") })).ok).toBe(true);
       return { row: tokenRow(node.id), event: latestEvent() };
     }
 
@@ -209,10 +210,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("reconcileSession honest-skips when the Codex probe times out (undefined → reason=probe_timeout)", async () => {
     captureCodexThreadId.mockResolvedValue(undefined);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-qa@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "dev-qa@test-rig", rigId: rig.id, logicalId: "dev.qa" });
+    const result = await buildService().reconcileSession({ sessionName: "dev-qa@test-rig", rigId: rig.id, logicalId: mintLogicalId("dev.qa") });
     expect(result.ok).toBe(true);
 
     expect(tokenRow(node.id).resume_token).toBeNull();
@@ -222,10 +223,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("reconcileSession honest-skips an invalid/malformed derived token (validity-before-persist → reason=invalid_token)", async () => {
     readSidecar.mockReturnValue({ ok: true, data: { session_id: "bad token with spaces!" } });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
+    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") });
     expect(result.ok).toBe(true);
 
     expect(tokenRow(node.id).resume_token).toBeNull();
@@ -234,10 +235,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
 
   it("reconcileSession on a terminal-runtime node is exempt: no capture, no event, not a failure", async () => {
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "infra.term", { runtime: "terminal", cwd: "/tmp" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("infra.term"), { runtime: "terminal", cwd: "/tmp" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "infra-term@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "infra-term@test-rig", rigId: rig.id, logicalId: "infra.term" });
+    const result = await buildService().reconcileSession({ sessionName: "infra-term@test-rig", rigId: rig.id, logicalId: mintLogicalId("infra.term") });
     expect(result.ok).toBe(true);
 
     expect(tokenRow(node.id).resume_token).toBeNull();
@@ -250,10 +251,10 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("reconcileSession is best-effort: a throw inside capture does NOT fail the adoption", async () => {
     readSidecar.mockImplementation(() => { throw new Error("sidecar read blew up"); });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
+    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") });
     expect(result.ok).toBe(true);
     expect(tokenRow(node.id).resume_token).toBeNull();
   });
@@ -263,14 +264,14 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
   it("reconcileSession names the holder rule (skipped, held_by_other_seat) when another live seat holds the derived token", async () => {
     readSidecar.mockReturnValue({ ok: true, data: { session_id: "claude-uuid-held" } });
     const other = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(other.id, "orch.lead", { runtime: "claude-code", cwd: "/elsewhere" });
+    const otherNode = rigRepo.addNode(other.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/elsewhere" });
     const holder = sessionRegistry.registerSession(otherNode.id, "orch-lead@other-rig");
     expect(sessionRegistry.updateResumeToken(holder.id, "claude_id", "claude-uuid-held", "hook")).toBe(true);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
 
-    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
+    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") });
     expect(result.ok).toBe(true);
     expect(tokenRow(node.id).resume_token).toBeNull();
     const ev = latestEvent();
@@ -286,11 +287,11 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     // that the ledger was preserved, never falsely claim a captured adoption write.
     readSidecar.mockReturnValue({ ok: true, data: { session_id: "claude-uuid-preserve" } });
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: "orch-lead@test-rig" });
     const writeSpy = vi.spyOn(sessionRegistry, "writeResumeToken").mockReturnValue({ written: false, reason: "lower_rank" });
 
-    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: "orch.lead" });
+    const result = await buildService().reconcileSession({ sessionName: "orch-lead@test-rig", rigId: rig.id, logicalId: mintLogicalId("orch.lead") });
     expect(result.ok).toBe(true);
     // Adoption capture DID attempt the write with the derived token + provenance.
     expect(writeSpy).toHaveBeenCalledWith(expect.any(String), "claude_id", "claude-uuid-preserve", "adoption");
@@ -311,7 +312,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
    *  re-adopt the live session by name. */
   function seedDetachedManagedSeat(runtime: string, sessionName: string) {
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.driver", { runtime, cwd: "/projects/app" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime, cwd: "/projects/app" });
     sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
     const s = sessionRegistry.registerClaimedSession(node.id, sessionName);
     sessionRegistry.markDetached(s.id);

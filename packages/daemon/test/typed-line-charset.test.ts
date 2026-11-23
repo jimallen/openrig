@@ -10,6 +10,7 @@ import { setDaemonTmuxServer, shellWord } from "../src/adapters/tmux-server.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OF-75. The daemon types lines into panes and terminals, and records the resume tokens and session
 // names those lines are built from. Production consequences pinned here:
@@ -164,7 +165,7 @@ describe("a claimed session name is one shell word (OF-75)", () => {
     db = createFullTestDb();
     registry = new SessionRegistry(db);
     const repo = new RigRepository(db);
-    nodeId = repo.addNode(repo.createRig("rig").id, "impl", { runtime: "claude-code" }).id;
+    nodeId = repo.addNode(repo.createRig("rig").id, mintLogicalId("impl"), { runtime: "claude-code" }).id;
   });
   afterEach(() => { db.close(); });
   const rows = () => (db.prepare("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n;

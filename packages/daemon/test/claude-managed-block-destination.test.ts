@@ -31,6 +31,7 @@ import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // #25 — a rig can send Claude Code's OpenRig-managed blocks to CLAUDE.local.md
 // instead of the (often git-tracked) CLAUDE.md. These drive the real
@@ -344,7 +345,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
     });
-    const restored = await orch.restore(snap.id, { adapters: { "claude-code": s2.claude }, ...(withResumeToken ? {} : { freshLogicalIds: ["dev.impl"] }) });
+    const restored = await orch.restore(snap.id, { adapters: { "claude-code": s2.claude }, ...(withResumeToken ? {} : { freshLogicalIds: [mintLogicalId("dev.impl")] }) });
     expect(restored, JSON.stringify(restored)).toMatchObject({ ok: true });
     db2.close();
     return { f, restored: restored as { ok: true; result: { nodes: Array<{ status: string }> } } };

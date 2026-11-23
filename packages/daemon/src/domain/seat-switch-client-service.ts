@@ -3,6 +3,7 @@ import type { RigRepository } from "./rig-repository.js";
 import type { TmuxAdapter, TmuxWindow, TmuxClient } from "../adapters/tmux.js";
 import { SeatStatusService } from "./seat-status-service.js";
 import { hcAttachCommand, tmuxAttachCommand } from "./attach-commands.js";
+import type { LogicalId } from "./logical-id.js";
 
 /**
  * OPR.0.4.3.26 — seat-recovery switch-client VIEW retarget.
@@ -70,7 +71,7 @@ export type SeatSwitchClientResult =
       /** Attached clients, surfaced on the ambiguous / not-found paths so the
        *  operator can re-run with an explicit --client. */
       clients?: ClientRef[];
-      matches?: Array<{ rig_name: string; logical_id: string; current_occupant: string | null }>;
+      matches?: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }>;
     };
 
 export class SeatSwitchClientService {

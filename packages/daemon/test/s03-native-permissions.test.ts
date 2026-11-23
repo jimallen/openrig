@@ -28,6 +28,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { GUARD_ARGV } from "./helpers/claude-guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
@@ -42,8 +43,8 @@ afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); vi
 function fixture(runtime = "codex", file = ":memory:") {
   const db = new Database(file); opened.push(db); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(db); const rig = rigRepo.createRig("permissions");
-  const node = rigRepo.addNode(rig.id, "dev.owner", { runtime, cwd: "/inert/project" });
-  const sibling = rigRepo.addNode(rig.id, "dev.sibling", { runtime, cwd: "/inert/project" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime, cwd: "/inert/project" });
+  const sibling = rigRepo.addNode(rig.id, mintLogicalId("dev.sibling"), { runtime, cwd: "/inert/project" });
   const registry = new SessionRegistry(db); const session = registry.registerSession(node.id, "dev-owner@permissions");
   registry.updateStatus(session.id, "running");
   registry.updateResumeToken(session.id, "native-id", "retained-history", "hook");
@@ -64,7 +65,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     const db = new Database(":memory:"); opened.push(db); db.pragma("foreign_keys = ON");
     migrate(db, ALL_MIGRATIONS.filter(m => !m.name.startsWith("088_")));
     const repo = new RigRepository(db); const rig = repo.createRig("upgrade");
-    const node = repo.addNode(rig.id, "owner", { runtime: "codex", cwd: "/inert" });
+    const node = repo.addNode(rig.id, mintLogicalId("owner"), { runtime: "codex", cwd: "/inert" });
     const registry = new SessionRegistry(db); registry.registerSession(node.id, "owner@upgrade");
     const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
     db.prepare("INSERT INTO applied_launch_observations(generation_uuid,runtime,axis,observation_state,value) VALUES (?, 'codex','sandbox','observed','workspace-write')").run(generation);

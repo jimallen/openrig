@@ -16,6 +16,7 @@ import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage } from "./cwd
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import type { CurrentStateRehydrateEligibility } from "./rehydrate-eligibility.js";
 import type { Snapshot, RigServicesRecord, SeatIdentityVerdict, NodeStartupSnapshot } from "./types.js";
+import { LogicalId } from "./logical-id.js";
 
 // --- Types ---
 
@@ -180,7 +181,7 @@ export interface RestoreCheckOpts {
   recoveryOnly?: boolean;
   /** OF-32 follow-up: predict `rig up --existing <rig> --fresh <seats...>`: the seats the operator would list. Needs
    *  `restoreParity`; each listed seat restore would refuse is a blocker, with restore's own refusal text. */
-  freshLogicalIds?: string[];
+  freshLogicalIds?: LogicalId[];
   /** With `freshLogicalIds`: `--startup-from` (default spec). */
   startupFrom?: import("./seat-startup-source.js").StartupFrom;
 }
@@ -191,18 +192,18 @@ export interface RestoreCheckOpts {
 export interface RestoreParityDeps {
   /** startupToValidateForSeat, for this seat and these listed seats; `selectedCopy` is the checked snapshot's copy of
    *  the seat's startup context. Its `{ refuse }` is restore's own pre-restore refusal (OF-36). */
-  startupToValidate(rigId: string, logicalId: string, listed: { freshLogicalIds?: string[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }, selectedCopy: NodeStartupSnapshot | null):
+  startupToValidate(rigId: string, logicalId: LogicalId, listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }, selectedCopy: NodeStartupSnapshot | null):
     import("./restore-preconditions.js").FreshSeatStartupOverride;
   /** predictListedSeatRefusals: logical id -> the text restore reports after "Fresh start refused: ". */
-  predictListedSeatRefusals(rigId: string, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: string[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<string, string>>;
+  predictListedSeatRefusals(rigId: string, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): Promise<Map<LogicalId, string>>;
   /** Review F1: the remediation for a listed seat restore would refuse (listedRefusalRemedy); optional for older wiring. */
-  listedRefusalRemedy?(rigId: string, logicalId: string, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: string[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): string;
+  listedRefusalRemedy?(rigId: string, logicalId: LogicalId, snapshotData: Snapshot["data"] | null, listed: { freshLogicalIds: LogicalId[]; startupFrom: import("./seat-startup-source.js").StartupFrom }): string;
   /** predictSeatStops (restore-seat-gates.ts): logical id -> why restore stops that seat before its startup files are
    *  looked at (removed seat, runtime differs from the snapshot's, resumable seat with no token, ...). */
-  predictSeatStops(rigId: string, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: string[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }): Map<string, SeatStop>;
+  predictSeatStops(rigId: string, snapshotData: Snapshot["data"], listed: { freshLogicalIds?: LogicalId[]; startupFrom?: import("./seat-startup-source.js").StartupFrom }): Map<LogicalId, SeatStop>;
   /** The live seat facts restore validates with (liveSeatGateInputs), so pre-restore validation here skips and checks the
    *  seats restore does. Optional for older wiring: without it only the snapshot-only gates apply. */
-  seatGateInputs?(rigId: string, snapshotData: Snapshot["data"]): (node: { id: string; logicalId: string }) => import("./restore-seat-gates.js").SeatGateInputs;
+  seatGateInputs?(rigId: string, snapshotData: Snapshot["data"]): (node: { id: string; logicalId: LogicalId }) => import("./restore-seat-gates.js").SeatGateInputs;
 }
 
 /** What the checked snapshot says about which seats restore starts and where (OF-125, OF-128 L7). */
@@ -219,7 +220,7 @@ export interface NodeInventoryEntry {
   nodeId?: string | null;
   rigId: string;
   rigName: string;
-  logicalId: string;
+  logicalId: LogicalId;
   podId: string | null;
   podNamespace?: string | null;
   canonicalSessionName: string | null;
@@ -288,7 +289,7 @@ export interface RestoreCheckDeps {
   /** OF-62: the seats whose saved node row is damaged (session source / package list not what was written), with the
    *  reasons (node-row-damage.ts, the predicate restore's pre-restore snapshot refuses on). Optional so the service
    *  stays framework-free; production wires it (routes/restore-check.ts). Without it damage is not judged. */
-  getSavedRowDamage?: (rigId: string) => Array<{ logicalId: string; damage: string[] }>;
+  getSavedRowDamage?: (rigId: string) => Array<{ logicalId: LogicalId; damage: string[] }>;
   /** OF-32 follow-up: restore's own decisions about saved startup contexts and listed seats. */
   restoreParity?: RestoreParityDeps;
   /** OF-40 review: restore's own classification of the rig's DB-running session rows against tmux
@@ -318,7 +319,7 @@ interface RecoveryRigInput {
   /** Seats live in tmux that the DB does NOT show running (DB out of step with tmux). */
   liveUnrecordedSeats: string[];
   /** Seats tmux says are not live, as logical ids (for the per-seat fresh-launch advice). */
-  deadSeatIds: string[];
+  deadSeatIds: LogicalId[];
   /** Seats whose tmux liveness could not be read. */
   unknownLivenessSeats: string[];
   /** Restore would refuse this rig whole (`rig_not_stopped`): a seat the DB shows running is live in tmux or unreadable.
@@ -342,7 +343,7 @@ interface HostInfraCheckResult {
 }
 
 /** Per rig id: the listed seats restore would refuse (logical id -> restore's refusal text), or why that could not be asked. */
-type ListedRefusals = Map<string, Map<string, string> | Error>;
+type ListedRefusals = Map<string, Map<LogicalId, string> | Error>;
 /** Per rig: what restore's refusal rule says about running rows (an Error: it could not be asked). Absent: not asked. */
 type RunningClassifications = Map<string, NamedRunningClassification | Error>;
 /** OF-47: restore's classification (session ids) plus the tmux names of the rows it refuses on, for advice that names them. */
@@ -659,7 +660,7 @@ export class RestoreCheckService {
   private checkSavedRows(rig: { rigId: string; name: string }): CheckEntry | null {
     if (!this.deps.getSavedRowDamage) return null;
     const check = `rig.${rig.name}.saved-rows`;
-    let damaged: Array<{ logicalId: string; damage: string[] }>;
+    let damaged: Array<{ logicalId: LogicalId; damage: string[] }>;
     try {
       damaged = this.deps.getSavedRowDamage(rig.rigId);
     } catch (err) {
@@ -679,7 +680,7 @@ export class RestoreCheckService {
     };
   }
 
-  private checkRestorePreconditions(rig: { rigId: string; name: string }, opts: RestoreCheckOpts = {}, listedRefusals?: Map<string, string> | Error, restoreRuns: RestoreRuns = "would_run"): {
+  private checkRestorePreconditions(rig: { rigId: string; name: string }, opts: RestoreCheckOpts = {}, listedRefusals?: Map<LogicalId, string> | Error, restoreRuns: RestoreRuns = "would_run"): {
     check: CheckEntry;
     snapshot: { id: string; kind: string } | null;
     error?: string;
@@ -737,7 +738,7 @@ export class RestoreCheckService {
       const { blockers, warnings } = validation;
       // OF-125 / OF-128 L7: what the per-seat cwd check needs from this snapshot (see LaunchRule).
       const launchRule: LaunchRule = {
-        stoppedSeats: new Set<string>(),
+        stoppedSeats: new Set<LogicalId>(),
         snapshotCwd: new Map((input.snapshot.data.nodes ?? []).map((saved) => [saved.logicalId, saved.cwd ?? null] as const)),
       };
       // OF-40: the gates restore runs before it looks at a seat's startup files, asked of the function restore calls.
@@ -2036,14 +2037,14 @@ export class RestoreCheckService {
       : ` Seats it starts fresh (not resumed) come back on the startup files saved at their last successful launch; to start a seat on this rig's spec (${source}) as it is now instead, list it: rig up ${shellQuote(this.rigHandle(rigId, rigName))} --existing --fresh <seat>.`;
   }
 
-  private buildRigRollup(input: RigRollupInput): RigRestoreRollup & { liveRunningSeats: string[]; liveUnrecordedSeats: string[]; deadSeatIds: string[]; unknownLivenessSeats: string[] } {
+  private buildRigRollup(input: RigRollupInput): RigRestoreRollup & { liveRunningSeats: string[]; liveUnrecordedSeats: string[]; deadSeatIds: LogicalId[]; unknownLivenessSeats: string[] } {
     const blockingChecks = input.checks.filter((check) => check.status === "red");
     const caveatChecks = input.checks.filter((check) => check.status === "yellow");
     const expectedNodes = input.nodes.length;
     let runningReadyNodes = 0;
     const liveRunningSeats: string[] = [];
     const liveUnrecordedSeats: string[] = [];
-    const deadSeatIds: string[] = [];
+    const deadSeatIds: LogicalId[] = [];
     const unknownLivenessSeats: string[] = [];
     let blockedNodes = 0;
     let caveatNodes = 0;

@@ -40,6 +40,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -140,7 +141,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
       appDeps: { seatActivityService: { getSeatState: () => ({ seatNodeId: "", activity: "working", needsInput: { count: 0, reason: null },
         needsInputEvidence: null, decidedBy: null, seq: 1, changedAt: "", rungs: [], lastSwap: null }) } as never } });
     const rig = setupApp.rigRepo.createRig(seat.split("@")[1]!);
-    const node = setupApp.rigRepo.addNode(rig.id, "dev.codex", { runtime: "codex", cwd: work });
+    const node = setupApp.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: work });
     const session = setupApp.sessionRegistry.registerSession(node.id, seat);
     setupApp.sessionRegistry.updateStatus(session.id, "running");
     setupApp.sessionRegistry.updateResumeToken(session.id, "codex_id", TOKEN, "scrape");

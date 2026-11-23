@@ -15,6 +15,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { projectRigToGraph, type InventoryOverlay } from "../src/domain/graph-projection.js";
 import type { SeatIdentityVerdict, SeatIdentityVerdictKind } from "../src/domain/types.js";
 import { identityVerdictDownranksRunning } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function seedRunningSeat(db: Database.Database): void {
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1','test-rig')").run();
@@ -73,7 +74,7 @@ describe("getNodeInventory identity gating", () => {
       for (const kind of ["mismatch", "pane_missing"] as const) {
         identities.upsert(verdict(kind));
         expect(getNodeInventory(db, "rig-1")[0]!.startupStatus).toBe("attention_required");
-        expect(getNodeDetail(db, "rig-1", "dev.impl")?.startupStatus).toBe("attention_required");
+        expect(getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"))?.startupStatus).toBe("attention_required");
         expect(db.prepare("SELECT startup_status FROM sessions WHERE id = 'sess1'").get())
           .toEqual({ startup_status: "ready" });
       }
@@ -138,7 +139,7 @@ describe("getNodeInventory identity gating", () => {
     expect(n!.storedSessionStatus).toBe("running");
     expect(n!.startupStatus).toBe("ready");
     expect(n!.storedStartupStatus).toBe("ready");
-    expect(getNodeDetail(db, "rig-1", "dev.impl")).toMatchObject({
+    expect(getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"))).toMatchObject({
       sessionStatus: "detached", storedSessionStatus: "running",
       lifecycleState: "detached", occupantLifecycle: "unknown",
       identityVerdict: n!.identityVerdict,
@@ -273,7 +274,7 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES ('sess2','n1','dev-impl@rig','running','ready','2026-07-02 12:00:00')").run();
       db.prepare("UPDATE nodes SET handover_at = '2026-07-02T12:00:00.200Z' WHERE id = 'n1'").run();
       if (timing === "finishes after cutover") store.upsert(old);
-      for (const node of [getNodeInventory(db, "rig-1")[0], getNodeDetail(db, "rig-1", "dev.impl")!]) {
+      for (const node of [getNodeInventory(db, "rig-1")[0], getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"))!]) {
         expect(node!.identityVerdict).toBeNull();
         expect(node!.startupStatus).toBe("ready");
         expect(node!.lifecycleState).toBe("running");

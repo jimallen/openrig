@@ -13,6 +13,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { BYTES_PER_GB, SimulatorLifecycle, type SimctlExec } from "../src/domain/simulator-lifecycle.js";
 import { makeSimulatorErasedNotifier, simulatorNoticeId, SIMULATOR_NOTICE_SOURCE, type NoticeQueue, type SimulatorErasedNotice } from "../src/domain/simulator-erased-notice.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
@@ -52,10 +53,10 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
   /** eztrack's shape: exec.cos delegates to every other seat. */
   function eztrack(name = "eztrack", seats = ["build.impl", "verify.qa", "build.ux"]) {
     const rig = rigs.createRig(name);
-    const cos = rigs.addNode(rig.id, "exec.cos", { runtime: "claude-code" });
+    const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     sessions.registerSession(cos.id, `exec-cos@${name}`);
     const nodes: Record<string, { id: string }> = {};
-    for (const id of seats) { nodes[id] = rigs.addNode(rig.id, id, { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, nodes[id]!.id, "delegates_to"); }
+    for (const id of seats) { nodes[id] = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, nodes[id]!.id, "delegates_to"); }
     return { rig, nodes };
   }
   const items = () => db.prepare("SELECT qitem_id, source_session, destination_session, body, priority, tags, last_nudge_attempt FROM queue_items ORDER BY qitem_id").all() as Array<Record<string, string | null>>;
@@ -151,7 +152,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   it("a rig with no resolvable Chief of Staff gets nothing, and the reason and the devices are logged", async () => {
     const rig = rigs.createRig("flat");
-    rigs.addNode(rig.id, "verify.qa", { runtime: "terminal" });
+    rigs.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
     await lifecycle([{ udid: U(1), name: "qa-duo-271", size: 30 * GB }]).sweepOverCap();
     expect(items()).toEqual([]);
     expect(log.join("\n")).toContain("no Chief of Staff (no_delegates_to_root)");

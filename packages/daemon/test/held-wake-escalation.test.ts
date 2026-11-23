@@ -17,6 +17,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { runWakeLadderTick, makePromptStateReader, classifyPromptAfterRefusal, queueRecoveryOwnsWake } from "../src/domain/queue-wake-ladder.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -24,7 +25,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(runtime = "claude-code") {
   const db = createFullTestDb(); databases.push(db);
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), bus = new EventBus(db);
-  const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, "worker.a", { role: "worker", runtime });
+  const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, mintLogicalId("worker.a"), { role: "worker", runtime });
   const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, name);
   sessionRegistry.updateStatus(session.id, "running"); sessionRegistry.updateBinding(node.id, { tmuxSession: name });
   const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;

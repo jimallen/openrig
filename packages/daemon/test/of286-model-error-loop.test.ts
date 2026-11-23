@@ -39,6 +39,7 @@ import { HealthProjectionService } from "../src/domain/health-detectors.js";
 import { DEFAULT_HEALTH_POLICY, HEALTH_DETECTORS } from "../src/domain/health-policy.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 type AdapterClass = new (options: ConstructorParameters<typeof PiRuntimeAdapter>[0]) => PiRuntimeAdapter;
 const T0 = Date.UTC(2026, 9, 27, 10, 0, 0); // far from wall clock, so a wall-clock reading shows
@@ -567,7 +568,7 @@ describe("OF-286 SeatModelErrorLoopHealthSource: one finding per looping seat", 
     expect(records([seat(over as Partial<NodeInventoryEntry>)], { "verify-qa@eztrack": loop })).toEqual([]);
   });
   it("one looping seat among healthy ones yields one finding for that seat", () => {
-    const found = records([seat(), seat({ nodeId: "node-2", logicalId: "verify.sec", canonicalSessionName: "verify-sec@eztrack" })], { "verify-sec@eztrack": loop });
+    const found = records([seat(), seat({ nodeId: "node-2", logicalId: mintLogicalId("verify.sec"), canonicalSessionName: "verify-sec@eztrack" })], { "verify-sec@eztrack": loop });
     expect(found).toHaveLength(1);
     expect(found[0]!.scope).toMatchObject({ seatId: "node-2" });
   });
@@ -591,7 +592,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
     const db = createFullTestDb();
     const rigs = new RigRepository(db); const sessions = new SessionRegistry(db);
     const rig = rigs.createRig("eztrack");
-    const mk = (logicalId: string, runtime: string, session: string) => { const n = rigs.addNode(rig.id, logicalId, { runtime }); sessions.updateStatus(sessions.registerSession(n.id, session).id, "running"); return n; };
+    const mk = (logicalId: string, runtime: string, session: string) => { const n = rigs.addNode(rig.id, mintLogicalId(logicalId), { runtime }); sessions.updateStatus(sessions.registerSession(n.id, session).id, "running"); return n; };
     mk("verify.qa", "pi", "verify-qa@eztrack"); mk("verify.sec", "pi", "verify-sec@eztrack"); mk("build.omp", "omp", "build-omp@eztrack"); mk("exec.cos", "claude-code", "exec-cos@eztrack");
     return { db, rig };
   }
@@ -699,11 +700,11 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     const rigs = new RigRepository(db); const sessions = new SessionRegistry(db); const eventBus = new EventBus(db);
     const queue = new QueueRepository(db, eventBus, { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
-    const cos = rigs.addNode(rig.id, "exec.cos", { runtime: "claude-code" });
+    const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     const run = (nodeId: string, session: string) => sessions.updateStatus(sessions.registerSession(nodeId, session).id, "running");
     if (opts.cos !== false) run(cos.id, "exec-cos@eztrack");
     for (const [i, id] of ["verify.qa", "verify.sec"].entries()) {
-      const n = rigs.addNode(rig.id, id, { runtime: i === 1 ? "omp" : "pi" });
+      const n = rigs.addNode(rig.id, mintLogicalId(id), { runtime: i === 1 ? "omp" : "pi" });
       run(n.id, `${id.replace(".", "-")}@eztrack`);
       rigs.addEdge(rig.id, cos.id, n.id, "delegates_to");
     }

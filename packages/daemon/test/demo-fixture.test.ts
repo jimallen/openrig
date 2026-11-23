@@ -7,6 +7,7 @@ import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import { parseAgentSpec } from "../src/domain/agent-manifest.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const DEMO_ROOT = path.resolve(__dirname, "../../../demo");
@@ -133,7 +134,7 @@ describe("Demo fixture validation", () => {
 
     // Create a rig with a session (simulating demo state)
     const rig = rigRepo.createRig("demo-rig");
-    const node = rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "orch-lead@demo-rig");
     sessionRegistry.updateStatus(session.id, "running");
 

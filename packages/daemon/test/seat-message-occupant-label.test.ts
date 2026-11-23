@@ -15,6 +15,7 @@ import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-la
 import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import type { HeldMessages, SenderReturn, SenderReturnResult } from "../src/domain/seat-messaging/pump-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Deliver, labelled (Jim, decision 65): a message that reaches a different occupant than the one it was sent to carries
 // "[sent to the previous occupant of this seat]", whatever state it was in when the seat changed hands. Real proof at cbf6e1ca (Pi seat,
@@ -70,7 +71,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
     migrate(db, ALL_MIGRATIONS);
     registry = new SessionRegistry(db);
     const rig = new RigRepository(db).createRig("r");
-    nodeId = new RigRepository(db).addNode(rig.id, "dev.impl", { runtime }).id;
+    nodeId = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
     first = registry.mintOccupantTenure(nodeId, "initial", "native-A").generationUuid;
     store = new MessageStore(db);
     now = T0; gate = new StubGate(); hop = new StubHop(); returned = []; returnResult = { kind: "returned", qitemId: mintQitemId("qitem-back") };
@@ -114,7 +115,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "a1").occupant_generation).toBeNull();
     });
     it("not when two live nodes answer to the seat's name: which agent it is for cannot be told (review F2)", () => {
-      const other = new RigRepository(db).addNode(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string, "other.node", { runtime });
+      const other = new RigRepository(db).addNode(db.prepare("SELECT id FROM rigs WHERE name = 'r'").pluck().get() as string, mintLogicalId("other.node"), { runtime });
       registry.mintOccupantTenure(other.id, "initial", "native-Z");
       registry.updateBinding(other.id, { tmuxSession: SEAT });
       expect(new DbSeatDirectory(db).fate(SEAT).kind).toBe("unknown");

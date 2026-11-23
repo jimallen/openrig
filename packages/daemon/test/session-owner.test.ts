@@ -8,6 +8,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { findOtherSessionOwner } from "../src/domain/session-owner.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("findOtherSessionOwner: released and lost sessions", () => {
   let db: Database.Database;
@@ -18,13 +19,13 @@ describe("findOtherSessionOwner: released and lost sessions", () => {
 
   function holder(status: string, origin: "claimed" | "launched", archived = false) {
     const rig = rigRepo.createRig(`holder-${status}-${origin}-${archived}`);
-    const node = rigRepo.addNode(rig.id, "human");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("human"));
     const row = sessions.registerSession(node.id, "dev-shared@team");
     db.prepare("UPDATE sessions SET status = ?, origin = ? WHERE id = ?").run(status, origin, row.id);
     if (archived) db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run("2026-01-01T00:00:00Z", rig.id);
     return node.id;
   }
-  const asker = () => rigRepo.addNode(rigRepo.createRig("asker").id, "seat").id;
+  const asker = () => rigRepo.addNode(rigRepo.createRig("asker").id, mintLogicalId("seat")).id;
 
   it.each([
     ["a released (detached claimed) session owns its name", "detached", "claimed", false, true],

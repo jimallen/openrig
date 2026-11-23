@@ -9,6 +9,7 @@ import { bindingsSessionsSchema } from "./db/migrations/002_bindings_sessions.js
 import { eventsSchema } from "./db/migrations/003_events.js";
 import { RigRepository } from "./domain/rig-repository.js";
 import { SessionRegistry } from "./domain/session-registry.js";
+import { logicalId as mintLogicalId } from "./domain/logical-id.js";
 
 const dbPath = process.argv[2] ?? "openrig.sqlite";
 
@@ -24,10 +25,10 @@ const rig = repo.createRig("r99");
 console.log(`Created rig: ${rig.id} (${rig.name})`);
 
 // Add nodes — use r99-demo-* names to avoid colliding with real tmux sessions
-const orch = repo.addNode(rig.id, "demo1-lead", { role: "orchestrator", runtime: "claude-code", model: "opus" });
-const impl = repo.addNode(rig.id, "demo1-impl", { role: "worker", runtime: "claude-code", model: "opus" });
-const qa = repo.addNode(rig.id, "demo1-qa", { role: "qa", runtime: "codex", model: "gpt-5.4" });
-const reviewer = repo.addNode(rig.id, "demo1-rev", { role: "reviewer", runtime: "claude-code", model: "opus" });
+const orch = repo.addNode(rig.id, mintLogicalId("demo1-lead"), { role: "orchestrator", runtime: "claude-code", model: "opus" });
+const impl = repo.addNode(rig.id, mintLogicalId("demo1-impl"), { role: "worker", runtime: "claude-code", model: "opus" });
+const qa = repo.addNode(rig.id, mintLogicalId("demo1-qa"), { role: "qa", runtime: "codex", model: "gpt-5.4" });
+const reviewer = repo.addNode(rig.id, mintLogicalId("demo1-rev"), { role: "reviewer", runtime: "claude-code", model: "opus" });
 
 console.log(`Created nodes: ${orch.logicalId}, ${impl.logicalId}, ${qa.logicalId}, ${reviewer.logicalId}`);
 

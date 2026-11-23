@@ -18,6 +18,7 @@ import { SEAT_MESSAGE_ROLLBACK_SQL } from "../src/db/migrations/122_seat_message
 import { SEAT_MESSAGE_STATE_ROLLBACK_SQL } from "../src/db/migrations/123_seat_message_state.js";
 import { transportRoutes } from "../src/routes/transport.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -46,7 +47,7 @@ describe("a seat message's row", () => {
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("rig");
-    const node = rigRepo.addNode(rig.id, "dev", { role: "worker", runtime: "terminal" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });

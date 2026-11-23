@@ -99,6 +99,7 @@ import { registeredPaneOf } from "./binding-pane.js";
 import { redactPaneText } from "./launch-failure-report.js";
 import { freshSeatLeaseRefusal, type RelaunchCheckPort } from "./relaunch-checks.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
+import { LogicalId } from "./logical-id.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
@@ -108,7 +109,7 @@ export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
  *  adding no new import. Retiring this module's own node:fs line is a later unit's work. */
 const RESTORE_GUARDED_READ = guardedReadOpsFrom(nodeFs);
 
-function freshRequestedMark(result: RestoreNodeResult, freshLogicalIds: string[] | undefined): RestoreNodeResult {
+function freshRequestedMark(result: RestoreNodeResult, freshLogicalIds: LogicalId[] | undefined): RestoreNodeResult {
   return result.status === "fresh-primed" && freshLogicalIds?.includes(result.logicalId) ? { ...result, requestedFresh: true } : result;
 }
 
@@ -145,7 +146,7 @@ export function launchStatusIsRunning(status: string): boolean {
 /** What `rig launch` does for this node from this snapshot without --fresh, read as the restore path reads it: the
  *  occupant, then the pre-launch stop-and-ask check, then the resume decision (restoreNodeWithCompensation and the
  *  resume step after it). An exited agent's message offers stop-then-launch as a resume only when this says so. */
-function snapshotLaunchOutcome(data: SnapshotData, node: { id: string; logicalId: string }, live: { runtime: string | null }, continuityStatus: string | null, rigName: string):
+function snapshotLaunchOutcome(data: SnapshotData, node: { id: string; logicalId: LogicalId }, live: { runtime: string | null }, continuityStatus: string | null, rigName: string):
   { kind: "resume" } | { kind: "fresh" | "decision" | "unrecoverable" | "skipped"; why: string } {
   // The decision itself is restore's (restore-seat-gates.ts); this only words it for the advice.
   const outcome = decideSeatLaunchOutcome({ data, snapshotNodeId: node.id, logicalId: node.logicalId, live, freshRequested: false, rigName, continuityStatus });
@@ -168,17 +169,17 @@ export interface NarrowLaunchResult {
   code?: string;
   message?: string;
   launched?: RestoreNodeResult[];
-  held?: Array<{ nodeId: string; logicalId: string; reason: string }>;
-  alreadyRunning?: Array<{ nodeId: string; logicalId: string }>;
-  failedTargets?: Array<{ nodeId: string; logicalId: string; reason: string }>;
-  targetNodes?: Array<{ nodeId: string; logicalId: string }>;
+  held?: Array<{ nodeId: string; logicalId: LogicalId; reason: string }>;
+  alreadyRunning?: Array<{ nodeId: string; logicalId: LogicalId }>;
+  failedTargets?: Array<{ nodeId: string; logicalId: LogicalId; reason: string }>;
+  targetNodes?: Array<{ nodeId: string; logicalId: LogicalId }>;
   unmatchedIds?: string[];
   warnings?: string[];
   snapshotSelection?: RestoreSnapshotSelection;
   nonTargetEffects?: {
     mode: "unchanged" | "detach_and_hold";
     reason: string | null;
-    affected: Array<{ nodeId: string; logicalId: string; reason: string }>;
+    affected: Array<{ nodeId: string; logicalId: LogicalId; reason: string }>;
     condition?: string;
   };
 }
@@ -220,7 +221,7 @@ interface RestoreOrchestratorDeps {
 type RestoreSeatOpts = {
   adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
   fsOps?: { exists(path: string): boolean };
-  freshLogicalIds?: string[];
+  freshLogicalIds?: LogicalId[];
   /** OF-32: where a seat this restore starts fresh takes its startup policy from (default: the rig's spec now). */
   startupFrom?: StartupFrom;
   /** Review F4: the snapshot copy pre-restore validation chose (and checked) for a seat, by logical id. The seat's
@@ -306,7 +307,7 @@ export class RestoreOrchestrator {
      * blank-slate session, reported as `fresh-primed`. Unlisted unresumable
      * resume-policy seats STOP as `awaiting-decision` instead.
      */
-    freshLogicalIds?: string[];
+    freshLogicalIds?: LogicalId[];
     /** OF-32: where the seats this restore starts fresh take their startup policy from: the rig's spec as it is now
      *  (`spec`, the default) or the context saved by each seat's last successful launch (`stored`). An exact resume
      *  never reads either: it keeps the stored context. */
@@ -545,7 +546,7 @@ export class RestoreOrchestrator {
     }
   }
 
-  async launchNodeSubset(rigId: string, logicalIds: string[], opts?: {
+  async launchNodeSubset(rigId: string, logicalIds: LogicalId[], opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
     holdReason?: string;
@@ -554,7 +555,7 @@ export class RestoreOrchestrator {
     return this.launchNodeTargets(rigId, logicalIds, { ...opts, nonTargetMode: "detach_and_hold" });
   }
 
-  planNodeSubset(rigId: string, logicalIds: string[], opts?: {
+  planNodeSubset(rigId: string, logicalIds: LogicalId[], opts?: {
     holdReason?: string;
     snapshotId?: string;
     nonTargetMode?: "unchanged" | "detach_and_hold";
@@ -564,7 +565,7 @@ export class RestoreOrchestrator {
     const selected = this.snapshotRepo.selectRestoreUsable(rigId, opts?.snapshotId);
     if (!selected.ok) return selected;
     const intendedNodes = resolveSnapshotRestoreTopology(selected.snapshot.data).intendedNodes;
-    const targetNodes = intendedNodes.filter((node) => logicalIds.includes(node.logicalId) || logicalIds.includes(node.id));
+    const targetNodes = intendedNodes.filter((node) => logicalIds.includes(node.logicalId) || logicalIds.some((id) => id === node.id));
     const targetIds = new Set(targetNodes.map((node) => node.logicalId));
     const targetNodeIds = new Set(targetNodes.map((node) => node.id));
     if (targetIds.size === 0) {
@@ -595,7 +596,7 @@ export class RestoreOrchestrator {
     };
   }
 
-  async launchSingleNode(rigId: string, logicalId: string, opts?: {
+  async launchSingleNode(rigId: string, logicalId: LogicalId, opts?: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
     snapshotId?: string;
@@ -603,7 +604,7 @@ export class RestoreOrchestrator {
     return this.launchNodeTargets(rigId, [logicalId], { ...opts, nonTargetMode: "unchanged" });
   }
 
-  private async launchNodeTargets(rigId: string, logicalIds: string[], opts: {
+  private async launchNodeTargets(rigId: string, logicalIds: LogicalId[], opts: {
     adapters?: Record<string, import("./runtime-adapter.js").RuntimeAdapter>;
     fsOps?: { exists(path: string): boolean };
     holdReason?: string;
@@ -628,7 +629,7 @@ export class RestoreOrchestrator {
     // logical id. A seat removed and grown back keeps its logical id but has a new node id, so the snapshot's id names
     // nothing live: matched on it, the regrown target is mistaken for a non-target (and held) and its live session is
     // not seen. A target with no live node (removed, not grown back) has no sessions; restore reports it failed.
-    const liveNodeOf = (node: { logicalId: string }) => allNodes.find((current) => current.logicalId === node.logicalId);
+    const liveNodeOf = (node: { logicalId: LogicalId }) => allNodes.find((current) => current.logicalId === node.logicalId);
     const nonTargetNodes = opts.nonTargetMode === "detach_and_hold"
       ? allNodes.filter((node) => !targetNodes.some((target) => target.logicalId === node.logicalId))
       : [];
@@ -644,8 +645,8 @@ export class RestoreOrchestrator {
 
     // Per-target tmux-liveness classification (runtime truth, fail-closed)
     const launched: RestoreNodeResult[] = [];
-    const alreadyRunning: Array<{ nodeId: string; logicalId: string }> = [];
-    const failedTargets: Array<{ nodeId: string; logicalId: string; reason: string }> = [];
+    const alreadyRunning: Array<{ nodeId: string; logicalId: LogicalId }> = [];
+    const failedTargets: Array<{ nodeId: string; logicalId: LogicalId; reason: string }> = [];
     // Subset-level aggregate of per-node warnings (incl. FR-5 derived-name
     // fallback observability). Previously created per-node inside the loop and
     // discarded, so restore.subset_completed carried warnings: [].
@@ -753,7 +754,7 @@ export class RestoreOrchestrator {
     }
 
     // Emit node.held for non-running held non-targets (tri-state: running/unknown/held)
-    const held: Array<{ nodeId: string; logicalId: string; reason: string }> = [];
+    const held: Array<{ nodeId: string; logicalId: LogicalId; reason: string }> = [];
     const holdReasonText = opts?.holdReason ?? "excluded_from_subset";
     for (const node of nonTargetNodes) {
       const sessions = this.sessionRegistry.getSessionsForRig(rigId)
@@ -1039,7 +1040,7 @@ export class RestoreOrchestrator {
 
   /** OF-32: what pre-restore validation checks for a seat this restore starts fresh, read as restoreNodeUnisolated
    *  will act (see validatePreRestore's `freshSeatStartup`). */
-  private freshSeatStartupToValidate(rigId: string, logicalId: string, opts: RestoreSeatOpts | undefined, selectedCopy: NodeStartupSnapshot | null): FreshSeatStartupOverride {
+  private freshSeatStartupToValidate(rigId: string, logicalId: LogicalId, opts: RestoreSeatOpts | undefined, selectedCopy: NodeStartupSnapshot | null): FreshSeatStartupOverride {
     // Shared with restore-check (startupToValidateForSeat), so the check validates what restore validates.
     return startupToValidateForSeat({ db: this.db, rigRepo: this.rigRepo, specReader: this.seatStartupSource }, {
       rigId, logicalId, adapters: opts?.adapters, freshLogicalIds: opts?.freshLogicalIds, startupFrom: opts?.startupFrom, selectedCopy,
@@ -1049,7 +1050,7 @@ export class RestoreOrchestrator {
   /** pda L2a round 2 (review N5): the fresh-start advice a stop-for-decision message gives, by the seat's runtime. A seat
    *  whose runtime has no fresh start (pda) is never told to run a `--fresh` command that would then be refused; it gets
    *  the same remedy the shared seat gates give (record the binding's token, then resume). */
-  private freshStartAdvice(rigId: string, data: SnapshotData, logicalId: string, startupFrom?: StartupFrom, lead = "To start only this seat fresh, run: "): string {
+  private freshStartAdvice(rigId: string, data: SnapshotData, logicalId: LogicalId, startupFrom?: StartupFrom, lead = "To start only this seat fresh, run: "): string {
     // OF-135: advice names the rig by its name while that reaches it alone, else by its id.
     const rigName = rigAdviceHandleIn(this.db, rigId, this.rigRepo.getRig(rigId)?.rig.name ?? data.rig.name);
     const runtime = this.rigRepo.getRig(rigId)?.nodes.find((n) => n.logicalId === logicalId)?.runtime ?? null;
@@ -1058,14 +1059,14 @@ export class RestoreOrchestrator {
   }
 
   /** The fresh-start command a stop-for-decision message names for this seat (see `freshSeatLaunchCommand`). */
-  private freshStartCommand(rigId: string, data: SnapshotData, logicalId: string, startupFrom?: StartupFrom): string {
+  private freshStartCommand(rigId: string, data: SnapshotData, logicalId: LogicalId, startupFrom?: StartupFrom): string {
     return freshSeatLaunchCommand(logicalId, rigAdviceHandleIn(this.db, rigId, this.rigRepo.getRig(rigId)?.rig.name ?? data.rig.name), this.adviceStartupFrom(rigId, logicalId, startupFrom));
   }
 
   /** Re-check G1 (5ffd9b97): the restore's `--startup-from` as advice for THIS seat. `snapshot:<id>` was named for the
    *  listed seats; it is repeated for a seat only when that snapshot holds a copy this seat can use (the check its
    *  launch runs, readSnapshotStartupCopy); otherwise the advice names the default (the rig's spec as it is now). */
-  private adviceStartupFrom(rigId: string, logicalId: string, startupFrom?: StartupFrom): StartupFrom | undefined {
+  private adviceStartupFrom(rigId: string, logicalId: LogicalId, startupFrom?: StartupFrom): StartupFrom | undefined {
     const snapshotId = startupFromSnapshotId(startupFrom);
     if (!snapshotId) return startupFrom;
     const live = this.rigRepo.getRig(rigId)?.nodes.find((node) => node.logicalId === logicalId);
@@ -2292,7 +2293,7 @@ export class RestoreOrchestrator {
       "SELECT payload FROM events WHERE rig_id = ? AND type = 'restore.completed' AND seq > ? ORDER BY seq DESC LIMIT 1"
     ).get(rigId, attemptId) as { payload: string } | undefined;
     let nodeStatus: RestoreNodeResult["status"] | null = null;
-    let nodeLogicalId: string | null = null;
+    let nodeLogicalId: LogicalId | null = null;
     if (completedRow) {
       try {
         const parsed = JSON.parse(completedRow.payload) as { result: RestoreResult };

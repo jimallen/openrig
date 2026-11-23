@@ -21,6 +21,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
@@ -78,7 +79,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
   /** The first `rig up`, then the seats' server died and reconcile marked the session detached. */
   const priorGeneration = (status: "detached" | "running" = "detached") => {
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "impl", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "impl", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });

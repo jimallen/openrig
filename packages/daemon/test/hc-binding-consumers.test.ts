@@ -34,6 +34,7 @@ import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const databases: Database.Database[] = [];
 const dirs: string[] = [];
@@ -63,7 +64,7 @@ function seedSeat(db: Database.Database, opts: {
   const registry = new SessionRegistry(db);
   const existing = db.prepare("SELECT id FROM rigs WHERE name = ?").get(opts.rig ?? "rig") as { id: string } | undefined;
   const rigId = existing?.id ?? rigRepo.createRig(opts.rig ?? "rig").id;
-  const node = rigRepo.addNode(rigId, opts.logicalId, { runtime: opts.runtime ?? "claude-code" });
+  const node = rigRepo.addNode(rigId, mintLogicalId(opts.logicalId), { runtime: opts.runtime ?? "claude-code" });
   const session = registry.registerSession(node.id, opts.sessionName);
   registry.updateStatus(session.id, "running");
   registry.updateBinding(node.id, {
@@ -116,7 +117,7 @@ describe("session registry and rig repository carry terminal_address", () => {
     const db = fullDb();
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
-    const node = rigRepo.addNode(rigRepo.createRig("rig").id, "dev.a", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
 
     const inserted = registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "a@rig", terminalAddress: "t7" });
     expect(inserted).toMatchObject({ attachmentType: "hc", tmuxSession: "a@rig", terminalAddress: "t7", tmuxPane: null });
@@ -138,7 +139,7 @@ describe("session registry and rig repository carry terminal_address", () => {
     const db = fullDb();
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
-    const node = rigRepo.addNode(rigRepo.createRig("rig").id, "dev.a", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
     expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" }))
       .toMatchObject({ attachmentType: "tmux", tmuxPane: "%1", terminalAddress: null });
   });
@@ -149,7 +150,7 @@ describe("session registry and rig repository carry terminal_address", () => {
     migrate(old, ALL_MIGRATIONS.filter((m) => m.name < "121"));
     const rigRepo = new RigRepository(old);
     const registry = new SessionRegistry(old);
-    const node = rigRepo.addNode(rigRepo.createRig("rig").id, "dev.a", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev.a"), { runtime: "claude-code" });
     expect(registry.updateBinding(node.id, { tmuxSession: "a@rig", tmuxPane: "%1" })).toMatchObject({ tmuxPane: "%1", terminalAddress: null });
     expect(registry.updateBinding(node.id, { tmuxPane: "%2" })).toMatchObject({ tmuxPane: "%2" });
   });
@@ -172,9 +173,9 @@ describe("viewers: an hc seat is tiled and attached by its hc terminal name", ()
 
   it("deriveViewMembers keeps an hc seat and still drops an external CLI and a nameless row", () => {
     const members = deriveViewMembers([
-      { canonicalSessionName: "a@r", attachmentType: "hc", logicalId: "pod.a", runtime: "codex" },
-      { canonicalSessionName: "b@r", attachmentType: "tmux", logicalId: "pod.b" },
-      { canonicalSessionName: "c@r", attachmentType: "external_cli", logicalId: "pod.c" },
+      { canonicalSessionName: "a@r", attachmentType: "hc", logicalId: mintLogicalId("pod.a"), runtime: "codex" },
+      { canonicalSessionName: "b@r", attachmentType: "tmux", logicalId: mintLogicalId("pod.b") },
+      { canonicalSessionName: "c@r", attachmentType: "external_cli", logicalId: mintLogicalId("pod.c") },
       { canonicalSessionName: null, attachmentType: "hc" },
     ]);
     expect(members.map((m) => m.seat)).toEqual(["a@r", "b@r"]);

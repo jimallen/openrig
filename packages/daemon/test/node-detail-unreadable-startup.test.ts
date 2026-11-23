@@ -7,6 +7,7 @@
 import { describe, it, expect, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const COLUMNS = ["resolved_files_json", "startup_actions_json", "projection_entries_json"] as const;
 type Column = (typeof COLUMNS)[number];
@@ -24,7 +25,7 @@ async function detailWith(overrides: Partial<Record<Column, string>>) {
   db = createFullTestDb();
   const { app, rigRepo } = createTestApp(db);
   const rig = rigRepo.createRig("r");
-  const node = rigRepo.addNode(rig.id, "infra.server", { runtime: "terminal" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("infra.server"), { runtime: "terminal" });
   const row = { ...GOOD, ...overrides };
   db.prepare(
     "INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)",
@@ -100,7 +101,7 @@ describe("OF-45 node-detail route: a damaged saved node row (package_refs, sessi
       db = createFullTestDb();
       const { app, rigRepo } = createTestApp(db);
       const rig = rigRepo.createRig("r");
-      const node = rigRepo.addNode(rig.id, "infra.server", { runtime: "terminal" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("infra.server"), { runtime: "terminal" });
       db.prepare(`UPDATE nodes SET ${bad.column} = ? WHERE id = ?`).run(bad.text, node.id);
       const res = await app.request(`/api/rigs/${rig.id}/nodes/infra.server`);
       expect(res.status).toBe(200);
@@ -114,7 +115,7 @@ describe("OF-45 node-detail route: a damaged saved node row (package_refs, sessi
     db = createFullTestDb();
     const { rigRepo } = createTestApp(db);
     const rig = rigRepo.createRig("r");
-    const node = rigRepo.addNode(rig.id, "infra.server", { runtime: "terminal" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("infra.server"), { runtime: "terminal" });
     db.prepare("UPDATE nodes SET package_refs = ?, session_source_json = ? WHERE id = ?")
       .run(JSON.stringify(["pkg-a"]), JSON.stringify({ mode: "fork", ref: { kind: "native_id", value: "abc" } }), node.id);
     expect(rigRepo.getRig(rig.id)!.nodes[0]).toMatchObject({ packageRefs: ["pkg-a"], sessionSource: { mode: "fork" } });

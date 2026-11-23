@@ -34,6 +34,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const TOKEN = "tok-lead";
 
@@ -121,7 +122,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run(podId, rig.id, "orch");
       sessionName = "orch-lead@poc";
     }
-    const node = rigRepo.addNode(rig.id, opts.podAware ? "orch.lead" : "lead", { role: "lead", runtime, cwd, ...(podId ? { podId } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(opts.podAware ? "orch.lead" : "lead"), { role: "lead", runtime, cwd, ...(podId ? { podId } : {}) });
     const sess = sessionRegistry.registerSession(node.id, sessionName);
     sessionRegistry.updateStatus(sess.id, "running");
     if (opts.podAware) {

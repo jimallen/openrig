@@ -4,6 +4,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatHandoverPlanner, parseHandoverSource } from "../src/domain/seat-handover-planner.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("SeatHandoverPlanner", () => {
   let db: Database.Database;
@@ -24,7 +25,7 @@ describe("SeatHandoverPlanner", () => {
 
   function seedSeat() {
     const rig = rigRepo.createRig("seat-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
@@ -159,7 +160,7 @@ describe("SeatHandoverPlanner", () => {
   it("wires the daemon /api/seat/handover route", async () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("seat-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     setup.sessionRegistry.updateStatus(session.id, "running");
 

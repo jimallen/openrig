@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import { noFreshStartRemedy } from "../src/domain/restore-seat-gates.js";
 import { manualReasonMessage } from "../src/routes/compaction.js";
 import { shellArgv, setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const HOSTILE = ["workshop", "my rig", "a;b", "$(id)", "it's", "=x", "a b;rm -rf x", "a`b", "a`b'c", "x``y'z"];
 
@@ -13,7 +14,7 @@ const setOffSpans = (text: string) => [...text.matchAll(/(``+) (.+?) \1(?!`)|'([
 
 describe("noFreshStartRemedy: the resume-token pipeline and the rig up command are set off (OF-288)", () => {
   it("a plain name: the exact text", () => {
-    expect(noFreshStartRemedy("pda", "dev.impl", "workshop")).toBe(
+    expect(noFreshStartRemedy("pda", mintLogicalId("dev.impl"), "workshop")).toBe(
       "A pda seat has no fresh start (pda owns the conversation). To resume it, record the agent its spec binds as its resume token, "
       + "`printf '%s' 'http://127.0.0.1:<port>/agents/<agent>' | rig seat set-resume-token 'dev.impl@workshop' --token-stdin --reason \"<why>\"`, "
       + "then run 'rig up workshop --existing'. To drive another agent, re-instantiate the seat.",
@@ -21,7 +22,7 @@ describe("noFreshStartRemedy: the resume-token pipeline and the rig up command a
   });
 
   it.each(HOSTILE)("a rig named %j: rig up pastes as its own words, the pipeline sets the token of exactly this seat", (name) => {
-    const text = noFreshStartRemedy("pda", "dev.impl", name);
+    const text = noFreshStartRemedy("pda", mintLogicalId("dev.impl"), name);
     expect(setOffCommands(text).map(rigWords)).toEqual([["up", name, "--existing"]]);
     expect(closesCleanly(text, setOffCommands(text)[0]!)).toBe(true);
     const pipeline = setOffSpans(text).find((span) => span.startsWith("printf "))!;

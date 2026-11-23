@@ -19,6 +19,7 @@ import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { TmuxAdapter, type SessionProbe, type TmuxPane, type TmuxResult } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function refuse(): never { throw new Error("hc stand-in: no exec"); }
 
@@ -67,10 +68,10 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
   /** A seat re-bound by the real reconciler: its latest row is a claimed session and its binding names the hc terminal. */
   async function claimedSeat(host: TmuxAdapter): Promise<{ rigId: string; nodeId: string }> {
     const rig = rigRepo.createRig("hc-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal", cwd: "/tmp" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
     const reconciler = new SessionReconciler({ db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: host });
-    const out = await reconciler.reconcileSession({ sessionName: SESSION, rigId: rig.id, logicalId: "dev.impl" });
+    const out = await reconciler.reconcileSession({ sessionName: SESSION, rigId: rig.id, logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     return { rigId: rig.id, nodeId: node.id };
   }
@@ -112,7 +113,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
   it("refuses a rig whose seat was launched by OpenRig, and detaches nothing", async () => {
     const host = new HcHostStandIn();
     const rig = rigRepo.createRig("launched-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal", cwd: "/tmp" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
     registry.registerSession(node.id, "dev-impl@launched-rig");
 
     const out = await lifecycle(host).releaseRig(rig.id);

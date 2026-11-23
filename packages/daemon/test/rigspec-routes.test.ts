@@ -17,6 +17,7 @@ import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
 import { RigRepository as RigRepoClass } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const VALID_YAML = `
 schema_version: 1
@@ -55,7 +56,7 @@ describe("Rigspec export routes", () => {
 
   it("GET /api/rigs/:rigId/spec -> 200 + YAML content-type", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     const res = await app.request(`/api/rigs/${rig.id}/spec`);
     expect(res.status).toBe(200);
@@ -66,7 +67,7 @@ describe("Rigspec export routes", () => {
 
   it("GET /api/rigs/:rigId/spec.json -> 200 + JSON", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     const res = await app.request(`/api/rigs/${rig.id}/spec.json`);
     expect(res.status).toBe(200);
@@ -78,7 +79,7 @@ describe("Rigspec export routes", () => {
   it("GET /api/rigs/:rigId/spec preserves a persisted pod-aware workspace", async () => {
     const rig = rigRepo.createRig("workspace-rig");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
-    rigRepo.addNode(rig.id, "dev.worker", {
+    rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), {
       runtime: "claude-code",
       podId: pod.id,
       agentRef: "local:agents/worker",
@@ -216,7 +217,7 @@ describe("Rigspec wiring", () => {
     const tmuxExec: ExecFn = async () => "";
     const { app, db, deps } = await createDaemon({ tmuxExec });
     const rig = deps.rigRepo.createRig("r99");
-    deps.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     const res = await app.request(`/api/rigs/${rig.id}/spec.json`);
     expect(res.status).toBe(200);
@@ -269,7 +270,7 @@ describe("Rigspec wiring", () => {
     const db1 = createFullTestDb();
     const setup = createTestApp(db1);
     const rig = setup.rigRepo.createRig("r99");
-    setup.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", role: "worker" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", role: "worker" });
 
     // Export
     const exportRes = await setup.app.request(`/api/rigs/${rig.id}/spec`);
@@ -635,7 +636,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
   it("POST /api/rigs/import/workspace changes only workspace_json and is idempotent", async () => {
     const rig = rigRepo.createRig("host-rig");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "terminal",
       podId: pod.id,
       agentRef: "builtin:terminal",
@@ -771,7 +772,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
   it("POST /api/rigs/import/materialize can target an existing rig", async () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("host-rig");
-    setup.rigRepo.addNode(rig.id, "orch.lead", { runtime: "claude-code", cwd: "/tmp" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { runtime: "claude-code", cwd: "/tmp" });
 
     const res = await setup.app.request("/api/rigs/import/materialize", {
       method: "POST",

@@ -16,6 +16,7 @@ import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function makeTmux(overrides?: Partial<Record<string, (...args: unknown[]) => unknown>>) {
   return {
@@ -87,8 +88,8 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   function seedPodAwareRig(): { rigId: string; nodeIds: string[] } {
     const rig = rigRepo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run("pod-1", rig.id, "dev", "Dev");
-    const n1 = rigRepo.addNode(rig.id, "dev.driver", { role: "driver", runtime: "claude-code", podId: "pod-1" });
-    const n2 = rigRepo.addNode(rig.id, "dev.guard", { role: "guard", runtime: "codex", podId: "pod-1" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { role: "driver", runtime: "claude-code", podId: "pod-1" });
+    const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { role: "guard", runtime: "codex", podId: "pod-1" });
     return { rigId: rig.id, nodeIds: [n1.id, n2.id] };
   }
 
@@ -129,7 +130,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const snapshotId = seedSnapshot(rigId, nodeIds, { [nodeIds[0]!]: emptyStartupContext(saved) });
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(live, nodeIds[0]);
     const before = db.prepare("SELECT * FROM sessions ORDER BY id").all();
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"], { snapshotId });
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")], { snapshotId });
     expect(result.ok).toBe(true); // The subset envelope reports individual launch outcomes.
     expect(result.launched?.[0]).toMatchObject({ status: "awaiting-decision", error: "No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime." });
     expect(tmux.createSession).not.toHaveBeenCalled();
@@ -137,14 +138,14 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   });
 
   it("returns rig_not_found for unknown rig", async () => {
-    const result = await orchestrator.launchNodeSubset("nonexistent", ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset("nonexistent", [mintLogicalId("dev.driver")]);
     expect(result.ok).toBe(false);
     expect(result.code).toBe("rig_not_found");
   });
 
   it("returns no_usable_snapshot when no snapshot exists", async () => {
     const { rigId } = seedPodAwareRig();
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.ok).toBe(false);
     expect(result.code).toBe("no_usable_snapshot");
   });
@@ -152,7 +153,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("returns no_matching_nodes for unknown logical id", async () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
-    const result = await orchestrator.launchNodeSubset(rigId, ["nonexistent.node"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("nonexistent.node")]);
     expect(result.ok).toBe(false);
     expect(result.code).toBe("no_matching_nodes");
   });
@@ -161,7 +162,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
 
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     expect(result.ok).toBe(true);
     expect(result.launched).toHaveLength(1);
@@ -186,7 +187,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     };
 
     const adapter = readyAdapter("claude-code");
-    const result = await orchestrator.launchSingleNode(rigId, "dev.driver", { adapters: { "claude-code": adapter } });
+    const result = await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.driver"), { adapters: { "claude-code": adapter } });
 
     expect(result.ok).toBe(true);
     expect(result.launched).toEqual([
@@ -213,7 +214,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     };
     tmux.createSession.mockResolvedValue({ ok: false, code: "tmux_error", message: "launch failed" } as never);
 
-    const result = await orchestrator.launchSingleNode(rigId, "dev.driver");
+    const result = await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.driver"));
 
     expect(result.ok).toBe(true);
     expect(result.launched).toEqual([
@@ -232,7 +233,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const autoId = seedSnapshot(rigId, nodeIds);
     db.prepare("UPDATE snapshots SET kind = ?, created_at = ? WHERE id = ?").run("auto-pre-down", "2026-04-27 10:00:00", autoId);
 
-    const result = await orchestrator.launchSingleNode(rigId, "dev.driver", { snapshotId: manualId });
+    const result = await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.driver"), { snapshotId: manualId });
 
     expect(result.ok).toBe(true);
     expect(result.snapshotSelection).toMatchObject({ snapshotId: manualId, mode: "explicit", kind: "manual" });
@@ -242,7 +243,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
     const otherRig = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(otherRig.id, "other.worker", { runtime: "codex" });
+    const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("other.worker"), { runtime: "codex" });
     const otherSnapshot = snapshotRepo.createSnapshot(otherRig.id, "manual", {
       rig: otherRig.rig,
       nodes: [otherNode],
@@ -255,7 +256,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       events: db.prepare("SELECT COUNT(*) AS n FROM events").get(),
     };
 
-    const result = await orchestrator.launchSingleNode(rigId, "dev.driver", { snapshotId: otherSnapshot.id });
+    const result = await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.driver"), { snapshotId: otherSnapshot.id });
 
     expect(result).toMatchObject({ ok: false, code: "snapshot_wrong_rig" });
     expect(db.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual(before.sessions);
@@ -271,7 +272,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
     const beforeEvents = db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number };
 
-    const result = await orchestrator.launchSingleNode(rigId, "dev.guard", { snapshotId });
+    const result = await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.guard"), { snapshotId });
 
     expect(result).toMatchObject({ ok: false, code: "no_matching_nodes" });
     expect(tmux.createSession).not.toHaveBeenCalled();
@@ -286,7 +287,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       events: db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number },
     };
 
-    const result = orchestrator.planNodeSubset(rigId, ["dev.driver"], { holdReason: "operator hold" });
+    const result = orchestrator.planNodeSubset(rigId, [mintLogicalId("dev.driver")], { holdReason: "operator hold" });
 
     expect(result).toMatchObject({
       ok: true,
@@ -306,7 +307,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
 
-    const result = orchestrator.planNodeSubset(rigId, [nodeIds[0]!], { nonTargetMode: "unchanged" });
+    const result = orchestrator.planNodeSubset(rigId, [mintLogicalId(nodeIds[0]!)], { nonTargetMode: "unchanged" });
 
     expect(result).toMatchObject({
       ok: true,
@@ -325,7 +326,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
 
-    await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'restore.subset_completed'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
@@ -338,7 +339,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
 
-    await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'node.held'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
@@ -351,7 +352,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
 
-    await orchestrator.launchNodeSubset(rigId, ["dev.driver"], { holdReason: "codex auth expired" });
+    await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")], { holdReason: "codex auth expired" });
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'node.held'").all() as { payload: string }[];
     const payload = JSON.parse(events[0]!.payload);
@@ -365,7 +366,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     sessionRegistry.updateStatus(session.id, "running");
     tmux.hasSession.mockImplementation(async (name: string) => name === "dev-driver@test-rig");
 
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     expect(result.ok).toBe(true);
     expect(result.alreadyRunning).toHaveLength(1);
@@ -408,7 +409,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it.each(["claude-code", "codex", "pi", "omp", "pda"])("reports an exited %s agent without replacing its preserved shell", async (runtime) => {
     const { rigId, nodeIds, session } = seedPreservedShell(runtime);
     const before = sessionRegistry.getBindingForNode(nodeIds[0]!);
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toEqual([]);
     expect(result.launched).toEqual([expect.objectContaining({ logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") })]);
     expect(result.launched![0]!.error).toContain(session.sessionName);
@@ -427,7 +428,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   ])("with %s, says what stopping and launching would actually do", async (saved, fields, says) => {
     const { rigId, session, snapshotId } = seedPreservedShell();
     setSavedSession(snapshotId, fields);
-    const error = (await orchestrator.launchNodeSubset(rigId, ["dev.driver"])).launched![0]!.error!;
+    const error = (await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")])).launched![0]!.error!;
     expect(error).toContain(says);
     const resumable = saved === "a resumable saved session";
     // The resume route is offered only when it can resume, and it pins the snapshot that was checked.
@@ -464,7 +465,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds, session, snapshotId } = seedPreservedShell();
     setSavedSession(snapshotId, fields);
     shape?.({ snapshotId, nodeId: nodeIds[0]! });
-    const error = (await orchestrator.launchNodeSubset(rigId, ["dev.driver"])).launched![0]!.error!;
+    const error = (await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")])).launched![0]!.error!;
     expect(error).toContain(says);
     expect(error.includes(`rig seat stop ${session.sessionName} --reason`)).toBe(resumable);
   });
@@ -478,8 +479,8 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       { pid: 12, ppid: 10, pgid: 12, tpgid: 12, command: "bash ./start-agent.sh", executableName: "bash", startedAt },
     ]);
     const result = route === "subset"
-      ? await orchestrator.launchNodeSubset(rigId, ["dev.driver"])
-      : await orchestrator.launchSingleNode(rigId, "dev.driver");
+      ? await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")])
+      : await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.driver"));
     expect(result.alreadyRunning).toHaveLength(1);
     expect(result.launched ?? []).toEqual([]);
     expect(tmux.createSession).not.toHaveBeenCalled();
@@ -488,7 +489,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("does not read a bound pane that no longer belongs to the session", async () => {
     const { rigId } = seedPreservedShell();
     tmux.listPanes.mockResolvedValue([{ id: "%7", index: 0, cwd: "/", width: 80, height: 24, active: true }] as never);
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(listProcesses).not.toHaveBeenCalled();
   });
@@ -498,7 +499,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   function regrowPreservedShell(liveRuntime: string) {
     const seeded = seedPreservedShell("claude-code");
     db.prepare("DELETE FROM nodes WHERE id = ?").run(seeded.nodeIds[0]);
-    const grown = rigRepo.addNode(seeded.rigId, "dev.driver", { role: "driver", runtime: liveRuntime, podId: "pod-1" });
+    const grown = rigRepo.addNode(seeded.rigId, mintLogicalId("dev.driver"), { role: "driver", runtime: liveRuntime, podId: "pod-1" });
     const session = sessionRegistry.registerSession(grown.id, seeded.session.sessionName);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(grown.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
@@ -509,8 +510,8 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds, grown } = regrowPreservedShell("claude-code");
     expect(grown.id).not.toBe(nodeIds[0]);
     const result = route === "subset"
-      ? await orchestrator.launchNodeSubset(rigId, ["dev.driver"])
-      : await orchestrator.launchSingleNode(rigId, "dev.driver");
+      ? await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")])
+      : await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.driver"));
     expect(result.alreadyRunning).toEqual([]);
     expect(result.launched).toEqual([expect.objectContaining({ nodeId: grown.id, logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") })]);
     expect(tmux.createSession).not.toHaveBeenCalled();
@@ -520,7 +521,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     // The snapshot says claude-code (an agent runtime, so an idle shell means an exited agent); the live seat is a
     // plain terminal, whose shell is simply what it runs.
     const { rigId, grown } = regrowPreservedShell("terminal");
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.launched ?? []).toEqual([]);
     expect(result.alreadyRunning).toEqual([{ nodeId: grown.id, logicalId: "dev.driver" }]);
     expect(tmux.createSession).not.toHaveBeenCalled();
@@ -528,7 +529,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
   it("single-seat launch also reports the stopped agent", async () => {
     const { rigId } = seedPreservedShell();
-    const result = await orchestrator.launchSingleNode(rigId, "dev.driver");
+    const result = await orchestrator.launchSingleNode(rigId, mintLogicalId("dev.driver"));
     expect(result.alreadyRunning).toEqual([]);
     expect(result.launched![0]!.error).toContain("Session alive, agent not running");
     expect(result.nonTargetEffects).toEqual({ mode: "unchanged", reason: null, affected: [] });
@@ -537,14 +538,14 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("preserves a live child behind a shell wrapper", async () => {
     const { rigId } = seedPreservedShell();
     processes.push({ pid: 11, ppid: 10, pgid: 10, tpgid: 10, command: "node agent.js", executableName: "node", startedAt: "Fri Oct 9 07:00:01 2026" });
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(result.launched).toEqual([]);
   });
 
   it("does not classify an intentional terminal shell as an exited agent", async () => {
     const { rigId } = seedPreservedShell("terminal");
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(listProcesses).not.toHaveBeenCalled();
   });
@@ -552,7 +553,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("does not replace a live session when process inspection fails", async () => {
     const { rigId } = seedPreservedShell();
     listProcesses.mockRejectedValue(new Error("ps unavailable"));
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(tmux.createSession).not.toHaveBeenCalled();
   });
@@ -560,7 +561,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("uses the current terminal runtime even when the selected snapshot named an agent", async () => {
     const { rigId, nodeIds } = seedPreservedShell();
     db.prepare("UPDATE nodes SET runtime = 'terminal' WHERE id = ?").run(nodeIds[0]);
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(listProcesses).not.toHaveBeenCalled();
   });
@@ -568,7 +569,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   it("keeps a newly resumed foreground agent running", async () => {
     const { rigId } = seedPreservedShell();
     tmux.getPaneCommand.mockResolvedValueOnce("bash" as never).mockResolvedValue("claude" as never);
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(result.launched).toEqual([]);
   });
@@ -580,7 +581,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     sessionRegistry.updateStatus(session.id, "running");
     tmux.hasSession.mockImplementation(async (name: string) => name === "dev-guard@test-rig");
 
-    await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'node.held'").all();
     expect(events).toHaveLength(0);
@@ -593,7 +594,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     sessionRegistry.updateStatus(session.id, "running");
     tmux.hasSession.mockImplementation(async (name: string) => name === "dev-driver@test-rig");
 
-    await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     const events = db.prepare("SELECT type FROM events WHERE type = 'restore.subset_completed'").all();
     expect(events).toHaveLength(0);
@@ -610,7 +611,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     sessionRegistry.updateStatus(session.id, "running");
     tmux.hasSession.mockRejectedValue(new Error("tmux unavailable"));
 
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     expect(result.ok).toBe(true);
     expect(result.launched).toHaveLength(1);
@@ -625,7 +626,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
 
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver", "dev.guard"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver"), mintLogicalId("dev.guard")]);
 
     expect(result.ok).toBe(true);
     expect(result.launched).toHaveLength(2);
@@ -650,7 +651,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       return false;
     });
 
-    await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'node.held'").all();
     expect(events).toHaveLength(0);
@@ -661,7 +662,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     seedSnapshot(rigId, nodeIds);
 
-    const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver", "typo.seat"]);
+    const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver"), mintLogicalId("typo.seat")]);
 
     expect(result.ok).toBe(true);
     expect(result.launched).toHaveLength(1);
@@ -678,7 +679,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     // tmux says guard is dead
     tmux.hasSession.mockResolvedValue(false);
 
-    await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+    await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
     // Session should now be detached, not running
     const row = db.prepare("SELECT status FROM sessions WHERE id = ?").get(session.id) as { status: string };
@@ -704,7 +705,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       sessionRegistry.updateStatus(session.id, "running");
       hostIsHc(unreachable);
 
-      await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+      await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
       expect((db.prepare("SELECT status FROM sessions WHERE id = ?").get(session.id) as { status: string }).status).toBe("running");
       expect(db.prepare("SELECT payload FROM events WHERE type = 'node.held'").all()).toHaveLength(0);
@@ -717,7 +718,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       sessionRegistry.updateStatus(session.id, "running");
       hostIsHc(async () => ({ state: "absent" }));
 
-      await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+      await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
       expect((db.prepare("SELECT status FROM sessions WHERE id = ?").get(session.id) as { status: string }).status).toBe("detached");
       expect(db.prepare("SELECT payload FROM events WHERE type = 'node.held'").all()).toHaveLength(1);
@@ -730,7 +731,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       sessionRegistry.updateStatus(session.id, "running");
       hostIsHc(unreachable);
 
-      const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+      const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
       expect(result.warnings?.some((w) => w.includes("liveness_probe_unknown") && w.includes("dev.driver"))).toBe(true);
     });
@@ -742,7 +743,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       sessionRegistry.updateStatus(session.id, "running");
       hostIsHc(async () => ({ state: "absent" }));
 
-      const result = await orchestrator.launchNodeSubset(rigId, ["dev.driver"]);
+      const result = await orchestrator.launchNodeSubset(rigId, [mintLogicalId("dev.driver")]);
 
       expect(result.warnings?.some((w) => w.includes("liveness_probe_unknown")) ?? false).toBe(false);
     });

@@ -16,6 +16,7 @@ import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.j
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { clearAllTranscriptRotationsForTest, startTranscriptRotation } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 interface Window { session: string; active: boolean; stamp: string; target?: string }
 
@@ -51,7 +52,7 @@ function dbWithRunningSeats(names: string[], runtime = "claude-code") {
   const rig = rigRepo.createRig("r");
   const nodeIds: Record<string, string> = {};
   names.forEach((n, i) => {
-    const node = rigRepo.addNode(rig.id, `dev.${n}`, { runtime });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime });
     const sess = reg.registerSession(node.id, `${n}@r`);
     reg.updateStatus(sess.id, "running");
     reg.updateBinding(node.id, { tmuxSession: `${n}@r`, tmuxPane: `%${i + 1}`, attachmentType: "tmux" });

@@ -17,6 +17,7 @@ import {
   type HealthRecordDraft,
 } from "../src/health-projection-surface.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const QUERY = {
   source: "queue-transition" as const,
@@ -179,7 +180,7 @@ describe("health projection contract", () => {
         dependsOn: workDependencies,
       }),
       adaptTopologyActivityEvidence({
-        logicalId: "seat-a",
+        logicalId: mintLogicalId("seat-a"),
         canonicalSessionName: "builder@rig",
         lastActivityAt: "2026-09-03T00:33:00Z",
         agentActivity: undefined,

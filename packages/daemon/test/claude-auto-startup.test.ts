@@ -10,6 +10,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const token = "00000000-0000-4000-8000-000000000006";
 const autoScreen = "Restored conversation\n─────────\n❯\u00a0\n─────────\n  ⏵⏵ auto mode on (shift+tab to cycle) · ← for agents\n";
@@ -27,7 +28,7 @@ describe("auto-mode startup content requires the launched Claude identity", () =
     const executable = mode === "selected-title" ? "claude" : ["selected-wrong-named", "selected-wrong-conventional"].includes(mode) ? "/other/claude" : mode.startsWith("selected-") ? "/fixture/custom/2.1.285" : "/fixture/.local/share/claude/versions/2.1.285";
     const db = createFullTestDb(); dbs.push(db);
     const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db);
-    const rig = rigRepo.createRig("auto-startup"), node = rigRepo.addNode(rig.id, "test.c", { runtime: "claude-code" });
+    const rig = rigRepo.createRig("auto-startup"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@auto-startup", session = sessionRegistry.registerSession(node.id, name);
     sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     const calls: { kind: string; text?: string; keys?: string[] }[] = [];

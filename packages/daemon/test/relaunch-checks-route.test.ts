@@ -11,6 +11,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
 import { SeatHandoverService } from "../src/domain/seat-handover-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("o9o.8: POST /api/seat/lease and the launch's despite", () => {
   let db: Database.Database;
@@ -32,7 +33,7 @@ describe("o9o.8: POST /api/seat/lease and the launch's despite", () => {
     };
     setup = createTestApp(db, { adapters: { "claude-code": adapter }, appDeps: { seatLeases: leases } });
     const rig = setup.rigRepo.createRig("seat-rig");
-    setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", model: "fable" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", model: "fable" });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); fs.rmSync(leaseRoot, { recursive: true, force: true }); });
 
@@ -71,7 +72,7 @@ describe("o9o.8: POST /api/seat/lease and the launch's despite", () => {
   function liveSeat(panePid: number | null) {
     const seatDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "o9o8-seat-"));
     const rig = setup.rigRepo.createRig("live-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.live", { runtime: "claude-code", model: "fable", cwd: seatDir });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "claude-code", model: "fable", cwd: seatDir });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-live@live-rig");
     setup.sessionRegistry.updateStatus(session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-live@live-rig", tmuxPane: "%1" });

@@ -22,6 +22,7 @@ import { createDaemon } from "../src/startup.js";
 import { migrate } from "../src/db/migrate.js";
 import { classifierLeasesSchema } from "../src/db/migrations/029_classifier_leases.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
 const captured = vi.hoisted(() => ({ deps: null as null | { resolveOversightSeat(): string | null } }));
@@ -48,7 +49,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
     db = createFullTestDb();
     // Topology exists, so the empty-database fail-open is not what answers.
     const rig = new RigRepository(db).createRig("alpha");
-    const node = new RigRepository(db).addNode(rig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     new SessionRegistry(db).registerSession(node.id, "dev-impl@alpha");
   });
   afterEach(() => db.close());
@@ -61,7 +62,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const rig = rigRepo.createRig("legacy-rig");
-    const node = rigRepo.addNode(rig.id, "dev1-impl", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "codex" });
     registry.registerSession(node.id, "r01-dev1-impl");
     registry.updateBinding(node.id, { attachmentType: "external_cli", externalSessionName: "ext" });
     expect(terminalTransport(db, "r01-dev1-impl")).toBe(true);
@@ -108,11 +109,11 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const archivedRig = rigRepo.createRig(rigName);
-    const archivedNode = rigRepo.addNode(archivedRig.id, logicalId, { role: "worker", runtime: "codex" });
+    const archivedNode = rigRepo.addNode(archivedRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
     registry.updateStatus(registry.registerSession(archivedNode.id, name).id, "running");
     expect(rigRepo.archiveRig(archivedRig.id)).toBe(true);
     const liveRig = rigRepo.createRig(rigName);
-    const liveNode = rigRepo.addNode(liveRig.id, logicalId, { role: "worker", runtime: "codex" });
+    const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
     registry.updateStatus(registry.registerSession(liveNode.id, name).id, live);
   }
 
@@ -179,7 +180,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     manager.attachIsAlive((session) => isSessionNameRunning(db, session)); // the wire startup.ts makes (pinned above)
     const rig = rigRepo.createRig("alpha");
     rigId = rig.id;
-    rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const tmux = {
       createSession: async (): Promise<TmuxResult> => { duringGap(); return { ok: true }; },
       killSession: async () => ({ ok: true as const }),
@@ -188,7 +189,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     } as unknown as TmuxAdapter;
     launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, eventBus, tmuxAdapter: tmux });
     // The classifier seat is up and holds the lease.
-    const first = await launcher.launchNode(rigId, "dev.impl");
+    const first = await launcher.launchNode(rigId, mintLogicalId("dev.impl"));
     if (!first.ok) throw new Error("first launch failed");
     NAME = first.sessionName; // whatever name the launcher derives; the relaunch reuses it
     manager.acquire(NAME);
@@ -200,7 +201,7 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
   afterEach(() => db.close());
 
   async function relaunch(): Promise<void> {
-    const result = await launcher.launchNode(rigId, "dev.impl");
+    const result = await launcher.launchNode(rigId, mintLogicalId("dev.impl"));
     if (!result.ok) throw new Error(`relaunch failed: ${JSON.stringify(result)}`);
   }
 

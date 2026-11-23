@@ -7,6 +7,7 @@ import {
   type ConsentState, type KernelSeatLaunch, type ResumePreparation, type SeatObservation, type SeatStartAction, type SeatStartPorts,
   type SeatStartSeat, type StartEffects,
 } from "../src/domain/seat-start-consent.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SESSION = "operator-agent@selected";
 /** A value an async port answers with, without an async function that never awaits. */
@@ -35,7 +36,7 @@ function fixture(opts: { runtime?: string | null; rigName?: string; history?: nu
     captureRehydrate: vi.fn(() => {}),
   } satisfies StartEffects;
   const names = vi.fn(() => SESSION);
-  const seat: SeatStartSeat = { nodeId: "n1", logicalId: "operator.agent", runtime: opts.runtime === undefined ? "codex" : opts.runtime, rigName: opts.rigName ?? "selected", sessionName: () => names() };
+  const seat: SeatStartSeat = { nodeId: "n1", logicalId: mintLogicalId("operator.agent"), runtime: opts.runtime === undefined ? "codex" : opts.runtime, rigName: opts.rigName ?? "selected", sessionName: () => names() };
   const probe = vi.fn(() => later(opts.auth ?? { codex: "ok", claudeCode: "ok" }));
   const ports: SeatStartPorts = {
     consent: { read: () => state.current },
@@ -72,10 +73,10 @@ describe("the vocabulary", () => {
     for (const other of ["Fresh", "", "reboot", null, undefined, 7, {}]) expect(isSeatStartAction(other)).toBe(false);
   });
   it("a seat's terminal session is its recorded binding, else the name its pod and member derive, else the rig's", () => {
-    expect(seatSessionName({ boundTmuxSession: "bound@x", podId: "p", logicalId: "operator.agent", rigName: "selected" })).toBe("bound@x");
-    expect(seatSessionName({ boundTmuxSession: null, podId: "p", logicalId: "operator.agent", rigName: "selected" })).toBe(SESSION);
-    expect(seatSessionName({ boundTmuxSession: undefined, podId: null, logicalId: "operator.agent", rigName: "selected" })).not.toBe(SESSION);
-    expect(seatSessionName({ boundTmuxSession: undefined, podId: "p", logicalId: "nodot", rigName: "selected" })).not.toBe(SESSION);
+    expect(seatSessionName({ boundTmuxSession: "bound@x", podId: "p", logicalId: mintLogicalId("operator.agent"), rigName: "selected" })).toBe("bound@x");
+    expect(seatSessionName({ boundTmuxSession: null, podId: "p", logicalId: mintLogicalId("operator.agent"), rigName: "selected" })).toBe(SESSION);
+    expect(seatSessionName({ boundTmuxSession: undefined, podId: null, logicalId: mintLogicalId("operator.agent"), rigName: "selected" })).not.toBe(SESSION);
+    expect(seatSessionName({ boundTmuxSession: undefined, podId: "p", logicalId: mintLogicalId("nodot"), rigName: "selected" })).not.toBe(SESSION);
   });
   it("only the two native runtimes can be unavailable", () => {
     const down = { codex: "unavailable", claudeCode: "unavailable" };

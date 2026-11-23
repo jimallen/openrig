@@ -1,5 +1,6 @@
 import type { PodRigInstantiator, AddMemberOutcome } from "./rigspec-instantiator.js";
 import type { SessionReconciler, ReconcileSessionOutcome } from "./session-reconciler.js";
+import { LogicalId, qualifyLogicalId } from "./logical-id.js";
 
 /**
  * Topology-mutation converge spine (OPR.0.3.3.24, AC-6 scaffold).
@@ -28,11 +29,11 @@ export type TopologyOp =
   // An imperative REPAIR op: not derivable from a declarative membership diff
   // (the node already exists; only the live-binding projection is stale), so
   // diffTopology does not classify it — convergeOp applies it directly.
-  | { kind: "reconcile_session"; sessionName: string; rigId?: string; logicalId?: string }
-  | { kind: "remove_member"; logicalId: string }
-  | { kind: "move_member"; logicalId: string; toPod: string }
-  | { kind: "fork_member"; logicalId: string; toMember: string }
-  | { kind: "change_runtime"; logicalId: string; runtime: string };
+  | { kind: "reconcile_session"; sessionName: string; rigId?: string; logicalId?: LogicalId }
+  | { kind: "remove_member"; logicalId: LogicalId }
+  | { kind: "move_member"; logicalId: LogicalId; toPod: string }
+  | { kind: "fork_member"; logicalId: LogicalId; toMember: string }
+  | { kind: "change_runtime"; logicalId: LogicalId; runtime: string };
 
 export type TopologyOpKind = TopologyOp["kind"];
 
@@ -61,7 +62,7 @@ export interface DeclaredMember {
 
 /** A member as it exists LIVE in the rig today. */
 export interface LiveMember {
-  logicalId: string;
+  logicalId: LogicalId;
   runtime: string;
 }
 
@@ -82,10 +83,10 @@ export interface LiveMember {
 export function diffTopology(declared: DeclaredMember[], live: LiveMember[]): TopologyOp[] {
   const ops: TopologyOp[] = [];
   const liveById = new Map(live.map((m) => [m.logicalId, m]));
-  const declaredIds = new Set(declared.map((m) => `${m.pod}.${m.id}`));
+  const declaredIds = new Set(declared.map((m) => qualifyLogicalId(m.pod, m.id)));
 
   for (const m of declared) {
-    const qualifiedId = `${m.pod}.${m.id}`;
+    const qualifiedId = qualifyLogicalId(m.pod, m.id);
     const liveMatch = liveById.get(qualifiedId);
     if (!liveMatch) {
       ops.push({ kind: "add_member", pod: m.pod, member: m.fragment });

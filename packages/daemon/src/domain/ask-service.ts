@@ -3,6 +3,7 @@ import type { Rig } from "./types.js";
 import type { SearchResult, ChatSearchResult, SeatSearchResult, SeatHit, SessionSearchResult } from "./history-query.js";
 import type { RigWithRelations } from "./types.js";
 import type { WhoamiResult } from "./whoami-service.js";
+import type { LogicalId } from "./logical-id.js";
 
 export type { ChatSearchResult };
 
@@ -280,7 +281,7 @@ export class AskService {
   }
 
   private formatPeerLine(
-    logicalId: string,
+    logicalId: LogicalId,
     sessionName: string | null,
     runtime: string,
     podNamespace: string | null,

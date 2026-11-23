@@ -17,6 +17,7 @@ import { WatchdogHistoryLog } from "../src/domain/watchdog-history-log.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
 import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const AUTO_POLICY = "idle-gate-qitem";
 const AUTO_REGISTRAR = "daemon@kernel";
@@ -32,7 +33,7 @@ function autoRows(db: Database.Database, targetSession: string) {
 function seedCanonicalNode(db: Database.Database, rigName = "auto-rig") {
   const rigRepo = new RigRepository(db);
   const rig = rigRepo.createRig(rigName);
-  const node = rigRepo.addNode(rig.id, "dev-qa", {
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev-qa"), {
     role: "qa",
     runtime: "codex",
   });
@@ -142,7 +143,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     });
     try {
       const { rigRepo, rig, node } = seedCanonicalNode(db, "exclusion-rig");
-      const claimed = rigRepo.addNode(rig.id, "legacy-claimed", { role: "worker", runtime: "terminal" });
+      const claimed = rigRepo.addNode(rig.id, mintLogicalId("legacy-claimed"), { role: "worker", runtime: "terminal" });
       const register = vi.spyOn(deps.watchdogJobsRepo!, "register");
       const auto = (deps as unknown as {
         watchdogAutoRegistration?: { ensure: (...args: unknown[]) => unknown; assertCoverage: (...args: unknown[]) => unknown };

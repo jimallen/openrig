@@ -28,6 +28,7 @@ import { hcAttachCommand, tmuxAttachCommand } from "../adapters/tmux-server.js";
 import { rigAdviceHandle, rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { setOff } from "../domain/running-name-guard.js";
 import { shellWord } from "../domain/active-occupant.js";
+import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 
 export const upRoutes = new Hono();
 
@@ -111,7 +112,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
  *
  * Shared helper used by both /api/up (rig_name) and /api/rigs/:rigId/up (Explorer).
  */
-async function restoreByRigId(rigId: string, rigName: string | null, deps: ReturnType<typeof getDeps>, c: { json: (data: unknown, status?: number) => Response }, freshLogicalIds?: string[], plan?: boolean, nonInterruptive?: boolean, startupFrom?: StartupFrom) {
+async function restoreByRigId(rigId: string, rigName: string | null, deps: ReturnType<typeof getDeps>, c: { json: (data: unknown, status?: number) => Response }, freshLogicalIds?: LogicalId[], plan?: boolean, nonInterruptive?: boolean, startupFrom?: StartupFrom) {
   const { snapshotRepo, restoreOrchestrator } = deps;
 
   const rig = deps.rigRepo.getRig(rigId);
@@ -272,7 +273,7 @@ upRoutes.post("/", async (c) => {
     if (sourceKind === "rig_name") {
       const { rigRepo } = getDeps(c);
       const freshLogicalIdsOf = () => Array.isArray(body["freshLogicalIds"])
-        ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string")
+        ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
         : undefined;
       // OF-135: a rig id first (ids are unique, so two rigs sharing a name stay reachable), then a name, as `rig down` and
       // `rig add` resolve (cli/src/rig-handle.ts). An archived rig's id is refused: a restore never wakes an archived rig.

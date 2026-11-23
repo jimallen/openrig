@@ -12,6 +12,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const PARENT = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e001";
 const OWN = "0f6cf1cc-9c4e-4f7e-9d38-1c1f80f9e002";
@@ -35,7 +36,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   cleanups.push(() => { fs.unlinkSync(file); fs.rmdirSync(path.dirname(file)); fs.rmdirSync(configDir); fs.rmdirSync(root); });
   const rigRepo = new RigRepository(db);
   const rig = rigRepo.createRig("kpp-scrape");
-  const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", cwd: root });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
   const registry = new SessionRegistry(db);
   const retiree = registry.registerSession(node.id, SEAT);
   registry.updateResumeToken(retiree.id, "claude_id", PARENT, "hook");

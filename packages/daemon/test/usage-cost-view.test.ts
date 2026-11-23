@@ -19,6 +19,7 @@ import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { computeCostView, CODEX_NO_COST_NOTE, queryUsageSeries } from "../src/domain/usage-series.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true }); });
@@ -152,7 +153,7 @@ describe("the poll tick carries the estimate into the series", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rig = new RigRepository(db).createRig("t-rig");
-    const node = new RigRepository(db).addNode(rig.id, "dev.qa", { runtime: "claude-code" });
+    const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
     const session = new SessionRegistry(db).registerSession(node.id, "dev-qa@t-rig");
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
     const dir = scratch();

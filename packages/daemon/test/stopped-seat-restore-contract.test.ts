@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createDefaultRestoreRig } from "../src/domain/crash-cart-conductor.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -29,7 +30,7 @@ function fixture(opts: { status?: string; noRow?: boolean; token?: string | null
   const { rigRepo, sessionRegistry, snapshotCapture } = setup;
   const rig = rigRepo.createRig("stopped-review");
   db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "Review");
-  const node = rigRepo.addNode(rig.id, "dev.worker", { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
   if (!opts.noRow) {
     const row = sessionRegistry.registerSession(node.id, "dev-worker@stopped-review");
@@ -51,7 +52,7 @@ describe("stopped-seat restore contract", () => {
   it.each([false, true])("decision guidance names a per-seat fresh command when other seats run: %s", async otherSeatRunning => {
     const h = fixture();
     if (otherSeatRunning) {
-      const other = h.rigRepo.addNode(h.rig.id, "dev.other", { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
+      const other = h.rigRepo.addNode(h.rig.id, mintLogicalId("dev.other"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
       const session = h.sessionRegistry.registerSession(other.id, "dev-other@stopped-review");
       h.sessionRegistry.updateStatus(session.id, "running");
       h.live.add("dev-other@stopped-review");
@@ -73,7 +74,7 @@ describe("stopped-seat restore contract", () => {
   it("recommended selector stays in its rig when another rig has the same logical seat", async () => {
     const h = fixture();
     const other = h.rigRepo.createRig("another-rig");
-    h.rigRepo.addNode(other.id, "dev.worker", { runtime: "claude-code", cwd: "/tmp" });
+    h.rigRepo.addNode(other.id, mintLogicalId("dev.worker"), { runtime: "claude-code", cwd: "/tmp" });
     const response = await h.post(`/api/rigs/${h.rig.id}/nodes/launch-subset`, { seats: ["dev.worker"] });
     expect(response.status).toBe(409);
     const result = await response.json();

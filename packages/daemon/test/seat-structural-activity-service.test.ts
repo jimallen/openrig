@@ -10,6 +10,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function mkTmux(content: string | null, counter?: { captures: number }) {
   return {
@@ -91,7 +92,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
     const reg = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
     for (const m of ["a", "b"]) {
-      const node = rigRepo.addNode(rig.id, `dev.${m}`, { runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${m}`), { runtime: "claude-code" });
       const sess = reg.registerSession(node.id, `${m}@r`);
       reg.updateStatus(sess.id, "running");
       reg.updateBinding(node.id, { tmuxSession: `${m}@r`, attachmentType: "tmux" });

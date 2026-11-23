@@ -11,6 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("ContextMonitor readiness write reservation", () => {
   let db: Database.Database;
@@ -26,7 +27,7 @@ describe("ContextMonitor readiness write reservation", () => {
     db.exec("CREATE TABLE unrelated_write (value INTEGER); INSERT INTO unrelated_write VALUES (0)");
     const repo = new RigRepository(db); const registry = new SessionRegistry(db);
     const rig = repo.createRig("fixture");
-    const node = repo.addNode(rig.id, "agent", { runtime: "codex" });
+    const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime: "codex" });
     const session = registry.registerSession(node.id, "dev-agent@fixture"); sessionId = session.id;
     registry.updateStatus(sessionId, "running"); registry.updateStartupStatus(sessionId, "failed");
     registry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%11" });

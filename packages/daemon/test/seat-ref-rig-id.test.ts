@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("a seat ref names its rig by id (OF-135)", () => {
   let db: Database.Database;
@@ -30,7 +31,7 @@ describe("a seat ref names its rig by id (OF-135)", () => {
   /** A rig with one seat `dev.impl` whose runtime tells the rigs apart (effortReport refuses naming it, after resolving). */
   function rigWithSeat(name: string, runtime: string) {
     const rig = rigRepo.createRig(name);
-    rigRepo.addNode(rig.id, "dev.impl", { runtime });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime });
     return rig;
   }
   /** Which rig each resolver picked for `ref`, or its refusal code. */

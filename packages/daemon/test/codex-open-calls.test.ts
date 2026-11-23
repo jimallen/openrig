@@ -21,6 +21,7 @@ import { openCallsIn, type SeatOpenCallsSource, type SeatTurnEvent } from "../sr
 import { CodexRolloutOpenCalls, codexRolloutEvent } from "../src/adapters/codex-rollout-open-calls.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -172,7 +173,7 @@ function codexSeat(runtime = "codex") {
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
-  const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, "cx1", { role: "worker", runtime });
+  const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
   sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, SEAT).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
   const store = new AgentActivityStore({ db, eventBus });
@@ -250,7 +251,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
     try {
       const rigRepo = new RigRepository(db);
       const rig = rigRepo.createRig("eztrack");
-      const node = rigRepo.addNode(rig.id, "cx1", { runtime: "codex" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("cx1"), { runtime: "codex" });
       const reg = new SessionRegistry(db);
       reg.updateStatus(reg.registerSession(node.id, SEAT).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;

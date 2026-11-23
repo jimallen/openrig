@@ -16,6 +16,7 @@ import { seedCodexThreads } from "./helpers/codex-state.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const ROWS = [{ pid: 10, ppid: 1, command: "zsh" }];
 
@@ -63,7 +64,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const sessionRegistry = new SessionRegistry(db);
     for (const rigName of ["rig-a", "rig-b"]) {
       const rig = rigRepo.createRig(rigName);
-      const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex", cwd: "/w" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/w" });
       const session = sessionRegistry.registerSession(node.id, `dev-qa@${rigName}`);
       sessionRegistry.updateStatus(session.id, "running");
     }

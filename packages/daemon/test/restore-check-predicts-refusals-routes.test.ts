@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("refusal prediction through the routes", () => {
   let db: Database.Database;
@@ -13,7 +14,7 @@ describe("refusal prediction through the routes", () => {
     db = createFullTestDb();
     setup = createTestApp(db, { wireRuntimeAdapters: true });
     const rig = setup.rigRepo.createRig("pred-rig");
-    const node = setup.rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     // A rig whose recorded spec source no longer exists: a seat listed with --fresh is refused, one that is not is not.
     setup.rigRepo.setRigSpecSource(rig.id, "/nonexistent-of32/rig.yaml");
     const session = setup.sessionRegistry.registerSession(node.id, "worker@pred-rig");
@@ -74,7 +75,7 @@ describe("refusal prediction through the routes", () => {
   // context restore cannot replay is blocked there, not "actionable" because the snapshot's clean copy looked fine.
   it("GET /api/rigs/:id/status folds a blocked restore-check for a saved context restore cannot replay", async () => {
     const rig = setup.rigRepo.createRig("status-rig");
-    const node = setup.rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = setup.sessionRegistry.registerSession(node.id, "worker@status-rig");
     db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only', status = 'exited' WHERE id = ?").run(session.id);
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
@@ -102,7 +103,7 @@ describe("refusal prediction through the routes", () => {
   // returned that other rig's refusal.
   it("GET /api/restore-check?fresh=<seat> without ?rig is refused, and names why; with ?rig other rigs are not predicted", async () => {
     const other = setup.rigRepo.createRig("other-rig");
-    const node = setup.rigRepo.addNode(other.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(other.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     setup.rigRepo.setRigSpecSource(other.id, "/nonexistent-of32-other/rig.yaml");
     const session = setup.sessionRegistry.registerSession(node.id, "worker@other-rig");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?").run("claude_name", "tok-2", "running", session.id);

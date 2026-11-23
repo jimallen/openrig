@@ -11,6 +11,7 @@ import type { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { createDaemon } from "../src/startup.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("Snapshot routes", () => {
   let db: Database.Database;
@@ -50,8 +51,8 @@ describe("Snapshot routes", () => {
 
   it("POST snapshot resolves an explicit intended-seat roster into durable node ids", async () => {
     const rig = rigRepo.createRig("r99");
-    const lead = rigRepo.addNode(rig.id, "dev.lead", { role: "lead" });
-    rigRepo.addNode(rig.id, "dev.historical", { role: "worker" });
+    const lead = rigRepo.addNode(rig.id, mintLogicalId("dev.lead"), { role: "lead" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.historical"), { role: "worker" });
 
     const res = await app.request(`/api/rigs/${rig.id}/snapshots`, {
       method: "POST",
@@ -70,7 +71,7 @@ describe("Snapshot routes", () => {
 
   it("POST snapshot rejects a malformed or empty explicit intended-seat roster", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "dev.lead", { role: "lead" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.lead"), { role: "lead" });
 
     for (const intendedSeats of [[], ["dev.lead", 42], [" "], "dev.lead", ["dev.lead", "dev.lead"]]) {
       const res = await app.request(`/api/rigs/${rig.id}/snapshots`, {
@@ -96,7 +97,7 @@ describe("Snapshot routes", () => {
 
   it("GET /api/rigs/:rigId/snapshots/:id -> snapshot with parsed data", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     const res = await app.request(`/api/rigs/${rig.id}/snapshots/${snap.id}`);
@@ -190,7 +191,7 @@ describe("Restore routes", () => {
   // node inventory for follow-up state.
   it("POST /api/rigs/:rigId/restore/:snapshotId -> 202 + attemptId (L3)", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     const res = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
@@ -211,7 +212,7 @@ describe("Restore routes", () => {
 
   it("GET restore status derives the completed attempt receipt from append-only events", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     const started = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
     const { attemptId } = await started.json() as { attemptId: number };
@@ -236,7 +237,7 @@ describe("Restore routes", () => {
 
   it("POST restore returns 409 not_attempted when pre-restore validation blocks", async () => {
     const rig = rigRepo.createRig("r99");
-    const fixtureNode = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const fixtureNode = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(fixtureNode.id, "r99-worker");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-blocked", "relaunch_fresh", session.id);
@@ -279,7 +280,7 @@ describe("Restore routes", () => {
 
   it("POST restore rejects an explicitly selected unusable snapshot before starting", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     const data = JSON.parse(JSON.stringify(snap.data));
     delete data.edges;
@@ -302,7 +303,7 @@ describe("Restore routes", () => {
   it("POST cross-rig restore -> 404, no restore performed", async () => {
     const rigA = rigRepo.createRig("r99");
     const rigB = rigRepo.createRig("r98");
-    rigRepo.addNode(rigA.id, "worker", { role: "worker" });
+    rigRepo.addNode(rigA.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rigA.id, "manual");
 
     const res = await app.request(`/api/rigs/${rigB.id}/restore/${snap.id}`, { method: "POST" });
@@ -321,7 +322,7 @@ describe("Restore routes", () => {
 
   it("POST restore_error -> 500", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // Sabotage snapshots table with a trigger that blocks new inserts
@@ -346,7 +347,7 @@ describe("Restore routes", () => {
     const setup = createTestApp(db2, { tmux });
 
     const rig = setup.rigRepo.createRig("r99");
-    const node = setup.rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = setup.sessionRegistry.registerSession(node.id, "r99-worker");
     setup.sessionRegistry.updateStatus(session.id, "running");
     const snap = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
@@ -363,8 +364,8 @@ describe("Restore routes", () => {
   // restore-orchestrator tests directly.
   it("restore response is asynchronous: 202 + attemptId, no per-node body", async () => {
     const rig = rigRepo.createRig("r99");
-    rigRepo.addNode(rig.id, "worker-a", { role: "worker" });
-    rigRepo.addNode(rig.id, "worker-b", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker-a"), { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker-b"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     const res = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
@@ -387,7 +388,7 @@ describe("Restore concurrency", () => {
     const { vi: vitest } = await import("vitest");
     const setup = createTestApp(db2);
     const rig = setup.rigRepo.createRig("r99");
-    setup.rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = setup.snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // Both requests hit concurrently — one should get 409
@@ -414,7 +415,7 @@ describe("Restore response contract", () => {
     const setup = createTestApp(db2);
 
     const rig = setup.rigRepo.createRig("r99");
-    setup.rigRepo.addNode(rig.id, "worker", { role: "worker", cwd: tmpDir });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", cwd: tmpDir });
     setup.checkpointStore.createCheckpoint(
       setup.rigRepo.getRig(rig.id)!.nodes[0]!.id,
       { summary: "test checkpoint", keyArtifacts: [] }

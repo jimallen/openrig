@@ -96,7 +96,7 @@ export class RigInstantiator {
     }
 
     // 3. Compute launch order BEFORE materialization (detect cycles early)
-    let launchOrder: string[];
+    let launchOrder: LogicalId[];
     try {
       launchOrder = this.computeLaunchOrder(spec);
     } catch (err) {
@@ -117,7 +117,7 @@ export class RigInstantiator {
         if (opts?.nonInterruptive !== undefined) this.rigRepo.setRigNonInterruptive(rig.id, opts.nonInterruptive);
 
         for (const specNode of spec.nodes) {
-          const node = this.rigRepo.addNode(rig.id, specNode.id, {
+          const node = this.rigRepo.addNode(rig.id, mintLogicalId(specNode.id), {
             role: specNode.role,
             runtime: specNode.runtime,
             model: specNode.model,
@@ -150,7 +150,7 @@ export class RigInstantiator {
     }
 
     // 5. Launch nodes in topological order
-    const nodeResults: { logicalId: string; status: "launched" | "failed"; error?: string }[] = [];
+    const nodeResults: { logicalId: LogicalId; status: "launched" | "failed"; error?: string }[] = [];
     const launchedSessionNames: string[] = [];
     const instantiateWarnings: string[] = [];
 
@@ -235,7 +235,7 @@ export class RigInstantiator {
     };
   }
 
-  private computeLaunchOrder(spec: RigSpec): string[] {
+  private computeLaunchOrder(spec: RigSpec): LogicalId[] {
     const nodes = spec.nodes;
     const edges = spec.edges;
 
@@ -302,7 +302,7 @@ export class RigInstantiator {
       throw new Error(`Dependency cycle detected among nodes: ${missing.join(", ")}`);
     }
 
-    return order;
+    return order.map((id) => mintLogicalId(id));
   }
 }
 
@@ -335,6 +335,7 @@ import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import { isKeptPluginSkill, type CatalogRepositoryReads, type ReconcileSkillLoadoutResult, type SkillLoadout, type SkillRuntime } from "./skill-catalog.js";
 import type { SystemWorldResolution } from "./system-world.js";
 import { daemonHomeForClaudeConfigDir, normalizeClaudeConfigDir } from "./claude-config-dir.js";
+import { logicalId as mintLogicalId, type LogicalId, qualifyLogicalId } from "./logical-id.js";
 import type { SeatDelivery, SessionLifecycle } from "./seat-terminal.js";
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
@@ -418,7 +419,7 @@ export interface MaterializeResult {
   rigId: string;
   specName: string;
   specVersion: string;
-  nodes: Array<{ logicalId: string; status: "materialized" }>;
+  nodes: Array<{ logicalId: LogicalId; status: "materialized" }>;
   warnings?: string[];
 }
 
@@ -434,7 +435,7 @@ export type MaterializeOutcome =
   | { ok: false; code: "rig_name_running"; message: string; runningRig: { id: string; name: string; runningSessionCount: number } };
 
 export interface LaunchMaterializedNodeResult {
-  logicalId: string;
+  logicalId: LogicalId;
   nodeId: string;
   status: "launched" | "failed" | "attention_required";
   error?: string;
@@ -458,7 +459,7 @@ export interface AddMemberResult {
   podId: string;
   podNamespace: string;
   node: {
-    logicalId: string;
+    logicalId: LogicalId;
     nodeId: string;
     status: "launched" | "failed" | "attention_required";
     error?: string;
@@ -700,7 +701,7 @@ export class PodRigInstantiator {
     },
   ): Promise<MaterializeOutcome> {
     const persistedEvents: Array<ReturnType<EventBus["persistWithinTransaction"]>> = [];
-    const nodeResults: Array<{ logicalId: string; status: "materialized" }> = [];
+    const nodeResults: Array<{ logicalId: LogicalId; status: "materialized" }> = [];
 
     // S5b running-name guard (OPR.0.5.4.11) — CREATE branch only: an expansion
     // (targetRigId) adds to an existing rig and never mints a name, so the
@@ -763,7 +764,7 @@ export class PodRigInstantiator {
             throw { code: "materialize_conflict", message: `Pod id '${pod.id}' already exists in rig '${currentRig.rig.name}'` };
           }
           for (const member of pod.members) {
-            const qualifiedId = `${pod.id}.${member.id}`;
+            const qualifiedId = qualifyLogicalId(pod.id, member.id);
             if (logicalIdToNodeId.has(qualifiedId)) {
               throw { code: "materialize_conflict", message: `Logical ID '${qualifiedId}' already exists in rig '${currentRig.rig.name}'` };
             }
@@ -799,7 +800,7 @@ export class PodRigInstantiator {
           }
 
           for (const member of pod.members) {
-            const qualifiedId = `${pod.id}.${member.id}`;
+            const qualifiedId = qualifyLogicalId(pod.id, member.id);
             const { node, event } = this.createMemberNode({
               rigId: materializedRigId,
               qualifiedId,
@@ -835,8 +836,8 @@ export class PodRigInstantiator {
 
         for (const pod of rigSpec.pods) {
           for (const edge of pod.edges) {
-            const fromId = logicalIdToNodeId.get(`${pod.id}.${edge.from}`);
-            const toId = logicalIdToNodeId.get(`${pod.id}.${edge.to}`);
+            const fromId = logicalIdToNodeId.get(qualifyLogicalId(pod.id, edge.from));
+            const toId = logicalIdToNodeId.get(qualifyLogicalId(pod.id, edge.to));
             if (!fromId || !toId) {
               throw { code: "materialize_conflict", message: `Pod-local edge references missing node: ${pod.id}.${edge.from} -> ${pod.id}.${edge.to}` };
             }
@@ -845,8 +846,8 @@ export class PodRigInstantiator {
         }
 
         for (const edge of rigSpec.edges) {
-          const fromId = logicalIdToNodeId.get(edge.from);
-          const toId = logicalIdToNodeId.get(edge.to);
+          const fromId = logicalIdToNodeId.get(mintLogicalId(edge.from));
+          const toId = logicalIdToNodeId.get(mintLogicalId(edge.to));
           if (!fromId || !toId) {
             throw { code: "materialize_conflict", message: `Cross-pod edge references missing node: ${edge.from} -> ${edge.to}` };
           }
@@ -1119,7 +1120,7 @@ export class PodRigInstantiator {
     const rigSpec = PodRigSpecSchema.normalize(rawSpec);
     if (absoluteCulture) rigSpec.cultureFile = cultureFile;
     const member = rigSpec.pods[0]!.members[0]!;
-    const qualifiedId = `${podNamespace}.${member.id}`;
+    const qualifiedId = qualifyLogicalId(podNamespace, member.id);
 
     // 5. KEEP the per-member duplicate-logical-id guard (AC-3). The pod-exists
     // guard is lifted (we are adding to a live pod on purpose), but minting a
@@ -1182,8 +1183,8 @@ export class PodRigInstantiator {
     const knownLogicalIds = new Set<string>([...rig.nodes.map((node) => node.logicalId), qualifiedId]);
     const resolvedEdges: Array<{ from: string; to: string; kind: string }> = [];
     for (const edge of declaredEdges) {
-      const from = `${podNamespace}.${edge.from}`;
-      const to = `${podNamespace}.${edge.to}`;
+      const from = qualifyLogicalId(podNamespace, edge.from);
+      const to = qualifyLogicalId(podNamespace, edge.to);
       if (!knownLogicalIds.has(from) || !knownLogicalIds.has(to)) {
         const missing = !knownLogicalIds.has(from) ? from : to;
         return { ok: false, code: "edge_unresolved", message: `Pod-local edge references "${missing}", which is neither the new member "${qualifiedId}" nor an existing seat in rig "${rig.rig.name}". Use member ids within pod "${podNamespace}".` };
@@ -1254,7 +1255,7 @@ export class PodRigInstantiator {
    * effects; no node, history, token or startup-context row is fabricated here. */
   async retryFirstStart(rigId: string, nodeId: string, memberFragment: Record<string, unknown>, rigRoot: string): Promise<
     { ok: false; code: string; message: string } |
-    { ok: true; rigId: string; nodeId: string; logicalId: string; status: "launched"; sessionName?: string; warnings?: string[] }
+    { ok: true; rigId: string; nodeId: string; logicalId: LogicalId; status: "launched"; sessionName?: string; warnings?: string[] }
   > {
     const guard = this.deps.tmuxAdapter?.deliveryGuard;
     if (guard && !guard.ownsLifecycle(nodeId)) {
@@ -1314,7 +1315,7 @@ export class PodRigInstantiator {
       return refuse("First-start retry does not accept unretained member startup, continuity or session-source overrides.");
     }
     const same = (a: unknown, b: unknown) => (a ?? null) === (b ?? null);
-    if (`${pod.id}.${member.id}` !== node.logicalId || !same(member.agentRef, node.agentRef) || !same(member.profile, node.profile)
+    if (qualifyLogicalId(pod.id, member.id) !== node.logicalId || !same(member.agentRef, node.agentRef) || !same(member.profile, node.profile)
       || !same(member.runtime, node.runtime) || !same(member.role, node.role) || !same(member.label, node.label) || !same(member.codexConfigProfile, node.codexConfigProfile)
       || !same(member.permissionPolicy, node.permissionPolicy)
       // A retry relaunches the seat from this member; one that dropped or added remote_control would
@@ -1538,7 +1539,7 @@ export class PodRigInstantiator {
     }
 
     // 5. Create pods + nodes + edges, then launch in topological order
-    const nodeResults: { logicalId: string; status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; paneTail?: string }[] = [];
+    const nodeResults: { logicalId: LogicalId; status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; paneTail?: string }[] = [];
     const nodeIdMap: Record<string, string> = {}; // "pod.member" -> node DB id
     const launchedSessionNames: string[] = []; // Track for orphan cleanup on total failure
     const podInstantiateWarnings = preflight.warnings;
@@ -1574,7 +1575,7 @@ export class PodRigInstantiator {
 
     // Phase 1: Create all pods and collect member entries
     const podIdMap: Record<string, string> = {}; // pod.id -> DB pod id
-    const memberEntries: Array<{ pod: typeof rigSpec.pods[0]; member: typeof rigSpec.pods[0]["members"][0]; podId: string; qualifiedId: string }> = [];
+    const memberEntries: Array<{ pod: typeof rigSpec.pods[0]; member: typeof rigSpec.pods[0]["members"][0]; podId: string; qualifiedId: LogicalId }> = [];
 
     for (const pod of rigSpec.pods) {
       let podId: string;
@@ -1586,11 +1587,11 @@ export class PodRigInstantiator {
         podId = podRecord.id;
         podIdMap[pod.id] = podId;
       } catch (err) {
-        nodeResults.push(...pod.members.map((m) => ({ logicalId: `${pod.id}.${m.id}`, status: "failed" as const, error: `Pod creation failed: ${(err as Error).message}` })));
+        nodeResults.push(...pod.members.map((m) => ({ logicalId: qualifyLogicalId(pod.id, m.id), status: "failed" as const, error: `Pod creation failed: ${(err as Error).message}` })));
         continue;
       }
       for (const member of pod.members) {
-        memberEntries.push({ pod, member, podId, qualifiedId: `${pod.id}.${member.id}` });
+        memberEntries.push({ pod, member, podId, qualifiedId: qualifyLogicalId(pod.id, member.id) });
       }
     }
 
@@ -1748,8 +1749,8 @@ export class PodRigInstantiator {
     // Create pod-local edges (after all members created)
     for (const pod of rigSpec.pods) {
       for (const edge of pod.edges) {
-        const fromId = nodeIdMap[`${pod.id}.${edge.from}`];
-        const toId = nodeIdMap[`${pod.id}.${edge.to}`];
+        const fromId = nodeIdMap[qualifyLogicalId(pod.id, edge.from)];
+        const toId = nodeIdMap[qualifyLogicalId(pod.id, edge.to)];
         if (fromId && toId) {
           try {
             this.deps.rigRepo.addEdge(rigId, fromId, toId, edge.kind);
@@ -1901,7 +1902,7 @@ export class PodRigInstantiator {
     };
   }
 
-  private computePodLaunchOrder(rigSpec: PodRigSpec): string[] {
+  private computePodLaunchOrder(rigSpec: PodRigSpec): LogicalId[] {
     const LAUNCH_DEP_KINDS = new Set(["delegates_to", "spawned_by"]);
     const allIds: string[] = [];
     const inDegree: Record<string, number> = {};
@@ -1910,7 +1911,7 @@ export class PodRigInstantiator {
     // Collect all qualified member ids
     for (const pod of rigSpec.pods) {
       for (const member of pod.members) {
-        const qid = `${pod.id}.${member.id}`;
+        const qid = qualifyLogicalId(pod.id, member.id);
         allIds.push(qid);
         inDegree[qid] = 0;
         adjacency[qid] = [];
@@ -1960,7 +1961,7 @@ export class PodRigInstantiator {
       throw new Error(`Dependency cycle detected among nodes: ${cycled.join(", ")}`);
     }
 
-    return order;
+    return order.map((id) => mintLogicalId(id));
   }
 
   private async processTerminalMember(
@@ -1970,12 +1971,12 @@ export class PodRigInstantiator {
     pod: PodRigSpec["pods"][0],
     member: RigSpecPodMember,
     podId: string,
-    qualifiedId: string,
+    qualifiedId: LogicalId,
     nodeIdMap: Record<string, string>,
     launchedSessionNames: string[],
     warnings: string[],
     cwdOverride?: string,
-  ): Promise<{ logicalId: string; status: "launched" | "failed"; error?: string }> {
+  ): Promise<{ logicalId: LogicalId; status: "launched" | "failed"; error?: string }> {
     const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, cwdOverride);
     // Create node with sentinel values
     let nodeId: string;
@@ -2022,7 +2023,7 @@ export class PodRigInstantiator {
 
   private findMemberContext(
     rigSpec: PodRigSpec,
-    qualifiedId: string,
+    qualifiedId: LogicalId,
   ): { pod: RigSpecPod; member: RigSpecPodMember } | null {
     const [podId, memberId] = qualifiedId.split(".", 2);
     if (!podId || !memberId) return null;
@@ -2042,7 +2043,7 @@ export class PodRigInstantiator {
    */
   createMemberNode(input: {
     rigId: string;
-    qualifiedId: string;
+    qualifiedId: LogicalId;
     member: RigSpecPodMember;
     podId: string;
     rigRoot: string;
@@ -2104,7 +2105,7 @@ export class PodRigInstantiator {
     rigRoot: string;
     pod: RigSpecPod;
     member: RigSpecPodMember;
-    qualifiedId: string;
+    qualifiedId: LogicalId;
     nodeId: string;
     cwdOverride?: string;
   }): Promise<{ status: "launched" | "failed" | "attention_required"; error?: string; evidence?: string; sessionName?: string; warnings?: string[]; paneTail?: string }> {
@@ -2205,7 +2206,7 @@ export class PodRigInstantiator {
     rigRoot: string;
     pod: RigSpecPod;
     member: RigSpecPodMember;
-    qualifiedId: string;
+    qualifiedId: LogicalId;
     nodeId: string;
     cwdOverride?: string;
     /** P20 atom-4 — operator override: overwrite operator-edited (operator_conflict)
@@ -2516,7 +2517,7 @@ export class PodRigInstantiator {
     rigRoot: string;
     pod: RigSpecPod;
     member: RigSpecPodMember;
-    qualifiedId: string;
+    qualifiedId: LogicalId;
     nodeId: string;
     cwdOverride?: string;
   }): Promise<{ status: "launched" | "failed"; error?: string; sessionName?: string; warnings?: string[] }> {
@@ -2963,7 +2964,7 @@ export class PodRigInstantiator {
     if (declared.surge && !node.cwd) {
       // workspaces-o9o.12: with no recorded folder the launch would take the spec's cwd, which is the BASE member's, so two seats
       // would share one folder and its managed CLAUDE.md / AGENTS.md. No current path records a surge seat without a folder.
-      const base = `${pod.id}.${declared.member.id}`;
+      const base = qualifyLogicalId(pod.id, declared.member.id);
       return unavailable(`the surge seat ${node.logicalId} has no recorded folder, so the spec would give it ${base}'s folder, shared with that seat and its managed instruction files. Remove the seat and add it again with a member fragment that gives it its own cwd.`);
     }
     const member: RigSpecPodMember = declared.surge

@@ -16,6 +16,7 @@ import { convergeOp, SUPPORTED_OP_KINDS, isSupportedOpKind } from "../src/domain
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** Fully-instrumented tmux adapter: records every call by method name. */
 function spyTmux(overrides?: Partial<Record<string, unknown>>) {
@@ -208,7 +209,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
   it("HONEST DRIFT: reports unproven metadata separately and never claims continuity", async () => {
     // A claude-code node whose live pane command reads "zsh" cannot be proven.
     const rig = setup.rigRepo.createRig("drift-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: "/work/repo" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/work/repo" });
     const sess = setup.sessionRegistry.registerSession(node.id, "dev-impl@drift-rig");
     setup.sessionRegistry.markDetached(sess.id);
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@drift-rig" });
@@ -227,7 +228,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const localDb = createFullTestDb();
     const local = createTestApp(localDb, { tmux: spy.adapter });
     const rig = local.rigRepo.createRig("ghost-rig");
-    const node = local.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
+    const node = local.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     local.sessionRegistry.registerSession(node.id, "dev-impl@ghost-rig");
 
     const result = await local.sessionReconciler.reconcileSession({ sessionName: "dev-impl@ghost-rig" });
@@ -254,12 +255,12 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const rig = setup.rigRepo.createRig("bypass-rig");
     const podId = "pod-bypass";
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run(podId, rig.id, "dev", "Dev");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal", podId });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId });
 
     const result = await setup.sessionReconciler.reconcileSession({
       sessionName: "stranger@nowhere",
       rigId: rig.id,
-      logicalId: "dev.impl",
+      logicalId: mintLogicalId("dev.impl"),
     });
 
     expect(result.ok).toBe(false);
@@ -280,12 +281,12 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const rig = setup.rigRepo.createRig("canon-rig");
     const podId = "pod-canon";
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run(podId, rig.id, "dev", "Dev");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal", podId });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId });
 
     const result = await setup.sessionReconciler.reconcileSession({
       sessionName: "dev-impl@canon-rig",
       rigId: rig.id,
-      logicalId: "dev.impl",
+      logicalId: mintLogicalId("dev.impl"),
     });
 
     expect(result.ok).toBe(true);
@@ -297,9 +298,9 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
   it("node_mismatch when explicit --rig/--node disagrees with the daemon's session mapping", async () => {
     const { rig, sessionName } = await seedDetachedSeat();
     // A second node in the same rig that does NOT map to this session.
-    const other = setup.rigRepo.addNode(rig.id, "infra.other", { runtime: "terminal" });
+    const other = setup.rigRepo.addNode(rig.id, mintLogicalId("infra.other"), { runtime: "terminal" });
 
-    const result = await setup.sessionReconciler.reconcileSession({ sessionName, rigId: rig.id, logicalId: "infra.other" });
+    const result = await setup.sessionReconciler.reconcileSession({ sessionName, rigId: rig.id, logicalId: mintLogicalId("infra.other") });
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("node_mismatch");
@@ -310,7 +311,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
   it("cross-runtime: claude-code, codex, and terminal nodes each reconcile", async () => {
     for (const runtime of ["claude-code", "codex", "terminal"] as const) {
       const rig = setup.rigRepo.createRig(`rt-${runtime}`);
-      const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime });
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime });
       const sess = setup.sessionRegistry.registerSession(node.id, `dev-impl@rt-${runtime}`);
       setup.sessionRegistry.markDetached(sess.id);
 
@@ -340,7 +341,7 @@ describe("reconcile_session on the converge spine (OPR.0.3.4.3)", () => {
 
   it("convergeOp dispatches reconcile_session to the claim service (on-spine, not a one-off)", async () => {
     const rig = setup.rigRepo.createRig("spine-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     const sess = setup.sessionRegistry.registerSession(node.id, "dev-impl@spine-rig");
     setup.sessionRegistry.markDetached(sess.id);
 
@@ -392,7 +393,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
 
   it("returns 200 with the reconcile result for a live detached seat", async () => {
     const rig = setup.rigRepo.createRig("route-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     const sess = setup.sessionRegistry.registerSession(node.id, "dev-impl@route-rig");
     setup.sessionRegistry.markDetached(sess.id);
 
@@ -413,8 +414,8 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
 
   it("returns 409 for a node_mismatch", async () => {
     const rig = setup.rigRepo.createRig("route-rig2");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal" });
-    setup.rigRepo.addNode(rig.id, "dev.other", { runtime: "terminal" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "terminal" });
     setup.sessionRegistry.registerSession(node.id, "dev-impl@route-rig2");
 
     const res = await post("dev-impl@route-rig2", { rigId: rig.id, logicalId: "dev.other" });
@@ -432,7 +433,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
     const rig = setup.rigRepo.createRig("route-bypass");
     const podId = "pod-rb";
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run(podId, rig.id, "dev", "Dev");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal", podId });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId });
 
     const res = await post("stranger@nowhere", { rigId: rig.id, logicalId: "dev.impl" });
     expect(res.status).toBe(409);

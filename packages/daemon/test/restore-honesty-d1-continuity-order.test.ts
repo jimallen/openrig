@@ -24,6 +24,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ClaudeResumeAdapter, ResumeResult } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const ULID_OLD = "01ARZ3NDEKTSV4RRFFQ69G5AAA";
 const ULID_NEW = "01ARZ3NDEKTSV4RRFFQ69G5ZZZ";
@@ -84,7 +85,7 @@ describe("OPR.0.5.7.1 — D1 ambiguity precedes the continuity_state=restoring s
     const rig = rigRepo.createRig("r77");
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)")
       .run("pod-r77", rig.id, "dev", "Dev");
-    const node = rigRepo.addNode(rig.id, "seat", { role: "worker", runtime: "claude-code", podId: "pod-r77" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code", podId: "pod-r77" });
     const sess = sessionRegistry.registerSession(node.id, "r77-seat");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-seed", "resume_if_possible", sess.id);

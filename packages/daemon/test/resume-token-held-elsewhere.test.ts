@@ -19,6 +19,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const T = "0199c0de-0000-7000-8000-00000000d1e1";
 const OTHER = "0199c0de-0000-7000-8000-00000000d1e2";
@@ -33,7 +34,7 @@ function world(runtime = "codex") {
   const one = rigs.createRig("one");
   const two = rigs.createRig("two");
   const seat = (rigId: string, rigName: string, logicalId: string) => {
-    const node = rigs.addNode(rigId, logicalId, { runtime });
+    const node = rigs.addNode(rigId, mintLogicalId(logicalId), { runtime });
     const name = `${logicalId.replace(".", "-")}@${rigName}`;
     const session = reg.registerSession(node.id, name);
     reg.updateStatus(session.id, "running");
@@ -115,7 +116,7 @@ describe("the registry: a token another live node's row holds is never written",
     const w = world();
     w.reg.updateResumeToken(w.a.sessionId, "codex_id", T, "hook");
     w.rigs.deleteNode(w.a.nodeId);
-    const grown = w.rigs.addNode(w.one.id, "dev.a", { runtime: "codex" });
+    const grown = w.rigs.addNode(w.one.id, mintLogicalId("dev.a"), { runtime: "codex" });
     const row = w.reg.registerSession(grown.id, w.a.name);
     expect(w.reg.updateResumeToken(row.id, "codex_id", T, "scrape")).toBe(true);
     expect(w.tokenOf(row.id)).toBe(T);
@@ -328,7 +329,7 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
 
   it("one of them listed with --fresh: nothing shared is resumed, no blocker", () => {
     const { data } = captured((w) => share(w, w.a.sessionId, w.b.sessionId));
-    expect(shared(validatePreRestore(data, { freshLogicalIds: ["dev.b"] }))).toEqual([]);
+    expect(shared(validatePreRestore(data, { freshLogicalIds: [mintLogicalId("dev.b")] }))).toEqual([]);
   });
 
   it("different tokens, or a token held by one seat: no blocker", () => {

@@ -19,6 +19,7 @@ import { HealthDiagnosisService } from "../src/domain/health-diagnosis.js";
 import { healthAuthority } from "../src/domain/health-context.js";
 import { delegatedPostureFixture } from "./helpers/delegated-posture.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const cleanups: Array<() => void> = [];
 afterEach(() => cleanups.splice(0).reverse().forEach((f) => f()));
@@ -124,7 +125,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
   const rig = rigs.createRig("context-scale"); const samples = new UsageSamplesStore(t.db);
   const base = Date.now() - 60000;
   const seats = Array.from({ length: 100 }, (_, i) => {
-    const node = rigs.addNode(rig.id, `seat-${i}`, { role: "worker" });
+    const node = rigs.addNode(rig.id, mintLogicalId(`seat-${i}`), { role: "worker" });
     const session = sessions.registerSession(node.id, `seat-${i}@context-scale`);
     t.db.prepare("UPDATE occupant_tenures SET boot_at = ? WHERE node_id = ?").run(new Date(base - 1000).toISOString(), node.id);
     return { node, session };

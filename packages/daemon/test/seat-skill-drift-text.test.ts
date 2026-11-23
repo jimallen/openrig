@@ -2,6 +2,7 @@
 // spells it (`rig seat launch <seat> --fresh`, the spec being the default source; `--stop`, because the seat is live).
 import { describe, expect, it } from "vitest";
 import { compareSeatSkillSelection, seatSkillDriftFix, seatSkillDriftUncheckedWarning, seatSkillDriftWarning, skillsDriftEventAfterLaunch } from "../src/domain/seat-skill-drift.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("workspaces-o9o.30: seat skill drift", () => {
   it("compares the recorded and planned selections as sets, sorted, and is null when they hold the same skills", () => {
@@ -13,12 +14,12 @@ describe("workspaces-o9o.30: seat skill drift", () => {
   });
 
   it("names the fix exactly as the CLI spells it, quoting the seat", () => {
-    expect(seatSkillDriftFix("dev.impl", "team")).toBe(`rig seat launch 'dev.impl@team' --fresh --stop --reason "<why>"`);
-    expect(seatSkillDriftFix("dev.impl", "o'hare")).toBe(`rig seat launch 'dev.impl@o'"'"'hare' --fresh --stop --reason "<why>"`);
+    expect(seatSkillDriftFix(mintLogicalId("dev.impl"), "team")).toBe(`rig seat launch 'dev.impl@team' --fresh --stop --reason "<why>"`);
+    expect(seatSkillDriftFix(mintLogicalId("dev.impl"), "o'hare")).toBe(`rig seat launch 'dev.impl@o'"'"'hare' --fresh --stop --reason "<why>"`);
   });
 
   it("the drift warning, exact", () => {
-    const fix = seatSkillDriftFix("dev.impl", "team");
+    const fix = seatSkillDriftFix(mintLogicalId("dev.impl"), "team");
     expect(seatSkillDriftWarning({ extra: ["gamma"], missing: ["beta"], specSource: "/lib/team/rig.yaml", replayed: { kind: "stored" }, fix })).toBe(
       "skills_drift: this launch replayed the startup files saved at its last successful launch, which never update a seat's skills, "
       + "so its skills differ from its spec /lib/team/rig.yaml (no longer in the spec: gamma; in the spec but not projected: beta). "
@@ -36,7 +37,7 @@ describe("workspaces-o9o.30: seat skill drift", () => {
   });
 
   it("records a drift always, an in-line launch only while a drift is shown, and nothing when nothing was compared", () => {
-    const seat = { rigId: "R", nodeId: "N", logicalId: "dev.impl", sessionName: "dev-impl@team" };
+    const seat = { rigId: "R", nodeId: "N", logicalId: mintLogicalId("dev.impl"), sessionName: "dev-impl@team" };
     const observation = { extra: ["g"], missing: [], specSource: "/s", replayed: { kind: "snapshot" as const, snapshotId: "S1" }, fix: "F" };
     expect(skillsDriftEventAfterLaunch(seat, { kind: "drift", observation }, false)).toEqual({
       type: "seat.skills_drift_observed", ...seat, specSource: "/s", startupSource: "snapshot", snapshotId: "S1", extra: ["g"], missing: [], fix: "F",

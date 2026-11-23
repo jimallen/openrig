@@ -4521,7 +4521,7 @@
   },
   "packages/daemon/src/domain/bundle-behaviour.ts": {
     "@typescript-eslint/restrict-template-expressions": {
-      "count": 11
+      "count": 9
     }
   },
   "packages/daemon/src/domain/bundle-content-routing.ts": {
@@ -10310,9 +10310,6 @@
     }
   },
   "packages/daemon/test/pda-l2a-seat-decisions.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     },
@@ -11829,7 +11826,7 @@
   },
   "packages/daemon/test/reread-skill-reconcile.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -11869,11 +11866,6 @@
       "count": 3
     }
   },
-  "packages/daemon/test/restore-check-own-row-agreement.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
   "packages/daemon/test/restore-check-plan-saved-row-damage.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 2
@@ -11893,9 +11885,6 @@
   "packages/daemon/test/restore-check-predicts-gates.test.ts": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 4
@@ -11922,9 +11911,6 @@
     }
   },
   "packages/daemon/test/restore-check-predicts-refusals.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
     },
@@ -11943,7 +11929,7 @@
   },
   "packages/daemon/test/restore-check-predicts-skill-conflict.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 1
@@ -12017,7 +12003,7 @@
       "count": 24
     },
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 10
+      "count": 1
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 59
@@ -12092,7 +12078,7 @@
   },
   "packages/daemon/test/restore-fresh-reread.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
@@ -12171,7 +12157,7 @@
   },
   "packages/daemon/test/restore-liveness-fresh-interlock.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 6
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
@@ -12231,7 +12217,7 @@
   },
   "packages/daemon/test/restore-own-row-fallback.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 7
@@ -12250,9 +12236,6 @@
     }
   },
   "packages/daemon/test/restore-own-row-review-fixes.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/no-unsafe-argument": {
       "count": 5
     },
@@ -12268,9 +12251,6 @@
   },
   "packages/daemon/test/restore-plan-parity.test.ts": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unnecessary-type-assertion": {
       "count": 1
     },
     "@typescript-eslint/no-unsafe-argument": {
@@ -12299,7 +12279,7 @@
   },
   "packages/daemon/test/restore-startup-source-kinds.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1
@@ -13060,9 +13040,6 @@
     }
   },
   "packages/daemon/test/s08-open-rig-herdr.test.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    },
     "@typescript-eslint/require-await": {
       "count": 4
     }
@@ -14628,7 +14605,7 @@
   },
   "packages/daemon/test/startup-path-as-typed.test.ts": {
     "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-unsafe-member-access": {
       "count": 1

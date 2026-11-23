@@ -21,6 +21,7 @@ import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
 import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
+import { LogicalId } from "./logical-id.js";
 
 /** OPR.0.4.3.20 FR-6 — a present token whose last verification is older than this
  *  is surfaced as `stale` (age-based staleness — the "stale while running" signal
@@ -34,7 +35,7 @@ export const PLAN_NO_TOKEN_REASON = "Prior occupant has no usable native resume 
 export type ResumeTokenState = "present" | "missing" | "stale" | "unverified";
 
 export interface RestorePlanPreviewNode {
-  logicalId: string;
+  logicalId: LogicalId;
   /** Consent version, not a guessed native conversation id. */
   occupantSessionId?: string | null;
   hasHistory?: boolean;
@@ -224,7 +225,7 @@ export function predictedPlanRefusals(
   deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: string): RigWithRelations | null }; exists: (path: string) => boolean },
   rig: RigWithRelations,
   snapshot: Snapshot | null,
-  freshLogicalIds: string[] | undefined,
+  freshLogicalIds: LogicalId[] | undefined,
   startupFrom: StartupFrom,
 ): Promise<Map<string, string>> {
   if (!freshLogicalIds || freshLogicalIds.length === 0) return Promise.resolve(new Map());
@@ -239,7 +240,7 @@ export function buildRestorePlanPreview(
   rig: RigWithRelations,
   snapshot: Snapshot | null,
   sessionRows: PreviewSessionRow[],
-  freshLogicalIds?: string[],
+  freshLogicalIds?: LogicalId[],
   nowMs: number = Date.now(),
   recorded: Record<string, string | null> = {},
   /** Listed seats apply mode would refuse (see `predictedPlanRefusals`), by logical id. */
@@ -250,7 +251,7 @@ export function buildRestorePlanPreview(
   adviceRig: string = rig.rig.name,
   /** workspaces-o9o.71: the restore's own lease judgement for a seat it would start fresh (freshSeatLeaseRefusal, by logical id), so the
    *  plan says what apply will do. Absent: no lease is judged, as restore without a lease port. */
-  leaseJudge?: (logicalId: string) => { refusal: string } | { warning: string } | null,
+  leaseJudge?: (logicalId: LogicalId) => { refusal: string } | { warning: string } | null,
 ): RestorePlanPreview {
   // OPR.0.5.7.1 — the relation the resolution consumes: the snapshot's own when previewing a snapshot; for the live
   // no-snapshot case, the SAME would-capture derivation SnapshotCapture uses (shared helper — the sibling paths cannot
@@ -261,7 +262,7 @@ export function buildRestorePlanPreview(
   // The gate input restore reads: the captured snapshot, or (no snapshot) the rows an auto-rehydrate capture would copy.
   const data = snapshot ? snapshot.data : ({ nodes: [], sessions: sessionRows } as unknown as SnapshotData);
   const forecast = (input: {
-    logicalId: string; snapshotNodeId: string; live: { runtime: string | null } | null; continuityStatus: string | null;
+    logicalId: LogicalId; snapshotNodeId: string; live: { runtime: string | null } | null; continuityStatus: string | null;
     freshRequested: boolean; occupant: ActiveOccupantResolution<PreviewSessionRow>;
     /** The folder restore would hand to tmux for this seat (its recorded cwd); null/absent when none is recorded. */
     cwd?: string | null;

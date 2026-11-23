@@ -1,4 +1,5 @@
 import type { RigSpec } from "./types.js";
+import { qualifyLogicalId } from "./logical-id.js";
 
 /**
  * Build B — spec-vs-live topology conformance.
@@ -103,7 +104,7 @@ export function topologyFromRigSpec(spec: Pick<RigSpec, "pods">): Topology {
     if (!pod?.id) continue;
     pods.push(pod.id);
     for (const member of pod.members ?? []) {
-      if (member?.id) seats.push(`${pod.id}.${member.id}`);
+      if (member?.id) seats.push(qualifyLogicalId(pod.id, member.id));
     }
   }
   return { pods, seats };

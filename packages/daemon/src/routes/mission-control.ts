@@ -34,6 +34,7 @@ import {
 import type { MissionControlNotificationDispatcher } from "../domain/mission-control/notification-dispatcher.js";
 import { resolveActorWithDeferral, resolveRecordedProvenance } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import type { LogicalId } from "../domain/logical-id.js";
 
 /**
  * Mission Control HTTP routes (PL-005 Phase A). Backs the integrated
@@ -66,7 +67,7 @@ export interface MissionControlDestination {
   label: string;
   source: "topology" | "queue";
   rigName?: string | null;
-  logicalId?: string | null;
+  logicalId?: LogicalId | null;
   runtime?: string | null;
   status?: string | null;
 }
@@ -149,7 +150,7 @@ export function missionControlRoutes(opts?: MissionControlRoutesOpts): Hono {
         .all() as Array<{
           session_name: string;
           status: string | null;
-          logical_id: string | null;
+          logical_id: LogicalId | null;
           runtime: string | null;
           rig_name: string | null;
         }>;

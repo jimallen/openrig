@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { getNodeInventoryWithContext, getNodeDetailWithContext } from "../src/domain/node-inventory.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("Context Usage Projection", () => {
   let db: Database.Database;
@@ -37,7 +38,7 @@ describe("Context Usage Projection", () => {
   // T1: NodeInventoryEntry includes contextUsage for Claude node with persisted data
   it("getNodeInventoryWithContext includes known contextUsage", () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     store.persist(node.id, KNOWN_USAGE);
 
@@ -52,7 +53,7 @@ describe("Context Usage Projection", () => {
   // T2: NodeInventoryEntry includes unknown contextUsage for non-Claude node
   it("getNodeInventoryWithContext returns unknown for non-Claude node", () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     setup.sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
 
     const inventory = getNodeInventoryWithContext(db, rig.id, store);
@@ -64,11 +65,11 @@ describe("Context Usage Projection", () => {
   // T3: NodeDetailEntry includes full contextUsage
   it("getNodeDetailWithContext includes full contextUsage", () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     store.persist(node.id, KNOWN_USAGE);
 
-    const detail = getNodeDetailWithContext(db, rig.id, "dev.impl", store);
+    const detail = getNodeDetailWithContext(db, rig.id, mintLogicalId("dev.impl"), store);
     expect(detail?.contextUsage?.availability).toBe("known");
     expect(detail?.contextUsage?.usedPercentage).toBe(67);
     expect(detail?.contextUsage?.contextWindowSize).toBe(200000);
@@ -77,7 +78,7 @@ describe("Context Usage Projection", () => {
   // T4: Graph projection overlay includes compact context data
   it("graph overlay includes compact context data from inventory", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     store.persist(node.id, KNOWN_USAGE);
 
@@ -95,7 +96,7 @@ describe("Context Usage Projection", () => {
   // T5: WhoamiResult includes contextUsage (via route)
   it("whoami includes contextUsage for Claude node", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     store.persist(node.id, KNOWN_USAGE);
 
@@ -110,7 +111,7 @@ describe("Context Usage Projection", () => {
   // T6: Unsupported runtime returns unknown honestly
   it("whoami returns unknown contextUsage for codex node", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     setup.sessionRegistry.registerSession(node.id, "dev-qa@test-rig");
 
     const res = await setup.app.request(`/api/whoami?nodeId=${node.id}`);
@@ -123,7 +124,7 @@ describe("Context Usage Projection", () => {
   // T7: Node detail route returns context data
   it("node detail route includes contextUsage", async () => {
     const rig = setup.rigRepo.createRig("test-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     setup.sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     store.persist(node.id, KNOWN_USAGE);
 

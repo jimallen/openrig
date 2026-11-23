@@ -20,6 +20,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId, type LastHopResult, type MessageId, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-impl@seat-rig";
 
@@ -44,7 +45,7 @@ describe("handover packets through the pump", () => {
     const rigs = new RigRepository(db);
     sessions = new SessionRegistry(db);
     const rig = rigs.createRig("seat-rig");
-    const node = rigs.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     nodeId = node.id;
     const session = sessions.registerSession(node.id, SEAT);
     sessions.updateStatus(session.id, "running");

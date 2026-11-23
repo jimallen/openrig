@@ -36,6 +36,7 @@ import type { ClaudeResumeAdapter, ResumeResult } from "../src/adapters/claude-r
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { Snapshot } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Hand-authored ULIDs where lexical order is the trap: OLD sorts before NEW,
 // so "latest = max id" (the retired defect) would pick NEW.
@@ -131,7 +132,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
 
   function seedSnapshot(opts?: { startupContext?: { entries: unknown[]; files: unknown[]; actions: unknown[] } }): { snap: Snapshot; nodeId: string } {
     const rig = rigRepo.createRig("r77");
-    const node = rigRepo.addNode(rig.id, "seat", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "r77-seat");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-seed", "resume_if_possible", sess.id);
@@ -302,7 +303,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     // fixture premise, not an occupant — capture semantics stay
     // exactly-one-running, so the fixture states the occupancy explicitly.)
     const rigA = rigRepo.createRig("rt-a");
-    const nodeA = rigRepo.addNode(rigA.id, "seat", { role: "worker", runtime: "claude-code" });
+    const nodeA = rigRepo.addNode(rigA.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
     const sessA = sessionRegistry.registerSession(nodeA.id, "r78-seat");
     sessionRegistry.updateStatus(sessA.id, "running");
     const snapA = snapshotCapture.captureSnapshot(rigA.id, "manual");
@@ -312,7 +313,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     // (b) several rows, none uniquely running: capture records an EXPLICIT
     // null (ambiguous at source, recorded honestly) and JSON keeps it.
     const rigB = rigRepo.createRig("rt-b");
-    const nodeB = rigRepo.addNode(rigB.id, "seat", { role: "worker", runtime: "claude-code" });
+    const nodeB = rigRepo.addNode(rigB.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(nodeB.id, "r79-seat");
     const s2 = sessionRegistry.registerSession(nodeB.id, "r79-seat-v2");
     sessionRegistry.updateStatus(s1.id, "running");
@@ -381,7 +382,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     const result = await createOrchestrator().restore(fixed.id, {
       adapters: { "claude-code": adapter },
       fsOps: { exists: (p) => !p.includes("never-read") },
-      freshLogicalIds: ["seat"],
+      freshLogicalIds: [mintLogicalId("seat")],
     });
     // Deliberate fresh CONSUMES the replay inputs, so their validation stands: the seat is refused and nothing ran.
     expect(result.ok).toBe(true);
@@ -417,7 +418,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     const adapter = spyRuntimeAdapter();
     const result = await createOrchestrator().restore(fixed.id, {
       adapters: { "claude-code": adapter },
-      freshLogicalIds: ["seat"],
+      freshLogicalIds: [mintLogicalId("seat")],
       // every replay input exists on this path
     });
     expect(result.ok).toBe(true);

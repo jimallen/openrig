@@ -42,6 +42,7 @@ import {
 } from "../src/domain/terminal/terminal-grid.js";
 import type { HostEntry } from "../src/domain/hosts/hosts-registry-reader.js";
 import type { ComposedView } from "../src/domain/terminal/terminal-provider.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // --- host-registry fixtures ---
 const SSH_HOST: HostEntry = { id: "vm1", transport: "ssh", target: "vm1.local", user: "admin" };
@@ -263,8 +264,8 @@ describe("terminal-views store — round-trip byte-stable + atomic write + A3", 
   it("derived views are computed live and NEVER written to disk (A3)", () => {
     const { store, file } = tmpStore();
     const rows: LiveSeatRow[] = [
-      { canonicalSessionName: "a@r", attachmentType: "tmux", logicalId: "pod.a", rigName: "r" },
-      { canonicalSessionName: "b@r", attachmentType: "external_cli", logicalId: "pod.b", rigName: "r" }, // dropped (non-tmux)
+      { canonicalSessionName: "a@r", attachmentType: "tmux", logicalId: mintLogicalId("pod.a"), rigName: "r" },
+      { canonicalSessionName: "b@r", attachmentType: "external_cli", logicalId: mintLogicalId("pod.b"), rigName: "r" }, // dropped (non-tmux)
       { canonicalSessionName: null, attachmentType: "tmux" }, // dropped (no seat)
     ];
     const derived = deriveViewMembers(rows, { labelSuffix: "s02", readOnly: true, host: "vm1" });

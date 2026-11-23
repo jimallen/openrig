@@ -15,6 +15,7 @@ import { Reconciler } from "../src/domain/reconciler.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -69,7 +70,7 @@ describe("Reconciler", () => {
     const rig = rigRepo.createRig("r01");
     const nodes: { id: string; logicalId: string }[] = [];
     for (const s of statuses) {
-      const node = rigRepo.addNode(rig.id, s.logicalId, { role: "worker" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(s.logicalId), { role: "worker" });
       const session = sessionRegistry.registerSession(node.id, s.sessionName);
       sessionRegistry.updateStatus(session.id, s.status);
       nodes.push({ id: node.id, logicalId: s.logicalId });

@@ -24,6 +24,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const COMPACTING_PANE = "⠋ Compacting conversation\nesc to interrupt";
 
@@ -52,7 +53,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("lease");
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     nodeId = node.id;
     sessionName = "worker@lease";
     const session = sessionRegistry.registerSession(node.id, sessionName);

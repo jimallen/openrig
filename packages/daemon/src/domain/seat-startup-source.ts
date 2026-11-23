@@ -21,6 +21,7 @@ import type { SkillLoadout, SkillRuntime } from "./skill-catalog.js";
 import { newestUsableSnapshotCopy, startupContextUnusable, unreadableSnapshotsNote, type UsableSnapshotCopy } from "./own-startup-replay.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
 import { compareSeatSkillSelection, seatSkillDriftFix, seatSkillDriftUncheckedWarning, seatSkillDriftWarning, type ReplayedStartup, type SeatSkillDriftObservation, type SkillsAfterLaunch } from "./seat-skill-drift.js";
+import type { LogicalId } from "./logical-id.js";
 
 /** What the operator asked a fresh launch to start from. `snapshot:<id>` (OF-36 Q2, Jim 2026-10-20): that snapshot's
  *  copy of the seat's startup context, held to the same rule as the seat's own row before anything is stopped. */
@@ -185,7 +186,7 @@ export interface FreshStartupRefusal {
 
 /** pda L2a (design A4, census row 25): the refusal for a seat whose runtime has no fresh start. One text, so restore,
  *  restore-check, the plan and `rig seat launch --fresh` say the same thing. It never suggests `--fresh`. */
-export function freshStartUnsupportedRefusal(runtime: string, logicalId: string): FreshStartupRefusal {
+export function freshStartUnsupportedRefusal(runtime: string, logicalId: LogicalId): FreshStartupRefusal {
   return {
     ok: false, code: "fresh_start_unsupported",
     message: `${logicalId} is a ${runtime} seat, and a ${runtime} seat has no fresh start: ${runtime} owns the conversation, and OpenRig never creates or resets it.`,
@@ -197,7 +198,7 @@ export const NO_RECORDED_SOURCE_WARNING = "This rig records no spec source (it w
   + "so this fresh launch replays the startup files saved at the seat's last successful launch. To pick up spec changes, create the rig again from its spec.";
 
 /** OF-32: a seat its rig's spec does not declare (added later with `rig add`, or dropped from the spec). */
-export function notInSpecWarning(logicalId: string, specSource: string): string {
+export function notInSpecWarning(logicalId: LogicalId, specSource: string): string {
   return `This rig's spec ${specSource} does not declare ${logicalId} (it was added to the rig after launch, or the spec no longer lists it), `
     + "so this fresh launch replays the startup files saved at the seat's last successful launch.";
 }
@@ -217,7 +218,7 @@ export async function resolveFreshSeatStartup(
   input: {
     rigId: string;
     nodeId: string;
-    logicalId: string;
+    logicalId: LogicalId;
     runtime: string | null;
     cwd: string;
     sessionName: string;
@@ -347,7 +348,7 @@ export async function resolveFreshSeatStartup(
  */
 async function checkReplayedSkillDrift(
   deps: { db: Database.Database; rigRepo: { getRigSpecSource(rigId: string): string | null }; specReader: SeatStartupSpecReader | null; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
-  input: { rigId: string; nodeId: string; logicalId: string; runtime: string | null; sessionName: string },
+  input: { rigId: string; nodeId: string; logicalId: LogicalId; runtime: string | null; sessionName: string },
   context: FreshStartupContext,
   replayed: ReplayedStartup,
 ): Promise<void> {
@@ -390,7 +391,7 @@ async function checkReplayedSkillDrift(
  *    - Not JSON (OF-36 Q1): `rig down` snapshots the rig with no copy for this seat, so the same route applies.
  */
 function malformedContextGuidance(
-  input: { rigId: string; logicalId: string; sessionName: string },
+  input: { rigId: string; logicalId: LogicalId; sessionName: string },
   how: { notJson: boolean; specRoute: boolean; rigName: string; snapshotRoute: UsableSnapshotCopy | null },
 ): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
@@ -487,7 +488,7 @@ function startupContextOf(
  */
 export function readSnapshotStartupCopy(
   db: Database.Database,
-  seat: { rigId: string; logicalId: string; runtime: string | null; cwd: string },
+  seat: { rigId: string; logicalId: LogicalId; runtime: string | null; cwd: string },
   snapshotId: string,
 ): { ok: true; context: FreshStartupContext } | { ok: false; message: string; guidance: string } {
   const refuse = (message: string) => {

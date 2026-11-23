@@ -25,6 +25,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("agent pane activity classifier", () => {
   it("classifies active Working pane as agent_active", () => {
@@ -546,7 +547,7 @@ describe("SessionTransport", () => {
 
   function seedCanonicalRig(runtime = "claude-code") {
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       role: "worker", runtime,
     });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
@@ -557,7 +558,7 @@ describe("SessionTransport", () => {
 
   function seedLegacyRig() {
     const rig = rigRepo.createRig("r00-legacy");
-    const node = rigRepo.addNode(rig.id, "worker-a", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker-a"), {
       role: "worker", runtime: "claude-code",
     });
     const session = sessionRegistry.registerSession(node.id, "r00-legacy-worker-a");
@@ -568,7 +569,7 @@ describe("SessionTransport", () => {
 
   function seedExternalCliRig() {
     const rig = rigRepo.createRig("rigged-buildout");
-    const node = rigRepo.addNode(rig.id, "orch1.lead", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("orch1.lead"), {
       role: "orchestrator",
       runtime: "claude-code",
     });
@@ -930,7 +931,7 @@ describe("SessionTransport", () => {
     ["envelope", "flat body »"], ["envelope", "flat body ›"], ["envelope", "flat body ❯"],
   ])("Claude verification keeps existing boundaries: %s %s", async (kind, shape) => {
     const rig = rigRepo.createRig("verification");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const address = "worker@verification";
     const session = sessionRegistry.registerSession(node.id, address);
     sessionRegistry.updateStatus(session.id, "running");
@@ -2132,7 +2133,7 @@ describe("SessionTransport", () => {
 
   it("send to terminal session with foreground non-shell command refuses with mid_work", async () => {
     const rig = rigRepo.createRig("term-rig");
-    const node = rigRepo.addNode(rig.id, "infra.ui", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), {
       role: "ui", runtime: "terminal",
     });
     const session = sessionRegistry.registerSession(node.id, "infra-ui@term-rig");
@@ -2213,7 +2214,7 @@ describe("SessionTransport", () => {
 
     function seatIn(rigName: string, archive: boolean) {
       const rig = rigRepo.createRig(rigName);
-      const node = rigRepo.addNode(rig.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, NAME);
       if (archive) expect(rigRepo.archiveRig(rig.id)).toBe(true);
       return { rig, node };
@@ -2276,7 +2277,7 @@ describe("SessionTransport", () => {
     it.each(["node", "rig"] as const)("ignores a session whose %s row is gone beside an archived rig", async (gone) => {
       seatIn("eztrack-old", true);
       const ghostRig = rigRepo.createRig("ghost");
-      const ghostNode = rigRepo.addNode(ghostRig.id, "exec.ghost", { role: "orchestrator", runtime: "claude-code" });
+      const ghostNode = rigRepo.addNode(ghostRig.id, mintLogicalId("exec.ghost"), { role: "orchestrator", runtime: "claude-code" });
       db.pragma("foreign_keys = OFF");
       db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES (?, ?, ?)").run("ZZZZZZZZZZZZZZZZZZZZZZZZZZ", ghostNode.id, NAME);
       if (gone === "node") db.prepare("DELETE FROM nodes WHERE id = ?").run(ghostNode.id);
@@ -2296,10 +2297,10 @@ describe("SessionTransport", () => {
     // collapsed to one and `rig send` silently picked one of them.
     it("refuses as ambiguous, naming each candidate rig id and node id, when two live rigs share a rig name", async () => {
       const rigA = rigRepo.createRig("eztrack");
-      const nodeA = rigRepo.addNode(rigA.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+      const nodeA = rigRepo.addNode(rigA.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(nodeA.id, NAME);
       const rigB = rigRepo.createRig("eztrack");
-      const nodeB = rigRepo.addNode(rigB.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+      const nodeB = rigRepo.addNode(rigB.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(nodeB.id, NAME);
 
       const result = await createTransport().resolveSessions({ session: NAME });
@@ -2316,7 +2317,7 @@ describe("SessionTransport", () => {
     it("advises stopping then archiving when the candidates are live, and marks none archived", async () => {
       for (let i = 0; i < 2; i++) {
         const rig = rigRepo.createRig("eztrack");
-        const node = rigRepo.addNode(rig.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
         sessionRegistry.registerSession(node.id, NAME);
       }
 
@@ -2337,7 +2338,7 @@ describe("SessionTransport", () => {
     it("marks every archived candidate and advises unarchive, not archive, when all candidates are archived", async () => {
       for (let i = 0; i < 2; i++) {
         const rig = rigRepo.createRig("eztrack");
-        const node = rigRepo.addNode(rig.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+        const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
         sessionRegistry.registerSession(node.id, NAME);
         expect(rigRepo.archiveRig(rig.id)).toBe(true);
       }
@@ -2355,11 +2356,11 @@ describe("SessionTransport", () => {
 
     it("does not call a live rig and its archived same-named predecessor ambiguous", async () => {
       const old = rigRepo.createRig("eztrack");
-      const oldNode = rigRepo.addNode(old.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+      const oldNode = rigRepo.addNode(old.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(oldNode.id, NAME);
       expect(rigRepo.archiveRig(old.id)).toBe(true);
       const live = rigRepo.createRig("eztrack");
-      const liveNode = rigRepo.addNode(live.id, "exec.cos", { role: "orchestrator", runtime: "claude-code" });
+      const liveNode = rigRepo.addNode(live.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(liveNode.id, NAME);
 
       const result = await createTransport().resolveSessions({ session: NAME });
@@ -2371,9 +2372,9 @@ describe("SessionTransport", () => {
     // be labelled with the newest node (the one whoami answers with), not the older one.
     it("labels the target with the newest node when two nodes of one rig share the session name", async () => {
       const rig = rigRepo.createRig("eztrack");
-      const older = rigRepo.addNode(rig.id, "exec.older", { role: "orchestrator", runtime: "claude-code" });
+      const older = rigRepo.addNode(rig.id, mintLogicalId("exec.older"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(older.id, NAME);
-      const newer = rigRepo.addNode(rig.id, "exec.newer", { role: "orchestrator", runtime: "claude-code" });
+      const newer = rigRepo.addNode(rig.id, mintLogicalId("exec.newer"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(newer.id, NAME);
 
       const result = await createTransport().resolveSessions({ session: NAME });
@@ -2417,12 +2418,12 @@ describe("SessionTransport", () => {
   it("resolveSessions by pod filters by logicalId prefix", async () => {
     const rig = rigRepo.createRig("multi-rig");
     // dev pod
-    const devNode = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const devNode = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const devSess = sessionRegistry.registerSession(devNode.id, "dev-impl@multi-rig");
     sessionRegistry.updateStatus(devSess.id, "running");
     sessionRegistry.updateBinding(devNode.id, { tmuxSession: "dev-impl@multi-rig" });
     // orch pod
-    const orchNode = rigRepo.addNode(rig.id, "orch.lead", { role: "orchestrator", runtime: "claude-code" });
+    const orchNode = rigRepo.addNode(rig.id, mintLogicalId("orch.lead"), { role: "orchestrator", runtime: "claude-code" });
     const orchSess = sessionRegistry.registerSession(orchNode.id, "orch-lead@multi-rig");
     sessionRegistry.updateStatus(orchSess.id, "running");
     sessionRegistry.updateBinding(orchNode.id, { tmuxSession: "orch-lead@multi-rig" });
@@ -2496,7 +2497,7 @@ describe("SessionTransport", () => {
   // ref (cli/src/rig-handle.ts); a name keeps reaching every rig that carries it, as before.
   describe("--rig by id (OF-156)", () => {
     function runningSeat(rigId: string, logicalId: string, sessionName: string) {
-      const node = rigRepo.addNode(rigId, logicalId, { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rigId, mintLogicalId(logicalId), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, sessionName);
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName });
@@ -2778,7 +2779,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
     const rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, LEASE_SEAT);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: LEASE_SEAT });

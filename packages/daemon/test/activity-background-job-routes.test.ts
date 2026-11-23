@@ -12,6 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SESSION = "dev-impl@r";
 const RULE = "─".repeat(40);
@@ -22,7 +23,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   const rigRepo = new RigRepository(db);
   const reg = new SessionRegistry(db);
   const rig = rigRepo.createRig("r");
-  const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const sess = reg.registerSession(node.id, SESSION);
   reg.updateStatus(sess.id, "running");
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });

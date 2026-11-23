@@ -14,6 +14,7 @@ import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-or
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const CLAUDE_ID = "fe08b428-e2c5-49da-ad48-ea8d604e99c3";
 const probeOf = (db: Database.Database, sessionId: string) =>
@@ -24,7 +25,7 @@ describe("OF-162: SessionRegistry resume proof", () => {
   beforeEach(() => {
     db = createFullTestDb(); reg = new SessionRegistry(db);
     const rig = new RigRepository(db).createRig("r");
-    const node = new RigRepository(db).addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = new RigRepository(db).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionId = reg.registerSession(node.id, "dev-impl@r").id;
     reg.updateStatus(sessionId, "running");
   });
@@ -70,7 +71,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
     db = createFullTestDb(); reg = new SessionRegistry(db); bus = new EventBus(db);
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
-    const node = repo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = repo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const s = reg.registerSession(node.id, "r01-impl"); reg.updateStatus(s.id, "running");
     seed = { rigId: rig.id, nodeId: node.id, sessionId: s.id };
   });
@@ -138,7 +139,7 @@ describe("OF-162: a submitted prompt proves the conversation over the hook route
     db = createFullTestDb(); reg = new SessionRegistry(db);
     const repo = new RigRepository(db);
     const rig = repo.createRig("r");
-    nodeId = repo.addNode(rig.id, "dev.impl", { runtime: "claude-code" }).id;
+    nodeId = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;
     generation = reg.reserveOccupantGeneration(nodeId)!;
     sessionId = reg.registerSession(nodeId, "dev-impl@r", "initial", generation).id; reg.updateStatus(sessionId, "running");
     reg.updateResumeToken(sessionId, "claude_id", CLAUDE_ID, "hook");

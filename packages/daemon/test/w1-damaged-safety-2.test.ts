@@ -54,6 +54,7 @@ import { workflowRoutes } from "../src/routes/workflow.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NOT_JSON = "{not json";
 
@@ -402,12 +403,12 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
         claudeResume: new ClaudeResumeAdapter(tmuxAdapter), codexResume: new CodexResumeAdapter(tmuxAdapter),
       });
       const rig = rigRepo.createRig("w1rig");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       beforeStarted?.(db, rig.id, node.id);
       eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap-w1" });
       eventBus.emit({
         type: "restore.completed", rigId: rig.id, snapshotId: "snap-w1",
-        result: { snapshotId: "snap-w1", preRestoreSnapshotId: null, rigResult: "partially_restored", nodes: [{ nodeId: node.id, logicalId: "worker", status: "failed" }], warnings: [] },
+        result: { snapshotId: "snap-w1", preRestoreSnapshotId: null, rigResult: "partially_restored", nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "failed" }], warnings: [] },
       });
       const attemptId = (db.prepare("SELECT seq FROM events WHERE rig_id = ? AND type = 'restore.started'").get(rig.id) as { seq: number }).seq;
       return { db, orchestrator, rigId: rig.id, nodeId: node.id, attemptId };

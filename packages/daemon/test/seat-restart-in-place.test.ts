@@ -19,6 +19,7 @@ import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-in-place.js";
 import { accountLineNames, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
 import { installProcessStartClock } from "../src/domain/process-start-clock.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const LSTART = "Mon Oct 12 21:00:00 2026";
 const LATER = "Mon Oct 12 21:05:00 2026";
@@ -99,7 +100,7 @@ function world(options: WorldOptions = {}) {
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
   const rig = rigRepo.createRig("r");
-  const node = rigRepo.addNode(rig.id, "dev.codex", { runtime: "codex", cwd: "/work", ...(options.savedModel !== null ? { model: options.savedModel ?? "gpt-5.5" } : {}) });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: "/work", ...(options.savedModel !== null ? { model: options.savedModel ?? "gpt-5.5" } : {}) });
   if (options.savedEffort?.authored) rigRepo.setNodeEffort(node.id, options.savedEffort.authored);
   if (options.savedEffort?.choice) rigRepo.setNodeEffortChoice(node.id, options.savedEffort.choice);
   const session = sessionRegistry.registerSession(node.id, SEAT);
@@ -562,7 +563,7 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
   it("peers sharing the Codex home are reported, not restarted", async () => {
     const w = world();
     const rigRepo = new RigRepository(w.db);
-    rigRepo.addNode(rigRepo.findRigsByName("r")[0]!.id, "dev.peer", { runtime: "codex", cwd: "/work" });
+    rigRepo.addNode(rigRepo.findRigsByName("r")[0]!.id, mintLogicalId("dev.peer"), { runtime: "codex", cwd: "/work" });
     const result = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
     expect(result).toMatchObject({ peers: [{ logicalId: "dev.peer", home: "unknown", effect: expect.stringContaining("Not restarted; account unverified") }] });
   });

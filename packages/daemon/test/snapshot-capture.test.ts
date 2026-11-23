@@ -23,6 +23,7 @@ import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibi
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { deriveRehydrateOccupantsByNode } from "../src/domain/active-occupant.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -53,8 +54,8 @@ describe("SnapshotCapture", () => {
 
   function seedRig() {
     const rig = rigRepo.createRig("r01");
-    const n1 = rigRepo.addNode(rig.id, "orchestrator", { role: "orchestrator", runtime: "claude-code" });
-    const n2 = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "codex" });
+    const n1 = rigRepo.addNode(rig.id, mintLogicalId("orchestrator"), { role: "orchestrator", runtime: "claude-code" });
+    const n2 = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "codex" });
     rigRepo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
     sessionRegistry.updateBinding(n1.id, { tmuxSession: "r99-demo1-lead" });
     return { rig, n1, n2 };

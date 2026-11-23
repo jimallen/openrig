@@ -24,6 +24,7 @@ import { RSI_FINDING_CATEGORY, RSI_FINDING_SEVERITY } from "./rsi/detector-ids.j
 import { freshSeatLaunchCommand, shellWord } from "./active-occupant.js";
 import { MODEL_ERROR_LOOP_THRESHOLD, MODEL_ERROR_LOOP_WINDOW_MS, MODEL_ERROR_FAILED_TURNS_THRESHOLD, MODEL_ERROR_LOOP_RULE_TEXT, providerRejectedText } from "./model-error-loop-rule.js";
 import type { QitemId } from "./qitem-id.js";
+import type { LogicalId } from "./logical-id.js";
 
 const CONTEXT_PRESSURE_PERCENT = 95;
 const CONTEXT_CRITICAL_PERCENT = 99;
@@ -93,7 +94,7 @@ export type HealthDetectorObservation =
       kind: "seat-lost";
       rigId: string;
       rigName: string;
-      logicalId: string;
+      logicalId: LogicalId;
       sessionName: string;
       waiting: { open: number; oldestId: string | null } | null;
     })
@@ -103,7 +104,7 @@ export type HealthDetectorObservation =
       kind: "seat-model-error-loop";
       rigId: string;
       rigName: string;
-      logicalId: string;
+      logicalId: LogicalId;
       sessionName: string;
       runtime: "pi" | "omp";
       failedRequests: number;

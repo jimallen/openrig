@@ -1,3 +1,4 @@
+import type { LogicalId } from "./logical-id.js";
 // OPR.0.4.6.FAC1 — the PURE role→seat selection policy (BR-1).
 //
 // THE PURITY CONTRACT (arch Q1 = guard B4, binding): this module is a
@@ -34,7 +35,7 @@
  *  by the caller (workflow-role-context.ts) from the shipped
  *  rig-scoped inventory projection + sync work-enrichment. */
 export interface RoleSeatCandidateFacts {
-  logicalId: string;
+  logicalId: LogicalId;
   /** nodes.role (the commit-1 dimension). null = role-less. */
   role: string | null;
   nodeKind: "agent" | "infrastructure";
@@ -55,7 +56,7 @@ export interface RoleSeatCandidateFacts {
  *  evidence unit (BR-5). */
 export interface RoleCandidateVerdict {
   coordinate: string | null;
-  logicalId: string;
+  logicalId: LogicalId;
   disqualifier: string;
   facts: {
     role: string | null;
@@ -76,7 +77,7 @@ export interface RoleSelectionResult {
   disqualified: RoleCandidateVerdict[];
   /** The qualified set in final ranked order (winner first) — makes
    *  the load/tiebreak proofs legible. */
-  qualified: Array<{ coordinate: string; logicalId: string; pendingWorkCount: number }>;
+  qualified: Array<{ coordinate: string; logicalId: LogicalId; pendingWorkCount: number }>;
 }
 
 function verdictOf(c: RoleSeatCandidateFacts, disqualifier: string): RoleCandidateVerdict {

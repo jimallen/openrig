@@ -11,6 +11,7 @@ import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibi
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { resolveActiveOccupantRow, resolveActiveSnapshotSession } from "../src/domain/active-occupant.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -41,7 +42,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
 
   function seat() {
     const rig = rigRepo.createRig("r01");
-    const node = rigRepo.addNode(rig.id, "impl", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "codex" });
     return { rig, node };
   }
 
@@ -147,7 +148,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
 
   it("never reaches across seats: another node's token is not a predecessor", () => {
     const { rig, node } = seat();
-    const other = rigRepo.addNode(rig.id, "other", { role: "worker", runtime: "codex" });
+    const other = rigRepo.addNode(rig.id, mintLogicalId("other"), { role: "worker", runtime: "codex" });
     ranOccupant(other.id, CODEX_ID);
     failedLaunch(node.id);
     const forecast = buildRestorePlanPreview(rigRepo.getRig(rig.id)!, null, collectPreviewSessionRows(db, rigRepo.getRig(rig.id)!, null), undefined, Date.now(), readFreshOccupantRelations(db, rig.id))

@@ -16,6 +16,7 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { UsageSamplesStore, type ProviderWindowSampleInput } from "../src/domain/usage-samples-store.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("51-08 A1 wiring — the series accrues from the real poll tick", () => {
   let db: Database;
@@ -38,7 +39,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     providerRows = [];
 
     const rig = rigRepo.createRig("t-rig");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
     sessionName = "dev-qa@t-rig";
     const session = sessionRegistry.registerSession(node.id, sessionName);
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);

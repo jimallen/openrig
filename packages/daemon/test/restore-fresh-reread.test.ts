@@ -29,6 +29,7 @@ import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
@@ -526,7 +527,7 @@ describe("OF-32 stage 3: a seat restored fresh re-reads the rig's spec source", 
     else db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run("{not json", nodeId);
   };
   const storedReads = (nodeId: string) => { const r = readStoredStartupContext(db, nodeId, "."); return r.ok ? "ok" : r.refusal.code; };
-  const launchWithoutFresh = (rigId: string) => restore.launchSingleNode(rigId, "dev.impl", { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) } } as never);
+  const launchWithoutFresh = (rigId: string) => restore.launchSingleNode(rigId, mintLogicalId("dev.impl"), { adapters: { "claude-code": adapter }, fsOps: { exists: (p: string) => fs.existsSync(p) } } as never);
 
   // N-C2, review of f55023a1: the advice depends on what the refusal knows. Restated here independently of the source.
   // One row per way the saved context can be unreadable (the five `malformedStartupContext` shape sites, plus not JSON).

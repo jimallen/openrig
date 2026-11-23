@@ -10,6 +10,7 @@ import type { RemovedSeat } from "../src/domain/simulator-lifecycle.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const archivedEvent: PersistedEvent = { type: "rig.archived", rigId: "r1", seq: 7, createdAt: "2026-11-22 23:00:00" };
 const unarchivedEvent: PersistedEvent = { type: "rig.unarchived", rigId: "r1", seq: 8, createdAt: "t" };
@@ -29,7 +30,7 @@ function fakes(opts: { rig?: { name: string } | null; seats?: RigSeatState[]; ar
   const broadcast: LifecycleBroadcast = { notify: vi.fn((event: PersistedEvent) => { order.push(`notify:${event.type}`); if (opts.failNotify) throw new Error("fanout broke"); }) };
   const reconciler: ArchivedRigReconciler = { reconcile: vi.fn(() => { order.push("reconcile"); return opts.failReconcile ? Promise.reject(new Error("probe exploded")) : later(undefined); }) };
   const simulators: SeatSimulators = {
-    seatsForRemoval: vi.fn(() => { order.push("seats-read"); return [{ nodeId: "n1", rigId: "r1", logicalId: "dev.one" }]; }),
+    seatsForRemoval: vi.fn(() => { order.push("seats-read"); return [{ nodeId: "n1", rigId: "r1", logicalId: mintLogicalId("dev.one") }]; }),
     eraseForRemovedSeats: vi.fn((seats: RemovedSeat[], reason: "rig_deleted") => { order.push(`erase:${reason}:${seats.length}`); return later(undefined); }),
   };
   return { order, seatsRead, rigs, states, transitions, broadcast, reconciler, simulators, ports: { rigs, states, transitions, broadcast, ...(opts.noReconciler ? {} : { reconciler }) } };

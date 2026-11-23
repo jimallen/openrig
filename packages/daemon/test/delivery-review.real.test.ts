@@ -25,6 +25,7 @@ import { HC_SOCKET_PATH_LIMIT, hcCountedSocketBytes } from "./helpers/hc-scratch
 import { seedPiFixtureCredential } from "./helpers/pi-fixture-credential.js";
 import { claimTestPortSync } from "./helpers/test-ports.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/delivery-daemon.ts");
@@ -66,9 +67,9 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
     const id = ++serial; const name = `cx${id}@dr${id}`; const db = join(dir, "d.sqlite");
     const h = createDb(db); migrate(h, ALL_MIGRATIONS);
     const rigs = new RigRepository(h); const rig = rigs.createRig(`dr${id}`);
-    const node = rigs.addNode(rig.id, `cx${id}`, { role: "worker", runtime });
+    const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
     const leadRig = rigs.createRig(`lead${id}`);
-    rigs.addNode(leadRig.id, "lead", { role: "worker", runtime: "terminal" });
+    rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });
     const sessions = new SessionRegistry(h);
     sessions.updateStatus(sessions.registerSession(node.id, name).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });

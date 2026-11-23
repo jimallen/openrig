@@ -9,6 +9,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import type { TmuxPane } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** A stand-in result that names only the fields the route reads, typed as the real method's result so a misspelt field is a compile error. */
 function standIn<T>(fields: Partial<T>): T { return fields as T; }
@@ -30,7 +31,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
 
   function seat(opts: { runtime?: string; rigName?: string; history?: boolean; logicalId?: string } = {}) {
     const rig = setup.rigRepo.createRig(opts.rigName ?? "selected");
-    const node = setup.rigRepo.addNode(rig.id, opts.logicalId ?? "operator.agent", { runtime: opts.runtime ?? "codex", model: "configured-model" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId(opts.logicalId ?? "operator.agent"), { runtime: opts.runtime ?? "codex", model: "configured-model" });
     const session = opts.history === false ? null : setup.sessionRegistry.registerSession(node.id, `operator-agent@${opts.rigName ?? "selected"}`);
     if (session) setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
     setup.tmuxAdapter.probeSession = vi.fn(() => later({ state: "absent" as const }));
@@ -123,7 +124,7 @@ describe("startup POST decision tree (workspaces-pocg.8 F1 characterization)", (
 
   it("only the selected seat's own history counts: a sibling's conversations do not make start history_present", async () => {
     const { rig, node } = seat({ history: false });
-    const other = setup.rigRepo.addNode(rig.id, "operator.sibling", { runtime: "codex", model: "m" });
+    const other = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.sibling"), { runtime: "codex", model: "m" });
     setup.sessionRegistry.registerSession(other.id, "operator-sibling@selected");
     const fresh = setup.rigRepo.getRig(rig.id)!.nodes.find((n) => n.id === node.id)!;
     const r = await show(await post(rig.id, { action: "start", revision: startupRevision(db, fresh) }));

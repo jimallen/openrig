@@ -23,6 +23,7 @@ import { PdaResumeAdapter } from "../src/adapters/pda-resume.js";
 import { pdaSeatPaths } from "../src/adapters/pda-runner-protocol.js";
 import { PDA_RESERVATION_LEASE_MS, PdaLaunchReservations } from "../src/domain/pda-launch-reservations.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const PORT = "http://127.0.0.1:8150";
 const X = { agent: "research", baseUrl: PORT };
@@ -51,7 +52,7 @@ afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); 
 
 function seat(rigName: string, logicalId: string, sessionName: string, binding: { agent: string; baseUrl: string }) {
   const rig = repo.createRig(rigName);
-  const node = repo.addNode(rig.id, logicalId, { runtime: "pda", pda: binding });
+  const node = repo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "pda", pda: binding });
   const session = sessions.registerSession(node.id, sessionName);
   sessions.updateStatus(session.id, "running");
   return { rigId: rig.id, nodeId: node.id, sessionId: session.id, sessionName };

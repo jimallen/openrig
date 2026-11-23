@@ -17,6 +17,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { CaptureObserver, hashSentText, type Observation } from "../src/domain/capture-observer.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-impl@my-rig";
 const PENDING: HcPendingSend = { version: 1, seat: SEAT, address: "t4", token: null, sendStartedAtMs: 4_100_000_000_000, preTurn: 3, preStatus: "idle", preReported: true, commandLed: false, preScreen: null, pasteEchoes: false };
@@ -67,7 +68,7 @@ describe("SessionTransport.send to an hc seat", () => {
     eventBus = new EventBus(db);
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     nodeId = node.id;
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, "running");
@@ -161,7 +162,7 @@ describe("SessionTransport.send to an hc seat", () => {
 
     it("a plain terminal seat reads the text as a shell command, so it gets the text as written and no token", async () => {
       const rig = rigRepo.createRig("sh-rig");
-      const node = rigRepo.addNode(rig.id, "dev.shell", { role: "worker", runtime: "terminal" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.shell"), { role: "worker", runtime: "terminal" });
       const session = sessionRegistry.registerSession(node.id, "dev-shell@sh-rig");
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "dev-shell@sh-rig" });

@@ -10,6 +10,7 @@ import type { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js"
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { buildAttentionResponse } from "../src/routes/up.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const VALID_SPEC = `
 schema_version: 1
@@ -100,7 +101,7 @@ describe("Up API route", () => {
   // archived-only name since OPR.0.3.3.19 AC-7, but rig up --host and the MCP tool post here directly, so the daemon refuses too.
   it("refuses the sole archived rig by name when no active rig has that name, with the unarchive command, and restores nothing", async () => {
     const rig = rigRepo.createRig("archived-restore");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "worker@archived-restore");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-archived", "relaunch_fresh", session.id);
@@ -186,7 +187,7 @@ describe("Up API route", () => {
   describe("a rig id as the source (OF-135)", () => {
     function stoppedRig(name: string) {
       const rig = rigRepo.createRig(name);
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
       db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run("relaunch_fresh", session.id);
       sessionRegistry.updateStatus(session.id, "running");
@@ -259,7 +260,7 @@ describe("Up API route", () => {
 
   it("POST /api/up restoring an existing rig name includes rigResult", async () => {
     const rig = rigRepo.createRig("restore-me");
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "worker@restore-me");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-restore", "relaunch_fresh", session.id);
@@ -283,7 +284,7 @@ describe("Up API route", () => {
   // OF-32 stage 3: `rig up <rig> --existing --startup-from stored` reaches the restore as its startupFrom.
   it.each([["stored", "stored"], ["spec", "spec"], [undefined, undefined]] as const)("POST /api/up forwards startupFrom %s to the restore", async (sent, received) => {
     const rig = rigRepo.createRig(`startup-from-${sent ?? "none"}`);
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, `worker@${rig.name}`);
     db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run("relaunch_fresh", session.id);
     sessionRegistry.updateStatus(session.id, "running");
@@ -328,7 +329,7 @@ describe("Up API route", () => {
 
   it.each(["cli", "explorer"])("%s up selects the pre-down snapshot for plan and apply after a fresh occupant stops", async (entryPoint) => {
     const rig = rigRepo.createRig("fresh-down-up");
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "worker@fresh-down-up", "fresh");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateResumeToken(session.id, "claude_name", "fresh-native-session", "hook");
@@ -367,7 +368,7 @@ describe("Up API route", () => {
   it.each([[false, true, true], [true, undefined, true], [true, false, false], [false, undefined, false]] as const)("non-interruptive stored %s / option %s restores as %s; plan does not write", async (stored, option, expected) => {
     const rig = rigRepo.createRig("saved-choice");
     rigRepo.setRigNonInterruptive(rig.id, stored);
-    const node = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "worker@saved-choice");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "retained", "relaunch_fresh", session.id);
@@ -385,7 +386,7 @@ describe("Up API route", () => {
 
   it("POST /api/up restoring an existing rig name returns validation blockers", async () => {
     const rig = rigRepo.createRig("restore-blocked");
-    const fixtureNode = rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    const fixtureNode = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(fixtureNode.id, "worker@restore-blocked");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-blocked", "relaunch_fresh", session.id);
@@ -430,7 +431,7 @@ describe("Up API route", () => {
   describe("L3b snapshot-selection fallback", () => {
     it("auto-pre-down preferred when present; response echoes snapshotKind=auto-pre-down", async () => {
       const rig = rigRepo.createRig("auto-pref");
-      rigRepo.addNode(rig.id, "worker", { role: "worker" });
+      rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       // Capture manual first, then auto-pre-down. Auto-pre-down must win.
       snapshotCapture.captureSnapshot(rig.id, "manual");
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
@@ -449,7 +450,7 @@ describe("Up API route", () => {
 
     it("falls back to manual snapshot when no auto-pre-down exists; response echoes snapshotKind=manual", async () => {
       const rig = rigRepo.createRig("manual-only");
-      rigRepo.addNode(rig.id, "worker", { role: "worker" });
+      rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       snapshotCapture.captureSnapshot(rig.id, "manual");
 
       const res = await app.request("/api/up", {
@@ -483,7 +484,7 @@ describe("Up API route", () => {
 
     it("captures auto-rehydrate snapshot from durable current state when no usable snapshot exists", async () => {
       const rig = rigRepo.createRig("current-state-rig");
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@current-state-rig");
       sessionRegistry.updateStatus(session.id, "stopped");
       sessionRegistry.updateStartupStatus(session.id, "failed");
@@ -504,7 +505,7 @@ describe("Up API route", () => {
 
     it("plans from the detached current occupant when an older restore snapshot names a prior occupant", async () => {
       const rig = rigRepo.createRig("stale-occupant-rig");
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       insertStartupContextRow(db, node.id);
 
       const prior = sessionRegistry.registerSession(node.id, "dev-impl@stale-occupant-rig");
@@ -537,7 +538,7 @@ describe("Up API route", () => {
 
     it("plans from current state when the same occupant row has a newer native resume identity", async () => {
       const rig = rigRepo.createRig("stale-native-identity-rig");
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       insertStartupContextRow(db, node.id);
 
       const session = sessionRegistry.registerSession(node.id, "dev-impl@stale-native-identity-rig");
@@ -571,7 +572,7 @@ describe("Up API route", () => {
   describe("OPR.0.3.4.9 Option Y restore selection via /api/up", () => {
     it("stale auto-pre-down + newer auto-periodic -> restores from auto-periodic", async () => {
       const rig = rigRepo.createRig("option-y-rig");
-      rigRepo.addNode(rig.id, "worker", { role: "worker" });
+      rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       // Wait a tick so created_at differs
       await new Promise((r) => setTimeout(r, 10));
@@ -591,7 +592,7 @@ describe("Up API route", () => {
 
     it("fresher auto-pre-down + older auto-periodic -> restores from auto-pre-down", async () => {
       const rig = rigRepo.createRig("option-y-rig2");
-      rigRepo.addNode(rig.id, "worker", { role: "worker" });
+      rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       snapshotCapture.captureSnapshot(rig.id, "auto-periodic");
       await new Promise((r) => setTimeout(r, 10));
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
@@ -621,7 +622,7 @@ describe("Up API route", () => {
     // detached seat: no reattach forecast, no adopted-session refusal, whether or not it is listed --fresh.
     it.each([[undefined], [["worker"]]] as const)("plan:true with freshLogicalIds %s plans a claimed-origin detached seat without a reattach", async (fresh) => {
       const rig = rigRepo.createRig("plan-adopted-rig");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       const sess = sessionRegistry.registerSession(node.id, "worker@plan-adopted-rig");
       db.prepare("UPDATE sessions SET origin = 'claimed', status = 'running' WHERE id = ?").run(sess.id);
       sessionRegistry.updateBinding(node.id, { tmuxSession: "worker@plan-adopted-rig", tmuxPane: "%3" });
@@ -645,7 +646,7 @@ describe("Up API route", () => {
 
     it("plan:true returns a read-only preview: restore() NOT called, zero session/snapshot mutation", async () => {
       const rig = rigRepo.createRig("plan-ro-rig");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       const sess = sessionRegistry.registerSession(node.id, "worker@plan-ro-rig");
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
         .run("claude_name", "tok-1", "running", sess.id);
@@ -682,7 +683,7 @@ describe("Up API route", () => {
 
     it("plan:true previews awaiting-decision for a recorded-source/no-token seat (forecasts the slice-02 stop)", async () => {
       const rig = rigRepo.createRig("plan-ad-rig");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       const sess = sessionRegistry.registerSession(node.id, "worker@plan-ad-rig");
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = NULL, status = ? WHERE id = ?")
         .run("claude_name", "running", sess.id);
@@ -706,7 +707,7 @@ describe("Up API route", () => {
       // must preview what apply would DO (deliberate fresh-prime), not what
       // the token alone suggests (resume-original).
       const rig = rigRepo.createRig("plan-fresh-rig");
-      const node = rigRepo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       const sess = sessionRegistry.registerSession(node.id, "worker@plan-fresh-rig");
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
         .run("claude_name", "tok-1", "running", sess.id);
@@ -737,8 +738,8 @@ describe("Up API route", () => {
 
     it("plan:true + freshLogicalIds leaves UNLISTED seats forecast from their resume state", async () => {
       const rig = rigRepo.createRig("plan-fresh-mixed");
-      const nodeA = rigRepo.addNode(rig.id, "worker-a", { role: "worker", runtime: "claude-code" });
-      const nodeB = rigRepo.addNode(rig.id, "worker-b", { role: "worker", runtime: "claude-code" });
+      const nodeA = rigRepo.addNode(rig.id, mintLogicalId("worker-a"), { role: "worker", runtime: "claude-code" });
+      const nodeB = rigRepo.addNode(rig.id, mintLogicalId("worker-b"), { role: "worker", runtime: "claude-code" });
       for (const [node, name] of [[nodeA, "worker-a"], [nodeB, "worker-b"]] as const) {
         const sess = sessionRegistry.registerSession(node.id, `${name}@plan-fresh-mixed`);
         db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
@@ -762,7 +763,7 @@ describe("Up API route", () => {
 
     it("plan:true with no usable snapshot reports wouldCaptureCurrentState WITHOUT capturing", async () => {
       const rig = rigRepo.createRig("plan-rehydrate-rig");
-      const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@plan-rehydrate-rig");
       sessionRegistry.updateStatus(session.id, "stopped");
       sessionRegistry.updateStartupStatus(session.id, "failed");
@@ -801,7 +802,7 @@ describe("Up API route", () => {
 
     it("APPLY regression: plan absent still restores (restore() called once)", async () => {
       const rig = rigRepo.createRig("plan-apply-rig");
-      rigRepo.addNode(rig.id, "worker", { role: "worker" });
+      rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
 

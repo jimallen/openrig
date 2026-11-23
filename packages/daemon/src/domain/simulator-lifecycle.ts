@@ -36,6 +36,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join as joinPath, resolve as resolvePath } from "node:path";
 import type Database from "better-sqlite3";
 import type { EventBus } from "./event-bus.js";
+import type { LogicalId } from "./logical-id.js";
 
 /** Runs `xcrun simctl <args>` and resolves with stdout; rejects on any failure (absent xcrun, non-zero exit, timeout). */
 export type SimctlExec = (args: string[]) => Promise<string>;
@@ -64,7 +65,7 @@ export type SimulatorEraseReason = "seat_removed" | "rig_deleted" | "over_size_c
 export interface RemovedSeat {
   rigId: string;
   nodeId: string;
-  logicalId: string;
+  logicalId: LogicalId;
 }
 
 export interface SimulatorDevice {
@@ -103,15 +104,15 @@ export interface SimulatorRunResult {
 interface NodeRow {
   nodeId: string;
   rigId: string;
-  logicalId: string;
+  logicalId: LogicalId;
 }
 
-export function seatToken(logicalId: string): string {
+export function seatToken(logicalId: LogicalId): string {
   const last = logicalId.split(".").pop() ?? "";
   return last.trim().toLowerCase();
 }
 
-export function nameIsForSeat(deviceName: string, logicalId: string): boolean {
+export function nameIsForSeat(deviceName: string, logicalId: LogicalId): boolean {
   const token = seatToken(logicalId);
   return token.length > 0 && deviceName.toLowerCase().startsWith(`${token}-`);
 }

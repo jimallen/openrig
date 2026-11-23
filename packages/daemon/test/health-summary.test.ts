@@ -13,6 +13,7 @@ import {
   computeContextHealthSummary,
   computeNodeHealthSummary,
 } from "../src/domain/steering/health-summary.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("Operator Surface Reconciliation v0 — health summary", () => {
   let db: Database.Database;
@@ -34,9 +35,9 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
     it("aggregates node sessionStatus across rigs", () => {
       const rigA = rigRepo.createRig("rig-a");
       const rigB = rigRepo.createRig("rig-b");
-      rigRepo.addNode(rigA.id, "alpha", { role: "worker" });
-      rigRepo.addNode(rigA.id, "beta", { role: "worker" });
-      rigRepo.addNode(rigB.id, "gamma", { role: "worker" });
+      rigRepo.addNode(rigA.id, mintLogicalId("alpha"), { role: "worker" });
+      rigRepo.addNode(rigA.id, mintLogicalId("beta"), { role: "worker" });
+      rigRepo.addNode(rigB.id, mintLogicalId("gamma"), { role: "worker" });
       const out = computeNodeHealthSummary({ db, rigRepo });
       expect(out.total).toBe(3);
       // Without sessions seeded, sessionStatus defaults to null/unknown.
@@ -48,7 +49,7 @@ describe("Operator Surface Reconciliation v0 — health summary", () => {
     function insertContextUsage(nodeId: string, usedPercentage: number | null, sampledAt: string | null): void {
       // Insert a node row so the FK on context_usage(node_id) is satisfied.
       const rig = rigRepo.createRig(`rig-${nodeId}`);
-      const node = rigRepo.addNode(rig.id, nodeId, { role: "worker" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(nodeId), { role: "worker" });
       db.prepare(
         `INSERT INTO context_usage (node_id, availability, used_percentage, sampled_at, updated_at)
          VALUES (?, 'known', ?, ?, ?)`

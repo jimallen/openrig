@@ -5,6 +5,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const POD_YAML = (name: string) => [
   'version: "0.2"',
@@ -46,7 +47,7 @@ describe("import/materialize routes — rig_name_running is a 409 conflict on EV
 
   function seedRunningRig(name: string) {
     const rig = setup.rigRepo.createRig(name);
-    const node = setup.rigRepo.addNode(rig.id, "crew.a", { runtime: "claude-code", cwd: "/" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("crew.a"), { runtime: "claude-code", cwd: "/" });
     const session = setup.sessionRegistry.registerSession(node.id, `crew-a@${name}`);
     setup.sessionRegistry.updateStatus(session.id, "running");
     return rig;

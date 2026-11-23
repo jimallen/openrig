@@ -2,13 +2,15 @@ import { describe, it, expect } from "vitest";
 import { composeRigStatus, type SeatLifecycleInput } from "../src/domain/rig-status-compose.js";
 import type { RestorePlanPreview, RestorePlanPreviewNode } from "../src/domain/restore-plan-preview.js";
 import type { RecoveryPlan } from "../src/domain/restore-check-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
-function planNode(over: Partial<RestorePlanPreviewNode> & { logicalId: string }): RestorePlanPreviewNode {
+function planNode(over: Omit<Partial<RestorePlanPreviewNode>, "logicalId"> & { logicalId: string }): RestorePlanPreviewNode {
   return {
     intendedAction: "resume-original",
     tokenState: "present",
     freshRequired: false,
     ...over,
+    logicalId: mintLogicalId(over.logicalId),
   };
 }
 
@@ -26,7 +28,7 @@ function plan(nodes: RestorePlanPreviewNode[]): RestorePlanPreview {
 }
 
 function seat(logicalId: string, lifecycleState: SeatLifecycleInput["lifecycleState"], runtime = "claude-code"): SeatLifecycleInput {
-  return { logicalId, runtime, lifecycleState };
+  return { logicalId: mintLogicalId(logicalId), runtime, lifecycleState };
 }
 
 describe("composeRigStatus — pure fold of per-seat truths (the LOCK)", () => {

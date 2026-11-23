@@ -36,6 +36,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { MessageObligations } from "../src/domain/seat-messaging/pump-ports.js";
 import { WAKE_INTENT_PREFIX } from "../src/domain/outbox-handler.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT_DIR = existingRigRoot("project");
 const SEAT = "dev-impl@race-rig";
@@ -120,7 +121,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
 
     // The seat and its live old occupant.
     const rig = rigRepo.createRig("race-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: SEAT_DIR, model: "claude-current" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: SEAT_DIR, model: "claude-current" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
@@ -434,7 +435,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("race-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "terminal" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });

@@ -6,6 +6,7 @@ import type { NodeInventoryEntry, SeatIdentityVerdict } from "./types.js";
 import { NativePermissionStore, type StoredNativePermissionSelection, type ResolvedSeatPermission } from "./native-permission-store.js";
 import { AppliedLaunchObservationStore, type StoredAppliedLaunchObservation } from "./applied-launch-observation-store.js";
 import { readSeatSkillDrift, type SeatSkillDriftStatus } from "./seat-skill-drift.js";
+import type { LogicalId } from "./logical-id.js";
 
 const SEAT_LOOKUP_GUIDANCE = "List seats with: rig ps --nodes";
 
@@ -16,7 +17,7 @@ export interface SeatStatus {
   /** OF-135: the rig as advice names it in `rig up <rig> --existing` and `<seat>@<rig>`: its name while that reaches it
    *  alone, else its id (rigAdviceHandle). */
   rig_handle: string;
-  logical_id: string;
+  logical_id: LogicalId;
   pod_id: string | null;
   pod_namespace: string | null;
   runtime: string | null;
@@ -46,7 +47,7 @@ export interface SeatStatus {
 export type SeatStatusResult =
   | { ok: true; status: SeatStatus }
   | { ok: false; code: "seat_ref_required" | "seat_not_found"; message: string; guidance: string }
-  | { ok: false; code: "seat_ambiguous"; message: string; guidance: string; matches: Array<{ rig_name: string; logical_id: string; current_occupant: string | null }> };
+  | { ok: false; code: "seat_ambiguous"; message: string; guidance: string; matches: Array<{ rig_name: string; logical_id: LogicalId; current_occupant: string | null }> };
 
 interface SeatMatch {
   entry: NodeInventoryEntry;

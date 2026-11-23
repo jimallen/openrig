@@ -14,6 +14,7 @@ import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { ResumeMetadataRefresher, claudeProbeCommand } from "../src/domain/resume-metadata-refresher.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const oldId = "11111111-1111-4111-8111-111111111111";
 const newId = "22222222-2222-4222-8222-222222222222";
@@ -46,7 +47,7 @@ describe("Claude current conversation at shutdown", () => {
 
   function fixture(provenance: "scrape" | "operator" | "hook" = "scrape", configDir = path.join(root, ".claude"), seatHome?: string) {
     const rig = rigRepo.createRig("clear-test");
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", cwd: root });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
     const name = "worker@clear-test";
     const session = registry.registerSession(node.id, name);
     registry.updateStatus(session.id, "running");
@@ -128,7 +129,7 @@ describe("Claude current conversation at shutdown", () => {
     const f = fixture();
     rigRepo.archiveRig(f.rig.id);
     const live = rigRepo.createRig("clear-test");
-    const liveNode = rigRepo.addNode(live.id, "worker", { runtime: "claude-code", cwd: root });
+    const liveNode = rigRepo.addNode(live.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
     const liveSession = registry.registerSession(liveNode.id, f.name);
     registry.updateStatus(liveSession.id, "running");
     registry.updateBinding(liveNode.id, { tmuxSession: f.name, tmuxPane: "%2" });

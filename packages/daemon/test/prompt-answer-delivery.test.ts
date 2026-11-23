@@ -9,6 +9,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport, type SendOpts } from "../src/domain/session-transport.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Harmless terminal model: choices ignore bracketed paste, typed digits choose
 // immediately, and Enter chooses the focused first option. A second prompt
@@ -24,7 +25,7 @@ describe("explicit prompt answer delivery", () => {
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const rig = rigRepo.createRig("answer-test");
-    const node = rigRepo.addNode(rig.id, "worker", { runtime });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@answer-test";
     const session = registry.registerSession(node.id, name);
     registry.updateStatus(session.id, "running");

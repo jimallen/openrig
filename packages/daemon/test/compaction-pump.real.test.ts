@@ -20,6 +20,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/compaction-pump-daemon.ts");
@@ -87,7 +88,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(handle);
-    const node = rigs.addNode(rigs.createRig(`compact-rig-${id}`).id, `dev${id}`, { role: "worker", runtime: "claude-code" });
+    const node = rigs.addNode(rigs.createRig(`compact-rig-${id}`).id, mintLogicalId(`dev${id}`), { role: "worker", runtime: "claude-code" });
     const sessions = new SessionRegistry(handle);
     sessions.updateStatus(sessions.registerSession(node.id, seat).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });

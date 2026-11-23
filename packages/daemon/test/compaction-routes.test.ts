@@ -23,6 +23,7 @@ import type { ContextUsage } from "../src/domain/types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { compactionRoutes } from "../src/routes/compaction.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const POLICY: ClaudeCompactionPolicy = {
   enabled: true,
@@ -104,12 +105,12 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
 
   function seed(): { claudeNodeId: string; codexNodeId: string } {
     const rig = rigRepo.createRig("my-rig");
-    const claude = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const claude = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(claude.id, "dev-impl@my-rig");
     sessionRegistry.updateStatus(s1.id, "running");
     sessionRegistry.updateBinding(claude.id, { tmuxSession: "dev-impl@my-rig" });
 
-    const codex = rigRepo.addNode(rig.id, "dev.qa", { role: "worker", runtime: "codex" });
+    const codex = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { role: "worker", runtime: "codex" });
     const s2 = sessionRegistry.registerSession(codex.id, "dev-qa@my-rig");
     sessionRegistry.updateStatus(s2.id, "running");
     sessionRegistry.updateBinding(codex.id, { tmuxSession: "dev-qa@my-rig" });
@@ -170,13 +171,13 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     // Live claude-code seat registered first; archived codex seat of the same name registered after, so
     // its session row has the newest id. Judged against the archived row the route would 422 runtime_filter.
     const liveRig = rigRepo.createRig("my-rig");
-    const live = rigRepo.addNode(liveRig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const live = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const s1 = sessionRegistry.registerSession(live.id, "dev-impl@my-rig");
     sessionRegistry.updateStatus(s1.id, "running");
     sessionRegistry.updateBinding(live.id, { tmuxSession: "dev-impl@my-rig" });
     usageStore.persist(live.id, knownUsage("dev-impl@my-rig", 42));
     const oldRig = rigRepo.createRig("my-rig-old");
-    const old = rigRepo.addNode(oldRig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const old = rigRepo.addNode(oldRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     sessionRegistry.registerSession(old.id, "dev-impl@my-rig");
     expect(rigRepo.archiveRig(oldRig.id)).toBe(true);
 
@@ -218,10 +219,10 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
 
   it("ambiguous session across rigs → 409", async () => {
     const rigA = rigRepo.createRig("rig-a");
-    const nA = rigRepo.addNode(rigA.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const nA = rigRepo.addNode(rigA.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(nA.id, "dev-impl@shared");
     const rigB = rigRepo.createRig("rig-b");
-    const nB = rigRepo.addNode(rigB.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const nB = rigRepo.addNode(rigB.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(nB.id, "dev-impl@shared");
 
     const { app } = buildApp();

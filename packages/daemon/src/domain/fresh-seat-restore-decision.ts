@@ -15,6 +15,7 @@ import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js
 import type { RuntimeAdapter } from "./runtime-adapter.js";
 import type { NodeStartupSnapshot, SnapshotData } from "./types.js";
 import { rigAdviceHandleIn } from "./rig-ref.js";
+import { LogicalId } from "./logical-id.js";
 
 /** A fresh seat's chosen startup policy in the shape restore replays (the snapshot's startup-context shape). */
 export function asReplayContext(context: FreshStartupContext): NodeStartupSnapshot {
@@ -26,7 +27,7 @@ export function asReplayContext(context: FreshStartupContext): NodeStartupSnapsh
   };
 }
 
-type LiveRig = { rig: { name: string }; nodes: Array<{ id: string; logicalId: string; podId?: string | null; runtime?: string | null; cwd?: string | null }> };
+type LiveRig = { rig: { name: string }; nodes: Array<{ id: string; logicalId: LogicalId; podId?: string | null; runtime?: string | null; cwd?: string | null }> };
 
 /**
  * What pre-restore validation checks for a seat this restore starts fresh, read as restoreNodeUnisolated will act (see
@@ -43,7 +44,7 @@ type LiveRig = { rig: { name: string }; nodes: Array<{ id: string; logicalId: st
  */
 export function startupToValidateForSeat(
   deps: { db: Database.Database; rigRepo: { getRig(rigId: string): LiveRig | null; getRigSpecSource(rigId: string): string | null }; specReader?: SeatStartupSpecReader | null },
-  input: { rigId: string; logicalId: string; adapters: Record<string, RuntimeAdapter | undefined> | undefined; freshLogicalIds?: string[]; startupFrom?: StartupFrom; selectedCopy?: NodeStartupSnapshot | null },
+  input: { rigId: string; logicalId: LogicalId; adapters: Record<string, RuntimeAdapter | undefined> | undefined; freshLogicalIds?: LogicalId[]; startupFrom?: StartupFrom; selectedCopy?: NodeStartupSnapshot | null },
 ): FreshSeatStartupOverride {
   const rig = deps.rigRepo.getRig(input.rigId);
   const live = rig?.nodes.find((candidate) => candidate.logicalId === input.logicalId);
@@ -92,7 +93,7 @@ export interface ListedSeatDecisionDeps {
 export interface ListedSeatDecisionInput {
   rigId: string;
   nodeId: string;
-  logicalId: string;
+  logicalId: LogicalId;
   rigName: string;
   runtime: string | null;
   cwd: string;
@@ -186,7 +187,7 @@ export async function decideListedFreshSeat(deps: ListedSeatDecisionDeps, input:
  */
 export function listedRefusalRemedy(
   deps: { db: Database.Database; rigRepo: { getRig(rigId: string): LiveRig | null; getRigSpecSource(rigId: string): string | null }; runtimeAdapters: Record<string, RuntimeAdapter | undefined> },
-  input: { rigId: string; logicalId: string; snapshot: SnapshotData | null; freshLogicalIds: string[]; startupFrom: StartupFrom; exists: (path: string) => boolean },
+  input: { rigId: string; logicalId: LogicalId; snapshot: SnapshotData | null; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; exists: (path: string) => boolean },
 ): string {
   const quote = (value: string) => `'${value.replace(/'/g, `'"'"'`)}'`;
   const rig = deps.rigRepo.getRig(input.rigId);
@@ -230,9 +231,9 @@ export function listedRefusalRemedy(
  */
 export async function predictListedSeatRefusals(
   deps: ListedSeatDecisionDeps & { rigRepo: ListedSeatDecisionDeps["rigRepo"] & { getRig(rigId: string): LiveRig | null } },
-  input: { rigId: string; freshLogicalIds: string[]; startupFrom: StartupFrom; snapshot: SnapshotData | null; exists: (path: string) => boolean },
-): Promise<Map<string, string>> {
-  const refusals = new Map<string, string>();
+  input: { rigId: string; freshLogicalIds: LogicalId[]; startupFrom: StartupFrom; snapshot: SnapshotData | null; exists: (path: string) => boolean },
+): Promise<Map<LogicalId, string>> {
+  const refusals = new Map<LogicalId, string>();
   const rig = deps.rigRepo.getRig(input.rigId);
   if (!rig) return refusals;
   for (const logicalId of input.freshLogicalIds) {

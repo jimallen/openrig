@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function countSessions(db: Database.Database): number {
   return (db.prepare("SELECT COUNT(*) as c FROM sessions").get() as { c: number }).c;
@@ -34,7 +35,7 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
 
   it("GET /api/rigs/:id/status → composed status object with a src provenance array", async () => {
     const rig = repo.createRig("r-status");
-    repo.addNode(rig.id, "dev", { role: "dev" });
+    repo.addNode(rig.id, mintLogicalId("dev"), { role: "dev" });
 
     const res = await app.request(`/api/rigs/${rig.id}/status`);
     expect(res.status).toBe(200);
@@ -52,7 +53,7 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
 
   it("POST /api/rigs/:id/launch-plan is READ-ONLY: returns mutated:false and creates ZERO sessions", async () => {
     const rig = repo.createRig("r-plan");
-    repo.addNode(rig.id, "dev", { role: "dev" });
+    repo.addNode(rig.id, mintLogicalId("dev"), { role: "dev" });
 
     const before = countSessions(db);
     const res = await app.request(`/api/rigs/${rig.id}/launch-plan`, {
@@ -80,7 +81,7 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
 
   it("POST /api/rigs/:id/launch-plan with freshLogicalIds forecasts fresh-primed for that seat (no mutation)", async () => {
     const rig = repo.createRig("r-fresh");
-    const node = repo.addNode(rig.id, "dev", { role: "dev" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev"), { role: "dev" });
     const session = sessionRegistry.registerSession(node.id, "dev@r-fresh");
     sessionRegistry.updateStatus(session.id, "running");
 

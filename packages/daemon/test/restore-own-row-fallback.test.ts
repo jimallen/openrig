@@ -21,6 +21,7 @@ import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fre
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { parseStartupFrom, readStoredStartupContext } from "../src/domain/seat-startup-source.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-launch" | "restore-ended" | "awaiting" | "attention";
 
@@ -399,7 +400,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   });
 
   // --- a `rig launch` target (launchSingleNode): no pre-restore validation, so the seat itself is refused -------------
-  const launchSeat = (rigId: string) => h.restore.launchSingleNode(rigId, SEAT, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+  const launchSeat = (rigId: string) => h.restore.launchSingleNode(rigId, mintLogicalId(SEAT), { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
   const breakOnlyCopy = (snapshotId: string) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
     const data = JSON.parse(row.data);

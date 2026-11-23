@@ -21,6 +21,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // `ask_in_modal: true` as a member field: the same plumbing contract as remote_control (remote-control-plumb.test.ts).
 // It must survive every node-creation path, persist on the node (nodes.ask_in_modal) and land on the launch binding, so that
@@ -98,8 +99,8 @@ describe("ask_in_modal: persistence on the node (rig repository) and export", ()
 
   it("addNode persists a declared flag; nodes that never declared it carry no key at all", () => {
     const rig = rigRepo.createRig("r");
-    const on = rigRepo.addNode(rig.id, "dev.on", { runtime: "claude-code", askInModal: true });
-    const off = rigRepo.addNode(rig.id, "dev.off", { runtime: "claude-code" });
+    const on = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", askInModal: true });
+    const off = rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" });
     expect(db.prepare("SELECT logical_id, ask_in_modal FROM nodes ORDER BY logical_id").all())
       .toEqual([{ logical_id: "dev.off", ask_in_modal: null }, { logical_id: "dev.on", ask_in_modal: 1 }]);
     const nodes = rigRepo.getRig(rig.id)!.nodes;
@@ -110,7 +111,7 @@ describe("ask_in_modal: persistence on the node (rig repository) and export", ()
 
   it("setNodeAskInModal declares and withdraws", () => {
     const rig = rigRepo.createRig("r");
-    const node = rigRepo.addNode(rig.id, "dev.x", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.x"), { runtime: "claude-code" });
     expect(rigRepo.setNodeAskInModal(node.id, true)).toBe(true);
     expect(rigRepo.getRig(rig.id)!.nodes[0]!.askInModal).toBe(true);
     expect(rigRepo.setNodeAskInModal(node.id, false)).toBe(true);
@@ -120,8 +121,8 @@ describe("ask_in_modal: persistence on the node (rig repository) and export", ()
   it("the pod-aware exporter writes the declaration back into the exported member", () => {
     const rig = rigRepo.createRig("r");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Dev", {});
-    rigRepo.addNode(rig.id, "dev.cos", { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", askInModal: true });
-    rigRepo.addNode(rig.id, "dev.plain", { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.cos"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", askInModal: true });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
     const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id);
     if (!("pods" in spec)) throw new Error("expected the pod-aware export");
     const members = spec.pods.flatMap((p) => p.members);
@@ -235,7 +236,7 @@ describe("ask_in_modal: plumbed across the node-creation paths and onto the laun
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev.cos'").get() as { id: string }).id;
     const edited = RigSpecSchema.normalize(rawSpec([rawMember("cos", after ? { ask_in_modal: true } : {})]));
     const pod = edited.pods[0]!;
-    const launched = await setup.podInstantiator.launchBinding({ rigId, rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: "dev.cos", nodeId });
+    const launched = await setup.podInstantiator.launchBinding({ rigId, rigSpec: edited, rigRoot: RIG_ROOT, pod, member: pod.members[0]!, qualifiedId: mintLogicalId("dev.cos"), nodeId });
     expect(launched.status, JSON.stringify(launched)).toBe("launched");
     expect(column("dev.cos")).toBe(after ? 1 : null);
     const binding = launchedWith("dev.cos");
@@ -271,7 +272,7 @@ describe("ask_in_modal: legacy (non-pod) restore passes the persisted declaratio
     const checkpointStore = new CheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("legacy-rig");
-    const node = rigRepo.addNode(rig.id, "cos", { runtime: "claude-code", cwd: WORKSPACE, ...(remoteControl ? { remoteControl: true } : {}), ...(askInModal ? { askInModal: true } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { runtime: "claude-code", cwd: WORKSPACE, ...(remoteControl ? { remoteControl: true } : {}), ...(askInModal ? { askInModal: true } : {}) });
     const session = sessionRegistry.registerSession(node.id, "cos@legacy-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
@@ -322,7 +323,7 @@ describe("ask_in_modal: the pod-aware restore's FRESH relaunch (no resume token)
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("fresh-restore");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restore-pod", rig.id, "Test");
-    const node = rigRepo.addNode(rig.id, "exec.cos", { runtime: "claude-code", podId: "restore-pod", cwd: WORKSPACE, ...(askInModal ? { askInModal: true } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code", podId: "restore-pod", cwd: WORKSPACE, ...(askInModal ? { askInModal: true } : {}) });
     const name = "exec-cos@fresh-restore";
     const old = sessionRegistry.registerSession(node.id, name);
     sessionRegistry.updateStatus(old.id, "running");
@@ -358,7 +359,7 @@ describe("ask_in_modal: the pod-aware restore's FRESH relaunch (no resume token)
     const restore = new RestoreOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux), codexResume: new CodexResumeAdapter(tmux) });
     // `rig up --existing <rig> --fresh exec.cos`: the seat skips the resume attempt and is relaunched fresh (`fresh-primed`).
-    const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter }, freshLogicalIds: ["exec.cos"] });
+    const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter }, freshLogicalIds: [mintLogicalId("exec.cos")] });
     if (!up.ok) throw new Error(up.message);
     expect(up.result.nodes[0], JSON.stringify(up.result)).toMatchObject({ status: "fresh-primed" });
     expect(launchHarness).toHaveBeenCalledTimes(1);

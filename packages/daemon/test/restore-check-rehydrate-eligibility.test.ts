@@ -7,6 +7,7 @@ import { createApp } from "../src/server.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import * as eligibility from "../src/domain/rehydrate-eligibility.js";
 import * as preconditions from "../src/domain/restore-preconditions.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("restore-check current-state eligibility correction", () => {
   let setup: ReturnType<typeof createTestApp>;
@@ -29,7 +30,7 @@ describe("restore-check current-state eligibility correction", () => {
     const { rigRepo, sessionRegistry, db } = setup;
     const rig = rigRepo.createRig(name);
     for (let i = 0; i < (partial ? 2 : 1); i++) {
-      const node = rigRepo.addNode(rig.id, `seat${i}`, { runtime: "claude-code", cwd: home });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(`seat${i}`), { runtime: "claude-code", cwd: home });
       const session = sessionRegistry.registerSession(node.id, `seat${i}@${name}`);
       sessionRegistry.updateStatus(session.id, partial && i === 1 ? "running" : "stopped");
       sessionRegistry.updateStartupStatus(session.id, "ready");

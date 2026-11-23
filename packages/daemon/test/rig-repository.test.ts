@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -31,7 +32,7 @@ describe("RigRepository", () => {
 
   it("addNode persists with rig FK, returns typed Node", () => {
     const rig = repo.createRig("test-rig");
-    const node = repo.addNode(rig.id, "orchestrator", {
+    const node = repo.addNode(rig.id, mintLogicalId("orchestrator"), {
       role: "orchestrator",
       runtime: "claude-code",
       model: "opus",
@@ -45,19 +46,19 @@ describe("RigRepository", () => {
   });
 
   it("addNode to nonexistent rig throws", () => {
-    expect(() => repo.addNode("nonexistent", "worker")).toThrow();
+    expect(() => repo.addNode("nonexistent", mintLogicalId("worker"))).toThrow();
   });
 
   it("addNode with duplicate logical_id in same rig throws", () => {
     const rig = repo.createRig("test-rig");
-    repo.addNode(rig.id, "worker");
-    expect(() => repo.addNode(rig.id, "worker")).toThrow();
+    repo.addNode(rig.id, mintLogicalId("worker"));
+    expect(() => repo.addNode(rig.id, mintLogicalId("worker"))).toThrow();
   });
 
   it("addEdge validates both nodes exist and belong to same rig", () => {
     const rig = repo.createRig("test-rig");
-    const n1 = repo.addNode(rig.id, "orchestrator");
-    const n2 = repo.addNode(rig.id, "worker");
+    const n1 = repo.addNode(rig.id, mintLogicalId("orchestrator"));
+    const n2 = repo.addNode(rig.id, mintLogicalId("worker"));
     const edge = repo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
     expect(edge.id).toBeDefined();
     expect(edge.sourceId).toBe(n1.id);
@@ -68,8 +69,8 @@ describe("RigRepository", () => {
   it("addEdge cross-rig rejected", () => {
     const rig1 = repo.createRig("rig-one");
     const rig2 = repo.createRig("rig-two");
-    const n1 = repo.addNode(rig1.id, "worker-a");
-    const n2 = repo.addNode(rig2.id, "worker-b");
+    const n1 = repo.addNode(rig1.id, mintLogicalId("worker-a"));
+    const n2 = repo.addNode(rig2.id, mintLogicalId("worker-b"));
     expect(() =>
       repo.addEdge(rig1.id, n1.id, n2.id, "delegates_to")
     ).toThrow(/same rig/);
@@ -77,8 +78,8 @@ describe("RigRepository", () => {
 
   it("getRig returns full graph with nodes, edges, and bindings", () => {
     const rig = repo.createRig("test-rig");
-    const n1 = repo.addNode(rig.id, "orchestrator", { role: "orchestrator" });
-    const n2 = repo.addNode(rig.id, "worker", { role: "worker" });
+    const n1 = repo.addNode(rig.id, mintLogicalId("orchestrator"), { role: "orchestrator" });
+    const n2 = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     repo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
 
     // Add a binding to n1 only
@@ -101,7 +102,7 @@ describe("RigRepository", () => {
 
   it("getRig: unbound nodes have binding: null (not undefined/omitted)", () => {
     const rig = repo.createRig("test-rig");
-    repo.addNode(rig.id, "worker");
+    repo.addNode(rig.id, mintLogicalId("worker"));
 
     const full = repo.getRig(rig.id);
     const workerNode = full!.nodes.find((n) => n.logicalId === "worker");
@@ -143,8 +144,8 @@ describe("RigRepository", () => {
 
   it("deleteRig cascades — nodes and edges gone", () => {
     const rig = repo.createRig("test-rig");
-    const n1 = repo.addNode(rig.id, "orchestrator");
-    const n2 = repo.addNode(rig.id, "worker");
+    const n1 = repo.addNode(rig.id, mintLogicalId("orchestrator"));
+    const n2 = repo.addNode(rig.id, mintLogicalId("worker"));
     repo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
 
     repo.deleteRig(rig.id);
@@ -157,7 +158,7 @@ describe("RigRepository", () => {
 
   it("addNode persists extended fields", () => {
     const rig = repo.createRig("test-rig");
-    const node = repo.addNode(rig.id, "worker", {
+    const node = repo.addNode(rig.id, mintLogicalId("worker"), {
       role: "worker",
       runtime: "claude-code",
       surfaceHint: "tab:workers",
@@ -174,7 +175,7 @@ describe("RigRepository", () => {
 
   it("getRig returns nodes with extended fields (parsed packageRefs)", () => {
     const rig = repo.createRig("test-rig");
-    repo.addNode(rig.id, "worker", {
+    repo.addNode(rig.id, mintLogicalId("worker"), {
       surfaceHint: "tab:main",
       packageRefs: ["pkg-a", "pkg-b"],
     });
@@ -188,7 +189,7 @@ describe("RigRepository", () => {
 
   it("addNode with no extended fields: surfaceHint=null, workspace=null, restorePolicy=null, packageRefs=[]", () => {
     const rig = repo.createRig("test-rig");
-    const node = repo.addNode(rig.id, "worker");
+    const node = repo.addNode(rig.id, mintLogicalId("worker"));
 
     expect(node.surfaceHint).toBeNull();
     expect(node.workspace).toBeNull();

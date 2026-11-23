@@ -29,6 +29,7 @@ import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery
 import { OutboxHandler } from "../src/domain/outbox-handler.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function fixture() {
   const db = new Database(":memory:");
@@ -409,7 +410,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const snapshot={db:f.db,capture:vi.fn()} as never;
   const launcher=new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:f.tmux});
   const teardown=new RigTeardownOrchestrator({db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
-  await expect(launcher.launchNode("rig","worker")).rejects.toMatchObject({code:"typing_guard_enabled"});
+  await expect(launcher.launchNode("rig",mintLogicalId("worker"))).rejects.toMatchObject({code:"typing_guard_enabled"});
   await expect(teardown.teardown("rig",{delete:true,force:true})).rejects.toMatchObject({code:"typing_guard_enabled"});
   for(const verb of ["stop","clean","launch"]) {
     const res=await f.post(`/api/seat/${verb}/worker@test`,{reason:"test",fresh:true,stop:true});
@@ -424,7 +425,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   const f=queueFixture();f.db.exec("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('c','rig','fresh');");
   vi.mocked(f.tmux.listPanes).mockImplementation(async name=>[{id:name==="r00-test-fresh"?"%3":f.guard.target(name).pane!} as never]);
   const launcher=new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:f.tmux});
-  const launched=await launcher.launchNode("rig","fresh");expect(launched.ok).toBe(true);
+  const launched=await launcher.launchNode("rig",mintLogicalId("fresh"));expect(launched.ok).toBe(true);
   expect(f.guard.target("c")).toMatchObject({pane:"%3",session:"r00-test-fresh"});
   await f.guard.set("c",true,"person","draft");const count=f.writes.length;
   expect(await f.tmux.sendText("r00-test-fresh","no")).toMatchObject({ok:false,code:"typing_guard_enabled"});expect(f.writes).toHaveLength(count);f.db.close();
@@ -443,7 +444,7 @@ it("automatic reminder records retained custody and no delivered fire or input",
   vi.spyOn(tmux,"listPanes").mockResolvedValue([{id:"%3"} as never]);
   vi.spyOn(f.bus,"persistWithinTransaction").mockImplementation(()=>{throw Error("injected DB failure");});
   const launcher=new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry,eventBus:f.bus,tmuxAdapter:tmux});
-  expect(await launcher.launchNode("rig","fresh")).toMatchObject({ok:false,code:"db_error"});
+  expect(await launcher.launchNode("rig",mintLogicalId("fresh"))).toMatchObject({ok:false,code:"db_error"});
   expect(commands.at(-1)).toBe("tmux kill-session -t '$44'");expect(f.guard.target("c").pane).toBeNull();f.db.close();
  });
  it("private probe termination uses only its positively allocated session identity",async()=>{

@@ -378,6 +378,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
 import { vi } from "vitest";
 import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow_instance_version.js";
 import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_json.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expected/actual in the body (guard blocker 1)", () => {
   it("POST /project as the stale concurrent loser returns 409, never 500", async () => {
@@ -728,7 +729,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
 
   function seedSeat(rigId: string, rigName: string, pod: string, member: string, role: string): string {
     const podRec = podRepo.getPodByNamespace(rigId, pod) ?? podRepo.createPod(rigId, pod, pod);
-    const node = rigRepo.addNode(rigId, `${pod}.${member}`, {
+    const node = rigRepo.addNode(rigId, mintLogicalId(`${pod}.${member}`), {
       role, runtime: "claude-code", cwd: "/tmp", podId: podRec.id, agentRef: "local:agents/x", profile: "default",
     });
     sessionSeq += 1;

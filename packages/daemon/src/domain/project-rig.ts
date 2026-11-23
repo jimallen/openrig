@@ -2,6 +2,7 @@ import nodePath from "node:path";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
 
 /**
  * A project rig is a team spec that runs inside a project folder rather than
@@ -91,7 +92,7 @@ export function applyProjectRig(rigSpecYaml: string, cwdOverride: string | null 
         return { kind: "error", error: `${specName} is a project rig, and ${JSON.stringify(podId)}.${JSON.stringify(memberId)} is not a usable workspace folder name; pod and member ids may use only letters, digits, '-' and '_'.` };
       }
       const folder = `${podId}-${memberId}`;
-      const owner = `${podId}.${memberId}`;
+      const owner = qualifyLogicalId(podId, memberId);
       const prior = owners.get(folder);
       if (prior) {
         return { kind: "error", error: `${specName} is a project rig, and members ${prior} and ${owner} would share the workspace folder ${PROJECT_RIG_WORKSPACES}/${folder}; rename one of them.` };
@@ -147,7 +148,7 @@ export function prepareProjectRigWorkspaces(projectRoot: string, workspaceDirs: 
 /** The project folder when `cwd` is the daemon-owned workspace of this seat of a project rig, else null.
  *  Owned means exactly <project>/.workspaces/<pod>-<member> for the seat `<pod>.<member>` of the rig the project's
  *  folder name gives (applyProjectRig); any other path, however close, belongs to the person and is never touched. */
-export function projectRigWorkspaceOwner(rigName: string, logicalId: string, cwd: string): string | null {
+export function projectRigWorkspaceOwner(rigName: string, logicalId: LogicalId, cwd: string): string | null {
   const parts = logicalId.split(".");
   if (parts.length !== 2 || !parts.every((part) => PROJECT_RIG_ID.test(part))) return null;
   if (!nodePath.isAbsolute(cwd)) return null;
@@ -162,7 +163,7 @@ export function projectRigWorkspaceOwner(rigName: string, logicalId: string, cwd
 /** The project folder when restore may recreate this seat's missing folder: it is the seat's daemon-owned workspace, the
  *  project folder itself still exists (it is never created), `.workspaces` is not a link that would carry the new folder
  *  elsewhere, and nothing is at the seat's path. Otherwise null. */
-export function projectRigWorkspaceRecreatable(rigName: string, logicalId: string, cwd: string): string | null {
+export function projectRigWorkspaceRecreatable(rigName: string, logicalId: LogicalId, cwd: string): string | null {
   const projectRoot = projectRigWorkspaceOwner(rigName, logicalId, cwd);
   if (!projectRoot) return null;
   try {
@@ -176,7 +177,7 @@ export function projectRigWorkspaceRecreatable(rigName: string, logicalId: strin
 
 /** Recreate a missing project-rig seat workspace (and its git-exclude entry) as `rig up` first made it. True when it
  *  created the folder; false when the path is not a recreatable daemon-owned workspace (nothing is touched). */
-export function recreateProjectRigWorkspace(rigName: string, logicalId: string, cwd: string): boolean {
+export function recreateProjectRigWorkspace(rigName: string, logicalId: LogicalId, cwd: string): boolean {
   const projectRoot = projectRigWorkspaceRecreatable(rigName, logicalId, cwd);
   if (!projectRoot) return false;
   try { prepareProjectRigWorkspaces(projectRoot, [cwd]); } catch { return false; }

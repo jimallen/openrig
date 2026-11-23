@@ -6,6 +6,7 @@ import { setDaemonTmuxServer } from "../src/adapters/tmux-server.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { ContextUsage } from "../src/domain/types.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function seedPodAwareRig(db: Database.Database, opts?: { rigName?: string }) {
   const rigName = opts?.rigName ?? "test-rig";
@@ -184,7 +185,7 @@ describe("Node Inventory Projection", () => {
     // single-node detail path. The LIST entry no longer inlines it.
     const entry = getNodeInventory(db, "rig-1").find((e) => e.logicalId === "dev.impl");
     expect(entry?.recoveryGuidance).toBeNull();
-    const detail = getNodeDetail(db, "rig-1", "dev.impl");
+    const detail = getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"));
     expect(detail?.recoveryGuidance?.summary).toContain("native Claude resume");
     expect(detail?.recoveryGuidance?.commands).toContain("claude --resume 'abc-123-def' --name='dev-impl@test-rig'");
     expect(detail?.recoveryGuidance?.commands).toContain("cd /project");
@@ -204,7 +205,7 @@ describe("Node Inventory Projection", () => {
     const entry = getNodeInventory(db, "rig-2").find((e) => e.logicalId === "dev.qa");
     expect(entry?.resumeCommand).toBeNull();
     expect(entry?.recoveryGuidance).toBeNull(); // relocated to detail
-    const detail = getNodeDetail(db, "rig-2", "dev.qa");
+    const detail = getNodeDetail(db, "rig-2", mintLogicalId("dev.qa"));
     expect(detail?.recoveryGuidance?.summary).toContain("codex -s workspace-write resume --last");
     expect(detail?.recoveryGuidance?.summary).toContain("explicit -s workspace-write floor flag");
     expect(detail?.recoveryGuidance?.commands).toEqual(["cd /workspace/app", "codex -s workspace-write resume --last"]);
@@ -228,7 +229,7 @@ describe("Node Inventory Projection", () => {
     expect(entry?.codexConfigProfile).toBe("sysadmin");
     expect(entry?.resumeCommand).toBe("codex -p 'sysadmin' resume 'sess-456'");
     expect(entry?.recoveryGuidance).toBeNull(); // relocated to detail
-    const detail = getNodeDetail(db, "rig-2", "platform.mac-admin");
+    const detail = getNodeDetail(db, "rig-2", mintLogicalId("platform.mac-admin"));
     expect(detail?.codexConfigProfile).toBe("sysadmin");
     expect(detail?.recoveryGuidance?.commands).toContain("codex -p 'sysadmin' resume 'sess-456'");
     expect(detail?.recoveryGuidance?.notes).toContain("Preserve Codex config profile: sysadmin");
@@ -391,7 +392,7 @@ describe("Node Inventory Projection", () => {
       ],
     });
 
-    const detail = getNodeDetail(db, "rig-1", "dev.impl");
+    const detail = getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
     expect(detail!.startupFiles).toHaveLength(2);
     expect(detail!.startupFiles[0]!.path).toBe("role.md");
@@ -409,7 +410,7 @@ describe("Node Inventory Projection", () => {
     // Event for a different node — should not appear
     seedEvent(db, "rig-1", "node-2", "node.startup_pending", { rigId: "rig-1", nodeId: "node-2" });
 
-    const detail = getNodeDetail(db, "rig-1", "dev.impl");
+    const detail = getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
     expect(detail!.recentEvents).toHaveLength(2);
     expect(detail!.recentEvents.map((e) => e.type)).toEqual(["node.startup_ready", "node.startup_pending"]);
@@ -427,7 +428,7 @@ describe("Node Inventory Projection", () => {
       ],
     });
 
-    const detail = getNodeDetail(db, "rig-1", "dev.impl");
+    const detail = getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"));
     expect(detail).not.toBeNull();
     expect(detail!.installedResources).toHaveLength(2);
     expect(detail!.installedResources[0]!.id).toBe("skill-1");
@@ -446,7 +447,7 @@ describe("Node Inventory Projection", () => {
       runtime: "terminal",
     });
 
-    const detail = getNodeDetail(db, "rig-1", "infra.server");
+    const detail = getNodeDetail(db, "rig-1", mintLogicalId("infra.server"));
     expect(detail).not.toBeNull();
     expect(detail!.infrastructureStartupCommand).toBe("npm run dev");
     expect(detail!.nodeKind).toBe("infrastructure");
@@ -462,7 +463,7 @@ describe("Node Inventory Projection", () => {
       ]),
     });
 
-    const detail = getNodeDetail(db, "rig-1", "dev.impl", {
+    const detail = getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"), {
       adapters: { "claude-code": adapter },
     });
     expect(detail).not.toBeNull();
@@ -829,7 +830,7 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     const listEntry = getNodeInventory(db, "rig-1").find((e) => e.logicalId === "dev.impl");
     expect(listEntry?.recoveryGuidance).toBeNull();
 
-    const detail = getNodeDetail(db, "rig-1", "dev.impl");
+    const detail = getNodeDetail(db, "rig-1", mintLogicalId("dev.impl"));
     expect(detail?.recoveryGuidance).not.toBeNull();
     expect(detail?.recoveryGuidance?.summary).toBeTruthy();
   });
@@ -886,7 +887,7 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
 
-    const detail = getNodeDetailWithContext(db, "rig-1", "dev.impl", stubStore());
+    const detail = getNodeDetailWithContext(db, "rig-1", mintLogicalId("dev.impl"), stubStore());
     expect(detail?.contextUsage?.currentUsage).toBe(HEAVY_CURRENT_USAGE);
     // Detail also carries full recoveryGuidance.
     expect(detail?.recoveryGuidance).not.toBeNull();
@@ -903,7 +904,7 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
     expect(listJson).not.toContain("Choose the full conversation option");
     expect(listJson).toContain('"recoveryGuidance":null');
 
-    const detailJson = JSON.stringify(getNodeDetailWithContext(db, "rig-1", "dev.impl", stubStore()));
+    const detailJson = JSON.stringify(getNodeDetailWithContext(db, "rig-1", mintLogicalId("dev.impl"), stubStore()));
     // The full data remains retrievable on the single-node DETAIL path.
     expect(detailJson).toContain(HEAVY_BLOB_MARKER);
     expect(detailJson).toContain("Choose the full conversation option");

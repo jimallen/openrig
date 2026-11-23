@@ -10,6 +10,7 @@
 // `not_attempted` (Atom A/C wire discovery + the fleet rollup; Atom D the TUI ⏎).
 
 import { setOff, shellWord } from "./active-occupant.js";
+import { LogicalId } from "./logical-id.js";
 
 /** The shipped closed per-rig union (never widened at the fleet layer). `not_attempted`
  *  is first-class — a rig the conductor did not reach (no usable snapshot, or cancelled). */
@@ -131,7 +132,7 @@ export interface RestoreRigDeps {
 /** One seat of the subset-launch result, structurally the shipped RestoreNodeResult
  *  subset the triage mapper reads. */
 export interface AdoptSubsetSeat extends RestoreNodeLite {
-  logicalId: string;
+  logicalId: LogicalId;
 }
 
 /** Structural slice of RestoreOrchestrator.launchNodeSubset's result — the shipped
@@ -142,24 +143,24 @@ export interface AdoptSubsetResult {
   code?: string;
   message?: string;
   launched?: AdoptSubsetSeat[];
-  held?: Array<{ logicalId: string; reason: string }>;
-  alreadyRunning?: Array<{ logicalId: string }>;
-  failedTargets?: Array<{ logicalId: string; reason: string }>;
+  held?: Array<{ logicalId: LogicalId; reason: string }>;
+  alreadyRunning?: Array<{ logicalId: LogicalId }>;
+  failedTargets?: Array<{ logicalId: LogicalId; reason: string }>;
 }
 
 export interface AdoptRigDeps {
   /** The rig's DB-running sessions whose tmux panes are ALIVE — the same
    *  classification restore's 409 guard runs (sessionRegistry rows ×
    *  tmuxAdapter.hasSession); the conductor never invents a probe. */
-  probeLiveSessions: (rigId: string) => Promise<Array<{ sessionName: string; logicalId: string }>>;
+  probeLiveSessions: (rigId: string) => Promise<Array<{ sessionName: string; logicalId: LogicalId }>>;
   /** The shipped no-launch adopt (SessionReconciler.reconcileSession — the
    *  `rig reconcile-session` precedent): session state only, never input. */
   reconcileSession: (sessionName: string) => Promise<{ ok: boolean; code?: string; message?: string }>;
   /** The rig's full seat roster (logical ids) — adoption's complement is what
    *  per-seat resume verification must cover. */
-  listRigSeats: (rigId: string) => string[];
+  listRigSeats: (rigId: string) => LogicalId[];
   /** The shipped subset launcher over the NOT-adopted seats. */
-  launchNodeSubset: (rigId: string, logicalIds: string[]) => Promise<AdoptSubsetResult>;
+  launchNodeSubset: (rigId: string, logicalIds: LogicalId[]) => Promise<AdoptSubsetResult>;
 }
 
 /** LIVE-panes branch: adopt every surviving session, then per-seat resume
@@ -168,7 +169,7 @@ export interface AdoptRigDeps {
  *  authority, so the fold cannot invent a fifth outcome or a second mapping). */
 async function adoptLivePanesRig(
   rigId: string,
-  live: Array<{ sessionName: string; logicalId: string }>,
+  live: Array<{ sessionName: string; logicalId: LogicalId }>,
   deps: AdoptRigDeps,
 ): Promise<{ outcome: PerRigOutcome; attention?: AttentionRow[]; reason?: string; remediation?: string }> {
   const nodes: RestoreNodeLite[] = [];
@@ -320,7 +321,7 @@ export type FleetVerdict = "all_fully_restored" | "all_failed" | "none_attempted
 /** A restore node (structural subset of the shipped RestoreNodeResult) — enough to
  *  build a triage row from the seats that need operator action. */
 export interface RestoreNodeLite {
-  logicalId: string;
+  logicalId: LogicalId;
   status: string;
   error?: string;
   attentionEvidence?: string | null;

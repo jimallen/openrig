@@ -15,6 +15,7 @@ import { adapterFreshStart, RUNTIMES_WITHOUT_FRESH_START, type RunnerSendReadine
 import { pdaSeatPaths } from "../src/adapters/pda-runner-protocol.js";
 import { realPathOf } from "./helpers/real-path-of.js";
 import type { ExecFn } from "../src/domain/tmux-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 let db: Database.Database;
 let deps: AppDeps;
@@ -102,8 +103,8 @@ describe("pda L2a startup wiring", () => {
     const rigRepo = deps.rigRepo;
     const target = { agent: "wired-agent", baseUrl: "http://127.0.0.1:8150" };
     const rig = rigRepo.createRig("wiring-rig");
-    const one = rigRepo.addNode(rig.id, "dev.one", { runtime: "pda", pda: { agent: "one-own", baseUrl: target.baseUrl } });
-    const two = rigRepo.addNode(rig.id, "dev.two", { runtime: "pda", pda: { agent: "two-own", baseUrl: target.baseUrl } });
+    const one = rigRepo.addNode(rig.id, mintLogicalId("dev.one"), { runtime: "pda", pda: { agent: "one-own", baseUrl: target.baseUrl } });
+    const two = rigRepo.addNode(rig.id, mintLogicalId("dev.two"), { runtime: "pda", pda: { agent: "two-own", baseUrl: target.baseUrl } });
     expect(reserve(target, one.id).ok).toBe(true);
     const refused = reserve(target, two.id);
     expect(refused.ok).toBe(false);
@@ -118,7 +119,7 @@ describe("pda L2a startup wiring", () => {
     const stateRoot = priv<{ stateRoot: string }>(pdaAdapter, "deps").stateRoot;
     const rigRepo = deps.rigRepo;
     const rig = rigRepo.createRig("wiring-runner-rig");
-    const node = rigRepo.addNode(rig.id, "dev.runner", { runtime: "pda", pda: { agent: "stored-agent", baseUrl: "http://127.0.0.1:8150" } });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.runner"), { runtime: "pda", pda: { agent: "stored-agent", baseUrl: "http://127.0.0.1:8150" } });
     deps.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-runner@wiring-runner-rig" });
     const paths = pdaSeatPaths(stateRoot, "dev-runner@wiring-runner-rig");
     fs.mkdirSync(paths.seatRoot, { recursive: true });

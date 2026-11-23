@@ -11,6 +11,7 @@ import { runtimeRungInventory } from "../src/domain/activity-taxonomy.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcIdentity } from "../src/adapters/hc-identity.js";
 import { findHc, startHcScratch } from "./helpers/hc-scratch.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // hc has no window-activity clock (design-hc-cutover §3 gap 4; HcAdapter wires none), which is a product call not made here. The
 // first row's subject is the sweep's reading of the core's real membership, so it passes a clock of its own: the seat last moved in
@@ -28,7 +29,7 @@ function fixture(
   cleanups.push(() => db.close());
   const rigs = new RigRepository(db);
   const rig = rigs.createRig("retirement-hooks");
-  const node = rigs.addNode(rig.id, "dev.a", { runtime: "claude-code" });
+  const node = rigs.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "claude-code" });
   const sessions = new SessionRegistry(db);
   const session = sessions.registerSession(node.id, "dev-a@retirement-hooks");
   sessions.updateStatus(session.id, "running");

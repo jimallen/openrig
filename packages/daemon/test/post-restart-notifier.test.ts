@@ -11,6 +11,7 @@ import {
   type PostRestartDeps, type PostRestartSendResult,
 } from "../src/domain/post-restart-notifier.js";
 import type { RestoreNodeResult, RestoreResult } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); });
@@ -54,7 +55,7 @@ function make(opts: { script?: PostRestartSendResult[]; enabled?: boolean; sessi
 }
 
 function node(nodeId: string, status: RestoreNodeResult["status"], extra: Partial<RestoreNodeResult> = {}): RestoreNodeResult {
-  return { nodeId, logicalId: nodeId.replace("node-", "dev."), status, ...extra };
+  return { nodeId, logicalId: mintLogicalId(nodeId.replace("node-", "dev.")), status, ...extra };
 }
 
 function result(nodes: RestoreNodeResult[]): RestoreResult {

@@ -34,6 +34,7 @@ import { PUMP_PAUSE_RECHECK_MS } from "./seat-messaging/message-pump.js";
 import { messageId } from "./seat-messaging/ports.js";
 import { blockingChecks, describeHeld, RELAUNCH_CHECK_NAMES, type OccupantReplacementChecks, type RelaunchCheckName, type RelaunchChecks } from "./relaunch-checks.js";
 import type { SettingsReader } from "./user-settings/settings-store.js";
+import type { LogicalId } from "./logical-id.js";
 
 /**
  * How long a handover waits for the gate to record its packet. Under the pump's pause recheck on purpose: a typed attempt from the pump's
@@ -157,7 +158,7 @@ interface SessionRow {
 
 interface BindingOwnerRow {
   node_id: string;
-  logical_id: string;
+  logical_id: LogicalId;
   rig_name: string;
 }
 

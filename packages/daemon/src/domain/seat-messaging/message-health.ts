@@ -3,6 +3,7 @@ import { shellWord } from "../active-occupant.js";
 import { parseSqliteUtcMs } from "../sqlite-time.js";
 import type { MessageStore } from "./message-store.js";
 import type { SeatMessagingPorts } from "./pump-ports.js";
+import type { LogicalId } from "../logical-id.js";
 
 /** A message older than this and still open is stuck. Attempts go on regardless: this says so, it decides nothing. */
 export const MESSAGE_STUCK_AFTER_MS = 15 * 60 * 1000;
@@ -20,7 +21,7 @@ export class SeatMessagingHealthSource implements HealthObservationSource {
     private readonly ports: SeatMessagingPorts,
     private readonly clock: () => Date = () => new Date(),
     /** The rig id and logical id of a seat's session, for the restart command a stuck hold names; null or absent when they are not known. */
-    private readonly seatRef: (seat: string) => { rigId: string; logicalId: string } | null = () => null,
+    private readonly seatRef: (seat: string) => { rigId: string; logicalId: LogicalId } | null = () => null,
   ) {}
 
   read(): readonly HealthDetectorObservation[] { return []; }

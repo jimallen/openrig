@@ -5,6 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatSwitchClientService } from "../src/domain/seat-switch-client-service.js";
 import { TmuxAdapter, type TmuxClient, type TmuxWindow, type TmuxResult } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /**
  * OPR.0.4.3.26 — VIEW-ONLY switch-client retarget. The service holds only
@@ -64,7 +65,7 @@ describe("SeatSwitchClientService", () => {
   /** Seed a live seat whose canonical session is `dev-impl@seat-rig`. */
   function seedLiveSeat() {
     const rig = rigRepo.createRig("seat-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     sessionRegistry.updateStatus(session.id, "running");
     return { rig, node, session };
@@ -290,7 +291,7 @@ describe("SeatSwitchClientService", () => {
   it("missing_canonical_session for a seat with no current occupant (never fresh-launch)", async () => {
     // Node exists but no running session -> current_occupant is null.
     const rig = rigRepo.createRig("seat-rig");
-    rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const { adapter, probes, mutators } = spyTmux({ clients: [client("/dev/ttys003", "a")] });
     const service = new SeatSwitchClientService({ rigRepo, tmuxAdapter: adapter });
 

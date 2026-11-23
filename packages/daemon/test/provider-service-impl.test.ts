@@ -9,6 +9,7 @@ import { ProviderServiceImpl } from "../src/domain/provider/provider-service-imp
 import { mkTemp } from "./helpers/temp-roots.js";
 import { CodexUsageWindows } from "../src/domain/provider/codex-usage-windows.js";
 import { ClaudeUsageWindows } from "../src/domain/provider/claude-usage-windows.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const ASOF = "2026-08-04T00:00:00.000Z";
 
@@ -67,7 +68,7 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
     const { SessionRegistry } = await import("../src/domain/session-registry.js");
     const registry = new SessionRegistry(db);
     for (const [id, home] of [["build.impl", "/h/.claude-cel"], ["build.ux", "/h/.claude-cel"], ["exec.cos", undefined]] as const) {
-      const node = rigRepo.addNode(rig.id, id, { runtime: "claude-code", cwd: "/w", ...(home ? { claudeConfigDir: home } : {}) });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(id), { runtime: "claude-code", cwd: "/w", ...(home ? { claudeConfigDir: home } : {}) });
       registry.updateStatus(registry.registerSession(node.id, `${id.replace(".", "-")}@ez`).id, "running");
     }
     const reads: string[] = [];

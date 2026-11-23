@@ -17,6 +17,7 @@ import { getNodeInventory } from "../src/domain/node-inventory.js";
 import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
 import type { HarnessLaunchResult, NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const T0 = "Wed Oct 28 08:00:00 2026";
 const PANE: NativeProcessRow[] = [
@@ -48,7 +49,7 @@ function forkedThenEnded() {
   const rigRepo = new RigRepository(db);
   const registry = new SessionRegistry(db);
   const rig = rigRepo.createRig("mo3k");
-  const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
   const parent = registry.registerSession(node.id, "impl@mo3k");
   registry.updateResumeToken(parent.id, "claude_id", PARENT, "hook");
   registry.updateStatus(parent.id, "superseded");
@@ -113,7 +114,7 @@ describe("workspaces-mo3k: a launch that is not a fork rewrites the node's conti
 
   it("a launch rewrites only its own node: another forked seat in the rig keeps 'forked'", async () => {
     const f = forkedThenEnded();
-    const other = new RigRepository(db).addNode(f.rig.id, "other", { runtime: "claude-code" });
+    const other = new RigRepository(db).addNode(f.rig.id, mintLogicalId("other"), { runtime: "claude-code" });
     db.prepare("UPDATE nodes SET continuity_outcome = 'forked' WHERE id = ?").run(other.id);
     expect((await f.orchestrator.startNode(f.input({ resumeToken: OWN }))).ok).toBe(true);
     expect(db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(other.id)).toEqual({ continuity_outcome: "forked" });
@@ -168,7 +169,7 @@ function firstFork(parentOn: "another node" | "the fork's node") {
   const f = forkedThenEnded();
   db.prepare("UPDATE nodes SET continuity_outcome = NULL WHERE id = ?").run(f.node.id);
   const rigRepo = new RigRepository(db);
-  const target = parentOn === "the fork's node" ? f.node : rigRepo.addNode(f.rig.id, "forked-member", { runtime: "claude-code" });
+  const target = parentOn === "the fork's node" ? f.node : rigRepo.addNode(f.rig.id, mintLogicalId("forked-member"), { runtime: "claude-code" });
   const row = parentOn === "the fork's node" ? f.nextId : f.registry.registerSession(target.id, "forked-member@mo3k").id;
   f.registry.updateStatus(row, "running");
   const continuity = () => (db.prepare("SELECT continuity_outcome FROM nodes WHERE id = ?").get(target.id) as { continuity_outcome: string | null }).continuity_outcome;

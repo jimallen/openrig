@@ -11,6 +11,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { captureSkippingUnreadable } from "../src/domain/snapshot-capture.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const closers: Array<() => void> = [];
 afterEach(() => { for (const close of closers.splice(0)) close(); });
@@ -108,7 +109,7 @@ function seedRig() {
   db = createFullTestDb();
   const setup = createTestApp(db);
   const rig = setup.rigRepo.createRig("r");
-  const node = setup.rigRepo.addNode(rig.id, "infra.server", { runtime: "terminal" });
+  const node = setup.rigRepo.addNode(rig.id, mintLogicalId("infra.server"), { runtime: "terminal" });
   const setColumn = (column: "package_refs" | "session_source_json", text: string | null) =>
     db!.prepare(`UPDATE nodes SET ${column} = ? WHERE id = ?`).run(text, node.id);
   const readNode = () => setup.rigRepo.getRig(rig.id)!.nodes[0]!;

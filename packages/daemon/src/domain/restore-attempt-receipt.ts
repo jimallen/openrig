@@ -7,13 +7,14 @@ import type {
   RestoreSnapshotSelection,
 } from "./types.js";
 import { rollupRestoreRigResult } from "./restore-orchestrator.js";
+import type { LogicalId } from "./logical-id.js";
 
 export interface RestoreAttemptReceipt {
   ok: true;
   attemptId: number;
   rigId: string;
   snapshotSelection: RestoreSnapshotSelection | null;
-  intendedRoster: Array<{ nodeId: string; logicalId: string }>;
+  intendedRoster: Array<{ nodeId: string; logicalId: LogicalId }>;
   excludedNodes: RestoreExcludedNode[];
   originalResult: RestoreResult;
   reconciliations: Array<{
@@ -66,7 +67,7 @@ export function deriveRestoreAttemptReceipt(
   try {
     const started = JSON.parse(startedRow.payload) as {
       snapshotSelection?: RestoreSnapshotSelection;
-      intendedRoster?: Array<{ nodeId: string; logicalId: string }>;
+      intendedRoster?: Array<{ nodeId: string; logicalId: LogicalId }>;
       excludedNodes?: RestoreExcludedNode[];
     };
     const completed = JSON.parse(completedRow.payload) as { result: RestoreResult };

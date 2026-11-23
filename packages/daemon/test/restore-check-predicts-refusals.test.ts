@@ -18,6 +18,7 @@ import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows, predictedPlanRefusals } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import type { StartupFrom } from "../src/domain/seat-startup-source.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 type Outcome = "ok" | "seat-refused" | "pre-restore-refused" | "failed-after-launch" | "restore-ended";
 
@@ -199,7 +200,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const exploding = { readSeatStartupFromSpec: async () => { throw new Error("spec reader exploded (injected)"); } };
     const service = createRestoreCheckService(h.rigRepo, h.snapshotRepo, undefined, { runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding });
 
-    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [SEAT] });
+    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] });
 
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     expect(pre.status).toBe("yellow");
@@ -216,7 +217,7 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const refusals = new Map([[SEAT, "boom"]]);
 
     const unlisted = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [], Date.now(), readFreshOccupantRelations(h.db, rig.rig.id), refusals);
-    const listed = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [SEAT], Date.now(), readFreshOccupantRelations(h.db, rig.rig.id), refusals);
+    const listed = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(h.db, rig.rig.id), refusals);
 
     expect(unlisted.nodes[0]!.wouldRefuse).toBeUndefined();
     expect(listed.nodes[0]!.wouldRefuse).toBe("boom");
@@ -233,9 +234,9 @@ describe("restore-check and restore agree, seat state by seat state", () => {
 
     const refusals = await predictedPlanRefusals(
       { db: h.db, rigRepo: h.rigRepo, specReader: h.inst, runtimeAdapters: { "claude-code": h.adapter }, exists },
-      rig, snapshot, [SEAT], "spec",
+      rig, snapshot, [mintLogicalId(SEAT)], "spec",
     );
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [SEAT], Date.now(), readFreshOccupantRelations(h.db, rig.rig.id), refusals);
+    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(h.db, rig.rig.id), refusals);
     const restore = await runRestore(snapshotId, { listed: true });
 
     expect(restore.outcome).toBe("seat-refused");
@@ -252,9 +253,9 @@ describe("restore-check and restore agree, seat state by seat state", () => {
 
     const refusals = await predictedPlanRefusals(
       { db: h.db, rigRepo: h.rigRepo, specReader: h.inst, runtimeAdapters: { "claude-code": h.adapter }, exists },
-      rig, snapshot, [SEAT], "spec",
+      rig, snapshot, [mintLogicalId(SEAT)], "spec",
     );
-    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [SEAT], Date.now(), readFreshOccupantRelations(h.db, rig.rig.id), refusals);
+    const plan = buildRestorePlanPreview(rig, snapshot, collectPreviewSessionRows(h.db, rig, snapshot), [mintLogicalId(SEAT)], Date.now(), readFreshOccupantRelations(h.db, rig.rig.id), refusals);
 
     expect((await runRestore(snapshotId, { listed: true })).outcome).toBe("ok");
     expect(plan.nodes.find((n) => n.logicalId === SEAT)!.wouldRefuse).toBeUndefined();

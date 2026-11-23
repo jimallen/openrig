@@ -30,6 +30,7 @@ import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function mockTmux(overrides?: Partial<{
   hasSession: (name: string) => Promise<boolean>;
@@ -72,7 +73,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
     eventBus = new EventBus(db);
     agentActivityStore = new AgentActivityStore({ db, eventBus });
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
@@ -137,7 +138,7 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   // closed exactly as the pre-shared-matcher check did, in both modes.
   it("unknown-runtime full-match refuses a mixed-glyph block with zero Enter calls", async () => {
     const rig = rigRepo.createRig("unknown-runtime-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@unknown-runtime-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@unknown-runtime-rig" });
@@ -406,7 +407,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
   function seedCodex(metaId = threadId) {
     const repo = new RigRepository(db);
     const rig = repo.createRig("codex-rig");
-    const node = repo.addNode(rig.id, "dev.codex", { runtime: "codex" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex" });
     const seat = "dev-codex@codex-rig";
     const session = registry.registerSession(node.id, seat);
     registry.updateStatus(session.id, "running");

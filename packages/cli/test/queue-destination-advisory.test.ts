@@ -3,6 +3,7 @@ import { createDaemon } from "../../daemon/src/startup.js";
 import { queueCommand, type QueueDeps } from "../src/commands/queue.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { must } from "./helpers/must.js";
+import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 
 
 // workspaces-o9o.181: these rows exercise the configured-daemon fallback. The hermetic fixture home is not the default
@@ -19,9 +20,9 @@ describe("queue destination advisory through CLI and route", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       const source = daemon.deps.rigRepo.createRig("advisory-source");
-      daemon.deps.rigRepo.addNode(source.id, "sender.ba");
+      daemon.deps.rigRepo.addNode(source.id, mintLogicalId("sender.ba"));
       const target = daemon.deps.rigRepo.createRig("advisory-target");
-      daemon.deps.rigRepo.addNode(target.id, "product.ba");
+      daemon.deps.rigRepo.addNode(target.id, mintLogicalId("product.ba"));
       const client = { post: async (url: string, body: unknown) => {
         const response = await daemon.app.request(url, { method: "POST", headers: {
           "Content-Type": "application/json", "X-OpenRig-Session": "sender-ba@advisory-source",

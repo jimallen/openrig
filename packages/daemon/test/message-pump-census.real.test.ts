@@ -23,6 +23,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/message-pump-census-daemon.ts");
@@ -139,7 +140,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(handle);
-    const node = rigs.addNode(rigs.createRig(`cr${id}`).id, `cx${id}`, { role: "worker", runtime });
+    const node = rigs.addNode(rigs.createRig(`cr${id}`).id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
     const sessions = new SessionRegistry(handle);
     sessions.updateStatus(sessions.registerSession(node.id, name).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });

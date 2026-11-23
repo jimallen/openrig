@@ -19,6 +19,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { getFreeLoopbackPort } from "./helpers/daemon-entrypoint.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const OLD_BUILD = "72f894b1f0f5b0b80ffec3a60b847ca5b6ade741";
 const here = dirname(fileURLToPath(import.meta.url));
@@ -136,7 +137,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const id = ++serial; const name = `cx${id}@xr${id}`;
     const nodeId = far.withDb((c) => {
       const rigs = new RigRepository(c); const rig = rigs.createRig(`xr${id}`);
-      const node = rigs.addNode(rig.id, `cx${id}`, { role: "worker", runtime: "codex" });
+      const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime: "codex" });
       const sessions = new SessionRegistry(c);
       sessions.updateStatus(sessions.registerSession(node.id, name).id, "running");
       sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
@@ -156,7 +157,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
   }
   const agentCopies = (far: Host, id: string) => far.lines("seat.log").filter((l) => l.startsWith(`agent ${id} `));
   const state = (h: Host, id: string, want: string, ms = 30_000) => until(() => { failed(h); return h.read(id); }, (r) => r?.message_state === want, `${h.name} ${id} ${want}`, ms);
-  const sender = (near: Host) => { const lead = `lead${++serial}@lead${serial}`; near.withDb((c) => { const rigs = new RigRepository(c); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, member, { role: "worker", runtime: "terminal" }); }); return lead; };
+  const sender = (near: Host) => { const lead = `lead${++serial}@lead${serial}`; near.withDb((c) => { const rigs = new RigRepository(c); const [member, rig] = lead.split("@") as [string, string]; rigs.addNode(rigs.createRig(rig).id, mintLogicalId(member), { role: "worker", runtime: "terminal" }); }); return lead; };
   async function pair() {
     const near = host("near", await getFreeLoopbackPort()); const far = host("far", await getFreeLoopbackPort());
     near.registry([{ id: "sparky", url: `http://127.0.0.1:${far.qport}` }]);

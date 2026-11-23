@@ -3,11 +3,12 @@
 // once, so the rule that maps a seat to the member it copies is pinned here; rig-spec-source-route.test.ts pins its use.
 import { describe, expect, it } from "vitest";
 import { specMemberForSeat } from "../src/domain/surge-seat.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const pods = (members: Record<string, string[]>) =>
   Object.entries(members).map(([id, ids]) => ({ id, members: ids.map((m) => ({ id: m })) }));
 const lookup = (spec: Record<string, string[]>, logicalId: string) => {
-  const found = specMemberForSeat(pods(spec), logicalId);
+  const found = specMemberForSeat(pods(spec), mintLogicalId(logicalId));
   return found ? { pod: found.pod.id, member: found.member.id, surge: found.surge } : null;
 };
 

@@ -8,6 +8,7 @@ import { applicableVerdict } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing, type BindingAttachmentType, type SeatIdentityVerdict } from "./types.js";
 import { resolveWorkspaceContext, type WhoamiWorkspaceBlock } from "./workspace/workspace-resolver.js";
 import { hasTerminalAddress } from "./binding-pane.js";
+import type { LogicalId } from "./logical-id.js";
 
 export interface WhoamiResult {
   resolvedBy: "node_id" | "session_name";
@@ -15,7 +16,7 @@ export interface WhoamiResult {
     rigId: string;
     rigName: string;
     nodeId: string;
-    logicalId: string;
+    logicalId: LogicalId;
     attachmentType: BindingAttachmentType;
     podId: string | null;
     podNamespace: string | null;
@@ -31,7 +32,7 @@ export interface WhoamiResult {
     resolvedSpecVersion: string | null;
   };
   peers: Array<{
-    logicalId: string;
+    logicalId: LogicalId;
     sessionName: string | null;
     runtime: string;
     podId: string | null;
@@ -60,8 +61,8 @@ export interface WhoamiResult {
    */
   peersNote: string;
   edges: {
-    outgoing: Array<{ kind: string; to: { logicalId: string; sessionName: string | null } }>;
-    incoming: Array<{ kind: string; from: { logicalId: string; sessionName: string | null } }>;
+    outgoing: Array<{ kind: string; to: { logicalId: LogicalId; sessionName: string | null } }>;
+    incoming: Array<{ kind: string; from: { logicalId: LogicalId; sessionName: string | null } }>;
   };
   transcript: {
     enabled: boolean;
@@ -112,7 +113,7 @@ export class WhoamiAmbiguousError extends Error {
 interface NodeRow {
   id: string;
   rig_id: string;
-  logical_id: string;
+  logical_id: LogicalId;
   role: string | null;
   runtime: string | null;
   cwd: string | null;
@@ -292,7 +293,7 @@ export class WhoamiService {
       .all(nodeRow.rig_id) as EdgeRow[];
 
     // Build node ID → logicalId + sessionName map
-    const nodeMap = new Map<string, { logicalId: string; sessionName: string | null }>();
+    const nodeMap = new Map<string, { logicalId: LogicalId; sessionName: string | null }>();
     for (const n of rig.nodes) {
       nodeMap.set(n.id, {
         logicalId: n.logicalId,

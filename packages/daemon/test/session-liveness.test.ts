@@ -6,6 +6,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const tmuxOf = (hasSession: (name: string) => unknown) => ({ hasSession, probeSession: probeSessionFromHasSession } as unknown as Pick<TmuxAdapter, "probeSession" | "hostKind">);
 /** A seat host of the given kind answering one probe. */
@@ -118,8 +119,8 @@ describe("SessionRegistry.runtimeOfSessionName (OF-259)", () => {
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const rig = rigRepo.createRig("reuse");
-    const agent = rigRepo.addNode(rig.id, "a", { role: "worker", runtime: "claude-code" });
-    const shell = rigRepo.addNode(rig.id, "b", { role: "worker", runtime: "terminal" });
+    const agent = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code" });
+    const shell = rigRepo.addNode(rig.id, mintLogicalId("b"), { role: "worker", runtime: "terminal" });
     const running = registry.registerSession(agent.id, "same@reuse");
     registry.updateStatus(running.id, "running");
     const finished = registry.registerSession(shell.id, "same@reuse");

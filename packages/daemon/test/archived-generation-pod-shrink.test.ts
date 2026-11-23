@@ -13,6 +13,7 @@ import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const RIG = "first-project";
 const SEAT = `crew-lead@${RIG}`;
@@ -31,7 +32,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
   function generation(status: "running" | "exited") {
     const rig = rigRepo.createRig(RIG);
     const pod = new PodRepository(db).createPod(rig.id, "crew", "Crew");
-    const node = rigRepo.addNode(rig.id, "crew.lead", { runtime: "claude-code", podId: pod.id });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("crew.lead"), { runtime: "claude-code", podId: pod.id });
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, status);
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT });
@@ -59,7 +60,7 @@ describe("#141 shrinking an archived generation's pod vs the live replacement's 
     live = generation("running");
     // A running seat elsewhere that can take explicitly rerouted work.
     const ops = rigRepo.createRig("ops-rig");
-    const orch = rigRepo.addNode(ops.id, "orch.lead", { runtime: "claude-code" });
+    const orch = rigRepo.addNode(ops.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
     sessionRegistry.updateStatus(sessionRegistry.registerSession(orch.id, FALLBACK).id, "running");
   });
   afterEach(() => db.close());
@@ -135,13 +136,13 @@ describe("#141 shrink target members sharing a session name", () => {
     const rig = rigRepo.createRig("shared-rig");
     const pod = new PodRepository(db).createPod(rig.id, "crew", "Crew");
     for (const id of ["crew.a", "crew.b"]) {
-      const node = rigRepo.addNode(rig.id, id, { runtime: "claude-code", podId: pod.id });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(id), { runtime: "claude-code", podId: pod.id });
       sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, SHARED).id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: SHARED });
     }
     target = { rigId: rig.id, podId: pod.id };
     const ops = rigRepo.createRig("ops-rig");
-    const orch = rigRepo.addNode(ops.id, "orch.lead", { runtime: "claude-code" });
+    const orch = rigRepo.addNode(ops.id, mintLogicalId("orch.lead"), { runtime: "claude-code" });
     sessionRegistry.updateStatus(sessionRegistry.registerSession(orch.id, FALLBACK).id, "running");
   });
   afterEach(() => db.close());
@@ -173,7 +174,7 @@ describe("#141 shrink target members sharing a session name", () => {
 
   it.each(["binding", "session row"])("an unarchived owner outside the target (by %s) still keeps its work out of the check", async (via) => {
     // The target members' bindings exist first, so a lookup that returned one of them before excluding it would miss this owner.
-    const other = rigRepo.addNode(rigRepo.createRig("other-rig").id, "dev.other", { runtime: "claude-code" });
+    const other = rigRepo.addNode(rigRepo.createRig("other-rig").id, mintLogicalId("dev.other"), { runtime: "claude-code" });
     if (via === "binding") sessionRegistry.updateBinding(other.id, { tmuxSession: SHARED });
     else sessionRegistry.updateStatus(sessionRegistry.registerSession(other.id, SHARED).id, "running");
     const work = await openWork();

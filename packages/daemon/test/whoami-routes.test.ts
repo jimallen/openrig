@@ -19,6 +19,7 @@ import { WhoamiService } from "../src/domain/whoami-service.js";
 import { whoamiRoutes } from "../src/routes/whoami.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -52,7 +53,7 @@ describe("whoami routes", () => {
 
   function seedRig() {
     const rig = rigRepo.createRig("my-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const sess = sessionRegistry.registerSession(node.id, "dev-impl@my-rig");
     sessionRegistry.updateStatus(sess.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig" });
@@ -133,11 +134,11 @@ describe("whoami routes", () => {
   it("GET /api/whoami?sessionName=ambiguous returns 409", async () => {
     // Two rigs with same session name
     const rig1 = rigRepo.createRig("rig-a");
-    const node1 = rigRepo.addNode(rig1.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node1 = rigRepo.addNode(rig1.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node1.id, "dev-impl@shared");
 
     const rig2 = rigRepo.createRig("rig-b");
-    const node2 = rigRepo.addNode(rig2.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     sessionRegistry.registerSession(node2.id, "dev-impl@shared");
 
     const app = createApp();

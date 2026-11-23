@@ -30,6 +30,7 @@ import type { MessageAcceptInput } from "../src/domain/seat-messaging/message-st
 import type { RelaunchCheckPort, SeatLeaseObservation } from "../src/domain/relaunch-checks.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-impl@checks-rig";
 const PANE_PID = 4242;
@@ -113,7 +114,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     service = new SeatLifecycleService(deps);
 
     const rig = rigRepo.createRig("checks-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: seatDir, model: "claude-current" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });

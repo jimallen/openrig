@@ -24,6 +24,7 @@ import { readStoredJsonObject } from "./stored-json.js";
 import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
 import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
 import { sameProcessIdentity } from "./process-start-clock.js";
+import type { LogicalId } from "./logical-id.js";
 import { isStagedSendScriptPath } from "./staged-send-script.js";
 import { type SeatTerminalSurface } from "./seat-terminal.js";
 
@@ -94,7 +95,7 @@ export interface InPlaceRestartDeps {
 
 /** The seat as the caller resolved it, under its lifecycle lease. */
 export interface InPlaceRestartTarget {
-  seat: { rigId: string; rigName: string; logicalId: string; nodeId: string };
+  seat: { rigId: string; rigName: string; logicalId: LogicalId; nodeId: string };
   sessionId: string;
   sessionName: string;
   /** Saved choices for the seat's next managed launch. The restart keeps EFFECTIVE settings, except effort,
@@ -171,7 +172,7 @@ export interface AccountEvidence {
 }
 
 export interface PeerReport {
-  logicalId: string;
+  logicalId: LogicalId;
   sessionName: string | null;
   home: "same" | "different" | "unknown";
   effect: string;
@@ -766,7 +767,7 @@ export class CodexInPlaceRestart {
       SELECT n.id, n.logical_id, b.tmux_session, ${registeredPaneSql(this.deps.db)} AS tmux_pane FROM nodes n
       LEFT JOIN bindings b ON b.node_id = n.id
       WHERE n.runtime = 'codex' AND n.id != ? ORDER BY n.logical_id`).all(nodeId) as
-      Array<{ id: string; logical_id: string; tmux_session: string | null; tmux_pane: string | null }>;
+      Array<{ id: string; logical_id: LogicalId; tmux_session: string | null; tmux_pane: string | null }>;
     const reports: PeerReport[] = [];
     for (const row of rows) {
       let home: PeerReport["home"] = "unknown";

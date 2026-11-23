@@ -9,6 +9,7 @@ import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 let db: Database.Database;
 let app: Hono;
@@ -28,7 +29,7 @@ type StartupStatus = Parameters<SessionRegistry["updateStartupStatus"]>[1];
 function rigOf(name: string, seats: Array<{ status: string | null; startup?: StartupStatus }>) {
   const rig = repo.createRig(name);
   seats.forEach(({ status, startup }, i) => {
-    const node = repo.addNode(rig.id, `dev.w${i}`, { runtime: "codex" });
+    const node = repo.addNode(rig.id, mintLogicalId(`dev.w${i}`), { runtime: "codex" });
     if (status === null) return;
     const session = sessions.registerSession(node.id, `dev-w${i}@${name}`);
     sessions.updateStatus(session.id, status);
@@ -81,7 +82,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
 
   it("a running row whose terminal is confirmed missing reads detached in the inventory, so not live", async () => {
     const rig = repo.createRig("missing-terminal");
-    const node = repo.addNode(rig.id, "dev.w0", { runtime: "codex" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.w0"), { runtime: "codex" });
     const session = sessions.registerSession(node.id, "dev-w0@missing-terminal");
     sessions.updateStatus(session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
@@ -95,7 +96,7 @@ describe("workspaces-qtwx: a rig's agent presence by its seats' session status",
 
   it("control: an infrastructure seat (a terminal) is no agent, live or not", async () => {
     const rig = repo.createRig("terminal-only");
-    const node = repo.addNode(rig.id, "infra.shell", { runtime: "terminal" });
+    const node = repo.addNode(rig.id, mintLogicalId("infra.shell"), { runtime: "terminal" });
     sessions.updateStatus(sessions.registerSession(node.id, "infra-shell@terminal-only").id, "running");
     expect((await presence()).get("terminal-only")).toBe(false);
   });

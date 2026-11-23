@@ -21,6 +21,7 @@
 import { createHash } from "node:crypto";
 import { assessNativeResumeProbe } from "./native-resume-probe.js";
 import { deriveCanonicalSessionName, deriveSessionName } from "./session-name.js";
+import type { LogicalId } from "./logical-id.js";
 
 export type SeatStartAction = "resume" | "start" | "fresh" | "continue";
 export const SEAT_START_ACTIONS: readonly SeatStartAction[] = ["resume", "start", "fresh", "continue"];
@@ -56,7 +57,7 @@ export interface SeatObservation {
 }
 
 /** The terminal session a seat is expected to live in: its recorded binding, else the name its pod and member derive. */
-export function seatSessionName(input: { boundTmuxSession: string | null | undefined; podId: string | null | undefined; logicalId: string; rigName: string }): string {
+export function seatSessionName(input: { boundTmuxSession: string | null | undefined; podId: string | null | undefined; logicalId: LogicalId; rigName: string }): string {
   const dot = input.logicalId.indexOf(".");
   return input.boundTmuxSession ?? (input.podId && dot > 0
     ? deriveCanonicalSessionName(input.logicalId.slice(0, dot), input.logicalId.slice(dot + 1), input.rigName)
@@ -119,7 +120,7 @@ export interface SeatStartPorts {
   effects: StartEffects;
 }
 /** The seat a request is about. `sessionName` is read when needed, not once: a launch can create the binding that names it. */
-export interface SeatStartSeat { nodeId: string; logicalId: string; runtime: string | null; rigName: string; sessionName(): string }
+export interface SeatStartSeat { nodeId: string; logicalId: LogicalId; runtime: string | null; rigName: string; sessionName(): string }
 
 /** What the rules decided, and what the effects reported. No status, no body, no wording: the caller owns how each case is said. */
 export type SeatStartDecision =

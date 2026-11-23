@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/domain/restore-preconditions.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
 import type { SnapshotData, RigServicesRecord, NodeStartupSnapshot } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function data(): SnapshotData {
   return {
@@ -21,7 +22,7 @@ function services(): RigServicesRecord {
 
 function node(rigId = "rig-1", running = false): NodeInventoryEntry {
   return {
-    nodeId: "node-1", logicalId: "seat", rigId, rigName: rigId,
+    nodeId: "node-1", logicalId: mintLogicalId("seat"), rigId, rigName: rigId,
     podId: null, canonicalSessionName: `seat@${rigId}`, nodeKind: "infrastructure", runtime: "terminal",
     sessionStatus: running ? "running" : "exited", startupStatus: "ready", tmuxAttachCommand: null, latestError: null,
   };
@@ -75,7 +76,7 @@ describe("shared restore preconditions", () => {
     snapshot.activeSessionIdByNode = { "node-1": "session-1" };
     const opts = { fsOps: { exists: () => false }, servicesRecord: null };
     expect(validatePreRestore(snapshot, opts)).toEqual({ blockers: [], warnings: [] });
-    expect(validatePreRestore(snapshot, { ...opts, freshLogicalIds: ["seat"] }).blockers.map((b) => b.code))
+    expect(validatePreRestore(snapshot, { ...opts, freshLogicalIds: [mintLogicalId("seat")] }).blockers.map((b) => b.code))
       .toEqual(["startup_owner_root_missing", "required_startup_file_missing"]);
   });
 
@@ -187,7 +188,7 @@ describe("which fresh seats replay the snapshot's startup copy", () => {
     expect(warned.warnings).toContain("replays snapshot S1's copy (injected)");
     expect(warned.blockers.map((b) => b.path)).toEqual(["/files/saved.md"]);
 
-    const blocker = { code: "saved_startup_context_unusable", severity: "critical" as const, logicalId: "seat", message: "nothing usable (injected)", remediation: "repair (injected)" };
+    const blocker = { code: "saved_startup_context_unusable", severity: "critical" as const, logicalId: mintLogicalId("seat"), message: "nothing usable (injected)", remediation: "repair (injected)" };
     const refused = validatePreRestore(data(), { fsOps: { exists: () => false }, freshSeatStartup: () => ({ refuse: blocker }) });
     expect(refused.blockers).toEqual([blocker]);
   });
@@ -228,7 +229,7 @@ describe("pre-restore validation checks the startup files only of a seat restore
     ["an exact resume reads no replay file", withSessions([row("s1", { status: "running", resumeType: "claude_id", resumeToken: "tok" })], { "node-1": { kind: "resolved", sessionId: "s1" } }), undefined, 0],
     ["an ambiguous occupant: restore stops it", withSessions([row("s1", { status: "running" }), row("s2", { status: "running" })], { "node-1": { kind: "ambiguous", candidateIds: ["s1", "s2"] } }), undefined, 0],
   ] as const)("from the snapshot alone, %s", (_label, snapshot, freshLogicalIds, expectedFileBlockers) => {
-    const result = validatePreRestore(snapshot, { ...missing, ...(freshLogicalIds ? { freshLogicalIds: [...freshLogicalIds] } : {}) });
+    const result = validatePreRestore(snapshot, { ...missing, ...(freshLogicalIds ? { freshLogicalIds: freshLogicalIds.map((id) => mintLogicalId(id)) } : {}) });
     expect(fileBlockers(result)).toBe(expectedFileBlockers);
   });
 
@@ -241,7 +242,7 @@ describe("pre-restore validation checks the startup files only of a seat restore
     ["...also when it is listed with --fresh", { continuityStatus: "restoring" }, ["seat"], 0],
     ["a degraded continuity state does not stop it", { continuityStatus: "degraded" }, undefined, 1],
   ] as const)("with the live seat given, %s", (_label, inputs, freshLogicalIds, expectedFileBlockers) => {
-    const result = validatePreRestore(data(), { ...missing, seatGateInputs: gateInputs(inputs), ...(freshLogicalIds ? { freshLogicalIds: [...freshLogicalIds] } : {}) });
+    const result = validatePreRestore(data(), { ...missing, seatGateInputs: gateInputs(inputs), ...(freshLogicalIds ? { freshLogicalIds: freshLogicalIds.map((id) => mintLogicalId(id)) } : {}) });
     expect(fileBlockers(result)).toBe(expectedFileBlockers);
   });
 

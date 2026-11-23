@@ -12,6 +12,7 @@ import { judgeSpecSource, SPEC_SOURCE_REFUSED, type SpecSourceFiles, type SpecSo
 
 export type { SpecSourceFiles } from "./recorded-spec-source-judge.js";
 import { specMemberForSeat } from "./surge-seat.js";
+import type { LogicalId } from "./logical-id.js";
 
 export type SpecSourceRefusalCode =
   | "rig_not_found" | "missing_operator" | "missing_path" | "path_not_absolute"
@@ -42,7 +43,7 @@ export type OperatorIdentity = "transport:v1" | "claimed:v1";
 
 type Declared = { runtime: string | null; agentRef: string | null; profile: string | null };
 /** `declared` finds the member that declares a seat: its own, or for a surge seat (`<pod>.<member><N>`) the member it copies. */
-type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; declared: (logicalId: string) => Declared | null }
+type Loaded = { ok: true; resolvedPath: string; specName: string; raw: Record<string, unknown>; declared: (logicalId: LogicalId) => Declared | null }
   | { ok: false; code: "spec_unreadable" | "spec_invalid"; message: string };
 
 /** Read a spec source: links followed, parsed and validated. `show` reads it the way a fresh launch does (re-anchored to the
@@ -69,7 +70,7 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true): 
     return { ok: false, code: "spec_invalid", message: `${specSource} is not a valid rig spec (${validation.errors.join("; ")}).` };
   }
   const spec = RigSpecSchema.normalize(raw as Record<string, unknown>);
-  const declared = (logicalId: string): Declared | null => {
+  const declared = (logicalId: LogicalId): Declared | null => {
     const found = specMemberForSeat(spec.pods, logicalId);
     if (!found) return null;
     const { member } = found;

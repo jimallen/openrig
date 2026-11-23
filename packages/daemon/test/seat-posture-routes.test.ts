@@ -11,6 +11,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { SeatTerminalStatusReader } from "../src/domain/seat-posture.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SESSION = "build-arch@eztrack";
 
@@ -19,7 +20,7 @@ function piSeat(reader: SeatTerminalStatusReader | undefined) {
   const rigRepo = new RigRepository(db);
   const reg = new SessionRegistry(db);
   const rig = rigRepo.createRig("eztrack");
-  const node = rigRepo.addNode(rig.id, "build.arch", { runtime: "pi" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi" });
   reg.updateStatus(reg.registerSession(node.id, SESSION).id, "running");
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   const writer = new AgentActivityStore({

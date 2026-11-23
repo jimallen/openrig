@@ -2,6 +2,7 @@ import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema, LegacyRigSpecSchema } from "./rigspec-schema.js";
 import { parseAgentSpec, validateAgentSpec } from "./agent-manifest.js";
 import type { ValidationResult } from "./types.js";
+import { qualifyLogicalId } from "./logical-id.js";
 
 // -- Shared types --
 
@@ -177,7 +178,7 @@ export class SpecReviewService {
 
     for (const pod of pods) {
       for (const member of pod.members) {
-        const qualifiedId = `${pod.id}.${member.id}`;
+        const qualifiedId = qualifyLogicalId(pod.id, member.id);
         graphNodes.push({
           id: qualifiedId,
           label: member.id,
@@ -188,8 +189,8 @@ export class SpecReviewService {
       }
       for (const edge of pod.edges) {
         graphEdges.push({
-          source: `${pod.id}.${edge.from}`,
-          target: `${pod.id}.${edge.to}`,
+          source: qualifyLogicalId(pod.id, edge.from),
+          target: qualifyLogicalId(pod.id, edge.to),
           kind: edge.kind,
         });
       }

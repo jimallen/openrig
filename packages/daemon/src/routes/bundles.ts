@@ -219,6 +219,7 @@ function provenanceFromRequestBody(raw: unknown): BundleProvenance | undefined {
   return Object.keys(result).length > 0 ? result : undefined;
 }
 import type { FsOps } from "../domain/package-resolver.js";
+import { qualifyLogicalId } from "../domain/logical-id.js";
 
 export const bundleRoutes = new Hono();
 
@@ -788,7 +789,7 @@ bundleRoutes.post("/create", async (c) => {
         if (authorPrimitives.agentImages) result.manifest.agentImages = authorPrimitives.agentImages;
         const actualMapping: Record<string, string> = {};
         for (const pod of RigSpecSchema.normalize(rawParsed as Record<string, unknown>).pods) {
-          for (const member of pod.members) actualMapping[`${pod.id}.${member.id}`] = member.runtime;
+          for (const member of pod.members) actualMapping[qualifyLogicalId(pod.id, member.id)] = member.runtime;
         }
         const actualConfigurationId = configurationId(actualMapping);
         if (configuration && configuration.id !== actualConfigurationId) return c.json({ error: "Configuration ID does not match the packaged rig spec" }, 400);

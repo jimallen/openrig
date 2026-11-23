@@ -27,13 +27,14 @@ import type { ResumeTokenState } from "./restore-plan-preview.js";
 import type { RecoveryPlan } from "./restore-check-service.js";
 import type { KernelState } from "./kernel-boot-tracker.js";
 import { deriveRigLifecycleState } from "./ps-projection.js";
+import type { LogicalId } from "./logical-id.js";
 
 /** The composed rig-level aggregate. A pure fold — never a verdict that
  *  overwrites per-seat truth. */
 export type RigAggStatus = "up" | "partial" | "down" | "blocked" | "unknown";
 
 export interface RigStatusSeat {
-  logicalId: string;
+  logicalId: LogicalId;
   runtime: string | null;
   /** Live process lifecycle (ps-projection). */
   lifecycleState: NodeLifecycleState;
@@ -67,7 +68,7 @@ export interface RigStatusObject {
 }
 
 export interface SeatLifecycleInput {
-  logicalId: string;
+  logicalId: LogicalId;
   runtime: string | null;
   lifecycleState: NodeLifecycleState;
 }

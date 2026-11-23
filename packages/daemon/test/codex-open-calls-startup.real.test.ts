@@ -23,6 +23,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -70,7 +71,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const store = new AgentActivityStore({ db: handle, eventBus: new EventBus(handle) });
     /** A running Codex seat on a live, silent terminal of the private core (as OF-267's row binds its seat), whose turn the relay opened. */
     const codexSeat = async (member: string, seat: string, tokens: Array<string | null>) => {
-      const node = repo.addNode(rig.id, member, { role: "worker", runtime: "codex", cwd: dir });
+      const node = repo.addNode(rig.id, mintLogicalId(member), { role: "worker", runtime: "codex", cwd: dir });
       let current = null as ReturnType<typeof sessions.registerSession> | null;
       for (const [i, token] of tokens.entries()) {
         if (current) sessions.updateStatus(current.id, "exited");

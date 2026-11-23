@@ -18,6 +18,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { activityBackedPorts, questionKeyOf } from "../src/domain/seat-question-policy.js";
 import { activityRoutes } from "../src/routes/activity.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -37,7 +38,7 @@ function seat() {
   const repo = new RigRepository(db);
   const sessions = new SessionRegistry(db);
   const rig = repo.createRig("questions");
-  const node = repo.addNode(rig.id, "impl", { role: "worker", runtime: "claude-code" });
+  const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
   sessions.updateStatus(sessions.registerSession(node.id, SEAT).id, "running");
   const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
   const ports = activityBackedPorts(store);

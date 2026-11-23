@@ -5,6 +5,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore, hookEventState } from "../src/domain/agent-activity-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const NOW = new Date("2026-04-24T12:00:00.000Z");
 
@@ -27,7 +28,7 @@ describe("AgentActivityStore", () => {
 
   function seedSession(runtime: "claude-code" | "codex" = "claude-code") {
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, runtime === "codex" ? "dev.qa" : "dev.impl", { runtime });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(runtime === "codex" ? "dev.qa" : "dev.impl"), { runtime });
     const sessionName = runtime === "codex" ? "dev-qa@test-rig" : "dev-impl@test-rig";
     const session = sessionRegistry.registerSession(node.id, sessionName);
     sessionRegistry.updateStatus(session.id, "running");
@@ -72,7 +73,7 @@ describe("AgentActivityStore", () => {
 
   it("projects an OMP model/auth error as needs_input until a later turn succeeds", () => {
     const rig = rigRepo.createRig("omp-rig");
-    const node = rigRepo.addNode(rig.id, "qa.worker", { runtime: "omp" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("qa.worker"), { runtime: "omp" });
     const sessionName = "qa-worker@omp-rig";
     const session = sessionRegistry.registerSession(node.id, sessionName);
     sessionRegistry.updateStatus(session.id, "running");
@@ -85,7 +86,7 @@ describe("AgentActivityStore", () => {
 
   it("projects a Pi seat's runtime_error (its turn ended on a model error) as needs_input until a later turn, as for OMP", () => {
     const rig = rigRepo.createRig("pi-rig");
-    const node = rigRepo.addNode(rig.id, "verify.sec", { runtime: "pi" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     const sessionName = "verify-sec@pi-rig";
     sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, sessionName).id, "running");
     const store = new AgentActivityStore({ db, eventBus, now: () => NOW });
@@ -292,7 +293,7 @@ describe("AgentActivityStore — generation identity (W2a-1)", () => {
 
   function seedGenSession() {
     const rig = rigRepo.createRig("gen-rig");
-    const node = rigRepo.addNode(rig.id, "dev.qa", { runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex" });
     const sessionName = "dev-qa@gen-rig";
     const session = sessionRegistry.registerSession(node.id, sessionName);
     sessionRegistry.updateStatus(session.id, "running");

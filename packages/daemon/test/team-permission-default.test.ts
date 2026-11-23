@@ -16,6 +16,7 @@ import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { GUARD_GROUP, GUARD_JSON } from "./helpers/claude-guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const dbs: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.unstubAllEnvs(); });
@@ -23,7 +24,7 @@ function fixture(runtime: string, name = "workshop") {
   vi.stubEnv("OPENRIG_YOLO", "0");
   const db = createFullTestDb(); dbs.push(db);
   const rigRepo = new RigRepository(db), rig = rigRepo.createRig(name);
-  const node = rigRepo.addNode(rig.id, "dev.builder", { runtime, cwd: "/inert/project" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.builder"), { runtime, cwd: "/inert/project" });
   const store = new NativePermissionStore(db), registry = new SessionRegistry(db);
   const session = registry.registerSession(node.id, `dev-builder@${name}`);
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/project", tmuxSession: session.sessionName,

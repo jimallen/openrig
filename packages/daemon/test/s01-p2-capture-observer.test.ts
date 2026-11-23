@@ -17,6 +17,7 @@ import {
   type ObservationInput,
 } from "../src/domain/capture-observer.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
@@ -58,7 +59,7 @@ describe("S01/S02 P2 capture observer", () => {
 
   function seed(pane = "%7") {
     const rig = rigRepo.createRig("obs-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const s = sessions.registerSession(node.id, "dev-impl@obs-rig");
     sessions.updateStatus(s.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: "dev-impl@obs-rig", tmuxPane: pane });

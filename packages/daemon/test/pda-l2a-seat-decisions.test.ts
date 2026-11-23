@@ -27,6 +27,7 @@ import { decideSeatPreLaunchGate } from "../src/domain/restore-seat-gates.js";
 import type { RuntimeAdapter, NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { SnapshotData, StartupAction } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const withholding = (over: Partial<RuntimeAdapter> = {}): RuntimeAdapter => ({
   runtime: "pda",
@@ -50,7 +51,7 @@ describe("D4: the startup orchestrator withholds startup content from a withhold
     const eventBus = new EventBus(db);
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: adapter.runtime });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: adapter.runtime });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
     const tmux = {
@@ -112,7 +113,7 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
     const specReader = { readSeatStartupFromSpec: vi.fn(async () => ({ kind: "unrecorded" as const })) };
     const fullDb = createFullTestDb(); // in memory; the stored-context read of the control row needs real tables
     const deps = (adapter: RuntimeAdapter) => ({ db: fullDb, rigRepo: { getRigSpecSource: () => "/spec" }, specReader: specReader as never, runtimeAdapters: { pda: adapter } });
-    const input = { rigId: "r", nodeId: "n", logicalId: "dev.research", runtime: "pda", cwd: ".", sessionName: "s", startupFrom: "spec" as const, refusalGuidance: "g" };
+    const input = { rigId: "r", nodeId: "n", logicalId: mintLogicalId("dev.research"), runtime: "pda", cwd: ".", sessionName: "s", startupFrom: "spec" as const, refusalGuidance: "g" };
     const refused = await resolveFreshSeatStartup(deps(withholding()), input);
     expect(refused).toMatchObject({ ok: false, code: "fresh_start_unsupported" });
     expect(JSON.stringify(refused)).not.toContain("--fresh");
@@ -122,15 +123,15 @@ describe("A4: --fresh is refused at the one shared fresh decision", () => {
   });
 
   it("T21b: restore's decision and every prediction's give the same refusal text for the seat", async () => {
-    const rig = { rig: { name: "team" }, nodes: [{ id: "n1", logicalId: "dev.research", podId: "p", runtime: "pda", cwd: "." }] };
+    const rig = { rig: { name: "team" }, nodes: [{ id: "n1", logicalId: mintLogicalId("dev.research"), podId: "p", runtime: "pda", cwd: "." }] };
     const deps = { db: {} as never, rigRepo: { getRig: () => rig, getRigSpecSource: () => "/spec" }, specReader: null, runtimeAdapters: { pda: withholding() } };
     const restoreSays = await decideListedFreshSeat(deps, {
-      rigId: "r", nodeId: "n1", logicalId: "dev.research", rigName: "team", runtime: "pda", cwd: ".", sessionName: "dev-research@team",
+      rigId: "r", nodeId: "n1", logicalId: mintLogicalId("dev.research"), rigName: "team", runtime: "pda", cwd: ".", sessionName: "dev-research@team",
       startupFrom: "spec", snapshotCopy: null, exists: () => true,
     });
-    const predicted = await predictListedSeatRefusals(deps, { rigId: "r", freshLogicalIds: ["dev.research"], startupFrom: "spec", snapshot: null, exists: () => true });
+    const predicted = await predictListedSeatRefusals(deps, { rigId: "r", freshLogicalIds: [mintLogicalId("dev.research")], startupFrom: "spec", snapshot: null, exists: () => true });
     expect(restoreSays.refusal).toContain("has no fresh start");
-    expect(predicted.get("dev.research")).toBe(restoreSays.refusal);
+    expect(predicted.get(mintLogicalId("dev.research"))).toBe(restoreSays.refusal);
   });
 
   describe("the real restore and the real restore-check over one seat (harness), listed with --fresh", () => {
@@ -186,7 +187,7 @@ describe("T29b: the stop-for-decision remedies of a pda seat never name --fresh"
     sessions: [{ id: "s1", nodeId: "n1", status: "running", ...session }], activeSessionIdByNode: { n1: "s1" }, nodes: [], checkpoints: {}, ...extra,
   }) as unknown as SnapshotData;
   const gate = (d: SnapshotData, runtime: string) => decideSeatPreLaunchGate({
-    data: d, snapshotNodeId: "n1", logicalId: "dev.research", live: { runtime }, freshRequested: false, rigName: "team", continuityStatus: null,
+    data: d, snapshotNodeId: "n1", logicalId: mintLogicalId("dev.research"), live: { runtime }, freshRequested: false, rigName: "team", continuityStatus: null,
   });
 
   it("no_token: the pda remedy records the binding's token and resumes; the claude remedy is unchanged", () => {
@@ -228,7 +229,7 @@ describe("census row 15: a seat whose runtime has no fresh start has no handover
     });
     const rig = rigRepo.createRig("seat-rig");
     for (const [logical, runtime] of [["dev.research", "pda"], ["dev.impl", "codex"]] as const) {
-      const node = rigRepo.addNode(rig.id, logical, { runtime, cwd: "/project" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { runtime, cwd: "/project" });
       const session = sessionRegistry.registerSession(node.id, `${logical.replace(".", "-")}@seat-rig`);
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: `${logical.replace(".", "-")}@seat-rig`, tmuxPane: "%0" });

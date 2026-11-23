@@ -29,6 +29,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 
@@ -294,7 +295,7 @@ describe("BootstrapOrchestrator", () => {
     const ownRig = (name: string, project: string) => {
       const repo = new RigRepository(db);
       const rig = repo.createRig(name);
-      repo.addNode(rig.id, "dev.shell", { cwd: path.join(project, ".workspaces", "dev-shell") });
+      repo.addNode(rig.id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
       return rig;
     };
     const projectSpec = (flag = "project_rig: true\n") => `version: "0.2"\nname: team\n${flag}pods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}, {id: two, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`;
@@ -335,7 +336,7 @@ describe("BootstrapOrchestrator", () => {
     it("refuses to resume or replace a same-named stopped rig whose seats work in another folder", async () => {
       const repo = new RigRepository(db);
       const other = repo.createRig("shared");
-      repo.addNode(other.id, "dev.shell", { cwd: path.join(tmpDir, "elsewhere", "shared", ".workspaces", "dev-shell") });
+      repo.addNode(other.id, mintLogicalId("dev.shell"), { cwd: path.join(tmpDir, "elsewhere", "shared", ".workspaces", "dev-shell") });
       const instantiate = vi.fn();
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       const project = path.join(tmpDir, "shared");
@@ -355,11 +356,11 @@ describe("BootstrapOrchestrator", () => {
 
     it.each([
       ["no seats", (_repo: RigRepository, _id: string, _project: string) => undefined],
-      ["a seat with no folder", (repo: RigRepository, id: string, _project: string) => { repo.addNode(id, "dev.shell", {}); }],
-      ["a look-alike .workspaces-old folder", (repo: RigRepository, id: string, project: string) => { repo.addNode(id, "dev.shell", { cwd: path.join(project, ".workspaces-old", "dev-shell") }); }],
+      ["a seat with no folder", (repo: RigRepository, id: string, _project: string) => { repo.addNode(id, mintLogicalId("dev.shell"), {}); }],
+      ["a look-alike .workspaces-old folder", (repo: RigRepository, id: string, project: string) => { repo.addNode(id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces-old", "dev-shell") }); }],
       ["one own seat and one elsewhere", (repo: RigRepository, id: string, project: string) => {
-        repo.addNode(id, "dev.shell", { cwd: path.join(project, ".workspaces", "dev-shell") });
-        repo.addNode(id, "dev.two", { cwd: path.join(tmpDir, "else", "dev-two") });
+        repo.addNode(id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
+        repo.addNode(id, mintLogicalId("dev.two"), { cwd: path.join(tmpDir, "else", "dev-two") });
       }],
     ] as const)("treats a stopped rig with %s as not this project's", async (_label, seed) => {
       const repo = new RigRepository(db);
@@ -381,7 +382,7 @@ describe("BootstrapOrchestrator", () => {
       const project = path.join(tmpDir, "mine");
       fs.mkdirSync(project);
       const own = repo.createRig("mine");
-      repo.addNode(own.id, "dev.shell", { cwd: path.join(project, ".workspaces", "dev-shell") });
+      repo.addNode(own.id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate: vi.fn() } });
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
       expect(result.stages.find((s) => s.stage === "resolve_spec")?.detail).toMatchObject({ code: "project_rig_exists", rigName: "mine" });
@@ -399,7 +400,7 @@ describe("BootstrapOrchestrator", () => {
       fs.mkdirSync(project);
       const repo = new RigRepository(db);
       const rig = repo.createRig(slug);
-      const node = repo.addNode(rig.id, "dev.shell", { cwd: path.join(project, ".workspaces", "dev-shell") });
+      const node = repo.addNode(rig.id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2026-11-10 12:00:00')")
         .run(`s-${reason}`, node.id, "dev-shell@x");
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES (?, ?, 'hc', 'dev-shell@x', 't1')")
@@ -428,7 +429,7 @@ describe("BootstrapOrchestrator", () => {
       fs.mkdirSync(project);
       const repo = new RigRepository(db);
       const rig = repo.createRig("of287-fresh");
-      const node = repo.addNode(rig.id, "dev.shell", { cwd: path.join(project, ".workspaces", "dev-shell") });
+      const node = repo.addNode(rig.id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-f', ?, 'dev-shell@x', 'running', '2026-11-10 12:00:00')").run(node.id);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES ('b-f', ?, 'hc', 'dev-shell@x', 't1')").run(node.id);
       new SeatIdentityStore(db).upsert({
@@ -446,7 +447,7 @@ describe("BootstrapOrchestrator", () => {
       fs.mkdirSync(project);
       const repo = new RigRepository(db);
       const rig = repo.createRig("of287-leased");
-      const node = repo.addNode(rig.id, "dev.shell", { cwd: path.join(project, ".workspaces", "dev-shell") });
+      const node = repo.addNode(rig.id, mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-l', ?, 'dev-shell@x', 'running', '2026-11-10 12:00:00')").run(node.id);
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, terminal_address) VALUES ('b-l', ?, 'hc', 'dev-shell@x', 't1')").run(node.id);
       new SeatIdentityStore(db).upsert({

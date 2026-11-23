@@ -18,6 +18,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { paneTailQuote } from "../src/domain/launch-failure-report.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const HAS_TMUX = (() => { try { execFileSync("tmux", ["-V"], { stdio: "ignore" }); return true; } catch { return false; } })();
 
@@ -66,7 +67,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     const rigRepo = new RigRepository(database);
     const sessionRegistry = new SessionRegistry(database);
     const rig = rigRepo.createRig("o9o3-rig");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, SESSION);
     sessionRegistry.updateStatus(session.id, "running");
 

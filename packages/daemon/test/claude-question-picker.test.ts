@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -127,7 +128,7 @@ describe("ordinary transport under current and historical questions", () => {
       const db = createFullTestDb();
       try {
         const repo = new RigRepository(db), registry = new SessionRegistry(db), rig = repo.createRig("picker-test");
-        const node = repo.addNode(rig.id, "worker.a", { runtime: "claude-code", role: "worker" });
+        const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
         const name = "worker-a@picker-test";
         const session = registry.registerSession(node.id, name);
         registry.updateStatus(session.id, "running");

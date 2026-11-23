@@ -5,6 +5,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { AppliedLaunchObservationStore } from "../src/domain/applied-launch-observation-store.js";
 import { observeClaudePermission, observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { ClaudePermissionModeCache, PermissionDriftObserver } from "../src/domain/permission-drift-observer.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("PermissionDriftObserver", () => {
   it("reads current-generation arguments without claiming native enforcement", () => {
@@ -13,7 +14,7 @@ describe("PermissionDriftObserver", () => {
       const rigs = new RigRepository(db);
       const sessions = new SessionRegistry(db);
       const rig = rigs.createRig("observer-rig");
-      const node = rigs.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: "/work/project" });
+      const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/work/project" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-rig");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new AppliedLaunchObservationStore(db).recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
@@ -77,7 +78,7 @@ describe("PermissionDriftObserver", () => {
       const rigs = new RigRepository(db);
       const sessions = new SessionRegistry(db);
       const rig = rigs.createRig("observer-eacces");
-      const node = rigs.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/work/denied" });
+      const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/denied" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eacces");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new AppliedLaunchObservationStore(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
@@ -105,7 +106,7 @@ describe("PermissionDriftObserver", () => {
       const rigs = new RigRepository(db);
       const sessions = new SessionRegistry(db);
       const rig = rigs.createRig("observer-eio");
-      const node = rigs.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/work/uncapturable" });
+      const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/uncapturable" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eio");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new AppliedLaunchObservationStore(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));

@@ -47,6 +47,7 @@ import type { SeatTerminalStatusReader } from "../domain/seat-posture.js";
 import type { SeatOpenCallsSource } from "../domain/codex-open-calls.js";
 import { registeredPaneOf } from "../domain/binding-pane.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 
 const generationCensus = new ProcessCensus({ freshnessMs: 0 }); // coalesce concurrent receipts; recheck each later read
 const generationThreadIds = new CodexThreadIdResolver({ codexHome: process.env.CODEX_HOME || undefined });
@@ -178,7 +179,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
 // GET /api/rigs/:rigId/nodes/:logicalId — node detail
 nodesRoutes.get("/:logicalId", async (c) => {
   const rigId = c.req.param("rigId")!;
-  const logicalId = c.req.param("logicalId")!;
+  const logicalId = mintLogicalId(c.req.param("logicalId")!);
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
@@ -252,7 +253,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
 // POST /api/rigs/:rigId/nodes/:logicalId/launch
 nodesRoutes.post("/:logicalId/launch", async (c) => {
   const rigId = c.req.param("rigId")!;
-  const logicalId = c.req.param("logicalId")!;
+  const logicalId = mintLogicalId(c.req.param("logicalId")!);
   const { rigRepo, nodeLauncher } = getDeps(c);
 
   const rig = rigRepo.getRig(rigId);
@@ -349,9 +350,10 @@ nodesRoutes.post("/launch-subset", async (c) => {
   if (!Array.isArray(body.seats) || body.seats.length === 0) {
     return c.json({ ok: false, code: "invalid_request", error: "Request body must include a non-empty 'seats' array of logical IDs" }, 400);
   }
+  const seats = body.seats.map((id) => mintLogicalId(id));
   const result = body.plan === true
-    ? restoreOrchestrator.planNodeSubset(rigId, body.seats, { holdReason: body.holdReason, snapshotId: body.snapshotId, nonTargetMode: body.nonTargetMode })
-    : await restoreOrchestrator.launchNodeSubset(rigId, body.seats, { holdReason: body.holdReason, snapshotId: body.snapshotId, ...(await resumeLaunchOpts(c)) });
+    ? restoreOrchestrator.planNodeSubset(rigId, seats, { holdReason: body.holdReason, snapshotId: body.snapshotId, nonTargetMode: body.nonTargetMode })
+    : await restoreOrchestrator.launchNodeSubset(rigId, seats, { holdReason: body.holdReason, snapshotId: body.snapshotId, ...(await resumeLaunchOpts(c)) });
   if (!result.ok) {
     return c.json(result, narrowLaunchErrorStatus(result.code));
   }
@@ -378,7 +380,7 @@ nodesRoutes.post("/launch-subset", async (c) => {
 // SessionTransport is missing from context (degraded daemon).
 nodesRoutes.get("/:logicalId/preview", terminalAuthGuard(), async (c) => {
   const rigId = c.req.param("rigId")!;
-  const logicalId = c.req.param("logicalId")!;
+  const logicalId = mintLogicalId(c.req.param("logicalId")!);
   const deps = getDeps(c);
   const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
   const rateLimiter = c.get("previewRateLimiter" as never) as PreviewRateLimiter<{
@@ -525,7 +527,7 @@ sessionAdminRoutes.post("/:sessionName/reconcile", terminalAuthGuard(), async (c
 
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const rigId = typeof body["rigId"] === "string" ? body["rigId"] : undefined;
-  const logicalId = typeof body["logicalId"] === "string" ? body["logicalId"] : undefined;
+  const logicalId = typeof body["logicalId"] === "string" ? mintLogicalId(body["logicalId"]) : undefined;
   if ((rigId && !logicalId) || (!rigId && logicalId)) {
     return c.json({ error: "rigId and logicalId must be provided together (or both omitted)." }, 400);
   }

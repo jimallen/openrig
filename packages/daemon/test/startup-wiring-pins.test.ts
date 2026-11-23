@@ -22,6 +22,7 @@ import type { ExecFn } from "../src/domain/tmux-adapter.js";
 import type Database from "better-sqlite3";
 import type { ContextMonitor } from "../src/domain/context-monitor.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 let db: Database.Database;
 let deps: AppDeps;
@@ -163,11 +164,11 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const liveRig = rigRepo.createRig("of2wire");
-    const liveNode = rigRepo.addNode(liveRig.id, "dev.impl", { role: "worker", runtime: "codex" });
+    const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const liveSession = registry.registerSession(liveNode.id, NAME);
     db.prepare("UPDATE sessions SET resume_token = 'LIVE-TOKEN' WHERE id = ?").run(liveSession.id);
     const oldRig = rigRepo.createRig("of2wire-old");
-    const oldNode = rigRepo.addNode(oldRig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const oldNode = rigRepo.addNode(oldRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const oldSession = registry.registerSession(oldNode.id, NAME);
     db.prepare("UPDATE sessions SET resume_token = 'ARCHIVED-TOKEN' WHERE id = ?").run(oldSession.id);
     expect(rigRepo.archiveRig(oldRig.id)).toBe(true);
@@ -234,9 +235,9 @@ describe("OF-270 — a Pi seat's stored model_overrides reach BOTH launch adapte
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const rig = rigRepo.createRig("of270wire");
-    const node = rigRepo.addNode(rig.id, "verify.qa", { runtime: "pi", modelOverrides: OVERRIDES });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", modelOverrides: OVERRIDES });
     registry.registerSession(node.id, SESSION);
-    const bare = rigRepo.addNode(rig.id, "verify.sec", { runtime: "pi" });
+    const bare = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     registry.registerSession(bare.id, "verify-sec@of270wire");
 
     const launch = priv<(s: string) => unknown>(deps.runtimeAdapters!["pi"], "modelOverridesFor");
@@ -258,9 +259,9 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
     const rigRepo = new RigRepository(db);
     const registry = new SessionRegistry(db);
     const rig = rigRepo.createRig("of279wire");
-    const node = rigRepo.addNode(rig.id, "build.arch", { runtime: "pi", piLinkOperatorModels: true });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", piLinkOperatorModels: true });
     registry.registerSession(node.id, SESSION);
-    const bare = rigRepo.addNode(rig.id, "verify.sec", { runtime: "pi" });
+    const bare = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" });
     registry.registerSession(bare.id, "verify-sec@of279wire");
 
     const launchOptions = deps.runtimeAdapters!["pi"];

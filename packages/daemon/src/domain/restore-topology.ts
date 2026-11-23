@@ -1,8 +1,9 @@
 import type { RestoreExcludedNode, SnapshotData } from "./types.js";
+import type { LogicalId } from "./logical-id.js";
 
 export interface SnapshotRestoreTopology {
   intendedNodes: SnapshotData["nodes"];
-  intendedRoster: Array<{ nodeId: string; logicalId: string }>;
+  intendedRoster: Array<{ nodeId: string; logicalId: LogicalId }>;
   excludedNodes: RestoreExcludedNode[];
   invalidRosterIds: string[];
 }

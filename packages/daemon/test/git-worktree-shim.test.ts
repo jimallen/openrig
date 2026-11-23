@@ -17,6 +17,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import type Database from "better-sqlite3";
 import { vi } from "vitest";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 let tmp: string;
 
@@ -1227,17 +1228,17 @@ describe("git-worktree-shim", () => {
     } as unknown as TmuxAdapter;
 
     const rig = rigRepo.createRig("shim-path");
-    rigRepo.addNode(rig.id, "exec-cos", { role: "coordinator", runtime: "claude-code" });
-    rigRepo.addNode(rig.id, "verify-qa", { role: "qa", runtime: "codex" });
+    rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "coordinator", runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: openrigHome, PATH: process.env.PATH },
       shimFiles: nodeShimFiles,
     });
 
-    const r1 = await launcher.launchNode(rig.id, "exec-cos");
+    const r1 = await launcher.launchNode(rig.id, mintLogicalId("exec-cos"));
     expect(r1.ok).toBe(true);
-    const r2 = await launcher.launchNode(rig.id, "verify-qa");
+    const r2 = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
     expect(r2.ok).toBe(true);
 
     for (const c of captured) {

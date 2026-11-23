@@ -31,6 +31,7 @@ import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { HttpRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const FAR_SEAT = "dev@far";
 const LOCAL_SENDER = "lead@near";
@@ -56,7 +57,7 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
   const rig = rigRepo.createRig("far");
-  const node = rigRepo.addNode(rig.id, "dev", { role: "worker", runtime: "claude-code" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
   sessionRegistry.updateStatus(sessionRegistry.registerSession(node.id, FAR_SEAT).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
   const hopCalls: string[] = [];

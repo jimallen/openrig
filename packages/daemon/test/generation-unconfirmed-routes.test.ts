@@ -8,6 +8,7 @@ import * as path from "node:path";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const POD_YAML = (name: string) => [
   'version: "0.2"',
@@ -55,7 +56,7 @@ describe("#141 generation_unconfirmed crosses both import routes as a 409", () =
 
   function seedStoppedRig(name: string) {
     const rig = setup.rigRepo.createRig(name);
-    const node = setup.rigRepo.addNode(rig.id, "crew.a", { runtime: "claude-code", cwd: "/" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("crew.a"), { runtime: "claude-code", cwd: "/" });
     const session = setup.sessionRegistry.registerSession(node.id, `crew-a@${name}`);
     setup.sessionRegistry.updateStatus(session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: `crew-a@${name}` });

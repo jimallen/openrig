@@ -14,6 +14,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a private hc core", () => {
   let scratch: HcScratch;
@@ -39,7 +40,7 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
         const name = `${member}@shrink-fixture`;
         expect(await seeder.createSession(name, scratch.root)).toEqual({ ok: true });
         const [pane] = await seeder.listPanes(name);
-        const node = rigRepo.addNode(rig.id, member, { runtime: "terminal", ...(member === "sibling" ? {} : { podId: pod.id }) });
+        const node = rigRepo.addNode(rig.id, mintLogicalId(member), { runtime: "terminal", ...(member === "sibling" ? {} : { podId: pod.id }) });
         const session = sessionRegistry.registerSession(node.id, name);
         sessionRegistry.updateStatus(session.id, "running");
         sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane!.id });

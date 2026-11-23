@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("deriveRestoreAttemptReceipt", () => {
   let db: Database.Database;
@@ -30,10 +31,10 @@ describe("deriveRestoreAttemptReceipt", () => {
         newerUsableAlternative: null,
       },
       intendedRoster: [
-        { nodeId: "n1", logicalId: "lead" },
-        { nodeId: "n2", logicalId: "worker" },
+        { nodeId: "n1", logicalId: mintLogicalId("lead") },
+        { nodeId: "n2", logicalId: mintLogicalId("worker") },
       ],
-      excludedNodes: [{ nodeId: "old", logicalId: "historical", reason: "historical_not_in_intended_roster" }],
+      excludedNodes: [{ nodeId: "old", logicalId: mintLogicalId("historical"), reason: "historical_not_in_intended_roster" }],
     });
     events.emit({
       type: "restore.completed",
@@ -44,8 +45,8 @@ describe("deriveRestoreAttemptReceipt", () => {
         preRestoreSnapshotId: "pre",
         rigResult: "partially_restored",
         nodes: [
-          { nodeId: "n1", logicalId: "lead", status: "resumed" },
-          { nodeId: "n2", logicalId: "worker", status: "attention_required" },
+          { nodeId: "n1", logicalId: mintLogicalId("lead"), status: "resumed" },
+          { nodeId: "n2", logicalId: mintLogicalId("worker"), status: "attention_required" },
         ],
         warnings: ["Startup submission unverified in lead@fixture: capture unavailable"],
       },
@@ -92,7 +93,7 @@ describe("deriveRestoreAttemptReceipt", () => {
       type: "restore.started",
       rigId: "rig-1",
       snapshotId: "s1",
-      intendedRoster: [{ nodeId: "n1", logicalId: "lead" }],
+      intendedRoster: [{ nodeId: "n1", logicalId: mintLogicalId("lead") }],
     });
     events.emit({
       type: "restore.completed",

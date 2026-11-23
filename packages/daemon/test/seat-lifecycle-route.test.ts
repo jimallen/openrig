@@ -6,6 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   let db: Database.Database;
@@ -24,7 +25,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   function seedSeat(logicalId = "dev.impl", model = "fable") {
     const rig = setup.rigRepo.findRigsByName("seat-rig")[0] ?? setup.rigRepo.createRig("seat-rig");
     const sessionName = `${logicalId.replace(".", "-")}@seat-rig`;
-    const node = setup.rigRepo.addNode(rig.id, logicalId, { runtime: "claude-code", model });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", model });
     const session = setup.sessionRegistry.registerSession(node.id, sessionName);
     setup.sessionRegistry.updateStatus(session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: sessionName, tmuxPane: "%1" });
@@ -85,7 +86,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
 
     // Same logical id in a second rig → bare ref is ambiguous.
     const rigB = setup.rigRepo.createRig("seat-rig-b");
-    setup.rigRepo.addNode(rigB.id, "dev.impl", { runtime: "claude-code" });
+    setup.rigRepo.addNode(rigB.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const ambiguous = await post("set-model", "dev.impl", { model: "m", reason: "x" });
     expect(ambiguous.status).toBe(409);
     const body = await ambiguous.json() as { code: string; matches: unknown[] };
@@ -184,7 +185,7 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   it("#729: launch route forwards the explicit fresh/stop/reason contract and warnings", async () => {
     const launchFresh = vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValue({
       ok: true,
-      seat: { ref: "dev-impl@seat-rig", rigId: "rig-1", rigName: "seat-rig", logicalId: "dev.impl", podId: null, podNamespace: null, runtime: "codex" },
+      seat: { ref: "dev-impl@seat-rig", rigId: "rig-1", rigName: "seat-rig", logicalId: mintLogicalId("dev.impl"), podId: null, podNamespace: null, runtime: "codex" },
       status: "ready",
       sessionName: "dev-impl@seat-rig",
       sessionId: "sess-fresh",

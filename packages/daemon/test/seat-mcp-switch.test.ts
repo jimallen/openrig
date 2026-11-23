@@ -22,6 +22,7 @@ import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { mcpSpecRoots, type PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { execFileSync } from "node:child_process";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const fakeTmux = () => ({ probeSession: async () => ({ state: "absent" }) } as unknown as TmuxAdapter);
 
@@ -44,7 +45,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     if (opts.spec !== false) rigRepo.setRigSpecSource(rig.id, specPath);
     const cwd = opts.cwd ?? join(root, `ws-${rigName}`);
     mkdirSync(cwd, { recursive: true });
-    const node = rigRepo.addNode(rig.id, "verify.ops", { runtime: opts.runtime ?? "codex", cwd, agentRef: "local:agents/ops", profile: "default" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: opts.runtime ?? "codex", cwd, agentRef: "local:agents/ops", profile: "default" });
     new SessionRegistry(db).registerSession(node.id, `verify-ops@${rigName}`);
     return { rig, node, ref: `verify-ops@${rigName}` };
   }

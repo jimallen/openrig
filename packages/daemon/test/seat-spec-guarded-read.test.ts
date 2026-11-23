@@ -19,6 +19,7 @@ import { SPEC_FILE_MAX_BYTES } from "../src/domain/culture-file-guard.js";
 import type { PathJudgeIo } from "../src/domain/codex-mcp-servers.js";
 import { PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { fifoWithWriter, judgeSeesRegularFile } from "./helpers/spec-fifo-swap.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SPEC = `version: "0.2"
 name: team
@@ -45,7 +46,7 @@ describe("workspaces-ah4: readTrustedSeatSpec reads the recorded spec through th
   });
 
   const read = (specSource: string, io: PathJudgeIo = PERMISSIVE_JUDGE_IO) => readTrustedSeatSpec({
-    specSource, rigName: "team", node: { logicalId: "dev.impl", cwd: null }, purpose: "MCP servers", trustedSpecRoots: [root], io,
+    specSource, rigName: "team", node: { logicalId: mintLogicalId("dev.impl"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [root], io,
   });
   const writeSpec = (rel: string, text: string) => { const p = path.join(root, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); return p; };
 

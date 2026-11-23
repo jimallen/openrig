@@ -21,6 +21,7 @@ import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { SeatIdentityStore } from "../../src/domain/seat-identity-store.js";
 import { messageId, type GateLookup, type LastHop, type LastHopResult, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
+import { logicalId as mintLogicalId } from "../../src/domain/logical-id.js";
 
 const { LOD_OP: op, LOD_DB: dbPath, LOD_DIR: dir } = process.env;
 if (!op || !dbPath || !dir) throw new Error("LOD_OP, LOD_DB and LOD_DIR are required");
@@ -137,7 +138,7 @@ daemon.deps.runtimeAdapters!.stub = adapter;
 /** A running seat of runtime stub with a live terminal, bound the way an hc launch binds it. */
 async function seedSeat(rigName: string, logical: string, seat: string) {
   const rig = rigs.createRig(rigName);
-  const node = rigs.addNode(rig.id, logical, { role: "worker", runtime: "stub", cwd: dir });
+  const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "stub", cwd: dir });
   const session = sessions.registerSession(node.id, seat);
   sessions.updateStatus(session.id, "running");
   sessions.updateStartupStatus(session.id, "ready", "2026-11-01T12:00:00Z");
@@ -150,7 +151,7 @@ async function seedSeat(rigName: string, logical: string, seat: string) {
 }
 
 async function seedSibling(rigId: string, logical: string, seat: string) {
-  const node = rigs.addNode(rigId, logical, { role: "worker", runtime: "stub", cwd: dir });
+  const node = rigs.addNode(rigId, mintLogicalId(logical), { role: "worker", runtime: "stub", cwd: dir });
   const session = sessions.registerSession(node.id, seat);
   sessions.updateStatus(session.id, "running");
   sessions.updateStartupStatus(session.id, "ready", "2026-11-01T12:00:00Z");

@@ -13,6 +13,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ClaudeManagedLaunch } from "../src/domain/claude-managed-launch.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // workspaces-o9o.123: a member that declares `code_mode: true` runs Claude Code's Code Mode. Measured on Claude Code 2.1.327
 // (o9o.122): a Code Mode session resumes or forks ONLY with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 in the environment; without it claude
@@ -369,9 +370,9 @@ describe("finding 4: a session records the mode its conversation was launched in
     const rigRepo = new RigRepository(db);
     const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
-    const onNode = rigRepo.addNode(rig.id, "dev.on", { runtime: "claude-code", codeMode: true });
+    const onNode = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", codeMode: true });
     const on = sessions.registerSession(onNode.id, "dev-on@r");
-    const off = sessions.registerSession(rigRepo.addNode(rig.id, "dev.off", { runtime: "claude-code" }).id, "dev-off@r");
+    const off = sessions.registerSession(rigRepo.addNode(rig.id, mintLogicalId("dev.off"), { runtime: "claude-code" }).id, "dev-off@r");
     expect(sessionCodeMode(db, on.id)).toBe(true);
     expect(sessionCodeMode(db, off.id)).toBe(false);
     rigRepo.setNodeCodeMode(onNode.id, false);
@@ -386,7 +387,7 @@ describe("finding 4: a session records the mode its conversation was launched in
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const sessions = new SessionRegistry(db);
-    const node = rigRepo.addNode(rigRepo.createRig("r").id, "dev.cm", { runtime: "claude-code", codeMode: true });
+    const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cm"), { runtime: "claude-code", codeMode: true });
     const first = sessions.registerSession(node.id, "dev-cm@r");
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(first.id);
     rigRepo.setNodeCodeMode(node.id, false);
@@ -411,14 +412,14 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
     const rigRepo = new RigRepository(db);
     const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("r");
-    const node = rigRepo.addNode(rig.id, "dev.cm", { runtime: "claude-code", cwd: "/repo", ...(launchedInCodeMode ? { codeMode: true } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code", cwd: "/repo", ...(launchedInCodeMode ? { codeMode: true } : {}) });
     const s1 = sessions.registerSession(node.id, "dev-cm@r");
     db.prepare("UPDATE sessions SET resume_type = 'claude_id', resume_token = 'conv-1' WHERE id = ?").run(s1.id);
     rigRepo.setNodeCodeMode(node.id, !launchedInCodeMode);
     const entry = getNodeInventory(db, rig.id).find((e) => e.logicalId === "dev.cm")!;
     const prefix = launchedInCodeMode ? `${CM} ` : "";
     expect(entry.resumeCommand).toBe(`${prefix}claude --resume 'conv-1'`);
-    const guidance = getNodeDetail(db, rig.id, "dev.cm")!.recoveryGuidance!;
+    const guidance = getNodeDetail(db, rig.id, mintLogicalId("dev.cm"))!.recoveryGuidance!;
     expect(guidance.commands[0]).toBe(`${prefix}claude --resume 'conv-1' --name='dev-cm@r'`);
     expect(guidance.commands).toContain(`${prefix}claude --resume`);
     db.close();

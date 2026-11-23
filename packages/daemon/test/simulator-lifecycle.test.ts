@@ -13,6 +13,7 @@ import {
   SimulatorLifecycle, nameIsForSeat, seatToken, parseSimctlDevices,
   BYTES_PER_GB, SIMULATOR_SIZE_CAP_DEFAULT_GB, realSimctlAllowed, enableRealSimctlIfAllowed, buildSimulatorLifecycle, type SimctlExec,
 } from "../src/domain/simulator-lifecycle.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const GB = BYTES_PER_GB;
 
@@ -109,7 +110,7 @@ describe("OF-208 real simctl is fail-closed", () => {
     try {
       const repo = new RigRepository(db);
       const rig = repo.createRig("eztrack");
-      const node = repo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
+      const node = repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
       const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db), capGb: () => 1, platform: "darwin", log: () => {} });
       expect(sim.enabled).toBe(false);
       expect(await sim.sweepOverCap()).toEqual({ status: "disabled", outcomes: [] });
@@ -146,17 +147,17 @@ describe("OF-208 real simctl is fail-closed", () => {
 
 describe("OF-208 simulator naming", () => {
   it("a seat's token is the last dot-segment of its logical id, lower-cased", () => {
-    expect(seatToken("verify.QA")).toBe("qa");
-    expect(seatToken("solo")).toBe("solo");
+    expect(seatToken(mintLogicalId("verify.QA"))).toBe("qa");
+    expect(seatToken(mintLogicalId("solo"))).toBe("solo");
   });
 
   it("a device is named for a seat only by token + dash, case-insensitively", () => {
-    expect(nameIsForSeat("qa-duo-271", "verify.qa")).toBe(true);
-    expect(nameIsForSeat("QA-duo-271", "verify.qa")).toBe(true);
-    expect(nameIsForSeat("qa", "verify.qa")).toBe(false); // no dash
-    expect(nameIsForSeat("qa2-duo-271", "verify.qa")).toBe(false); // a different seat's token
-    expect(nameIsForSeat("xqa-duo", "verify.qa")).toBe(false); // not a prefix
-    expect(nameIsForSeat("-duo", "verify.")).toBe(false); // empty token matches nothing
+    expect(nameIsForSeat("qa-duo-271", mintLogicalId("verify.qa"))).toBe(true);
+    expect(nameIsForSeat("QA-duo-271", mintLogicalId("verify.qa"))).toBe(true);
+    expect(nameIsForSeat("qa", mintLogicalId("verify.qa"))).toBe(false); // no dash
+    expect(nameIsForSeat("qa2-duo-271", mintLogicalId("verify.qa"))).toBe(false); // a different seat's token
+    expect(nameIsForSeat("xqa-duo", mintLogicalId("verify.qa"))).toBe(false); // not a prefix
+    expect(nameIsForSeat("-duo", mintLogicalId("verify."))).toBe(false); // empty token matches nothing
   });
 
   it("parses dataPathSize as bytes and treats a missing or non-numeric size as unknown", () => {
@@ -192,7 +193,7 @@ describe("OF-208 SimulatorLifecycle", () => {
   /** One rig "eztrack" with the seats the existing devices are named for, minus whatever the test removes. */
   function seedRig(name = "eztrack", logicalIds = ["verify.qa", "build.impl", "build.ux"]) {
     const rig = rigRepo.createRig(name);
-    const nodes = Object.fromEntries(logicalIds.map((id) => [id, rigRepo.addNode(rig.id, id, { runtime: "terminal" })]));
+    const nodes = Object.fromEntries(logicalIds.map((id) => [id, rigRepo.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" })]));
     return { rig, nodes };
   }
 
@@ -931,8 +932,8 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("DELETE /api/rigs/:rigId/nodes/:nodeRef (rig remove) erases that seat's device", async () => {
     const { fake, setup } = wire(devs());
     const rig = setup.rigRepo.createRig("eztrack");
-    setup.rigRepo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
-    setup.rigRepo.addNode(rig.id, "build.impl", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "terminal" });
     const res = await setup.app.request(`/api/rigs/${rig.id}/nodes/verify.qa`, { method: "DELETE" });
     expect(res.status).toBe(200);
     await settle(fake, 1);
@@ -960,7 +961,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
       rigId: rig.id,
       pod: { id: "verify", label: "Verify", members: [{ id: "qa", runtime: "terminal", agentRef: "builtin:terminal", profile: "none", cwd: "/tmp" }], edges: [] },
     });
-    setup.rigRepo.addNode(rig.id, "build.impl", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "terminal" });
     const res = await setup.app.request(`/api/rigs/${rig.id}/pods/verify`, { method: "DELETE" });
     expect(res.status).toBe(200);
     await settle(fake, 1);
@@ -971,8 +972,8 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("POST /api/rigs/:rigId/release with delete erases the rig's seats' devices", async () => {
     const { fake, setup } = wire(devs());
     const rig = setup.rigRepo.createRig("eztrack");
-    setup.rigRepo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
-    setup.rigRepo.addNode(rig.id, "build.impl", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "terminal" });
     const res = await setup.app.request(`/api/rigs/${rig.id}/release`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete: true }),
     });
@@ -986,7 +987,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("release without delete removes no seat and erases nothing", async () => {
     const { fake, setup } = wire(devs());
     const rig = setup.rigRepo.createRig("eztrack");
-    setup.rigRepo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
     const res = await setup.app.request(`/api/rigs/${rig.id}/release`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({}),
     });
@@ -998,8 +999,8 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("DELETE /api/rigs/:rigId erases the rig's seats' devices", async () => {
     const { fake, setup } = wire(devs());
     const rig = setup.rigRepo.createRig("eztrack");
-    setup.rigRepo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
-    setup.rigRepo.addNode(rig.id, "build.impl", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "terminal" });
     const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
     expect(res.status).toBe(204);
     await settle(fake, 2);
@@ -1010,8 +1011,8 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("rig down --delete (teardown with delete) erases the rig's seats' devices, stopped or not", async () => {
     const { fake, setup } = wire(devs());
     const rig = setup.rigRepo.createRig("eztrack");
-    setup.rigRepo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
-    setup.rigRepo.addNode(rig.id, "build.impl", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("build.impl"), { runtime: "terminal" });
     const result = await setup.teardownOrchestrator.teardown(rig.id, { delete: true });
     expect(result.deleted).toBe(true);
     await settle(fake, 2);
@@ -1022,7 +1023,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("rig down without delete erases nothing", async () => {
     const { fake, setup } = wire(devs());
     const rig = setup.rigRepo.createRig("eztrack");
-    setup.rigRepo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
     await setup.teardownOrchestrator.teardown(rig.id, {});
     await new Promise((r) => setTimeout(r, 20));
     expect(fake.calls).toEqual([]);
@@ -1031,7 +1032,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
   it("a harness that wires no SimulatorLifecycle removes seats as before", async () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("eztrack");
-    setup.rigRepo.addNode(rig.id, "verify.qa", { runtime: "terminal" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
     const res = await setup.app.request(`/api/rigs/${rig.id}/nodes/verify.qa`, { method: "DELETE" });
     expect(res.status).toBe(200);
   });

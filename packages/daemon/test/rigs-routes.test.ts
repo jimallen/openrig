@@ -9,6 +9,7 @@ import type { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js"
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function insertStartupContextRow(db: Database.Database, nodeId: string) {
   db.prepare(
@@ -66,8 +67,8 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id -> full graph with nodes, edges, bindings", async () => {
     const rig = repo.createRig("test-rig");
-    const n1 = repo.addNode(rig.id, "orchestrator", { role: "orchestrator" });
-    const n2 = repo.addNode(rig.id, "worker", { role: "worker" });
+    const n1 = repo.addNode(rig.id, mintLogicalId("orchestrator"), { role: "orchestrator" });
+    const n2 = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     repo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
 
     const res = await app.request(`/api/rigs/${rig.id}`);
@@ -81,7 +82,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id -> unbound nodes have binding: null (not omitted)", async () => {
     const rig = repo.createRig("test-rig");
-    repo.addNode(rig.id, "worker", { role: "worker" });
+    repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
 
     const res = await app.request(`/api/rigs/${rig.id}`);
     expect(res.status).toBe(200);
@@ -162,8 +163,8 @@ describe("Rig CRUD routes", () => {
 
   it("archives a mixed healthy-plus-missing rig without force, as on main", async () => {
     const rig = repo.createRig("mixed-archive");
-    const healthy = repo.addNode(rig.id, "dev.healthy", { runtime: "codex" });
-    const missing = repo.addNode(rig.id, "dev.missing", { runtime: "codex" });
+    const healthy = repo.addNode(rig.id, mintLogicalId("dev.healthy"), { runtime: "codex" });
+    const missing = repo.addNode(rig.id, mintLogicalId("dev.missing"), { runtime: "codex" });
     const healthySession = sessionRegistry.registerSession(healthy.id, "dev-healthy@mixed-archive");
     const missingSession = sessionRegistry.registerSession(missing.id, "dev-missing@mixed-archive");
     for (const session of [healthySession, missingSession]) sessionRegistry.updateStatus(session.id, "running");
@@ -192,8 +193,8 @@ describe("Rig CRUD routes", () => {
 
   it("requires force for a live seat plus stored-detached missing seat", async () => {
     const rig = repo.createRig("stored-detached-archive");
-    const healthy = repo.addNode(rig.id, "dev.healthy", { runtime: "codex" });
-    const missing = repo.addNode(rig.id, "dev.missing", { runtime: "codex" });
+    const healthy = repo.addNode(rig.id, mintLogicalId("dev.healthy"), { runtime: "codex" });
+    const missing = repo.addNode(rig.id, mintLogicalId("dev.missing"), { runtime: "codex" });
     const healthySession = sessionRegistry.registerSession(healthy.id, "dev-healthy@stored-detached-archive");
     const missingSession = sessionRegistry.registerSession(missing.id, "dev-missing@stored-detached-archive");
     sessionRegistry.updateStatus(healthySession.id, "running");
@@ -219,8 +220,8 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id/graph -> RF JSON with correct node/edge counts", async () => {
     const rig = repo.createRig("r01");
-    const n1 = repo.addNode(rig.id, "orchestrator", { role: "orchestrator" });
-    const n2 = repo.addNode(rig.id, "worker", { role: "worker" });
+    const n1 = repo.addNode(rig.id, mintLogicalId("orchestrator"), { role: "orchestrator" });
+    const n2 = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     repo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
@@ -232,7 +233,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id/graph -> node.data includes status from session", async () => {
     const rig = repo.createRig("r01");
-    const node = repo.addNode(rig.id, "dev1-impl", { role: "worker" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker" });
     // Seed session through the app's injected sessionRegistry
     const session = sessionRegistry.registerSession(node.id, "r01-dev1-impl");
     sessionRegistry.updateStatus(session.id, "running");
@@ -247,7 +248,7 @@ describe("Rig CRUD routes", () => {
   // node route and "running" + a re-derived attention_required on the graph route (a blocked launch, ✕ on the TUI's graph).
   it("GET /api/rigs/:id/graph -> a seat whose session is gone carries the node route's session and startup status", async () => {
     const rig = repo.createRig("gone-rig");
-    const node = repo.addNode(rig.id, "dev.gone", { runtime: "codex" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.gone"), { runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, "dev-gone@gone-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
@@ -271,7 +272,7 @@ describe("Rig CRUD routes", () => {
   // fields = contextUsage) must agree; the list is read from the two payloads, so a field added to both later is held to it too.
   it("GET /api/rigs/:id/graph -> every field it shares with the node route agrees, a held seat's reason included", async () => {
     const rig = repo.createRig("held-rig");
-    const node = repo.addNode(rig.id, "dev.held", { runtime: "codex", role: "worker" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.held"), { runtime: "codex", role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "dev-held@held-rig");
     sessionRegistry.updateStatus(session.id, "exited");
     db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
@@ -310,7 +311,7 @@ describe("Rig CRUD routes", () => {
   // carry it too, or its seat reads ✕ blocked while the table reads ◐ needs you.
   it("GET /api/rigs/:id/graph -> a running seat with a mismatched pane carries the node route's stored startup status", async () => {
     const rig = repo.createRig("mismatch-rig");
-    const node = repo.addNode(rig.id, "dev.odd", { runtime: "claude-code" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.odd"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-odd@mismatch-rig");
     sessionRegistry.updateStatus(session.id, "running");
     db.prepare("UPDATE sessions SET startup_status = 'ready' WHERE id = ?").run(session.id);
@@ -333,7 +334,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id/graph -> node.data carries the honest assigned-work breakdown", async () => {
     const rig = repo.createRig("r01");
-    const node = repo.addNode(rig.id, "dev.impl", { role: "worker" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@r01");
     sessionRegistry.updateStatus(session.id, "running");
     const ts = "2026-08-28 10:00:00";
@@ -358,7 +359,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id/graph -> unbound node has binding: null in data", async () => {
     const rig = repo.createRig("r01");
-    repo.addNode(rig.id, "worker");
+    repo.addNode(rig.id, mintLogicalId("worker"));
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await res.json();
@@ -369,7 +370,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id/graph -> nodes have type: 'rigNode'", async () => {
     const rig = repo.createRig("r01");
-    repo.addNode(rig.id, "worker");
+    repo.addNode(rig.id, mintLogicalId("worker"));
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await res.json();
@@ -378,8 +379,8 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id/graph -> RF identity: node.id = opaque PK, edge uses PKs", async () => {
     const rig = repo.createRig("r01");
-    const n1 = repo.addNode(rig.id, "a");
-    const n2 = repo.addNode(rig.id, "b");
+    const n1 = repo.addNode(rig.id, mintLogicalId("a"));
+    const n2 = repo.addNode(rig.id, mintLogicalId("b"));
     repo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
@@ -393,7 +394,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/:id/graph -> node with no session has status: null", async () => {
     const rig = repo.createRig("r01");
-    repo.addNode(rig.id, "worker");
+    repo.addNode(rig.id, mintLogicalId("worker"));
 
     const res = await app.request(`/api/rigs/${rig.id}/graph`);
     const body = await res.json();
@@ -410,11 +411,11 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/summary -> rig list with node counts", async () => {
     const rig1 = repo.createRig("alpha");
-    repo.addNode(rig1.id, "orchestrator", { runtime: "claude-code" });
-    repo.addNode(rig1.id, "worker", { runtime: "codex" });
+    repo.addNode(rig1.id, mintLogicalId("orchestrator"), { runtime: "claude-code" });
+    repo.addNode(rig1.id, mintLogicalId("worker"), { runtime: "codex" });
 
     const rig2 = repo.createRig("beta");
-    repo.addNode(rig2.id, "solo", { runtime: "claude-code" });
+    repo.addNode(rig2.id, mintLogicalId("solo"), { runtime: "claude-code" });
 
     const res = await app.request("/api/rigs/summary");
     expect(res.status).toBe(200);
@@ -432,7 +433,7 @@ describe("Rig CRUD routes", () => {
   it("summary separates observed agent presence from attention, idle work and infrastructure", async () => {
     const add = (name: string, status: string | null, runtime = "codex", attention = false) => {
       const rig = repo.createRig(name);
-      const node = repo.addNode(rig.id, "worker", { runtime });
+      const node = repo.addNode(rig.id, mintLogicalId("worker"), { runtime });
       if (status !== null) {
         const session = sessionRegistry.registerSession(node.id, `worker@${name}`);
         sessionRegistry.updateStatus(session.id, status);
@@ -458,7 +459,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/summary -> includes hasServices from persisted rig services metadata", async () => {
     const rig1 = repo.createRig("svc-rig");
-    repo.addNode(rig1.id, "worker", { runtime: "claude-code" });
+    repo.addNode(rig1.id, mintLogicalId("worker"), { runtime: "claude-code" });
     repo.setServicesRecord(rig1.id, {
       kind: "compose",
       specJson: JSON.stringify({ services: { kind: "compose", compose_file: "svc.compose.yaml" } }),
@@ -469,7 +470,7 @@ describe("Rig CRUD routes", () => {
     });
 
     const rig2 = repo.createRig("plain-rig");
-    repo.addNode(rig2.id, "worker", { runtime: "claude-code" });
+    repo.addNode(rig2.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
     const res = await app.request("/api/rigs/summary");
     expect(res.status).toBe(200);
@@ -483,7 +484,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/summary -> multiple snapshots with explicit timestamps, newest wins", async () => {
     const rig = repo.createRig("gamma");
-    repo.addNode(rig.id, "worker", { runtime: "codex" });
+    repo.addNode(rig.id, mintLogicalId("worker"), { runtime: "codex" });
 
     // Insert snapshots with explicit timestamps to prove newest-wins
     db.prepare(
@@ -507,7 +508,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/summary -> no snapshots: both latestSnapshotAt and latestSnapshotId are null", async () => {
     const rig = repo.createRig("delta");
-    repo.addNode(rig.id, "worker", { runtime: "codex" });
+    repo.addNode(rig.id, mintLogicalId("worker"), { runtime: "codex" });
 
     const res = await app.request("/api/rigs/summary");
     expect(res.status).toBe(200);
@@ -540,7 +541,7 @@ describe("Rig CRUD routes", () => {
 
   it("GET /api/rigs/summary -> same-second snapshots: no duplicate rig rows, deterministic tiebreak by id", async () => {
     const rig = repo.createRig("epsilon");
-    repo.addNode(rig.id, "worker", { runtime: "codex" });
+    repo.addNode(rig.id, mintLogicalId("worker"), { runtime: "codex" });
 
     // Two snapshots with identical created_at — ULID "ZZZZ" sorts after "AAAA"
     db.prepare(
@@ -565,7 +566,7 @@ describe("Rig CRUD routes", () => {
   it("GET /api/rigs/:id/graph returns enriched node data with startupStatus and podId", async () => {
     const rig = repo.createRig("test-rig");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod-1", rig.id, "Dev");
-    const node = repo.addNode(rig.id, "dev.impl", { runtime: "claude-code", podId: "pod-1" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", podId: "pod-1" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@test-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready");
@@ -599,7 +600,7 @@ describe("Rig CRUD routes", () => {
 
   it("POST /api/rigs/:id/up captures auto-rehydrate snapshot from durable current state", async () => {
     const rig = repo.createRig("rehydrate-rig");
-    const node = repo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@rehydrate-rig");
     sessionRegistry.updateStatus(session.id, "stopped");
     sessionRegistry.updateStartupStatus(session.id, "failed");
@@ -619,7 +620,7 @@ describe("Rig CRUD routes", () => {
 
   it("POST /api/rigs/:id/up includes rigResult from restore rollup", async () => {
     const rig = repo.createRig("restore-rig");
-    const node = repo.addNode(rig.id, "worker", { role: "worker" });
+    const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, "worker@restore-rig");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-restore", "relaunch_fresh", session.id);
@@ -637,7 +638,7 @@ describe("Rig CRUD routes", () => {
 
   it("POST /api/rigs/:id/up returns validation blockers as not_attempted", async () => {
     const rig = repo.createRig("restore-rig");
-    const fixtureNode = repo.addNode(rig.id, "worker", { role: "worker" });
+    const fixtureNode = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const session = sessionRegistry.registerSession(fixtureNode.id, "worker@restore-rig");
     db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, restore_policy = ? WHERE id = ?")
       .run("claude_name", "tok-blocked", "relaunch_fresh", session.id);
@@ -681,7 +682,7 @@ describe("Rig CRUD routes", () => {
   // latest restore-usable manual snapshot, echo `snapshotKind`.
   it("L3b: POST /api/rigs/:id/up falls back to manual snapshot when no auto-pre-down exists; echoes snapshotKind", async () => {
     const rig = repo.createRig("manual-only-byid");
-    repo.addNode(rig.id, "worker", { role: "worker" });
+    repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     snapshotCapture.captureSnapshot(rig.id, "manual");
 
     const res = await app.request(`/api/rigs/${rig.id}/up`, { method: "POST" });
@@ -693,7 +694,7 @@ describe("Rig CRUD routes", () => {
 
   it("L3b: POST /api/rigs/:id/up prefers auto-pre-down over a newer manual snapshot", async () => {
     const rig = repo.createRig("auto-pref-byid");
-    repo.addNode(rig.id, "worker", { role: "worker" });
+    repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     // Capture order doesn't matter; the helper orders by `(kind = 'auto-pre-down') DESC`.
     snapshotCapture.captureSnapshot(rig.id, "manual");
     snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
@@ -721,7 +722,7 @@ describe("Rig CRUD routes", () => {
   // OPR.0.3.4.9 — Option Y: auto-periodic co-equal with auto-pre-down via Explorer /:id/up.
   it("OPR.0.3.4.9 Option Y: stale auto-pre-down + newer auto-periodic -> restores from auto-periodic via /:id/up", async () => {
     const rig = repo.createRig("option-y-explorer");
-    repo.addNode(rig.id, "worker", { role: "worker" });
+    repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     await new Promise((r) => setTimeout(r, 10));
     snapshotCapture.captureSnapshot(rig.id, "auto-periodic");
@@ -738,7 +739,7 @@ describe("Rig CRUD routes", () => {
   describe("OPR.0.3.4.4 --plan read-only restore gate (Explorer /:id/up)", () => {
     it("plan:true returns a read-only preview: restore() NOT called, zero session/snapshot mutation", async () => {
       const rig = repo.createRig("explorer-plan-rig");
-      const node = repo.addNode(rig.id, "worker", { role: "worker", runtime: "claude-code" });
+      const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
       const sess = sessionRegistry.registerSession(node.id, "worker@explorer-plan-rig");
       db.prepare("UPDATE sessions SET resume_type = ?, resume_token = ?, status = ? WHERE id = ?")
         .run("claude_name", "tok-1", "running", sess.id);
@@ -771,7 +772,7 @@ describe("Rig CRUD routes", () => {
 
     it("plan:true with no usable snapshot reports wouldCaptureCurrentState WITHOUT capturing", async () => {
       const rig = repo.createRig("explorer-plan-rehydrate");
-      const node = repo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+      const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@explorer-plan-rehydrate");
       sessionRegistry.updateStatus(session.id, "stopped");
       sessionRegistry.updateStartupStatus(session.id, "failed");
@@ -795,7 +796,7 @@ describe("Rig CRUD routes", () => {
 
     it("APPLY regression: body without plan still restores; bodyless POST unchanged", async () => {
       const rig = repo.createRig("explorer-apply-rig");
-      repo.addNode(rig.id, "worker", { role: "worker" });
+      repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       const restoreSpy = vi.spyOn(restoreOrchestrator, "restore");
 

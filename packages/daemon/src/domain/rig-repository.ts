@@ -20,6 +20,7 @@ import type {
 import { PdaLaunchReservations, type PdaClaimPhase, type PdaLaunchReservation } from "./pda-launch-reservations.js";
 import { PDA_RESUME_TYPE, PDA_RUNTIME, parsePdaResumeToken, parsePdaSpecBlock, type PdaBinding } from "./runner-vocabulary.js";
 import { piEnvPassthroughRefusal, PI_ENV_PASSTHROUGH_MAX, normalizePiModelOverrides, piModelOverridesErrors, type PiModelOverrides } from "./runner-vocabulary.js";
+import type { LogicalId } from "./logical-id.js";
 
 /**
  * Free helper: returns the latest snapshot for a rig whose data carries non-null
@@ -215,7 +216,7 @@ export interface PdaBindingHolder {
   nodeId: string;
   rigId: string;
   rigName: string;
-  logicalId: string;
+  logicalId: LogicalId;
   unreadable?: string;
   /** Set when the seat is a holder because its RESUME TOKEN names the agent (what a restore of that seat would
    *  launch with), not because its saved binding does. The two can differ: an operator may set a token. */
@@ -515,7 +516,7 @@ export class RigRepository {
     }
   }
 
-  addNode(rigId: string, logicalId: string, opts?: NodeOptions): Node {
+  addNode(rigId: string, logicalId: LogicalId, opts?: NodeOptions): Node {
     // Same-rig guard for podId
     if (opts?.podId) {
       const pod = this.db.prepare("SELECT rig_id FROM pods WHERE id = ?").get(opts.podId) as { rig_id: string } | undefined;
@@ -685,7 +686,7 @@ export class RigRepository {
   findPdaLaunchConflicts(binding: PdaBinding, nodeId: string): string[] {
     const own = this.db.prepare(
       "SELECT n.rig_id AS rig_id, n.logical_id AS logical_id, r.name AS rig_name FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ?",
-    ).get(nodeId) as { rig_id: string; logical_id: string; rig_name: string } | undefined;
+    ).get(nodeId) as { rig_id: string; logical_id: LogicalId; rig_name: string } | undefined;
     const holders = this.findPdaDrivers(binding, { excludeNodeId: nodeId, ...(own ? { ignoreDamagedInRigId: own.rig_id } : {}) });
     const who = own ? `seat "${own.logical_id}" in rig "${own.rig_name}" cannot take it: ` : "";
     return holders.map((holder) => who + describePdaHolder(binding, holder));
@@ -741,7 +742,7 @@ export class RigRepository {
       "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, b.tmux_session AS tmux_session " +
       "FROM nodes n JOIN rigs r ON r.id = n.rig_id JOIN bindings b ON b.node_id = n.id " +
       "WHERE n.runtime = ? AND b.tmux_session IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all(PDA_RUNTIME) as Array<{ node_id: string; rig_id: string; rig_name: string; logical_id: string; tmux_session: string }>;
+    ).all(PDA_RUNTIME) as Array<{ node_id: string; rig_id: string; rig_name: string; logical_id: LogicalId; tmux_session: string }>;
     const excludedRigs = new Set(opts?.excludeRigIds ?? []);
     const holders: PdaBindingHolder[] = [];
     for (const row of rows) {
@@ -767,7 +768,7 @@ export class RigRepository {
       if (claim.nodeId === opts?.excludeNodeId) continue;
       const row = this.db.prepare(
         "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.id = ? AND r.archived_at IS NULL",
-      ).get(claim.nodeId) as { node_id: string; rig_id: string; rig_name: string; logical_id: string } | undefined;
+      ).get(claim.nodeId) as { node_id: string; rig_id: string; rig_name: string; logical_id: LogicalId } | undefined;
       if (!row || excludedRigs.has(row.rig_id)) continue;
       holders.push({ nodeId: row.node_id, rigId: row.rig_id, rigName: row.rig_name, logicalId: row.logical_id, viaLaunch: true, launchPhase: claim.phase });
     }
@@ -783,7 +784,7 @@ export class RigRepository {
       "FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id " +
       "WHERE s.resume_type = ? AND s.resume_token IS NOT NULL AND TRIM(s.resume_token) != '' AND r.archived_at IS NULL " +
       "ORDER BY s.created_at DESC, s.id DESC",
-    ).all(PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; rig_id: string; rig_name: string; logical_id: string }>;
+    ).all(PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; rig_id: string; rig_name: string; logical_id: LogicalId }>;
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) if (!latest.has(row.node_id)) latest.set(row.node_id, row);
     const holders: PdaBindingHolder[] = [];
@@ -808,7 +809,7 @@ export class RigRepository {
     const rows = this.db.prepare(
       "SELECT n.id AS node_id, n.rig_id AS rig_id, r.name AS rig_name, n.logical_id AS logical_id, n.pda_binding AS pda_binding " +
       "FROM nodes n JOIN rigs r ON r.id = n.rig_id WHERE n.pda_binding IS NOT NULL AND r.archived_at IS NULL ORDER BY n.id",
-    ).all() as Array<{ node_id: string; rig_id: string; rig_name: string; logical_id: string; pda_binding: string }>;
+    ).all() as Array<{ node_id: string; rig_id: string; rig_name: string; logical_id: LogicalId; pda_binding: string }>;
     const excludedRigs = new Set(opts?.excludeRigIds ?? []);
     return rows
       .filter((row) => row.node_id !== opts?.excludeNodeId && !excludedRigs.has(row.rig_id))
@@ -826,7 +827,7 @@ export class RigRepository {
   findPdaBindingConflictsForRig(rigId: string): PdaBindingConflict[] {
     if (!this.hasNodeColumn("pda_binding")) return [];
     const own = this.db.prepare("SELECT logical_id, pda_binding FROM nodes WHERE rig_id = ? AND pda_binding IS NOT NULL ORDER BY id")
-      .all(rigId) as Array<{ logical_id: string; pda_binding: string }>;
+      .all(rigId) as Array<{ logical_id: LogicalId; pda_binding: string }>;
     const conflicts: PdaBindingConflict[] = [];
     for (const row of own) {
       const binding = readSavedPdaBinding(row.pda_binding).value;
@@ -849,16 +850,16 @@ export class RigRepository {
 
   /** The agent each seat of this rig would resume onto: its current resume token (that of its most recent session that has
    *  one, as findPdaResumeTokenHolders reads it), when that token names a pda agent. The rig may be archived. */
-  private findPdaResumeTokenBindingsForRig(rigId: string): Array<{ logicalId: string; binding: PdaBinding }> {
+  private findPdaResumeTokenBindingsForRig(rigId: string): Array<{ logicalId: LogicalId; binding: PdaBinding }> {
     const rows = this.db.prepare(
       "SELECT s.node_id AS node_id, s.resume_token AS resume_token, n.logical_id AS logical_id " +
       "FROM sessions s JOIN nodes n ON n.id = s.node_id " +
       "WHERE n.rig_id = ? AND s.resume_type = ? AND s.resume_token IS NOT NULL AND TRIM(s.resume_token) != '' " +
       "ORDER BY s.created_at DESC, s.id DESC",
-    ).all(rigId, PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; logical_id: string }>;
+    ).all(rigId, PDA_RESUME_TYPE) as Array<{ node_id: string; resume_token: string; logical_id: LogicalId }>;
     const latest = new Map<string, (typeof rows)[number]>();
     for (const row of rows) if (!latest.has(row.node_id)) latest.set(row.node_id, row);
-    const out: Array<{ logicalId: string; binding: PdaBinding }> = [];
+    const out: Array<{ logicalId: LogicalId; binding: PdaBinding }> = [];
     for (const row of latest.values()) {
       const named = parsePdaResumeToken(row.resume_token.trim());
       if (named) out.push({ logicalId: row.logical_id, binding: named });
@@ -1381,7 +1382,7 @@ interface RigRow {
 interface NodeRow {
   id: string;
   rig_id: string;
-  logical_id: string;
+  logical_id: LogicalId;
   role: string | null;
   runtime: string | null;
   model: string | null;

@@ -21,6 +21,7 @@ import { PdaRuntimeAdapter } from "../src/adapters/pda-runtime-adapter.js";
 import { pdaSeatPaths, type PdaRunnerState } from "../src/adapters/pda-runner-protocol.js";
 import { makeRig, waitFor, type Rig } from "./helpers/pda-runner-rig.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-research@rig";
 let db: Database.Database;
@@ -39,7 +40,7 @@ afterEach(async () => { db.close(); fs.rmSync(dir, { recursive: true, force: tru
 function seat(name: string, runtime = "pda"): string {
   const repo = new RigRepository(db);
   const rig = repo.createRig(`rig-${Math.random().toString(36).slice(2, 8)}`);
-  const node = repo.addNode(rig.id, `dev.${name.replace(/[^a-z]/g, "").slice(0, 8) || "x"}`, { runtime });
+  const node = repo.addNode(rig.id, mintLogicalId(`dev.${name.replace(/[^a-z]/g, "").slice(0, 8) || "x"}`), { runtime });
   const sessions = new SessionRegistry(db);
   const session = sessions.registerSession(node.id, name);
   sessions.updateStatus(session.id, "running");

@@ -26,6 +26,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/codex-gate-startup-daemon.ts");
@@ -83,7 +84,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     const repo = new RigRepository(handle);
     const sessions = new SessionRegistry(handle);
     const rig = repo.createRig("o87-rig");
-    const node = repo.addNode(rig.id, "cx1", { role: "worker", runtime: "codex", cwd: dir });
+    const node = repo.addNode(rig.id, mintLogicalId("cx1"), { role: "worker", runtime: "codex", cwd: dir });
     const previous = sessions.registerSession(node.id, SEAT);
     sessions.updateStatus(previous.id, "exited");
     const current = sessions.registerSession(node.id, SEAT, "fresh");
@@ -92,7 +93,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
       argv: ["/bin/sh", "-c", "sleep 600"], name: hcTerminalName(SEAT), labels: { "openrig.seat": SEAT }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir,
     });
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
-    const node2 = repo.addNode(rig.id, "cx2", { role: "worker", runtime: "codex", cwd: dir });
+    const node2 = repo.addNode(rig.id, mintLogicalId("cx2"), { role: "worker", runtime: "codex", cwd: dir });
     const session2 = sessions.registerSession(node2.id, TOKEN_SEAT);
     expect(sessions.updateResumeToken(session2.id, "codex", CURRENT_THREAD, "operator")).toBe(true);
     sessions.updateStatus(session2.id, "running");
@@ -101,7 +102,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     });
     sessions.updateBinding(node2.id, { attachmentType: "hc", tmuxSession: TOKEN_SEAT, terminalAddress: terminal2.id });
     // The live seat with no token yet, then a later archived rig reusing its session name with the old thread's token.
-    const node3 = repo.addNode(rig.id, "cx3", { role: "worker", runtime: "codex", cwd: dir });
+    const node3 = repo.addNode(rig.id, mintLogicalId("cx3"), { role: "worker", runtime: "codex", cwd: dir });
     const live3 = sessions.registerSession(node3.id, LIVE_FIRST_SEAT);
     sessions.updateStatus(live3.id, "running");
     const terminal3 = await core.client.call<{ id: string }>("terminal.run", {
@@ -109,7 +110,7 @@ describe.skipIf(!HC)("a Codex seat's message gate reads its current session's ro
     });
     sessions.updateBinding(node3.id, { attachmentType: "hc", tmuxSession: LIVE_FIRST_SEAT, terminalAddress: terminal3.id });
     const oldRig = repo.createRig("o87-old");
-    const oldNode = repo.addNode(oldRig.id, "cx3", { role: "worker", runtime: "codex", cwd: dir });
+    const oldNode = repo.addNode(oldRig.id, mintLogicalId("cx3"), { role: "worker", runtime: "codex", cwd: dir });
     const archivedRow = sessions.registerSession(oldNode.id, LIVE_FIRST_SEAT);
     expect(sessions.updateResumeToken(archivedRow.id, "codex", OLD_THREAD, "operator")).toBe(true);
     expect(repo.archiveRig(oldRig.id)).toBe(true);

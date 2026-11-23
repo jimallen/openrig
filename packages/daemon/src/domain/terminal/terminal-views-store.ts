@@ -20,6 +20,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { getDefaultOpenRigPath } from "../../openrig-compat.js";
 import type { ViewMemberInput } from "./view-composer.js";
+import type { LogicalId } from "../logical-id.js";
 
 /** One persisted member of a saved view. Optionals are omitted-when-absent on write. */
 export interface SavedViewMember {
@@ -158,7 +159,7 @@ export interface LiveSeatRow {
   /** The tmux session name (canonical session name for tmux-backed seats). */
   tmuxSession?: string | null;
   rigName?: string | null;
-  logicalId?: string | null;
+  logicalId?: LogicalId | null;
 }
 
 /** Options controlling how a derived view labels/scopes its members. */

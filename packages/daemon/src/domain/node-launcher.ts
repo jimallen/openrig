@@ -26,6 +26,7 @@ import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
 import { recreateProjectRigWorkspace } from "./project-rig.js";
 
 import type { Session, Binding } from "./types.js";
+import type { LogicalId } from "./logical-id.js";
 
 export type LaunchResult =
   | { ok: true; sessionName: string; session: Session; binding: Binding; warnings?: string[] }
@@ -133,7 +134,7 @@ export class NodeLauncher {
 
   async launchNode(
     rigId: string,
-    logicalId: string,
+    logicalId: LogicalId,
     opts?: LaunchOpts
   ): Promise<LaunchResult> {
     // 1. Validate node exists and is unbound

@@ -16,6 +16,7 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const OLD = "dev-impl-old@team";
 const NEW = "dev-impl-new@team";
@@ -45,7 +46,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
 
   /** A seat whose OLDER row (created first) is live and whose newest row has the given status. */
   function seat(rig: { id: string }, logicalId: string, opts: { olderName?: string; newerName?: string; newerStatus?: string; olderOrigin?: "claimed" | "launched"; podId?: string } = {}) {
-    const node = rigRepo.addNode(rig.id, logicalId, { runtime: "claude-code", cwd: "/" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "claude-code", cwd: "/" });
     const older = sessionRegistry.registerSession(node.id, opts.olderName ?? OLD);
     sessionRegistry.updateStatus(older.id, "running");
     const newer = sessionRegistry.registerSession(node.id, opts.newerName ?? NEW);
@@ -117,7 +118,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl");
     const other = rigRepo.createRig("other");
-    const otherNode = rigRepo.addNode(other.id, "dev.other");
+    const otherNode = rigRepo.addNode(other.id, mintLogicalId("dev.other"));
     sessionRegistry.updateStatus(sessionRegistry.registerSession(otherNode.id, OLD).id, "running");
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
@@ -130,7 +131,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl");
     const other = rigRepo.createRig("other");
-    const otherNode = rigRepo.addNode(other.id, "human");
+    const otherNode = rigRepo.addNode(other.id, mintLogicalId("human"));
     const released = sessionRegistry.registerSession(otherNode.id, OLD);
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
 
@@ -151,7 +152,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl", { newerStatus: "running" });
     const other = rigRepo.createRig("other");
-    const otherNode = rigRepo.addNode(other.id, "human");
+    const otherNode = rigRepo.addNode(other.id, mintLogicalId("human"));
     const released = sessionRegistry.registerSession(otherNode.id, NEW);
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
 
@@ -242,7 +243,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl", { olderOrigin: "claimed", olderName: NEW, newerStatus: "running" });
     const other = rigRepo.createRig("other");
-    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, "human").id, NEW);
+    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, NEW);
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
@@ -275,7 +276,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     const member = seat(rig, "dev.impl", { newerStatus: "running", olderOrigin: "claimed" });
     db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(member.nodeId);
     const other = rigRepo.createRig("other");
-    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, "human").id, NEW);
+    const released = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, NEW);
     db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
     const work = await queueRepo.create({ sourceSession: "orch@team", destinationSession: NEW, body: "the holder's work" });
 

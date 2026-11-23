@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { sqliteConsentStateReader } from "../src/adapters/sqlite-seat-consent-reader.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("a seat's history: the registry's read and the consent state's read are one set (workspaces-7mwx)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -16,7 +17,7 @@ describe("a seat's history: the registry's read and the consent state's read are
   function populate() {
     const nodes: Array<{ rigId: string; nodeId: string; logicalId: string; sessions: number }> = [];
     const seatWith = (rigId: string, logicalId: string, statuses: string[]) => {
-      const node = setup.rigRepo.addNode(rigId, logicalId, { runtime: "codex" });
+      const node = setup.rigRepo.addNode(rigId, mintLogicalId(logicalId), { runtime: "codex" });
       statuses.forEach((status, i) => {
         const session = setup.sessionRegistry.registerSession(node.id, `${logicalId.replace(".", "-")}-${i}@rig`);
         setup.sessionRegistry.updateStatus(session.id, status);

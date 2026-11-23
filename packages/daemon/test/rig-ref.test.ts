@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { dbRigLookup, rigAdviceHandle, rigAdviceHandleIn, seatRefRigs } from "../src/domain/rig-ref.js";
 import { liveSeatGateInputs } from "../src/domain/restore-seat-gates.js";
 import { bundleInstallContext } from "../src/domain/bundle-install-context.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("rig refs and the rig advice names (OF-135)", () => {
   let db: Database.Database;
@@ -71,11 +72,11 @@ describe("rig refs and the rig advice names (OF-135)", () => {
 
   it("the seat gates' advice names a rig that shares its name by id (restore and restore-check both use these inputs)", () => {
     const solo = rigRepo.createRig("solo");
-    const soloNode = rigRepo.addNode(solo.id, "dev.impl", { runtime: "claude-code" });
-    expect(liveSeatGateInputs({ db, rigRepo }, { rigId: solo.id, fallbackRigName: "x" })({ id: soloNode.id, logicalId: "dev.impl" }).rigName).toBe("solo");
+    const soloNode = rigRepo.addNode(solo.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
+    expect(liveSeatGateInputs({ db, rigRepo }, { rigId: solo.id, fallbackRigName: "x" })({ id: soloNode.id, logicalId: mintLogicalId("dev.impl") }).rigName).toBe("solo");
     const twin = rigRepo.createRig("twin");
-    const twinNode = rigRepo.addNode(twin.id, "dev.impl", { runtime: "claude-code" });
+    const twinNode = rigRepo.addNode(twin.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     rigRepo.createRig("twin");
-    expect(liveSeatGateInputs({ db, rigRepo }, { rigId: twin.id, fallbackRigName: "x" })({ id: twinNode.id, logicalId: "dev.impl" }).rigName).toBe(twin.id);
+    expect(liveSeatGateInputs({ db, rigRepo }, { rigId: twin.id, fallbackRigName: "x" })({ id: twinNode.id, logicalId: mintLogicalId("dev.impl") }).rigName).toBe(twin.id);
   });
 });

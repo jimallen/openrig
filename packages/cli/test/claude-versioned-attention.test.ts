@@ -21,6 +21,7 @@ import { getNodeInventory } from "../../daemon/src/domain/node-inventory.js";
 import { sessionAdminRoutes } from "../../daemon/src/routes/sessions.js";
 import type { TmuxAdapter } from "../../daemon/src/adapters/tmux.js";
 import type { NativeProcessRow } from "../../daemon/src/domain/native-process-lineage.js";
+import { logicalId as mintLogicalId } from "../../daemon/src/domain/logical-id.js";
 
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 
@@ -33,7 +34,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const snapshotRepo = new SnapshotRepository(db), checkpointStore = new CheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
-    const node = rigRepo.addNode(rig.id, "worker", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, name);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "attention_required");
@@ -41,7 +42,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     if (mode !== "no token") sessionRegistry.updateResumeToken(session.id, "claude_id", "token", "scrape");
     const attempt = eventBus.emit({ type: "restore.started", rigId: rig.id, snapshotId: "snap" });
     eventBus.emit({ type: "restore.completed", rigId: rig.id, snapshotId: "snap", result: {
-      snapshotId: "snap", preRestoreSnapshotId: null, rigResult: "failed", nodes: [{ nodeId: node.id, logicalId: "worker", status: "failed" }], warnings: [],
+      snapshotId: "snap", preRestoreSnapshotId: null, rigResult: "failed", nodes: [{ nodeId: node.id, logicalId: mintLogicalId("worker"), status: "failed" }], warnings: [],
     } });
     const historical = db.prepare("SELECT * FROM events WHERE type LIKE 'restore.%' ORDER BY seq").all();
     const startedAt = "Sun Oct  4 15:21:03 2026";

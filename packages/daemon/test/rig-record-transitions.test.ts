@@ -9,6 +9,7 @@ import { SimulatorLifecycle } from "../src/domain/simulator-lifecycle.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { DeliveryGuardError, SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -44,8 +45,8 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
   }
   function seededRig(name = "doomed") {
     const rig = setup.rigRepo.createRig(name);
-    setup.rigRepo.addNode(rig.id, "dev.one", { runtime: "codex" });
-    setup.rigRepo.addNode(rig.id, "dev.two", { runtime: "codex" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("dev.one"), { runtime: "codex" });
+    setup.rigRepo.addNode(rig.id, mintLogicalId("dev.two"), { runtime: "codex" });
     return rig;
   }
   const eventRows = (type: string) => db.prepare("SELECT seq, type, rig_id, created_at, payload FROM events WHERE type = ? ORDER BY seq").all(type) as
@@ -113,7 +114,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       setup.tmuxAdapter.deliveryGuard = guard;
       vi.spyOn(guard, "lifecycle").mockImplementation((_ids, fn) => {
         order.push("guard-entered");
-        setup.rigRepo.addNode(rig.id, "dev.added-during-the-wait", { runtime: "codex" });
+        setup.rigRepo.addNode(rig.id, mintLogicalId("dev.added-during-the-wait"), { runtime: "codex" });
         return fn();
       });
       expect((await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" })).status).toBe(204);
@@ -174,7 +175,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
 
     it("force is only an exact true: an unreadable body, 'true' and 1 do not force a running rig", async () => {
       const rig = setup.rigRepo.createRig("forced-rig");
-      const node = setup.rigRepo.addNode(rig.id, "dev.live", { runtime: "codex" });
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, "dev-live@forced-rig");
       setup.sessionRegistry.updateStatus(session.id, "running");
       setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });
@@ -186,7 +187,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
 
     it("a rig with a running seat is refused with the fact, the consequence and the action, and nothing is written; force archives it", async () => {
       const rig = setup.rigRepo.createRig("busy-rig");
-      const node = setup.rigRepo.addNode(rig.id, "dev.live", { runtime: "codex" });
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.live"), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, "dev-live@busy-rig");
       setup.sessionRegistry.updateStatus(session.id, "running");
       setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1", attachmentType: "tmux" });

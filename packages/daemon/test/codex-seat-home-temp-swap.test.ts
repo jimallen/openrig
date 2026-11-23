@@ -36,6 +36,7 @@ import { SuccessorSessionLauncher } from "../src/domain/successor-session-launch
 import { DiscoveryRepository } from "../src/domain/discovery-repository.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** A tmux host that records the sessions it is asked to create and runs nothing else (the seat-credential-refusal precedent). */
 class CountingTmux extends TmuxAdapter {
@@ -67,13 +68,13 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("swap-rig");
-    rigRepo.addNode(rig.id, "verify-qa", { role: "qa", runtime: "codex" });
+    rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
     const launcher = new NodeLauncher({
       db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
     });
-    const result = await launcher.launchNode(rig.id, "verify-qa");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
     expect(swap.fired).toBe(1);
     expect(result).toMatchObject({ ok: false, code: "seat_credential_refused" });
     if (!result.ok) expect(result.message).toMatch(/p\.config\.toml was replaced while it was written/);

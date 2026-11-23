@@ -29,6 +29,7 @@ export function readNodeStartupSnapshot(db: Database.Database, nodeId: string): 
 }
 import { markDeliberateStops, readDeliberateStopIds, readFreshOccupantRelations } from "./fresh-occupant-relation.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
+import type { LogicalId } from "./logical-id.js";
 
 interface SnapshotCaptureDeps {
   db: Database.Database;
@@ -258,14 +259,14 @@ export function captureSkippingUnreadable(
     onUnreadableCheckpoint: (nodeId, message) => {
       let logicalId = nodeId;
       try {
-        logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: string } | undefined)?.logical_id ?? nodeId;
+        logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: LogicalId } | undefined)?.logical_id ?? nodeId;
       } catch { /* the node id names it */ }
       warnings.push(`Snapshot (${kind}) holds ${logicalId}'s newest checkpoint with an empty key-artifact list: ${message}. The snapshot keeps the flag, not a quiet empty list.`);
     },
     onUnreadableStartupContext: (nodeId, message) => {
       let logicalId = nodeId;
       try {
-        logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: string } | undefined)?.logical_id ?? nodeId;
+        logicalId = (capture.db?.prepare("SELECT logical_id FROM nodes WHERE id = ?").get(nodeId) as { logical_id: LogicalId } | undefined)?.logical_id ?? nodeId;
       } catch { /* the node id names it */ }
       warnings.push(`Snapshot (${kind}) holds no copy of ${logicalId}'s saved startup context: a column of it is not JSON (${message}). The rest of the rig was captured.`);
     },

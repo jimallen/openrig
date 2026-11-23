@@ -1,4 +1,5 @@
 import type { HealthScope } from "./health-projection.js";
+import type { LogicalId } from "./logical-id.js";
 
 // workspaces-9cx: a health episode's scope, in the words an operator reads. The scope keys rigs and seats by their stable ids
 // (ULIDs), which is right for the record and wrong for the screen: "seat / 01M7WME0… / 01M7WME0…" names nothing a person knows.
@@ -8,7 +9,7 @@ import type { HealthScope } from "./health-projection.js";
 /** A seat as its records name it: its session when it has one, else its member id. */
 export interface SeatName {
   sessionName: string | null;
-  logicalId: string;
+  logicalId: LogicalId;
 }
 
 /** What the wording needs from the world: the names the rig and seat records hold. Null when no record names the id. */

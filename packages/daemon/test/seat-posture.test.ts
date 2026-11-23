@@ -17,6 +17,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { deriveSeatPosture, formatToolAge, refineSeatPosture, withTerminalStatus, type SeatPosture, type SeatTerminalStatus } from "../src/domain/seat-posture.js";
 import type { AgentActivity } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const T0 = Date.parse("2031-03-04T16:04:41.008Z");
 const at = (minutes: number) => new Date(T0 + minutes * 60_000);
@@ -90,7 +91,7 @@ describe("the measured case replayed through the real store", () => {
     const sessions = new SessionRegistry(db);
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("eztrack");
-    const node = rigRepo.addNode(rig.id, "arch", { role: "worker", runtime: "pi" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     sessions.updateStatus(sessions.registerSession(node.id, "build-arch@eztrack").id, "running");
     const store = new AgentActivityStore({ db, eventBus });
     return { db, store, node };
@@ -227,7 +228,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
       const sessions = new SessionRegistry(db);
       const rig = repo.createRig("eztrack");
       for (const [logical, session] of [["arch", "build-arch@eztrack"], ["impl", "build-impl@eztrack"]] as const) {
-        const node = repo.addNode(rig.id, logical, { role: "worker", runtime: "pi" });
+        const node = repo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "pi" });
         sessions.updateStatus(sessions.registerSession(node.id, session).id, "running");
       }
       return { store: new AgentActivityStore({ db, eventBus: new EventBus(db) }) };
@@ -274,7 +275,7 @@ describe("a hook dated ahead of the clock never reads busy", () => {
     const repo = new RigRepository(db);
     const sessions = new SessionRegistry(db);
     const rig = repo.createRig("eztrack");
-    const node = repo.addNode(rig.id, "arch", { role: "worker", runtime: "pi" });
+    const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     sessions.updateStatus(sessions.registerSession(node.id, "build-arch@eztrack").id, "running");
     const store = new AgentActivityStore({ db, eventBus: new EventBus(db) });
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(180).toISOString() });
@@ -297,7 +298,7 @@ describe("the freshness edge", () => {
     const repo = new RigRepository(d);
     const sessions = new SessionRegistry(d);
     const rig = repo.createRig("eztrack");
-    const node = repo.addNode(rig.id, "arch", { role: "worker", runtime: "pi" });
+    const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     sessions.updateStatus(sessions.registerSession(node.id, "build-arch@eztrack").id, "running");
     const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d) });
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: new Date(T0).toISOString() });
@@ -332,7 +333,7 @@ describe("a seat that is not running gets no posture", () => {
     const repo = new RigRepository(d);
     const sessions = new SessionRegistry(d);
     const rig = repo.createRig("eztrack");
-    const node = repo.addNode(rig.id, "arch", { role: "worker", runtime: "pi" });
+    const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     sessions.updateStatus(sessions.registerSession(node.id, "build-arch@eztrack").id, "running");
     const s = new AgentActivityStore({ db: d, eventBus: new EventBus(d) });
     s.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(0).toISOString() });
@@ -363,7 +364,7 @@ describe("the running tool and how long it has run (workspaces-o9o.4)", () => {
     const repo = new RigRepository(d);
     const sessions = new SessionRegistry(d);
     const rig = repo.createRig("eztrack");
-    const node = repo.addNode(rig.id, "sec", { role: "worker", runtime });
+    const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
     sessions.updateStatus(sessions.registerSession(node.id, SEAT).id, "running");
     const store = new AgentActivityStore({ db: d, eventBus: new EventBus(d) });
     const fire = (hookEvent: string, subtype: string | null, ms: number) =>

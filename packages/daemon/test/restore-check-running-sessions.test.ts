@@ -18,6 +18,7 @@ import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev.impl";
 
@@ -45,7 +46,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
   /** Another rig "other" with a running seat that carries this tmux name (optionally an archived rig). */
   function namesake(sessionName: string, archived: boolean, rigName = "other") {
     const other = h.rigRepo.createRig(rigName);
-    const node = h.rigRepo.addNode(other.id, "dev.other", { runtime: "claude-code", cwd: "/" });
+    const node = h.rigRepo.addNode(other.id, mintLogicalId("dev.other"), { runtime: "claude-code", cwd: "/" });
     const row = h.sessionRegistry.registerSession(node.id, sessionName);
     h.sessionRegistry.updateStatus(row.id, "running");
     if (archived) h.db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run(new Date().toISOString(), other.id);
@@ -125,7 +126,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       dropToken(s.nodeId);
       const newer = h.sessionRegistry.registerSession(s.nodeId, "dev-impl-newer@team");
       h.sessionRegistry.updateStatus(newer.id, "exited");
-      const peer = h.rigRepo.addNode(s.rigId, "dev.peer", { runtime: "claude-code", cwd: "/" });
+      const peer = h.rigRepo.addNode(s.rigId, mintLogicalId("dev.peer"), { runtime: "claude-code", cwd: "/" });
       h.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(peer.id);
       h.sessionRegistry.updateStatus(h.sessionRegistry.registerSession(peer.id, s.sessionName).id, "running");
       h.sessionRegistry.updateStatus(h.sessionRegistry.registerSession(peer.id, "dev-peer-newer@team").id, "exited");
@@ -163,7 +164,7 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       const newer = h.sessionRegistry.registerSession(s.nodeId, "dev-impl-newer@team");
       h.sessionRegistry.updateStatus(newer.id, "exited");
       const other = h.rigRepo.createRig("other");
-      const node = h.rigRepo.addNode(other.id, "dev.other", { runtime: "claude-code", cwd: "/" });
+      const node = h.rigRepo.addNode(other.id, mintLogicalId("dev.other"), { runtime: "claude-code", cwd: "/" });
       const released = h.sessionRegistry.registerSession(node.id, s.sessionName);
       h.db.prepare("UPDATE sessions SET status = 'detached', origin = 'claimed' WHERE id = ?").run(released.id);
     }, tmux: (s) => tmuxSays({ [s.sessionName]: "present" }), restore: "refused", predictsGate: false, recovery: "blocked", noRestoreCommand: true,

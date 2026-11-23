@@ -24,6 +24,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { hostCodexWithTrustedHook, secondDaemonPolicyFor, type HostCodexFixture } from "./helpers/codex-shared-config-fixture.js";
 import type { CodexConfigWritePolicy } from "../src/domain/codex-config-write-policy.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -101,7 +102,7 @@ describe("NodeLauncher", () => {
 
   function seedRigWithNode() {
     const rig = rigRepo.createRig("r01");
-    const node = rigRepo.addNode(rig.id, "dev1-impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), {
       role: "worker",
       runtime: "claude-code",
     });
@@ -114,7 +115,7 @@ describe("NodeLauncher", () => {
     try {
       // SQLite keeps its real clock; freeze registration safely after that floor.
       vi.setSystemTime(Date.now() + 60_000);
-      const result = await createLauncher().launchNode(rig.id, "dev1-impl");
+      const result = await createLauncher().launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       expect(getNodeInventory(db, rig.id)[0]).toMatchObject({
         startupStatus: "attention_required", identityVerdict: { verdict: "pane_missing", reason: "pane_pid_gone" },
@@ -131,7 +132,7 @@ describe("NodeLauncher", () => {
       .mockResolvedValue({ ok: true });
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(true);
     expect(createSpy).toHaveBeenCalledOnce();
@@ -165,13 +166,13 @@ describe("NodeLauncher", () => {
 
     const launchCodexSeat = async (policy?: CodexConfigWritePolicy) => {
       const rig = rigRepo.createRig("of183-rig");
-      rigRepo.addNode(rig.id, "verify-qa", { role: "qa", runtime: "codex" });
+      rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
       const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
         db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: mockTmuxAdapter(),
         sessionEnv: { OPENRIG_HOME: fx.scratchOpenrigHome, CODEX_HOME: fx.codexHome },
         ...(policy ? { codexConfigWritePolicy: policy } : {}),
       });
-      const result = await launcher.launchNode(rig.id, "verify-qa");
+      const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
       expect(result.ok).toBe(true);
     };
 
@@ -190,8 +191,8 @@ describe("NodeLauncher", () => {
 
   it("codex seats launch with a per-seat CODEX_HOME; claude seats get none", async () => {
     const rig = rigRepo.createRig("identity-rig");
-    rigRepo.addNode(rig.id, "verify-qa", { role: "qa", runtime: "codex" });
-    rigRepo.addNode(rig.id, "build-impl", { role: "worker", runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
+    rigRepo.addNode(rig.id, mintLogicalId("build-impl"), { role: "worker", runtime: "claude-code" });
 
     const captured: Array<{ name: string; env?: Record<string, string> }> = [];
     const createSession = vi.fn(
@@ -202,7 +203,7 @@ describe("NodeLauncher", () => {
     );
     const launcher = createLauncher(mockTmuxAdapter({ createSession }));
 
-      const codexLaunch = await launcher.launchNode(rig.id, "verify-qa");
+      const codexLaunch = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
       expect(codexLaunch.ok).toBe(true);
       const codexSession = codexLaunch.ok ? codexLaunch.sessionName : "";
       const codexEnv = captured.find((c) => c.name === codexSession)?.env;
@@ -217,7 +218,7 @@ describe("NodeLauncher", () => {
       const auth = await fs.lstat(path.join(codexEnv!["CODEX_HOME"]!, "auth.json"));
       expect(auth.isSymbolicLink()).toBe(true);
 
-      const claudeLaunch = await launcher.launchNode(rig.id, "build-impl");
+      const claudeLaunch = await launcher.launchNode(rig.id, mintLogicalId("build-impl"));
       expect(claudeLaunch.ok).toBe(true);
       const claudeSession = claudeLaunch.ok ? claudeLaunch.sessionName : "";
       const claudeEnv = captured.find((c) => c.name === claudeSession)?.env;
@@ -226,8 +227,8 @@ describe("NodeLauncher", () => {
 
   it("adds runtime-scoped launch env (OMP provider keys) to that runtime's seats only", async () => {
     const rig = rigRepo.createRig("r02");
-    rigRepo.addNode(rig.id, "omp-worker", { role: "worker", runtime: "omp" });
-    rigRepo.addNode(rig.id, "claude-worker", { role: "worker", runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("omp-worker"), { role: "worker", runtime: "omp" });
+    rigRepo.addNode(rig.id, mintLogicalId("claude-worker"), { role: "worker", runtime: "claude-code" });
     const envs: Record<string, Record<string, string> | undefined> = {};
     const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES,
       db, rigRepo, sessionRegistry, eventBus,
@@ -235,8 +236,8 @@ describe("NodeLauncher", () => {
       sessionEnv: { OPENRIG_HOME: "/home" },
       runtimeSessionEnv: { omp: { MISTRAL_API_KEY: "omp-only" } },
     });
-    const omp = await launcher.launchNode(rig.id, "omp-worker");
-    const claude = await launcher.launchNode(rig.id, "claude-worker");
+    const omp = await launcher.launchNode(rig.id, mintLogicalId("omp-worker"));
+    const claude = await launcher.launchNode(rig.id, mintLogicalId("claude-worker"));
     expect(omp.ok && claude.ok).toBe(true);
     if (!omp.ok || !claude.ok) return;
     expect(envs[omp.sessionName]).toMatchObject({ OPENRIG_HOME: "/home", MISTRAL_API_KEY: "omp-only" });
@@ -250,7 +251,7 @@ describe("NodeLauncher", () => {
     const listPanes = vi.fn(async () => [{ id: "%fresh" }]);
     const launcher = createLauncher(mockTmuxAdapter({ listPanes }));
 
-    const result = await launcher.launchNode(rig.id, "dev1-impl", { occupantKind: "fresh" });
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"), { occupantKind: "fresh" });
 
     expect(result.ok).toBe(true);
     expect(listPanes).toHaveBeenCalledWith(result.ok ? result.sessionName : "");
@@ -266,20 +267,20 @@ describe("NodeLauncher", () => {
 
     it("an hc launch files the terminal address, not a tmux pane", async () => {
       const { rig, node } = seedRigWithNode();
-      expect((await createLauncher(hcHost(async () => [{ id: "t7" }])).launchNode(rig.id, "dev1-impl")).ok).toBe(true);
+      expect((await createLauncher(hcHost(async () => [{ id: "t7" }])).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(bindingRow(node.id)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: "t7" });
     });
 
     it("an hc launch whose FIRST pane observation fails still files the binding as hc, so delivery takes the hc path", async () => {
       const { rig, node } = seedRigWithNode();
       const failing = hcHost(async () => { throw new Error("core unreachable"); });
-      expect((await createLauncher(failing).launchNode(rig.id, "dev1-impl")).ok).toBe(true);
+      expect((await createLauncher(failing).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(bindingRow(node.id)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: null });
     });
 
     it("a tmux launch whose pane observation fails files a tmux binding with no pane (control)", async () => {
       const { rig, node } = seedRigWithNode();
-      expect((await createLauncher(mockTmuxAdapter({ listPanes: async () => { throw new Error("no server"); } })).launchNode(rig.id, "dev1-impl")).ok).toBe(true);
+      expect((await createLauncher(mockTmuxAdapter({ listPanes: async () => { throw new Error("no server"); } })).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(bindingRow(node.id)).toEqual({ attachment_type: "tmux", tmux_pane: null, terminal_address: null });
     });
   });
@@ -290,14 +291,14 @@ describe("NodeLauncher", () => {
       .mockResolvedValue({ ok: true });
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
-    await launcher.launchNode(rig.id, "dev1-impl");
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(createSpy.mock.calls[0]![0]).toBe("r01-dev1-impl");
   });
 
   it("passes runtime hook env to tmux session creation without putting it in provider config", async () => {
     const rig = rigRepo.createRig("test-rig");
-    rigRepo.addNode(rig.id, "dev-qa", {
+    rigRepo.addNode(rig.id, mintLogicalId("dev-qa"), {
       role: "worker",
       runtime: "codex",
     });
@@ -308,7 +309,7 @@ describe("NodeLauncher", () => {
       OPENRIG_ACTIVITY_HOOK_TOKEN: "secret-token",
     });
 
-    await launcher.launchNode(rig.id, "dev-qa");
+    await launcher.launchNode(rig.id, mintLogicalId("dev-qa"));
 
     expect(createSpy.mock.calls[0]![2]).toEqual({
       OPENRIG_NODE_ID: expect.any(String),
@@ -334,7 +335,7 @@ describe("NodeLauncher", () => {
       { OPENRIG_OCCUPANT_GENERATION: "stale-ambient-generation" },
     );
 
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(true);
     expect(launchEnv?.OPENRIG_OCCUPANT_GENERATION).toMatch(/^[0-9a-f-]{36}$/i);
@@ -354,7 +355,7 @@ describe("NodeLauncher", () => {
       },
     }));
 
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(true);
     expect(launchEnv).not.toHaveProperty("OPENRIG_OCCUPANT_GENERATION");
@@ -367,21 +368,21 @@ describe("NodeLauncher", () => {
       .mockResolvedValue({ ok: true });
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
-    await launcher.launchNode(rig.id, "dev1-impl", { sessionName: "r99-custom1-worker" });
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"), { sessionName: "r99-custom1-worker" });
 
     expect(createSpy.mock.calls[0]![0]).toBe("r99-custom1-worker");
   });
 
   it("valid logical IDs 'orchestrator' and 'worker' produce launchable names", async () => {
     const rig = rigRepo.createRig("r01");
-    rigRepo.addNode(rig.id, "orchestrator", { role: "orchestrator" });
-    rigRepo.addNode(rig.id, "worker", { role: "worker" });
+    rigRepo.addNode(rig.id, mintLogicalId("orchestrator"), { role: "orchestrator" });
+    rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>()
       .mockResolvedValue({ ok: true });
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
-    const r1 = await launcher.launchNode(rig.id, "orchestrator");
-    const r2 = await launcher.launchNode(rig.id, "worker");
+    const r1 = await launcher.launchNode(rig.id, mintLogicalId("orchestrator"));
+    const r2 = await launcher.launchNode(rig.id, mintLogicalId("worker"));
 
     expect(r1.ok).toBe(true);
     expect(r2.ok).toBe(true);
@@ -391,12 +392,12 @@ describe("NodeLauncher", () => {
 
   it("non-managed rig name is normalized to a managed session name", async () => {
     const rig = rigRepo.createRig("badname");
-    rigRepo.addNode(rig.id, "worker");
+    rigRepo.addNode(rig.id, mintLogicalId("worker"));
     const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>()
       .mockResolvedValue({ ok: true });
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
-    const result = await launcher.launchNode(rig.id, "worker");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("worker"));
 
     expect(result.ok).toBe(true);
     expect(createSpy.mock.calls[0]![0]).toBe("r00-badname-worker");
@@ -406,7 +407,7 @@ describe("NodeLauncher", () => {
     const rig = rigRepo.createRig("r01");
     const launcher = createLauncher();
 
-    const result = await launcher.launchNode(rig.id, "nonexistent");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("nonexistent"));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -420,7 +421,7 @@ describe("NodeLauncher", () => {
     sessionRegistry.updateBinding(node.id, { tmuxSession: "r01-dev1-impl" });
     const launcher = createLauncher();
 
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -442,7 +443,7 @@ describe("NodeLauncher", () => {
       })
     );
 
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(false);
 
@@ -479,7 +480,7 @@ describe("NodeLauncher", () => {
       })
     );
 
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(false);
     // killSession was attempted (tmux cleanup)
@@ -499,7 +500,7 @@ describe("NodeLauncher", () => {
     const { rig } = seedRigWithNode();
     const launcher = createLauncher();
 
-    await launcher.launchNode(rig.id, "dev1-impl");
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     const events = db
       .prepare("SELECT * FROM events WHERE type = 'node.launched' AND rig_id = ?")
@@ -517,7 +518,7 @@ describe("NodeLauncher", () => {
     eventBus.subscribe((e) => notifications.push(e));
     const launcher = createLauncher();
 
-    await launcher.launchNode(rig.id, "dev1-impl");
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(notifications).toHaveLength(1);
     const event = notifications[0]!;
@@ -534,7 +535,7 @@ describe("NodeLauncher", () => {
     const { rig } = seedRigWithNode();
     const launcher = createLauncher();
 
-    await launcher.launchNode(rig.id, "dev1-impl");
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     const fullRig = rigRepo.getRig(rig.id);
     const node = fullRig!.nodes.find((n) => n.logicalId === "dev1-impl");
@@ -546,7 +547,7 @@ describe("NodeLauncher", () => {
     const { rig } = seedRigWithNode();
     const launcher = createLauncher();
 
-    await launcher.launchNode(rig.id, "dev1-impl");
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     const sessions = sessionRegistry.getSessionsForRig(rig.id);
     expect(sessions).toHaveLength(1);
@@ -559,7 +560,7 @@ describe("NodeLauncher", () => {
     sessionRegistry.updateStatus(older.id, "exited");
 
     const launcher = createLauncher();
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -578,7 +579,7 @@ describe("NodeLauncher", () => {
     eventBus.subscribe((e) => notifications.push(e));
     const launcher = createLauncher();
 
-    await launcher.launchNode(rig.id, "dev1-impl");
+    await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
 
     // Exactly 1 DB row
     const eventRows = db
@@ -592,12 +593,12 @@ describe("NodeLauncher", () => {
 
   it("canonical session name with @ accepted when passed as opts.sessionName", async () => {
     const rig = rigRepo.createRig("auth-feats");
-    rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>()
       .mockResolvedValue({ ok: true });
     const launcher = createLauncher(mockTmuxAdapter({ createSession: createSpy }));
 
-    const result = await launcher.launchNode(rig.id, "dev.impl", {
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev.impl"), {
       sessionName: "dev-impl@auth-feats",
     });
 
@@ -649,7 +650,7 @@ describe("NodeLauncher", () => {
         db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, transcriptStore,
       });
 
-      const result = await launcher.launchNode(rig.id, "dev1-impl");
+      const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       // Rotation timer registered for the launched session.
       expect(getActiveRotationCount()).toBeGreaterThan(0);
@@ -673,7 +674,7 @@ describe("NodeLauncher", () => {
         db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux, transcriptStore,
       });
 
-      const result = await launcher.launchNode(rig.id, "dev1-impl");
+      const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.warnings).toBeDefined();
@@ -691,7 +692,7 @@ describe("NodeLauncher", () => {
       const tmux = mockTmuxAdapter({ createSession: createSpy });
       const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
 
-      const result = await launcher.launchNode(rig.id, "dev1-impl");
+      const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       expect(createSpy).toHaveBeenCalledOnce();
 
@@ -718,9 +719,9 @@ describe("NodeLauncher", () => {
 
     function launchWith(runtime: "codex" | "claude-code", home: string, createSession?: () => Promise<TmuxResult>) {
       const rig = rigRepo.createRig(`warn-${runtime}`);
-      rigRepo.addNode(rig.id, "seat-a", { role: "worker", runtime });
+      rigRepo.addNode(rig.id, mintLogicalId("seat-a"), { role: "worker", runtime });
       const launcher = createLauncher(mockTmuxAdapter(createSession ? { createSession } : undefined), { OPENRIG_HOME: home }, undefined, nodeShimFiles);
-      return launcher.launchNode(rig.id, "seat-a");
+      return launcher.launchNode(rig.id, mintLogicalId("seat-a"));
     }
 
     it("a failed worktree shim is reported and the launch still succeeds", async () => {
@@ -807,7 +808,7 @@ describe("NodeLauncher", () => {
       const applyToFreshSession = vi.fn(async () => ['tmux "mouse" option not set for r01-dev1-impl: boom']);
       const applier = { applyToFreshSession } as unknown as TmuxOptionDefaultsApplier;
 
-      const result = await createLauncher(undefined, undefined, applier).launchNode(rig.id, "dev1-impl");
+      const result = await createLauncher(undefined, undefined, applier).launchNode(rig.id, mintLogicalId("dev1-impl"));
 
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error("expected ok");
@@ -821,7 +822,7 @@ describe("NodeLauncher", () => {
     it("folds the session's own non-fatal warnings (the #771 identity cleanup) into the launch result", async () => {
       const { rig } = seedRigWithNode();
       const createSession = vi.fn(async () => ({ ok: true as const, warnings: ["identity cleanup skipped: boom"] }));
-      const result = await createLauncher(mockTmuxAdapter({ createSession })).launchNode(rig.id, "dev1-impl");
+      const result = await createLauncher(mockTmuxAdapter({ createSession })).launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error("expected ok");
       expect(result.warnings).toContain("identity cleanup skipped: boom");
@@ -829,7 +830,7 @@ describe("NodeLauncher", () => {
 
     it("without an applier injected, launch succeeds and applies nothing (existing-behavior safety)", async () => {
       const { rig } = seedRigWithNode();
-      const result = await createLauncher().launchNode(rig.id, "dev1-impl");
+      const result = await createLauncher().launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error("expected ok");
       expect(result.warnings).toBeUndefined();
@@ -841,7 +842,7 @@ describe("NodeLauncher", () => {
   describe("seat cwd (OF-69)", () => {
     function seatWithCwd(cwd: string | undefined) {
       const rig = rigRepo.createRig("r01");
-      rigRepo.addNode(rig.id, "dev1-impl", { role: "worker", runtime: "claude-code", ...(cwd === undefined ? {} : { cwd }) });
+      rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "claude-code", ...(cwd === undefined ? {} : { cwd }) });
       return rig;
     }
     let scratch: string;
@@ -853,7 +854,7 @@ describe("NodeLauncher", () => {
       const rig = seatWithCwd(gone);
       const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
 
-      const result = await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(rig.id, "dev1-impl");
+      const result = await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(rig.id, mintLogicalId("dev1-impl"));
 
       expect(result).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
       expect(!result.ok && result.message).toContain(`its cwd '${gone}' does not exist, and a seat launched there would silently start in $HOME`);
@@ -869,7 +870,7 @@ describe("NodeLauncher", () => {
       const rig = seatWithCwd(file);
       const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
 
-      const result = await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(rig.id, "dev1-impl");
+      const result = await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(rig.id, mintLogicalId("dev1-impl"));
 
       expect(result).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
       expect(!result.ok && result.message).toContain(`Fix ${file}: it is not a directory`);
@@ -882,7 +883,7 @@ describe("NodeLauncher", () => {
       const rig = seatWithCwd(scratch);
       const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
 
-      const result = await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(rig.id, "dev1-impl", { cwd: gone });
+      const result = await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(rig.id, mintLogicalId("dev1-impl"), { cwd: gone });
 
       expect(result).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
       expect(!result.ok && result.message).toContain(`its cwd '${gone}'`);
@@ -893,11 +894,11 @@ describe("NodeLauncher", () => {
     describe("a project rig's own workspace (OF-124)", () => {
       function projectSeat(rigName: string, seatDir: string) {
         const rig = rigRepo.createRig(rigName);
-        rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code", cwd: seatDir });
+        rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd: seatDir });
         return rig;
       }
       const launch = async (rigId: string, createSpy: ReturnType<typeof vi.fn>) =>
-        createLauncher(mockTmuxAdapter({ createSession: createSpy as never })).launchNode(rigId, "dev.impl");
+        createLauncher(mockTmuxAdapter({ createSession: createSpy as never })).launchNode(rigId, mintLogicalId("dev.impl"));
 
       it("a missing workspace folder is made again, then the seat starts in it", async () => {
         const project = path.join(scratch, "myproj");
@@ -946,7 +947,7 @@ describe("NodeLauncher", () => {
     it("an existing folder launches there; a seat recorded with no cwd is left to tmux's default", async () => {
       const withDir = seatWithCwd(scratch);
       const createSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
-      expect((await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(withDir.id, "dev1-impl")).ok).toBe(true);
+      expect((await createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(withDir.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(createSpy.mock.calls[0]![1]).toBe(scratch);
 
       db.close();
@@ -956,7 +957,7 @@ describe("NodeLauncher", () => {
       eventBus = new EventBus(db);
       const noCwd = seatWithCwd(undefined);
       const secondSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
-      expect((await createLauncher(mockTmuxAdapter({ createSession: secondSpy })).launchNode(noCwd.id, "dev1-impl")).ok).toBe(true);
+      expect((await createLauncher(mockTmuxAdapter({ createSession: secondSpy })).launchNode(noCwd.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(secondSpy.mock.calls[0]![1]).toBeUndefined();
     });
   });

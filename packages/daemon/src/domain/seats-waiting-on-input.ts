@@ -9,6 +9,7 @@ import { plainWords } from "./plain-words.js";
 import { identityVerdictConfirmsSessionMissing, type AgentActivity, type NodeInventoryEntry } from "./types.js";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import { arbitratedNeedsInputSignal, seatWaitsOnInput } from "./ps-projection.js";
+import type { LogicalId } from "./logical-id.js";
 
 export interface SeatWaitingOnInput {
   /** The seat's state as the rig table ranks it (verify-screen F1, CoS ruling: the Feed agrees with the table). A state the table
@@ -23,7 +24,7 @@ export interface SeatWaitingOnInput {
   nodeId: string;
   rigId: string;
   rigName: string;
-  logicalId: string;
+  logicalId: LogicalId;
   sessionName: string;
   runtime: string | null;
   /** True when the wait is a question put to the human (OF-278), not a permission or other input prompt. */

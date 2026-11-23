@@ -4,6 +4,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   let db: Database.Database;
@@ -15,7 +16,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
     // The shared mock predates the classified probe; this seat's session is present.
     (setup.tmuxAdapter as unknown as { probeSession: () => Promise<{ state: "present" }> }).probeSession = async () => ({ state: "present" });
     const rig = setup.rigRepo.createRig("r");
-    const node = setup.rigRepo.addNode(rig.id, "dev.codex", { runtime, cwd: "/work" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime, cwd: "/work" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-codex@r");
     setup.sessionRegistry.updateStatus(session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: "dev-codex@r", tmuxPane: "%1" });

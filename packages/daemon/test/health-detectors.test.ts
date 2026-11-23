@@ -22,6 +22,7 @@ import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { UsageSamplesStore } from "../src/domain/usage-samples-store.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 interface ReplayCorpus {
   cases: {
@@ -540,7 +541,7 @@ describe("daemon health projection route", () => {
       db.exec(usageSamplesSchema.sql);
       const setup = createTestApp(db);
       const rig = setup.rigRepo.createRig("health-route-rig");
-      const node = setup.rigRepo.addNode(rig.id, "worker", { role: "worker" });
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
       const session = setup.sessionRegistry.registerSession(node.id, "worker@health-route-rig");
       setup.sessionRegistry.updateStatus(session.id, "running");
       const baseMs = Date.now() - 60_000;

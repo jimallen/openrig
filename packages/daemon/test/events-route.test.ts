@@ -8,6 +8,7 @@ import type { EventBus } from "../src/domain/event-bus.js";
 import { createDaemon } from "../src/startup.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /**
  * Read SSE lines from a streaming response until we have enough or timeout.
@@ -132,7 +133,7 @@ describe("SSE events route", () => {
   it("since=latest: no history; the first frame is stream.ready with the log's newest seq as its id, then live events", async () => {
     const rig = rigRepo.createRig("r01");
     eventBus.emit({ type: "rig.created", rigId: rig.id });
-    const newest = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "worker" });
+    const newest = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
     const res = await app.request("/api/events?since=latest");
     setTimeout(() => { eventBus.emit({ type: "node.removed", rigId: rig.id, nodeId: "n1" }); }, 10);
     const events = await readSSEEvents(res, 2);
@@ -151,7 +152,7 @@ describe("SSE events route", () => {
   it("a Last-Event-ID wins over since=latest: the reconnect's gap is replayed and no stream.ready is sent", async () => {
     const rig = rigRepo.createRig("r01");
     const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
-    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "worker" });
+    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
     const res = await app.request("/api/events?since=latest", { headers: { "Last-Event-ID": String(e1.seq) } });
     const events = await readSSEEvents(res, 1);   // a stream.ready would come first: the first frame is the replayed event
     expect(events.map((e) => [(JSON.parse(e.data) as { type: string }).type, e.id])).toEqual([["node.added", String(e2.seq)]]);
@@ -208,7 +209,7 @@ describe("SSE events route", () => {
 
     // Pre-emit events before connecting
     const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
-    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "worker" });
+    const e2 = eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
 
     // Connect with Last-Event-ID = e1.seq (should replay e2 only)
     const res = await app.request(`/api/events?rigId=${rig.id}`, {
@@ -227,7 +228,7 @@ describe("SSE events route", () => {
 
     // Pre-emit 2 events
     const e1 = eventBus.emit({ type: "rig.created", rigId: rig.id });
-    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "a" });
+    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("a") });
 
     // Connect with Last-Event-ID = e1.seq
     // Then immediately emit another event that could land in the replay/live overlap
@@ -237,7 +238,7 @@ describe("SSE events route", () => {
 
     // Emit during the replay window
     setTimeout(() => {
-      eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n2", logicalId: "b" });
+      eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n2", logicalId: mintLogicalId("b") });
     }, 10);
 
     const events = await collectSSEEvents(res, 1000);
@@ -312,7 +313,7 @@ describe("SSE events route", () => {
   it("invalid Last-Event-ID (non-numeric) -> treated as 0, replays all", async () => {
     const rig = rigRepo.createRig("r01");
     eventBus.emit({ type: "rig.created", rigId: rig.id });
-    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: "worker" });
+    eventBus.emit({ type: "node.added", rigId: rig.id, nodeId: "n1", logicalId: mintLogicalId("worker") });
 
     const res = await app.request(`/api/events?rigId=${rig.id}`, {
       headers: { "Last-Event-ID": "garbage" },

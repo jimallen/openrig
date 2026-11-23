@@ -24,6 +24,7 @@ import { PodRepository } from "../src/domain/pod-repository.js";
 import { resolveDefaultOwner } from "../src/domain/workflow-projector.js";
 import { selectRoleSeat, type RoleSeatCandidateFacts } from "../src/domain/workflow-role-resolver.js";
 import type { WorkflowSpec } from "../src/domain/workflow-types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OPR.0.4.6.FAC1 commit 4 — determinism + zero-regression + handover
 // pins (ARCH F1/F2; QA-3/QA-6; GUARD B1; planner2 §4.8). Tests only.
@@ -36,7 +37,7 @@ import type { WorkflowSpec } from "../src/domain/workflow-types.js";
 
 function facts(over: Partial<RoleSeatCandidateFacts>): RoleSeatCandidateFacts {
   return {
-    logicalId: "dev.x",
+    logicalId: mintLogicalId("dev.x"),
     role: "driver",
     nodeKind: "agent",
     lifecycleState: "running",
@@ -49,7 +50,7 @@ function facts(over: Partial<RoleSeatCandidateFacts>): RoleSeatCandidateFacts {
 }
 
 function seat(coordinate: string, pendingWorkCount = 0): RoleSeatCandidateFacts {
-  return facts({ logicalId: coordinate, coordinate, rawSessionName: coordinate, pendingWorkCount });
+  return facts({ logicalId: mintLogicalId(coordinate), coordinate, rawSessionName: coordinate, pendingWorkCount });
 }
 
 describe("FAC-1 C4: the named determinism unit vectors (QA-6 / ARCH F2)", () => {
@@ -101,7 +102,7 @@ describe("FAC-1 C4: the named determinism unit vectors (QA-6 / ARCH F2)", () => 
     const result = selectRoleSeat({
       role: "driver",
       candidates: [
-        facts({ logicalId: "flat", coordinate: null, rawSessionName: null }),
+        facts({ logicalId: mintLogicalId("flat"), coordinate: null, rawSessionName: null }),
         seat("dev-a@f"),
       ],
     });
@@ -238,7 +239,7 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
 
   function seedSeat(pod: string, member: string, opts: { role?: string; sessionStatus?: string }): string {
     const podRec = podRepo.getPodByNamespace(rigAId, pod) ?? podRepo.createPod(rigAId, pod, pod);
-    const node = rigRepo.addNode(rigAId, `${pod}.${member}`, {
+    const node = rigRepo.addNode(rigAId, mintLogicalId(`${pod}.${member}`), {
       role: opts.role,
       runtime: "claude-code",
       cwd: "/tmp",

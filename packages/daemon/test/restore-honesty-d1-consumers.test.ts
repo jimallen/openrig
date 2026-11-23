@@ -23,6 +23,7 @@ import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domai
 import { deriveNodeLifecycleState } from "../src/domain/node-inventory.js";
 import type { Snapshot, SnapshotData, Session } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -104,7 +105,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   function seedRig() {
     const rig = rigRepo.createRig("r77");
-    const node = rigRepo.addNode(rig.id, "seat", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { role: "worker", runtime: "claude-code" });
     const rigW = rigRepo.getRig(rig.id)!;
     return { rigId: rig.id, nodeId: node.id, rigW };
   }
@@ -115,7 +116,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
 
   function previewNode(rigW: ReturnType<RigRepository["getRig"]> & object, snapshot: Snapshot | null, freshLogicalIds?: string[]) {
     const rows = collectPreviewSessionRows(db, rigW as never, snapshot);
-    const plan = buildRestorePlanPreview(rigW as never, snapshot, rows, freshLogicalIds);
+    const plan = buildRestorePlanPreview(rigW as never, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)));
     const node = plan.nodes.find((n) => n.logicalId === "seat");
     expect(node).toBeDefined();
     return node!;

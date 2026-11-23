@@ -16,6 +16,7 @@ import {
   DEFAULT_AUTO_ANSWER_MINUTES, type SeatQuestionReply,
 } from "../src/domain/seat-question-policy.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OF-278. An unanswered AskUserQuestion takes its "(Recommended)" answer after the rig's wait; every answer taken is logged and told;
 // a question with no safe answer is held. Dates are far from the wall clock on purpose.
@@ -101,7 +102,7 @@ describe("SeatQuestionService", () => {
     db = createFullTestDb();
     const rigRepo = new RigRepository(db); const sessions = new SessionRegistry(db);
     const rig = rigRepo.createRig("qrig"); rigId = rig.id;
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" }); nodeId = node.id;
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig";
     const session = sessions.registerSession(node.id, sessionName); sessions.updateStatus(session.id, "running");
     events = []; told = [];
@@ -283,7 +284,7 @@ describe("SeatQuestionService", () => {
     dialogOpens();
     const svc = build();
     await svc.wait(asked());
-    const other = new RigRepository(db).addNode(rigId, "dev.qa", { runtime: "claude-code" });
+    const other = new RigRepository(db).addNode(rigId, mintLogicalId("dev.qa"), { runtime: "claude-code" });
     const s2 = new SessionRegistry(db).registerSession(other.id, "dev-qa@qrig"); new SessionRegistry(db).updateStatus(s2.id, "running");
     expect(SeatQuestionService.rowId(other.id, "req-aaaaaaaa")).not.toBe(SeatQuestionService.rowId(nodeId, "req-aaaaaaaa"));
   });
@@ -291,7 +292,7 @@ describe("SeatQuestionService", () => {
   it("answers nothing for a seat that is not a managed Claude seat", async () => {
     expect(await build().wait(asked({ sessionName: "nobody@qrig", nodeId: null }))).toEqual({ action: "none", why: "not a managed Claude seat" });
     const rigRepo = new RigRepository(db);
-    const codex = rigRepo.addNode(rigId, "dev.cx", { runtime: "codex" });
+    const codex = rigRepo.addNode(rigId, mintLogicalId("dev.cx"), { runtime: "codex" });
     const sess = new SessionRegistry(db).registerSession(codex.id, "dev-cx@qrig"); new SessionRegistry(db).updateStatus(sess.id, "running");
     expect(await build().wait(asked({ sessionName: "dev-cx@qrig", nodeId: codex.id }))).toEqual({ action: "none", why: "not a managed Claude seat" });
   });
@@ -362,7 +363,7 @@ describe("SeatQuestionService", () => {
       expect(clock - T0).toBe(15 * MIN);
     });
     it("caps the held polls per seat and in all, refusing above the cap with a 429, and counts a poll out when it ends", async () => {
-      const other = new RigRepository(db).addNode(rigId, "dev.qa", { runtime: "claude-code" });
+      const other = new RigRepository(db).addNode(rigId, mintLogicalId("dev.qa"), { runtime: "claude-code" });
       const sess = new SessionRegistry(db); sess.updateStatus(sess.registerSession(other.id, "dev-qa@qrig").id, "running");
       activity.recordHookEvent({ runtime: "claude-code", sessionName: "dev-qa@qrig", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: new Date(clock).toISOString(), generation: "gen-1" });
       dialogOpens();
@@ -391,7 +392,7 @@ describe("SeatQuestionService", () => {
   });
 
   it("F4: requests refused at the cap write nothing: no row, no dialog recorded for the seat", async () => {
-    const other = new RigRepository(db).addNode(rigId, "dev.qa", { runtime: "claude-code" });
+    const other = new RigRepository(db).addNode(rigId, mintLogicalId("dev.qa"), { runtime: "claude-code" });
     const sess = new SessionRegistry(db); sess.updateStatus(sess.registerSession(other.id, "dev-qa@qrig").id, "running");
     dialogOpens();
     const releases: Array<() => void> = []; let open = true;

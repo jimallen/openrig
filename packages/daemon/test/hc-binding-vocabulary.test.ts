@@ -24,6 +24,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
@@ -258,7 +259,7 @@ describe("ContextMonitor polls hc seats", () => {
 
   function seed(attachmentType: "tmux" | "hc" | "external_cli", sessionName: string, startup: "ready" | "failed" = "ready") {
     const rig = rigRepo.createRig(`rig-${sessionName}`);
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code", cwd: "/project" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, sessionName);
     db.prepare("UPDATE sessions SET status = 'running', startup_status = ? WHERE id = ?").run(startup, session.id);
     sessionRegistry.updateBinding(node.id, attachmentType === "external_cli"

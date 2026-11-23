@@ -16,6 +16,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { RestoreResult } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SWITCH_ENV = "OPENRIG_RECOVERY_POST_RESTART_PROMPT";
 const cleanup: Array<() => void> = [];
@@ -23,7 +24,7 @@ afterEach(() => { for (const fn of cleanup.splice(0)) fn(); });
 
 const resultFor = (nodeId: string): RestoreResult => ({
   snapshotId: "s", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [],
-  nodes: [{ nodeId, logicalId: "dev.impl", status: "resumed" }],
+  nodes: [{ nodeId, logicalId: mintLogicalId("dev.impl"), status: "resumed" }],
 });
 
 interface Call { sessionName: string; text: string; deliveryId?: string }
@@ -33,7 +34,7 @@ function seed(db: import("better-sqlite3").Database, rigName: string) {
   const rigRepo = new RigRepository(db);
   const registry = new SessionRegistry(db);
   const rig = rigRepo.createRig(rigName);
-  const node = rigRepo.addNode(rig.id, "dev.impl");
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
   const session = registry.registerSession(node.id, `dev-impl@${rigName}`);
   registry.updateStatus(session.id, "running");
   db.prepare("UPDATE sessions SET created_at = '2026-10-30 17:58:12' WHERE id = ?").run(session.id);

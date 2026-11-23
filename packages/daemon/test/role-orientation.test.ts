@@ -7,6 +7,7 @@ import { validateAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manif
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { resolveStartup } from "../src/domain/startup-resolver.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("explicit role orientation", () => {
   it("validates the marker and preserves it through normalization and startup layering", () => {
@@ -34,8 +35,8 @@ describe("queue whoami role binding", () => {
     const db = createFullTestDb();
     f = createTestApp(db, { appDeps: { queueRepo: new QueueRepository(db, new EventBus(db)) } });
     const rig = f.rigRepo.createRig("roles");
-    a = f.rigRepo.addNode(rig.id, "a", { runtime: "codex", cwd: root }).id;
-    b = f.rigRepo.addNode(rig.id, "b", { runtime: "claude-code", cwd: root }).id;
+    a = f.rigRepo.addNode(rig.id, mintLogicalId("a"), { runtime: "codex", cwd: root }).id;
+    b = f.rigRepo.addNode(rig.id, mintLogicalId("b"), { runtime: "claude-code", cwd: root }).id;
     f.sessionRegistry.registerSession(a, "a@roles");
     f.sessionRegistry.registerSession(b, "b@roles");
   });

@@ -19,6 +19,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { RigSpec, SessionSourceSpec } from "../src/domain/types.js";
 import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // ============================================================================
 // Fixtures
@@ -748,7 +749,7 @@ describe("StartupOrchestrator forkSource integration", () => {
 
   function seed(): { rigId: string; nodeId: string; sessionId: string } {
     const rig = rigRepo.createRig("fork-rig");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
     return { rigId: rig.id, nodeId: node.id, sessionId: session.id };

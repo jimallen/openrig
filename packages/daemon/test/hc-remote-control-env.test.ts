@@ -15,6 +15,7 @@ import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const REMOTE_CONTROL = { remoteControl: true };
 /** Every name, valued so that each would turn Remote Control off. The URL's host is the secret a warning must not repeat. */
@@ -215,14 +216,14 @@ describe("NodeLauncher", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const rig = rigRepo.createRig("r01");
-    rigRepo.addNode(rig.id, "dev1-impl", { runtime: "claude-code", ...(declared ? REMOTE_CONTROL : {}) });
+    rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { runtime: "claude-code", ...(declared ? REMOTE_CONTROL : {}) });
     const calls: unknown[][] = [];
     const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
       createSession: async (...args: unknown[]) => { calls.push(args); return createResult; },
       killSession: async (): Promise<TmuxResult> => ({ ok: true }), listPanes: async () => [],
     });
     const launcher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db), tmuxAdapter });
-    const result = await launcher.launchNode(rig.id, "dev1-impl");
+    const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
     db.close();
     return { calls, result };
   };

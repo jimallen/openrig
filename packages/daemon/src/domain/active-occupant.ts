@@ -14,6 +14,7 @@
 // map is never collapsed by truthiness into the legacy ladder.
 
 import type { SnapshotData, Session, SnapshotOccupantState } from "./types.js";
+import type { LogicalId } from "./logical-id.js";
 
 /** The minimal row shape the ladder needs — satisfied by Session and by the
  *  preview's narrower session rows alike, so ONE ladder serves every consumer
@@ -200,7 +201,7 @@ export function setOff(command: string): string {
  *  (The one place `rig up --existing` is named is not a fresh-start suggestion but a measured non-recommendation: the
  *  malformed-startup-context guidance in seat-startup-source.ts says why `rig down` + `rig up --existing --fresh` does not
  *  reliably heal an unreadable saved row.) */
-export function freshSeatLaunchCommand(logicalId: string, rigName: string, startupFrom?: import("./seat-startup-source.js").StartupFrom, opts?: { stop?: boolean; handOverSince?: string }): string {
+export function freshSeatLaunchCommand(logicalId: LogicalId, rigName: string, startupFrom?: import("./seat-startup-source.js").StartupFrom, opts?: { stop?: boolean; handOverSince?: string }): string {
   const seat = `'${`${logicalId}@${rigName}`.replace(/'/g, `'"'"'`)}'`;
   // OF-32: a fresh seat re-reads its rig's spec by default. An operator who chose `--startup-from stored` for this
   // restore is told the same escape for the seats it could not start. `stop`: the seat is live (a live managed seat
@@ -210,7 +211,7 @@ export function freshSeatLaunchCommand(logicalId: string, rigName: string, start
 }
 
 /** The stop-for-decision explanation for such a seat, worded once for apply and preview. */
-export function absentSeatResumeHistoryError(logicalId: string, resumeType: string | null, rigName: string, startupFrom?: import("./seat-startup-source.js").StartupFrom): string {
+export function absentSeatResumeHistoryError(logicalId: LogicalId, resumeType: string | null, rigName: string, startupFrom?: import("./seat-startup-source.js").StartupFrom): string {
   return `Original session not resumed: the seat had no running occupant when this snapshot was taken, but an earlier occupant left a '${resumeType}' resume token. No session was started. The recorded token has not been verified and may be stale or belong to another runtime. To deliberately start only this seat fresh, run: ${freshSeatLaunchCommand(logicalId, rigName, startupFrom)}.`;
 }
 

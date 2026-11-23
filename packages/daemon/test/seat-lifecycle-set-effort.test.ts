@@ -9,6 +9,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 function fakeTmux() {
   const alive = new Map<string, boolean>();
@@ -52,7 +53,7 @@ describe("SeatLifecycleService.setEffort", () => {
   function seat(logicalId: string, opts?: { runtime?: string; effort?: string; alive?: boolean }) {
     const rig = rigRepo.findRigsByName("eff-rig")[0] ?? rigRepo.createRig("eff-rig");
     const sessionName = `${logicalId.replace(".", "-")}@eff-rig`;
-    const node = rigRepo.addNode(rig.id, logicalId, {
+    const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), {
       runtime: opts?.runtime ?? "claude-code", cwd: "/project", model: "claude-fable-5",
       ...(opts?.effort ? { effort: opts.effort } : {}),
     });

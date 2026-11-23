@@ -6,6 +6,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
 import { SeatIdentityStore } from "../src/domain/seat-identity-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("SeatStatusService", () => {
   let db: Database.Database;
@@ -27,7 +28,7 @@ describe("SeatStatusService", () => {
   it("reports a confirmed missing current session as detached while preserving its registration", async () => {
     const { app, rigRepo: repo, sessionRegistry: registry } = createTestApp(db);
     const rig = repo.createRig("missing-seat");
-    const node = repo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    const node = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = registry.registerSession(node.id, "dev-impl@missing-seat");
     registry.updateStatus(session.id, "running");
     registry.updateStartupStatus(session.id, "ready");
@@ -50,7 +51,7 @@ describe("SeatStatusService", () => {
 
   it("returns honest no-handover defaults for an existing active node", () => {
     const rig = rigRepo.createRig("seat-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateStartupStatus(session.id, "ready", "2026-04-20T12:00:00Z");
@@ -76,7 +77,7 @@ describe("SeatStatusService", () => {
 
   it("returns populated handover axes and provenance fields", () => {
     const rig = rigRepo.createRig("seat-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     db.prepare(`
       UPDATE nodes SET
@@ -101,7 +102,7 @@ describe("SeatStatusService", () => {
 
   it("does not infer active lifecycle for a node with no current running session", () => {
     const rig = rigRepo.createRig("seat-rig");
-    rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
 
     const result = service.getStatus("dev.impl@seat-rig");
 
@@ -116,9 +117,9 @@ describe("SeatStatusService", () => {
   it("resolves canonical pod coordinates for never-launched, dotted-member and stopped seats", () => {
     const rig = rigRepo.createRig("seat-rig");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Development");
-    rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal", podId: pod.id });
-    rigRepo.addNode(rig.id, "dev.member.dot", { runtime: "terminal", podId: pod.id });
-    const stopped = rigRepo.addNode(rig.id, "dev.stopped", { runtime: "terminal", podId: pod.id });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId: pod.id });
+    rigRepo.addNode(rig.id, mintLogicalId("dev.member.dot"), { runtime: "terminal", podId: pod.id });
+    const stopped = rigRepo.addNode(rig.id, mintLogicalId("dev.stopped"), { runtime: "terminal", podId: pod.id });
     const session = sessionRegistry.registerSession(stopped.id, "former-alias@seat-rig");
     sessionRegistry.updateStatus(session.id, "exited");
 
@@ -136,7 +137,7 @@ describe("SeatStatusService", () => {
     expect(service.getStatus("dev-missing@seat-rig")).toMatchObject({ ok: false, code: "seat_not_found" });
 
     const duplicate = rigRepo.createRig("seat-rig");
-    rigRepo.addNode(duplicate.id, "dev.impl", { runtime: "terminal" });
+    rigRepo.addNode(duplicate.id, mintLogicalId("dev.impl"), { runtime: "terminal" });
     expect(service.getStatus("dev-impl@seat-rig")).toMatchObject({ ok: false, code: "seat_ambiguous" });
     db.prepare("UPDATE rigs SET archived_at = ? WHERE id = ?").run(new Date().toISOString(), duplicate.id);
     expect(service.getStatus("dev-impl@seat-rig")).toMatchObject({ ok: true });
@@ -146,7 +147,7 @@ describe("SeatStatusService", () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("seat-rig");
     const pod = new PodRepository(db).createPod(rig.id, "dev", "Development");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "terminal", podId: pod.id });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", podId: pod.id });
     setup.sessionRegistry.registerClaimedSession(node.id, "adopted-private-name");
 
     for (const ref of ["dev-impl@seat-rig", "dev.impl@seat-rig", "adopted-private-name"]) {
@@ -171,7 +172,7 @@ describe("SeatStatusService", () => {
   it("wires the daemon /api/seat/status route", async () => {
     const setup = createTestApp(db);
     const rig = setup.rigRepo.createRig("seat-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     setup.sessionRegistry.updateStatus(session.id, "running");
 

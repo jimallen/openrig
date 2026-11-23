@@ -22,6 +22,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { StartupOrchestrator, STARTUP_TEXT_WAIT_MS, type StartupInput } from "../src/domain/startup-orchestrator.js";
 import { STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";
 import type { StartupAction } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SEAT = "dev-impl@seat-rig";
 const contents: Record<string, string> = { "/one.txt": "first file", "/two.txt": "second file" };
@@ -59,7 +60,7 @@ describe("startup text through the pump", () => {
     sessions = new SessionRegistry(db);
     const rig = rigs.createRig("seat-rig");
     rigId = rig.id;
-    const node = rigs.addNode(rig.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     nodeId = node.id;
     sessionId = sessions.registerSession(node.id, SEAT).id;
     sessions.updateStatus(sessionId, "running");

@@ -50,6 +50,7 @@ import { rigAdviceHandleIn } from "../domain/rig-ref.js";
 import { RigEdgeService } from "../domain/rig-edge-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
 import type { QitemId } from "../domain/qitem-id.js";
+import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
 
 export const rigsRoutes = new Hono();
 
@@ -368,7 +369,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
 
   const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
   const freshLogicalIds = Array.isArray(body["freshLogicalIds"])
-    ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string")
+    ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
     : undefined;
 
   const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
@@ -388,7 +389,7 @@ async function planRefusals(
   repo: RigRepository,
   rig: NonNullable<ReturnType<RigRepository["getRig"]>>,
   snapshot: Parameters<typeof predictedPlanRefusals>[2],
-  freshLogicalIds: string[] | undefined,
+  freshLogicalIds: LogicalId[] | undefined,
 ): Promise<{ refusals: Map<string, string>; refusalPredictionError?: string }> {
   try {
     return { refusals: await predictedPlanRefusals(
@@ -645,7 +646,7 @@ rigsRoutes.post("/:id/up", async (c) => {
   // OPR.0.3.4.1 — thread freshLogicalIds so the id-based route supports
   // the awaiting-decision fresh-prime retry (operation B).
   const freshLogicalIds = Array.isArray(body["freshLogicalIds"])
-    ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string")
+    ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
     : undefined;
 
   const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;

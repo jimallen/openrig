@@ -23,6 +23,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** A status-reporting program on a pty: bracketed paste on, idle at rest, echoes what it is typed, logs its stdin as hex. */
 const STUB = `
@@ -82,7 +83,7 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("ucf-rig");
-    const node = rigRepo.addNode(rig.id, "dev", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, SEAT);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });

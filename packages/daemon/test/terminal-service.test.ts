@@ -19,6 +19,7 @@ import type {
   TerminalProvider,
 } from "../src/domain/terminal/terminal-provider.js";
 import type { LiveSeatRow, SavedView } from "../src/domain/terminal/terminal-views-store.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /** The hc terminal name of a seat, restated here (`s-` + the first 24 hex digits of sha-256 of the canonical name) so the pin does not import the recipe it pins. */
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
@@ -53,8 +54,8 @@ class RecordingProvider implements TerminalProvider {
 }
 
 const rigRows: LiveSeatRow[] = [
-  { canonicalSessionName: "dev-driver@acme-build", attachmentType: "tmux", tmuxSession: "dev-driver@acme-build", rigName: "acme-build", logicalId: "dev.driver" },
-  { canonicalSessionName: "rev-r1@acme-build", attachmentType: "tmux", tmuxSession: "rev-r1@acme-build", rigName: "acme-build", logicalId: "rev.r1" },
+  { canonicalSessionName: "dev-driver@acme-build", attachmentType: "tmux", tmuxSession: "dev-driver@acme-build", rigName: "acme-build", logicalId: mintLogicalId("dev.driver") },
+  { canonicalSessionName: "rev-r1@acme-build", attachmentType: "tmux", tmuxSession: "rev-r1@acme-build", rigName: "acme-build", logicalId: mintLogicalId("rev.r1") },
 ];
 
 const savedView: SavedView = {
@@ -82,7 +83,7 @@ function makeDeps(overrides: Partial<TerminalServiceDeps> = {}): {
     listPodSeats: (rigArg, pod) => (rigArg === "acme-build" && pod === "dev" ? [rigRows[0]!] : null),
     listScopeSeats: (scope) =>
       scope === "mission:4.6" || scope === "slice:02"
-        ? [{ canonicalSessionName: "dev-driver@acme-build", attachmentType: "tmux", tmuxSession: "dev-driver@acme-build", rigName: "acme-build", logicalId: "dev.driver" }]
+        ? [{ canonicalSessionName: "dev-driver@acme-build", attachmentType: "tmux", tmuxSession: "dev-driver@acme-build", rigName: "acme-build", logicalId: mintLogicalId("dev.driver") }]
         : null,
     listRigNames: () => ["acme-build"],
     resolveHost: () => null,
@@ -315,10 +316,10 @@ describe("default saved kernel conversations", () => {
   function kernel(operatorRuntime = "codex", advisorRuntime = "claude-code"): LiveSeatRow[] {
     // Bindings deliberately differ from the logical IDs and inventory order.
     return [
-      { logicalId: "queue.worker", runtime: "codex", canonicalSessionName: "queue-bound", attachmentType: "tmux" },
-      { logicalId: "operator.human", runtime: "terminal", canonicalSessionName: "tui-bound", tmuxSession: "actual-tui", attachmentType: "tmux" },
-      { logicalId: "operator.agent", runtime: operatorRuntime, canonicalSessionName: "operator-bound", attachmentType: "tmux" },
-      { logicalId: "advisor.lead", runtime: advisorRuntime, canonicalSessionName: "advisor-bound", attachmentType: "tmux" },
+      { logicalId: mintLogicalId("queue.worker"), runtime: "codex", canonicalSessionName: "queue-bound", attachmentType: "tmux" },
+      { logicalId: mintLogicalId("operator.human"), runtime: "terminal", canonicalSessionName: "tui-bound", tmuxSession: "actual-tui", attachmentType: "tmux" },
+      { logicalId: mintLogicalId("operator.agent"), runtime: operatorRuntime, canonicalSessionName: "operator-bound", attachmentType: "tmux" },
+      { logicalId: mintLogicalId("advisor.lead"), runtime: advisorRuntime, canonicalSessionName: "advisor-bound", attachmentType: "tmux" },
     ];
   }
   function makeKernel(rows: LiveSeatRow[], saved: SavedView[] = []) {

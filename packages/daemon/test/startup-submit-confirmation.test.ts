@@ -16,6 +16,7 @@ import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-or
 import { STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
@@ -28,7 +29,7 @@ describe("startup prompt submission", () => {
     const db = createFullTestDb(); dbs.push(db); db.exec(outboxEntriesSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
     const registry = new SessionRegistry(db), eventBus = new EventBus(db);
     const repo = new RigRepository(db), rig = repo.createRig("startup-submit");
-    const node = repo.addNode(rig.id, "worker", { runtime });
+    const node = repo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@startup-submit", session = registry.registerSession(node.id, name);
     registry.updateStatus(session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });

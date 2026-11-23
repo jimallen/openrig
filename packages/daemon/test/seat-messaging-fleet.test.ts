@@ -17,6 +17,7 @@ import { GuardHeldMessages, QueueSenderReturn, returnQitemId } from "../src/doma
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import type { SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
@@ -25,7 +26,7 @@ describe("the fleet, as the pump reads it", () => {
 
   const seat = (rigName: string, logical = "dev") => {
     const rig = rigs.createRig(rigName);
-    const node = rigs.addNode(rig.id, logical, { role: "worker", runtime: "claude-code" });
+    const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
     const name = `${logical}@${rigName}`;
     const registry = new SessionRegistry(db);
     const session = registry.registerSession(node.id, name);
@@ -55,7 +56,7 @@ describe("the fleet, as the pump reads it", () => {
       archive(old.rigId);
       db.prepare("UPDATE bindings SET tmux_session = ? WHERE node_id = ?").run(old.name, old.nodeId);
       const rig = rigs.createRig("r1b");
-      const node = rigs.addNode(rig.id, "dev", { role: "worker", runtime: "claude-code" });
+      const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
       new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
       expect(new DbSeatDirectory(db).fate(old.name).kind).toBe("live");
     });
@@ -67,7 +68,7 @@ describe("the fleet, as the pump reads it", () => {
     it("two live seats under one name prove nothing", () => {
       const a = seat("r1");
       const rig = rigs.createRig("r2");
-      const node = rigs.addNode(rig.id, "dev", { role: "worker", runtime: "claude-code" });
+      const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
       new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: a.name });
       expect(new DbSeatDirectory(db).fate(a.name)).toEqual({ kind: "unknown" });
     });
@@ -278,7 +279,7 @@ describe("the fleet, as the pump reads it", () => {
       store.recordHopPause(messageId("h2"), "runner_held", 2);
       age("h2", MESSAGE_STUCK_AFTER_MS + 60_000);
       const asked: string[] = [];
-      const ref = (seat: string) => { asked.push(seat); return { rigId: "01 RIG", logicalId: "it's odd" }; };
+      const ref = (seat: string) => { asked.push(seat); return { rigId: "01 RIG", logicalId: mintLogicalId("it's odd") }; };
       const row = new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW, ref).coverage().map((c) => (c as { reason: string }).reason);
       expect(asked).toEqual(["dev@r"]);
       expect(row[0]).toContain("\n  rig seat stop dev@r --reason \"<why>\"\n  rig launch '01 RIG' 'it'\"'\"'s odd'\n");

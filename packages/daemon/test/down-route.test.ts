@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { createApp } from "../src/server.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("POST /api/down route", () => {
   // R1: missing rigId -> 400
@@ -41,7 +42,7 @@ describe("POST /api/down route", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
 
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "n1");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("n1"));
     const session = sessionRegistry.registerSession(node.id, "r01-dev1");
     sessionRegistry.updateStatus(session.id, "running");
 
@@ -80,7 +81,7 @@ describe("POST /api/down route", () => {
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
 
     const rig = rigRepo.createRig("test-rig-2");
-    const node = rigRepo.addNode(rig.id, "n1");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("n1"));
     const session = sessionRegistry.registerSession(node.id, "r01-dev1");
     sessionRegistry.updateStatus(session.id, "running");
 
@@ -110,7 +111,7 @@ describe("POST /api/down route", () => {
     const { app, rigRepo, sessionRegistry, snapshotCapture } = createTestApp(db, { tmux });
 
     const rig = rigRepo.createRig("test-rig-3");
-    const node = rigRepo.addNode(rig.id, "n1");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("n1"));
     const session = sessionRegistry.registerSession(node.id, "r01-dev1");
     sessionRegistry.updateStatus(session.id, "running");
 
@@ -137,7 +138,7 @@ describe("POST /api/down route", () => {
     const db = createFullTestDb();
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("auto-snap-rig");
-    const node = rigRepo.addNode(rig.id, "impl", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
 
@@ -161,7 +162,7 @@ describe("POST /api/down route", () => {
     const db = createFullTestDb();
     const { app, rigRepo, sessionRegistry } = createTestApp(db);
     const rig = rigRepo.createRig("handoff-test");
-    const node = rigRepo.addNode(rig.id, "impl");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"));
     const session = sessionRegistry.registerSession(node.id, "r01-impl");
     sessionRegistry.updateStatus(session.id, "running");
 

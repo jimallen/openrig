@@ -24,6 +24,7 @@ import { OutboxHandler, OutboxHandlerError } from "../src/domain/outbox-handler.
 import { newestUsableSnapshotCopy, seatStartupForRestore } from "../src/domain/own-startup-replay.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const SPEC = `workflow:
   id: a3-census
@@ -164,7 +165,7 @@ describe("own-startup-replay: a newer snapshot whose data is not JSON is named, 
   const snapshot = (id: string, createdAt: string, data: string) =>
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES (?, 'r-1', 'auto-pre-down', 'active', ?, ?)").run(id, data, createdAt);
   const usable = () => JSON.stringify({ nodes: [{ id: "n-old", logicalId: "dev.impl" }], nodeStartupContext: { "n-old": COPY } });
-  const restoreChoice = () => seatStartupForRestore(db, { rigId: "r-1", nodeId: "n-new", logicalId: "dev.impl", runtime: "claude-code" }, BROKEN_SELECTED);
+  const restoreChoice = () => seatStartupForRestore(db, { rigId: "r-1", nodeId: "n-new", logicalId: mintLogicalId("dev.impl"), runtime: "claude-code" }, BROKEN_SELECTED);
 
   it("names the newer unreadable snapshots in the fallback warning and on the copy, newest first, and still replays the older usable copy", () => {
     snapshot("snap-good", "2026-01-01 00:00:00", usable());
@@ -218,14 +219,14 @@ describe("own-startup-replay: a newer snapshot whose data is not JSON is named, 
     snapshot("snap-bad-old", "2025-12-01 00:00:00", NOT_JSON);
     snapshot("snap-good", "2026-01-01 00:00:00", usable());
 
-    expect("skippedUnreadable" in (newestUsableSnapshotCopy(db, "r-1", "dev.impl", "claude-code") ?? {})).toBe(false);
+    expect("skippedUnreadable" in (newestUsableSnapshotCopy(db, "r-1", mintLogicalId("dev.impl"), "claude-code") ?? {})).toBe(false);
   });
 
   it("a snapshot that is valid JSON without this seat is not 'unreadable': it is passed over silently, as before", () => {
     snapshot("snap-good", "2026-01-01 00:00:00", usable());
     snapshot("snap-other-seat", "2026-02-01 00:00:00", JSON.stringify({ nodes: [{ id: "n-x", logicalId: "someone.else" }], nodeStartupContext: { "n-x": COPY } }));
 
-    expect("skippedUnreadable" in (newestUsableSnapshotCopy(db, "r-1", "dev.impl", "claude-code") ?? {})).toBe(false);
+    expect("skippedUnreadable" in (newestUsableSnapshotCopy(db, "r-1", mintLogicalId("dev.impl"), "claude-code") ?? {})).toBe(false);
   });
 });
 

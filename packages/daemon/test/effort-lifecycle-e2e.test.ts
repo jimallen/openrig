@@ -26,6 +26,7 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
@@ -105,7 +106,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     expect(configResult.config.effort).toBe("high");
 
     // 2. Add node persisting effective effort into SQLite
-    const node = ctx.rigRepo.addNode(rig.id, "analyst", {
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("analyst"), {
       runtime: "claude-code",
       agentRef: member.agentRef,
       profile: member.profile,
@@ -249,7 +250,7 @@ describe("Effort Lifecycle E2E: profile -> launch -> snapshot -> restore (#75)",
     if (!configResult.ok) throw new Error("Config resolution failed");
     expect(configResult.config.effort).toBe("medium");
 
-    const node = ctx.rigRepo.addNode(rig.id, "coder", {
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("coder"), {
       runtime: "codex",
       agentRef: member.agentRef,
       profile: member.profile,
@@ -368,7 +369,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
 
     // Set up rig + node with effort = "high"
     const rig = ctx.rigRepo.createRig("clear-test-rig");
-    const node = ctx.rigRepo.addNode(rig.id, "worker", {
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("worker"), {
       runtime: "claude-code",
       agentRef: "agents/worker.yaml",
       profile: "default",
@@ -402,7 +403,7 @@ describe("Effort clear: removing effort from resolved config clears stored node 
     };
 
     // 1. Initial launch with effort = "high"
-    const node = ctx.rigRepo.addNode(rig.id, "analyst", {
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("analyst"), {
       runtime: "claude-code",
       agentRef: member.agentRef,
       profile: member.profile,
@@ -559,7 +560,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
   it("restore launches the seat's saved choice, not the snapshot's effort, says so, and keeps the choice", async () => {
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-rig");
-    const node = ctx.rigRepo.addNode(rig.id, "coder", { runtime: "codex", model: "o3-mini", effort: "medium", cwd: WORKSPACE });
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("coder"), { runtime: "codex", model: "o3-mini", effort: "medium", cwd: WORKSPACE });
     const session = ctx.sessionRegistry.registerSession(node.id, "coder@prec-rig");
     ctx.sessionRegistry.updateStatus(session.id, "running");
     ctx.sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
@@ -594,7 +595,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
   it("Claude: snapshot authored medium, then high saved on the live node: an ordinary restore launches high, says so, keeps it", async () => {
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-claude");
-    const node = ctx.rigRepo.addNode(rig.id, "analyst", { runtime: "claude-code", model: "opus", effort: "medium", cwd: WORKSPACE });
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("analyst"), { runtime: "claude-code", model: "opus", effort: "medium", cwd: WORKSPACE });
     const session = ctx.sessionRegistry.registerSession(node.id, "analyst@prec-claude");
     ctx.sessionRegistry.updateStatus(session.id, "running");
     ctx.sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());
@@ -633,7 +634,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
       const ctx = setup();
       const rig = ctx.rigRepo.createRig(`regrow-${runtime}`);
       const opts = { runtime, model: runtime === "codex" ? "o3-mini" : "opus", effort: "medium", cwd: WORKSPACE };
-      const old = ctx.rigRepo.addNode(rig.id, "seat", opts);
+      const old = ctx.rigRepo.addNode(rig.id, mintLogicalId("seat"), opts);
       const first = ctx.sessionRegistry.registerSession(old.id, `seat@regrow-${runtime}`);
       ctx.sessionRegistry.updateStatus(first.id, "running");
       ctx.sessionRegistry.updateStartupStatus(first.id, "ready", new Date().toISOString());
@@ -643,7 +644,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
 
       // The seat is removed and grown back: a new node id under the same logical id, with high saved on it.
       ctx.rigRepo.deleteNode(old.id);
-      const regrown = ctx.rigRepo.addNode(rig.id, "seat", opts);
+      const regrown = ctx.rigRepo.addNode(rig.id, mintLogicalId("seat"), opts);
       expect(regrown.id).not.toBe(old.id);
       ctx.rigRepo.setNodeEffortChoice(regrown.id, "high");
 
@@ -676,7 +677,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
   it("a choice cleared after the snapshot stays cleared: restore launches the snapshot's authored effort, silently", async () => {
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-clear");
-    const node = ctx.rigRepo.addNode(rig.id, "coder", { runtime: "codex", model: "o3-mini", effort: "medium", cwd: WORKSPACE });
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("coder"), { runtime: "codex", model: "o3-mini", effort: "medium", cwd: WORKSPACE });
     ctx.rigRepo.setNodeEffortChoice(node.id, "high"); // the snapshot holds the choice high
     const session = ctx.sessionRegistry.registerSession(node.id, "coder@prec-clear");
     ctx.sessionRegistry.updateStatus(session.id, "running");
@@ -710,7 +711,7 @@ describe("Effort precedence, latest wins: a choice saved after the snapshot (OPR
   it("spec refresh rewrites the authored effort and keeps the saved choice", () => {
     const ctx = setup();
     const rig = ctx.rigRepo.createRig("prec-refresh");
-    const node = ctx.rigRepo.addNode(rig.id, "worker", { runtime: "claude-code", effort: "medium", cwd: "/w" });
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", effort: "medium", cwd: "/w" });
     ctx.rigRepo.setNodeEffortChoice(node.id, "high");
     const instantiator = new PodRigInstantiator({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, undefined),
       db: ctx.db, rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, eventBus: ctx.eventBus,

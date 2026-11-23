@@ -4,8 +4,9 @@
 // Deployed entrypoint: RestoreOrchestrator and the restore-check route call this through fresh-seat-restore-decision.ts.
 import { describe, expect, it } from "vitest";
 import { noUsableCopyRemedy } from "../src/domain/own-startup-replay.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
-const base = { rigName: "team", logicalId: "dev.impl", ownRow: true } as const;
+const base = { rigName: "team", logicalId: mintLogicalId("dev.impl"), ownRow: true } as const;
 
 describe("noUsableCopyRemedy with an untrusted recorded spec (OF-107)", () => {
   it.each(["restore", "seat"] as const)("%s scope: names rig spec-source set with the rig id and the command to run after it, and never offers the refused route", (scope) => {

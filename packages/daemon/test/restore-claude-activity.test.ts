@@ -23,6 +23,7 @@ import { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import type { ProjectionEntry, ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -103,7 +104,7 @@ describe("contained Claude restore activity resources", () => {
   function seed(pod: boolean, selected = true, runtime = "claude-code") {
     const rig = rigs.createRig("restore");
     if (pod) db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "P");
-    const node = rigs.addNode(rig.id, pod ? "p.seat" : "seat", { runtime, cwd, ...(pod ? { podId: "pod" } : {}) });
+    const node = rigs.addNode(rig.id, mintLogicalId(pod ? "p.seat" : "seat"), { runtime, cwd, ...(pod ? { podId: "pod" } : {}) });
     const session = registry.registerSession(node.id, "seat@restore");
     registry.updateStatus(session.id, "running");
     registry.updateResumeToken(session.id, runtime === "codex" ? "codex_id" : runtime === "pi" ? "pi_session_file" : "claude_id", token);

@@ -6,6 +6,7 @@ import { SessionTransport } from "../src/domain/session-transport.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { createDaemon } from "../src/startup.js";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // workspaces-xuy: test runs turn the plugin auto-fetch off (OPENRIG_NO_PLUGIN_FETCH=1), so startup asks for nothing; any
 // request it makes is unexpected, and is recorded and refused here.
@@ -91,7 +92,7 @@ describe("SessionTransport stage timing", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     const rig = rigRepo.createRig("timing-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { role: "worker", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, "dev-impl@timing-rig");
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@timing-rig" });
@@ -158,7 +159,7 @@ describe("SessionTransport stage timing", () => {
     } as never);
     try {
       const composedRig = daemon.deps.rigRepo.createRig("composed-timing-rig");
-      const node = daemon.deps.rigRepo.addNode(composedRig.id, "dev.impl", {
+      const node = daemon.deps.rigRepo.addNode(composedRig.id, mintLogicalId("dev.impl"), {
         role: "worker",
         runtime: "claude-code",
       });

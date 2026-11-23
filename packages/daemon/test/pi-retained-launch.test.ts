@@ -19,6 +19,7 @@ import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { piRetainedFieldLookups } from "../src/adapters/pi-retained-field-lookups.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const STATE_ROOT = "/openrig-home/state/pi";
 const SESSION = "verify-ops@eztrack";
@@ -84,7 +85,7 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     const cwd = join(root, "ws");
     mkdirSync(cwd);
     // The seat was created from a spec that did not yet carry the fields (the live case: before jims-team c84c5ba3).
-    nodeId = rigRepo.addNode(rig.id, "verify.ops", { runtime: "pi", cwd, agentRef: "local:agents/ops", profile: "default" }).id;
+    nodeId = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "pi", cwd, agentRef: "local:agents/ops", profile: "default" }).id;
     new SessionRegistry(db).registerSession(nodeId, SESSION);
     service = new SeatLifecycleService({ db, rigRepo, sessionRegistry: new SessionRegistry(db), eventBus: new EventBus(db),
       tmuxAdapter: new TmuxAdapter(async (cmd) => { applyTmuxCalls.push(cmd); throw new Error(`apply-spec touched tmux: ${cmd}`); }),

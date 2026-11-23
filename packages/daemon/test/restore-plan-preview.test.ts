@@ -3,6 +3,7 @@ import { buildRestorePlanPreview, collectPreviewSessionRows, type PreviewSession
 import type { RigWithRelations, Snapshot } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 // OPR.0.4.3.20 FR-6 — restore-plan per-seat token state (read-only forecast).
 
@@ -50,7 +51,7 @@ describe("FR-6 restore-plan token state", () => {
     ["claude-code", "codex_id", true, "fresh-primed"],
   ])("forecasts %s with %s and fresh=%s as %s", (runtime, resumeType, fresh, action) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime }]);
-    const forecast = buildRestorePlanPreview(rig, null, [row("n1", { resumeType })], fresh ? ["a"] : undefined);
+    const forecast = buildRestorePlanPreview(rig, null, [row("n1", { resumeType })], fresh ? [mintLogicalId("a")] : undefined);
     expect(forecast.nodes[0]!.intendedAction).toBe(action);
   });
 
@@ -61,7 +62,7 @@ describe("FR-6 restore-plan token state", () => {
       sessions: rows, activeSessionIdByNode: { n1: "s-n1" },
       nodeStartupContext: { n1: { runtime: "codex" } },
     } } as unknown as Snapshot;
-    const result = buildRestorePlanPreview(rig, snapshot, rows, fresh ? ["a"] : undefined).nodes[0]!;
+    const result = buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]!;
     expect(result.intendedAction).toBe("awaiting-decision");
     expect(result.reason).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
   });
@@ -89,7 +90,7 @@ describe("FR-6 restore-plan token state", () => {
       ...(legacy ? {} : { activeSessionIdByNode: { "old-node": "s-old-node" } }),
     };
     const snapshot = { id: "snap", kind: "manual", createdAt: "now", data } as unknown as Snapshot;
-    expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? ["a"] : undefined).nodes[0]).toMatchObject({
+    expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]).toMatchObject({
       hasHistory: true, intendedAction: "awaiting-decision", freshRequired: false,
     });
   });
@@ -100,7 +101,7 @@ describe("FR-6 restore-plan token state", () => {
     const snapshot = { id: "snap", kind: "manual", createdAt: "now", data: {
       sessions: rows, nodeStartupContext: { n1: { runtime: "claude-code" } },
     } } as unknown as Snapshot;
-    expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? ["a"] : undefined).nodes[0]).toMatchObject({
+    expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]).toMatchObject({
       hasHistory: true, tokenState: "missing", intendedAction: "awaiting-decision", freshRequired: false,
     });
   });

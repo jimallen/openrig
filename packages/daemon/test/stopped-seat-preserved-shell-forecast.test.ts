@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createDefaultRestoreRig } from "../src/domain/crash-cart-conductor.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -31,7 +32,7 @@ function fixture(opts: { status?: string; noRow?: boolean; token?: string | null
   const { rigRepo, sessionRegistry, snapshotCapture } = setup;
   const rig = rigRepo.createRig("stopped-review");
   db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "Review");
-  const node = rigRepo.addNode(rig.id, "dev.worker", { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
+  const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code", podId: "pod", cwd: "/tmp" });
   db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(node.id);
   if (!opts.noRow) {
     const row = sessionRegistry.registerSession(node.id, "dev-worker@stopped-review");
@@ -77,7 +78,7 @@ describe("stopped-seat preserved-shell forecast",()=>{
   // held seat's own fresh start is `rig seat launch <seat> --fresh`.
   it("a held seat in a rig whose other seats started can be started fresh on its own",async()=>{
     const h=fixture();
-    const peer=h.rigRepo.addNode(h.rig.id,"dev.newcomer",{runtime:"claude-code",podId:"pod",cwd:"/tmp"});
+    const peer=h.rigRepo.addNode(h.rig.id,mintLogicalId("dev.newcomer"),{runtime:"claude-code",podId:"pod",cwd:"/tmp"});
     h.db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'claude-code')").run(peer.id);
     h.snapshotCapture.captureSnapshot(h.rig.id,"manual");
     const up=await (await h.post(`/api/rigs/${h.rig.id}/up`)).json();

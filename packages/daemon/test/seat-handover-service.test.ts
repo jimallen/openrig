@@ -27,6 +27,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
 import { judgeLeases, type RelaunchCheckName, type RelaunchChecks } from "../src/domain/relaunch-checks.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("SeatHandoverService", () => {
   let db: Database.Database;
@@ -135,7 +136,7 @@ describe("SeatHandoverService", () => {
 
   function seedSeat(opts?: { rigName?: string; runtime?: string; withSession?: boolean; model?: string; codexConfigProfile?: string; effort?: string; remoteControl?: boolean; askInModal?: boolean; codeMode?: boolean }) {
     const rig = rigRepo.createRig(opts?.rigName ?? "seat-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", { runtime: opts?.runtime ?? "codex", cwd: "/project", model: opts?.model, codexConfigProfile: opts?.codexConfigProfile, effort: opts?.effort, ...(opts?.remoteControl ? { remoteControl: true } : {}), ...(opts?.askInModal ? { askInModal: true } : {}), ...(opts?.codeMode ? { codeMode: true } : {}) });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: opts?.runtime ?? "codex", cwd: "/project", model: opts?.model, codexConfigProfile: opts?.codexConfigProfile, effort: opts?.effort, ...(opts?.remoteControl ? { remoteControl: true } : {}), ...(opts?.askInModal ? { askInModal: true } : {}), ...(opts?.codeMode ? { codeMode: true } : {}) });
     let sessionId: string | null = null;
     if (opts?.withSession !== false) {
       const session = sessionRegistry.registerSession(node.id, `dev-impl@${rig.name}`);
@@ -1171,7 +1172,7 @@ describe("SeatHandoverService", () => {
   it("B2: names the holder rule when another live seat holds the discovered successor's token (codex)", async () => {
     const { node } = seedSeat({ runtime: "codex" });
     const otherRig = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(otherRig.id, "dev.other", { runtime: "codex", cwd: "/elsewhere" });
+    const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex", cwd: "/elsewhere" });
     const holder = sessionRegistry.registerSession(otherNode.id, "dev-other@other-rig");
     expect(sessionRegistry.updateResumeToken(holder.id, "codex_id", "codex-discovered-tok", "hook")).toBe(true);
     const discovered = seedDiscovery();
@@ -1283,7 +1284,7 @@ describe("SeatHandoverService", () => {
     it("the route answers 409 adopted_occupant", async () => {
       const setup = createTestApp(db);
       const rig = setup.rigRepo.createRig("seat-rig");
-      const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+      const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
       const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
       setup.sessionRegistry.updateStatus(session.id, "running");
       setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });
@@ -1303,7 +1304,7 @@ describe("SeatHandoverService", () => {
   describe("the dry-run foresees the refusals the real handover gives for the departing occupant and the fork source", () => {
     const forkFromOtherRuntime = (): string => {
       const other = rigRepo.createRig("other-rig");
-      const node = rigRepo.addNode(other.id, "dev.impl", { runtime: "claude-code", cwd: "/project" });
+      const node = rigRepo.addNode(other.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/project" });
       const session = sessionRegistry.registerSession(node.id, "dev-impl@other-rig");
       sessionRegistry.updateResumeToken(session.id, "claude_session_id", "claude-native", "scrape");
       return "fork:dev-impl@other-rig";
@@ -1648,7 +1649,7 @@ describe("SeatHandoverService", () => {
     seedSeat();
     const discovered = seedDiscovery();
     const otherRig = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(otherRig.id, "dev.other", { runtime: "codex" });
+    const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex" });
     sessionRegistry.updateBinding(otherNode.id, { tmuxSession: "successor-session" });
     const before = durableRows();
 
@@ -1667,7 +1668,7 @@ describe("SeatHandoverService", () => {
   // reject the live seat's handover after the successor has already replaced the process.
   function seedArchivedGeneration(): void {
     const old = rigRepo.createRig("seat-rig");
-    const oldNode = rigRepo.addNode(old.id, "dev.impl", { runtime: "codex", cwd: "/project" });
+    const oldNode = rigRepo.addNode(old.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     sessionRegistry.updateStatus(sessionRegistry.registerSession(oldNode.id, "dev-impl@seat-rig").id, "exited");
     sessionRegistry.updateBinding(oldNode.id, { tmuxSession: "dev-impl@seat-rig", tmuxPane: "%0" });
     rigRepo.archiveRig(old.id);
@@ -1690,7 +1691,7 @@ describe("SeatHandoverService", () => {
   it("#141 control: another UNARCHIVED rig's binding to the seat's session name still blocks a fresh handover", async () => {
     seedSeat();
     const otherRig = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(otherRig.id, "dev.other", { runtime: "codex" });
+    const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("dev.other"), { runtime: "codex" });
     sessionRegistry.updateBinding(otherNode.id, { tmuxSession: "dev-impl@seat-rig" });
 
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
@@ -1704,7 +1705,7 @@ describe("SeatHandoverService", () => {
     seedSeat();
     const discovered = seedDiscovery();
     const otherRig = rigRepo.createRig("other-rig");
-    const otherNode = rigRepo.addNode(otherRig.id, "human", { runtime: "codex" });
+    const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("human"), { runtime: "codex" });
     const released = sessionRegistry.registerClaimedSession(otherNode.id, "successor-session");
     sessionRegistry.updateStatus(released.id, "detached");
     sessionRegistry.clearBinding(otherNode.id);
@@ -1718,7 +1719,7 @@ describe("SeatHandoverService", () => {
     seedSeat();
     const discovered = seedDiscovery();
     const archivedRig = rigRepo.createRig("archived-rig");
-    const archivedNode = rigRepo.addNode(archivedRig.id, "dev.other", { runtime: "codex" });
+    const archivedNode = rigRepo.addNode(archivedRig.id, mintLogicalId("dev.other"), { runtime: "codex" });
     sessionRegistry.updateBinding(archivedNode.id, { tmuxSession: "successor-session" });
     rigRepo.archiveRig(archivedRig.id);
     const before = durableRows();
@@ -1768,7 +1769,7 @@ describe("SeatHandoverService", () => {
     const routeTmux = { probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true) } as unknown as TmuxAdapter;
     const setup = createTestApp(db, { tmux: routeTmux });
     const rig = setup.rigRepo.createRig("seat-rig");
-    const node = setup.rigRepo.addNode(rig.id, "dev.impl", { runtime: "codex" });
+    const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
     const session = setup.sessionRegistry.registerSession(node.id, "dev-impl@seat-rig");
     setup.sessionRegistry.updateStatus(session.id, "running");
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@seat-rig" });

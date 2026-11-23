@@ -22,6 +22,7 @@ import { PiRuntimeAdapter, type PiAdapterFsOps } from "../src/adapters/pi-runtim
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 const dbs: Database.Database[] = [];
@@ -108,21 +109,21 @@ describe("the node keeps the overrides; a launch reads them back", () => {
     const { db, r, rig } = repo();
     // Inserted out of order at BOTH levels (provider "openai-codex" before "b"; model "z" before "a"), so the stored text
     // is canonical only if the writer sorts both.
-    const node = r.addNode(rig.id, "verify.qa", { runtime: "pi", modelOverrides: { "openai-codex": LUNA["openai-codex"], b: { z: { contextWindow: 2 }, a: { contextWindow: 1 } } } });
+    const node = r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", modelOverrides: { "openai-codex": LUNA["openai-codex"], b: { z: { contextWindow: 2 }, a: { contextWindow: 1 } } } });
     expect(r.getNodeModelOverrides(node.id)).toEqual({ "openai-codex": LUNA["openai-codex"], b: { a: { contextWindow: 1 }, z: { contextWindow: 2 } } });
     expect((db.prepare("SELECT model_overrides AS v FROM nodes WHERE id = ?").get(node.id) as { v: string }).v)
       .toBe('{"b":{"a":{"contextWindow":1},"z":{"contextWindow":2}},"openai-codex":{"gpt-6-luna":{"contextWindow":820000}}}');
-    expect(r.getNodeModelOverrides(r.addNode(rig.id, "verify.sec", { runtime: "pi" }).id)).toBeUndefined();
+    expect(r.getNodeModelOverrides(r.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi" }).id)).toBeUndefined();
   });
 
   it("refuses to store an invalid value", () => {
     const { r, rig } = repo();
-    expect(() => r.addNode(rig.id, "verify.qa", { runtime: "pi", modelOverrides: { p: { m: { contextWindow: -1 } } } as never })).toThrow(/not valid/);
+    expect(() => r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", modelOverrides: { p: { m: { contextWindow: -1 } } } as never })).toThrow(/not valid/);
   });
 
   it("fails LOUD, unlike the env names: a stored value that is damaged throws, so the launch refuses", () => {
     const { db, r, rig } = repo();
-    const node = r.addNode(rig.id, "verify.qa", { runtime: "pi" });
+    const node = r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi" });
     const set = (v: string) => db.prepare("UPDATE nodes SET model_overrides = ? WHERE id = ?").run(v, node.id);
     set("not json"); expect(() => r.getNodeModelOverrides(node.id)).toThrow(/not JSON/);
     set('{"p":{"m":{"contextWindow":0}}}'); expect(() => r.getNodeModelOverrides(node.id)).toThrow(/not valid/);
@@ -132,8 +133,8 @@ describe("the node keeps the overrides; a launch reads them back", () => {
   it("the exporter writes them back on the member (export -> import keeps them)", () => {
     const { db, r, rig } = repo();
     const pod = new PodRepository(db).createPod(rig.id, "verify", "Verify", {});
-    r.addNode(rig.id, "verify.qa", { runtime: "pi", podId: pod.id, agentRef: "local:agents/qa", profile: "default", cwd: "/w", modelOverrides: LUNA });
-    r.addNode(rig.id, "verify.sec", { runtime: "pi", podId: pod.id, agentRef: "local:agents/sec", profile: "default", cwd: "/w" });
+    r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/qa", profile: "default", cwd: "/w", modelOverrides: LUNA });
+    r.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/sec", profile: "default", cwd: "/w" });
     const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db), podRepo: new PodRepository(db) }).exportRig(rig.id);
     expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "qa", modelOverrides: LUNA })]) }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*modelOverrides/);

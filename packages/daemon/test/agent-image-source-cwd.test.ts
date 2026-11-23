@@ -39,6 +39,7 @@ import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_c
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ulid } from "ulid";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 let tmp: string;
 let userRoot: string;
@@ -87,7 +88,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   it("captures source seat's cwd into manifest source_cwd", () => {
     const { db, rigRepo, sessionRegistry } = setupDb();
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       cwd: "/Users/op/code/projects/openrig",
     });
@@ -124,7 +125,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   it("captures Claude's live context session id instead of stale launch resume_token", () => {
     const { db, rigRepo, sessionRegistry } = setupDb();
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       cwd: "/Users/op/code/projects/openrig",
     });
@@ -162,7 +163,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   it("captures a managed Codex seat's persisted thread id into manifest", () => {
     const { db, rigRepo, sessionRegistry } = setupDb();
     const rig = rigRepo.createRig("test-rig");
-    const node = rigRepo.addNode(rig.id, "dev.qa", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), {
       runtime: "codex",
       cwd: "/Users/op/code/projects/openrig",
     });
@@ -196,7 +197,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   it("omits source_cwd when source node has no recorded cwd (legacy fixture)", () => {
     const { db, rigRepo, sessionRegistry } = setupDb();
     const rig = rigRepo.createRig("legacy-rig");
-    const node = rigRepo.addNode(rig.id, "dev.impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       // cwd intentionally null — models a pre-cwd-capture node row
     });

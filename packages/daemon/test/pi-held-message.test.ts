@@ -21,6 +21,7 @@ import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-03T13:58:58.000Z");
@@ -45,7 +46,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "pi-held-"));
     now = T0; typed = []; open = []; dropped = 0;
     const rigs = new RigRepository(db);
-    const node = rigs.addNode(rigs.createRig("eztrack").id, "verify-sec", { role: "worker", runtime: "pi" });
+    const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("verify-sec"), { role: "worker", runtime: "pi" });
     new SessionRegistry(db).updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const piRoot = join(home, "pi");
     const paths = piSeatPaths(piRoot, SEAT);

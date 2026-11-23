@@ -17,6 +17,7 @@ import { runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js"
 import { judgeSpecRoots } from "../src/domain/host-readiness.js";
 import { readTrustedSeatSpec } from "../src/domain/seat-mcp-servers.js";
 import { makeTrustedBase } from "./helpers/trusted-scaffold.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const KERNEL = "rigs/launch/kernel/rig.yaml";
 const bases: string[] = [];
@@ -177,7 +178,7 @@ describe("o9o.91 (verify-sec): a link at ANY level of the typed path forfeits th
     homebrewModes(repo);
     const read = readTrustedSeatSpec({
       specSource: null, operatorSpecFile: join(repo, "install-link", "daemon", "specs", KERNEL), rigName: "kernel",
-      node: { logicalId: "operator.agent", cwd: null }, purpose: "MCP servers", trustedSpecRoots: [s.specs], io: DEFAULT_PATH_JUDGE_IO,
+      node: { logicalId: mintLogicalId("operator.agent"), cwd: null }, purpose: "MCP servers", trustedSpecRoots: [s.specs], io: DEFAULT_PATH_JUDGE_IO,
       runningInstall: () => s.daemon,
     });
     expect(read).toMatchObject({ ok: false, kind: "file_untrusted" });
@@ -193,7 +194,7 @@ describe("o9o.91: set-mcp's operator-named spec carries the install through read
   it("a spec named with --spec inside the running install is not refused as untrusted", () => {
     const s = scaffold();
     const read = (runningInstall?: () => string | null) => readTrustedSeatSpec({
-      specSource: null, operatorSpecFile: s.kernel, rigName: "kernel", node: { logicalId: "operator.agent", cwd: null },
+      specSource: null, operatorSpecFile: s.kernel, rigName: "kernel", node: { logicalId: mintLogicalId("operator.agent"), cwd: null },
       purpose: "MCP servers", trustedSpecRoots: [s.specs], io: DEFAULT_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}),
     });
     const withInstall = read(() => s.daemon);

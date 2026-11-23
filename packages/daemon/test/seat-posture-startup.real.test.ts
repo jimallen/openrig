@@ -24,6 +24,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/seat-posture-startup-daemon.ts");
@@ -48,7 +49,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const sessions = new SessionRegistry(handle);
     const rig = repo.createRig("sps-rig");
     rigId = rig.id;
-    const node = repo.addNode(rig.id, "build.arch", { role: "worker", runtime: "pi", cwd: dir });
+    const node = repo.addNode(rig.id, mintLogicalId("build.arch"), { role: "worker", runtime: "pi", cwd: dir });
     const session = sessions.registerSession(node.id, SEAT);
     sessions.updateStatus(session.id, "running");
     // A Pi-like seat: reports `working` the way the Pi runner does (OSC 7501), then says nothing.

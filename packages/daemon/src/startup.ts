@@ -249,6 +249,7 @@ import {
   readOpenRigEnv,
 } from "./openrig-compat.js";
 import type { QitemId } from "./domain/qitem-id.js";
+import type { LogicalId } from "./domain/logical-id.js";
 
 interface DaemonOptions {
   dbPath?: string;
@@ -2283,7 +2284,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       attachmentType?: BindingAttachmentType | null;
       runtime?: string | null;
       rigName: string;
-      logicalId: string;
+      logicalId: LogicalId;
     }) => ({
       canonicalSessionName: e.canonicalSessionName,
       attachmentType: e.attachmentType ?? null,

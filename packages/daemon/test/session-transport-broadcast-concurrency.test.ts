@@ -13,6 +13,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const seat = (i: number) => `s${String(i).padStart(2, "0")}@bc-rig`;
 
@@ -28,7 +29,7 @@ describe("SessionTransport.broadcast", () => {
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("bc-rig");
     for (let i = 1; i <= 20; i++) {
-      const node = rigRepo.addNode(rig.id, `s${String(i).padStart(2, "0")}`, { role: "worker", runtime: "claude-code" });
+      const node = rigRepo.addNode(rig.id, mintLogicalId(`s${String(i).padStart(2, "0")}`), { role: "worker", runtime: "claude-code" });
       const session = sessionRegistry.registerSession(node.id, seat(i));
       sessionRegistry.updateStatus(session.id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat(i) });
@@ -92,7 +93,7 @@ describe("SessionTransport.broadcast", () => {
     });
     // the resolver collapses a repeated name, so a repeated seat is given to broadcast the way a future target kind could
     vi.spyOn(transport, "resolveSessions").mockResolvedValue({
-      ok: true, sessions: [seat(1), seat(2), seat(1)].map((sessionName) => ({ sessionName, rigName: "bc-rig", nodeLogicalId: sessionName })),
+      ok: true, sessions: [seat(1), seat(2), seat(1)].map((sessionName) => ({ sessionName, rigName: "bc-rig", nodeLogicalId: mintLogicalId(sessionName) })),
     });
     const result = await transport.broadcast({ sessions: [seat(1), seat(2), seat(1)] }, "one");
     expect(log.filter((l) => l === `start ${seat(1)} one`), "positive control: the resolver kept the seat twice").toHaveLength(2);

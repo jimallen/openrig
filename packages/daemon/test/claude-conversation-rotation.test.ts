@@ -14,6 +14,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { observeClaudeDelivery, verifyClaudePaneProcess } from "../src/domain/native-process-lineage.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const original = "00000000-0000-4000-8000-000000000596";
 const rotated = "00000000-0000-4000-8000-000000000597";
@@ -44,7 +45,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(db), registry = new SessionRegistry(db), eventBus = new EventBus(db);
     const rig = rigRepo.createRig("rotation");
-    const node = rigRepo.addNode(rig.id, "test.c", { runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, name);
     registry.updateStatus(session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });

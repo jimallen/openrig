@@ -11,6 +11,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const INERT_DIR = existingRigRoot("inert");
 
@@ -24,7 +25,7 @@ async function fixture() {
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db);
   const rig = rigRepo.createRig("fixture");
   const nodes = Object.fromEntries(["old", "worker", "sibling"].map((name, i) => {
-    const node = rigRepo.addNode(rig.id, name, { role: "worker" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(name), { role: "worker" });
     const session = sessionRegistry.registerSession(node.id, `${name}@fixture`);
     sessionRegistry.updateStatus(session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: `%${i}` });
@@ -69,7 +70,7 @@ async function fixture() {
   await guard.lifecycle([nodes.worker!.id], async () => {
     sessionRegistry.clearBinding(nodes.worker!.id);
     guard.rebindLifecycle(nodes.worker!.id);
-    expect(await new NodeLauncher({ ...deps, credentialFiles: TMP_CREDENTIAL_FILES }).launchNode(rig.id, "worker", {
+    expect(await new NodeLauncher({ ...deps, credentialFiles: TMP_CREDENTIAL_FILES }).launchNode(rig.id, mintLogicalId("worker"), {
       cwd: INERT_DIR, sessionName: "worker@fixture",
     })).toMatchObject({ ok: true, binding: { tmuxPane: "%0" } });
   });

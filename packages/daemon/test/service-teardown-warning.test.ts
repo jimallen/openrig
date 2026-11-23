@@ -13,6 +13,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("service teardown receipts", () => {
   let db: Database.Database;
@@ -24,7 +25,7 @@ describe("service teardown receipts", () => {
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
     const rig = rigRepo.createRig("service-fixture");
-    const node = rigRepo.addNode(rig.id, "worker");
+    const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
     const session = sessionRegistry.registerSession(node.id, "worker@service-fixture");
     sessionRegistry.updateStatus(session.id, status);
     rigRepo.setServicesRecord(rig.id, { kind: "compose", rigRoot: "/fixture", composeFile: "compose.yml", specJson: JSON.stringify({ kind: "compose", downPolicy: "down" }), latestReceiptJson: "old-service-receipt" });

@@ -15,6 +15,7 @@ import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 const RIG = "bodies-in-motion";
 const SEAT = `lead-planner@${RIG}`;
@@ -32,7 +33,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
 
   function seat(rigName: string, status: "running" | "exited", logicalId = "lead.planner", name = SEAT) {
     const rig = rigRepo.createRig(rigName);
-    const node = rigRepo.addNode(rig.id, logicalId, { role: "planner", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { role: "planner", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, name);
     sessionRegistry.updateStatus(session.id, status);
     sessionRegistry.updateBinding(node.id, { tmuxSession: name });

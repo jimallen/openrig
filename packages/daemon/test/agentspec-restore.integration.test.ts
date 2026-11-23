@@ -9,6 +9,7 @@ import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import type Database from "better-sqlite3";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   function setup() {
@@ -26,7 +27,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   function seedRigWithPod(ctx: ReturnType<typeof setup>) {
     const rig = ctx.rigRepo.createRig("test-rig");
     const pod = ctx.podRepo.createPod(rig.id, "dev", "Dev", { summary: "dev pod", continuityPolicyJson: JSON.stringify({ enabled: true }) });
-    const node = ctx.rigRepo.addNode(rig.id, "impl", { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", resolvedSpecName: "impl-spec", resolvedSpecVersion: "1.0.0", resolvedSpecHash: "sha256:abc" });
+    const node = ctx.rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", resolvedSpecName: "impl-spec", resolvedSpecVersion: "1.0.0", resolvedSpecHash: "sha256:abc" });
     const session = ctx.sessionRegistry.registerSession(node.id, "r01-impl");
     ctx.sessionRegistry.updateStatus(session.id, "running");
     ctx.sessionRegistry.updateStartupStatus(session.id, "ready", new Date().toISOString());

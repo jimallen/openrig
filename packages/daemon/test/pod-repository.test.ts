@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { PodRepository } from "../src/domain/pod-repository.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   let db: Database.Database;
@@ -53,7 +54,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     const rig = rigRepo.createRig("test-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Dev");
 
-    const node = rigRepo.addNode(rig.id, "impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), {
       runtime: "claude-code",
       podId: pod.id,
       agentRef: "local:agents/implementer",
@@ -78,7 +79,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   it("resolved spec identity persists on node creation", () => {
     const rig = rigRepo.createRig("test-rig");
 
-    const node = rigRepo.addNode(rig.id, "impl", {
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), {
       runtime: "claude-code",
       resolvedSpecName: "implementer",
       resolvedSpecVersion: "0.2",
@@ -109,11 +110,11 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
 
     // Cross-rig pod_id: node on rig B with pod from rig A -> throws
     expect(() => {
-      rigRepo.addNode(rigB.id, "impl", { podId: podA.id });
+      rigRepo.addNode(rigB.id, mintLogicalId("impl"), { podId: podA.id });
     }).toThrow(/different rig/);
 
     // Same-rig pod_id succeeds
-    const node = rigRepo.addNode(rigA.id, "impl", { podId: podA.id });
+    const node = rigRepo.addNode(rigA.id, mintLogicalId("impl"), { podId: podA.id });
     expect(node.podId).toBe(podA.id);
   });
 
@@ -121,7 +122,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   it("delete pod -> node.pod_id NULL; delete rig -> cascades pods + nodes", () => {
     const rig = rigRepo.createRig("test-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Dev");
-    const node = rigRepo.addNode(rig.id, "impl", { podId: pod.id, runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { podId: pod.id, runtime: "claude-code" });
 
     // Delete pod -> node.pod_id becomes NULL
     podRepo.deletePod(pod.id);

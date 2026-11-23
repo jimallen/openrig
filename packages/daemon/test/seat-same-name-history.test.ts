@@ -3,6 +3,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 
 /**
  * Fork regression (measured live, 2026-09-30): rig-here's per-dir restart loop
@@ -20,7 +21,7 @@ describe("seat verbs with same-name rig history", () => {
 
   function rigWithCos(name: string, lifecycleState: "running" | "stopped") {
     const rig = rigRepo.createRig(name);
-    const node = rigRepo.addNode(rig.id, "exec.cos", { role: "coordinator", runtime: "claude-code" });
+    const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "coordinator", runtime: "claude-code" });
     // minimal live-session projection the inventory reads
     db.prepare("INSERT INTO bindings (id, node_id, tmux_session, tmux_pane) VALUES (?, ?, ?, ?)")
       .run(`b-${node.id}`, node.id, `exec-cos@${name}`, "%1");
