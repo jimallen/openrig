@@ -17,6 +17,7 @@ import type { ClassifierOccupants } from "../../daemon/src/domain/classification
 import { rigId as mintRigId } from "../../daemon/src/domain/rig-id.js";
 import { JEV_MODEL, setExperiment } from "../src/commands/project-jev.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { nodeId as mintNodeId } from "../../daemon/src/domain/node-id.js";
 
 vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: async () => ({running: true}), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid" }));
 vi.mock("../src/commands/daemon.js", () => ({ realDeps: () => { throw Error("real lifecycle forbidden"); } }));
@@ -48,7 +49,7 @@ function fixture() {
   };
   // the occupant questions the worker-sources route asks (workspaces-pocg.9 U5: a port, no longer SQL on a handle)
   const classifierOccupants:ClassifierOccupants = {
-    candidatesFor:(session:string)=>session === "classifier@fixture" ? [{nodeId:"node-1",rigId:mintRigId("rig-1"),session,generation}] : [],
+    candidatesFor:(session:string)=>session === "classifier@fixture" ? [{nodeId:mintNodeId("node-1"),rigId:mintRigId("rig-1"),session,generation}] : [],
     rosterSessions:()=>["classifier@fixture"],
   };
   const ledger = {

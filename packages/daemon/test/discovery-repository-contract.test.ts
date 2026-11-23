@@ -7,6 +7,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import type { DiscoveryRepository, UpsertData } from "../src/domain/discovery-repository.js";
+import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 
 const scan = (over: Partial<UpsertData> = {}): UpsertData => ({
   tmuxSession: "found-a", tmuxPane: "%1", runtimeHint: "codex", confidence: "high", cwd: "/work/a", ...over,
@@ -23,10 +24,10 @@ describe("DiscoveryRepository contract (real SQLite)", () => {
   });
   afterEach(() => db.close());
 
-  const seedNode = (id: string): string => {
+  const seedNode = (id: string): NodeId => {
     db.prepare("INSERT OR IGNORE INTO rigs (id, name, created_at, updated_at) VALUES ('rig-1','r1',datetime('now'),datetime('now'))").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES (?, 'rig-1', ?)").run(id, `pod.${id}`);
-    return id;
+    return mintNodeId(id);
   };
   const setLastSeen = (id: string, at: string) => db.prepare("UPDATE discovered_sessions SET last_seen_at = ? WHERE id = ?").run(at, id);
 

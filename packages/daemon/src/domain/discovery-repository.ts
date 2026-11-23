@@ -22,10 +22,10 @@ export interface DiscoveryRepository {
    *  deleted holds nothing, so a rescan makes the record active again. */
   upsertDiscoveredSession(data: UpsertData): DiscoveredSession;
   markVanished(ids: string[]): void;
-  markClaimed(id: string, nodeId: string): void;
-  releaseClaimByNodeId(nodeId: string): void;
+  markClaimed(id: string, nodeId: NodeId): void;
+  releaseClaimByNodeId(nodeId: NodeId): void;
   /** OF-144: release only the discovery record of one tmux session the node claimed (an older adopted row's). */
-  releaseClaimByNodeAndSession(nodeId: string, tmuxSession: string): void;
+  releaseClaimByNodeAndSession(nodeId: NodeId, tmuxSession: string): void;
   listDiscovered(status?: DiscoveryStatus): DiscoveredSession[];
   getDiscoveredSession(id: string): DiscoveredSession | null;
   getActiveIds(): string[];

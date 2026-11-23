@@ -2,6 +2,7 @@ import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { DiscoveredSession, DiscoveryStatus, RuntimeHint, Confidence } from "../domain/discovery-types.js";
 import type { DiscoveryRepository, UpsertData } from "../domain/discovery-repository.js";
+import type { NodeId } from "../domain/node-id.js";
 
 // workspaces-pocg.9 U5: the SQLite side of the DiscoveryRepository port (domain/discovery-repository.ts), the discovered_sessions table.
 
@@ -18,7 +19,7 @@ interface DiscoveredSessionRow {
   evidence_json: string | null;
   config_json: string | null;
   status: string;
-  claimed_node_id: string | null;
+  claimed_node_id: NodeId | null;
   first_seen_at: string;
   last_seen_at: string;
 }

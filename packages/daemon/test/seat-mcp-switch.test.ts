@@ -807,6 +807,6 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
 describe("production wiring", () => {
   it("startup wires the per-seat reader into the Codex launch adapter, and restore reads it by node", () => {
     const startup = fs.readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8").split("\n");
-    expect(startup.find((line) => line.includes("new CodexRuntimeAdapter("))).toContain("readSeatMcpServers: (nodeId: string) => readSeatMcpServers(db, nodeId)");
+    expect(startup.find((line) => line.includes("new CodexRuntimeAdapter("))).toContain("readSeatMcpServers: (nodeId: NodeId) => readSeatMcpServers(db, nodeId)");
   });
 });

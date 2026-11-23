@@ -24,9 +24,15 @@ function codesOf(source: string): number[] {
 
 const PRELUDE = `import type { RigRepository } from ${JSON.stringify(REPO)};
 import type { Node, Rig } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/types.js"))};
+import type { QueueRepository } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/queue-repository.js"))};
+import type { LogicalId } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/logical-id.js"))};
+import type { QitemId } from ${JSON.stringify(nodePath.join(DAEMON, "src/domain/qitem-id.js"))};
 declare const repo: RigRepository;
+declare const queue: QueueRepository;
 declare const node: Node;
 declare const rig: Rig;
+declare const logical: LogicalId;
+declare const qitem: QitemId;
 declare const otherKindOfId: string;
 `;
 const WITH_BRAND = `import type { NodeId } from ${JSON.stringify(NODE_ID)};\n` + PRELUDE;
@@ -38,6 +44,30 @@ describe("a node's id is not a bare string, and not a rig's id", () => {
 
   it("a rig's id passed where a node's id belongs is a type error (the swap)", () => {
     expect(codesOf(PRELUDE + 'repo.setNodeModel(rig.id, "m");\n')).toEqual([2345]);
+  });
+
+  it("a logical id passed where a node's id belongs is a type error (the swap against another brand)", () => {
+    expect(codesOf(PRELUDE + 'repo.setNodeModel(logical, "m");\n')).toEqual([2345]);
+  });
+
+  it("a queue item id passed where a node's id belongs is a type error (the swap against another brand)", () => {
+    expect(codesOf(PRELUDE + 'repo.setNodeModel(qitem, "m");\n')).toEqual([2345]);
+  });
+
+  it("a node's id passed where a rig's id belongs is a type error (the swap, the other way)", () => {
+    expect(codesOf(PRELUDE + "repo.getRig(node.id);\n")).toEqual([2345]);
+  });
+
+  it("a node's id passed where a seat's logical id belongs is a type error (the swap, the other way)", () => {
+    expect(codesOf(PRELUDE + "repo.addNode(rig.id, node.id);\n")).toEqual([2345]);
+  });
+
+  it("a node's id passed where a queue item's id belongs is a type error (the swap, the other way)", () => {
+    expect(codesOf(PRELUDE + "queue.getById(node.id);\n")).toEqual([2345]);
+  });
+
+  it("control: each id in its own place compiles", () => {
+    expect(codesOf(PRELUDE + 'repo.setNodeModel(node.id, "m");\nrepo.getRig(rig.id);\nrepo.addNode(rig.id, logical);\nqueue.getById(qitem);\n')).toEqual([]);
   });
 
   it("control: the id a node carries goes straight back into setNodeModel, and widens to a string", () => {
