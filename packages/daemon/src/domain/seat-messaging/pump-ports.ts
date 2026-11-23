@@ -4,7 +4,6 @@
  * the pump never reads `nodes`, `rigs` or a guard table itself.
  */
 import { messageId, type LastHop, type MessageId, type SeatGate, type SeatMessageClass } from "./ports.js";
-import type { QitemId } from "../qitem-id.js";
 
 /** Which seats the pump may serve (design: migration note 6). A seat with no gate is left as it is, and shows on health. */
 export interface SeatMessagingPorts {
@@ -87,7 +86,7 @@ export class MessageObligations {
 }
 
 export type SenderReturnResult =
-  | { readonly kind: "returned"; readonly qitemId: QitemId }
+  | { readonly kind: "returned"; readonly qitemId: string }
   /** No queue can reach the sender (it has none, or its rig is gone): the row ends `undeliverable` naming why, keeps its text, and health
    *  names it, since nothing later can change it. */
   | { readonly kind: "no_return_path"; readonly reason: string };

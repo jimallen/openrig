@@ -147,7 +147,7 @@ export function makeQueuePorts(
         tags: input.tags ?? ["founder-slack", "inbound"],
         inboundReplyTo: input.inReplyTo ?? null,
       });
-      return (created as unknown as { qitemId: QitemId }).qitemId;
+      return created.qitemId;
     },
     async listHumanAlerts(filter: AlertFilterOpts): Promise<QueueItem[]> {
       const registry = (opts.loadHumanRegistry ?? (() => loadHumanRegistry()))();

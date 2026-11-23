@@ -23,7 +23,7 @@ export type ReplyToRootFallbackReason =
   | "root-other-channel"; // the root lives in a channel other than the one this update posts to
 
 export type ReplyToFallback =
-  | { kind: "fallback"; reason: ReplyToQitemFallbackReason; qitemId: QitemId }
+  | { kind: "fallback"; reason: ReplyToQitemFallbackReason; qitemId: QitemId | null }
   | { kind: "fallback"; reason: ReplyToRootFallbackReason; threadTs: string };
 
 /** `channel` (#192): the channel the choice was made for, recorded only when a channel map is
@@ -37,7 +37,7 @@ export function formatReplyToChoice(choice: ReplyToChoice): string {
   const channel = choice.channel ? ` channel=${choice.channel}` : "";
   if (choice.kind === "thread") return `${REPLY_TO_CHOICE_PREFIX} kind=thread thread_ts=${choice.threadTs}${channel}`;
   return "qitemId" in choice
-    ? `${REPLY_TO_CHOICE_PREFIX} kind=fallback reason=${choice.reason} qitem=${choice.qitemId}${channel}`
+    ? `${REPLY_TO_CHOICE_PREFIX} kind=fallback reason=${choice.reason} qitem=${choice.qitemId ?? ""}${channel}`
     : `${REPLY_TO_CHOICE_PREFIX} kind=fallback reason=${choice.reason} thread_ts=${choice.threadTs}${channel}`;
 }
 
@@ -67,5 +67,5 @@ export function parseReplyToChoice(note: string): ReplyToChoice | null {
 
 /** The human-readable fallback line the verify result carries. */
 export function describeReplyToFallback(choice: ReplyToFallback): string {
-  return "qitemId" in choice ? `${choice.reason} (qitem ${choice.qitemId})` : `${choice.reason} (thread ${choice.threadTs})`;
+  return "qitemId" in choice ? `${choice.reason} (qitem ${choice.qitemId ?? ""})` : `${choice.reason} (thread ${choice.threadTs})`;
 }

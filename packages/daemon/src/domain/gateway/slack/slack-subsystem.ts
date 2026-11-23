@@ -357,7 +357,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     }
     return item
       ? { kind: "fallback", reason: "chain-too-long", qitemId: item.qitemId }
-      : { kind: "fallback", reason: "root-missing", qitemId: mintQitemId(p.replyTo ?? "") };
+      : { kind: "fallback", reason: "root-missing", qitemId: p.replyTo ?? null };
   };
   // Decided ONCE and recorded on the row before the first post. Every later attempt reuses
   // the record, so a reconcile scan searches where the message actually went and --verify
@@ -505,12 +505,13 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         onPosted: (p, messageTs, threadTs) => {
           // v3 digest branch: transport truth first — every member receipt is
           // stamped HERE, after the real post, digest-tokened and episode-keyed.
-          const digest = (p as unknown as { deliveryDigestPost?: boolean; digestId?: string; memberReceipts?: Array<{ qitemId: QitemId; notificationKey: string; level: string; kind: string }> });
+          const digest = (p as unknown as { deliveryDigestPost?: boolean; digestId?: string; memberReceipts?: Array<{ qitemId: string; notificationKey: string; level: string; kind: string }> });
           if (digest.deliveryDigestPost && Array.isArray(digest.memberReceipts)) {
             for (const m of digest.memberReceipts) {
-              if (opts.queueRepo.transitionLog.hasOwnerNotificationReceipt(m.qitemId, m.notificationKey)) continue;
+              const memberId = mintQitemId(m.qitemId);
+              if (opts.queueRepo.transitionLog.hasOwnerNotificationReceipt(memberId, m.notificationKey)) continue;
               opts.queueRepo.update({
-                qitemId: m.qitemId,
+                qitemId: memberId,
                 actorSession: "daemon@kernel",
                 transitionNote: [
                   "slack-owner-notification-posted",

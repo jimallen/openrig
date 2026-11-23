@@ -16,4 +16,9 @@ describe("QitemId", () => {
     expect(qitemId("qitem-slack-inbound-0123456789abcdef0123")).toBe("qitem-slack-inbound-0123456789abcdef0123");
     expect(qitemId("a caller's own id")).toBe("a caller's own id");
   });
+
+  it("qitemId keeps its input exactly: no trimming, no case change (an id with surrounding space stays as it is)", () => {
+    expect(qitemId("  qitem-A1  ")).toBe("  qitem-A1  ");
+    expect(qitemId("")).toBe("");
+  });
 });

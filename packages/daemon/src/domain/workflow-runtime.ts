@@ -1139,7 +1139,7 @@ export class WorkflowRuntime {
       resumeCount: number;
       exceptionItemsClosed: number;
     };
-    let nudgeTo: { qitemId: QitemId; session: string; nudge: boolean | undefined } | null = null;
+    const nudgeTos: Array<{ qitemId: QitemId; session: string; nudge: boolean | undefined }> = [];
 
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
@@ -1237,7 +1237,7 @@ export class WorkflowRuntime {
         chainOfRecord: failedPacketId ? [failedPacketId] : undefined,
       });
       register(created.persistedEvent);
-      nudgeTo = { qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge };
+      nudgeTos.push({ qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge });
       // P34: stage the redrive packet's wake intent inside this transaction.
       this.queueRepo.stageWakeIntent(
         created.qitemId,
@@ -1320,7 +1320,7 @@ export class WorkflowRuntime {
     });
     // Closure-assignment cast (the shipped post-commit idiom): TS cannot
     // track the txn-closure write, so narrow via the cast.
-    const resumeNudge = nudgeTo as { qitemId: QitemId; session: string; nudge: boolean | undefined } | null;
+    const resumeNudge = nudgeTos[0] ?? null;
     if (resumeNudge) {
       // P34: deliver via the SHARED staged-intent path (claims + finalizes the
       // row staged in the txn, so recovery cannot re-send it); falls back to the
@@ -1424,7 +1424,7 @@ export class WorkflowRuntime {
       resumeCount: number;
       exceptionItemsClosed: number;
     };
-    let wake: { qitemId: QitemId; session: string; nudge: boolean | undefined } | null = null;
+    const wakes: Array<{ qitemId: QitemId; session: string; nudge: boolean | undefined }> = [];
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
       if (instance.status === "completed" || instance.status === "aborted") {
@@ -1483,10 +1483,10 @@ export class WorkflowRuntime {
         registeredBySession: input.actorSession,
       });
       register(this.eventBus.persistWithinTransaction({ type: "workflow.resumed", instanceId: instance.instanceId, workflowName: instance.workflowName, stepId: step.id, occurrenceId: occurrence.occurrenceId, resumedBy: input.actorSession, decision: input.decision ?? null, resumeCount: instance.resumeCount + 1 }));
-      wake = { qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge };
+      wakes.push({ qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge });
       output = { instanceId: instance.instanceId, stepId: step.id, newPacketId: created.qitemId, ownerSession: owner, resumeCount: instance.resumeCount + 1, exceptionItemsClosed };
     });
-    const nudge = wake as { qitemId: QitemId; session: string; nudge: boolean | undefined } | null;
+    const nudge = wakes[0] ?? null;
     if (nudge) await this.queueRepo.deliverWakeForSuccessor(nudge.qitemId, nudge.session, nudge.nudge, input.actorSession);
     return output;
   }
@@ -1515,7 +1515,7 @@ export class WorkflowRuntime {
       toSession: string;
       instanceStatus: WorkflowInstance["status"];
     };
-    let nudgeTo: { qitemId: QitemId; session: string; nudge: boolean | undefined } | null = null;
+    const nudgeTos: Array<{ qitemId: QitemId; session: string; nudge: boolean | undefined }> = [];
 
     this.eventBus.withNotifyEnvelope((register) => {
       const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
@@ -1654,7 +1654,7 @@ export class WorkflowRuntime {
         targetRepo: oldPacket.targetRepo ?? undefined,
       });
       register(created.persistedEvent);
-      nudgeTo = { qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge };
+      nudgeTos.push({ qitemId: created.qitemId, session: created.destinationSession, nudge: created.nudge });
       // P34 (site :992): stage the re-routed packet's wake intent in the same
       // transaction that closed the old frontier packet.
       this.queueRepo.stageWakeIntent(
@@ -1767,8 +1767,8 @@ export class WorkflowRuntime {
       // creates its successor, so the pairing here is unconditional.
       this.queueRepo.assertTerminalClosureHasIntent(oldPacketId, created.qitemId, created.nudge);
     });
-    if (nudgeTo) {
-      const n = nudgeTo as { qitemId: QitemId; session: string; nudge: boolean | undefined };
+    const n = nudgeTos[0];
+    if (n) {
       // P34: shared staged-intent delivery (see the resume path above).
       await this.queueRepo.deliverWakeForSuccessor(n.qitemId, n.session, n.nudge, input.actorSession);
     }
