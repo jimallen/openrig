@@ -6,7 +6,7 @@ import type {
   QueuePriority,
   QueueState,
 } from "../domain/queue-repository.js";
-import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
+import { QueueRepositoryError, newQitemId, deriveCrossHostSuccessorId, isTerminalState, stampSelfHostSuffix, classifyNudgeFailure } from "../domain/queue-repository.js";
 import type { QueueItem, QueueCreateInput } from "../domain/queue-repository.js";
 import { isHumanSeatSessionRef } from "../domain/session-name.js";
 import { decideTargetRepo, type SourceWorkspaces } from "../domain/queue-target-repo.js";
@@ -399,7 +399,7 @@ export function queueRoutes(): Hono {
     const successorId = deriveCrossHostSuccessorId(source.qitemId, body.toSession, hostId);
     const closureTarget = `${successorId}@${hostId}`;
     const legacyClosureTarget = `${body.toSession}@${hostId}`;
-    const sourceTerminal = source.state === "done" || source.state === "handed-off";
+    const sourceTerminal = isTerminalState(source.state);   // the queue owns the terminal set (workspaces-xmly)
     const closeTarget = sourceTerminal && source.closureTarget === legacyClosureTarget
       ? legacyClosureTarget
       : closureTarget;

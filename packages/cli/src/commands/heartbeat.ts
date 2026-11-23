@@ -3,6 +3,7 @@ import { resolveSharedDocsRoot as sharedDocsRootByRule } from "../openrig-compat
 import fs from "node:fs";
 import nodePath from "node:path";
 import { Command } from "commander";
+import { isTerminalState } from "@openrig/daemon/queue-states";
 
 export type HeartbeatExecutionState =
   | "checked-out"
@@ -237,7 +238,7 @@ export function classifyQueueEntry(
   if (entry.queueState === "deferred" || entry.queueState === "parked") {
     return baseItem(entry, "parked", opts.now, null, null, blockedOn);
   }
-  if (entry.queueState === "done" || entry.queueState === "handed-off") {
+  if (isTerminalState(entry.queueState)) {   // the queue owns the terminal set (workspaces-xmly)
     return baseItem(entry, "done", opts.now, null, null, blockedOn);
   }
   if (entry.queueState !== "in-progress") {
