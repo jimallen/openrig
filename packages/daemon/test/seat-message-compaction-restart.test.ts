@@ -8,9 +8,9 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
-import { CompactionStageStore } from "../src/domain/compaction-stage-store.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
 const view = <T,>(fake: object): T => Object.assign(fake);
@@ -27,10 +27,10 @@ describe("compaction stages across a restart", () => {
   const settings = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: true, thresholdPercent: 80, preCompactInstruction: "", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" }) });
 
   const enforcer = () => new ClaudeCompactionEnforcer(settings, view<SessionTransport>({ send }), {
-    openrigHome: home, now: () => clock, sleep: async () => {}, resolveOccupantGeneration: () => generation, stageStore: new CompactionStageStore(db), dedupWindowMs: 0,
+    openrigHome: home, now: () => clock, sleep: async () => {}, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), dedupWindowMs: 0,
   });
   const ids = () => send.mock.calls.map((c) => (c[2] as { deliveryId?: string })?.deliveryId);
-  const stored = () => (new CompactionStageStore(db).loadAll());
+  const stored = () => (new SqliteCompactionStageStore(db).loadAll());
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS); home = mkdtempSync(join(process.env.TMPDIR ?? "/tmp", "cstage-")); generation = "gen-1"; clock = 1_000_000;
@@ -40,7 +40,7 @@ describe("compaction stages across a restart", () => {
 
   /** Seeds the stage the way `sendPreparedCompact` leaves it, through the public store a restart reads. */
   function seed(stage: "turn_boundary" | "restore_prompt" | "compliance_prompt", manual: { stage: string; updatedAt: number; operatorInitiated?: boolean } | null = null) {
-    new CompactionStageStore(db).save({ sessionName: SEAT, stage, stageGeneration: "gen-1", stageCycle: "cycle-1", manual, preparation: null });
+    new SqliteCompactionStageStore(db).save({ sessionName: SEAT, stage, stageGeneration: "gen-1", stageCycle: "cycle-1", manual, preparation: null });
   }
 
   it("a seat that compacted before the restart still gets each stage, in order, once, and the row is gone at the end", async () => {
@@ -75,7 +75,7 @@ describe("compaction stages across a restart", () => {
   it("an operator's manual sequence keeps its exemption from the disabled policy across the restart", async () => {
     seed("restore_prompt", { stage: "compact-sent", updatedAt: 1, operatorInitiated: true });
     const off = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: false, thresholdPercent: 80 }) });
-    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), { openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new CompactionStageStore(db), sleep: async () => {} });
+    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), { openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), sleep: async () => {} });
     await e.drainPendingPostCompactStage(tick);
     expect(send).toHaveBeenCalledTimes(1);
   });
@@ -87,7 +87,7 @@ describe("compaction stages across a restart", () => {
   });
 
   it("a preparation that may have gone out is never resent after a restart: it waits for its map, and its deadline ends it", async () => {
-    new CompactionStageStore(db).save({ sessionName: SEAT, stage: null, stageGeneration: null, stageCycle: null, manual: null, preparation: {
+    new SqliteCompactionStageStore(db).save({ sessionName: SEAT, stage: null, stageGeneration: null, stageCycle: null, manual: null, preparation: {
       attemptId: "a1", occupantGeneration: "gen-1", mapPath: join(home, "map.md"), marker: "m", mode: "automatic", status: "waiting", delivery: "pending", deadlineAt: null, sends: 1, policyWasEnabled: true,
     } });
     const e = enforcer();

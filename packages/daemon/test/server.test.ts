@@ -5,8 +5,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
@@ -18,6 +16,8 @@ import { mockTmuxAdapter } from "./helpers/test-app.js";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 
 const UI_INDEX_HTML = "<!doctype html><html><body><div id=\"root\">OpenRig UI</div></body></html>";
 
@@ -228,7 +228,7 @@ describe("Hono server (production app)", () => {
     const db2 = createFullTestDb();
 
     // Build valid deps on db1, then swap snapshotRepo to db2
-    expect(() => createTestApp(db1, { appDeps: { snapshotRepo: new SnapshotRepository(db2) } })).toThrow(/snapshotRepo.*same db handle/);
+    expect(() => createTestApp(db1, { appDeps: { snapshotRepo: new SqliteSnapshotRepository(db2) } })).toThrow(/snapshotRepo.*same db handle/);
 
     db1.close();
     db2.close();
@@ -242,8 +242,8 @@ describe("Hono server (production app)", () => {
     const r2 = new RigRepository(db2);
     const s2 = new SessionRegistry(db2);
     const e2 = new EventBus(db2);
-    const sr2 = new SnapshotRepository(db2);
-    const cs2 = new CheckpointStore(db2);
+    const sr2 = new SqliteSnapshotRepository(db2);
+    const cs2 = new SqliteCheckpointStore(db2);
     const otherCapture = new SnapshotCapture({ db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2 });
 
     // Build valid deps on db1, then swap snapshotCapture to db2
@@ -261,8 +261,8 @@ describe("Hono server (production app)", () => {
     const r2 = new RigRepository(db2);
     const s2 = new SessionRegistry(db2);
     const e2 = new EventBus(db2);
-    const sr2 = new SnapshotRepository(db2);
-    const cs2 = new CheckpointStore(db2);
+    const sr2 = new SqliteSnapshotRepository(db2);
+    const cs2 = new SqliteCheckpointStore(db2);
     const cap2 = new SnapshotCapture({ db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2 });
     const tmux2 = mockTmuxAdapter();
     const nl2 = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, eventBus: e2, tmuxAdapter: tmux2 });

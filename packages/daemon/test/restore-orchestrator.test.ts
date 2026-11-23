@@ -53,6 +53,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORK_DIR = existingRigRoot("work");
 
@@ -151,8 +153,8 @@ describe("RestoreOrchestrator", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     eventBus = new EventBus(db);
-    snapshotRepo = new SnapshotRepository(db);
-    checkpointStore = new CheckpointStore(db);
+    snapshotRepo = new SqliteSnapshotRepository(db);
+    checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
   });
 
@@ -552,17 +554,25 @@ describe("RestoreOrchestrator", () => {
     otherDb.close();
   });
 
-  it("constructor throws on mismatched snapshotRepo handle", () => {
+  it("constructor throws on a snapshotRepo that writes through another handle", () => {
     const otherDb = setupDb();
-    const otherSnapshotRepo = new SnapshotRepository(otherDb);
     const tmux = mockTmux();
-
     expect(() => new RestoreOrchestrator({
-      db, rigRepo, sessionRegistry, eventBus, snapshotRepo: otherSnapshotRepo, snapshotCapture,
+      db, rigRepo, sessionRegistry, eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), snapshotCapture,
       checkpointStore, nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
-    })).toThrow(/snapshotRepo.*same db handle/);
+    })).toThrow("RestoreOrchestrator: snapshotRepo must share the same db handle");
+    otherDb.close();
+  });
 
+  it("constructor throws on a checkpointStore that writes through another handle", () => {
+    const otherDb = setupDb();
+    const tmux = mockTmux();
+    expect(() => new RestoreOrchestrator({
+      db, rigRepo, sessionRegistry, eventBus, snapshotRepo, snapshotCapture,
+      checkpointStore: new SqliteCheckpointStore(otherDb), nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux }),
+      tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
+    })).toThrow("RestoreOrchestrator: checkpointStore must share the same db handle");
     otherDb.close();
   });
 
@@ -571,8 +581,8 @@ describe("RestoreOrchestrator", () => {
     const otherRigRepo = new RigRepository(otherDb);
     const otherSessionRegistry = new SessionRegistry(otherDb);
     const otherEventBus = new EventBus(otherDb);
-    const otherSnapshotRepo2 = new SnapshotRepository(otherDb);
-    const otherCheckpointStore = new CheckpointStore(otherDb);
+    const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
+    const otherCheckpointStore = new SqliteCheckpointStore(otherDb);
     const otherSnapshotCapture = new SnapshotCapture({
       db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry,
       eventBus: otherEventBus, snapshotRepo: otherSnapshotRepo2, checkpointStore: otherCheckpointStore,
@@ -2881,8 +2891,8 @@ describe("RestoreOrchestrator", () => {
       rigRepo = new RigRepository(db);
       sessionRegistry = new SessionRegistry(db);
       eventBus = new EventBus(db);
-      snapshotRepo = new SnapshotRepository(db);
-      checkpointStore = new CheckpointStore(db);
+      snapshotRepo = new SqliteSnapshotRepository(db);
+      checkpointStore = new SqliteCheckpointStore(db);
       snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     });
     function guardedTmux(heldAtKill: boolean[], nodeId: () => string) {

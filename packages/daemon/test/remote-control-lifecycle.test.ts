@@ -7,8 +7,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
@@ -25,6 +23,8 @@ import { GUARD_ARGV } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const WORKSPACE = existingRigRoot("workspace");
 
@@ -48,8 +48,8 @@ describe("restore re-applies --remote-control (pod-aware down/up, real teardown 
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    const snapshotRepo = new SnapshotRepository(db);
-    const checkpointStore = new CheckpointStore(db);
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("restore-test");
     db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restore-pod", rig.id, "Test");
@@ -108,8 +108,8 @@ describe("legacy (non-pod) restore passes the persisted declaration to the resum
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    const snapshotRepo = new SnapshotRepository(db);
-    const checkpointStore = new CheckpointStore(db);
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { runtime: "claude-code", cwd: WORKSPACE, ...(remoteControl ? { remoteControl: true } : {}) });

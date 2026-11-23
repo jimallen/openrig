@@ -6,13 +6,14 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -28,8 +29,8 @@ describe("PeriodicSnapshotScheduler", () => {
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     eventBus = new EventBus(db);
-    snapshotRepo = new SnapshotRepository(db);
-    const checkpointStore = new CheckpointStore(db);
+    snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
   });
@@ -264,8 +265,8 @@ describe("PsProjectionService periodic snapshot status", () => {
     const rigRepo = new RigRepository(db);
     const sessionReg = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    const snapshotRepo = new SnapshotRepository(db);
-    const checkpointStore = new CheckpointStore(db);
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     const capture = new SnapshotCapture({ db, rigRepo, sessionRegistry: sessionReg, eventBus, snapshotRepo, checkpointStore });
     const svc = new PsProjectionService({ db });
     const rig = rigRepo.createRig("count-rig");
@@ -338,7 +339,7 @@ describe("findLatestRestoreUsable Option Y", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    snapshotRepo = new SnapshotRepository(db);
+    snapshotRepo = new SqliteSnapshotRepository(db);
   });
 
   afterEach(() => { db.close(); });

@@ -258,9 +258,9 @@ export function createRestoreCheckService(
       const rig = rigRepo.getRig(rigId);
       if (!rig) return { unavailable: `Rig ${rigId} no longer exists` };
       const selected = snapshotRepo.selectRestoreUsable(rigId);
-      if (!selected.ok || !snapshotMatchesCurrentOccupants(snapshotRepo.db, rig, selected.snapshot)) {
+      if (!selected.ok || !snapshotMatchesCurrentOccupants(rigRepo.db, rig, selected.snapshot)) {
         return {
-          currentStateRehydrate: withOccupantStops(snapshotRepo.db, rig, assessCurrentStateRehydrateEligibility(snapshotRepo.db, rig)),
+          currentStateRehydrate: withOccupantStops(rigRepo.db, rig, assessCurrentStateRehydrateEligibility(rigRepo.db, rig)),
           reason: selected.ok ? "Selected snapshot names an older occupant" : selected.message,
         };
       }

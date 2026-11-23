@@ -37,6 +37,8 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 const TOKEN = "tok-lead";
 
@@ -93,8 +95,8 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     eventBus = new EventBus(db);
-    snapshotRepo = new SnapshotRepository(db);
-    checkpointStore = new CheckpointStore(db);
+    snapshotRepo = new SqliteSnapshotRepository(db);
+    checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "restore-guidance-"));
     cwd = path.join(tmp, "seat");

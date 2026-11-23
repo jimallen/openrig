@@ -6,8 +6,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
@@ -15,6 +13,8 @@ import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 describe("service teardown receipts", () => {
   let db: Database.Database;
@@ -37,7 +37,7 @@ describe("service teardown receipts", () => {
       return "";
     });
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus,
-      snapshotRepo: new SnapshotRepository(db), checkpointStore: new CheckpointStore(db) });
+      snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db) });
     const orchestrator = new RigTeardownOrchestrator({ db, rigRepo, sessionRegistry, eventBus, snapshotCapture,
       tmuxAdapter: new TmuxAdapter(async () => ""),
       serviceOrchestrator: new ServiceOrchestrator({ rigRepo, composeAdapter }) });

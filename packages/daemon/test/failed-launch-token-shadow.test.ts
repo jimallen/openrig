@@ -4,8 +4,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { snapshotMatchesCurrentOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
@@ -16,6 +14,8 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 // OF-30. A harness launch that FAILED (Codex profile preflight) wrote a new sessions row with startup_status
 // 'failed' and no resume token. The earlier rows (exited, startup ready) still held a valid codex_id token, but
@@ -39,7 +39,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     registry = new SessionRegistry(db);
     capture = new SnapshotCapture({
       db, rigRepo, sessionRegistry: registry, eventBus: new EventBus(db),
-      snapshotRepo: new SnapshotRepository(db), checkpointStore: new CheckpointStore(db),
+      snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db),
     });
   });
   afterEach(() => db.close());

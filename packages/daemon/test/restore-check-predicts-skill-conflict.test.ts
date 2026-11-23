@@ -23,9 +23,7 @@ import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./helpers/spec-source-trust.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { reconcileSkillLoadout, resolveSkillLoadout } from "../src/domain/skill-catalog.js";
@@ -40,6 +38,8 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_TREE_READS, NODE_PROJECTION_FILE_OPS } from "../src/adapters/skill-catalog-tree-reads.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 
 const RIG = `version: "0.2"
 name: team
@@ -139,8 +139,8 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    const snapshotRepo = new SnapshotRepository(db);
-    const checkpointStore = new CheckpointStore(db);
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     alive = new Set();
     const panes = new Map<string, string>();
@@ -257,7 +257,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     retarget("bbbbbbb");
     return { seat, snapshotId };
   }
-  const checkOf = (listed: string[]) => createRestoreCheckService(rigRepo, new SnapshotRepository(db), tmux, { runtimeAdapters: { "claude-code": adapter }, specReader: inst })
+  const checkOf = (listed: string[]) => createRestoreCheckService(rigRepo, new SqliteSnapshotRepository(db), tmux, { runtimeAdapters: { "claude-code": adapter }, specReader: inst })
     .checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed.length ? { freshLogicalIds: listed.map((id) => mintLogicalId(id)) } : {}) });
 
   /** The refusal restore reports for the seat: the text between "Fresh start refused: " and "No session was started." */
@@ -288,7 +288,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
   it("the plan names the same skill-conflict refusal on the listed seat", async () => {
     const { seat, snapshotId } = await conflicted();
     const rig = rigRepo.getRig(seat.rigId)!;
-    const snapshot = new SnapshotRepository(db).getSnapshot(snapshotId)!;
+    const snapshot = new SqliteSnapshotRepository(db).getSnapshot(snapshotId)!;
     const before = onDisk();
 
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");
@@ -304,7 +304,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
   it("without --fresh the same rig is not red and the plan names no refusal: restore would not re-read", async () => {
     const { seat, snapshotId } = await conflicted();
     const rig = rigRepo.getRig(seat.rigId)!;
-    const snapshot = new SnapshotRepository(db).getSnapshot(snapshotId)!;
+    const snapshot = new SqliteSnapshotRepository(db).getSnapshot(snapshotId)!;
 
     const pre = (await checkOf([])).checks.find((c) => c.check.endsWith("restore-preconditions"))!;
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [], "spec");
@@ -324,7 +324,7 @@ describe("OF-32 N6: restore-check and the plan predict the skill-conflict refusa
     const snapshotId = await down(seat.rigId);
     trustedRoots = [];
     const rig = rigRepo.getRig(seat.rigId)!;
-    const snapshot = new SnapshotRepository(db).getSnapshot(snapshotId)!;
+    const snapshot = new SqliteSnapshotRepository(db).getSnapshot(snapshotId)!;
 
     const pre = (await checkOf(["dev.impl"])).checks.find((c) => c.check.endsWith("restore-preconditions"))!;
     const refusals = await predictedPlanRefusals(planDeps(), rig, snapshot, [mintLogicalId("dev.impl")], "spec");

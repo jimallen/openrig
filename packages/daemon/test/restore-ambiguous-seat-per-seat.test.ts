@@ -7,12 +7,12 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { snapshotMatchesCurrentOccupants, assessCurrentStateRehydrateEligibility } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 type Row = "running" | "detached" | "exited" | "superseded";
 type Shape = "none" | "dangling" | "damaged" | "contradict";
@@ -101,7 +101,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
       const { rig, node, made } = seed("usable", ["superseded", "exited"], "dangling");
       const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
       expect(snapshot.data.activeOccupantsByNode?.[node.id]).toEqual({ kind: "ambiguous", candidateIds: [] });
-      const repo = new SnapshotRepository(db);
+      const repo = new SqliteSnapshotRepository(db);
       expect(repo.selectRestoreUsable(rig.id, snapshot.id).ok).toBe(true);
       const withCandidates = (candidateIds: string[]) => {
         const data = JSON.parse(JSON.stringify(snapshot.data));

@@ -68,8 +68,8 @@ import { setDaemonTmuxServer, tmuxServerArgs } from "./adapters/tmux-server.js";
 import { execArgvCommand, execCommand } from "./adapters/tmux-exec.js";
 import { boundedProbeExec } from "./adapters/bounded-probe-exec.js";
 import { execPreflightCommand } from "./adapters/preflight-exec.js";
-import { SnapshotRepository } from "./domain/snapshot-repository.js";
-import { CheckpointStore } from "./domain/checkpoint-store.js";
+import { SqliteSnapshotRepository } from "./adapters/sqlite-snapshot-repository.js";
+import { SqliteCheckpointStore } from "./adapters/sqlite-checkpoint-store.js";
 import { SnapshotCapture } from "./domain/snapshot-capture.js";
 import { RestoreOrchestrator } from "./domain/restore-orchestrator.js";
 import { ClaudeManagedLaunch } from "./domain/claude-managed-launch.js";
@@ -155,7 +155,7 @@ import { RequestPhaseObserver } from "./domain/request-phase-observer.js";
 import { QueueRepository, isBlockerLive } from "./domain/queue-repository.js";
 import { createWorkflowFrontierPredicate } from "./domain/workflow-frontier-guard.js";
 import { InboxHandler } from "./domain/inbox-handler.js";
-import { CompactionStageStore } from "./domain/compaction-stage-store.js";
+import { SqliteCompactionStageStore } from "./adapters/sqlite-compaction-stage-store.js";
 import { OutboxHandler, labelForTmuxSend } from "./domain/outbox-handler.js";
 import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
 import { nativeClaudeFlag } from "./domain/native-claude-setting.js";
@@ -766,8 +766,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     codexConfigWritePolicy,
   });
 
-  const snapshotRepo = new SnapshotRepository(db);
-  const checkpointStore = new CheckpointStore(db);
+  const snapshotRepo = new SqliteSnapshotRepository(db);
+  const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
   const claudeManagedLaunch = new ClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }, {
     OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN: process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN,
@@ -2968,7 +2968,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         {
           resolveOccupantGeneration: (sessionName) =>
             sessionRegistry.currentOccupantGenerationForSession(sessionName),
-          stageStore: new CompactionStageStore(db),
+          stageStore: new SqliteCompactionStageStore(db),
           onPostRestoreComplete: (receipt) => {
             recordManagedWidthReceipt(
               receipt,

@@ -11,7 +11,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 
 describe("pda_agent resume tokens", () => {
   it("pda has a resume type, and its token is validated by L0's loopback and agent-name rules", () => {
@@ -154,7 +154,7 @@ describe("restore of a pda token: the D4 binding warning, and the legacy pda res
     const pdaResume = { canResume: (t: string | null, tok: string | null) => t === "pda_agent" && !!tok, resume: vi.fn(async () => outcomes.shift()) };
     const restore = new RestoreOrchestrator({
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus: new EventBus(h.db), snapshotRepo: h.snapshotRepo,
-      snapshotCapture: h.snapshotCapture, checkpointStore: new CheckpointStore(h.db), nodeLauncher: { db: h.db }, tmuxAdapter: h.tmux,
+      snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db), nodeLauncher: { db: h.db }, tmuxAdapter: h.tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() }, codexResume: { canResume: () => false, resume: vi.fn() },
       pdaResume,
     } as never);

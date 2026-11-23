@@ -17,7 +17,6 @@ import { findLatestUsableSnapshot } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { buildRestorePlanPreview, collectPreviewSessionRows } from "../src/domain/restore-plan-preview.js";
 import { deriveNodeLifecycleState } from "../src/domain/node-inventory.js";
@@ -26,6 +25,8 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 // ULIDs where lexical order is the trap: OLD sorts before NEW, so the retired
 // "latest = max id" selection picks NEW.
@@ -96,8 +97,8 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     rigRepo = new RigRepository(db);
     sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    snapshotRepo = new SnapshotRepository(db);
-    const checkpointStore = new CheckpointStore(db);
+    snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
   });
 

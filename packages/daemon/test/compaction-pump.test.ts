@@ -10,7 +10,6 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { AUTO_PREP_WAIT_MS_DEFAULT, ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
-import { CompactionStageStore } from "../src/domain/compaction-stage-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -25,6 +24,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 
 const SEAT = "writer@demo";
 const CYCLE = "cycle-1";
@@ -51,7 +51,7 @@ describe("compaction through the pump", () => {
   let transport: SessionTransport;
   let live: ClaudeCompactionEnforcer[];
   const settings = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => policy });
-  const stages = () => new CompactionStageStore(db);
+  const stages = () => new SqliteCompactionStageStore(db);
   const row = (id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown> | undefined;
   const settle = async () => { await pump.tick(); await pump.tick(); };
   const record = async (id: string) => { seen.add(id); await settle(); };

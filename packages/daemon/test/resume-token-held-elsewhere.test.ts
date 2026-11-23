@@ -11,17 +11,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type Database from "better-sqlite3";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { validatePreRestore } from "../src/domain/restore-preconditions.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 const T = "0199c0de-0000-7000-8000-00000000d1e1";
 const OTHER = "0199c0de-0000-7000-8000-00000000d1e2";
@@ -300,7 +300,7 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
     const w = world();
     seed(w);
     const capture = new SnapshotCapture({ db: w.db, rigRepo: w.rigs, sessionRegistry: w.reg, eventBus: new EventBus(w.db),
-      snapshotRepo: new SnapshotRepository(w.db), checkpointStore: new CheckpointStore(w.db) });
+      snapshotRepo: new SqliteSnapshotRepository(w.db), checkpointStore: new SqliteCheckpointStore(w.db) });
     return { w, data: capture.captureSnapshot(w.one.id, "manual").data };
   }
   // The shared token is seeded by SQL: the registry would refuse to write it (that is the rule above); a snapshot taken before the

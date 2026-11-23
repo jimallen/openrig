@@ -5624,11 +5624,6 @@
       "count": 1
     }
   },
-  "packages/daemon/src/domain/snapshot-repository.ts": {
-    "@typescript-eslint/no-unnecessary-type-assertion": {
-      "count": 2
-    }
-  },
   "packages/daemon/src/domain/spec-library-workflow-scanner.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 2

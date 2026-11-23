@@ -25,8 +25,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
@@ -38,6 +36,8 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -293,8 +293,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
       });
@@ -402,8 +402,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const rigRepo = new RigRepository(db);
         const sessionRegistry = new SessionRegistry(db);
         const eventBus = new EventBus(db);
-        const snapshotRepo = new SnapshotRepository(db);
-        const checkpointStore = new CheckpointStore(db);
+        const snapshotRepo = new SqliteSnapshotRepository(db);
+        const checkpointStore = new SqliteCheckpointStore(db);
         const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
         const tmux = mockTmuxForRestore({ hasSession: false });
         const resumeTmux = mockTmuxForRestore({ paneCommand });
@@ -520,8 +520,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const rigRepo = new RigRepository(db);
         const sessionRegistry = new SessionRegistry(db);
         const eventBus = new EventBus(db);
-        const snapshotRepo = new SnapshotRepository(db);
-        const checkpointStore = new CheckpointStore(db);
+        const snapshotRepo = new SqliteSnapshotRepository(db);
+        const checkpointStore = new SqliteCheckpointStore(db);
         const snapshotCapture = new SnapshotCapture({
           db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
         });
@@ -605,8 +605,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
         const rigRepo = new RigRepository(db);
         const sessionRegistry = new SessionRegistry(db);
         const eventBus = new EventBus(db);
-        const snapshotRepo = new SnapshotRepository(db);
-        const checkpointStore = new CheckpointStore(db);
+        const snapshotRepo = new SqliteSnapshotRepository(db);
+        const checkpointStore = new SqliteCheckpointStore(db);
         const snapshotCapture = new SnapshotCapture({
           db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
         });
@@ -696,8 +696,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
       });
@@ -810,8 +810,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
       });
@@ -871,8 +871,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
       });
@@ -1074,8 +1074,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
       });
@@ -1117,8 +1117,8 @@ describe("Lifecycle reboot/recovery scenario matrix (Tier 1)", () => {
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({
         db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore,
       });

@@ -487,7 +487,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.rigRepo.db !== deps.sessionRegistry.db) {
     throw new Error("createApp: rigRepo and sessionRegistry must share the same db handle");
   }
-  if (deps.rigRepo.db !== deps.snapshotRepo.db) {
+  if (!deps.snapshotRepo.sharesConnectionWith(deps.rigRepo.db)) {
     throw new Error("createApp: snapshotRepo must share the same db handle");
   }
   if (deps.rigRepo.db !== deps.snapshotCapture.db) {

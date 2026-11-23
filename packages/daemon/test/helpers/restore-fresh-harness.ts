@@ -19,7 +19,6 @@ import { FIXTURE_SPEC_SOURCE_TRUST } from "./spec-source-trust.js";
 import type { SpecSourceTrust } from "../../src/domain/recorded-spec-source-judge.js";
 import { SnapshotRepository } from "../../src/domain/snapshot-repository.js";
 import { SnapshotCapture } from "../../src/domain/snapshot-capture.js";
-import { CheckpointStore } from "../../src/domain/checkpoint-store.js";
 import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
 import { RestoreOrchestrator } from "../../src/domain/restore-orchestrator.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../../src/domain/runtime-adapter.js";
@@ -29,6 +28,8 @@ import { mergeManagedBlock } from "../../src/domain/managed-blocks.js";
 import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
+import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 
 const blockFs = {
   exists: (p: string) => fs.existsSync(p),
@@ -103,8 +104,8 @@ export function createRestoreHarness(): RestoreHarness {
   const rigRepo = new RigRepository(db);
   const sessionRegistry = new SessionRegistry(db);
   const eventBus = new EventBus(db);
-  const snapshotRepo = new SnapshotRepository(db);
-  const checkpointStore = new CheckpointStore(db);
+  const snapshotRepo = new SqliteSnapshotRepository(db);
+  const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
   const alive = new Set<string>();
   const panes = new Map<string, string>();

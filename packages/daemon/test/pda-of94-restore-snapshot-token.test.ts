@@ -23,10 +23,10 @@ import { PdaResumeAdapter } from "../src/adapters/pda-resume.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { pdaSeatPaths } from "../src/adapters/pda-runner-protocol.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 
 const PORT = "http://127.0.0.1:8150";
 const tok = (agent: string) => `${PORT}/agents/${agent}`;
@@ -97,7 +97,7 @@ describe("OF-94: a restore whose snapshot token differs from the live sessions r
     const eventBus = new EventBus(h.db);
     const restore = new RestoreOrchestrator({
       db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, snapshotRepo: h.snapshotRepo,
-      snapshotCapture: h.snapshotCapture, checkpointStore: new CheckpointStore(h.db),
+      snapshotCapture: h.snapshotCapture, checkpointStore: new SqliteCheckpointStore(h.db),
       nodeLauncher: new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux }),
       tmuxAdapter: h.tmux,
       claudeResume: { canResume: () => false, resume: vi.fn() } as never, codexResume: { canResume: () => false, resume: vi.fn() } as never,

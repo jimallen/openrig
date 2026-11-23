@@ -11,6 +11,7 @@ import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import type { SnapshotData } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -34,7 +35,7 @@ describe("SnapshotRepository", () => {
 
   beforeEach(() => {
     db = setupDb();
-    repo = new SnapshotRepository(db);
+    repo = new SqliteSnapshotRepository(db);
   });
 
   afterEach(() => {
@@ -158,7 +159,7 @@ describe("SnapshotRepository", () => {
     const file = path.join(directory, "snapshots.db");
     const reader = createDb(file);
     const writer = createDb(file);
-    const selectionRepo = new SnapshotRepository(reader);
+    const selectionRepo = new SqliteSnapshotRepository(reader);
     let restorePhase = () => {};
     try {
       migrate(reader, [coreSchema, snapshotsSchema]);
@@ -470,7 +471,7 @@ describe("snapshot pruning above SQLite's parameter limit", () => {
   it.each(["all", "kind"] as const)("prunes %s history without one bind parameter per discarded snapshot", mode => {
     const db = setupDb();
     try {
-      const repo = new SnapshotRepository(db);
+      const repo = new SqliteSnapshotRepository(db);
       const insert = db.prepare("INSERT INTO snapshots (id, rig_id, kind, data, created_at) VALUES (?, ?, ?, ?, ?)");
       const data = JSON.stringify(sampleData());
       db.transaction(() => {

@@ -267,10 +267,10 @@ export class RestoreOrchestrator {
     if (deps.db !== deps.eventBus.db) {
       throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
     }
-    if (deps.db !== deps.snapshotRepo.db) {
+    if (!deps.snapshotRepo.sharesConnectionWith(deps.db)) {
       throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
     }
-    if (deps.db !== deps.checkpointStore.db) {
+    if (!deps.checkpointStore.sharesConnectionWith(deps.db)) {
       throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
     }
     if (deps.db !== deps.snapshotCapture.db) {

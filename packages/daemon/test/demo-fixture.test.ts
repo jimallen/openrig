@@ -121,16 +121,16 @@ describe("Demo fixture validation", () => {
     const { SessionRegistry } = await import("../src/domain/session-registry.js");
     const { EventBus } = await import("../src/domain/event-bus.js");
     const { SnapshotCapture } = await import("../src/domain/snapshot-capture.js");
-    const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
-    const { CheckpointStore } = await import("../src/domain/checkpoint-store.js");
+    const { SqliteSnapshotRepository } = await import("../src/adapters/sqlite-snapshot-repository.js");
+    const { SqliteCheckpointStore } = await import("../src/adapters/sqlite-checkpoint-store.js");
     const { RigTeardownOrchestrator } = await import("../src/domain/rig-teardown.js");
 
     const db = createFullTestDb();
     const rigRepo = new RigRepository(db);
     const sessionRegistry = new SessionRegistry(db);
     const eventBus = new EventBus(db);
-    const snapshotRepo = new SnapshotRepository(db);
-    const checkpointStore = new CheckpointStore(db);
+    const snapshotRepo = new SqliteSnapshotRepository(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
 
     // Create a rig with a session (simulating demo state)

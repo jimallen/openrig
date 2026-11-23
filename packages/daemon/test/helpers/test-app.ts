@@ -114,8 +114,6 @@ import { SessionRegistry } from "../../src/domain/session-registry.js";
 import { EventBus } from "../../src/domain/event-bus.js";
 import { QueueRepository } from "../../src/domain/queue-repository.js";
 import { NodeLauncher } from "../../src/domain/node-launcher.js";
-import { SnapshotRepository } from "../../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../../src/domain/snapshot-capture.js";
 import { RestoreOrchestrator } from "../../src/domain/restore-orchestrator.js";
 import { RigSpecExporter } from "../../src/domain/rigspec-exporter.js";
@@ -143,6 +141,8 @@ import { lexicalAgentFs } from "./lexical-agent-fs.js";
 import { openSettingsStore } from "../../src/adapters/node-settings-file.js";
 import { NODE_CATALOG_GIT_READS } from "../../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../../src/adapters/skill-catalog-tree-reads.js";
+import { SqliteCheckpointStore } from "../../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../../src/adapters/sqlite-snapshot-repository.js";
 
 /** Seam B R6: the canonical full-fixture migration list, exported so file-backed
  *  DB-reopen tests migrate IDENTICALLY to createFullTestDb. */
@@ -327,8 +327,8 @@ export function createTestApp(
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles() });
   const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter: tmux });
-  const snapshotRepo = new SnapshotRepository(db);
-  const checkpointStore = new CheckpointStore(db);
+  const snapshotRepo = new SqliteSnapshotRepository(db);
+  const checkpointStore = new SqliteCheckpointStore(db);
   const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
   const claudeResume = new ClaudeResumeAdapter(tmux);
   const codexResume = new CodexResumeAdapter(tmux);

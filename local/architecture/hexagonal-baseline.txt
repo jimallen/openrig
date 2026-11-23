@@ -34,7 +34,6 @@ src/domain/bundle-install-context.ts node:fs value upstream
 src/domain/bundle-source-resolver.ts node:fs value upstream
 src/domain/bundle-source-resolver.ts node:os value upstream
 src/domain/chat-repository.ts better-sqlite3 type upstream
-src/domain/checkpoint-store.ts better-sqlite3 type upstream
 src/domain/classification-sources.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:fs value upstream
 src/domain/claude-compaction-enforcer.ts node:os value upstream
@@ -57,7 +56,6 @@ src/domain/codex-thread-id.ts better-sqlite3 value upstream
 src/domain/codex-thread-id.ts node:child_process value upstream
 src/domain/codex-thread-id.ts node:fs value upstream
 src/domain/codex-thread-id.ts node:os value upstream
-src/domain/compaction-stage-store.ts better-sqlite3 type fork
 src/domain/context-monitor.ts better-sqlite3 type upstream
 src/domain/context-packs/bundle-assembler.ts node:fs value upstream
 src/domain/context-packs/context-pack-library-service.ts node:fs type upstream
@@ -277,7 +275,6 @@ src/domain/slices/slice-detail-projector.ts node:fs value upstream
 src/domain/slices/slice-indexer.ts better-sqlite3 type upstream
 src/domain/slices/slice-indexer.ts node:fs value upstream
 src/domain/snapshot-capture.ts better-sqlite3 type upstream
-src/domain/snapshot-repository.ts better-sqlite3 type upstream
 src/domain/spec-library-service.ts node:fs type upstream
 src/domain/spec-library-service.ts node:fs value upstream
 src/domain/spec-library-workflow-scanner.ts better-sqlite3 type upstream

@@ -135,7 +135,7 @@ describe("every daemon send into SessionTransport is classified", () => {
 
   it("startup persists the enforcer's stages and binds a watchdog fire to its occupant", () => {
     const startup = readFileSync(join(SRC, "startup.ts"), "utf8");
-    expect(startup).toContain("stageStore: new CompactionStageStore(db)");
+    expect(startup).toContain("stageStore: new SqliteCompactionStageStore(db)");
     // A watchdog fire is bound to its occupant, so the generation gate can hold at attempt time, later than fire (design-delivery-s4 N5).
     expect(startup).toMatch(/actorSession: "watchdog@system"[^\n]*occupantGeneration: sessionRegistry\.currentOccupantGenerationForSession\(targetSession\)/);
   });

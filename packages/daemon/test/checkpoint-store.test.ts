@@ -4,6 +4,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -22,7 +23,7 @@ describe("CheckpointStore", () => {
 
   beforeEach(() => {
     db = setupDb();
-    store = new CheckpointStore(db);
+    store = new SqliteCheckpointStore(db);
     seedRigWithNodes(db, "rig-1", "r01", [
       { id: "node-1", logicalId: "worker-a" },
       { id: "node-2", logicalId: "worker-b" },

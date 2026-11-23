@@ -26,6 +26,8 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 // Real snapshot/restore/startup/projection and settings files; only terminal and
 // native launch/readiness are simulated. No Claude, provider or daemon is started.
@@ -79,7 +81,7 @@ describe("contained Claude restore activity resources", () => {
     vi.spyOn(adapter, "launchHarness").mockImplementation(async (_binding, opts) => ({ ok: true,
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) }));
     rigs = new RigRepository(db); registry = new SessionRegistry(db); events = new EventBus(db);
-    snapshots = new SnapshotRepository(db); checkpoints = new CheckpointStore(db);
+    snapshots = new SqliteSnapshotRepository(db); checkpoints = new SqliteCheckpointStore(db);
     capture = new SnapshotCapture({ db, rigRepo: rigs, sessionRegistry: registry, eventBus: events,
       snapshotRepo: snapshots, checkpointStore: checkpoints });
   });

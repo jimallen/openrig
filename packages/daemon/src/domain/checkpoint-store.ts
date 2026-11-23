@@ -1,11 +1,9 @@
-import type Database from "better-sqlite3";
-import { ulid } from "ulid";
 import type { Checkpoint } from "./types.js";
-import { readStoredJsonStrings } from "./stored-json.js";
-import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
+import type { RigId } from "./rig-id.js";
 
-interface CreateCheckpointData {
+/** What a seat's checkpoint is made from. */
+export interface CreateCheckpointData {
   summary: string;
   currentTask?: string | null;
   nextStep?: string | null;
@@ -17,102 +15,24 @@ interface CreateCheckpointData {
   continuityArtifactsJson?: string | null;
 }
 
-export class CheckpointStore {
-  readonly db: Database.Database;
-
-  constructor(db: Database.Database) {
-    this.db = db;
-  }
-
-  createCheckpoint(nodeId: NodeId, data: CreateCheckpointData): Checkpoint {
-    const id = ulid();
-    this.db
-      .prepare(
-        `INSERT INTO checkpoints (id, node_id, summary, current_task, next_step, blocked_on, key_artifacts, confidence, pod_id, continuity_source, continuity_artifacts_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
-        id,
-        nodeId,
-        data.summary,
-        data.currentTask ?? null,
-        data.nextStep ?? null,
-        data.blockedOn ?? null,
-        JSON.stringify(data.keyArtifacts ?? []),
-        data.confidence ?? null,
-        data.podId ?? null,
-        data.continuitySource ?? null,
-        data.continuityArtifactsJson ?? null,
-      );
-
-    return this.rowToCheckpoint(
-      this.db.prepare("SELECT * FROM checkpoints WHERE id = ?").get(id) as CheckpointRow
-    );
-  }
-
-  getLatestCheckpoint(nodeId: NodeId): Checkpoint | null {
-    const row = this.db
-      .prepare(
-        "SELECT * FROM checkpoints WHERE node_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1"
-      )
-      .get(nodeId) as CheckpointRow | undefined;
-    return row ? this.rowToCheckpoint(row) : null;
-  }
-
-  getCheckpointsForNode(nodeId: NodeId): Checkpoint[] {
-    const rows = this.db
-      .prepare(
-        "SELECT * FROM checkpoints WHERE node_id = ? ORDER BY created_at ASC, rowid ASC"
-      )
-      .all(nodeId) as CheckpointRow[];
-    return rows.map((r) => this.rowToCheckpoint(r));
-  }
-
-  getCheckpointsForRig(rigId: RigId): Record<string, Checkpoint | null> {
-    // Get all nodes for this rig
-    const nodes = this.db
-      .prepare("SELECT id FROM nodes WHERE rig_id = ?")
-      .all(rigId) as { id: NodeId }[];
-
-    const result: Record<string, Checkpoint | null> = {};
-
-    for (const node of nodes) {
-      result[node.id] = this.getLatestCheckpoint(node.id);
-    }
-
-    return result;
-  }
-
-  private rowToCheckpoint(row: CheckpointRow): Checkpoint {
-    return {
-      id: row.id,
-      nodeId: row.node_id,
-      summary: row.summary,
-      currentTask: row.current_task,
-      nextStep: row.next_step,
-      blockedOn: row.blocked_on,
-      keyArtifacts: readStoredJsonStrings(row.key_artifacts) ?? [],
-      ...(row.key_artifacts && readStoredJsonStrings(row.key_artifacts) === null && row.key_artifacts !== "null" ? { keyArtifactsUnreadable: true as const } : {}),
-      confidence: row.confidence,
-      podId: row.pod_id ?? null,
-      continuitySource: row.continuity_source ?? null,
-      continuityArtifactsJson: row.continuity_artifacts_json ?? null,
-      createdAt: row.created_at,
-    };
-  }
-}
-
-interface CheckpointRow {
-  id: string;
-  node_id: NodeId;
-  summary: string;
-  current_task: string | null;
-  next_step: string | null;
-  blocked_on: string | null;
-  key_artifacts: string | null;
-  confidence: string | null;
-  pod_id: string | null;
-  continuity_source: string | null;
-  continuity_artifacts_json: string | null;
-  created_at: string;
+/**
+ * The record of each seat's checkpoints, as the domain asks of it (workspaces-pocg.9 U4a: the port, in the domain's words; the SQLite side is
+ * adapters/sqlite-checkpoint-store.ts). A checkpoint whose saved key-artifact list is not a JSON list of strings reads with the flag
+ * `keyArtifactsUnreadable` and an empty list, never a quiet empty value.
+ */
+export interface CheckpointStore {
+  /**
+   * TRANSITIONAL (U12d deletes it with the guards that call it): true when this store writes through the given storage handle. SnapshotCapture and
+   * RestoreOrchestrator still open their own transaction around calls to the store, which is atomic only on one connection, so their constructors and
+   * createApp refuse a store for which this is false.
+   */
+  sharesConnectionWith(handle: unknown): boolean;
+  /** Record a checkpoint for a seat and return it as stored. */
+  createCheckpoint(nodeId: NodeId, data: CreateCheckpointData): Checkpoint;
+  /** The seat's newest checkpoint, or null when it has none. */
+  getLatestCheckpoint(nodeId: NodeId): Checkpoint | null;
+  /** Every checkpoint of the seat, oldest first. */
+  getCheckpointsForNode(nodeId: NodeId): Checkpoint[];
+  /** The newest checkpoint of every seat of the rig (null for a seat with none), keyed by node id. */
+  getCheckpointsForRig(rigId: RigId): Record<string, Checkpoint | null>;
 }

@@ -9,8 +9,6 @@ import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
@@ -21,6 +19,8 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 const WORK_DIR = existingRigRoot("work");
 
@@ -168,8 +168,8 @@ describe("rig edge add / list", () => {
       const alpha = rigRepo.addNode(second.id, mintLogicalId("alpha"), { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
       const beta = rigRepo.addNode(second.id, mintLogicalId("beta"), { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
       const sessionRegistry = new SessionRegistry(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
       const tmuxAdapter = mockTmuxAdapter();
       const orchestrator = new RestoreOrchestrator({

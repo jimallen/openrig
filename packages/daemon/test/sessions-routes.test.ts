@@ -8,6 +8,7 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 describe("Session routes", () => {
   let db: Database.Database;
@@ -256,8 +257,7 @@ describe("Session routes", () => {
     // Seed a running session + usable snapshot so launchNodeSubset reaches the probe
     const session = sessionRegistry.registerSession(node.id, "dev-impl@probe-fail-rig");
     forceSessionStatus(sessionRegistry, session.id, "running");
-    const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
-    const snapRepo = new SnapshotRepository(db);
+    const snapRepo = new SqliteSnapshotRepository(db);
     snapRepo.createSnapshot(rig.id, "manual", {
       rig: { id: rig.id, name: "probe-fail-rig" },
       nodes: [{ id: node.id, logicalId: "dev.impl", rigId: rig.id, runtime: "claude-code", podId: pod.id }],
@@ -307,8 +307,8 @@ describe("Session routes", () => {
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
     const n2 = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "codex", podId: pod.id });
     // Seed a usable snapshot
-    const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
-    const snapRepo = new SnapshotRepository(db);
+    const { SqliteSnapshotRepository } = await import("../src/adapters/sqlite-snapshot-repository.js");
+    const snapRepo = new SqliteSnapshotRepository(db);
     snapRepo.createSnapshot(rig.id, "manual", {
       rig: { id: rig.id, name: "multi-rig" },
       nodes: [
@@ -358,8 +358,7 @@ describe("Session routes", () => {
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const driver = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
     const guard = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "codex", podId: pod.id });
-    const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
-    new SnapshotRepository(db).createSnapshot(rig.id, "manual", {
+    new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", {
       rig: { id: rig.id, name: "plan-rig" },
       nodes: [driver, guard],
       sessions: [],
@@ -398,8 +397,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("fr7-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
-    const { SnapshotRepository } = await import("../src/domain/snapshot-repository.js");
-    const snapRepo = new SnapshotRepository(db);
+    const snapRepo = new SqliteSnapshotRepository(db);
     snapRepo.createSnapshot(rig.id, "manual", {
       rig: { id: rig.id, name: "fr7-rig" },
       nodes: [{ id: n1.id, logicalId: "dev.driver", rigId: rig.id, runtime: "claude-code", podId: pod.id }],

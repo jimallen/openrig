@@ -125,7 +125,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
   let snapshot = automaticSelection.ok ? automaticSelection.snapshot : null;
   let snapshotSelection = automaticSelection.ok ? automaticSelection.selection : undefined;
   let staleSnapshot = false;
-  if (snapshot && !snapshotMatchesCurrentOccupants(snapshotRepo.db, rig, snapshot)) {
+  if (snapshot && !snapshotMatchesCurrentOccupants(deps.rigRepo.db, rig, snapshot)) {
     snapshot = null;
     snapshotSelection = undefined;
     staleSnapshot = true;
@@ -134,7 +134,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
   // OF-36 Q1: what the auto-rehydrate capture could not copy (a seat whose saved startup context is not JSON).
   let captureWarnings: string[] = [];
   if (!snapshot) {
-    const eligibility = assessCurrentStateRehydrateEligibility(snapshotRepo.db, rig);
+    const eligibility = assessCurrentStateRehydrateEligibility(deps.rigRepo.db, rig);
     if (!eligibility.ok) {
       return c.json({
         error: `Rig exists but ${staleSnapshot ? "its restore snapshots name an older occupant" : "has no restore-usable snapshot"} and current DB state is insufficient for rehydrate. Start fresh with ${setOff("rig up <spec-path>")}.`,
@@ -156,7 +156,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
     let refusalPredictionError: string | undefined;
     try {
       refusals = await predictedPlanRefusals(
-        { db: snapshotRepo.db, rigRepo: deps.rigRepo, specReader: deps.podInstantiator ?? null, runtimeAdapters: deps.runtimeAdapters ?? {}, exists: existsSync },
+        { db: deps.rigRepo.db, rigRepo: deps.rigRepo, specReader: deps.podInstantiator ?? null, runtimeAdapters: deps.runtimeAdapters ?? {}, exists: existsSync },
         rig, snapshot ?? null, freshLogicalIds, startupFrom ?? "spec",
       );
     } catch (err) {
@@ -164,7 +164,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
       refusalPredictionError = err instanceof Error ? err.message : String(err);
     }
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, collectPreviewSessionRows(snapshotRepo.db, rig, snapshot ?? null), freshLogicalIds, Date.now(), readFreshOccupantRelations(snapshotRepo.db, rig.rig.id), refusals, readPreviewContinuity(snapshotRepo.db, rig), rigAdviceHandleIn(snapshotRepo.db, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, collectPreviewSessionRows(deps.rigRepo.db, rig, snapshot ?? null), freshLogicalIds, Date.now(), readFreshOccupantRelations(deps.rigRepo.db, rig.rig.id), refusals, readPreviewContinuity(deps.rigRepo.db, rig), rigAdviceHandleIn(deps.rigRepo.db, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name)),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }
@@ -216,7 +216,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
 
   // Compute attach command from first running node (same logic as /api/rigs/:id/up)
   const { getNodeInventory } = await import("../domain/node-inventory.js");
-  const inventory = getNodeInventory(deps.snapshotRepo.db, rigId);
+  const inventory = getNodeInventory(deps.rigRepo.db, rigId);
   const firstRunning = inventory.find((n) => n.canonicalSessionName && n.sessionStatus === "running");
   const attachCommand = firstRunning?.tmuxAttachCommand ?? inventory.find((n) => n.canonicalSessionName)?.tmuxAttachCommand ?? null;
 

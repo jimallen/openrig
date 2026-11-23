@@ -13,7 +13,6 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { CompactionStageStore } from "../src/domain/compaction-stage-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { MessageStore } from "../src/domain/seat-messaging/message-store.js";
@@ -22,6 +21,7 @@ import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCompactionStageStore } from "../src/adapters/sqlite-compaction-stage-store.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const CHILD = resolve(here, "helpers/compaction-pump-daemon.ts");
@@ -94,7 +94,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     forceSessionStatus(sessions, sessions.registerSession(node.id, seat).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     // As `sendPreparedCompact` leaves it. An operator's manual sequence, so the default policy (disabled) drains it.
-    new CompactionStageStore(handle).save({
+    new SqliteCompactionStageStore(handle).save({
       sessionName: seat, stage: "restore_prompt", stageGeneration: sessions.currentOccupantGenerationForSession(seat), stageCycle: CYCLE,
       manual: { stage: "compact-sent", updatedAt: 1, operatorInitiated: true }, preparation: null,
     });
@@ -107,7 +107,7 @@ describe.skipIf(!HC)("the compaction sequence across a daemon crash, on a privat
     return {
       dir, db, seat,
       read: (mid) => withDb((h) => h.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(mid) as Record<string, unknown> | undefined),
-      stage: () => withDb((h) => new CompactionStageStore(h).loadAll().find((s) => s.sessionName === seat)?.stage),
+      stage: () => withDb((h) => new SqliteCompactionStageStore(h).loadAll().find((s) => s.sessionName === seat)?.stage),
       seatLog: () => lines("seat.log"), hopLog: () => lines("hop.log"),
       acceptContent: (mid) => withDb((h) => { new MessageStore(h).accept({ id: messageId(mid), seat, sender: "lead@compact-rig", body: `body of ${mid}` }); }),
     };

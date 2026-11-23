@@ -19,8 +19,6 @@ import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { claudeConflictTargetPath } from "../src/domain/projection-planner.js";
@@ -34,6 +32,8 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 // #25 — a rig can send Claude Code's OpenRig-managed blocks to CLAUDE.local.md
 // instead of the (often git-tracked) CLAUDE.md. These drive the real
@@ -327,8 +327,8 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const session = f.sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((s) => s.nodeId === node.id)!;
     forceSessionStatus(f.sessionRegistry, session.id, "running");
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
-    const snapshotRepo = new SnapshotRepository(f.db);
-    const checkpointStore = new CheckpointStore(f.db);
+    const snapshotRepo = new SqliteSnapshotRepository(f.db);
+    const checkpointStore = new SqliteCheckpointStore(f.db);
     const snap = new SnapshotCapture({ db: f.db, rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, eventBus: f.eventBus, snapshotRepo, checkpointStore })
       .captureSnapshot(mintRigId(rigId), "manual");
     forceSessionStatus(f.sessionRegistry, session.id, "exited"); // the rig is down before restore
@@ -337,8 +337,8 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 
     const db2 = createDb(f.dbFile);
     const s2 = wire(db2, f.home);
-    const snapshotRepo2 = new SnapshotRepository(db2);
-    const checkpointStore2 = new CheckpointStore(db2);
+    const snapshotRepo2 = new SqliteSnapshotRepository(db2);
+    const checkpointStore2 = new SqliteCheckpointStore(db2);
     const orch = new RestoreOrchestrator({
       db: db2, rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,

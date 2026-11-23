@@ -43,9 +43,7 @@ import { scanWorkflowSpecFolder, scanWorkflowSpecs } from "../src/domain/spec-li
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
@@ -55,6 +53,8 @@ import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 const NOT_JSON = "{not json";
 
@@ -393,8 +393,8 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
       const rigRepo = new RigRepository(db);
       const sessionRegistry = new SessionRegistry(db);
       const eventBus = new EventBus(db);
-      const snapshotRepo = new SnapshotRepository(db);
-      const checkpointStore = new CheckpointStore(db);
+      const snapshotRepo = new SqliteSnapshotRepository(db);
+      const checkpointStore = new SqliteCheckpointStore(db);
       const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
       const tmuxAdapter = new TmuxAdapter(async () => "");
       const nodeLauncher = new NodeLauncher({ credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, eventBus, tmuxAdapter });

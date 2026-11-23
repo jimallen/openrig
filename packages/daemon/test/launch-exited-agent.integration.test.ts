@@ -5,7 +5,6 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { listNativeProcesses, observeClaudeDelivery } from "../src/domain/native-process-lineage.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName, SEAT_LABEL } from "../src/adapters/hc-host.js";
@@ -15,6 +14,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 // Real daemon, CLI, SQLite and a private hc core (the daemon finds it through HC_SOCKET). The scripted process exits
 // normally on /exit; this checks terminal preservation, not provider authentication.
@@ -64,7 +64,7 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     const session = sessions.registerSession(node.id, name);
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane });
-    const snapshot = new SnapshotRepository(db).createSnapshot(rig.id, "manual", {
+    const snapshot = new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", {
       rig: { id: rig.id, name: rig.name }, nodes: rigs.getRig(rig.id)!.nodes,
       sessions: sessions.getSessionsForRig(rig.id), edges: [], checkpoints: {},
     } as any);

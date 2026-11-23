@@ -8,8 +8,6 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -19,6 +17,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 
 
 function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
@@ -345,9 +345,9 @@ describe("RigTeardownOrchestrator", () => {
     const missingTokenNode = rigRepo.addNode(mintRigId(rigId), mintLogicalId("new-seat"), { runtime: "codex", cwd: tmpDir });
     const missingTokenSession = sessionRegistry.registerSession(missingTokenNode.id, "new-seat@test-rig");
     forceSessionStatus(sessionRegistry, missingTokenSession.id, "running");
-    const checkpointStore = new CheckpointStore(db);
+    const checkpointStore = new SqliteCheckpointStore(db);
     checkpointStore.createCheckpoint(mintNodeId(nodeId), { summary: "latest work", nextStep: "finish review" });
-    const snapshotRepo = new SnapshotRepository(db);
+    const snapshotRepo = new SqliteSnapshotRepository(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const tmux = mockTmux();
     tmux.getPanePid = vi.fn(async () => 100);

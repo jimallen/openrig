@@ -8,20 +8,20 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 
 it("does not snapshot a monthly schedule immediately through native timer overflow", async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "monthly-snapshot-"));
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-  const snapshotRepo = new SnapshotRepository(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus: new EventBus(db), snapshotRepo, checkpointStore: new CheckpointStore(db) });
+  const snapshotRepo = new SqliteSnapshotRepository(db);
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus: new EventBus(db), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   const scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
   try {
     const store = openSettingsStore(path.join(temp, "config.json"));
@@ -45,8 +45,8 @@ it("does not snapshot a monthly schedule immediately through native timer overfl
 it("honors complete timer chunks, remainders, restart and ordinary cadence", async () => {
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db);
-  const snapshotRepo = new SnapshotRepository(db);
-  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus: new EventBus(db), snapshotRepo, checkpointStore: new CheckpointStore(db) });
+  const snapshotRepo = new SqliteSnapshotRepository(db);
+  const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus: new EventBus(db), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db) });
   const scheduler = new PeriodicSnapshotScheduler({ db, snapshotCapture, snapshotRepo });
   vi.useFakeTimers();
   try {

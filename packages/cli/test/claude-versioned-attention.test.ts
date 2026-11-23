@@ -8,8 +8,8 @@ import { createFullTestDb } from "../../daemon/test/helpers/test-app.js";
 import { RigRepository } from "../../daemon/src/domain/rig-repository.js";
 import { SessionRegistry } from "../../daemon/src/domain/session-registry.js";
 import { EventBus } from "../../daemon/src/domain/event-bus.js";
-import { SnapshotRepository } from "../../daemon/src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../../daemon/src/domain/checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../../daemon/src/adapters/sqlite-snapshot-repository.js";
+import { SqliteCheckpointStore } from "../../daemon/src/adapters/sqlite-checkpoint-store.js";
 import { SnapshotCapture } from "../../daemon/src/domain/snapshot-capture.js";
 import { NodeLauncher } from "../../daemon/src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../../daemon/src/domain/restore-orchestrator.js";
@@ -33,7 +33,7 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
   const db = createFullTestDb();
   try {
     const rigRepo = new RigRepository(db), sessionRegistry = new SessionRegistry(db), eventBus = new EventBus(db);
-    const snapshotRepo = new SnapshotRepository(db), checkpointStore = new CheckpointStore(db);
+    const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, rigRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });

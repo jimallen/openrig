@@ -22,8 +22,6 @@ import { createFullTestDb, createTestApp, migrationsForFullTestDb } from "./help
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
-import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SnapshotCapture } from "../src/domain/snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
@@ -43,6 +41,8 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
+import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 // OF-69: launch refuses a seat folder that does not exist, so the fixture seats get a real one.
 const SEAT_DIR = existingRigRoot("seat");
 
@@ -138,8 +138,8 @@ describe("F1 — rig-level custom provenance is RESTART-COMPLETE", () => {
     const rigRepo2 = new RigRepository(db2);
     const sessionRegistry2 = new SessionRegistry(db2);
     const eventBus2 = new EventBus(db2);
-    const snapshotRepo2 = new SnapshotRepository(db2);
-    const checkpointStore2 = new CheckpointStore(db2);
+    const snapshotRepo2 = new SqliteSnapshotRepository(db2);
+    const checkpointStore2 = new SqliteCheckpointStore(db2);
     const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
@@ -287,8 +287,8 @@ describe("F3 — unreadable custom content at restore uses the PERSISTED posture
     const rigRepo2 = new RigRepository(db2);
     const sessionRegistry2 = new SessionRegistry(db2);
     const eventBus2 = new EventBus(db2);
-    const snapshotRepo2 = new SnapshotRepository(db2);
-    const checkpointStore2 = new CheckpointStore(db2);
+    const snapshotRepo2 = new SqliteSnapshotRepository(db2);
+    const checkpointStore2 = new SqliteCheckpointStore(db2);
     const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
@@ -434,8 +434,8 @@ describe("GF1 — READABLE but malformed/unusable custom content uses the PERSIS
     const rigRepo2 = new RigRepository(db2);
     const sessionRegistry2 = new SessionRegistry(db2);
     const eventBus2 = new EventBus(db2);
-    const snapshotRepo2 = new SnapshotRepository(db2);
-    const checkpointStore2 = new CheckpointStore(db2);
+    const snapshotRepo2 = new SqliteSnapshotRepository(db2);
+    const checkpointStore2 = new SqliteCheckpointStore(db2);
     const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
     const tmux = mockTmux();
     const claudeResume = stubOf<ClaudeResumeAdapter>({
@@ -510,8 +510,8 @@ describe("GF2 — the COMPLETE production-altitude launch/restore matrix", () =>
       const rigRepo2 = new RigRepository(db2);
       const sessionRegistry2 = new SessionRegistry(db2);
       const eventBus2 = new EventBus(db2);
-      const snapshotRepo2 = new SnapshotRepository(db2);
-      const checkpointStore2 = new CheckpointStore(db2);
+      const snapshotRepo2 = new SqliteSnapshotRepository(db2);
+      const checkpointStore2 = new SqliteCheckpointStore(db2);
       const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
       const tmux = mockTmux();
       // The old seat is gone; the newly created seat must be live for real readiness.
@@ -675,8 +675,8 @@ describe("ABSENCE = locked floor at every lifecycle surface (R2 HIGH at 954d97a0
       const rigRepo2 = new RigRepository(db2);
       const sessionRegistry2 = new SessionRegistry(db2);
       const eventBus2 = new EventBus(db2);
-      const snapshotRepo2 = new SnapshotRepository(db2);
-      const checkpointStore2 = new CheckpointStore(db2);
+      const snapshotRepo2 = new SqliteSnapshotRepository(db2);
+      const checkpointStore2 = new SqliteCheckpointStore(db2);
       const snapshotCapture2 = new SnapshotCapture({ db: db2, rigRepo: rigRepo2, sessionRegistry: sessionRegistry2, eventBus: eventBus2, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2 });
       const tmux = mockTmux();
       const claudeResume = stubOf<ClaudeResumeAdapter>({

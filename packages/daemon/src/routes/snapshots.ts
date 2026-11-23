@@ -82,8 +82,8 @@ restoreRoutes.get("/status/:attemptId", (c) => {
   if (!Number.isSafeInteger(attemptId) || attemptId < 1) {
     return c.json({ error: "attemptId must be a positive integer", code: "invalid_attempt_id" }, 400);
   }
-  const { snapshotRepo } = getDeps(c);
-  const receipt = deriveRestoreAttemptReceipt(snapshotRepo.db, rigId, attemptId);
+  const { rigRepo } = getDeps(c);
+  const receipt = deriveRestoreAttemptReceipt(rigRepo.db, rigId, attemptId);
   if (!receipt.ok) {
     const status = receipt.code === "attempt_not_found" || receipt.code === "attempt_wrong_rig" ? 404
       : receipt.code === "attempt_incomplete" ? 409
