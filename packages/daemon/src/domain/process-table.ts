@@ -1,8 +1,7 @@
 // workspaces-pocg.3 step 4, hexagonal burn-down: how the domain reads the host's process table. It asks for what it judges (a snapshot of the table in a named
 // format, the HOME a process was started with, the executable paths of some pids) and never names `ps`, /proc or osascript: the node adapter
-// (src/adapters/node-process-table.ts) runs them. The adapter is INSTALLED once at startup, as the process start clock is (process-start-clock.ts), because the
-// readers that need it (the native process lister, the resume refresher, the Codex thread-id search) are handed it (a lister or a home resolver wired from the composition root);
-// one that is not handed it reads UNAVAILABLE_PROCESS_TABLE: unavailable, never "no process exists".
+// (src/adapters/node-process-table.ts) runs them. The composition root (startup.ts) builds the adapter once and HANDS it to each reader, as a lister or a home resolver; nothing
+// installs it and no module holds it. A reader that is not handed one reads UNAVAILABLE_PROCESS_TABLE: unavailable, never "no process exists".
 
 /** The most `ps` output one process-table read accepts. A busy host printed 17.4 MB (85,038 lines; Sparky,
  *  2026-11-16, workspaces-o9o.67), past the 8 MiB buffer the listers had, and every row was lost at once; this bound is
