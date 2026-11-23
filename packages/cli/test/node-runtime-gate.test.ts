@@ -207,10 +207,15 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
     ].join("\n"));
     return root;
   };
+  // workspaces-wa9q: each process row spawns the real CLI entry synchronously, and the helper already bounds ONE spawn at SPAWN_BOUND_MS. The vitest default (20 s) was shorter than that
+  // bound, and a row with two spawns needs two of them: under a full-suite load a spawn takes 10 s or more (tsx compiling the CLI), so "Node 20 and an odd major" (two spawns) ended on the
+  // test timeout though nothing was wrong (measured at load ~19: timed out at 20000 ms, passes 23/23 alone). A row's timeout is its spawns x the spawn bound, plus the file work around them.
+  const SPAWN_BOUND_MS = 60_000;
+  const rowTimeoutMs = (spawns: number): number => spawns * SPAWN_BOUND_MS + 15_000;
   // OPENRIG_URL names a port nothing listens on: a command the gate lets through must never reach a real daemon.
   const run = (root: string, args: string[], extraEnv: Record<string, string> = {}, preload: string[] = []) => spawnSync(
     process.execPath, ["--import", "tsx", ...preload, CLI, ...args],
-    { encoding: "utf8", timeout: 60_000, env: { PATH: process.env.PATH, HOME: join(root, "home"), OPENRIG_HOME: join(root, "openrig"), OPENRIG_URL: "http://127.0.0.1:1", ...extraEnv } },
+    { encoding: "utf8", timeout: SPAWN_BOUND_MS, env: { PATH: process.env.PATH, HOME: join(root, "home"), OPENRIG_HOME: join(root, "openrig"), OPENRIG_URL: "http://127.0.0.1:1", ...extraEnv } },
   );
 
   it("Node 20 and an odd major: any command exits 1 naming the version and the supported range", () => {
@@ -223,7 +228,7 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
       // Refused, not warned: the command itself never ran (with the gate passed, ps reaches the dead daemon URL and says so).
       expect(r.stderr + r.stdout).not.toContain("Daemon did not respond");
     }
-  });
+  }, rowTimeoutMs(2));
 
   it("a binding that will not load: the first run exits 1 with the rebuild fix and records nothing", () => {
     const root = scratch();
@@ -231,7 +236,7 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
     expect(r.status, r.stderr).toBe(1);
     expect(r.stderr).toContain("npm rebuild better-sqlite3");
     expect(existsSync(join(root, "openrig", RUNTIME_CHECK_RECORD))).toBe(false);
-  });
+  }, rowTimeoutMs(1));
 
   it("positive control: this Node passes, and the first run records (cli version, Node version)", () => {
     const root = scratch();
@@ -239,5 +244,5 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).not.toMatch(/requires Node|not support/);
     expect(JSON.parse(readFileSync(join(root, "openrig", RUNTIME_CHECK_RECORD), "utf8")).passed).toContain(process.version);
-  });
+  }, rowTimeoutMs(1));
 });
