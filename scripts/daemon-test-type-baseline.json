@@ -37,7 +37,6 @@
   "test/event-bus.test.ts": 2,
   "test/event-loop-health-server.test.ts": 4,
   "test/event-notify-envelope.test.ts": 2,
-  "test/execution-view.test.ts": 1,
   "test/files-routes.test.ts": 1,
   "test/gateway-destination-routing.test.ts": 1,
   "test/gateway-human-registry.test.ts": 1,
